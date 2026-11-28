@@ -10,6 +10,9 @@
 // OUTPUT:  one ASCII line per check and "smoke: PASS" or "smoke: FAIL"; exit 0 / 1.
 // VERSION HISTORY:
 //   1.0  2026-11-27  Initial release.
+//   1.1  2026-11-28  The camera-drift check waits for the drift (up to 3 s) instead of sampling the
+//                    first 500 ms after boot, where the drift is still starting and the check
+//                    failed intermittently.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -79,10 +82,14 @@ try {
     check(!boot.error && boot.parts > 90, `desktop: boots in ${Date.now() - t0} ms with ${boot.parts} parts at ${boot.quality} quality${boot.error ? ` (${ascii(boot.error)})` : ''}`);
     const pic = await picture(page);
     check(pic.mean > 8 && pic.spread > 12, `desktop: a picture is drawn (mean ${pic.mean.toFixed(1)}, spread ${pic.spread.toFixed(1)})`);
+    // The drift starts slowly after boot (under a unit in the first half second, about forty a
+    // second once it is going), so wait for it rather than sample one fixed interval.
     const drift0 = await W(page, () => window.wheelwork.stage.camera.position.toArray());
-    await settle(page, 500);
-    const drift1 = await W(page, () => window.wheelwork.stage.camera.position.toArray());
-    check(Math.hypot(drift0[0] - drift1[0], drift0[1] - drift1[1]) > 0.2, 'desktop: the camera drifts round the machine until it is taken hold of');
+    const drifted = await page.waitForFunction(([x, y]) => {
+      const p = window.wheelwork.stage.camera.position;
+      return Math.hypot(p.x - x, p.y - y) > 0.2;
+    }, drift0, { timeout: 3000 }).then(() => true, () => false);
+    check(drifted, 'desktop: the camera drifts round the machine until it is taken hold of');
     await page.click('.views button:has-text("Sound")');
     await settle(page, 200);
     const snd = await W(page, () => ({ on: window.wheelwork.app.sound.on, state: window.wheelwork.app.sound.ctx?.state }));
