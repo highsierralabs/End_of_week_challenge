@@ -159,3 +159,50 @@ describe('WIF', () => {
     expect(extendPicks(d, 5).treadling).toEqual([[0], [1], [0], [1], [0]]);
   });
 });
+
+describe('historical drafts', () => {
+  it('Honeysuckle woven as drawn in gives Atwater\'s printed treadling', async () => {
+    const { SOURCES } = await import('../../src/core/historical-data');
+    const { asDrawnInTreadling, printedTreadling } = await import('../../src/core/historical');
+    const hs = SOURCES.find((s) => s.id === 'atwater-1928-06-honeysuckle')!;
+    expect(asDrawnInTreadling(hs)).toEqual(printedTreadling(hs));
+  });
+  it('every overshot draft read from a book has tabby picks that weave plain', async () => {
+    const { HISTORICAL } = await import('../../src/core/historical');
+    for (const e of HISTORICAL.filter((x) => x.family === 'Overshot')) {
+      const d = e.make();
+      const dd = drawdown(d);
+      const E = d.threading.length;
+      let n = 0;
+      d.weft.forEach((y, p) => {
+        if (y !== 1) return;
+        n++;
+        for (let x = 1; x < E; x++) expect(dd[p * E + x], `${e.id} pick ${p}`).not.toBe(dd[p * E + x - 1]);
+      });
+      expect(n, e.id).toBeGreaterThan(0);
+    }
+  });
+});
+describe('review fixes', () => {
+  it('refuses a WIF file that threads an end on two shafts', () => {
+    const text = '[WIF]\nVersion=1.1\n[WEAVING]\nShafts=2\nTreadles=1\nRising Shed=yes\n[THREADING]\n1=1,2\n[TIEUP]\n1=1\n[TREADLING]\n1=1\n';
+    expect(() => readWif(text)).toThrow(/2 shafts at once/);
+  });
+  it('keeps a semicolon in a text value but strips it after a number', () => {
+    const text = '[WIF]\nVersion=1.1\n[TEXT]\nTitle=Plain ; with a semicolon\n[WEAVING]\nShafts=2 ; two\nTreadles=2\nRising Shed=yes ; lifting\n[THREADING]\n1=1\n2=2\n[TIEUP]\n1=1\n2=2\n[TREADLING]\n1=1\n2=2\n';
+    const d = readWif(text);
+    expect(d.name).toBe('Plain ; with a semicolon');
+    expect(d.shafts).toBe(2);
+    expect(d.tieup).toEqual([[0], [1]]);
+  });
+  it('records a thrown pick as thrown, and the draft continues after it', async () => {
+    const { Model } = await import('../../src/app/model');
+    const m = new Model('twill22');
+    m.weave({ mask: 0b1001, yarn: 1, from: 5 });
+    expect(m.cloth[0]).toEqual({ mask: 9, yarn: 1, from: 5 });
+    expect(m.next).toBe(6);
+    m.weave({ mask: 1, from: -1 });
+    expect(m.next).toBe(6);
+    expect(m.onDraft()).toBe(false);
+  });
+});

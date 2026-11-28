@@ -77,6 +77,7 @@ export function readWif(text: string, fallbackName = 'Imported draft'): Draft {
     return out;
   };
   const thr = lists(threadingSec);
+  for (const [k, v] of thr) if (v.length > 1) throw new WifError(`End ${k} is threaded on ${v.length} shafts at once (${v.join(', ')}). Loom puts each end on one shaft, so it cannot open this file without changing the cloth.`);
   const maxKey = (m: Map<number, unknown>) => Math.max(0, ...m.keys());
   const nEnds = Math.max(num(warpSec, 'Threads', 0), maxKey(thr));
   if (nEnds < 1 || nEnds > 4000) throw new WifError(`The warp has ${nEnds} threads; Loom can weave 1 to 4000.`);
@@ -84,7 +85,8 @@ export function readWif(text: string, fallbackName = 'Imported draft'): Draft {
   for (const v of thr.values()) for (const s of v) shafts = Math.max(shafts, s);
   if (shafts < 1 || shafts > MAX_SHAFTS) throw new WifError(`The draft needs ${shafts} shafts; Loom has room for ${MAX_SHAFTS}.`);
   const threading = Array.from({ length: nEnds }, (_, e) => (thr.get(e + 1)?.[0] ?? 0) - 1);
-  const rising = (weaving.get('RISING SHED') ?? 'true').toLowerCase() !== 'false';
+  // An optional boolean that is absent is false (WIF 1.1), so a file that does not say is sinking.
+  const rising = bool(weaving.get('RISING SHED'));
   const flip = (sh: number[]) => rising ? sh : Array.from({ length: shafts }, (_, s) => s).filter((s) => !sh.includes(s));
 
   const liftSec = sections.get('LIFTPLAN');
@@ -168,24 +170,38 @@ export function readWif(text: string, fallbackName = 'Imported draft'): Draft {
   return d;
 }
 
-/** INI sections, upper-cased names and keys, comments (';') and blank lines skipped. */
+/** WIF booleans: true, on, yes, 1 and false, off, no, 0; absent is false. */
+export function bool(v: string | undefined): boolean {
+  return ['true', 'on', 'yes', '1'].includes((v ?? '').trim().toLowerCase());
+}
+
+/**
+ * INI sections, upper-cased names and keys, comment lines (';') and blank lines skipped. A ';'
+ * after a value is a comment too, except in the text sections, where it may be part of the text.
+ * When a [CONTENTS] section is present, a section it does not list as true does not exist.
+ */
 export function parseIni(text: string): Map<string, Map<string, string>> {
   const out = new Map<string, Map<string, string>>();
   let cur: Map<string, string> | null = null;
+  let curName = '';
   for (const raw of text.replace(/^﻿/, '').split(/\r\n|\r|\n/)) {
     const line = raw.trim();
     if (!line || line.startsWith(';')) continue;
     const s = /^\[(.+)\]$/.exec(line);
     if (s) {
-      const name = s[1]!.trim().toUpperCase();
-      cur = out.get(name) ?? new Map();
-      out.set(name, cur);
+      curName = s[1]!.trim().toUpperCase();
+      cur = out.get(curName) ?? new Map();
+      out.set(curName, cur);
       continue;
     }
     const eq = line.indexOf('=');
     if (eq < 0 || !cur) continue;
-    cur.set(line.slice(0, eq).trim().toUpperCase(), line.slice(eq + 1).trim());
+    let value = line.slice(eq + 1).trim();
+    if (curName !== 'TEXT' && curName !== 'NOTES') value = value.replace(/\s*;.*$/, '');
+    cur.set(line.slice(0, eq).trim().toUpperCase(), value);
   }
+  const contents = out.get('CONTENTS');
+  if (contents) for (const name of [...out.keys()]) if (name !== 'WIF' && name !== 'CONTENTS' && !name.startsWith('PRIVATE') && !bool(contents.get(name))) out.delete(name);
   return out;
 }
 

@@ -3,7 +3,7 @@
 // in a public-domain weaving book (historical.ts), so nothing here is a picture of cloth.
 
 import { type Draft, type Yarn } from './draft';
-import { blockDoubleWeave, doubleCloth, overshot, asDrawnIn, summerAndWinter, type Profile } from './blocks';
+import { blockDoubleWeave, doubleCloth, summerAndWinter, type Profile } from './blocks';
 import { inOrder, mirror, point, repeat, satinTieup, straight, treadleOrder, twillTieup } from './structures';
 import { yarn } from './yarns';
 import { HISTORICAL } from './historical';
@@ -100,21 +100,9 @@ export const LIBRARY: Entry[] = [
   },
   ...HISTORICAL,
   {
-    id: 'monksbelt', family: 'Overshot', name: "Monk's belt",
-    blurb: 'Overshot on two opposite blocks, 1-2 and 3-4, so a block of pattern and a block of plain cloth always face each other. Woven as drawn in.',
-    make: () => {
-      const p: Profile = { threading: [0, 2, 0, 2, 0, 2, 0, 2, 0], sizes: [2, 2, 2, 6, 10, 6, 2, 2, 2], treadling: [] };
-      const units = Math.ceil(ENDS / 34);
-      const big: Profile = { threading: [], sizes: [], treadling: [] };
-      for (let k = 0; k < units; k++) { big.threading.push(...p.threading); big.sizes!.push(...p.sizes!); }
-      const t = asDrawnIn(p);
-      big.treadling = t.treadling; big.heights = t.heights;
-      return overshot("Monk's belt", big, { warp: yarn('cotton', 'natural'), ground: yarn('cotton', 'natural'), pattern: yarn('heavyWool', 'madder') }).draft;
-    },
-  },
-  {
     id: 'sw-snowflake', family: 'Summer and winter', name: 'Summer and winter blocks',
-    blurb: 'Every fourth end ties the pattern weft down, so the floats are never longer than three, whatever the design. One face is dark where the other is light: summer on one side, winter on the other.',
+    blurb: 'Every fourth end ties the pattern weft down, so the floats are never longer than three, whatever the design. One face is dark where the other is light: summer on one side, winter on the other. Four blocks on six shafts, woven "in pairs".',
+    source: 'Unit 1, pattern, 2, pattern and the pairs treadling as in Mary Meigs Atwater, The Shuttle-Craft Book of American Hand-Weaving, 1928, pp. 150 and 209; the design is Loom\'s own.',
     make: () => {
       const th = [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1];
       const rows = th.map((b) => [b]);

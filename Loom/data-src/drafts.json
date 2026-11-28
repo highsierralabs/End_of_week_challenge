@@ -1,0 +1,2062 @@
+[
+ {
+  "id": "atwater-1928-03-turkey-foot",
+  "name_as_printed": "No. 3, Turkey-Foot",
+  "source": {
+   "title": "The Shuttle-Craft Book of American Hand-Weaving",
+   "author": "Mary Meigs Atwater",
+   "publisher": "The Macmillan Company, New York",
+   "year": 1928,
+   "copyright_page": "COPYRIGHT, 1928, By THE MACMILLAN COMPANY. Set up and electrotyped. Published October 1928.",
+   "scan_item_url": "https://archive.org/details/shuttlecraftbook028554mbp",
+   "scan_pdf_url": "https://archive.org/download/shuttlecraftbook028554mbp/shuttlecraftbook028554mbp.pdf",
+   "same_scan_also_at": "https://archive.org/details/in.ernet.dli.2015.179553 (Digital Library of India copy; its page images are 99.99% pixel-identical to the item above, PDF page index = this item's index - 1, so it is NOT an independent scan)",
+   "public_domain_basis": "US publication 1928 with notice; US copyright term for 1928 works ended 31 Dec 2023, so public domain in the US since 1 Jan 2024. HathiTrust also marks its 1928 University of Minnesota copies 'pd' / Full view (catalog record 101714616).",
+   "draft_number": 3,
+   "figure": "Diagram 6 (62)",
+   "printed_page": 158,
+   "pdf_page_1based": 178,
+   "page_url": "https://archive.org/details/shuttlecraftbook028554mbp/page/n177/mode/1up",
+   "text_pages": "p. 157 (Diagram 6 notes: treadling)"
+  },
+  "structure": "overshot (on opposites)",
+  "shafts": 4,
+  "threading": {
+   "reading_order": "Read from the right-hand end of the printed graphic draft (marked 'Begin'), i.e. in the order the book says to thread (p. 115: 'beginning with the first block on the right'). Printed rows are labelled 4,3,2,1 top to bottom; row 1 = harness 1 = front harness (pp. 95-96).",
+   "threads": [
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4
+   ],
+   "count": 24,
+   "printed_count_label": "24 at the left end of the draft (read as 24; see notes)"
+  },
+  "tieup": {
+   "shed": "sinking (counterbalance): an X ties the treadle so that the harness SINKS",
+   "treadles_sink": {
+    "1": [
+     1,
+     2
+    ],
+    "2": [
+     2,
+     3
+    ],
+    "3": [
+     3,
+     4
+    ],
+    "4": [
+     1,
+     4
+    ],
+    "A": [
+     2,
+     4
+    ],
+    "B": [
+     1,
+     3
+    ]
+   },
+   "as_printed": "Diagram 6 (p. 158), box 'Tie-Up all Patterns', columns 1 2 3 4 A B, rows 4 3 2 1 top to bottom; X's: row 4 under 3,4,A; row 3 under 2,3,B; row 2 under 1,2,A; row 1 under 1,4,B. Same tie-up in words on pp. 95-96 (treadle 1 = two front lamms, 2 = two middle, 3 = two back, 4 = front and back, A = second and fourth, B = first and third). p. 97: 'The crosses on the tie-up drafts indicate ties that cause the indicated harnesses to sink.'",
+   "rising_shed_equivalent": {
+    "1": [
+     3,
+     4
+    ],
+    "2": [
+     1,
+     4
+    ],
+    "3": [
+     1,
+     2
+    ],
+    "4": [
+     2,
+     3
+    ],
+    "A": [
+     1,
+     3
+    ],
+    "B": [
+     2,
+     4
+    ]
+   },
+   "rising_equivalent_basis": "Derived by tying the blanks instead of the X's, which Atwater gives as the rule for rising-only looms (p. 97: 'On the parlor loom the blanks only are tied') and spells out for lever table looms on p. 115 ('for \"1,\" read 3&4, for \"2,\" read 1&4, for \"3\" read 1&2, for \"4\" read 2&3'). Tabby complements (A->1&3, B->2&4) are my derivation by the same rule.",
+   "pattern_treadles": "1-4",
+   "tabby_treadles": "A, B"
+  },
+  "treadling": {
+   "as_printed": "Pattern 3 is on opposites and should be treadled as follows: Treadle 1, 6 times; 3, 6 times; 2, 6 times; 4, 6 times",
+   "sequence": [
+    {
+     "treadle": "1",
+     "times": 6
+    },
+    {
+     "treadle": "3",
+     "times": 6
+    },
+    {
+     "treadle": "2",
+     "times": 6
+    },
+    {
+     "treadle": "4",
+     "times": 6
+    }
+   ],
+   "tabby": "Atwater p. 115: 'Treadling directions, when written out, indicate the pattern shots only, the alternating tabby shots being understood.' p. 113 gives the order: tabby B, pattern, tabby A, pattern, ... (not restated for this draft)",
+   "repeat": "not stated; sequence implies repeat"
+  },
+  "checks": {
+   "thread_count": 24,
+   "junctions_checked": 23,
+   "failures": [],
+   "repeat_wraparound_ok": true
+  },
+  "confidence": {
+   "name": "high",
+   "threading": "high",
+   "tieup": "high",
+   "treadling": "high"
+  }
+ },
+ {
+  "id": "atwater-1928-06-honeysuckle",
+  "name_as_printed": "No 6 Honeysuckle",
+  "source": {
+   "title": "The Shuttle-Craft Book of American Hand-Weaving",
+   "author": "Mary Meigs Atwater",
+   "publisher": "The Macmillan Company, New York",
+   "year": 1928,
+   "copyright_page": "COPYRIGHT, 1928, By THE MACMILLAN COMPANY. Set up and electrotyped. Published October 1928.",
+   "scan_item_url": "https://archive.org/details/shuttlecraftbook028554mbp",
+   "scan_pdf_url": "https://archive.org/download/shuttlecraftbook028554mbp/shuttlecraftbook028554mbp.pdf",
+   "same_scan_also_at": "https://archive.org/details/in.ernet.dli.2015.179553 (Digital Library of India copy; its page images are 99.99% pixel-identical to the item above, PDF page index = this item's index - 1, so it is NOT an independent scan)",
+   "public_domain_basis": "US publication 1928 with notice; US copyright term for 1928 works ended 31 Dec 2023, so public domain in the US since 1 Jan 2024. HathiTrust also marks its 1928 University of Minnesota copies 'pd' / Full view (catalog record 101714616).",
+   "draft_number": 6,
+   "figure": "Diagram 6 (62)",
+   "printed_page": 158,
+   "pdf_page_1based": 178,
+   "page_url": "https://archive.org/details/shuttlecraftbook028554mbp/page/n177/mode/1up",
+   "text_pages": "p. 115 (treadling, PDF page 137); p. 113 (tabby order); pp. 157-159 (notes: Atwater says it was 'apparently unknown in colonial days')"
+  },
+  "structure": "overshot",
+  "shafts": 4,
+  "threading": {
+   "reading_order": "Read from the right-hand end of the printed graphic draft (marked 'Begin'), i.e. in the order the book says to thread (p. 115: 'beginning with the first block on the right'). Printed rows are labelled 4,3,2,1 top to bottom; row 1 = harness 1 = front harness (pp. 95-96).",
+   "threads": [
+    4,
+    3,
+    2,
+    1,
+    4,
+    3,
+    4,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    4,
+    3,
+    4,
+    1,
+    2,
+    3
+   ],
+   "count": 26,
+   "printed_count_label": "26"
+  },
+  "tieup": {
+   "shed": "sinking (counterbalance): an X ties the treadle so that the harness SINKS",
+   "treadles_sink": {
+    "1": [
+     1,
+     2
+    ],
+    "2": [
+     2,
+     3
+    ],
+    "3": [
+     3,
+     4
+    ],
+    "4": [
+     1,
+     4
+    ],
+    "A": [
+     2,
+     4
+    ],
+    "B": [
+     1,
+     3
+    ]
+   },
+   "as_printed": "Diagram 6 (p. 158), box 'Tie-Up all Patterns', columns 1 2 3 4 A B, rows 4 3 2 1 top to bottom; X's: row 4 under 3,4,A; row 3 under 2,3,B; row 2 under 1,2,A; row 1 under 1,4,B. Same tie-up in words on pp. 95-96 (treadle 1 = two front lamms, 2 = two middle, 3 = two back, 4 = front and back, A = second and fourth, B = first and third). p. 97: 'The crosses on the tie-up drafts indicate ties that cause the indicated harnesses to sink.'",
+   "rising_shed_equivalent": {
+    "1": [
+     3,
+     4
+    ],
+    "2": [
+     1,
+     4
+    ],
+    "3": [
+     1,
+     2
+    ],
+    "4": [
+     2,
+     3
+    ],
+    "A": [
+     1,
+     3
+    ],
+    "B": [
+     2,
+     4
+    ]
+   },
+   "rising_equivalent_basis": "Derived by tying the blanks instead of the X's, which Atwater gives as the rule for rising-only looms (p. 97: 'On the parlor loom the blanks only are tied') and spells out for lever table looms on p. 115 ('for \"1,\" read 3&4, for \"2,\" read 1&4, for \"3\" read 1&2, for \"4\" read 2&3'). Tabby complements (A->1&3, B->2&4) are my derivation by the same rule.",
+   "pattern_treadles": "1-4",
+   "tabby_treadles": "A, B"
+  },
+  "treadling": {
+   "as_printed": "Treadle 3, 2 times; 2, 1 time; 1, 1 time; 4, 1 time; 3, 3 times; 2, 3 times; 1, 6 times; 2, 3 times; 3, 3 times; 4, 1 time; 1, 1 time; 2, 1 time and repeat from beginning.",
+   "sequence": [
+    {
+     "treadle": "3",
+     "times": 2
+    },
+    {
+     "treadle": "2",
+     "times": 1
+    },
+    {
+     "treadle": "1",
+     "times": 1
+    },
+    {
+     "treadle": "4",
+     "times": 1
+    },
+    {
+     "treadle": "3",
+     "times": 3
+    },
+    {
+     "treadle": "2",
+     "times": 3
+    },
+    {
+     "treadle": "1",
+     "times": 6
+    },
+    {
+     "treadle": "2",
+     "times": 3
+    },
+    {
+     "treadle": "3",
+     "times": 3
+    },
+    {
+     "treadle": "4",
+     "times": 1
+    },
+    {
+     "treadle": "1",
+     "times": 1
+    },
+    {
+     "treadle": "2",
+     "times": 1
+    }
+   ],
+   "tabby": "Atwater p. 115: 'Treadling directions, when written out, indicate the pattern shots only, the alternating tabby shots being understood.' p. 113 gives the order: tabby B, pattern, tabby A, pattern, ...",
+   "repeat": "repeat from beginning (as printed)"
+  },
+  "checks": {
+   "thread_count": 26,
+   "junctions_checked": 25,
+   "failures": [],
+   "repeat_wraparound_ok": true
+  },
+  "confidence": {
+   "name": "high",
+   "threading": "high",
+   "tieup": "high",
+   "treadling": "high"
+  }
+ },
+ {
+  "id": "atwater-1928-08-butternut",
+  "name_as_printed": "No 8 Butternut",
+  "source": {
+   "title": "The Shuttle-Craft Book of American Hand-Weaving",
+   "author": "Mary Meigs Atwater",
+   "publisher": "The Macmillan Company, New York",
+   "year": 1928,
+   "copyright_page": "COPYRIGHT, 1928, By THE MACMILLAN COMPANY. Set up and electrotyped. Published October 1928.",
+   "scan_item_url": "https://archive.org/details/shuttlecraftbook028554mbp",
+   "scan_pdf_url": "https://archive.org/download/shuttlecraftbook028554mbp/shuttlecraftbook028554mbp.pdf",
+   "same_scan_also_at": "https://archive.org/details/in.ernet.dli.2015.179553 (Digital Library of India copy; its page images are 99.99% pixel-identical to the item above, PDF page index = this item's index - 1, so it is NOT an independent scan)",
+   "public_domain_basis": "US publication 1928 with notice; US copyright term for 1928 works ended 31 Dec 2023, so public domain in the US since 1 Jan 2024. HathiTrust also marks its 1928 University of Minnesota copies 'pd' / Full view (catalog record 101714616).",
+   "draft_number": 8,
+   "figure": "Diagram 6 (62)",
+   "printed_page": 158,
+   "pdf_page_1based": 178,
+   "page_url": "https://archive.org/details/shuttlecraftbook028554mbp/page/n177/mode/1up",
+   "text_pages": "p. 159 (notes: 'No. 8 is an excellent pattern for small work. No. 9 ... Both of these are woven as drawn in.')"
+  },
+  "structure": "overshot",
+  "shafts": 4,
+  "threading": {
+   "reading_order": "Read from the right-hand end of the printed graphic draft (marked 'Begin'), i.e. in the order the book says to thread (p. 115: 'beginning with the first block on the right'). Printed rows are labelled 4,3,2,1 top to bottom; row 1 = harness 1 = front harness (pp. 95-96).",
+   "threads": [
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    4,
+    1,
+    2,
+    1,
+    4,
+    1,
+    2,
+    1,
+    4,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    2,
+    3,
+    2
+   ],
+   "count": 36,
+   "printed_count_label": "36"
+  },
+  "tieup": {
+   "shed": "sinking (counterbalance): an X ties the treadle so that the harness SINKS",
+   "treadles_sink": {
+    "1": [
+     1,
+     2
+    ],
+    "2": [
+     2,
+     3
+    ],
+    "3": [
+     3,
+     4
+    ],
+    "4": [
+     1,
+     4
+    ],
+    "A": [
+     2,
+     4
+    ],
+    "B": [
+     1,
+     3
+    ]
+   },
+   "as_printed": "Diagram 6 (p. 158), box 'Tie-Up all Patterns', columns 1 2 3 4 A B, rows 4 3 2 1 top to bottom; X's: row 4 under 3,4,A; row 3 under 2,3,B; row 2 under 1,2,A; row 1 under 1,4,B. Same tie-up in words on pp. 95-96 (treadle 1 = two front lamms, 2 = two middle, 3 = two back, 4 = front and back, A = second and fourth, B = first and third). p. 97: 'The crosses on the tie-up drafts indicate ties that cause the indicated harnesses to sink.'",
+   "rising_shed_equivalent": {
+    "1": [
+     3,
+     4
+    ],
+    "2": [
+     1,
+     4
+    ],
+    "3": [
+     1,
+     2
+    ],
+    "4": [
+     2,
+     3
+    ],
+    "A": [
+     1,
+     3
+    ],
+    "B": [
+     2,
+     4
+    ]
+   },
+   "rising_equivalent_basis": "Derived by tying the blanks instead of the X's, which Atwater gives as the rule for rising-only looms (p. 97: 'On the parlor loom the blanks only are tied') and spells out for lever table looms on p. 115 ('for \"1,\" read 3&4, for \"2,\" read 1&4, for \"3\" read 1&2, for \"4\" read 2&3'). Tabby complements (A->1&3, B->2&4) are my derivation by the same rule.",
+   "pattern_treadles": "1-4",
+   "tabby_treadles": "A, B"
+  },
+  "treadling": {
+   "as_printed": "woven as drawn in",
+   "sequence": null,
+   "tabby": "Atwater p. 115: 'Treadling directions, when written out, indicate the pattern shots only, the alternating tabby shots being understood.' p. 113 gives the order: tabby B, pattern, tabby A, pattern, ...",
+   "as_drawn_in_rule": "p. 115: weave 'from the threading draft, beginning with the first block on the right and weaving the blocks in succession as they occur in the draft'; p. 137 (Draft-writing): blocks are squared with one less pattern shot than the number of warp ends under the block."
+  },
+  "checks": {
+   "thread_count": 36,
+   "junctions_checked": 35,
+   "failures": [],
+   "repeat_wraparound_ok": true
+  },
+  "confidence": {
+   "name": "high",
+   "threading": "high",
+   "tieup": "high",
+   "treadling": "high (instruction is 'as drawn in'; no explicit sequence printed)"
+  }
+ },
+ {
+  "id": "atwater-1928-20-lily-of-the-valley-bonapartes-march",
+  "name_as_printed": "No 20 Lily of the Valley, also Rose in the Wilderness and Bonaparte's March",
+  "source": {
+   "title": "The Shuttle-Craft Book of American Hand-Weaving",
+   "author": "Mary Meigs Atwater",
+   "publisher": "The Macmillan Company, New York",
+   "year": 1928,
+   "copyright_page": "COPYRIGHT, 1928, By THE MACMILLAN COMPANY. Set up and electrotyped. Published October 1928.",
+   "scan_item_url": "https://archive.org/details/shuttlecraftbook028554mbp",
+   "scan_pdf_url": "https://archive.org/download/shuttlecraftbook028554mbp/shuttlecraftbook028554mbp.pdf",
+   "same_scan_also_at": "https://archive.org/details/in.ernet.dli.2015.179553 (Digital Library of India copy; its page images are 99.99% pixel-identical to the item above, PDF page index = this item's index - 1, so it is NOT an independent scan)",
+   "public_domain_basis": "US publication 1928 with notice; US copyright term for 1928 works ended 31 Dec 2023, so public domain in the US since 1 Jan 2024. HathiTrust also marks its 1928 University of Minnesota copies 'pd' / Full view (catalog record 101714616).",
+   "draft_number": 20,
+   "figure": "Diagram 7 (65)",
+   "printed_page": 161,
+   "pdf_page_1based": 181,
+   "page_url": "https://archive.org/details/shuttlecraftbook028554mbp/page/n180/mode/1up",
+   "text_pages": "p. 160 (Diagram 7 notes: 'No. 20 is a very plain pattern indeed, but many handsome old coverlets were woven on this treadling. All these patterns are woven as drawn in.')"
+  },
+  "structure": "overshot",
+  "shafts": 4,
+  "threading": {
+   "reading_order": "Read from the right-hand end of the printed graphic draft (marked 'Begin'), i.e. in the order the book says to thread (p. 115: 'beginning with the first block on the right'). Printed rows are labelled 4,3,2,1 top to bottom; row 1 = harness 1 = front harness (pp. 95-96). Printed in four lines: threads 1-80, 81-160, 161-240, 241-302, each line read from its right end.",
+   "threads": [
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    2,
+    3,
+    2
+   ],
+   "count": 302,
+   "printed_count_label": "line ticks 80 / 160 / 240 / '30?' (last label partly legible; 302 by count)"
+  },
+  "tieup": {
+   "shed": "sinking (counterbalance): an X ties the treadle so that the harness SINKS",
+   "treadles_sink": {
+    "1": [
+     1,
+     2
+    ],
+    "2": [
+     2,
+     3
+    ],
+    "3": [
+     3,
+     4
+    ],
+    "4": [
+     1,
+     4
+    ],
+    "A": [
+     2,
+     4
+    ],
+    "B": [
+     1,
+     3
+    ]
+   },
+   "as_printed": "Diagram 6 (p. 158), box 'Tie-Up all Patterns', columns 1 2 3 4 A B, rows 4 3 2 1 top to bottom; X's: row 4 under 3,4,A; row 3 under 2,3,B; row 2 under 1,2,A; row 1 under 1,4,B. Same tie-up in words on pp. 95-96 (treadle 1 = two front lamms, 2 = two middle, 3 = two back, 4 = front and back, A = second and fourth, B = first and third). p. 97: 'The crosses on the tie-up drafts indicate ties that cause the indicated harnesses to sink.'",
+   "rising_shed_equivalent": {
+    "1": [
+     3,
+     4
+    ],
+    "2": [
+     1,
+     4
+    ],
+    "3": [
+     1,
+     2
+    ],
+    "4": [
+     2,
+     3
+    ],
+    "A": [
+     1,
+     3
+    ],
+    "B": [
+     2,
+     4
+    ]
+   },
+   "rising_equivalent_basis": "Derived by tying the blanks instead of the X's, which Atwater gives as the rule for rising-only looms (p. 97: 'On the parlor loom the blanks only are tied') and spells out for lever table looms on p. 115 ('for \"1,\" read 3&4, for \"2,\" read 1&4, for \"3\" read 1&2, for \"4\" read 2&3'). Tabby complements (A->1&3, B->2&4) are my derivation by the same rule.",
+   "pattern_treadles": "1-4",
+   "tabby_treadles": "A, B"
+  },
+  "treadling": {
+   "as_printed": "woven as drawn in",
+   "sequence": null,
+   "tabby": "Atwater p. 115: 'Treadling directions, when written out, indicate the pattern shots only, the alternating tabby shots being understood.' p. 113 gives the order: tabby B, pattern, tabby A, pattern, ..."
+  },
+  "checks": {
+   "thread_count": 302,
+   "junctions_checked": 301,
+   "failures": [],
+   "repeat_wraparound_ok": true
+  },
+  "confidence": {
+   "name": "high",
+   "threading": "high (machine-read, all junction checks pass, 80 threads per full line agrees with tick labels; long draft, visually spot-checked rather than every thread)",
+   "tieup": "high",
+   "treadling": "high"
+  }
+ },
+ {
+  "id": "atwater-1928-65-single-chariot-wheels-small",
+  "name_as_printed": "No 65 Single Chariot-Wheels - Small",
+  "source": {
+   "title": "The Shuttle-Craft Book of American Hand-Weaving",
+   "author": "Mary Meigs Atwater",
+   "publisher": "The Macmillan Company, New York",
+   "year": 1928,
+   "copyright_page": "COPYRIGHT, 1928, By THE MACMILLAN COMPANY. Set up and electrotyped. Published October 1928.",
+   "scan_item_url": "https://archive.org/details/shuttlecraftbook028554mbp",
+   "scan_pdf_url": "https://archive.org/download/shuttlecraftbook028554mbp/shuttlecraftbook028554mbp.pdf",
+   "same_scan_also_at": "https://archive.org/details/in.ernet.dli.2015.179553 (Digital Library of India copy; its page images are 99.99% pixel-identical to the item above, PDF page index = this item's index - 1, so it is NOT an independent scan)",
+   "public_domain_basis": "US publication 1928 with notice; US copyright term for 1928 works ended 31 Dec 2023, so public domain in the US since 1 Jan 2024. HathiTrust also marks its 1928 University of Minnesota copies 'pd' / Full view (catalog record 101714616).",
+   "draft_number": 65,
+   "figure": "Diagram 15 (77)",
+   "printed_page": 175,
+   "pdf_page_1based": 195,
+   "page_url": "https://archive.org/details/shuttlecraftbook028554mbp/page/n194/mode/1up",
+   "text_pages": "p. 173 (Diagram 15 notes: 'No. 65 is a small wheel pattern used alone for small work and in combination with tables for coverlets. It should be woven as drawn in.')"
+  },
+  "structure": "overshot",
+  "shafts": 4,
+  "threading": {
+   "reading_order": "Read from the right-hand end of the printed graphic draft (marked 'Begin'), i.e. in the order the book says to thread (p. 115: 'beginning with the first block on the right'). Printed rows are labelled 4,3,2,1 top to bottom; row 1 = harness 1 = front harness (pp. 95-96).",
+   "threads": [
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    2,
+    3,
+    2
+   ],
+   "count": 74,
+   "printed_count_label": "7? at left end (second digit unclear in scan; 74 by count)"
+  },
+  "tieup": {
+   "shed": "sinking (counterbalance): an X ties the treadle so that the harness SINKS",
+   "treadles_sink": {
+    "1": [
+     1,
+     2
+    ],
+    "2": [
+     2,
+     3
+    ],
+    "3": [
+     3,
+     4
+    ],
+    "4": [
+     1,
+     4
+    ],
+    "A": [
+     2,
+     4
+    ],
+    "B": [
+     1,
+     3
+    ]
+   },
+   "as_printed": "Diagram 6 (p. 158), box 'Tie-Up all Patterns', columns 1 2 3 4 A B, rows 4 3 2 1 top to bottom; X's: row 4 under 3,4,A; row 3 under 2,3,B; row 2 under 1,2,A; row 1 under 1,4,B. Same tie-up in words on pp. 95-96 (treadle 1 = two front lamms, 2 = two middle, 3 = two back, 4 = front and back, A = second and fourth, B = first and third). p. 97: 'The crosses on the tie-up drafts indicate ties that cause the indicated harnesses to sink.'",
+   "rising_shed_equivalent": {
+    "1": [
+     3,
+     4
+    ],
+    "2": [
+     1,
+     4
+    ],
+    "3": [
+     1,
+     2
+    ],
+    "4": [
+     2,
+     3
+    ],
+    "A": [
+     1,
+     3
+    ],
+    "B": [
+     2,
+     4
+    ]
+   },
+   "rising_equivalent_basis": "Derived by tying the blanks instead of the X's, which Atwater gives as the rule for rising-only looms (p. 97: 'On the parlor loom the blanks only are tied') and spells out for lever table looms on p. 115 ('for \"1,\" read 3&4, for \"2,\" read 1&4, for \"3\" read 1&2, for \"4\" read 2&3'). Tabby complements (A->1&3, B->2&4) are my derivation by the same rule.",
+   "pattern_treadles": "1-4",
+   "tabby_treadles": "A, B"
+  },
+  "treadling": {
+   "as_printed": "It should be woven as drawn in.",
+   "sequence": null,
+   "tabby": "Atwater p. 115: 'Treadling directions, when written out, indicate the pattern shots only, the alternating tabby shots being understood.' p. 113 gives the order: tabby B, pattern, tabby A, pattern, ..."
+  },
+  "checks": {
+   "thread_count": 74,
+   "junctions_checked": 73,
+   "failures": [],
+   "repeat_wraparound_ok": true
+  },
+  "confidence": {
+   "name": "high",
+   "threading": "high",
+   "tieup": "high",
+   "treadling": "high"
+  }
+ },
+ {
+  "id": "atwater-1928-91-whig-rose",
+  "name_as_printed": "No 91 Whig Rose, or Methodist Wheel",
+  "source": {
+   "title": "The Shuttle-Craft Book of American Hand-Weaving",
+   "author": "Mary Meigs Atwater",
+   "publisher": "The Macmillan Company, New York",
+   "year": 1928,
+   "copyright_page": "COPYRIGHT, 1928, By THE MACMILLAN COMPANY. Set up and electrotyped. Published October 1928.",
+   "scan_item_url": "https://archive.org/details/shuttlecraftbook028554mbp",
+   "scan_pdf_url": "https://archive.org/download/shuttlecraftbook028554mbp/shuttlecraftbook028554mbp.pdf",
+   "same_scan_also_at": "https://archive.org/details/in.ernet.dli.2015.179553 (Digital Library of India copy; its page images are 99.99% pixel-identical to the item above, PDF page index = this item's index - 1, so it is NOT an independent scan)",
+   "public_domain_basis": "US publication 1928 with notice; US copyright term for 1928 works ended 31 Dec 2023, so public domain in the US since 1 Jan 2024. HathiTrust also marks its 1928 University of Minnesota copies 'pd' / Full view (catalog record 101714616).",
+   "draft_number": 91,
+   "figure": "Diagram 19 (83)",
+   "printed_page": 182,
+   "pdf_page_1based": 202,
+   "page_url": "https://archive.org/details/shuttlecraftbook028554mbp/page/n201/mode/1up",
+   "text_pages": "p. 180 (notes: 'A simple \"Lover's Knot\" pattern results from weaving this threading as drawn in. To weave as shown in the illustration treadle as follows:'), p. 183 (treadling, PDF page 203)"
+  },
+  "structure": "overshot (woven rose-fashion)",
+  "shafts": 4,
+  "threading": {
+   "reading_order": "Read from the right-hand end of the printed graphic draft (marked 'Begin'), i.e. in the order the book says to thread (p. 115: 'beginning with the first block on the right'). Printed rows are labelled 4,3,2,1 top to bottom; row 1 = harness 1 = front harness (pp. 95-96). Printed in two lines: threads 1-60 and 61-102.",
+   "threads": [
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    2,
+    3,
+    2
+   ],
+   "count": 102,
+   "printed_count_label": "60 at end of line 1; '10?' at end of line 2 (102 by count)"
+  },
+  "tieup": {
+   "shed": "sinking (counterbalance): an X ties the treadle so that the harness SINKS",
+   "treadles_sink": {
+    "1": [
+     1,
+     2
+    ],
+    "2": [
+     2,
+     3
+    ],
+    "3": [
+     3,
+     4
+    ],
+    "4": [
+     1,
+     4
+    ],
+    "A": [
+     2,
+     4
+    ],
+    "B": [
+     1,
+     3
+    ]
+   },
+   "as_printed": "Diagram 6 (p. 158), box 'Tie-Up all Patterns', columns 1 2 3 4 A B, rows 4 3 2 1 top to bottom; X's: row 4 under 3,4,A; row 3 under 2,3,B; row 2 under 1,2,A; row 1 under 1,4,B. Same tie-up in words on pp. 95-96 (treadle 1 = two front lamms, 2 = two middle, 3 = two back, 4 = front and back, A = second and fourth, B = first and third). p. 97: 'The crosses on the tie-up drafts indicate ties that cause the indicated harnesses to sink.'",
+   "rising_shed_equivalent": {
+    "1": [
+     3,
+     4
+    ],
+    "2": [
+     1,
+     4
+    ],
+    "3": [
+     1,
+     2
+    ],
+    "4": [
+     2,
+     3
+    ],
+    "A": [
+     1,
+     3
+    ],
+    "B": [
+     2,
+     4
+    ]
+   },
+   "rising_equivalent_basis": "Derived by tying the blanks instead of the X's, which Atwater gives as the rule for rising-only looms (p. 97: 'On the parlor loom the blanks only are tied') and spells out for lever table looms on p. 115 ('for \"1,\" read 3&4, for \"2,\" read 1&4, for \"3\" read 1&2, for \"4\" read 2&3'). Tabby complements (A->1&3, B->2&4) are my derivation by the same rule.",
+   "pattern_treadles": "1-4",
+   "tabby_treadles": "A, B"
+  },
+  "treadling": {
+   "as_printed": "Treadle 2, 3 times; 1, 3 times; 1, 3 times; 4, 3 times; 3, 3 times. Small Rose: Treadle 2, 5 times; 1, 5 times; 2, 2 times; 1, 5 times; 2, 5 times. Large Rose: Treadle 3, 9 times; 4, 9 times; 3, 2 times; 4, 2 times; 3, 2 times; 4, 9 times; 3, 9 times. Repeat small rose. Treadle 3, 3 times; 4, 3 times; 1, 3 times. Repeat",
+   "sequence": [
+    {
+     "treadle": "2",
+     "times": 3
+    },
+    {
+     "treadle": "1",
+     "times": 3
+    },
+    {
+     "treadle": "1",
+     "times": 3
+    },
+    {
+     "treadle": "4",
+     "times": 3
+    },
+    {
+     "treadle": "3",
+     "times": 3
+    },
+    {
+     "section": "small rose"
+    },
+    {
+     "treadle": "2",
+     "times": 5
+    },
+    {
+     "treadle": "1",
+     "times": 5
+    },
+    {
+     "treadle": "2",
+     "times": 2
+    },
+    {
+     "treadle": "1",
+     "times": 5
+    },
+    {
+     "treadle": "2",
+     "times": 5
+    },
+    {
+     "section": "large rose"
+    },
+    {
+     "treadle": "3",
+     "times": 9
+    },
+    {
+     "treadle": "4",
+     "times": 9
+    },
+    {
+     "treadle": "3",
+     "times": 2
+    },
+    {
+     "treadle": "4",
+     "times": 2
+    },
+    {
+     "treadle": "3",
+     "times": 2
+    },
+    {
+     "treadle": "4",
+     "times": 9
+    },
+    {
+     "treadle": "3",
+     "times": 9
+    },
+    {
+     "section": "repeat small rose"
+    },
+    {
+     "treadle": "2",
+     "times": 5
+    },
+    {
+     "treadle": "1",
+     "times": 5
+    },
+    {
+     "treadle": "2",
+     "times": 2
+    },
+    {
+     "treadle": "1",
+     "times": 5
+    },
+    {
+     "treadle": "2",
+     "times": 5
+    },
+    {
+     "treadle": "3",
+     "times": 3
+    },
+    {
+     "treadle": "4",
+     "times": 3
+    },
+    {
+     "treadle": "1",
+     "times": 3
+    },
+    {
+     "section": "repeat from beginning"
+    }
+   ],
+   "tabby": "Atwater p. 115: 'Treadling directions, when written out, indicate the pattern shots only, the alternating tabby shots being understood.' p. 113 gives the order: tabby B, pattern, tabby A, pattern, ...",
+   "flag": "The opening group prints '1, 3 times' on two consecutive lines (verified on the page image, not an OCR artefact). Read with the closing group (3, 4, 1 | 2, 1, 1, 4, 3) the turn is 3,4,1,2,1,1,4,3; without the second '1' it would be the symmetric 3,4,1,2,1,4,3 that the threading's diamond (1-4,3-4,2-3,1-2,2-3,3-4,1-4 blocks around the repeat boundary) suggests under the rose-fashion substitution used elsewhere in this treadling (1-2 blocks on treadle 2, 2-3 on 1, 1-4 on 3, 3-4 on 4). Likely a misprint; transcribed as printed, correction NOT applied."
+  },
+  "checks": {
+   "thread_count": 102,
+   "junctions_checked": 101,
+   "failures": [],
+   "repeat_wraparound_ok": true
+  },
+  "confidence": {
+   "name": "high",
+   "threading": "high",
+   "tieup": "high",
+   "treadling": "medium (transcribed exactly; one probable misprint flagged)"
+  }
+ },
+ {
+  "id": "atwater-1928-121-monks-belt",
+  "name_as_printed": "No. 121 Monk's Belt",
+  "source": {
+   "title": "The Shuttle-Craft Book of American Hand-Weaving",
+   "author": "Mary Meigs Atwater",
+   "publisher": "The Macmillan Company, New York",
+   "year": 1928,
+   "copyright_page": "COPYRIGHT, 1928, By THE MACMILLAN COMPANY. Set up and electrotyped. Published October 1928.",
+   "scan_item_url": "https://archive.org/details/shuttlecraftbook028554mbp",
+   "scan_pdf_url": "https://archive.org/download/shuttlecraftbook028554mbp/shuttlecraftbook028554mbp.pdf",
+   "same_scan_also_at": "https://archive.org/details/in.ernet.dli.2015.179553 (Digital Library of India copy; its page images are 99.99% pixel-identical to the item above, PDF page index = this item's index - 1, so it is NOT an independent scan)",
+   "public_domain_basis": "US publication 1928 with notice; US copyright term for 1928 works ended 31 Dec 2023, so public domain in the US since 1 Jan 2024. HathiTrust also marks its 1928 University of Minnesota copies 'pd' / Full view (catalog record 101714616).",
+   "draft_number": 121,
+   "figure": "Diagram 25 (89)",
+   "printed_page": 195,
+   "pdf_page_1based": 215,
+   "page_url": "https://archive.org/details/shuttlecraftbook028554mbp/page/n214/mode/1up",
+   "text_pages": "p. 196 (notes: 'not, strictly speaking, an American colonial pattern ... There are in this pattern two pattern-sheds only, and a four-treadle tie-up can be used. In weaving on the ordinary six-treadle tie-up, treadles 2 and 4 are not used.')"
+  },
+  "structure": "overshot, two-block, on opposites",
+  "shafts": 4,
+  "threading": {
+   "reading_order": "Read from the right-hand end of the printed graphic draft (marked 'Begin'), i.e. in the order the book says to thread (p. 115: 'beginning with the first block on the right'). Printed rows are labelled 4,3,2,1 top to bottom; row 1 = harness 1 = front harness (pp. 95-96).",
+   "threads": [
+    1,
+    2,
+    3,
+    4,
+    1,
+    2,
+    3,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    1,
+    2,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    4
+   ],
+   "count": 44,
+   "printed_count_label": "44"
+  },
+  "tieup": {
+   "shed": "sinking (counterbalance): an X ties the treadle so that the harness SINKS",
+   "treadles_sink": {
+    "1": [
+     1,
+     2
+    ],
+    "2": [
+     2,
+     3
+    ],
+    "3": [
+     3,
+     4
+    ],
+    "4": [
+     1,
+     4
+    ],
+    "A": [
+     2,
+     4
+    ],
+    "B": [
+     1,
+     3
+    ]
+   },
+   "as_printed": "Diagram 6 (p. 158), box 'Tie-Up all Patterns', columns 1 2 3 4 A B, rows 4 3 2 1 top to bottom; X's: row 4 under 3,4,A; row 3 under 2,3,B; row 2 under 1,2,A; row 1 under 1,4,B. Same tie-up in words on pp. 95-96 (treadle 1 = two front lamms, 2 = two middle, 3 = two back, 4 = front and back, A = second and fourth, B = first and third). p. 97: 'The crosses on the tie-up drafts indicate ties that cause the indicated harnesses to sink.'",
+   "rising_shed_equivalent": {
+    "1": [
+     3,
+     4
+    ],
+    "2": [
+     1,
+     4
+    ],
+    "3": [
+     1,
+     2
+    ],
+    "4": [
+     2,
+     3
+    ],
+    "A": [
+     1,
+     3
+    ],
+    "B": [
+     2,
+     4
+    ]
+   },
+   "rising_equivalent_basis": "Derived by tying the blanks instead of the X's, which Atwater gives as the rule for rising-only looms (p. 97: 'On the parlor loom the blanks only are tied') and spells out for lever table looms on p. 115 ('for \"1,\" read 3&4, for \"2,\" read 1&4, for \"3\" read 1&2, for \"4\" read 2&3'). Tabby complements (A->1&3, B->2&4) are my derivation by the same rule.",
+   "pattern_treadles": "1-4",
+   "tabby_treadles": "A, B"
+  },
+  "treadling": {
+   "as_printed": "No sequence printed for No. 121; only: two pattern-sheds only; on the six-treadle tie-up treadles 2 and 4 are not used (i.e. pattern on treadles 1 and 3).",
+   "sequence": null,
+   "tabby": "Atwater p. 115: 'Treadling directions, when written out, indicate the pattern shots only, the alternating tabby shots being understood.' p. 113 gives the order: tabby B, pattern, tabby A, pattern, ..."
+  },
+  "checks": {
+   "thread_count": 44,
+   "junctions_checked": 43,
+   "failures": [],
+   "repeat_wraparound_ok": true
+  },
+  "confidence": {
+   "name": "high",
+   "threading": "high",
+   "tieup": "high",
+   "treadling": "low (book gives no sequence)"
+  }
+ },
+ {
+  "id": "atwater-1928-291-herringbone-goose-eye",
+  "name_as_printed": "Herring-Bone and Goose-Eye, No 291",
+  "source": {
+   "title": "The Shuttle-Craft Book of American Hand-Weaving",
+   "author": "Mary Meigs Atwater",
+   "publisher": "The Macmillan Company, New York",
+   "year": 1928,
+   "copyright_page": "COPYRIGHT, 1928, By THE MACMILLAN COMPANY. Set up and electrotyped. Published October 1928.",
+   "scan_item_url": "https://archive.org/details/shuttlecraftbook028554mbp",
+   "scan_pdf_url": "https://archive.org/download/shuttlecraftbook028554mbp/shuttlecraftbook028554mbp.pdf",
+   "same_scan_also_at": "https://archive.org/details/in.ernet.dli.2015.179553 (Digital Library of India copy; its page images are 99.99% pixel-identical to the item above, PDF page index = this item's index - 1, so it is NOT an independent scan)",
+   "public_domain_basis": "US publication 1928 with notice; US copyright term for 1928 works ended 31 Dec 2023, so public domain in the US since 1 Jan 2024. HathiTrust also marks its 1928 University of Minnesota copies 'pd' / Full view (catalog record 101714616).",
+   "draft_number": 291,
+   "figure": "Diagram 47 (126)",
+   "printed_page": 270,
+   "pdf_page_1based": 290,
+   "page_url": "https://archive.org/details/shuttlecraftbook028554mbp/page/n289/mode/1up",
+   "text_pages": "p. 272 (notes, PDF page 292)"
+  },
+  "structure": "twill (2/2 point twill threading: herringbone or goose-eye by treadling)",
+  "shafts": 4,
+  "threading": {
+   "reading_order": "Read from the right-hand end of the printed graphic draft (marked 'Begin'), i.e. in the order the book says to thread (p. 115: 'beginning with the first block on the right'). Printed rows are labelled 4,3,2,1 top to bottom; row 1 = harness 1 = front harness (pp. 95-96).",
+   "threads": [
+    1,
+    2,
+    3,
+    4,
+    1,
+    2,
+    3,
+    4,
+    1,
+    2,
+    3,
+    4,
+    3,
+    2,
+    1,
+    4,
+    3,
+    2,
+    1,
+    4,
+    3,
+    2
+   ],
+   "count": 22,
+   "printed_count_label": "22 (left label read as 22; tick 20 two columns from the left end)"
+  },
+  "tieup": {
+   "shed": "sinking (counterbalance): an X ties the treadle so that the harness SINKS",
+   "treadles_sink": {
+    "1": [
+     1,
+     2
+    ],
+    "2": [
+     2,
+     3
+    ],
+    "3": [
+     3,
+     4
+    ],
+    "4": [
+     1,
+     4
+    ],
+    "A": [
+     2,
+     4
+    ],
+    "B": [
+     1,
+     3
+    ]
+   },
+   "as_printed": "'Tie-up 291' drawn beside the draft: 6 treadles labelled 1-6 (X's in every other column of the grid): row 4 under 3,4,5; row 3 under 2,3,6; row 2 under 1,2,5; row 1 under 1,4,6 -> treadle 1 = 1&2, 2 = 2&3, 3 = 3&4, 4 = 1&4, 5 = 2&4, 6 = 1&3 (sinking). Text p. 272: 'should be woven on an ordinary four-harness tie-up, though as a rule the tabby treadles are not required.'",
+   "rising_shed_equivalent": {
+    "1": [
+     3,
+     4
+    ],
+    "2": [
+     1,
+     4
+    ],
+    "3": [
+     1,
+     2
+    ],
+    "4": [
+     2,
+     3
+    ],
+    "A": [
+     1,
+     3
+    ],
+    "B": [
+     2,
+     4
+    ]
+   },
+   "rising_equivalent_basis": "Derived by tying the blanks instead of the X's, which Atwater gives as the rule for rising-only looms (p. 97: 'On the parlor loom the blanks only are tied') and spells out for lever table looms on p. 115 ('for \"1,\" read 3&4, for \"2,\" read 1&4, for \"3\" read 1&2, for \"4\" read 2&3'). Tabby complements (A->1&3, B->2&4) are my derivation by the same rule.",
+   "pattern_treadles": "1-4",
+   "tabby_treadles": "5, 6 (= A, B); not used for this twill"
+  },
+  "treadling": {
+   "as_printed": "When this threading is treadled: 1, 2, 3, 4, 1, 2, 3, 4 repeated for the whole length of the fabric a 'Herring-Bone' pattern is the result. When treadled 'as drawn in' - 1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 2, 1, 4, 3, 2, 1, 4, 3, 2 - we have the pattern known as 'Goose-Eye.'",
+   "variants": {
+    "herring-bone": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "goose-eye": [
+     1,
+     2,
+     3,
+     4,
+     1,
+     2,
+     3,
+     4,
+     1,
+     2,
+     3,
+     2,
+     1,
+     4,
+     3,
+     2,
+     1,
+     4,
+     3,
+     2
+    ]
+   },
+   "tabby": "none ('as a rule the tabby treadles are not required'; one shuttle)"
+  },
+  "checks": {
+   "note": "overshot checks not applicable to a twill; consecutive threads are on adjacent shafts throughout (verified)",
+   "thread_count": 22
+  },
+  "confidence": {
+   "name": "high",
+   "threading": "high",
+   "tieup": "high",
+   "treadling": "high"
+  }
+ },
+ {
+  "id": "worst-1918-big-diamond",
+  "name_as_printed": "The Big Diamond",
+  "source": {
+   "title": "Foot-Power Loom Weaving",
+   "author": "Edward F. Worst",
+   "publisher": "The Bruce Publishing Company, Milwaukee, Wis.",
+   "year": 1918,
+   "copyright_page": "Copyright, 1918 by Edward F. Worst (archive.org metadata: date [c1918], 211 p.)",
+   "scan_item_url": "https://archive.org/details/loomweafootpower00worsrich",
+   "scan_pdf_url": "https://archive.org/download/loomweafootpower00worsrich/loomweafootpower00worsrich.pdf",
+   "public_domain_basis": "US publication 1918; public domain in the US (archive.org flags the item NOT_IN_COPYRIGHT).",
+   "figure": "Fig. 77 - The Big Diamond. Draft of Pattern (also Fig. 76, the same draft with each group marked)",
+   "printed_page": 60,
+   "pdf_page_1based": 70,
+   "page_url": "https://archive.org/details/loomweafootpower00worsrich/page/n69/mode/1up",
+   "page_image_read": "https://archive.org/download/loomweafootpower00worsrich/page/n69.jpg (2748x2098; the PDF's own images are only 916x700)",
+   "text_pages": "pp. 59-63 (Chapter III, 'Reading a Draft', 'The Tie-Up', 'Weaving the Pattern'); heddle sticks numbered front to back: pp. 46-47 (Chapter II, Monk's Belt draft)"
+  },
+  "structure": "overshot ('Colonial pattern')",
+  "shafts": 4,
+  "threading": {
+   "reading_order": "As printed, read from the right ('In threading a pattern always begin to read at the right. When the first part is finished begin at the right of the second', p. 59). Rows labelled 4,3,2,1 top to bottom; Worst numbers heddle sticks from the front ('the heddle sticks just in front of the worker is number 1', Chapter II). Line 1 = threads 1-84, line 2 = threads 85-130.",
+   "threads": [
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    3,
+    1,
+    3,
+    1,
+    3,
+    1,
+    3,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    2,
+    4,
+    2,
+    4,
+    2,
+    4,
+    2,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    3,
+    1,
+    3,
+    1,
+    3,
+    1,
+    3,
+    1,
+    4,
+    2,
+    3,
+    1,
+    3,
+    1,
+    3,
+    1,
+    3,
+    1,
+    4,
+    2,
+    3,
+    1,
+    3,
+    1,
+    3,
+    1,
+    3,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    2,
+    4,
+    2,
+    4,
+    2,
+    4,
+    2,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    3,
+    1,
+    3,
+    1,
+    3,
+    1,
+    3,
+    1,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    4,
+    1,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    4,
+    1,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    4,
+    1
+   ],
+   "count": 130,
+   "threads_relabelled_to_odd_even_tabby": [
+    2,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    3,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    3,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    4,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    3,
+    4,
+    1,
+    2,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    3,
+    4,
+    1,
+    2,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    3,
+    4,
+    1
+   ],
+   "relabelling": "Worst's Colonial drafts use tabby 1&2 against 3&4 (p. 62: 'The plain weaving for this pattern is done by pressing down heddle sticks 1 and 2 at one time, and 3 and 4 the next'), so his blocks are 2-3, 1-3, 1-4, 2-4. 'threads_relabelled...' maps 1->1, 3->2, 2->3, 4->4 to the usual 1-3/2-4 tabby; this is the transposition Atwater describes (1928, p. 149: blocks written 1,3 become 1,2 and 2,4 become 3,4). The relabelled list is my derivation; it changes which physical shaft is which.",
+   "selvages": {
+    "right_selvage_as_printed": [
+     4,
+     2,
+     3,
+     1,
+     4,
+     2,
+     3,
+     1
+    ],
+    "left_selvage_as_printed": [
+     4,
+     2,
+     3,
+     1,
+     4,
+     2,
+     3,
+     1
+    ],
+    "note": "each selvage group is drawn as 8 ends under a '2X' brace ('The 2X indicates that the threads within the brace are to be threaded twice', p. 61) = 16 ends per side, 32 in all, matching the text's '32 threads for selvage'. Two blank columns separate the left selvage from the pattern on line 2."
+   },
+   "unresolved": "The text says 'The actual number of threads in this pattern is 168' and '108 threads (up to arrow)'. I count 130 drawn pattern ends (84 + 46). The arrow on line 2 falls after end 108 (84 + 24), which matches the text. The remaining 22 drawn ends after the arrow include a group of 10 (4,1 then 3,2 x4 in reading order) under a '4X' brace; no reading of '4X' I tried reproduces 168 (130 + 3x10 = 160; 130 + 3x8 = 154). Not resolved; threading given exactly as drawn, without applying the 4X brace."
+  },
+  "tieup": {
+   "shed": "sinking (treadles tied to lambs that draw the heddle sticks down; p. 62 'press down the first treadle which draws down heddle sticks 2 and 3')",
+   "as_printed": "p. 62: lambs 2 and 3 tied to the first treadle; 1 and 3 to the second; 1 and 4 to 'the fifth treadle which is next to the last, skipping the two center ones'; 4 and 2 to the last treadle; plain weave: lambs 1 and 2 to the right middle treadle, 3 and 4 to the left middle treadle.",
+   "treadles_sink": {
+    "first": [
+     2,
+     3
+    ],
+    "second": [
+     1,
+     3
+    ],
+    "right_middle_tabby": [
+     1,
+     2
+    ],
+    "left_middle_tabby": [
+     3,
+     4
+    ],
+    "fifth_next_to_last": [
+     1,
+     4
+    ],
+    "last": [
+     2,
+     4
+    ]
+   },
+   "flag": "Treadle positions: Worst counts treadles from the right in Chapter II ('numbers the treadles from right to left 1, 2, 3, 4'); applying that here is an inference. In 'Weaving the Pattern' (p. 63) the 1&4 treadle is called 'the fourth or next to the last', in 'The Tie-Up' (p. 62) 'the fifth'.",
+   "four_treadle_alternative": "p. 63: one treadle per heddle stick; press 2&3, then 1&3, 1&4, 2&4; plain weave 1&2 and 3&4."
+  },
+  "treadling": {
+   "as_printed": "p. 62-63: press the first treadle (2&3) as many times as there are threads in the first combination ('In this case there are eight'; 'press down the first treadle only six or even four times' if eight makes too large a spot), with a binder (tabby) after each pattern thread; then 1&3, 1&4, 2&4 '4, 6 or 8 times'. 'The draft shown at Fig. 77 tells all that must be known about a pattern'.",
+   "sequence": null,
+   "tabby": "binder after each pattern thread, alternating the two middle (tabby) treadles according to which side the binder shuttle is on (p. 62-63)",
+   "interpretation": "as drawn in, block by block, with the number of picks per block at the weaver's choice (8, 6 or 4 for 8-end blocks)"
+  },
+  "checks": {
+   "thread_count": 130,
+   "junctions_checked": 129,
+   "failures": [],
+   "repeat_wraparound_ok": true,
+   "mode": "Worst frame: alternation between {1,2} and {3,4}; blocks must pair one shaft from each set",
+   "relabelled_checks": {
+    "thread_count": 130,
+    "junctions_checked": 129,
+    "failures": [],
+    "repeat_wraparound_ok": true
+   }
+  },
+  "confidence": {
+   "name": "high",
+   "threading": "high for the 130 drawn ends; LOW for the repeat as a whole (168 vs 130 unresolved)",
+   "tieup": "high (shaft pairs); medium (treadle positions)",
+   "treadling": "medium (prose instructions, no full sequence)"
+  }
+ }
+]

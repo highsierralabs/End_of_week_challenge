@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Loom: validation</title>
+  <meta name="description" content="Loom's own code, run against known answers.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23f3ecdf'/%3E%3Cpath d='M0 3h16M0 7h16M0 11h16M0 15h16' stroke='%23a3402c' stroke-width='2'/%3E%3Cpath d='M3 0v16M11 0v16' stroke='%232a3f66' stroke-width='2'/%3E%3C/svg%3E">
+</head>
+<body>
+  <main id="v">
+    <p><a href="./">Back to the loom</a></p>
+    <h1>Loom, checked</h1>
+    <p class="lede">This page runs Loom's own code in your browser, the same modules the loom uses, and sets each result beside a known answer: a theorem, a published example, a book's printed draft, an exact solution. Nothing here is precomputed.</p>
+    <p id="summary">Running...</p>
+    <div id="rows"></div>
+  </main>
+  <script type="module" src="./src/validation/main.ts"></script>
+</body>
+</html>
