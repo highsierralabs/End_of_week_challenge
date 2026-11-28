@@ -72,20 +72,17 @@ Follow a cosmic-ray shower down through the atmosphere and onto the high desert.
 
 ## How it works
 
-[`.claude/skills/end-of-week-challenge/SKILL.md`](.claude/skills/end-of-week-challenge/SKILL.md) is the whole brief.
-Run as `/end-of-week-challenge`, Claude:
+**Choose a direction.** Claude offers three builds drawn from your own work: one close to it, one tangential and one
+from outside it. Pick one, or pick *Surprise me* and it chooses a fourth that it keeps secret until it ships.
 
-1. **Reads the budget**: the week's usage and the time to the reset. If more than half the week is left, it asks before
-   spending it. It sizes the build to what is left, keeps the last tenth for the release and stops at the reset.
-2. **Asks seven questions**, in two rounds. Round one offers three builds grounded in your own work (one close to it,
-   one tangential, one from outside it) and *Surprise me*, which picks a fourth it keeps secret until it ships, plus
-   questions on ambition, your material and the look. Round two has three follow-ups on the chosen direction.
-3. **Builds on its own**: no check-ins, one commit per unit of work, tested in a real browser on the production build
-   served from a subfolder.
-4. **Ships**: a README with a lead GIF and a closing build cost, third-party notices, a manifest entry with a card
-   picture and clip, the gate, a release tag and one push, which redeploys the site. Then it opens the live pages to
-   confirm they work.
-5. **Reports** what it built and why, what it verified, what is unfinished and the usage at start and finish.
+**Answer seven questions.** Four to begin with, the choice of build among them, then three follow-ups. They settle the
+direction, the ambition, what of yours it may use and the look before any building starts.
+
+**Let it build and report.** Claude works on its own within the week's allowance: it tests the build in a real browser,
+runs the repository's gate and ships with one push, which redeploys the site. Its closing report says what it built and
+why, what it verified, what is unfinished and what the run used.
+
+[`.claude/skills/end-of-week-challenge/SKILL.md`](.claude/skills/end-of-week-challenge/SKILL.md) is the whole brief.
 
 ## Run your own
 
@@ -135,12 +132,5 @@ gallery, the commit-message audit, a public-safety scan, a clean tree) runs befo
 See [docs/CHALLENGES.md](docs/CHALLENGES.md) for how a build is added, [docs/GOVERNANCE.md](docs/GOVERNANCE.md) for the
 rules (id-prefixed commit messages, one commit per unit of work, no automated commits, no rewriting of pushed history)
 and [docs/changes/LEDGER.md](docs/changes/LEDGER.md) for the change ledger.
-
-```bash
-git config core.hooksPath tools/githooks   # enable the commit-message hook
-node tools/build-site.mjs                  # build every challenge and assemble the site in _site/
-node tools/build-readme.mjs                # rewrite this page's gallery from challenges.json
-node tools/gate.mjs                        # the closeout gate
-```
 
 MIT licence ([LICENSE](LICENSE)); third-party notices in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
