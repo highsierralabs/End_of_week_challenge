@@ -46,7 +46,7 @@ and the gate's smoke tests run each build in GPU Chromium (`node tools/gate.mjs 
    you to run `/usage`), your hardware, and anything on the machine that is off limits. The skill reads the file first,
    and it wins over the skill where they differ.
 4. **Near the end of your week**, start Claude Code in your clone and run `/end-of-week-challenge`. Anything you type
-   after the command (an idea, a constraint, a different overrun) wins over the skill for that run.
+   after the command (an idea, a constraint, a share of the week to spend) wins over the skill for that run.
 
 The skill is a project skill, so it is there whenever Claude Code starts in the clone. To run it from anywhere, copy
 `.claude/skills/end-of-week-challenge/` into `~/.claude/skills/` and give the clone's path in your notes.

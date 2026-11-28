@@ -68,3 +68,4 @@
 | EOWC-DOC-20261127-033 | Wheelwork README (the machine, its trains and drift, validation, what was and was not verified, limits, build cost), mechanism and print-check notes, ten stills, the card and the lead clip |
 | EOWC-REL-20261127-034 | Release Wheelwork v1.0.0: manifest entry with card image and lead clip, root README list, third-party notices |
 | EOWC-DOC-20261128-001 | Build cost as a release requirement: the skill (section 6) specifies a closing Build cost section in each new README, with its sources, tables and caveats; CHALLENGES.md Releasing and the root README say so |
+| EOWC-CHG-20261128-002 | The skill no longer runs on into the new week: the 5% carry-over is removed, and a run stops at the reset, finished or not, or at the share the operator names for a run started early |

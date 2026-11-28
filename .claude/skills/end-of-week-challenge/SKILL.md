@@ -6,7 +6,7 @@ description: >-
   End of week challenge repository (https://github.com/highsierralabs/End_of_week_challenge
   or a fork of it) and its GitHub Pages site. Use only when the operator runs
   /end-of-week-challenge.
-argument-hint: "[optional notes: an idea, constraints, a different overrun %]"
+argument-hint: "[optional notes: an idea, constraints, a share of the week to spend]"
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -38,12 +38,12 @@ $ARGUMENTS
   usage percentage and the time to the reset from wherever the local notes say they are kept
   (a statusline cache, a usage log). With no such source, ask the operator to run `/usage` and
   tell you both figures; that question does not count as one of the seven below.
-- Spend what is left of this week. If you have not finished at the reset, you may go on into
-  the new week until it shows **5%** used, and then you stop, finished or not.
+- Spend what is left of this week, and **stop at the reset, finished or not**. Nothing carries
+  over into the new week: the challenge is what this week had left.
 - Sanity check before anything else: if the reset is more than two days away, or more than
   about half of the week is still unspent, this is probably not an end-of-week run. Tell the
-  operator what you see and ask what share to spend. That does not count as one of the seven
-  questions below either.
+  operator what you see and ask what share to spend. The share they name is then the limit, in
+  place of the reset. That does not count as one of the seven questions below either.
 - Size the project to the budget you actually have, and check usage at every unit boundary
   (if you have no source you can read during the run, size it conservatively and keep to the
   reset time). Hold back roughly the last tenth of the budget for the release steps in
