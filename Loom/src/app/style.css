@@ -139,3 +139,38 @@ p.nogl { color: #f3ead9; padding: 40px; max-width: 520px; }
 .panel button:disabled { opacity: 0.45; cursor: not-allowed; }
 .warnline { color: var(--bad) !important; }
 @media (max-width: 760px) { .blocks { grid-template-columns: 1fr; } .pgrid { max-width: 240px; } }
+
+/* Review fixes: labels that fit, touch, and a steady status line. */
+.short { display: none; }
+canvas.draftcanvas { touch-action: pan-x pan-y; }
+.transport .status { flex: 1 1 260px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.transport .status.hint { background: var(--madder); }
+@media (max-width: 1180px) {
+  .drawer .tabs .long { display: none; }
+  .drawer .tabs .short { display: inline; }
+  .drawer .tabs button { padding: 10px 9px 8px; }
+}
+@media (max-width: 760px), (max-width: 1100px) and (orientation: portrait) {
+  #app { grid-template-columns: 1fr; grid-template-rows: 44px 1fr auto; }
+  aside.drawer { grid-column: 1; grid-row: 3; height: 46vh; border-left: none; border-top: 1px solid #000; }
+  aside.drawer.closed { height: 46px; }
+  aside.drawer.closed .verdict, aside.drawer.closed .panel { display: none; }
+  .drawer .collapse { display: block; width: 46px; background: none; border: none; }
+  .drawer .collapse::after { content: ''; display: block; margin: 0 auto; width: 10px; height: 10px; border-right: 2px solid var(--ink2); border-bottom: 2px solid var(--ink2); transform: rotate(45deg) translateY(-3px); }
+  .drawer.closed .collapse::after { transform: rotate(-135deg) translateY(-3px); }
+  .views .off .long { display: none; }
+  .views .off .short { display: inline; }
+}
+@media (max-width: 760px) {
+  .views { gap: 0; }
+  .views button { padding: 8px 6px; min-height: 38px; font-size: 13px; }
+  .views .off { margin-left: 2px; }
+  .transport .speed { display: flex; padding: 3px 7px; }
+  .transport .speed span { display: none; }
+  .transport .speed input { width: 64px; }
+  .transport .status { flex-basis: 100%; }
+  .tools .stepper button { min-width: 34px; min-height: 34px; }
+  .yarnpick .sw { width: 34px; height: 30px; }
+  .panel button { min-height: 34px; }
+  .tour .stops button { min-height: 30px; }
+}

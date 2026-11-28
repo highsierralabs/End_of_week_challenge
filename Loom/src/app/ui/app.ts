@@ -56,8 +56,8 @@ export class App {
     const views: [ViewId, string][] = [['weaver', 'Weaver'], ['fell', 'Fell'], ['side', 'Side'], ['under', 'Treadles'], ['top', 'Cloth']];
     this.viewBar = el('nav', { class: 'views' },
       ...views.map(([id, label]) => el('button', { 'data-view': id, onclick: () => this.goView(id) }, label)),
-      el('button', { class: 'off', onclick: () => this.setTabOff() }, 'Off the loom'),
-      el('button', { class: 'snd', onclick: () => this.toggleSound(), title: 'Loom sounds' }, 'Sound'),
+      el('button', { class: 'off', onclick: () => this.setTabOff() }, el('span', { class: 'long' }, 'Off the loom'), el('span', { class: 'short' }, 'Off loom')),
+      el('button', { class: 'snd', onclick: () => this.toggleSound(), title: 'Loom sounds', 'aria-label': 'Loom sounds' }, 'Sound'),
     );
     const header = el('header', { class: 'top' },
       el('div', { class: 'brand' }, el('b', {}, 'Loom'), el('span', { class: 'sep' }, '/'), this.title),
@@ -76,8 +76,8 @@ export class App {
       this.status,
     );
     this.tabs = el('div', { class: 'tabs', role: 'tablist' });
-    for (const [id, label] of [['book', 'Pattern book'], ['draft', 'Draft'], ['yarns', 'Yarns and cloth'], ['tour', 'Tour'], ['about', 'About']] as [Tab, string][]) {
-      this.tabs.append(el('button', { role: 'tab', 'data-tab': id, onclick: () => this.setTab(id) }, label));
+    for (const [id, label, short] of [['book', 'Pattern book', 'Book'], ['draft', 'Draft', 'Draft'], ['yarns', 'Yarns and cloth', 'Yarns'], ['tour', 'Tour', 'Tour'], ['about', 'About', 'About']] as [Tab, string, string][]) {
+      this.tabs.append(el('button', { role: 'tab', 'data-tab': id, onclick: () => this.setTab(id) }, el('span', { class: 'long' }, label), el('span', { class: 'short' }, short)));
     }
     this.panel = el('div', { class: 'panel' });
     this.verdict = el('div', { class: 'verdict' });
@@ -90,7 +90,7 @@ export class App {
     this.root.append(header, el('main', { class: 'main' }, this.stageHost, transport), this.drawer, this.tip);
 
     this.panel.addEventListener('rerender', () => { this.renderTab(); this.markView(); });
-    this.draftView.onEdit = (h, ev) => this.editDraft(h, ev);
+    this.draftView.onEdit = (h, ev, first) => this.editDraft(h, ev, first);
     this.draftView.onHover = (h, x, y) => this.hoverDraft(h, x, y);
     window.addEventListener('keydown', (ev) => this.key(ev));
     this.markView();
@@ -108,19 +108,30 @@ export class App {
     const P = picks(this.model.draft);
     const k = (l.nextDraftPick() ?? this.model.next) % P;
     const p = this.model.draftPick(k);
-    l.enqueue({ mask: p.mask, yarn: p.yarn, treadles: this.model.draftTreadles(k), own: false, from: k });
+    if (!l.enqueue({ mask: p.mask, yarn: p.yarn, treadles: this.model.draftTreadles(k), own: false, from: k }) && !this.running) this.hint('The loom is still busy with the picks already pressed.');
   }
 
   /** Press a treadle yourself: a pick of your own with that treadle's lift. */
   pressTreadle(t: number) {
     const d = this.model.draft;
-    if (d.liftplan || t >= d.treadles) return;
+    if (d.liftplan) { this.hint('This draft is a liftplan: it has no treadles to press.'); return; }
+    if (t >= d.treadles) { this.hint(`This loom has ${d.treadles} treadle${d.treadles === 1 ? '' : 's'}.`); return; }
     const l = this.loom();
     const mask = (d.tieup[t] ?? []).reduce((m, s) => m | (1 << s), 0) >>> 0;
     this.sound.wake();
     if (!l) { this.model.weave({ mask }); return; }
-    if (!l.busy) l.enqueue({ mask, yarn: this.model.draftPick(this.model.next).yarn, treadles: [t], own: true, from: -1 });
+    if (!l.group.visible) { this.hooks.backToLoom(); this.markView(); }
+    if (!l.enqueue({ mask, yarn: this.model.draftPick(this.model.next).yarn, treadles: [t], own: true, from: -1 })) this.hint('The loom is still busy with the picks already pressed.');
   }
+
+  /** A short message in the status line, for a few seconds. */
+  hint(text: string) {
+    this.status.textContent = text;
+    this.status.classList.add('hint');
+    clearTimeout(this.hintTimer);
+    this.hintTimer = window.setTimeout(() => { this.status.classList.remove('hint'); this.updateStatus(); }, 2600);
+  }
+  private hintTimer = 0;
 
   toggleRun(on = !this.running) {
     this.running = on;
@@ -190,12 +201,15 @@ export class App {
   setTab(t: Tab) {
     this.tab = t;
     this.drawer.classList.remove('closed');
-    this.renderTab();
+    this.renderTab(true);
   }
 
-  renderTab() {
+  /** Draw the open tab again; `top` scrolls it back to its start (a new place, not an update). */
+  renderTab(top = false) {
+    const scroll = this.panel.scrollTop;
     for (const b of this.tabs.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', b.dataset.tab === this.tab);
     clear(this.panel);
+    queueMicrotask(() => { this.panel.scrollTop = top ? 0 : scroll; });
     this.panel.className = `panel ${this.tab}`;
     if (this.tab === 'book') this.renderBook();
     else if (this.tab === 'draft') this.renderDraft();
@@ -233,7 +247,8 @@ export class App {
     const floatText = `Longest float: ${fl.longest} thread${fl.longest === 1 ? '' : 's'} (${fmt(fl.longestMm, 1)} mm)`;
     const long = fl.longestMm > 8;
     this.verdict.className = `verdict ${ok ? 'good' : v.kind === 'two' ? 'info' : 'bad'}`;
-    this.verdict.append(el('b', {}, ok ? 'It will hold.' : v.kind === 'two' ? 'Two layers.' : 'It will not hold.'), ' ', v.text.replace(/^The cloth hangs together: /, ''), el('span', { class: long ? 'warn' : '' }, ` ${floatText}${long ? ': long enough to snag.' : '.'}`));
+    const body = ok ? 'Every thread is held by the others.' : v.text;
+    this.verdict.append(el('b', {}, ok ? 'It will hold.' : v.kind === 'two' ? 'Two layers.' : 'It will not hold.'), ' ', body, el('span', { class: long ? 'warn' : '' }, ` ${floatText}${long ? ': long enough to snag.' : '.'}`));
     if (a.problems.length) this.verdict.append(el('div', { class: 'problems' }, a.problems.join(' ')));
   }
 
@@ -250,7 +265,7 @@ export class App {
       for (const e of items) {
         const d = e.make();
         const sw = swatch(d, 84, 56);
-        const card = el('button', { class: `card${this.model.entryId === e.id ? ' on' : ''}`, 'data-id': e.id, onclick: () => { this.loom()?.halt(); this.toggleRun(false); this.model.loadEntry(e.id); this.hooks.backToLoom(); this.renderTab(); } },
+        const card = el('button', { class: `card${this.model.entryId === e.id ? ' on' : ''}`, 'data-id': e.id, onclick: () => { this.loom()?.halt(); this.toggleRun(false); this.model.loadEntry(e.id); this.hooks.backToLoom(); this.markView(); } },
           sw,
           el('span', { class: 'txt' }, el('b', {}, e.name), el('span', {}, e.blurb), e.source ? el('em', {}, e.source) : null),
         );
@@ -270,14 +285,16 @@ export class App {
         this.model.load(d, null);
         this.setTab('draft');
       } catch (err) {
-        alertLine(host, err instanceof WifError ? err.message : `That file could not be read: ${String(err)}`);
+        alertLine(wifRow, err instanceof WifError ? err.message : `That file could not be read: ${String(err)}`);
+        file.value = '';
       }
     });
-    host.append(el('div', { class: 'row' },
+    const wifRow = el('div', { class: 'row' },
       el('button', { onclick: () => file.click() }, 'Open a WIF file'),
       el('button', { onclick: () => this.exportWif() }, 'Save this draft as WIF'),
       file,
-    ), el('p', { class: 'small' }, 'WIF, the Weaving Information File, is the format weaving programs exchange drafts in. The file stays on your device.'));
+    );
+    host.append(wifRow, el('p', { class: 'small' }, 'WIF, the Weaving Information File, is the format weaving programs exchange drafts in. The file stays on your device.'));
   }
 
   // ----------------------------------------------------------------------- block designer
@@ -304,7 +321,7 @@ export class App {
             el('button', { onclick: () => { this.profileGrid = g.map((row) => row.map(() => false)); draw(); } }, 'Clear'),
             el('button', { onclick: () => { this.profileGrid = samplePicture(); draw(); } }, 'Start again'))),
         el('div', { class: 'pside' },
-          el('p', { class: 'small' }, `Columns filled in the same rows can be threaded alike, so they are one block. This picture has ${b.count} block${b.count === 1 ? '' : 's'}.`),
+          el('p', { class: 'small' }, b.rows.every((r) => r.length === 0) ? 'Columns filled in the same rows can be threaded alike, so they are one block. Fill some squares to draw a picture.' : `Columns filled in the same rows can be threaded alike, so they are one block. This picture has ${b.count} block${b.count === 1 ? '' : 's'}.`),
           el('div', { class: 'row' }, ...structures.map(([s, label]) => el('button', { class: s === this.profileStructure ? 'on' : '', onclick: () => { this.profileStructure = s; draw(); } }, label))),
           el('p', { class: `small ${p.ok ? '' : 'warnline'}` }, p.why),
           el('button', { class: 'primary', disabled: !p.ok, onclick: () => this.weaveBlocks() }, 'Put it on the loom'),
@@ -391,10 +408,10 @@ export class App {
     this.renderTab();
   }
 
-  private editDraft(h: Hit, ev: PointerEvent) {
+  private editDraft(h: Hit, ev: PointerEvent, first: boolean) {
     const m = this.model;
     switch (h.region) {
-      case 'threading': m.edit((d) => { d.threading[h.col] = d.threading[h.col] === h.row && ev.type === 'pointerdown' ? -1 : h.row; }, true); break;
+      case 'threading': m.edit((d) => { d.threading[h.col] = d.threading[h.col] === h.row && first ? -1 : h.row; }, true); break;
       case 'tieup': m.edit((d) => { const t = d.tieup[h.col]!; const i = t.indexOf(h.row); if (i >= 0) t.splice(i, 1); else { t.push(h.row); t.sort((a, b) => a - b); } }); this.loom()?.rebuild(m.draft, m.cloth); break;
       case 'treadling': m.edit((d) => { const r = d.treadling[h.row]!; if (ev.shiftKey) { const i = r.indexOf(h.col); if (i >= 0) r.splice(i, 1); else r.push(h.col); } else d.treadling[h.row] = [h.col]; }); break;
       case 'liftplan': m.edit((d) => { const r = d.liftplan![h.row]!; const i = r.indexOf(h.col); if (i >= 0) r.splice(i, 1); else { r.push(h.col); r.sort((a, b) => a - b); } }); break;
@@ -501,14 +518,22 @@ export class App {
     host.append(el('h3', {}, 'Sett and beat'),
       el('label', { class: 'slider' }, el('span', {}, 'Sett'), sett, settOut),
       el('label', { class: 'slider' }, el('span', {}, 'Beat'), beat, beatOut),
-      el('p', { class: 'small' }, `The warp covers ${Math.round(cover.warp * 100)}% of the cloth's width and the weft ${Math.round(cover.weft * 100)}% of its length, counting each yarn's diameter against its spacing. ${cover.warp > 0.95 && cover.weft > 0.95 ? 'Both close: a dense, stiff cloth.' : cover.warp > cover.weft * 1.5 ? 'The warp dominates: a warp-faced cloth.' : cover.weft > cover.warp * 1.5 ? 'The weft dominates: a weft-faced cloth.' : 'Near balanced.'} Changing the sett re-warps the loom.`),
+      el('p', { class: `small${cover.warp > 1.15 || cover.weft > 1.15 ? ' warnline' : ''}` }, coverText(cover, this.model.analysis.hang.verdict.kind === 'two')),
     );
   }
 
+  /**
+   * Change a yarn everywhere it is used, including the cloth already woven (a preview, not a
+   * re-warp: the cloth is kept). Its name follows what it now is.
+   */
   private setYarn(i: number, patch: Partial<Draft['yarns'][number]>) {
-    const usedInWarp = this.model.draft.warp.includes(i);
-    this.model.edit((d) => { Object.assign(d.yarns[i]!, patch); }, usedInWarp);
-    if (!usedInWarp) this.loom()?.rebuild(this.model.draft, this.model.cloth);
+    this.model.edit((d) => {
+      const y = d.yarns[i]!;
+      Object.assign(y, patch);
+      const fibre = y.fibre[0]!.toUpperCase() + y.fibre.slice(1);
+      y.name = `${fibre}, ${fmt(y.diameter, 2)} mm, ${y.plies}-ply, ${y.twist} twist`;
+    });
+    this.loom()?.rebuild(this.model.draft, this.model.cloth);
   }
 
   // ------------------------------------------------------------------------------ tooltip
@@ -524,19 +549,40 @@ export class App {
   hideTip() { this.tip.classList.remove('on'); }
 }
 
+/** Share of the width the warp covers and of the length the weft covers: mean yarn diameter against spacing. */
 export function coverFactors(d: Draft): { warp: number; weft: number } {
-  const wy = d.yarns[d.warp[0] ?? 0]!, fy = d.yarns[d.weft[0] ?? 0]!;
-  return { warp: (wy.diameter / 10) * d.epc, weft: (fy.diameter / 10) * d.ppc };
+  const mean = (ids: number[]) => (ids.length ? ids.reduce((s, y) => s + (d.yarns[y]?.diameter ?? 0), 0) / ids.length : 0);
+  const warpIds = d.warp.filter((_, e) => d.threading[e]! >= 0);
+  return { warp: (mean(warpIds) / 10) * d.epc, weft: (mean(d.weft) / 10) * d.ppc };
+}
+
+function coverText(c: { warp: number; weft: number }, layers: boolean): string {
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  let s = `The warp covers ${pct(c.warp)} of the cloth's width and the weft ${pct(c.weft)} of its length, counting each yarn's diameter against its spacing${layers ? ', with both layers counted together' : ''}. `;
+  if (c.warp > 1.15 || c.weft > 1.15) s += `More than the yarns can lie side by side: a real ${c.warp > 1.15 ? 'reed would not take this sett' : 'beater could not pack this beat'} without crushing them, and Loom draws them squeezed.`;
+  else if (c.warp > 0.95 && c.weft > 0.95) s += 'Both close: a dense, stiff cloth.';
+  else if (c.warp > c.weft * 1.5) s += 'The warp dominates: a warp-faced cloth.';
+  else if (c.weft > c.warp * 1.5) s += 'The weft dominates: a weft-faced cloth.';
+  else s += 'Near balanced.';
+  return `${s} Changing the sett re-warps the loom and cuts off the cloth.`;
 }
 
 /** A little picture of a draft's drawdown, for the pattern book. */
 export function swatch(d: Draft, w: number, h: number): HTMLCanvasElement {
-  const c = el('canvas', { class: 'swatch', width: String(w * 2), height: String(h * 2) }) as HTMLCanvasElement;
+  // One crossing to a CSS pixel, drawn at the screen's own pixel density so nothing is resampled.
+  const dpr = Math.max(1, Math.round(Math.min(3, window.devicePixelRatio || 1)));
+  const c = el('canvas', { class: 'swatch', width: String(w * dpr), height: String(h * dpr) }) as HTMLCanvasElement;
   c.style.width = `${w}px`; c.style.height = `${h}px`;
   const g = c.getContext('2d')!;
   const E = ends(d), P = picks(d);
-  const cell = 2;
-  const cols = Math.min(E, Math.floor((w * 2) / cell)), rows = Math.ceil((h * 2) / cell);
+  const cell = dpr * 2;
+  const cols = Math.min(E, Math.ceil((w * dpr) / cell)), rows = Math.ceil((h * dpr) / cell);
+  // Warp on top is drawn a little darker, so a cloth of one colour still shows its structure.
+  const shade = new Map<string, string>();
+  const dark = (hex: string) => {
+    if (!shade.has(hex)) { const n = parseInt(hex.slice(1), 16); const k = 0.8; shade.set(hex, `rgb(${((n >> 16) & 255) * k | 0},${((n >> 8) & 255) * k | 0},${(n & 255) * k | 0})`); }
+    return shade.get(hex)!;
+  };
   const masks = (d.liftplan ? d.liftplan : d.treadling).map((_, p) => {
     if (d.liftplan) return d.liftplan[p]!.reduce((m, s) => m | (1 << s), 0);
     return d.treadling[p]!.reduce((m, t) => m | (d.tieup[t] ?? []).reduce((mm, s) => mm | (1 << s), 0), 0);
@@ -546,17 +592,20 @@ export function swatch(d: Draft, w: number, h: number): HTMLCanvasElement {
     for (let e = 0; e < cols; e++) {
       const s = d.threading[e]!;
       const up = s >= 0 && (masks[p]! & (1 << s));
-      g.fillStyle = d.yarns[up ? d.warp[e]! : d.weft[p]!]!.color;
+      const col = d.yarns[up ? d.warp[e]! : d.weft[p]!]!.color;
+      g.fillStyle = up ? dark(col) : col;
       g.fillRect(e * cell, r * cell, cell, cell);
     }
   }
   return c;
 }
 
-function alertLine(host: HTMLElement, text: string) {
-  const p = el('p', { class: 'alert' }, text);
-  host.prepend(p);
-  setTimeout(() => p.remove(), 8000);
+/** A message just after the element given, replacing any earlier one there, until the next action. */
+function alertLine(at: HTMLElement, text: string) {
+  at.parentElement?.querySelectorAll('.alert').forEach((a) => a.remove());
+  const p = el('p', { class: 'alert', role: 'alert' }, text);
+  at.after(p);
+  p.scrollIntoView({ block: 'nearest' });
 }
 
 export { shaftsOf };

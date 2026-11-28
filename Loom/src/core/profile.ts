@@ -41,6 +41,8 @@ export interface Plan { structure: Structure; ok: boolean; shafts: number; why: 
 
 /** What each structure would need for these blocks, and whether it can weave them at all. */
 export function plan(b: Blocks, s: Structure): Plan {
+  const blocks = (n: number) => `${n} block${n === 1 ? '' : 's'}`;
+  if (b.rows.every((r) => r.length === 0)) return { structure: s, ok: false, shafts: 0, why: 'Fill some squares first: an empty picture has no pattern to weave.' };
   if (s === 'overshot') {
     const multi = b.rows.findIndex((r) => r.length > 1);
     if (b.count > 4) return { structure: s, ok: false, shafts: 4, why: `Overshot on four shafts has four blocks; this picture needs ${b.count}.` };
@@ -48,16 +50,16 @@ export function plan(b: Blocks, s: Structure): Plan {
     // An empty row is woven on a block the picture does not use; with all four in use there is none.
     const empty = b.rows.findIndex((r) => r.length === 0);
     if (empty >= 0 && b.count >= 4) return { structure: s, ok: false, shafts: 4, why: `Row ${empty + 1} shows no pattern, which overshot weaves on a block the picture does not use; all four are in use.` };
-    return { structure: s, ok: true, shafts: 4, why: `Four shafts: ${b.count} block${b.count === 1 ? '' : 's'}, each a pair of neighbouring shafts. Neighbouring blocks share a shaft, so their edges show half-tones.` };
+    return { structure: s, ok: true, shafts: 4, why: `Four shafts for ${blocks(b.count)}: each block is a pair of neighbouring shafts, and neighbouring blocks share a shaft, so their edges show half-tones.` };
   }
   if (s === 'summer-winter') {
     const shafts = 2 + b.count;
     if (shafts > 24) return { structure: s, ok: false, shafts, why: `Summer and winter needs two shafts plus one per block: ${shafts}, more than the loom has.` };
-    return { structure: s, ok: true, shafts, why: `${shafts} shafts: two tie-down shafts and one for each of the ${b.count} blocks. Any blocks can show together.` };
+    return { structure: s, ok: true, shafts, why: `${shafts} shafts: two tie-down shafts and one for each of ${b.count === 1 ? 'the one block' : `the ${b.count} blocks`}. Any blocks can show together.` };
   }
   const shafts = 4 * b.count;
   if (shafts > 24) return { structure: s, ok: false, shafts, why: `Double weave needs four shafts per block: ${shafts}, more than the loom has (six blocks at most).` };
-  return { structure: s, ok: true, shafts, why: `${shafts} shafts: four for each of the ${b.count} blocks. Each square is one colour's cloth on top of the other's.` };
+  return { structure: s, ok: true, shafts, why: `${shafts} shafts: four for each of ${b.count === 1 ? 'the one block' : `the ${b.count} blocks`}. Each square is one colour's cloth on top of the other's.` };
 }
 
 export interface ProfileYarns { light: Yarn; dark: Yarn; tabby: Yarn }

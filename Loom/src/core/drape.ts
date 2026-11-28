@@ -1245,6 +1245,8 @@ export class Cloth {
 
 /** Step a cloth for `seconds` at a fixed dt (default 1/60 s). Returns the number of steps. */
 export function settle(cloth: Cloth, seconds: number, dt = 1 / 60): number {
+  // A zero, negative or infinite step would never finish.
+  if (!(Number.isFinite(dt) && dt > 0 && Number.isFinite(seconds) && seconds >= 0)) throw new RangeError(`settle needs a positive step and a finite time (dt ${dt}, seconds ${seconds})`);
   const steps = Math.max(0, Math.round(seconds / dt));
   for (let s = 0; s < steps; s++) cloth.step(dt);
   return steps;

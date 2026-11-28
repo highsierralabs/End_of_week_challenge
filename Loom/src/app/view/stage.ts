@@ -78,9 +78,10 @@ export class Stage {
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 0.03;
-    this.controls.maxDistance = 5;
-    this.controls.maxPolarAngle = Math.PI * 0.62;
+    // Stay above the floor and inside the room.
+    this.controls.minDistance = 0.05;
+    this.controls.maxDistance = 3.2;
+    this.controls.maxPolarAngle = Math.PI * 0.495;
     this.controls.addEventListener('start', () => { this.glide = null; });
     this.setView('weaver', 0);
 

@@ -37,7 +37,7 @@ export class Model extends EventTarget {
 
   constructor(id = 'twill22') {
     super();
-    const e = entry(id) ?? LIBRARY[0]!;
+    const e = entry(id) ?? entry('twill22') ?? LIBRARY[0]!;
     this.draft = e.make();
     this.entryId = e.id;
   }

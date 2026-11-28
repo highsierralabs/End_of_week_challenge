@@ -16,7 +16,7 @@ export type Piece = 'scarf' | 'runner' | 'cushion';
 const PIECES: Record<Piece, { name: string; width: (W: number) => number; length: number; view: { pos: [number, number, number]; target: [number, number, number]; fov: number }; note: string }> = {
   scarf: { name: 'Scarf', width: (W) => W, length: 1.7, view: { pos: [1.0, 1.25, 1.5], target: [0, 0.75, 0], fov: 38 }, note: 'the width of the warp, 1.7 m long, hung over a rail' },
   runner: { name: 'Table runner', width: (W) => W, length: 2.0, view: { pos: [1.35, 1.45, 1.35], target: [0, 0.7, 0], fov: 38 }, note: 'the width of the warp, 2 m long, on a table' },
-  cushion: { name: 'Cushion', width: () => 0.42, length: 0.42, view: { pos: [0.55, 0.95, 0.75], target: [0, 0.52, 0], fov: 38 }, note: '42 cm square, front and back, stuffed, on a bench' },
+  cushion: { name: 'Cushion', width: () => 0.42, length: 0.42, view: { pos: [0.55, 0.95, 0.75], target: [0, 0.52, 0], fov: 38 }, note: '42 cm square, front and back sewn together and lightly stuffed, on a bench' },
 };
 
 export class OffLoom {
@@ -49,6 +49,9 @@ export class OffLoom {
 
   get visible(): boolean { return this.group.visible || this.macroGroup.visible; }
 
+  /** Called whenever a piece or the close-up is shown (the app stops Run then). */
+  onShow: () => void = () => {};
+
   hide() {
     if (!this.visible) return;
     this.group.visible = false;
@@ -56,6 +59,10 @@ export class OffLoom {
     this.loom.group.visible = true;
     this.piece = null;
     this.inMacro = false;
+    // Nothing off the loom is kept once it is put away: three.js frees nothing by itself.
+    this.disposeCloth();
+    this.disposeProps();
+    this.disposeMacro();
     if (this.stage.view === 'off' || this.stage.view === 'macro') this.stage.setView('weaver');
   }
 
@@ -68,6 +75,7 @@ export class OffLoom {
   }
 
   show(kind: Piece) {
+    this.onShow();
     this.piece = kind;
     this.inMacro = false;
     this.loom.halt();
@@ -75,7 +83,8 @@ export class OffLoom {
     this.macroGroup.visible = false;
     this.group.visible = true;
     this.disposeCloth();
-    this.props.clear();
+    this.disposeProps();
+    this.disposeMacro();
     const spec = PIECES[kind];
     const d = this.model.draft;
     const W = ends(d) / d.epc / 100;
@@ -93,7 +102,7 @@ export class OffLoom {
       this.cloth = runnerOnTable({ width, length, tableLength: 1.4, tableWidth: 0.8, tableHeight: 0.75, tableThickness: 0.04, mass, bend, friction: 0.5 });
       this.addTable();
     } else {
-      this.cloth = cushion({ width, length, floor: 0.45, mass, bend });
+      this.cloth = cushion({ width, length, floor: 0.45, mass, bend, fill: 1.1 });
       this.addBench();
     }
     const woven = this.wovenDraft(width, length);
@@ -190,6 +199,16 @@ export class OffLoom {
     this.props.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
   }
 
+  private disposeProps() {
+    this.props.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
+    this.props.clear();
+  }
+
+  private disposeMacro() {
+    this.macroGroup.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose(); });
+    this.macroGroup.clear();
+  }
+
   private disposeCloth() {
     if (this.mesh) {
       this.mesh.geometry.dispose();
@@ -210,16 +229,16 @@ export class OffLoom {
    * ply the other way. Shown 40 times life size.
    */
   macro() {
+    this.onShow();
     this.inMacro = true;
     this.piece = null;
     this.loom.halt();
     this.loom.group.visible = false;
     this.group.visible = false;
     this.macroGroup.visible = true;
-    for (const c of [...this.macroGroup.children]) {
-      c.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mt = m.material as THREE.Material | undefined; mt?.dispose(); });
-    }
-    this.macroGroup.clear();
+    this.disposeMacro();
+    this.disposeCloth();
+    this.disposeProps();
     const d = this.model.draft;
     const N = 12, M = 12;
     // The patch: the last picks woven, or the start of the draft.
@@ -250,22 +269,24 @@ export class OffLoom {
       const e = e0 + i;
       if (d.threading[((e % E) + E) % E]! < 0) continue;
       const y = d.yarns[d.warp[((e % E) + E) % E]!]!;
-      const yWeft = d.yarns[weftYarn(0)]!;
-      const amp = (y.diameter + yWeft.diameter) / 4;
       const pts: THREE.Vector3[] = [];
       for (let p = -1; p <= M; p++) {
-        const h = up(e, Math.max(0, Math.min(M - 1, p))) ? amp : -amp;
+        // Over or under each pick by half the two yarns' diameters, that pick's own weft included.
+        const pp = Math.max(0, Math.min(M - 1, p));
+        const amp = (y.diameter + d.yarns[weftYarn(pp)]!.diameter) / 4;
+        const h = up(e, pp) ? amp : -amp;
         pts.push(new THREE.Vector3(i * sx, h, -p * sz));
       }
       g.add(yarnMesh(pts, y, new THREE.Vector3(1, 0, 0), this.quality));
     }
     for (let p = 0; p < M; p++) {
       const y = d.yarns[weftYarn(p)]!;
-      const yWarp = d.yarns[d.warp[0] ?? 0]!;
-      const amp = (y.diameter + yWarp.diameter) / 4;
       const pts: THREE.Vector3[] = [];
       for (let i = -1; i <= N; i++) {
-        const h = up(e0 + Math.max(0, Math.min(N - 1, i)), p) ? -amp : amp;
+        const ii = Math.max(0, Math.min(N - 1, i));
+        const yWarp = d.yarns[d.warp[(((e0 + ii) % E) + E) % E]!]!;
+        const amp = (y.diameter + yWarp.diameter) / 4;
+        const h = up(e0 + ii, p) ? -amp : amp;
         pts.push(new THREE.Vector3(i * sx, h, -p * sz));
       }
       g.add(yarnMesh(pts, y, new THREE.Vector3(0, 0, 1), this.quality));
@@ -287,6 +308,7 @@ export class OffLoom {
         el('button', { onclick: () => { this.hide(); host.dispatchEvent(new Event('rerender', { bubbles: true })); } }, 'Back to the loom'),
       ),
       this.piece ? el('p', { class: 'small' }, `${PIECES[this.piece].name}: ${PIECES[this.piece].note}.`) : '',
+      this.model.analysis.hang.verdict.kind === 'two' ? el('p', { class: 'small warnline' }, 'This draft weaves two layers. Off the loom they are draped as one piece showing its top layer: not opened out to double width, nor as a tube, nor as two cloths.') : '',
       this.inMacro ? el('p', { class: 'small' }, 'Twelve ends by twelve picks from the cloth, 40 times life size. Each yarn is its plies twisted round each other, and each ply its fibres twisted the other way.') : '',
     );
   }

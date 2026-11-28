@@ -49,8 +49,8 @@ async function boot() {
   let loom: Loom | null = null;
   let off: OffLoom | null = null;
   const app = new App(root, model, () => stage, () => loom, sound, {
-    showOffLoom: (k) => off?.show(k),
-    showMacro: () => off?.macro(),
+    showOffLoom: (k) => { app?.toggleRun(false); off?.show(k); },
+    showMacro: () => { app?.toggleRun(false); off?.macro(); },
     backToLoom: () => off?.hide(),
   });
   g.app = app;
@@ -73,6 +73,7 @@ async function boot() {
   };
   off = new OffLoom(stage, model, loom, q);
   const offLoom = off;
+  off.onShow = () => app.toggleRun(false);
   app.offPanel = (host) => offLoom.panel(host);
   g.stage = stage; g.loom = loom; g.offLoom = off;
   // Record each pick exactly as the loom threw it.
@@ -94,12 +95,19 @@ async function boot() {
     } else if (kind === 'draft') {
       loom!.draft = model.draft;
     }
+    // The address names the draft from the pattern book, so a link opens it.
+    if (kind === 'warp') {
+      const url = new URL(location.href);
+      if (model.entryId) url.searchParams.set('d', model.entryId); else url.searchParams.delete('d');
+      history.replaceState(null, '', url);
+    }
   });
   stage.onFrame = (dt) => { loom!.update(dt); off!.update(dt); app.tick(); };
 
   // Hover and click on the loom.
   let downAt: { x: number; y: number } | null = null;
   const partAt = (x: number, y: number): LoomPart | null => {
+    if (!loom!.group.visible) return null; // off the loom, the loom is put away
     const hit = stage!.pick(x, y, loom!.pickables);
     return (hit?.object.userData.part as LoomPart | undefined) ?? null;
   };
@@ -107,10 +115,13 @@ async function boot() {
   stage.canvas.addEventListener('pointerup', (ev) => {
     if (!downAt || Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) > 5) return;
     const p = partAt(ev.clientX, ev.clientY);
+    // On a touch screen there is no hover: a tap names the part, for a moment.
+    if (p && ev.pointerType === 'touch') { app.showTip(loom!.describe(p), ev.clientX, ev.clientY); window.setTimeout(() => app.hideTip(), 2600); }
     if (p?.kind === 'treadle') app.pressTreadle(p.index);
     else if (p?.kind === 'beater' || p?.kind === 'shuttle') app.weaveOne();
   });
   stage.canvas.addEventListener('pointermove', (ev) => {
+    if (ev.pointerType === 'touch') return;
     if (ev.buttons) { app.hideTip(); return; }
     const p = partAt(ev.clientX, ev.clientY);
     if (p) app.showTip(loom!.describe(p), ev.clientX, ev.clientY); else app.hideTip();
@@ -122,14 +133,14 @@ async function boot() {
     load: (id) => { loom!.halt(); app.toggleRun(false); if (model.entryId !== id || model.cloth.length) model.loadEntry(id); offLoom.hide(); },
     view: (id) => { stage!.setView(id); app.markView(); },
     weave: (n) => { for (let i = 0; i < n; i++) model.weave(); },
-    weaveSlowly: () => { loom!.speed = 0.7; app.weaveOne(); app.weaveOne(); },
+    weaveSlowly: () => { app.weaveOne(); app.weaveOne(); },
     tab: (t) => app.setTab(t),
     untie: (s) => { model.edit((d) => { d.tieup = d.tieup.map((sh) => sh.filter((x) => x !== s)); }); loom!.rebuild(model.draft, model.cloth); },
-    offLoom: (kind) => { offLoom.show(kind); app.markView(); },
-    macro: () => { offLoom.macro(); app.markView(); },
+    offLoom: (kind) => { app.toggleRun(false); offLoom.show(kind); app.markView(); },
+    macro: () => { app.toggleRun(false); offLoom.macro(); app.markView(); },
     designer: () => { app.setTab('book'); document.querySelector('.blocks')?.scrollIntoView({ block: 'center' }); },
   };
-  const tour = new Tour(actions, () => { if (app.tab === 'tour') app.renderTab(); });
+  const tour = new Tour(actions, () => { if (app.tab === 'tour') app.renderTab(true); });
   g.tour = tour;
   app.tourPanel = (host) => tour.render(host);
   app.aboutPanel = (host) => renderAbout(host);

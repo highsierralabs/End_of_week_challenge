@@ -19,14 +19,16 @@ export class DraftView {
   cell = 7;
   colour = true;
   /** Picks drawn (at least the treadling, at most this many). */
-  maxRows = 480;
+  maxRows = 1200;
   /** First end shown, and the width available: only the ends that fit are drawn, so the tie-up and treadling stay in view. */
   e0 = 0;
   maxWidth = 100000;
   shownEnds = 0;
   onHover: (h: Hit | null, x: number, y: number) => void = () => {};
-  onEdit: (h: Hit, ev: PointerEvent) => void = () => {};
-  private dragging: Hit | null = null;
+  /** An edit: `first` is true for the square a press began on (a second click there empties it). */
+  onEdit: (h: Hit, ev: PointerEvent, first: boolean) => void = () => {};
+  private dragging: { start: Hit; last: Hit } | null = null;
+  private touch: { x: number; y: number; h: Hit } | null = null;
   private layout = { E: 0, P: 0, S: 0, T: 0, x0: 0, yThread: 0, yDown: 0, xRight: 0, xWeft: 0, w: 0, h: 0, lift: false };
 
   constructor(private model: Model) {
@@ -34,24 +36,49 @@ export class DraftView {
     this.canvas.addEventListener('pointerdown', (ev) => {
       const h = this.hit(ev);
       if (!h) return;
+      // A finger may be scrolling: edit on a tap, when it lifts without having moved.
+      if (ev.pointerType === 'touch') { this.touch = { x: ev.clientX, y: ev.clientY, h }; return; }
       this.canvas.setPointerCapture(ev.pointerId);
-      this.dragging = h;
-      this.onEdit(h, ev);
+      this.dragging = { start: h, last: h };
+      this.onEdit(h, ev, true);
     });
     this.canvas.addEventListener('pointermove', (ev) => {
-      const h = this.hit(ev);
-      this.onHover(h, ev.clientX, ev.clientY);
-      if (this.dragging && h && h.region === this.dragging.region && (h.col !== this.dragging.col || h.row !== this.dragging.row)) {
-        if (h.region === 'threading' || h.region === 'treadling' || h.region === 'warpColor' || h.region === 'weftColor') {
-          this.dragging = h;
-          this.onEdit(h, ev);
-        }
+      if (ev.pointerType !== 'touch') this.onHover(this.hit(ev), ev.clientX, ev.clientY);
+      if (this.touch && Math.hypot(ev.clientX - this.touch.x, ev.clientY - this.touch.y) > 8) this.touch = null;
+      const d = this.dragging;
+      if (!d) return;
+      // Painting stays on the row or column it began on, even if the canvas moves under the pointer.
+      const h = this.locked(ev, d.start);
+      if (h && (h.col !== d.last.col || h.row !== d.last.row)) {
+        d.last = h;
+        this.onEdit(h, ev, false);
       }
     });
-    const end = () => { this.dragging = null; };
-    this.canvas.addEventListener('pointerup', end);
-    this.canvas.addEventListener('pointercancel', end);
+    this.canvas.addEventListener('pointerup', (ev) => {
+      if (this.touch && ev.pointerType === 'touch') {
+        const t = this.touch;
+        this.touch = null;
+        if (Math.hypot(ev.clientX - t.x, ev.clientY - t.y) <= 8) this.onEdit(t.h, ev, true);
+      }
+      this.dragging = null;
+    });
+    this.canvas.addEventListener('pointercancel', () => { this.dragging = null; this.touch = null; });
     this.canvas.addEventListener('pointerleave', () => this.onHover(null, 0, 0));
+  }
+
+  /** The square under the pointer within a drag's region, with the drag's row (threading, colours) or column (treadling) kept. */
+  private locked(ev: { clientX: number; clientY: number }, start: Hit): Hit | null {
+    const r = this.canvas.getBoundingClientRect();
+    const x = ev.clientX - r.left, y = ev.clientY - r.top;
+    const L = this.layout, c = this.cell;
+    const clampC = (v: number, n: number) => Math.max(0, Math.min(n - 1, v));
+    switch (start.region) {
+      case 'threading': return { region: 'threading', col: this.e0 + clampC(Math.floor((x - L.x0) / c), L.E), row: start.row };
+      case 'warpColor': return { region: 'warpColor', col: this.e0 + clampC(Math.floor((x - L.x0) / c), L.E), row: 0 };
+      case 'treadling': return { region: 'treadling', col: start.col, row: clampC(Math.floor((y - L.yDown) / c), L.P) };
+      case 'weftColor': return { region: 'weftColor', col: 0, row: clampC(Math.floor((y - L.yDown) / c), L.P) };
+      default: return null;
+    }
   }
 
   private compute() {

@@ -106,7 +106,7 @@ const ATWATER_TABBY: [number, number] = [4, 5]; // treadles A and B
 export const HISTORICAL: Entry[] = [
   {
     id: 'honeysuckle', family: 'Overshot', name: 'Honeysuckle',
-    blurb: 'Atwater\'s worked example of overshot, treadled exactly as she prints it: a pattern pick on the block\'s treadle, then tabby, round and round.',
+    blurb: 'Atwater\'s worked example of overshot, treadled exactly as she prints it: a tabby pick, then a pattern pick on the block\'s treadle, round and round.',
     source: cite(A('atwater-1928-06-honeysuckle')),
     make: () => overshotFrom(A('atwater-1928-06-honeysuckle'), coverletLook('indigo'), printedTreadling(A('atwater-1928-06-honeysuckle')), ATWATER_TABBY),
   },

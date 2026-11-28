@@ -29,7 +29,7 @@ export const STOPS: Stop[] = [
     body: [
       'Cloth is two sets of threads crossing at right angles. The <b>warp</b> runs the length of the loom, wound on the warp beam at the back, over the back beam, through the heddles and the reed, to the cloth at the front. The <b>weft</b> is laid across it, one pass at a time. Each pass is a <b>pick</b>.',
       'Every warp end passes through the eye of one <b>heddle</b>, and every heddle hangs on one <b>shaft</b>. Lift a shaft and every end threaded on it goes up. Which shaft each end is on is the <b>threading</b>.',
-      'The shafts are lifted from below. Each <b>treadle</b> is tied by cords to some of the <b>lams</b>; pressing it pulls them down, and the jacks on top lift those shafts. Which shafts each treadle lifts is the <b>tie-up</b>. Hover over any part of the loom for its name.',
+      'The shafts are lifted from below. Each <b>treadle</b> is tied by cords to some of the <b>lams</b>; pressing it pulls them down, and the jacks on top lift those shafts. Which shafts each treadle lifts is the <b>tie-up</b>. Hover over any part of the loom, or tap it, for its name.',
     ],
     go: (a) => { a.load('twill22'); a.view('side'); },
   },
@@ -99,7 +99,7 @@ export const STOPS: Stop[] = [
     title: 'Overshot',
     body: [
       'A coverlet on four shafts. Two shuttles take turns: a fine <b>tabby</b> weft, which weaves plain cloth with the warp (shafts 1 and 3, then 2 and 4), and a thick, coloured <b>pattern</b> weft, which floats over the blocks of ends its treadle leaves down and so draws the pattern.',
-      'The threading is built from four overlapping blocks, 1-2, 2-3, 3-4 and 4-1, and every thread alternates odd and even shafts so the tabby always works. American households wove coverlets like this through the nineteenth century. This is Honeysuckle, the worked example in Mary Meigs Atwater\'s Shuttle-Craft Book of 1928, threaded and treadled exactly as she printed it; the pattern book has eight more drafts read from that book and from Edward Worst\'s of 1918.',
+      'The threading is built from four overlapping blocks, 1-2, 2-3, 3-4 and 4-1, and every thread alternates odd and even shafts so the tabby always works. American households wove coverlets like this through the nineteenth century. This is Honeysuckle, the worked example in Mary Meigs Atwater\'s Shuttle-Craft Book of 1928, threaded and treadled exactly as she printed it; the pattern book has eleven more drafts read from that book and from Edward Worst\'s of 1918.',
     ],
     go: (a) => { a.load('honeysuckle'); a.weave(300); a.view('top'); },
     extra: [{ label: 'Whig Rose', run: (a) => { a.load('whigrose'); a.weave(420); a.view('top'); } }],

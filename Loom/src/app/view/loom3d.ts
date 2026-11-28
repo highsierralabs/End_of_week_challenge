@@ -25,7 +25,8 @@ const Z_SHAFT0 = -0.62;
 const SHAFT_GAP = 0.013;
 const PIVOT = new THREE.Vector3(0, 0.1, -0.4);
 const SWORD = 0.7; // pivot to warp line
-const RING_ROWS = 2048;
+/** The cloth's ring of texture rows must hold every pick visible from the fell to the cloth beam: about a metre of cloth. */
+const ringRows = (ppc: number) => Math.max(1024, Math.ceil(1.0 * ppc * 100) + 64);
 const TREADLE_REST = -0.1;
 
 export interface LoomPart { kind: 'treadle' | 'shaft' | 'lam' | 'beater' | 'shuttle' | 'heddles' | 'cloth' | 'warp' | 'frame' | 'reed' | 'beam'; index: number }
@@ -109,6 +110,10 @@ export class Loom {
   private clothBeam!: THREE.Mesh;
   private clothBeamMat!: THREE.MeshStandardMaterial;
   private synced = 0;
+  private rows = 1024;
+  /** Textures this build made: disposing a material does not dispose its textures. */
+  private owned: THREE.Texture[] = [];
+  private own<T extends THREE.Texture>(t: T): T { this.owned.push(t); return t; }
 
   // Motion state.
   shed = 0; // 0 closed .. 1 open
@@ -154,6 +159,8 @@ export class Loom {
     this.shafts = []; this.lams = []; this.treadles = []; this.jacks = []; this.shaftCords = []; this.tieCords = []; this.sheets = []; this.shuttles = [];
     this.beater = new THREE.Group();
     this.cloth?.dispose();
+    for (const tx of this.owned) tx.dispose();
+    this.owned = [];
     this.current = null; this.queue = []; this.shed = 0; this.beat = 0; this.pressed = []; this.liftedMask = 0;
 
     const E = ends(d);
@@ -189,9 +196,9 @@ export class Loom {
     for (const z of [-0.54, -0.82]) { const top = box(2 * xo + 0.06, 0.06, 0.05, F); top.position.set(0, 1.33, z); this.built.add(tag(top, 'frame')); }
     const stretcher = box(2 * xo, 0.05, 0.05, F); stretcher.position.set(0, 0.05, Z_BACK + 0.06); this.built.add(tag(stretcher, 'frame'));
     // Warp beam with the warp wound on, and the cloth beam.
-    this.warpColors = rowTexture(d.warp.map((y, e) => (d.threading[e]! < 0 ? [70, 60, 50] : srgbBytes(d.yarns[y]!.color))));
+    this.warpColors = this.own(rowTexture(d.warp.map((y, e) => (d.threading[e]! < 0 ? [70, 60, 50] : srgbBytes(d.yarns[y]!.color)))));
     const warpBeam = cyl(0.05, 2 * xo, Dk); warpBeam.position.set(0, 0.22, Z_BACK + 0.03); this.built.add(tag(warpBeam, 'beam', 2));
-    const wound = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, W, 40, 1, true).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ map: this.warpColors, roughness: 0.9 }));
+    const wound = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, W, 40, 1, true).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ map: this.warpColors, color: 0xb0a89a, roughness: 0.95 }));
     // Map the warp colours across the beam: the cylinder's u runs round it, so rotate its uv.
     const uv = wound.geometry.getAttribute('uv') as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i));
@@ -216,7 +223,7 @@ export class Loom {
       const bot = box(2 * hw + 0.03, 0.018, 0.009, Lt); bot.position.y = Y_EYE_DOWN - 0.165; g.add(bot);
       for (const sx of [-1, 1]) { const side = box(0.016, 0.34, 0.009, Lt); side.position.set(sx * (hw + 0.007), Y_EYE_DOWN, 0); g.add(side); }
       for (const yy of [0.15, -0.15]) { const bar = cyl(0.0018, 2 * hw, steel); bar.position.set(0, Y_EYE_DOWN + yy, 0); g.add(bar); }
-      const heddles = stripeMaterial(rowTexture(threadMasks[s]!.map(() => [150, 155, 160])), maskTexture(threadMasks[s]!), E, { which: 1, half: 0.11, eye: 1, metal: true, roughness: 0.35 });
+      const heddles = stripeMaterial(this.own(rowTexture(threadMasks[s]!.map(() => [150, 155, 160]))), this.own(maskTexture(threadMasks[s]!)), E, { which: 1, half: 0.11, eye: 1, metal: true, roughness: 0.35 });
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, 0.3), heddles.material);
       plane.position.set(0, Y_EYE_DOWN, 0);
       g.add(plane);
@@ -278,7 +285,7 @@ export class Loom {
     const race = box(Wl, 0.04, 0.07, Lt); race.position.set(0, SWORD - 0.033, 0.025); B.add(race);
     const hand = box(Wl, 0.05, 0.05, Lt); hand.position.set(0, SWORD + 0.075, 0); B.add(hand);
     const reedCount = Math.round(Wl * 100 * d.epc);
-    const reed = stripeMaterial(rowTexture([[176, 168, 150]]), maskTexture([1]), reedCount, { which: 2, half: 0.12, offset: 0.5, metal: true, roughness: 0.3 });
+    const reed = stripeMaterial(this.own(rowTexture([[176, 168, 150]])), this.own(maskTexture([1])), reedCount, { which: 2, half: 0.12, offset: 0.5, metal: true, roughness: 0.3 });
     const reedPlane = new THREE.Mesh(new THREE.PlaneGeometry(Wl - 0.02, 0.098), reed.material);
     reedPlane.position.set(0, SWORD + 0.035, 0);
     B.add(reedPlane);
@@ -304,7 +311,7 @@ export class Loom {
     B.add(this.weftLine);
 
     // --- The warp in sheets: fell to heddles (up and down), heddles to back beam, back beam to warp beam.
-    this.liftMask = maskTexture(new Array(E).fill(0));
+    this.liftMask = this.own(maskTexture(new Array(E).fill(0)));
     const mkSheet = (from: 'fell' | 'eye' | 'back', up: boolean, which: number) => {
       const st = stripeMaterial(this.warpColors, this.liftMask, E, { which, half: Math.min(0.48, d.yarns[d.warp[0] ?? 0]!.diameter * d.epc / 20 * 1.1), roughness: 0.85 });
       const geo = new THREE.PlaneGeometry(1, 1);
@@ -321,7 +328,8 @@ export class Loom {
 
     // --- The cloth: from the fell over the breast beam and down to the cloth beam.
     this.fellZ = this.fellFor(woven.length);
-    this.cloth = new ClothTextures(d, RING_ROWS);
+    this.rows = ringRows(d.ppc);
+    this.cloth = new ClothTextures(d, this.rows);
     const cm = clothMaterial(this.cloth, d);
     this.clothUniforms = cm.uniforms;
     const path = this.clothPath();
@@ -335,7 +343,7 @@ export class Loom {
     this.underMesh = new THREE.Mesh(ribbon(path, W, -0.0012), under.material);
     this.underMesh.receiveShadow = true;
     this.built.add(tag(this.underMesh, 'warp'));
-    this.clothUniforms.uThreads.value.set(E, RING_ROWS, 0, -d.ppc * 100);
+    this.clothUniforms.uThreads.value.set(E, this.rows, 0, -d.ppc * 100);
     this.synced = 0;
     this.sync(woven);
     this.placeSheets();
@@ -399,9 +407,9 @@ export class Loom {
     } else if (n === this.synced - 1) {
       this.cloth.clearPick(this.synced - 1);
     } else if (n !== this.synced) {
-      const from = Math.max(0, n - RING_ROWS);
+      const from = Math.max(0, n - this.rows);
       for (let i = from; i < n; i++) this.cloth.setPick(i, woven[i]!.mask, woven[i]!.yarn, this.draft);
-      for (let i = n; i < Math.min(this.synced, n + RING_ROWS); i++) this.cloth.clearPick(i);
+      for (let i = n; i < Math.min(this.synced, n + this.rows); i++) this.cloth.clearPick(i);
     }
     this.synced = n;
     this.cloth.commit();
@@ -504,8 +512,10 @@ export class Loom {
   // ------------------------------------------------------------------------------ motion
 
   /** Queue a pick to weave, with its animation. */
-  enqueue(p: PendingPick) {
-    if (this.queue.length < 3) this.queue.push(p);
+  enqueue(p: PendingPick): boolean {
+    if (this.queue.length >= 3) return false;
+    this.queue.push(p);
+    return true;
   }
 
   get busy(): boolean { return !!this.current || this.queue.length > 0; }
@@ -636,7 +646,7 @@ export class Loom {
         const n = d.threading.filter((s) => s === part.index).length;
         return `Shaft ${part.index + 1}: ${n} heddle${n === 1 ? '' : 's'} carrying ${n} end${n === 1 ? '' : 's'}. When it rises, they rise.`;
       }
-      case 'lam': return `Lam ${part.index + 1}: the treadles tied to it pull it down, and its jack lifts shaft ${part.index + 1}.`;
+      case 'lam': return d.liftplan ? `Lam ${part.index + 1}: this draft is a liftplan, so shaft ${part.index + 1} is lifted directly and no treadle pulls the lam.` : `Lam ${part.index + 1}: the treadles tied to it pull it down, and its jack lifts shaft ${part.index + 1}.`;
       case 'beater': return 'The beater, with the reed: it keeps the ends spaced and packs each pick against the cloth.';
       case 'shuttle': return 'A boat shuttle. It carries the weft through the shed on a bobbin.';
       case 'cloth': return 'The cloth, wound forward over the breast beam onto the cloth beam.';

@@ -78,8 +78,9 @@ function checkSatins() {
   }
   add({ group: 'Satins', name: 'Shafts from 4 to 16 on which no regular satin exists (brute force over every step)', expected: expectNone.join(' and '), got: found.join(' and ') || 'none', ok: found.join() === expectNone.join(), source: '"True satin requires at least five shafts and cannot be woven with six shafts": R. E. Griswold, Satin Counters (2004), after T. F. Posselt, Technology of Textile Design (1888). See also Grunbaum and Shephard, Satins and twills, Math. Mag. 53 (1980).' });
   add({ group: 'Satins', name: 'Loom\'s list of satin steps against the brute force, n = 3 to 16', expected: 'the same steps for every n', got: ok ? 'the same steps for every n' : 'a difference', ok });
-  const counts = [5, 7, 8, 9, 10, 11, 12, 13, 16].map((n) => `${n}:${satinMoves(n).length}`).join(' ');
-  const euler = [5, 7, 8, 9, 10, 11, 12, 13, 16].map((n) => { let c = 0; for (let m = 1; m <= n; m++) if (gcdN(m, n) === 1) c++; return `${n}:${c - 2}`; }).join(' ');
+  const ns = [5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+  const counts = ns.map((n) => `${n}:${satinMoves(n).length}`).join(' ');
+  const euler = ns.map((n) => { let c = 0; for (let m = 1; m <= n; m++) if (gcdN(m, n) === 1) c++; return `${n}:${c - 2}`; }).join(' ');
   add({ group: 'Satins', name: 'Number of satin steps on n shafts equals phi(n) - 2 (Euler\'s totient, less the steps 1 and n - 1)', expected: euler, got: counts, ok: counts === euler });
   const s8 = satinDesign(8, 3);
   add({ group: 'Satins', name: 'An 8-shaft satin hangs together as an endless fabric', expected: 'hangs together', got: designHangs(s8, 8, 8) ? 'hangs together' : 'falls apart', ok: designHangs(s8, 8, 8) });
@@ -149,7 +150,7 @@ function checkHistorical() {
   // Its blocks are the runs of three pairs or more; single pairs between them are the overlaps.
   const blocksInThreading = asDrawnInTreadling(tf).filter(([, n]) => n >= 3).map(([b]) => tf.labels[b]).join(' ');
   const blocksPrinted = printedTreadling(tf).map(([b]) => tf.labels[b]).join(' ');
-  add({ group: 'Historical drafts', name: 'Turkey-Foot (Atwater No. 3): the blocks met along the threading (runs of three pairs or more), against the order of the printed treadling ("on opposites")', expected: blocksPrinted, got: blocksInThreading, ok: blocksInThreading === blocksPrinted, source: 'Atwater 1928, p. 157.' });
+  add({ group: 'Historical drafts', name: 'Turkey-Foot (Atwater No. 3): the blocks met along the threading (runs of three pairs or more), against the order of the printed treadling ("on opposites")', expected: blocksPrinted, got: blocksInThreading, ok: blocksInThreading === blocksPrinted, source: 'Atwater 1928: threading Diagram 6, p. 158; treadling p. 157.' });
   for (const e of HISTORICAL) {
     const d = e.make();
     const dd = drawdown(d);
@@ -166,7 +167,7 @@ function checkHistorical() {
     }
     const h = hangs(d);
     const okAll = problems(d).length === 0 && (!hasTabby || (tabbyOk && tabbyPicks > 0)) && h.hangs;
-    add({ group: 'Historical drafts', name: `${e.name}: as read from the book, the draft is sound${hasTabby ? ', its tabby picks weave plain cloth all the way across' : ''}, and the cloth hangs together`, expected: 'yes', got: okAll ? 'yes' : `${problems(d).join(' ')}${hasTabby && !tabbyOk ? ' a tabby pick is not plain;' : ''}${h.hangs ? '' : ` ${h.verdict.text}`}`, ok: okAll, source: e.source });
+    add({ group: 'Historical drafts', name: `${e.name}: the draft as transcribed is sound${hasTabby ? ', its tabby picks weave plain cloth all the way across' : ''}, and the cloth hangs together. A consistency check: it cannot catch a misread thread that still makes sound cloth`, expected: 'yes', got: okAll ? 'yes' : `${problems(d).join(' ')}${hasTabby && !tabbyOk ? ' a tabby pick is not plain;' : ''}${h.hangs ? '' : ` ${h.verdict.text}`}`, ok: okAll, source: e.source });
   }
 }
 
@@ -230,7 +231,7 @@ function checkLibrary() {
     if (expectTwo ? h.verdict.kind === 'two' : h.hangs) holds++;
   }
   add({ group: 'The pattern book', name: 'Drafts with no faults (every end on a shaft the loom has, every pick on a treadle it has)', expected: `${LIBRARY.length} of ${LIBRARY.length}`, got: `${sound} of ${LIBRARY.length}`, ok: sound === LIBRARY.length });
-  add({ group: 'The pattern book', name: 'Drafts that hang together, or (the three separate double cloths) come apart into exactly two layers', expected: `${LIBRARY.length} of ${LIBRARY.length}`, got: `${holds} of ${LIBRARY.length}`, ok: holds === LIBRARY.length });
+  add({ group: 'The pattern book', name: 'Drafts that hang together, or (the three double cloths whose layers come apart: two cloths, a tube, double width) fall into exactly two layers', expected: `${LIBRARY.length} of ${LIBRARY.length}`, got: `${holds} of ${LIBRARY.length}`, ok: holds === LIBRARY.length });
   const twill = LIBRARY.find((e) => e.id === 'twill22')!.make();
   const f = floats(twill, undefined, true).longest;
   add({ group: 'The pattern book', name: 'Longest float of a 2/2 twill', expected: '2', got: String(f), ok: f === 2 });

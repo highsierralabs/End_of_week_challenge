@@ -45,7 +45,10 @@ async function stills() {
     await ready(page);
     await page.evaluate(script);
     await page.waitForTimeout(wait);
-    if (canvasOnly) await page.locator('canvas.stage').screenshot({ path: join(outDir, name), type: 'jpeg', quality: 88 });
+    if (canvasOnly) {
+      await page.evaluate(() => { document.querySelector('.transport').style.display = 'none'; document.querySelector('.tooltip').style.display = 'none'; });
+      await page.locator('canvas.stage').screenshot({ path: join(outDir, name), type: 'jpeg', quality: 88 });
+    }
     else await page.screenshot({ path: join(outDir, name), type: 'jpeg', quality: 88 });
     console.log(`still: ${name}`);
     await page.close();
@@ -58,7 +61,7 @@ async function stills() {
     await page.evaluate(`${weave(380)} ${view([0.16, 1.08, 0.34], [-0.02, 0.76, -0.3], 42)} document.querySelector('.drawer').style.display = 'none'; document.querySelector('.transport').style.display = 'none'; document.querySelector('#app').style.gridTemplateColumns = '1fr'; window.dispatchEvent(new Event('resize'));`);
     await page.waitForTimeout(1200);
     await page.locator('canvas.stage').screenshot({ path: join(outDir, 'card-full.jpg'), type: 'jpeg', quality: 92 });
-    const r = spawnSync('ffmpeg', ['-y', '-i', join(outDir, 'card-full.jpg'), '-vf', 'crop=iw:iw*9/16,scale=1200:675:flags=lanczos', '-q:v', '4', join(outDir, 'card.jpg')], { encoding: 'utf8' });
+    const r = spawnSync('ffmpeg', ['-y', '-i', join(outDir, 'card-full.jpg'), '-vf', 'crop=min(iw\,ih*16/9):min(ih\,iw*9/16),scale=1200:675:flags=lanczos', '-q:v', '4', join(outDir, 'card.jpg')], { encoding: 'utf8' });
     if (r.status !== 0) console.log(r.stderr.split('\n').slice(-5).join('\n')); else console.log('still: card.jpg');
     rmSync(join(outDir, 'card-full.jpg'), { force: true });
     await page.close();
@@ -110,7 +113,7 @@ async function clip() {
     writeFileSync(join(frames, `f${String(f).padStart(4, '0')}.png`), Buffer.from(data.split(',')[1], 'base64'));
   }
   const out = join(outDir, 'loom.gif');
-  const r = spawnSync('ffmpeg', ['-y', '-framerate', String(fps), '-i', join(frames, 'f%04d.png'), '-vf', 'scale=720:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=200:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', '-loop', '0', out], { encoding: 'utf8' });
+  const r = spawnSync('ffmpeg', ['-y', '-framerate', String(fps), '-i', join(frames, 'f%04d.png'), '-vf', 'fps=10,scale=480:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=5', '-loop', '0', out], { encoding: 'utf8' });
   if (r.status !== 0) console.log(r.stderr.split('\n').slice(-8).join('\n')); else console.log('clip: loom.gif');
   await browser.close();
 }
