@@ -1,6 +1,6 @@
 # Third-party notices
 
-The built site contains three.js (in Cascade and in Wheelwork), and in Wheelwork also fflate and earcut. Their licence texts are reproduced below as the libraries ship them. The builds' own licence is in [LICENSE](LICENSE).
+The built site contains three.js (in Cascade, Wheelwork and Loom), and in Wheelwork also fflate and earcut. Their licence texts are reproduced below as the libraries ship them. The builds' own licence is in [LICENSE](LICENSE).
 
 Drumhead ships no third-party code, fonts or images. Its reference eigenvalues and the geometry of its isospectral drums are taken, as published facts with citation, from T. A. Driscoll, "Eigenmodes of isospectral drums", SIAM Review 39 (1997) 1-17 (Table 3.1 and Figure 1.1), and its free square plate reference values from R. Porter, "Eigenfrequencies and eigenmodes for a thin rectangular elastic plate with free edges", technical report, University of Bristol (2017), Table 1.
 
@@ -22,6 +22,21 @@ Wheelwork ships three libraries (three.js, fflate, earcut; licences below) and r
 - **Coastlines** (`Wheelwork/data-src/naturalearth/ne_110m_land.geojson` and the land mask derived from it in `Wheelwork/src/data/land.ts`): Natural Earth 1:110m land, public domain, https://www.naturalearthdata.com .
 
 `Wheelwork/data-src/SOURCES.md` gives every URL and transformation.
+
+Loom ships one library (three.js; licence below) and no fonts or images; its wood, floor and plaster are drawn on
+canvases at start-up. It ships drafts transcribed from two books in the public domain in the United States, and cites
+published mathematical examples:
+
+- **Historical drafts** (`Loom/data-src/drafts.json`, `drafts-notes.md`, and `Loom/src/core/historical-data.ts`
+  generated from them): read from page scans of Mary Meigs Atwater, *The Shuttle-Craft Book of American Hand-Weaving*
+  (Macmillan, 1928; https://archive.org/details/shuttlecraftbook028554mbp), and Edward F. Worst, *Foot-Power Loom
+  Weaving* (Bruce, 1918; https://archive.org/details/loomweafootpower00worsrich). Both are public domain in the United
+  States (published 1928 and 1918). The transcriptions, and Loom's reading of them, are this repository's work.
+- **Fabrics that fall apart** (`Loom/src/validation/cases.ts`): three design matrices from J. A. Hoskins and R. S. D.
+  Thomas, "The patterns of the isonemal two-colour two-way two-fold fabrics", *Bull. Austral. Math. Soc.* 44 (1991),
+  Figure 1.1, reproduced as published facts with citation.
+- **WIF** (`Loom/src/core/wif.ts`): Loom reads and writes the Weaving Information File format, version 1.1 (Maple Hill
+  Software, 1997). The specification's terms allow implementing it; its text is not reproduced.
 
 ## three.js 0.187.0
 

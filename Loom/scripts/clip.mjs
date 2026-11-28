@@ -56,12 +56,15 @@ async function stills() {
   // The card: the coverlet on the loom from the weaver's seat, cropped 16:9.
   {
     const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-    await page.goto(`${base}?d=whigrose`);
+    await page.goto(`${base}?d=honeysuckle`);
     await ready(page);
-    await page.evaluate(`${weave(380)} ${view([0.16, 1.08, 0.34], [-0.02, 0.76, -0.3], 42)} document.querySelector('.drawer').style.display = 'none'; document.querySelector('.transport').style.display = 'none'; document.querySelector('#app').style.gridTemplateColumns = '1fr'; window.dispatchEvent(new Event('resize'));`);
-    await page.waitForTimeout(1200);
+    await page.evaluate(`${weave(140)} document.querySelector('.drawer').style.display = 'none'; document.querySelector('.transport').style.display = 'none'; document.querySelector('#app').style.gridTemplateColumns = '1fr'; window.dispatchEvent(new Event('resize'));`);
+    await page.waitForTimeout(400);
+    // The shed open and the shuttle half way across.
+    await page.evaluate(() => { window.loom.stage.setView('fell', 0); window.loom.loom.speed = 0.35; window.loom.app.weaveOne(); });
+    await page.waitForTimeout(1350);
     await page.locator('canvas.stage').screenshot({ path: join(outDir, 'card-full.jpg'), type: 'jpeg', quality: 92 });
-    const r = spawnSync('ffmpeg', ['-y', '-i', join(outDir, 'card-full.jpg'), '-vf', 'crop=min(iw\,ih*16/9):min(ih\,iw*9/16),scale=1200:675:flags=lanczos', '-q:v', '4', join(outDir, 'card.jpg')], { encoding: 'utf8' });
+    const r = spawnSync('ffmpeg', ['-y', '-i', join(outDir, 'card-full.jpg'), '-vf', 'crop=ih*16/9:ih,scale=1200:675:flags=lanczos', '-q:v', '4', join(outDir, 'card.jpg')], { encoding: 'utf8' });
     if (r.status !== 0) console.log(r.stderr.split('\n').slice(-5).join('\n')); else console.log('still: card.jpg');
     rmSync(join(outDir, 'card-full.jpg'), { force: true });
     await page.close();
