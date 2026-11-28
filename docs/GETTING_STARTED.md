@@ -100,7 +100,8 @@ those it may ask for your usage figures, or what share of the week to spend if t
 more than about half the week is unspent. Claude Code's permission prompts still apply throughout: your permission mode
 decides which commands stop for your approval.
 
-**It stops at the reset, finished or not.** The skill sizes the build to what is left of the week, checks usage at each
+**It stops at the reset, finished or not.** If you name a smaller share of the week, it stops when that share is used
+up or the reset arrives, whichever comes first. The skill sizes the build to the allowance it has, checks usage at each
 unit of work when it has a source to read, and holds back about the last tenth for the release. Nothing carries over
 into the new week. These are rules the skill follows, not a spending cap that anything else enforces.
 

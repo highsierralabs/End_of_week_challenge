@@ -119,9 +119,9 @@ Before the first run, know that:
 - **seven questions is not seven interactions.** The skill may first ask for your usage figures or what share of the
   week to spend, and Claude Code's permission prompts still apply: your permission mode decides which commands stop for
   your approval;
-- **it stops at the reset, finished or not.** Nothing carries over into the new week, and an unfinished build stays
-  committed locally and unpushed. This is a rule the skill follows from the usage figures it can read, not a spending
-  cap that anything else enforces;
+- **it stops at the reset, finished or not.** A smaller share of the week, if you name one, can end the run sooner.
+  Nothing carries over into the new week, and an unfinished build stays committed locally and unpushed. These are
+  rules the skill follows from the usage figures it can read, not a spending cap that anything else enforces;
 - **commits carry Claude attribution trailers**, by rule 4 of [docs/GOVERNANCE.md](docs/GOVERNANCE.md). Change that
   rule, and say so in your notes, if you want otherwise.
 
