@@ -2,13 +2,15 @@
 //          "Gate command"): one PASS/FAIL verdict over its member checks.
 // USAGE:   node tools/gate.mjs [--range <rev-range>] [--allow-dirty] [--no-smoke]
 // OUTPUT:  one ASCII line per member and a final tuple line, e.g.
-//          gate: check=PASS build=PASS smoke=PASS site=PASS msgs=PASS public=PASS clean=PASS -> PASS
+//          gate: check=PASS build=PASS smoke=PASS site=PASS readme=PASS msgs=PASS public=PASS clean=PASS -> PASS
 //          Exit 0 on PASS, 1 on FAIL.
 // VERSION HISTORY:
 //   1.0  2026-11-26  Initial release: check, build, commit-message audit, public-safety scan, clean tree.
 //   1.1  2026-11-26  Smoke member: the production build in GPU Chromium on both backends.
 //   1.2  2026-11-27  Check, build and smoke run for every challenge in challenges.json; site member
 //                    assembles the Pages site with tools/build-site.mjs.
+//   1.3  2026-11-28  Readme member: the root README's generated blocks match challenges.json
+//                    (tools/build-readme.mjs --check).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -50,6 +52,8 @@ for (const c of challenges.filter((x) => x.npm)) {
 }
 // 2b: the Pages site assembles from those builds and every link on the index resolves.
 run('site', 'all', 'node', ['tools/build-site.mjs', '--skip-build'], root);
+// 2c: the root README's featured clip and gallery are what the manifest generates.
+run('readme', 'gallery', 'node', ['tools/build-readme.mjs', '--check'], root);
 
 // 3: every commit message in range follows the grammar.
 {

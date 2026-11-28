@@ -97,7 +97,10 @@ answers opened up that you cannot settle from sensible defaults.
   `https://<owner>.github.io/<repository>/<slug>/` (read the owner and name from
   `git remote get-url origin`), as a static site that works from a subfolder.
 - Leave the other challenges' folders alone. The shared files you do touch are few:
-  `challenges.json`, the root `README.md` list, `THIRD-PARTY-NOTICES.md`, the ledger.
+  `challenges.json`, `THIRD-PARTY-NOTICES.md`, the ledger, and the root `README.md` only through
+  `node tools/build-readme.mjs`, which rewrites its featured clip and gallery from the manifest.
+  Write nothing about your build into the root README by hand: what it is made of, what you
+  verified and what it cost belong in your own README.
 
 ## 4. Repository rules
 
@@ -137,9 +140,10 @@ rebuilds and redeploys the whole public site.
 
 When it is finished, follow "Releasing" in `docs/CHALLENGES.md`: README ending with its build
 cost (below), third-party notices,
-manifest entry with a card image and the README's lead GIF as its `clip` (a 16:9 crop of it
-if it is another shape; see the `clip` row in `docs/CHALLENGES.md`), `node tools/gate.mjs`
-passing, the gate tuple in the last commit's body, an annotated tag `<slug>-v1.0.0`, then
+manifest entry with a card image, a one-sentence `caption` saying what a visitor can do, and
+the README's lead GIF as its `clip` (a 16:9 crop of it if it is another shape; see the `clip`
+row in `docs/CHALLENGES.md`), `node tools/build-readme.mjs` to put the build in the root
+README's gallery, `node tools/gate.mjs` passing, the gate tuple in the last commit's body, an annotated tag `<slug>-v1.0.0`, then
 `git push --follow-tags`. Running this skill is the operator's standing approval for that one
 push. Watch the Pages run, then open the index page and your challenge on the live site and
 confirm both work.

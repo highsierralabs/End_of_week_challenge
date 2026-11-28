@@ -28,7 +28,8 @@ cards, librarians, CHG routing) is not used.
 8. **Gate before push.** `node tools/gate.mjs` gives one verdict over: for every challenge in
    `challenges.json`, its check (typecheck, lint, unit tests), its production build and its
    smoke test of the built site in GPU Chromium; the assembled Pages site
-   (`tools/build-site.mjs`); the commit-message audit; a
+   (`tools/build-site.mjs`); the root README's generated gallery
+   (`tools/build-readme.mjs --check`); the commit-message audit; a
    public-safety scan (no user-home paths, host names, device serials, MAC addresses or
    credentials in tracked files), and a clean working tree.
 9. **Gate-then-amend (SOP Amendment A1).** The last commit before a push is gated over

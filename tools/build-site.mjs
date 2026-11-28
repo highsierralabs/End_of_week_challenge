@@ -13,6 +13,9 @@
 //   1.2  2026-11-27  Repository URL from the manifest, else the CI repository or the origin remote, so a
 //                    fork builds links to itself; owner name for the index header; placeholders filled
 //                    wherever they occur.
+//   1.3  2026-11-28  For tools/build-readme.mjs: the manifest's optional "caption" per entry and
+//                    "featured" and "site" at the top are validated and returned; the numbering is
+//                    exported; an empty manifest can be loaded on request.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -24,13 +27,14 @@ const FALLBACK_REPO = 'https://github.com/highsierralabs/End_of_week_challenge';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
   'November', 'December'];
 
-// Read and validate challenges.json. Returns { repo, challenges } or throws with every finding.
-export function loadManifest() {
+// Read and validate challenges.json. Returns { repo, owner, site, featured, challenges } or throws
+// with every finding. The site cannot be built from an empty manifest; the README can.
+export function loadManifest({ allowEmpty = false } = {}) {
   const manifest = JSON.parse(readFileSync(join(root, 'challenges.json'), 'utf8'));
   const findings = [];
   const seen = new Set();
   const list = Array.isArray(manifest.challenges) ? manifest.challenges : [];
-  if (!list.length) findings.push('challenges.json lists no challenges');
+  if (!list.length && !allowEmpty) findings.push('challenges.json lists no challenges');
   for (const c of list) {
     const id = c.slug ?? c.dir ?? '(unnamed)';
     if (!/^[a-z0-9][a-z0-9-]*$/.test(c.slug ?? '')) findings.push(`${id}: slug must be lowercase letters, digits and hyphens`);
@@ -45,12 +49,17 @@ export function loadManifest() {
     if (c.clip && !existsSync(join(root, c.clip))) findings.push(`${id}: clip "${c.clip}" does not exist`);
     if (c.clip && extname(c.clip).toLowerCase() !== '.gif') findings.push(`${id}: clip must be a .gif`);
     if (c.clip && !c.image) findings.push(`${id}: clip needs a still image for reduced motion`);
+    if (c.caption !== undefined && (typeof c.caption !== 'string' || !c.caption.trim())) findings.push(`${id}: caption must be a sentence`);
   }
+  if (manifest.featured !== undefined && !seen.has(manifest.featured)) findings.push(`featured "${manifest.featured}" is not a listed slug`);
+  if (manifest.site !== undefined && !/^https:\/\/\S+$/.test(manifest.site)) findings.push('site must be an https address');
   if (findings.length) throw new Error(findings.join('\n'));
   const repo = manifest.repo ?? repoFromEnvironment() ?? FALLBACK_REPO;
   return {
     repo,
     owner: manifest.owner ?? repo.split('/').at(-2),
+    site: manifest.site,
+    featured: manifest.featured,
     challenges: list.map((c) => ({ ...c, npm: existsSync(join(root, c.dir, 'package.json')), out: c.out ?? 'dist' })),
   };
 }
@@ -65,6 +74,11 @@ function repoFromEnvironment() {
   } catch {
     return undefined;
   }
+}
+
+// Entries are numbered in date order; entries that share a date keep their manifest order.
+export function numbered(challenges) {
+  return [...challenges].sort((a, b) => a.date.localeCompare(b.date)).map((c, i) => ({ c, n: i + 1 }));
 }
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -145,8 +159,7 @@ function main() {
   // Root pages: everything in site/ verbatim, index.html filled in from the manifest (newest first).
   cpSync(join(root, 'site'), site, { recursive: true });
   for (const f of ['LICENSE', 'THIRD-PARTY-NOTICES.md']) cpSync(join(root, f), join(site, f));
-  const numbered = [...challenges].sort((a, b) => a.date.localeCompare(b.date)).map((c, i) => ({ c, n: i + 1 }));
-  const entries = numbered.reverse().map(({ c, n }) => entryHtml(c, n, repo)).join('\n');
+  const entries = numbered(challenges).reverse().map(({ c, n }) => entryHtml(c, n, repo)).join('\n');
   const index = readFileSync(join(root, 'site', 'index.html'), 'utf8')
     .replaceAll('<!-- CHALLENGES -->', entries)
     .replaceAll('<!-- COUNT -->', `${challenges.length} so far`)

@@ -12,7 +12,7 @@ https://highsierralabs.github.io/End_of_week_challenge/<slug>/     one challenge
 
 A challenge keeps everything it needs inside its own folder: source, tests, its README, its docs and screenshots. It
 does not import from another challenge's folder, and it does not change one. The shared files are few: the manifest,
-`THIRD-PARTY-NOTICES.md`, the ledger, and the root README's list of builds.
+`THIRD-PARTY-NOTICES.md`, the ledger, and the root README's gallery, which is generated from the manifest.
 
 A folder is one of two kinds.
 
@@ -37,6 +37,7 @@ Either way the output must have an `index.html` and must work from a subfolder. 
   "dir": "Cascade",
   "title": "Cascade",
   "tagline": "Cosmic-ray air showers over the high desert",
+  "caption": "One sentence on what a visitor does, for the root README.",
   "summary": "Two or three sentences for the index page.",
   "date": "2026-11-27",
   "image": "Cascade/docs/screenshots/card.jpg",
@@ -53,6 +54,7 @@ Either way the output must have an `index.html` and must work from a subfolder. 
 | `slug` | The URL folder: lowercase letters, digits and hyphens. It never changes once published. |
 | `dir` | The challenge's folder in the repository. |
 | `title`, `tagline`, `summary` | The text of its entry on the index page. |
+| `caption` | One short sentence on what a visitor can do, for the root README's gallery. Not what it is built from: that belongs in the build's own README. Without it the gallery shows the `tagline`. |
 | `date` | The Friday the week ended, `YYYY-MM-DD`. Entries are numbered in date order and listed newest first. |
 | `image`, `imageAlt` | Optional picture for the entry: 16:9, about 1200 px wide, under 300 KB. |
 | `clip`, `clipAlt` | Optional animated GIF that plays on the index in place of the picture, normally the README's lead clip. It is shown at 16:9 and cropped to fill, so if the README clip is another shape, add a 16:9 crop of it as `card-clip.gif` that keeps the app's edges whole (ffmpeg `crop`, then a fresh `palettegen`/`paletteuse` with `dither=none`). Under about 4 MB. It needs `image`, which visitors who ask for reduced motion see instead. `clipAlt` defaults to `imageAlt`. |
@@ -60,9 +62,11 @@ Either way the output must have an `index.html` and must work from a subfolder. 
 | `out` | Optional output folder inside `dir`. The default is `dist`. |
 | `tag` | Optional release tag, for reference. |
 
-Two optional keys sit at the top of `challenges.json`, beside `challenges`: `owner`, the name that heads the index page
-(by default the GitHub owner), and `repo`, the repository the site links to (by default the one GitHub Actions is
-building, or else the `origin` remote, so a fork links to itself).
+Four optional keys sit at the top of `challenges.json`, beside `challenges`: `owner`, the name that heads the index page
+(by default the GitHub owner); `repo`, the repository the site links to (by default the one GitHub Actions is
+building, or else the `origin` remote, so a fork links to itself); `featured`, the slug of the build whose clip leads
+the root README (by default the newest); and `site`, the address the root README's live links start from (by default
+the repository's GitHub Pages address).
 
 **A folder that is not in the manifest is not built and not deployed.** Its source is still public as soon as it is
 pushed, so the public-safety scan applies from the first commit. Add the manifest entry when the challenge is ready to
@@ -76,11 +80,26 @@ gate before pushing:
 
 ```bash
 node tools/build-site.mjs      # build every challenge and assemble _site/
-node tools/gate.mjs            # the closeout gate: checks, builds, smoke tests, site, messages, scan, clean tree
+node tools/build-readme.mjs    # rewrite the root README's featured clip and gallery from the manifest
+node tools/gate.mjs            # the closeout gate: checks, builds, smoke tests, site, readme, messages, scan, clean tree
 ```
 
 To look at the assembled site, serve `_site/` with any static file server. Serving it under a path prefix, as Pages
 does, is the stricter test.
+
+## The root README
+
+The root README is a showcase with a route into the instructions, and two parts of it are generated from the manifest
+by `tools/build-readme.mjs`, between `<!-- BEGIN ... -->` and `<!-- END ... -->` marker lines:
+
+- **`featured`**: one clip, linked to its live build. It is the newest build's `clip` unless `featured` names another.
+- **`builds`**: a gallery of the four newest builds, each with its card `image`, its number and title, its `caption`,
+  a link to the live build and a link to its README. The index page lists every build, and the gallery links to it.
+
+Nothing is written between the markers by hand, and no build gets a paragraph of its own elsewhere in the root README:
+how a build works, what was verified and what it cost belong in the build's README. The gate fails when the README
+does not match the manifest (`node tools/build-readme.mjs --check`). Live links are worked out from the repository the
+tool runs in, so a fork regenerates the README once to point it at itself.
 
 ## Releasing
 
@@ -88,7 +107,8 @@ does, is the stricter test.
    by the skill ends its README with a `## Build cost` section: time, tokens per agent, the metered cost and the
    weekly meter, as the skill's section 6 sets out (Lightbox is the first; Cascade and Drumhead predate the rule).
 2. `THIRD-PARTY-NOTICES.md` lists any third-party code, data or assets the build ships.
-3. The manifest entry (with its card image and the README's lead clip) and the root README's list are added.
+3. The manifest entry is added, with its card image, the README's lead clip and a `caption`, and
+   `node tools/build-readme.mjs` is run to put it in the root README's gallery.
 4. The gate passes, and its tuple line goes into the body of the last commit before the push
    ([GOVERNANCE.md](GOVERNANCE.md), rule 9).
 5. The release is tagged `<slug>-vX.Y.Z` and pushed with `--follow-tags`.
