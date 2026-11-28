@@ -11,9 +11,9 @@ asks seven questions, then designs, builds, tests and ships it without further d
 <!-- BEGIN featured -->
 <!-- Generated from challenges.json by tools/build-readme.mjs. Edit the manifest, not this block. -->
 <p align="center">
-<a href="https://highsierralabs.github.io/End_of_week_challenge/wheelwork/"><img src="Wheelwork/docs/screenshots/orrery.gif" alt="The orrery runs, its case parts to show the gear train turning, and the view closes in on the Earth and Moon"></a>
+<a href="https://highsierralabs.github.io/End_of_week_challenge/loom/"><img src="Loom/docs/screenshots/loom.gif" alt="Picks of a Whig Rose coverlet are woven at the fell: the shed opens, the shuttle crosses and the beater packs each pick, then the view draws back and up over the cloth"></a>
 <br>
-<b>Wheelwork.</b> Open a clockwork solar system, change its gears and see how it drifts against the sky.
+<b>Loom.</b> Weave a coverlet pick by pick on a wooden floor loom, then take the cloth off the loom.
 </p>
 <!-- END featured -->
 
@@ -27,6 +27,15 @@ Lightbox on, what the run cost.
 <table>
 <tr>
 <td width="50%" valign="top">
+<a href="https://highsierralabs.github.io/End_of_week_challenge/loom/"><img src="Loom/docs/screenshots/card.jpg" alt="A Honeysuckle coverlet on the loom, indigo pattern on natural cotton, the warp rising behind it towards the reed"></a>
+<br>
+<b>5. Loom</b>
+<br>
+Weave a coverlet pick by pick on a wooden floor loom, then take the cloth off the loom.
+<br>
+<a href="https://highsierralabs.github.io/End_of_week_challenge/loom/"><b>Try it</b></a> &middot; <a href="Loom/README.md">Behind the build</a>
+</td>
+<td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/wheelwork/"><img src="Wheelwork/docs/screenshots/card.jpg" alt="A brass orrery with its walnut case open: a tower of spoked gear wheels under an engraved plate, the planets on stalks above"></a>
 <br>
 <b>4. Wheelwork</b>
@@ -35,6 +44,8 @@ Open a clockwork solar system, change its gears and see how it drifts against th
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/wheelwork/"><b>Try it</b></a> &middot; <a href="Wheelwork/README.md">Behind the build</a>
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/lightbox/"><img src="Lightbox/docs/screenshots/card.jpg" alt="Seven thin beams of white light skim a table, cross behind a glass rod and fan out fringed with colour"></a>
 <br>
@@ -44,8 +55,6 @@ Arrange glass, gems and mirrors, then watch the light settle into a picture.
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/lightbox/"><b>Try it</b></a> &middot; <a href="Lightbox/README.md">Behind the build</a>
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/drumhead/"><img src="Drumhead/docs/screenshots/card.jpg" alt="The two isospectral twin drums, struck, with vermilion and blue contours of their vibration"></a>
 <br>
@@ -55,19 +64,10 @@ Draw a shape. Strike it. Hear the drum you made.
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/drumhead/"><b>Try it</b></a> &middot; <a href="Drumhead/README.md">Behind the build</a>
 </td>
-<td width="50%" valign="top">
-<a href="https://highsierralabs.github.io/End_of_week_challenge/cascade/"><img src="Cascade/docs/screenshots/card.jpg" alt="A 1 PeV proton shower striking the ground under a night sky"></a>
-<br>
-<b>1. Cascade</b>
-<br>
-Follow a cosmic-ray shower down through the atmosphere and onto the high desert.
-<br>
-<a href="https://highsierralabs.github.io/End_of_week_challenge/cascade/"><b>Try it</b></a> &middot; <a href="Cascade/README.md">Behind the build</a>
-</td>
 </tr>
 </table>
 
-**[Browse the full series](https://highsierralabs.github.io/End_of_week_challenge/)**
+The 4 newest of 5 builds are shown. **[Browse the full series](https://highsierralabs.github.io/End_of_week_challenge/)**
 <!-- END builds -->
 
 ## How it works

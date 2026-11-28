@@ -60,6 +60,21 @@
       "clipAlt": "The orrery runs, its case parts to show the gear train turning, and the view closes in on the Earth and Moon",
       "tech": ["three.js", "Involute gears", "Gear-train solver", "TypeScript"],
       "tag": "wheelwork-v1.0.0"
+    },
+    {
+      "slug": "loom",
+      "dir": "Loom",
+      "title": "Loom",
+      "tagline": "A floor loom you can thread, tie up and weave on",
+      "caption": "Weave a coverlet pick by pick on a wooden floor loom, then take the cloth off the loom.",
+      "summary": "A wooden floor loom in your browser. Press a treadle and the shed opens, the shuttle crosses and the beater packs the pick, while the cloth grows thread by thread from the draft. Weave twills, satins, double cloth and coverlets read from weaving books of 1918 and 1928, draw your own block pattern, see whether it will hold together, and take the cloth off the loom as a scarf, a runner or a cushion. A thirteen-stop tour and a validation page of 42 checks come with it.",
+      "date": "2026-11-28",
+      "image": "Loom/docs/screenshots/card.jpg",
+      "imageAlt": "A Honeysuckle coverlet on the loom, indigo pattern on natural cotton, the warp rising behind it towards the reed",
+      "clip": "Loom/docs/screenshots/loom.gif",
+      "clipAlt": "Picks of a Whig Rose coverlet are woven at the fell: the shed opens, the shuttle crosses and the beater packs each pick, then the view draws back and up over the cloth",
+      "tech": ["three.js", "WebGL2 shaders", "XPBD cloth", "TypeScript"],
+      "tag": "loom-v1.0.0"
     }
   ]
 }
