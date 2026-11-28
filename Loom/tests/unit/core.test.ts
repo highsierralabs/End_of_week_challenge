@@ -206,3 +206,23 @@ describe('review fixes', () => {
     expect(m.onDraft()).toBe(false);
   });
 });
+describe('double width, opened out', () => {
+  it('unfolds into one cloth twice as wide, plain weave throughout', async () => {
+    const { unfoldDoubleWidth } = await import('../../src/core/unfold');
+    const d = LIBRARY.find((e) => e.id === 'dw-width')!.make();
+    const u = unfoldDoubleWidth(d, hangs(d))!;
+    expect(u).not.toBeNull();
+    expect(u.threading.length).toBe(d.threading.length);
+    expect(u.epc).toBeCloseTo(d.epc / 2);
+    expect(hangs(u).hangs).toBe(true);
+    expect(floats(u, undefined, false).longest).toBeLessThanOrEqual(2);
+    expect(problems({ ...u, shafts: 4 })).toEqual([]);
+  });
+  it('leaves a tube and two separate cloths alone', async () => {
+    const { unfoldDoubleWidth } = await import('../../src/core/unfold');
+    for (const id of ['dw-tube', 'dw-two']) {
+      const d = LIBRARY.find((e) => e.id === id)!.make();
+      expect(unfoldDoubleWidth(d, hangs(d))).toBeNull();
+    }
+  });
+});

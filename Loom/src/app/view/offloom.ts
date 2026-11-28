@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { type Draft, drawdown, extendEnds, extendPicks, ends, liftMasks } from '../../core/draft';
 import { type Cloth, cushion, runnerOnTable, scarfOverRail, maxSpeed } from '../../core/drape';
+import { unfoldDoubleWidth } from '../../core/unfold';
 import { type Model } from '../model';
 import { type Stage } from './stage';
 import { type Loom } from './loom3d';
@@ -30,6 +31,8 @@ export class OffLoom {
   private props = new THREE.Group();
   private simTime = 0;
   settled = false;
+  /** The opened-out draft when the cloth on the loom is woven double width. */
+  unfolded: Draft | null = null;
   private wood: Record<string, THREE.MeshStandardMaterial> = {};
 
   constructor(private stage: Stage, private model: Model, private loom: Loom, private quality: 'high' | 'low') {
@@ -67,8 +70,7 @@ export class OffLoom {
   }
 
   /** The draft woven to the piece's size: threading repeated across, treadling repeated along. */
-  private wovenDraft(width: number, length: number): Draft {
-    const d = this.model.draft;
+  private wovenDraft(d: Draft, width: number, length: number): Draft {
     const E = Math.max(8, Math.round(width * 100 * d.epc));
     const P = Math.max(8, Math.round(length * 100 * d.ppc));
     return extendPicks(extendEnds(d, E), P);
@@ -87,7 +89,10 @@ export class OffLoom {
     this.disposeMacro();
     const spec = PIECES[kind];
     const d = this.model.draft;
-    const W = ends(d) / d.epc / 100;
+    // Cloth woven double width comes off the loom and opens out to twice the width.
+    this.unfolded = unfoldDoubleWidth(d, this.model.analysis.hang);
+    const src = this.unfolded ?? d;
+    const W = ends(src) / src.epc / 100;
     const width = spec.width(W), length = spec.length;
     // Heavier yarn, heavier cloth: grams per square metre from the yarns and sett, roughly.
     const wy = d.yarns[d.warp[0] ?? 0]!, fy = d.yarns[d.weft[0] ?? 0]!;
@@ -105,7 +110,7 @@ export class OffLoom {
       this.cloth = cushion({ width, length, floor: 0.45, mass, bend, fill: 1.1 });
       this.addBench();
     }
-    const woven = this.wovenDraft(width, length);
+    const woven = this.wovenDraft(src, width, length);
     const E = ends(woven), P = woven.weft.length;
     this.tex = new ClothTextures(woven, P);
     const masks = liftMasks(woven);
@@ -307,8 +312,9 @@ export class OffLoom {
         el('button', { class: this.inMacro ? 'on' : '', onclick: () => { this.macro(); host.dispatchEvent(new Event('rerender', { bubbles: true })); } }, 'Close up: the yarn'),
         el('button', { onclick: () => { this.hide(); host.dispatchEvent(new Event('rerender', { bubbles: true })); } }, 'Back to the loom'),
       ),
-      this.piece ? el('p', { class: 'small' }, `${PIECES[this.piece].name}: ${PIECES[this.piece].note}.`) : '',
-      this.model.analysis.hang.verdict.kind === 'two' ? el('p', { class: 'small warnline' }, 'This draft weaves two layers. Off the loom they are draped as one piece showing its top layer: not opened out to double width, nor as a tube, nor as two cloths.') : '',
+      this.piece ? el('p', { class: 'small' }, `${PIECES[this.piece].name}: ${this.unfolded ? PIECES[this.piece].note.replace('the width of the warp', 'twice the width of the warp') : PIECES[this.piece].note}.`) : '',
+      this.piece && this.unfolded ? el('p', { class: 'small' }, 'Woven double width: here it is opened out to twice the width of the loom, the bottom layer turned over at the selvedge where the weft joins it to the top.') : '',
+      !this.unfolded && this.model.analysis.hang.verdict.kind === 'two' ? el('p', { class: 'small warnline' }, 'This draft weaves two layers that are not joined at one edge only. Off the loom they are draped as one piece showing its top layer, not as a tube or as two cloths.') : '',
       this.inMacro ? el('p', { class: 'small' }, 'Twelve ends by twelve picks from the cloth, 40 times life size. Each yarn is its plies twisted round each other, and each ply its fibres twisted the other way.') : '',
     );
   }
