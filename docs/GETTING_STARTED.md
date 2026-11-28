@@ -30,9 +30,7 @@ the usual GitHub Pages address (a custom domain, say), set `site` at the top of 
   `node tools/build-site.mjs --install` runs `npm ci` in each and assembles the site.
 - To start at No. 1, delete their folders, their entries in `challenges.json` and their notices in
   `THIRD-PARTY-NOTICES.md`, then run `node tools/build-readme.mjs`. The site cannot be assembled from an empty manifest,
-  so the gate fails until your first build is listed; the skill adds the entry before it runs the gate. The script
-  the skill uses to sum a run's cost is `Lightbox/scripts/build-cost.mjs`; without that folder the skill sums the
-  transcripts itself.
+  so the gate fails until your first build is listed; the skill adds the entry before it runs the gate.
 
 **What must not be published.** The gate scans every tracked file for user-home paths, host names, MAC addresses,
 credentials and a few names of the original owner's. Add patterns for your own account name, host names and device

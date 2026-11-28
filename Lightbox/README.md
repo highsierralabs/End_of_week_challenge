@@ -193,7 +193,7 @@ the NIST Atomic Spectra Database, and the glass and metal data are from the refr
 ## Build cost
 
 What the build took, from Claude Code's own records of the session: its usage meter, and the transcripts of the main
-session and its five subagents, summed by `scripts/build-cost.mjs`. The run started on 27 November 2026 at 11:27
+session and its five subagents, summed by [`tools/build-cost.mjs`](../tools/build-cost.mjs). The run started on 27 November 2026 at 11:27
 Pacific and ended at 14:44 with the release pushed and the live site checked. The figures stop there; they leave out
 later conversation, including the request to add this section.
 

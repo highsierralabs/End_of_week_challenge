@@ -3,13 +3,15 @@
 //          and times from a usage-log snapshot. Each API response is counted once (a transcript
 //          repeats a response's usage on every content block). Only counts and timestamps are
 //          read; no transcript text is printed.
-// USAGE:   node scripts/build-cost.mjs <session transcript .jsonl> [<usage log .json or .jsonl>]
+// USAGE:   node tools/build-cost.mjs <session transcript .jsonl> [<usage log .json or .jsonl>]
 //               [--until <ISO time>]
 //          The subagent transcripts are looked for in "<transcript without .jsonl>/subagents".
 //          --until leaves out anything later (conversation after the build was finished).
 // OUTPUT:  a Markdown table per agent, totals per model, and the meter's figures.
 // VERSION HISTORY:
-//   1.0  2026-11-27  Initial release.
+//   1.0  2026-11-27  Initial release, as Lightbox/scripts/build-cost.mjs.
+//   1.1  2026-11-28  Moved to tools/: every build's README uses it, and a fork may delete the
+//                    example builds. No change to what it reads or prints.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -18,7 +20,7 @@ const untilAt = args.indexOf('--until');
 // Count only what happened up to this moment (an ISO time), to leave out later conversation.
 const until = untilAt >= 0 ? args.splice(untilAt, 2)[1] : null;
 const [transcript, snapshot] = args;
-if (!transcript) { console.error('usage: node scripts/build-cost.mjs <transcript.jsonl> [<usage-log .json or .jsonl>] [--until <ISO time>]'); process.exit(1); }
+if (!transcript) { console.error('usage: node tools/build-cost.mjs <transcript.jsonl> [<usage-log .json or .jsonl>] [--until <ISO time>]'); process.exit(1); }
 
 function scan(path) {
   const seen = new Map();

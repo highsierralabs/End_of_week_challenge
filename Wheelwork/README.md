@@ -214,7 +214,7 @@ Earth; see [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) and [data-src/SOU
 ## Build cost
 
 What the build took, from Claude Code's own records of the session: its usage meter, and the transcripts of the main
-session and its subagents, summed by `Lightbox/scripts/build-cost.mjs`. The run started on 27 November 2026 at 18:56
+session and its subagents, summed by [`tools/build-cost.mjs`](../tools/build-cost.mjs). The run started on 27 November 2026 at 18:56
 Pacific. The figures stop at 21:17, when this section was written: the trial gate had passed, and the release commit,
 the final gate, the push and the check of the live site were still to come.
 

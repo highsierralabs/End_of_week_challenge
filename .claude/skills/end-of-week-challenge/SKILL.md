@@ -157,11 +157,10 @@ just before the release commit, so it ships with the README. Its figures stop wh
 say when that was and which release steps were still to come.
 
 - Sum the main session's transcript and every subagent's, counting each API response once.
-  `node Lightbox/scripts/build-cost.mjs <session transcript .jsonl> [<usage log>] --until <ISO time>`
+  `node tools/build-cost.mjs <session transcript .jsonl> [<usage log>] --until <ISO time>`
   does it. Transcripts are under `~/.claude/projects/<project>/`, named by session id, with the
   subagents' in `<session id>/subagents/`. It reads only counts and timestamps. Run it
-  where it is rather than copying it into your folder. If it is missing (a fork without Lightbox),
-  sum the transcripts the same way yourself.
+  where it is rather than copying it into your folder.
 - First table: start date and time, elapsed wall clock, model time summed over the agents, the
   model or models with their ids, API responses, output tokens, input tokens (uncached / written to
   cache / read from cache), the cost at API prices as Claude Code metered it, and the weekly meter
