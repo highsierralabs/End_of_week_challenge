@@ -436,3 +436,95 @@ select.plain {
 @media (prefers-reduced-motion: reduce) {
   #drawer, #dock, #printbar, #caption, #takeover { transition: none; }
 }
+
+/* ---- room for every button in the top bar ---- */
+
+/* Below this width the names would push the last buttons off the edge: icons alone, named by
+   their tooltips and labels for a screen reader. The same when a panel has taken the right side. */
+@media (max-width: 1040px) {
+  .nav span { display: none; }
+  .nav { padding: 0 10px; }
+}
+#app.paneled .nav span { display: none; }
+#app.paneled .nav { padding: 0 9px; }
+@media (max-width: 420px) {
+  #top { padding-left: 10px; padding-right: 6px; gap: 8px; }
+  .brand { font-size: 14px; letter-spacing: 0.14em; }
+  #top nav { gap: 0; }
+  .nav { padding: 0 7px; }
+}
+@media (max-width: 345px) {
+  .brand { font-size: 12px; letter-spacing: 0.06em; }
+  .nav { padding: 0 5px; }
+}
+
+/* ---- an open panel on a wide window: everything else keeps to the left of it ---- */
+
+#top { padding-right: calc(14px + var(--panel-w, 0px)); }
+#dock, #printbar { right: var(--panel-w, 0px); }
+#caption, #takeover { left: calc((100% - var(--panel-w, 0px)) / 2); }
+
+/* ---- the caption can always be read, whatever lies under it ---- */
+
+#caption {
+  padding: 3px 14px 5px;
+  border-radius: 14px;
+  background: radial-gradient(closest-side, rgba(24, 18, 14, 0.72), rgba(24, 18, 14, 0.5) 70%, rgba(24, 18, 14, 0));
+  width: max-content;
+}
+#caption span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+@media (max-width: 760px) {
+  #caption { top: calc(var(--top) + env(safe-area-inset-top) - 4px); max-width: 96vw; }
+  #caption b { font-size: 10.5px; }
+  #caption span { font-size: 13px; line-height: 1.3; }
+}
+
+/* ---- fingers ---- */
+
+@media (pointer: coarse) {
+  .nav { height: 40px; min-width: 34px; justify-content: center; }
+  .tool.small { width: 40px; height: 40px; }
+  select.plain { height: 40px; }
+  .pill { height: 38px; padding: 0 15px; }
+  #drawer header button { padding: 10px 14px; }
+  .kept figcaption { align-items: center; }
+  .kept figcaption button { padding: 9px 4px; }
+  .swatches input[type="color"] { width: 44px; height: 40px; }
+  .field input[type="checkbox"] { width: 22px; height: 22px; }
+  .field select, .field input[type="number"] { height: 40px; }
+}
+
+/* The ring that says where the keyboard is must not look like the ring that says which jar is chosen. */
+.jar:focus-visible { outline: 2px dashed var(--ink); outline-offset: 5px; }
+
+/* ---- a phone on its side: one line of dock that scrolls, so the bath has the height ---- */
+
+@media (max-height: 520px) {
+  :root { --top: 40px; --dock: 58px; }
+  #dock, #printbar {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    min-height: 0;
+    padding-top: 6px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+    gap: 0 14px;
+  }
+  #dock::-webkit-scrollbar, #printbar::-webkit-scrollbar { display: none; }
+  #dock > *, #printbar > * { flex: none; }
+  #dock .inks { width: auto; }
+  .tool { width: 40px; height: 40px; }
+  .primary { height: 40px; padding: 0 18px; }
+  .ghost { height: 38px; }
+  #caption b { display: none; }
+  #caption span { -webkit-line-clamp: 1; line-clamp: 1; font-size: 13px; }
+  .brand small { display: none; }
+}

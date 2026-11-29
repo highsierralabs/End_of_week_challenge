@@ -406,7 +406,7 @@ void main() {
     vec2 g = normalize(p - trayC + 1e-5);
     float lit = 0.5 + 0.5 * dot(normalize(vec2(-0.6, -0.8)), -g);
     vec3 frame = vec3(0.33, 0.24, 0.16) * (0.75 + 0.5 * lit) * (0.92 + 0.16 * fbm(p * vec2(60.0, 6.0)));
-    col = mix(col, frame, smoothstep(0.0, 1.5 * px, -dOuter));
+    col = mix(col, frame * (1.0 - 0.6 * uDim), smoothstep(0.0, 1.5 * px, -dOuter));
   }
 
   if (dTray < 0.0) {

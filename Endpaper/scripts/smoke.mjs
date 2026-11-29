@@ -271,6 +271,32 @@ try {
     await run(page, 0.3);
     check((await state(page)).gestures === 0, 'desktop: skimming clears the bath');
 
+    // A bath cleared by one press comes back with one Undo, and the key that pressed Skim
+    // cannot press it again once the visitor is back at work on the bath.
+    await page.click('#dock button[title^="Throw"]');
+    await run(page, 2.5);
+    const before = await state(page);
+    await page.click('#dock button[aria-label="Skim the bath clean"]');
+    await run(page, 0.3);
+    check((await state(page)).gestures === 0 && !(await page.locator('#dock button[aria-label="Undo"]').isDisabled()), 'desktop: after Skim the bath is clean and Undo is offered');
+    await page.click('#dock button[aria-label="Undo"]');
+    await run(page, 0.3);
+    s = await state(page);
+    check(s.gestures === before.gestures && s.ops === before.ops, `desktop: Undo brings the cleared bath back (${s.ops} operations)`);
+    await page.click('#dock button[aria-label="Skim the bath clean"]');
+    await tool(page, 'Drop');
+    p = await at(page, 0.5, 0.5);
+    await page.mouse.click(p.x, p.y);
+    await run(page, 0.6);
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Enter');
+    await run(page, 0.3);
+    check((await state(page)).gestures === 1, 'desktop: Space and Enter after working on the bath do not press the last button again');
+    const reach = await W(page, () => ({ dock: document.getElementById('dock').inert, bar: document.getElementById('printbar').inert, drawer: document.getElementById('drawer').inert }));
+    check(!reach.dock && reach.bar && reach.drawer, 'desktop: on the bath, the print buttons and the closed panel are out of the keyboard\'s reach');
+    await page.click('#dock button[aria-label="Skim the bath clean"]');
+    await run(page, 0.3);
+
     // Hurried hands: two taps before the first drop has spread, then a tool changed mid-press.
     await tool(page, 'Drop');
     p = await at(page, 0.4, 0.4);
@@ -324,6 +350,22 @@ try {
       if (st.gestures < 3 || frac > 0.02) check(false, `desktop: ${ascii(names[i])} (${st.gestures} gestures, ${a.differ} of ${a.points} points differ)`);
     }
     check(worst <= 0.02, `desktop: all ${recipes} papers go on the bath, shader and reference agreeing (worst ${(worst * 100).toFixed(2)}% of points, ${ascii(worstName)})`);
+
+    // Stone uses a set of seven inks. Changing to a set of six keeps the seventh, and the paper still saves.
+    await page.click('#top button[aria-label="The pattern book"]');
+    await page.locator('#drawer .recipe').nth(0).locator('text=On the bath now').click();
+    await page.selectOption('#dock select', 'bindery');
+    const fewer = await W(page, () => ({ inks: window.endpaper.bench.piece.palette.inks.length, faithful: window.endpaper.faithful(), jars: document.querySelectorAll('#dock .jar').length, set: document.querySelector('#dock select').value }));
+    check(fewer.inks === 7 && fewer.faithful && fewer.jars === 8 && fewer.set === 'custom', `desktop: a set with fewer inks keeps the ink still on the bath (${fewer.inks} inks, set shown as "${fewer.set}")`);
+
+    // The Spanish wave, watched being made, is handed over with the sheet still to be rocked.
+    await page.click('#top button[aria-label="The pattern book"]');
+    await page.locator('#drawer .recipe', { hasText: 'Spanish wave' }).locator('text=Watch it made').click();
+    for (let i = 0; i < 40 && (await state(page)).show; i++) await run(page, 2);
+    const handed = await W(page, () => ({ show: window.endpaper.state().show, lay: !!window.endpaper.bench.piece.lay, pressed: document.querySelector('#dock button[aria-label="Rock the sheet as it is laid"]').getAttribute('aria-pressed') }));
+    check(!handed.show && handed.lay && handed.pressed === 'true', 'desktop: the Spanish wave, watched being made, is handed over to be laid rocked');
+    await page.click('#top button[aria-label="The pattern book"]');
+    await page.locator('#drawer .recipe').nth(recipes - 1).locator('text=On the bath now').click();
 
     // The exact pass replaces the folded labels when the bath is left alone.
     await page.waitForFunction(() => { window.endpaper.run(0.1); return window.endpaper.state().settled; }, null, { timeout: 60000 })
@@ -408,6 +450,12 @@ try {
         check(/closed solid: yes/i.test(report) && !/touches itself|left out|left flat/.test(report), `desktop: make ${kinds[i]}: the page reports the solids closed, touching themselves nowhere`);
       }
     }
+    await page.click('#drawer .choice button >> nth=0');
+    await page.click('#drawer .field .pill.dark >> nth=0');
+    await page.click('#drawer .choice button >> nth=3');
+    await page.waitForTimeout(1500);
+    const stale = await W(page, () => ({ download: [...document.querySelectorAll('#drawer button')].some((b) => b.textContent === 'Download' && !b.hidden), status: document.querySelector('#drawer .report').textContent }));
+    check(!stale.download && stale.status === '', 'desktop: changing what to make drops the file that was being prepared');
     await page.click('#drawer header button');
 
     // Keep it, then put it back on the bath.
@@ -426,12 +474,14 @@ try {
     check(back.gestures === kept.gestures && back.ops === kept.ops, `desktop: a kept paper goes back on the bath as it was (${back.gestures} gestures)`);
     await page.click('#top button[aria-label="Papers you have kept"]');
     await page.click('#drawer .kept figcaption button');
+    check(await page.locator('#drawer .kept img').count() === 1, 'desktop: one press does not remove a kept paper');
+    await page.click('#drawer .kept figcaption button');
     await page.waitForFunction(() => !document.querySelector('#drawer .kept img'), null, { timeout: 10000 }).catch(() => {});
     check(await page.locator('#drawer .kept img').count() === 0, 'desktop: a kept paper can be removed');
     await page.click('#drawer header button');
 
     // The show.
-    await page.click('#top button[aria-label="Watch the bench work by itself"]');
+    await page.click('#top .nav >> nth=1');
     await run(page, 6);
     let sh = await state(page);
     check(sh.show && sh.ops > 30, `desktop: the show throws colour by itself (${ascii(sh.recipe)}, ${sh.ops} operations)`);
@@ -439,11 +489,12 @@ try {
     sh = await state(page);
     check(sh.mode === 'print' && sh.show, 'desktop: the show lays the paper and lifts the print');
     // Stopped while the print is up, the print's own buttons must come back.
-    await page.click('#top button[aria-label="Watch the bench work by itself"]');
+    check(await page.locator('#top .nav >> nth=1').getAttribute('aria-label') === 'Stop the show', 'desktop: while the show runs its button says Stop');
+    await page.click('#top .nav >> nth=1');
     await page.waitForTimeout(500);
     const bar = await W(page, () => ({ off: document.getElementById('printbar').classList.contains('off'), mode: window.endpaper.state().mode, show: window.endpaper.state().show }));
     check(!bar.off && bar.mode === 'print' && !bar.show, 'desktop: stopping the show on a print leaves the print and its buttons');
-    await page.click('#top button[aria-label="Watch the bench work by itself"]');
+    await page.click('#top .nav >> nth=1');
     for (let i = 0; i < 40 && (await state(page)).mode !== 'print'; i++) await run(page, 3);
     for (let i = 0; i < 10 && (await state(page)).mode !== 'bath'; i++) await run(page, 2);
     await run(page, 5);
@@ -514,6 +565,33 @@ try {
     const size = await W(page, async () => (await window.endpaper.picture({ longSide: 1600, grain: 1 })).size);
     check(size > 100000, `phone: a picture is traced and encoded (${(size / 1048576).toFixed(1)} MB)`);
     check(errors.length === 0, `phone: no page errors${errors.length ? `: ${ascii(errors.slice(0, 3).join(' | '))}` : ''}`);
+    await ctx.close();
+  }
+
+  // ------------------------------------------------------------------ widths
+  {
+    const { ctx, page, errors } = await open(gpu, { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    await page.goto(`${base}?make=getgel`);
+    await ready(page);
+    const outside = [];
+    for (const [w, h] of [[320, 568], [360, 640], [768, 1024], [800, 600], [822, 1180], [844, 390], [1000, 700], [1280, 680]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(150);
+      const r = await W(page, () => {
+        const b = window.endpaper.bench;
+        const dpr = document.getElementById('bath').width / innerWidth;
+        const lost = [...document.querySelectorAll('#top button, #dock button, #dock select')].filter((e) => {
+          const q = e.getBoundingClientRect();
+          // The dock on a phone turned sideways scrolls; everything else must be in view.
+          const scrolls = getComputedStyle(document.getElementById('dock')).overflowX === 'auto' && e.closest('#dock');
+          return q.width > 0 && !scrolls && (q.left < -1 || q.right > innerWidth + 1 || q.top < -1 || q.bottom > innerHeight + 1);
+        }).length;
+        return { lost, sheet: Math.round(Math.min(b.piece.sheet.w, b.piece.sheet.h) * b.view.scale / dpr) };
+      });
+      if (r.lost || r.sheet < 100) outside.push(`${w}x${h}: ${r.lost} controls out of view, sheet ${r.sheet} px`);
+    }
+    check(outside.length === 0, `widths: every control in view from 320 to 1280 px wide${outside.length ? ` (${outside.join('; ')})` : ''}`);
+    check(errors.length === 0, `widths: no page errors${errors.length ? `: ${ascii(errors.slice(0, 3).join(' | '))}` : ''}`);
     await ctx.close();
   }
 } finally {

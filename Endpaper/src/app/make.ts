@@ -14,8 +14,8 @@ const KINDS: readonly { id: MakeKind; title: string; note: string; solid: boolea
   { id: 'outline', title: 'Pen plotter: outlines', note: 'An SVG of every boundary, each drawn once, ordered to save the pen travel.', solid: false },
   { id: 'hatch', title: 'Pen plotter: hatched colours', note: 'An SVG with a layer of hatching for each ink: one pen per layer.', solid: false },
   { id: 'layers', title: 'Cutter or laser: layers', note: 'An SVG with a layer of closed shapes for each colour, for vinyl, paper or veneer inlay.', solid: false },
-  { id: 'inlay', title: '3D print: inlay tile', note: 'A zip of STL solids, one per colour, flush on a base: for a printer that changes filament.', solid: true },
-  { id: 'relief', title: '3D print: stepped tile', note: 'One STL with each colour at its own height: for a single nozzle, changing filament by layer.', solid: true },
+  { id: 'inlay', title: '3D print: inlay tile', note: 'A zip of STL solids, one for each colour, flush on a base: for a printer that changes filament.', solid: true },
+  { id: 'relief', title: '3D print: stepped tile', note: 'A zip with one STL, each colour at its own height, and the heights to change filament at: for a single nozzle.', solid: true },
 ];
 
 const SHEETS = [
@@ -132,7 +132,8 @@ function paintPreview(canvas: HTMLCanvasElement, labels: Uint8Array, width: numb
       const edge = right !== l || below !== l;
       let shade = 1;
       if (kind === 'outline') {
-        rgb = edge ? [30, 26, 22] : palette.paper;
+        const p = palette.paper;
+        rgb = edge ? [40, 34, 28] : [p[0] + (rgb[0] - p[0]) * 0.22, p[1] + (rgb[1] - p[1]) * 0.22, p[2] + (rgb[2] - p[2]) * 0.22];
       } else if (kind === 'hatch') {
         // A coarse stand-in for the hatching: stripes of ink over paper.
         const on = l !== BARE && ((x + y * ((l % 2) * 2 - 1) + 4096) % 5) < 2;
@@ -163,11 +164,13 @@ export function openMake(host: PanelHost): void {
   let result: { blob: Blob; name: string } | null = null;
 
   const choice = h('div', { class: 'choice', role: 'group', 'aria-label': 'What to make' });
-  const sheetSel = h('select', { id: 'mk-sheet' }, ...SHEETS.map((s) => h('option', { value: s.id, selected: s.id === 'a4' }, s.title)));
-  const shapeSel = h('select', { id: 'mk-shape', onchange: () => { sizeIn.value = String(SHAPES.find((s) => s.id === shapeSel.value)!.size); } },
+  const sheetSel = h('select', { id: 'mk-sheet', onchange: () => forget() }, ...SHEETS.map((s) => h('option', { value: s.id, selected: s.id === 'a4' }, s.title)));
+  const shapeSel = h('select', { id: 'mk-shape', onchange: () => { sizeIn.value = String(SHAPES.find((s) => s.id === shapeSel.value)!.size); forget(); } },
     ...SHAPES.map((s) => h('option', { value: s.id }, s.title)));
-  const sizeIn = h('input', { id: 'mk-size', type: 'number', min: 30, max: 300, step: 5, value: 100 });
-  const detailSel = h('select', { id: 'mk-detail' }, ...DETAIL.map((s) => h('option', { value: s.id, selected: s.id === 'medium' }, s.title)));
+  // The box shows the size that will be used: anything outside 30 to 300 mm is brought inside.
+  const sizeOf = (): number => Math.min(300, Math.max(30, Math.round(Number(sizeIn.value)) || 100));
+  const sizeIn = h('input', { id: 'mk-size', type: 'number', min: 30, max: 300, step: 5, value: 100, oninput: () => forget(), onchange: () => { sizeIn.value = String(sizeOf()); } });
+  const detailSel = h('select', { id: 'mk-detail', onchange: () => forget() }, ...DETAIL.map((s) => h('option', { value: s.id, selected: s.id === 'medium' }, s.title)));
   const sheetField = h('div', { class: 'field' }, h('label', { for: 'mk-sheet' }, 'Sheet'), sheetSel);
   const shapeField = h('div', { class: 'field' }, h('label', { for: 'mk-shape' }, 'Shape'), shapeSel);
   const sizeField = h('div', { class: 'field' }, h('label', { for: 'mk-size' }, 'Longest side'), sizeIn, 'mm');
@@ -180,14 +183,25 @@ export function openMake(host: PanelHost): void {
   const preview = h('canvas', { class: 'preview', hidden: true, role: 'img', 'aria-label': 'The shapes the file is made from' });
   const report = h('p', { class: 'report' });
 
+  /** Anything chosen differently makes whatever was prepared, or is being prepared, the wrong file: drop it. */
+  const forget = (): void => {
+    stop();
+    result = null;
+    save.hidden = true;
+    preview.hidden = true;
+    progress.hidden = true;
+    status.textContent = '';
+    status.classList.remove('error');
+    report.textContent = '';
+    go.textContent = 'Prepare the file';
+  };
   const refresh = (): void => {
     const k = KINDS.find((x) => x.id === kind)!;
     for (const b of choice.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === kind));
     sheetField.hidden = k.solid;
     shapeField.hidden = !k.solid;
     sizeField.hidden = !k.solid;
-    save.hidden = true;
-    go.textContent = 'Prepare the file';
+    forget();
   };
   for (const k of KINDS) {
     choice.append(h('button', { 'data-id': k.id, onclick: () => { kind = k.id; refresh(); } }, h('b', {}, k.title), h('span', {}, k.note)));
@@ -205,7 +219,12 @@ export function openMake(host: PanelHost): void {
     const k = KINDS.find((x) => x.id === kind)!;
     const detail = DETAIL.find((x) => x.id === detailSel.value) ?? DETAIL[1];
     const feature = k.solid ? detail.solid : detail.plot;
-    const sizeMm = Math.min(300, Math.max(30, Number(sizeIn.value) || 100));
+    const sizeMm = sizeOf();
+    sizeIn.value = String(sizeMm);
+    if (!bench.gestureCount) {
+      status.textContent = 'The sheet is bare: there is nothing to make yet.';
+      return;
+    }
     const plan = planFor(bench.piece.sheet, k.solid, sheetSel.value, shapeSel.value, sizeMm, feature);
     result = null;
     save.hidden = true;
@@ -248,7 +267,8 @@ export function openMake(host: PanelHost): void {
       report.textContent = reply.report.join('\n');
       const used = new Set<number>(reply.preview);
       const names = [...used].filter((l) => l !== OUTSIDE && l !== BARE).map((l) => `${palette.inks[l]?.name ?? 'Ink'} ${toHex(palette.inks[l]?.rgb ?? [0, 0, 0])}`);
-      if (names.length) report.textContent += `\nColours: ${names.join(', ')}`;
+      if (names.length) report.textContent += `\nInks: ${names.join(', ')}${used.has(BARE) ? '; and the bare paper' : ''}`;
+      if (bench.piece.lay) report.textContent += '\nThe sheet was rocked as it was laid: the shapes are bent as it bent them, but the bands of light and shade are shading, not shape, and are not in the file.';
       save.hidden = false;
       go.textContent = 'Prepare it again';
     } catch (e) {

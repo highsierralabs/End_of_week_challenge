@@ -32,6 +32,9 @@ export interface Recipe {
   steps(sheet: Sheet, seed: number): Step[];
 }
 
+/** One caption for the whole run of rings, so the line under the tray does not flicker. */
+const RINGS = 'Ink, then the other brush, ring inside ring';
+
 const DOWN = Math.PI / 2;
 const UP = -Math.PI / 2;
 const RIGHT = 0;
@@ -252,7 +255,7 @@ export const RECIPES: readonly Recipe[] = [
           for (let c = 0; c < cols; c++) {
             steps.push({
               tool: 'dropper', rest: 0.02,
-              note: ring === 0 ? `A drop of ${names[ring]}` : `${names[ring]}, inside the last`,
+              note: ring === 0 ? `A drop of ${names[ring]}` : `Then ${names[ring]}, inside the last`,
               gesture: {
                 kind: 'drop', ink: inks[ring]!, x: (c + 0.5) * sheet.w / cols, y: (r + 0.42) * sheet.h / rows,
                 r: [0.062, 0.05, 0.038, 0.024][ring]!,
@@ -325,11 +328,11 @@ export const RECIPES: readonly Recipe[] = [
         for (const [ci, c] of centres.entries()) {
           const ink = i % 5 === 3 ? SUMI.indigo : i % 3 === 1 ? SUMI.grey : SUMI.sumi;
           steps.push({
-            tool: 'brush', note: i === 0 ? 'A brush of ink touches the water' : 'Ink', rest: 0.03,
+            tool: 'brush', note: i === 0 && ci === 0 ? 'A brush of ink touches the water' : RINGS, rest: 0.03,
             gesture: { kind: 'drop', ink, x: c[0] + rng.range(-0.004, 0.004), y: c[1] + rng.range(-0.004, 0.004), r: rng.range(0.034, 0.054) },
           });
           steps.push({
-            tool: 'brush', note: i === 0 && ci === 0 ? 'Then a brush that pushes the ink away, inside it' : 'And the other brush', rest: 0.03,
+            tool: 'brush', note: i === 0 && ci === 0 ? 'Then a brush that pushes the ink away, inside it' : RINGS, rest: 0.03,
             gesture: { kind: 'drop', ink: INK_CLEAR, x: c[0] + rng.range(-0.004, 0.004), y: c[1] + rng.range(-0.004, 0.004), r: rng.range(0.05, 0.078) },
           });
         }
@@ -341,7 +344,7 @@ export const RECIPES: readonly Recipe[] = [
     },
   },
   {
-    id: 'spanish', title: 'Spanish wave', aka: 'Spanish',
+    id: 'spanish', title: 'Spanish wave', aka: 'Wellen; ombré droit',
     blurb: 'An ordinary stone pattern in soft colours. The art is in the laying: the sheet goes down corner first, rocked to and fro, and takes the colour in bands of light and shade that look like folds in cloth.',
     palette: 'rose',
     lay: SPANISH_LAY,

@@ -3,7 +3,8 @@
 // sheet being laid, lifted and shown.
 
 import {
-  TRAY_MARGIN, STROKE_STEP, combOp, combSpan, dropletsOf, expandGesture, resamplePath, round4, roundGesture, strokeSpan,
+  TRAY_MARGIN, STROKE_STEP, combOp, combSpan, dropletsOf, expandGesture, parsePiece, resamplePath, round4, roundGesture,
+  serializePiece, strokeSpan,
   strokeStepOps, tintOf,
   type CombGesture, type Gesture, type Lay, type Piece, type Sheet, type StrokeGesture,
 } from '../core/gestures';
@@ -122,9 +123,19 @@ export class Bench {
 
   // ---- the piece -------------------------------------------------------------------------
 
-  /** Start again with a clean bath. */
-  reset(sheet: Sheet, palette: Palette): void {
+  /**
+   * The bath as it was before it was last cleared, kept so that one Undo brings it back: a
+   * bath a visitor has worked on is never thrown away by a single press.
+   */
+  private shelved: Piece | null = null;
+
+  /**
+   * Start again with a clean bath. Unless told not to, what was on the bath is put by, and
+   * Undo on the clean bath brings it back.
+   */
+  reset(sheet: Sheet, palette: Palette, shelve = true): void {
     this.cancelMotion();
+    if (shelve && this.piece.gestures.length > 0) this.shelved = parsePiece(serializePiece(this.piece));
     this.piece = { v: 1, sheet, palette: clonePalette(palette), gestures: [] };
     this.ops.length = 0;
     this.starts = [];
@@ -141,8 +152,8 @@ export class Bench {
   }
 
   /** Replace the piece with a saved one, applied at once. */
-  load(piece: Piece): void {
-    this.reset(piece.sheet, piece.palette);
+  load(piece: Piece, shelve = true): void {
+    this.reset(piece.sheet, piece.palette, shelve);
     for (const g of piece.gestures) this.apply(g);
     this.marks = [];
     if (piece.lay) this.setLay(piece.lay);
@@ -160,7 +171,20 @@ export class Bench {
   }
 
   setPalette(palette: Palette): void {
-    this.piece = { ...this.piece, palette: clonePalette(palette) };
+    // A set with fewer inks than the paper uses keeps the paper's own for the rest: an ink that
+    // is on the bath never goes missing.
+    let most = -1;
+    for (const g of this.piece.gestures) {
+      const k = (g as { ink?: number }).ink;
+      if (k !== undefined && k !== INK_CLEAR && k > most) most = k;
+    }
+    const next = clonePalette(palette);
+    if (most >= next.inks.length) {
+      const inks = [...next.inks, ...this.piece.palette.inks.slice(next.inks.length, most + 1)];
+      this.piece = { ...this.piece, palette: { paper: next.paper, inks } };
+    } else {
+      this.piece = { ...this.piece, palette: next };
+    }
     this.renderer.setPalette(this.piece.palette);
     this.pushPalette();
     this.refreshPrint();
@@ -198,7 +222,12 @@ export class Bench {
   }
 
   get canUndo(): boolean {
-    return this.piece.gestures.length > 0;
+    return this.piece.gestures.length > 0 || this.shelved !== null;
+  }
+
+  /** True when Undo would bring back a bath that was cleared, not take back a gesture. */
+  get undoRestores(): boolean {
+    return this.piece.gestures.length === 0 && this.shelved !== null;
   }
 
   get canRedo(): boolean {
@@ -215,6 +244,12 @@ export class Bench {
   undo(): void {
     if (!this.canUndo || this.mode !== 'bath') return;
     this.cancelMotion();
+    if (this.piece.gestures.length === 0) {
+      const back = this.shelved;
+      this.shelved = null;
+      if (back) this.load(back, false);
+      return;
+    }
     let to = this.marks.pop();
     while (to !== undefined && to >= this.piece.gestures.length) to = this.marks.pop();
     to ??= this.piece.gestures.length - 1;
@@ -508,7 +543,7 @@ export class Bench {
       if (final > now + 1e-6) {
         remaining = Math.max(0.05, TAP_DROP - elapsed);
         op.r = now;
-        play = (u) => { op.r = now + (final - now) * easeOut(u); };
+        play = (u) => { op.r = u >= 1 ? final : now + (final - now) * easeOut(u); };
       }
     } else {
       const now = h.op.theta;
@@ -519,7 +554,7 @@ export class Bench {
       if (Math.abs(final - now) > 1e-6) {
         remaining = Math.max(0.05, TAP_SWIRL - elapsed);
         op.theta = now;
-        play = (u) => { op.theta = now + (final - now) * easeOut(u); };
+        play = (u) => { op.theta = u >= 1 ? final : now + (final - now) * easeOut(u); };
       }
     }
     this.piece.gestures.push(g);

@@ -22,7 +22,10 @@ export class Show {
   private keepBath = false;
   tempo = 1;
   onCaption: ((title: string, note: string) => void) | null = null;
-  onEnd: (() => void) | null = null;
+  /** A new paper is beginning: the bench has its colours and its way of laying. */
+  onBegin: (() => void) | null = null;
+  /** The show has stopped. `handed` is the paper it made for the visitor to carry on with, if it did. */
+  onEnd: ((handed: Recipe | null) => void) | null = null;
 
   constructor(private readonly bench: Bench, private readonly sheet: () => Sheet, private readonly random: () => number) {}
 
@@ -39,21 +42,21 @@ export class Show {
     this.once = false;
     this.keepBath = false;
     this.order = [];
-    this.begin(first ?? this.nextRecipe());
+    this.begin(first ?? this.nextRecipe(), true);
   }
 
   /** Make one pattern while the visitor watches, then hand the bath over. */
   demonstrate(recipe: Recipe): void {
     this.once = true;
     this.keepBath = true;
-    this.begin(recipe);
+    this.begin(recipe, true);
   }
 
   stop(): void {
     if (this.phase === 'off') return;
     this.phase = 'off';
     this.onCaption?.('', '');
-    this.onEnd?.();
+    this.onEnd?.(null);
   }
 
   private nextRecipe(): Recipe {
@@ -69,11 +72,15 @@ export class Show {
     return this.order.pop()!;
   }
 
-  private begin(recipe: Recipe): void {
+  /** `first` is the paper the show opens with: only then may the bath hold the visitor's own work. */
+  private begin(recipe: Recipe, first = false): void {
     this.recipe = recipe;
     const sheet = this.sheet();
-    this.bench.reset(sheet, paletteById(recipe.palette));
+    this.bench.reset(sheet, paletteById(recipe.palette), first);
+    // The paper's way of laying goes with it from the start, so a visitor who takes over has it.
+    this.bench.setLay(recipe.lay ?? null);
     this.bench.audio.clear();
+    this.onBegin?.();
     this.steps = recipe.steps(sheet, Math.floor(this.random() * 0x7fffffff));
     this.at = 0;
     this.phase = 'opening';
@@ -109,13 +116,12 @@ export class Show {
       case 'pause':
         if (now < this.until || b.busy) break;
         if (this.keepBath) {
-          this.onCaption?.(this.recipe!.title, 'Yours now: add to it, or lay the paper.');
           this.phase = 'off';
-          this.onEnd?.();
+          this.onCaption?.('', '');
+          this.onEnd?.(this.recipe);
           break;
         }
         this.onCaption?.(this.recipe!.title, this.recipe!.lay ? 'The sheet is laid corner first, rocked to and fro' : 'The sheet is laid on the bath');
-        b.setLay(this.recipe!.lay ?? null);
         b.layPaper();
         this.phase = 'printing';
         break;

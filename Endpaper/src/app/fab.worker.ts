@@ -79,7 +79,10 @@ function run(req: MakeRequest): void {
 
   post({ type: 'progress', text: 'Tracing the outlines…' });
   const part = tracePartition(img, { smooth: 4, simplify: 0.2 });
-  const report: string[] = [`${mm(widthMm)} × ${mm(heightMm)} mm`, `${part.regions.length} shapes in ${used.length} colours`];
+  const inks = used.filter((l) => l !== BARE).length;
+  const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+  const report: string[] = [`${mm(widthMm)} × ${mm(heightMm)} mm`,
+    `${count(part.regions.length, 'shape', 'shapes')} in ${count(inks, 'ink', 'inks')}${used.includes(BARE) ? ' and the bare paper' : ''}`];
   const pxMm = widthMm / img.width;
   let levels: number[] | null = null;
   let fileName = 'endpaper.svg';
@@ -90,7 +93,7 @@ function run(req: MakeRequest): void {
     case 'outline': {
       post({ type: 'progress', text: 'Ordering the lines for the pen…' });
       const out = svgOutline(part, { widthMm, heightMm, strokeMm: 0.3, frame: true, title: 'Endpaper: outlines' });
-      report.push(`${out.report.paths} strokes of the pen, ${mm(out.report.drawnMm / 1000)} m of line`,
+      report.push(`${count(out.report.paths, 'stroke', 'strokes')} of the pen, ${mm(out.report.drawnMm / 1000)} m of line`,
         `Pen-up travel ${mm(out.report.travelAfterMm / 1000)} m (it would be ${mm(out.report.travelBeforeMm / 1000)} m unordered)`,
         'Every boundary is drawn once, never twice.');
       bytes = text(out.svg);
@@ -181,7 +184,9 @@ function run(req: MakeRequest): void {
         `every edge is shared by exactly two faces (${whole ? 'yes' : `NO: ${relief.report.weldedBadEdges} are not`});`,
         `volume ${mm(relief.report.mesh.volume / 1000)} cm3 against ${mm(relief.report.expectedVolumeMm3 / 1000)} cm3 expected.`,
         'Not checked: that it prints. Nobody has printed this file.');
-      report.push(`One solid, ${order.length} heights from ${mm(req.baseMm)} to ${mm(req.baseMm + (order.length - 1) * req.stepMm)} mm`,
+      report.push(order.length > 1
+        ? `One solid, ${order.length} heights from ${mm(req.baseMm)} to ${mm(req.baseMm + (order.length - 1) * req.stepMm)} mm`
+        : `One solid, ${mm(req.baseMm)} mm high`,
         `Closed solid: ${whole ? 'yes' : 'no'}`,
         `Volume ${mm(relief.report.mesh.volume / 1000)} cm³ (expected ${mm(relief.report.expectedVolumeMm3 / 1000)})`);
       if (relief.report.weldedBadEdges) report.push(`${relief.report.weldedBadEdges} edges where the solid touches itself: a slicer may complain there.`);

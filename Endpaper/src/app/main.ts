@@ -11,7 +11,7 @@ import { BARE } from '../core/types';
 import { type AudioEngine } from '../audio/api';
 import { createSilentAudio } from '../audio/silent';
 import { Bench, type Mode, type Sprite } from './bench';
-import { ICON, h } from './dom';
+import { ICON, h, press } from './dom';
 import { Overlay } from './overlay';
 import { Show } from './show';
 import { loadAudio } from './sound';
@@ -113,6 +113,12 @@ function boot(): void {
   const navBtn = (icon: string, label: string, onclick: () => void, title = label): HTMLButtonElement =>
     h('button', { class: 'nav', title, 'aria-label': title, onclick, html: `${icon}<span>${label}</span>` });
   const watchBtn = navBtn(ICON.play, 'Watch', () => (show.running ? takeOver() : startShow()), 'Watch the bench work by itself');
+  const setWatch = (running: boolean): void => {
+    watchBtn.innerHTML = running ? `${ICON.stop}<span>Stop</span>` : `${ICON.play}<span>Watch</span>`;
+    const label = running ? 'Stop the show' : 'Watch the bench work by itself';
+    watchBtn.title = label;
+    watchBtn.setAttribute('aria-label', label);
+  };
   const foleyBtn = navBtn(ICON.water, 'Sounds', () => setSound(!foley, music), 'Sounds of the bath');
   const musicBtn = navBtn(ICON.note, 'Music', () => setSound(foley, !music), 'Music that follows the work');
   const top = h('header', { id: 'top' },
@@ -130,39 +136,54 @@ function boot(): void {
   // ---- dock ----
   const toolBtns = new Map<ToolId, HTMLButtonElement>();
   const toolGroup = h('div', { class: 'group', role: 'group', 'aria-label': 'Tools' });
+  /** A dock button: it answers a click, and a touch the browser would not make a click of. */
+  const dockBtn = (attrs: Record<string, string>, fn: () => void, ...children: string[]): HTMLButtonElement => {
+    const b = h('button', attrs, ...children);
+    press(b, fn);
+    return b;
+  };
   for (const t of TOOLS) {
-    const b = h('button', { class: 'tool', title: `${t.name}: ${t.hint}`, 'aria-label': t.name, html: ICON[t.id], onclick: () => pickTool(t.id) });
+    const b = dockBtn({ class: 'tool', title: `${t.name}: ${t.hint}`, 'aria-label': t.name, html: ICON[t.id] }, () => pickTool(t.id));
     toolBtns.set(t.id, b);
     toolGroup.append(b);
   }
   const sizeBtns = ['Fine', 'Medium', 'Broad'].map((name, i) =>
-    h('button', { class: 'tool small', title: `${name} tool`, 'aria-label': `${name} tool`, onclick: () => pickSize(i) }, 'SML'[i]!));
-  const dirBtn = h('button', { class: 'tool small', title: 'Turn the other way', 'aria-label': 'Turn the other way', onclick: () => { swirlDir = -swirlDir; dirBtn.textContent = swirlDir > 0 ? '↻' : '↺'; } }, '↻');
+    dockBtn({ class: 'tool small', title: `${name} tool`, 'aria-label': `${name} tool` }, () => pickSize(i), 'SML'[i]!));
+  const dirBtn = dockBtn({ class: 'tool small', title: 'Turn the other way', 'aria-label': 'Turn the other way' },
+    () => { swirlDir = -swirlDir; dirBtn.textContent = swirlDir > 0 ? '↻' : '↺'; }, '↻');
   const sizeGroup = h('div', { class: 'group', role: 'group', 'aria-label': 'Tool size' }, ...sizeBtns, dirBtn);
-  const throwBtn = h('button', { class: 'tool text', title: 'Throw the chosen colour over the whole bath', html: `${ICON.throw}<span>Throw</span>`, onclick: () => throwInk() });
-  const undoBtn = h('button', { class: 'tool small', title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', html: ICON.undo, onclick: () => { takeOver(); bench.undo(); } });
-  const redoBtn = h('button', { class: 'tool small', title: 'Redo (Ctrl+Y)', 'aria-label': 'Redo', html: ICON.redo, onclick: () => { takeOver(); bench.redoLast(); } });
-  const skimBtn = h('button', { class: 'tool small', title: 'Skim the bath clean', 'aria-label': 'Skim the bath clean', html: ICON.skim, onclick: () => newSheet() });
+  const throwBtn = dockBtn({ class: 'tool text', title: 'Throw the chosen colour over the whole bath', 'aria-label': 'Throw the chosen colour over the whole bath', html: `${ICON.throw}<span>Throw</span>` }, () => throwInk());
+  const undoBtn = dockBtn({ class: 'tool small', title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', html: ICON.undo }, () => undo());
+  const redoBtn = dockBtn({ class: 'tool small', title: 'Redo (Ctrl+Y)', 'aria-label': 'Redo', html: ICON.redo }, () => { takeOver(); bench.redoLast(); });
+  const skimBtn = dockBtn({ class: 'tool small', title: 'Skim the bath clean', 'aria-label': 'Skim the bath clean', html: ICON.skim }, () => newSheet());
+  // The switch and the piece always agree on how the sheet is laid, so a paper is kept as it will print.
   let rock = false;
   const setRock = (on: boolean): void => {
     rock = on;
     rockBtn.setAttribute('aria-pressed', String(on));
   };
-  const rockBtn = h('button', {
-    class: 'tool small', title: 'Rock the sheet as it is laid: the Spanish wave', 'aria-label': 'Rock the sheet as it is laid', 'aria-pressed': 'false', html: ICON.water,
-    onclick: () => { setRock(!rock); hint(rock ? 'The sheet will be rocked as it goes down, and print in bands of light and shade.' : 'The sheet will be laid still.'); },
+  const rockBtn = dockBtn({
+    class: 'tool small', title: 'Rock the sheet as it is laid: the Spanish wave', 'aria-label': 'Rock the sheet as it is laid', 'aria-pressed': 'false', html: ICON.rock,
+  }, () => {
+    takeOver();
+    setRock(!rock);
+    bench.setLay(rock ? SPANISH_LAY : null);
+    hint(rock ? 'The sheet will be rocked as it goes down, and print in bands of light and shade.' : 'The sheet will be laid still.');
   });
-  const layBtn = h('button', { class: 'primary', onclick: () => { takeOver(); bench.setLay(rock ? SPANISH_LAY : null); bench.layPaper(); } }, 'Lay the paper');
+  const layBtn = dockBtn({ class: 'primary' }, () => { takeOver(); bench.setLay(rock ? SPANISH_LAY : null); bench.layPaper(); }, 'Lay the paper');
   const inkGroup = h('div', { class: 'group', role: 'group', 'aria-label': 'Colours' });
-  const paletteSel = h('select', { class: 'plain', title: 'Change the set of colours', 'aria-label': 'Set of colours', onchange: () => setPalette(paletteById(paletteSel.value), true) },
-    ...PALETTES.map((p) => h('option', { value: p.id }, p.title)));
+  const paletteSel = h('select', {
+    class: 'plain', title: 'Change the set of colours', 'aria-label': 'Set of colours',
+    onchange: () => { if (paletteSel.value !== 'custom') { takeOver(); setPalette(paletteById(paletteSel.value), true); } },
+  }, ...PALETTES.map((p) => h('option', { value: p.id }, p.title)));
+  const customOption = h('option', { value: 'custom' }, 'Your colours');
   inkGroup.classList.add('inks');
   toolGroup.classList.add('tools');
   sizeGroup.classList.add('sizes');
   const dock = h('footer', { id: 'dock' },
     inkGroup,
     h('div', { class: 'group palette' }, paletteSel,
-      h('button', { class: 'tool small', title: 'Change the colours', 'aria-label': 'Change the colours', html: ICON.palette, onclick: () => openColours(host) })),
+      dockBtn({ class: 'tool small', title: 'Change the colours', 'aria-label': 'Change the colours', html: ICON.palette }, () => openColours(host))),
     toolGroup, sizeGroup,
     h('div', { class: 'group acts' }, throwBtn, undoBtn, redoBtn, skimBtn),
     h('div', { class: 'group lay' }, rockBtn, layBtn));
@@ -172,30 +193,32 @@ function boot(): void {
     h('button', { class: 'ghost', onclick: () => openMake(host) }, 'Make it real'),
     h('button', { class: 'ghost', onclick: () => openKept(host, true) }, 'Keep it'),
     h('button', { class: 'ghost', onclick: () => openColours(host) }, 'Colours'),
-    h('button', { class: 'ghost', onclick: () => { bench.leavePrint(); } }, 'Back to the bath'),
+    h('button', { class: 'ghost', onclick: () => { bench.leavePrint(); hint('The bath as you left it.'); } }, 'Back to the bath'),
     h('button', { class: 'ghost', onclick: () => newSheet() }, 'New sheet'));
 
   const takeoverEl = h('div', { id: 'takeover', class: 'off' }, 'Touch the bath to take over');
-  const drawer = h('aside', { id: 'drawer', 'aria-hidden': 'true' });
+  const drawer = h('aside', { id: 'drawer', 'aria-hidden': 'true', inert: true });
   app.append(top, captionEl, dock, printbar, takeoverEl, drawer);
 
   // ---- behaviour ----
   function refreshInks(): void {
     inkGroup.replaceChildren();
     palette.inks.forEach((k, i) => {
-      inkGroup.append(h('button', {
-        class: 'jar', style: `background:${toHex(k.rgb)}`, title: k.name, 'aria-label': k.name,
-        'aria-pressed': String(ink === i), onclick: () => pickInk(i),
-      }));
+      inkGroup.append(dockBtn({ class: 'jar', style: `background:${toHex(k.rgb)}`, title: k.name, 'aria-label': k.name, 'aria-pressed': String(ink === i) }, () => pickInk(i)));
     });
-    inkGroup.append(h('button', {
-      class: 'jar clear', title: 'Gall water: opens a clear space in the colour', 'aria-label': 'Gall water',
-      'aria-pressed': String(ink === INK_CLEAR), onclick: () => pickInk(INK_CLEAR),
-    }));
+    inkGroup.append(dockBtn({
+      class: 'jar clear', title: 'Gall water: opens a clear space in the colour', 'aria-label': 'Gall water', 'aria-pressed': String(ink === INK_CLEAR),
+    }, () => pickInk(INK_CLEAR)));
+    // The select names the set on the bench, or says the colours are the visitor's own.
+    if (palette.id === 'custom') { if (!customOption.isConnected) paletteSel.append(customOption); } else customOption.remove();
+    paletteSel.value = palette.id;
   }
   function pickInk(i: number): void {
+    // Only the marks change: the jar that was pressed stays where it is, with the focus on it.
     ink = i;
-    refreshInks();
+    [...inkGroup.children].forEach((b, k) => b.setAttribute('aria-pressed', String(k === i || (i === INK_CLEAR && k === palette.inks.length))));
+    if (i === INK_CLEAR) hint('Gall water: it lands like colour and leaves a clear space.');
+    else hint(palette.inks[i]?.name ?? '');
     audio.ui('pick');
   }
   function pickTool(t: ToolId): void {
@@ -212,21 +235,33 @@ function boot(): void {
   }
   function setPalette(p: NamedPalette, recolour: boolean): void {
     palette = p;
-    paletteSel.value = p.id;
-    if (ink !== INK_CLEAR && ink >= p.inks.length) ink = 0;
+    if (recolour) {
+      bench.setPalette(p);
+      // A paper that uses more inks than the set has keeps its own for the rest: show what is there.
+      if (bench.piece.palette.inks.length !== p.inks.length) palette = { id: 'custom', title: 'Your colours', note: '', ...bench.piece.palette };
+    }
+    if (ink !== INK_CLEAR && ink >= palette.inks.length) ink = 0;
     refreshInks();
-    if (recolour) bench.setPalette(p);
   }
   let hintTimer = 0;
-  function hint(text: string): void {
+  function hint(text: string, title = ''): void {
     if (show.running) return;
-    setCaption('', text);
+    setCaption(title, text);
     clearTimeout(hintTimer);
-    hintTimer = window.setTimeout(() => { if (!show.running) setCaption('', ''); }, 4200);
+    hintTimer = window.setTimeout(() => { if (!show.running) setCaption('', ''); }, 4500);
   }
   function refreshButtons(): void {
     undoBtn.disabled = !bench.canUndo;
     redoBtn.disabled = !bench.canRedo;
+    const what = bench.undoRestores ? 'Bring back the bath that was cleared (Ctrl+Z)' : 'Undo (Ctrl+Z)';
+    undoBtn.title = what;
+  }
+  function undo(): void {
+    takeOver();
+    const restoring = bench.undoRestores;
+    bench.undo();
+    if (restoring) { syncPaletteFromBench(); setRock(bench.piece.lay !== undefined); layout(); hint('The bath is back as it was.'); }
+    refreshButtons();
   }
   function throwInk(): void {
     takeOver();
@@ -239,39 +274,54 @@ function boot(): void {
   }
   function newSheet(): void {
     takeOver();
-    bench.reset(sheetFor(), palette);
+    const had = bench.gestureCount > 0;
+    // A clean bath takes the colours it had, back at the size of their own set.
+    const named = PALETTES.find((p) => p.id === palette.id) ?? palette;
+    bench.reset(sheetFor(), named);
+    setPalette(named, false);
     audio.clear();
     setRock(false);
     layout();
     refreshButtons();
+    if (had) hint('The bath is skimmed clean. Undo brings the old one back.');
   }
   function startShow(first?: Recipe): void {
     closeDrawer();
+    const had = bench.gestureCount > 0 && !show.running;
     show.start(first);
-    watchBtn.innerHTML = `${ICON.stop}<span>Stop</span>`;
+    setWatch(true);
     takeoverEl.classList.remove('off');
-    syncPaletteFromBench();
     layout();
+    if (had) refreshButtons();
   }
   function takeOver(): void {
     if (!show.running) return;
     show.stop();
   }
-  show.onCaption = setCaption;
-  show.onEnd = () => {
-    watchBtn.innerHTML = `${ICON.play}<span>Watch</span>`;
+  show.onCaption = (title, note) => { clearTimeout(hintTimer); setCaption(title, note); };
+  show.onBegin = () => { syncPaletteFromBench(); setRock(bench.piece.lay !== undefined); };
+  show.onEnd = (handed) => {
+    setWatch(false);
     takeoverEl.classList.add('off');
     syncBars();
     syncPaletteFromBench();
     setRock(bench.piece.lay !== undefined);
     refreshButtons();
+    layout();
+    // Say whose bath it is now, and what is in the visitor's hand.
+    if (handed) hint('Yours now: add to it, or lay the paper.', handed.title);
+    else if (bench.mode === 'bath') hint(`The bath is yours as it stands. ${TOOLS.find((x) => x.id === tool)!.hint}`);
   };
   function syncPaletteFromBench(): void {
     // The show changes the colours on the bench; the jars follow.
     const current = bench.piece.palette;
     const named = PALETTES.find((p) => p.inks.length === current.inks.length && p.inks.every((k, i) => toHex(k.rgb) === toHex(current.inks[i]!.rgb)));
     if (named) setPalette(named, false);
-    else { palette = { id: 'custom', title: 'Your colours', note: '', ...current }; refreshInks(); }
+    else {
+      palette = { id: 'custom', title: 'Your colours', note: '', ...current };
+      if (ink !== INK_CLEAR && ink >= palette.inks.length) ink = 0;
+      refreshInks();
+    }
   }
 
   async function setSound(wantFoley: boolean, wantMusic: boolean): Promise<void> {
@@ -314,9 +364,12 @@ function boot(): void {
   /** The bar under the tray: tools on the bath, the print's buttons once it is pulled. */
   function syncBars(): void {
     const bathMode = bench.mode === 'bath';
+    const printing = bench.mode === 'print' && !show.running;
     dock.classList.toggle('off', !bathMode);
+    dock.inert = !bathMode;
     // While the show runs the print is only passing through.
-    printbar.classList.toggle('off', bench.mode !== 'print' || show.running);
+    printbar.classList.toggle('off', !printing);
+    printbar.inert = !printing;
     toolsCanvas.classList.toggle('print', !bathMode);
   }
   bench.onMode = (m: Mode) => {
@@ -327,24 +380,34 @@ function boot(): void {
 
   // ---- the drawer ----
   let drawerOpen = false;
+  let opener: Element | null = null;
   function openDrawer(title: string, body: HTMLElement): void {
     // Whatever the panel before this one was doing (tracing a picture, say) stops with it.
     host.onClose?.();
     host.onClose = null;
-    drawer.replaceChildren(
-      h('header', {}, h('h2', {}, title), h('button', { onclick: closeDrawer, 'aria-label': 'Close' }, 'Close')),
-      h('div', { class: 'body' }, body));
+    if (!drawerOpen) opener = document.activeElement;
+    const close = h('button', { onclick: closeDrawer, 'aria-label': 'Close this panel' }, 'Close');
+    drawer.replaceChildren(h('header', {}, h('h2', {}, title), close), h('div', { class: 'body' }, body));
+    drawer.inert = false;
     drawer.classList.add('open');
     drawer.setAttribute('aria-hidden', 'false');
     drawerOpen = true;
-    host.onClose = null;
+    app.classList.add('paneled');
     layout();
+    // The panel is where the visitor now is: the keyboard goes with them.
+    close.focus({ preventScroll: true });
   }
   function closeDrawer(): void {
     if (!drawerOpen) return;
+    // The focus leaves the panel before the panel is hidden from it.
+    const back = opener instanceof HTMLElement && opener.isConnected && !opener.closest('[inert]') ? opener : null;
+    if (drawer.contains(document.activeElement)) { if (back) back.focus({ preventScroll: true }); else (document.activeElement as HTMLElement).blur(); }
+    opener = null;
     drawer.classList.remove('open');
     drawer.setAttribute('aria-hidden', 'true');
+    drawer.inert = true;
     drawerOpen = false;
+    app.classList.remove('paneled');
     host.onClose?.();
     host.onClose = null;
     layout();
@@ -355,7 +418,7 @@ function boot(): void {
     close: closeDrawer,
     onClose: null,
     sheet: sheetFor,
-    watch: (r) => { closeDrawer(); show.demonstrate(r); watchBtn.innerHTML = `${ICON.stop}<span>Stop</span>`; takeoverEl.classList.remove('off'); syncPaletteFromBench(); layout(); },
+    watch: (r) => { closeDrawer(); show.demonstrate(r); setWatch(true); takeoverEl.classList.remove('off'); layout(); refreshButtons(); },
     make: (r) => {
       takeOver();
       closeDrawer();
@@ -363,8 +426,9 @@ function boot(): void {
       const p = paletteById(r.palette);
       bench.reset(sheet, p);
       setPalette(p, false);
-      for (const s of r.steps(sheet, Math.floor(random() * 0x7fffffff))) bench.apply(s.gesture);
+      // One Undo takes the whole paper off again; the next brings back what was there before.
       bench.mark();
+      for (const s of r.steps(sheet, Math.floor(random() * 0x7fffffff))) bench.apply(s.gesture);
       setRock(r.lay !== undefined);
       layout();
       refreshButtons();
@@ -372,8 +436,14 @@ function boot(): void {
     },
     loaded: () => { takeOver(); syncPaletteFromBench(); setRock(bench.piece.lay !== undefined); layout(); refreshButtons(); },
     palette: () => palette,
-    recolour: (p) => { palette = { id: 'custom', title: 'Your colours', note: '', ...p }; refreshInks(); bench.setPalette(p); },
-    choosePalette: (id) => setPalette(paletteById(id), true),
+    recolour: (p) => {
+      takeOver();
+      palette = { id: 'custom', title: 'Your colours', note: '', ...p };
+      refreshInks();
+      bench.setPalette(p);
+    },
+    choosePalette: (id) => { takeOver(); setPalette(paletteById(id), true); },
+    hint,
     audio: () => audio,
   };
 
@@ -400,15 +470,20 @@ function boot(): void {
     bench.renderer.resize(W, H);
     overlay.resize(W, H);
     // With the interface put away (H), the tray has the whole window bar a line for the caption.
-    const topH = (bare ? 26 : top.getBoundingClientRect().height) * dpr;
+    // On a wide window an open panel takes the right-hand side; the tray and the bars keep clear of it.
+    const panelCss = drawerOpen && innerWidth >= 1000 ? drawer.getBoundingClientRect().width : 0;
+    app.style.setProperty('--panel-w', `${panelCss}px`);
+    // The caption has a line or two of its own under the top bar, clear of the tray.
+    const captionH = innerHeight < 520 ? 22 : 44;
+    const topH = (bare ? 26 : top.getBoundingClientRect().height + captionH) * dpr;
     const bottomEl = bench.mode === 'bath' ? dock : printbar;
-    const dockH = (bare ? 8 : Math.max(bottomEl.getBoundingClientRect().height, 70)) * dpr;
-    app.style.setProperty('--dock-h', `${Math.round(dockH / dpr)}px`);
+    const barH = bare ? 8 : Math.max(bottomEl.getBoundingClientRect().height, 70);
+    app.style.setProperty('--dock-h', `${Math.round(barH)}px`);
+    // While the show runs, the line that says how to take over sits between tray and dock.
+    const dockH = (barH + (show.running && !bare ? 40 : 0)) * dpr;
     const { w, h: sh } = bench.piece.sheet;
     const pad = 0.05;
-    // On a wide window an open panel takes the right-hand side; the tray keeps clear of it.
-    const panelW = drawerOpen && innerWidth >= 1000 ? drawer.getBoundingClientRect().width * dpr : 0;
-    const availW = W - panelW;
+    const availW = W - panelCss * dpr;
     const availH = H - topH - dockH;
     const outerW = w + 2 * (TRAY_MARGIN + 0.028 + pad);
     const outerH = sh + 2 * (TRAY_MARGIN + 0.028 + pad);
@@ -421,7 +496,15 @@ function boot(): void {
     bench.setPrintResolution(Math.max(w, sh) * ps / quality);
     bench.invalidate();
   }
-  window.addEventListener('resize', layout);
+  window.addEventListener('resize', () => {
+    // A bath nobody has touched yet takes the shape of the window it is now in.
+    const want = sheetFor();
+    if (!show.running && bench.mode === 'bath' && bench.gestureCount === 0 && want.w !== bench.piece.sheet.w) {
+      bench.reset(want, bench.piece.palette, false);
+      setRock(false);
+    }
+    layout();
+  });
 
   // ---- input ----
   let pointer: number | null = null;
@@ -433,6 +516,9 @@ function boot(): void {
     return bench.toTray((e.clientX - r.left) * dpr, (e.clientY - r.top) * dpr);
   };
 
+  /** So many CSS pixels, in sheet units: a finger that slips this far has not yet made a stroke. */
+  const slip = (px: number): number => px * dpr / bench.view.scale;
+
   function sprinkleAt(x: number, y: number): void {
     const s = SPRINKLE[size]!;
     bench.play({ kind: 'sprinkle', ink, x, y, radius: s.radius, count: s.count, size: s.size, seed: Math.floor(random() * 0x7fffffff) }, 'brush', 2.2);
@@ -440,13 +526,18 @@ function boot(): void {
 
   toolsCanvas.addEventListener('pointerdown', (e) => {
     if (pointer !== null || e.button > 0) return;
+    // Working on the bath takes the keyboard off whatever button was pressed last, so that a
+    // stray Space or Enter cannot press it again.
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
     if (drawerOpen) { closeDrawer(); return; }
     // With no keyboard there is no H to bring the interface back: a touch does it.
     if (bare && (e.pointerType !== 'mouse' || show.running || bench.mode !== 'bath')) setBare(false);
     if (show.running) { takeOver(); if (bench.mode !== 'bath') return; }
     if (bench.mode !== 'bath') return;
     const [x, y] = trayPoint(e);
-    if (!bench.inTray(x, y)) return;
+    // Colour can only land on the bath; a tool may be drawn in from the bench beside it.
+    const lands = tool === 'drop' || tool === 'sprinkle' || tool === 'swirl';
+    if (lands && !bench.inTray(x, y)) return;
     e.preventDefault();
     pointer = e.pointerId;
     toolsCanvas.setPointerCapture(e.pointerId);
@@ -488,7 +579,7 @@ function boot(): void {
         break;
       }
       case 'rake':
-        if (!drag.started && moved > 0.025) {
+        if (!drag.started && moved > Math.max(0.025, slip(16))) {
           const a = Math.atan2(y - drag.y0, x - drag.x0);
           bench.strokeStart({ kind: 'stroke', tines: 24, spacing: RAKE[size]!, lambda: 0.016, strength: 1, barAngle: a + Math.PI / 2, endless: true }, drag.x0, drag.y0);
           drag.started = true;
@@ -525,7 +616,7 @@ function boot(): void {
         break;
       case 'comb': {
         const moved = Math.hypot(x - d.x0, y - d.y0);
-        if (moved < 0.04) { hint('Swipe across the bath to pull the comb through.'); break; }
+        if (moved < Math.max(0.04, slip(24))) { hint('Swipe across the bath to pull the comb through.'); break; }
         // Snap to the nearest fifteen degrees: a comb is pulled straight.
         const a = Math.round(Math.atan2(y - d.y0, x - d.x0) / (Math.PI / 12)) * (Math.PI / 12);
         const spacing = COMB[size]!;
@@ -543,13 +634,21 @@ function boot(): void {
   toolsCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   window.addEventListener('keydown', (e) => {
+    // Escape closes the panel from anywhere, a field included.
+    if (e.key === 'Escape') {
+      if (drawerOpen) closeDrawer(); else if (bare) setBare(false);
+      return;
+    }
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+    // With a panel open the keys belong to the panel.
+    if (drawerOpen) return;
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); takeOver(); bench.undo(); }
+    if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
     else if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); takeOver(); bench.redoLast(); }
-    else if (e.key === 'Escape') { if (bare) setBare(false); else closeDrawer(); }
-    else if (!mod && e.key.toLowerCase() === 'h') setBare(!bare);
-    else if (!mod && e.key >= '1' && e.key <= '6') pickTool(TOOLS[Number(e.key) - 1]!.id);
+    else if (!mod && e.key.toLowerCase() === 'h') {
+      setBare(!bare);
+      if (bare) { setCaption('', 'Press H or Esc to bring the interface back.'); window.setTimeout(() => { if (bare && !show.running) setCaption('', ''); }, 3500); }
+    } else if (!mod && e.key >= '1' && e.key <= '6' && bench.mode === 'bath') pickTool(TOOLS[Number(e.key) - 1]!.id);
   });
 
   // ---- the loop ----
@@ -595,7 +694,7 @@ function boot(): void {
     if (drag && drag.tool === 'comb') {
       // Preview: the comb lies across the way the visitor is swiping.
       const moved = Math.hypot(drag.x - drag.x0, drag.y - drag.y0);
-      if (moved > 0.04) {
+      if (moved > Math.max(0.04, slip(24))) {
         const a = Math.round(Math.atan2(drag.y - drag.y0, drag.x - drag.x0) / (Math.PI / 12)) * (Math.PI / 12);
         const { w, h: sh } = bench.piece.sheet;
         const span = Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * sh + 2 * TRAY_MARGIN;
@@ -611,6 +710,7 @@ function boot(): void {
   pickSize(1);
   setCaption('', '');
   app.classList.toggle('bare', bare);
+  syncBars();
   layout();
   refreshButtons();
   window.endpaper = {

@@ -27,6 +27,8 @@ export interface PanelHost {
   palette(): NamedPalette;
   /** Change the colours of the inks on the bench, keeping which ink lies where. */
   recolour(p: Palette): void;
+  /** Say something to the visitor in the line under the top bar. */
+  hint(text: string): void;
   /** Switch to one of the named sets of colours. */
   choosePalette(id: string): void;
   audio(): AudioEngine;
@@ -84,17 +86,20 @@ export function openColours(host: PanelHost): void {
   const build = (): void => {
     const p = host.bench.piece.palette;
     const swatches = h('div', { class: 'swatches' });
-    const change = (): void => {
+    const change = (paper = false): void => {
       const inputs = [...swatches.querySelectorAll<HTMLInputElement>('input[data-ink]')];
       host.recolour({
         paper: hex(paperIn.value),
         inks: p.inks.map((k, i) => ({ name: k.name, rgb: hex(inputs[i]?.value ?? toHex(k.rgb)) })),
       });
+      // The colours are now the visitor's own, not any of the sets below.
+      for (const b of sets.children) b.setAttribute('aria-pressed', 'false');
+      if (paper && host.bench.mode === 'bath') host.hint('The paper shows its colour once the sheet is laid.');
     };
     p.inks.forEach((k, i) => {
-      swatches.append(h('label', {}, h('input', { type: 'color', value: toHex(k.rgb), 'data-ink': i, oninput: change, 'aria-label': k.name }), k.name));
+      swatches.append(h('label', {}, h('input', { type: 'color', value: toHex(k.rgb), 'data-ink': i, oninput: () => change(), 'aria-label': k.name }), k.name));
     });
-    const paperIn = h('input', { type: 'color', value: toHex(p.paper), oninput: change, 'aria-label': 'Paper' });
+    const paperIn = h('input', { type: 'color', value: toHex(p.paper), oninput: () => change(true), 'aria-label': 'Paper' });
     swatches.append(h('label', {}, paperIn, 'Paper'));
     const sets = h('div', { class: 'choice', role: 'group', 'aria-label': 'Sets of colours' });
     for (const set of PALETTES) {
@@ -117,7 +122,7 @@ export function openAbout(host: PanelHost): void {
 <p>Marbled paper is made on water. Colours are floated on a bath of thickened water, moved about with a stylus, rakes and combs, and taken up by a sheet of paper laid on top for a moment. In Europe it has covered and lined books since the seventeenth century; the lining paper inside a book's cover is its <i>endpaper</i>.</p>
 <h3>What to do</h3>
 <p>Pick a colour and touch the bath to let a drop fall; hold for a bigger one. <b>Sprinkle</b> shakes droplets from a brush, <b>Throw</b> covers the whole bath. Then draw through the colour with the <b>stylus</b> or a <b>rake</b>, pull a <b>comb</b> straight across with a swipe, or turn a <b>curl</b>. The clear jar is gall water: it lands like colour and leaves a hole.</p>
-<p>When the bath pleases you, <b>lay the paper</b>. The sheet comes off as the mirror image of the bath, as a real print does. From there you can save it as a picture at any size, or as files for a pen plotter, a cutter or a 3D printer.</p>
+<p>When the bath pleases you, <b>lay the paper</b>. The sheet comes off as the mirror image of the bath, as a real print does. From there you can save it as a picture, as large as 7680 pixels across, or as files for a pen plotter, a cutter or a 3D printer.</p>
 <p>Or do nothing: <b>Watch</b> lets the bench work through the pattern book by itself. Touch the bath at any moment and it is yours as it stands. <b>H</b> puts the interface away and brings it back.</p>
 <h3>How it works</h3>
 <p>Nothing here is painted. Every drop, comb pass and stroke is a rule for how the surface moves, one that keeps areas, since colour on water is pushed aside but never squeezed away. To find the colour at any point of the paper, the page runs all of those rules backwards from that point until it lands inside a drop. That is why the picture can be drawn again at any size and never goes soft.</p>
@@ -125,26 +130,29 @@ export function openAbout(host: PanelHost): void {
 <h3>Sound</h3>
 <p>Both are off until you turn them on. <b>Sounds</b> are the bath itself: drops, the comb through the water, the paper. <b>Music</b> is made as you go, from what you do. All of it is synthesized in the page.</p>
 <p class="fine">Nothing you make leaves your device. Kept papers are stored in this browser only.</p>
-<p class="fine">Part of the <a href="../">End of week challenge</a>. Source and notes: <a href="https://github.com/highsierralabs/End_of_week_challenge/tree/main/Endpaper">Endpaper on GitHub</a>.</p>` });
+<p>The tools work by pointer or touch. From the keyboard the pattern book, Throw, laying the paper and saving all work, and 1 to 6 pick a tool, but the bath itself cannot be drawn on.</p>
+<p class="fine">Part of the <a href="../" target="_blank" rel="noopener">End of week challenge</a>. Source and notes: <a href="https://github.com/highsierralabs/End_of_week_challenge/tree/main/Endpaper" target="_blank" rel="noopener">Endpaper on GitHub</a>. Both open in a new tab.</p>` });
   host.open('About', body);
 }
 
 const SIZES = [
   { id: 'screen', title: 'Wallpaper for this screen', note: 'Cut to the shape of your screen, at its own resolution.' },
-  { id: 'large', title: 'Large', note: '3840 pixels on the long side: a desktop background, or a print up to about 30 cm.' },
-  { id: 'a4', title: 'A4 at 300 dots per inch', note: '3508 × 2480 pixels, ready to print.' },
-  { id: 'a3', title: 'A3 at 300 dots per inch', note: '4961 × 3508 pixels. Takes a while on a phone.' },
-  { id: 'huge', title: 'Very large', note: '7680 pixels on the long side. Best on a computer with a graphics card.' },
+  { id: 'large', title: 'Large', note: '3840 pixels on the long side: a desktop background, or a print up to about 30 cm. A file of 10 to 20 MB.' },
+  { id: 'a4', title: 'A4 at 300 dots per inch', note: 'Ready to print on an A4 sheet.' },
+  { id: 'a3', title: 'A3 at 300 dots per inch', note: 'Ready to print on an A3 sheet. Takes a while on a phone.' },
+  { id: 'huge', title: 'Very large', note: '7680 pixels on the long side, a file of 40 MB or more. Best on a computer with a graphics card.' },
 ] as const;
 
-function optionsFor(id: string, grain: number): PictureOptions {
+function optionsFor(id: string, grain: number, sheet: Sheet): PictureOptions {
+  // The sheet is very nearly, not exactly, the shape of an A-size page: cut it to the page.
+  const page = sheet.w >= sheet.h ? 297 / 210 : 210 / 297;
   const dpr = window.devicePixelRatio || 1;
   const sw = Math.round(screen.width * dpr);
   const sh = Math.round(screen.height * dpr);
   switch (id) {
     case 'screen': return { longSide: Math.max(sw, sh), grain, aspect: sw / sh };
-    case 'a4': return { longSide: 3508, grain, dpi: 300 };
-    case 'a3': return { longSide: 4961, grain, dpi: 300 };
+    case 'a4': return { longSide: 3508, grain, dpi: 300, aspect: page };
+    case 'a3': return { longSide: 4961, grain, dpi: 300, aspect: page };
     case 'huge': return { longSide: 7680, grain };
     default: return { longSide: 3840, grain };
   }
@@ -156,7 +164,7 @@ export function openSave(host: PanelHost): void {
   let chosen = 'large';
   let grain = 1;
   let job: PictureJob | null = null;
-  const dims = h('p', { class: 'report' });
+  const dims = h('span', { class: 'report' });
   const bar = h('i');
   const progress = h('div', { class: 'progress', hidden: true }, bar);
   const status = h('p', { class: 'report', 'aria-live': 'polite' });
@@ -165,17 +173,24 @@ export function openSave(host: PanelHost): void {
   const choice = h('div', { class: 'choice', role: 'group', 'aria-label': 'Size' });
   const refresh = (): void => {
     for (const b of choice.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === chosen));
-    const size = pictureSize(sheet, optionsFor(chosen, grain));
+    const size = pictureSize(sheet, optionsFor(chosen, grain, sheet));
     dims.textContent = `${size.width} × ${size.height} pixels`;
   };
   for (const s of SIZES) {
-    choice.append(h('button', { 'data-id': s.id, onclick: () => { chosen = s.id; refresh(); } }, h('b', {}, s.title), h('span', {}, s.note)));
+    choice.append(h('button', { 'data-id': s.id, onclick: () => { if (!job) { chosen = s.id; refresh(); } } }, h('b', {}, s.title), h('span', {}, s.note)));
   }
   const grainBox = h('input', { type: 'checkbox', id: 'grain', checked: true, onchange: () => { grain = grainBox.checked ? 1 : 0; } });
+  /** While a picture is being traced its size and grain are settled. */
+  const lock = (on: boolean): void => {
+    for (const b of choice.children) (b as HTMLButtonElement).disabled = on;
+    grainBox.disabled = on;
+  };
   async function save(): Promise<void> {
     if (job) return;
-    const o = optionsFor(chosen, grain);
+    if (!bench.gestureCount) { status.textContent = 'The sheet is bare: there is no picture to save yet.'; return; }
+    const o = optionsFor(chosen, grain, sheet);
     const t0 = performance.now();
+    lock(true);
     go.hidden = true;
     stop.hidden = false;
     progress.hidden = false;
@@ -185,7 +200,7 @@ export function openSave(host: PanelHost): void {
     try {
       const blob = await job.done;
       if (blob) {
-        download(blob, `endpaper-${job.width}x${job.height}.png`);
+        download(blob, `endpaper-${job.width}x${job.height}${o.grain ? '' : '-flat'}.png`);
         host.audio().ui('save');
         status.textContent = `Saved ${job.width} × ${job.height} pixels, ${(blob.size / 1048576).toFixed(1)} MB, in ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
       } else {
@@ -196,6 +211,7 @@ export function openSave(host: PanelHost): void {
       status.classList.add('error');
     }
     job = null;
+    lock(false);
     go.hidden = false;
     stop.hidden = true;
     progress.hidden = true;
@@ -204,10 +220,11 @@ export function openSave(host: PanelHost): void {
   }
   const body = h('div', {},
     h('p', {}, 'The picture is not an enlargement of what is on screen. It is drawn again at the size you choose, every point traced back through everything you did, so it stays sharp at any size.'),
-    choice, dims,
-    h('div', { class: 'field' }, grainBox, h('label', { for: 'grain', style: 'min-width:0' }, 'With the grain of the paper')),
-    h('div', { class: 'field' }, go, stop),
-    progress, status);
+    // What to press comes first, so that on a phone it is not below the fold.
+    h('div', { class: 'field' }, go, stop, dims),
+    progress, status,
+    choice,
+    h('div', { class: 'field' }, grainBox, h('label', { for: 'grain', style: 'min-width:0' }, 'With the grain of the paper')));
   host.open('Save the picture', body);
   host.onClose = () => job?.cancel();
   refresh();
@@ -235,18 +252,26 @@ export function openKept(host: PanelHost, keepCurrent = false): void {
       };
       img.addEventListener('click', load);
       img.addEventListener('keydown', (e) => { if (e.key === 'Enter') load(); });
-      grid.append(h('figure', {}, img, h('figcaption', {}, k.name,
-        h('button', { onclick: () => { if (k.id !== undefined) void forget(k.id).then(show); } }, 'Remove'))));
+      // Removing cannot be undone, so it takes two presses.
+      const remove = h('button', { onclick: () => {
+        if (remove.dataset.sure) { if (k.id !== undefined) void forget(k.id).then(show); return; }
+        remove.dataset.sure = '1';
+        remove.textContent = 'Remove for good?';
+        window.setTimeout(() => { delete remove.dataset.sure; remove.textContent = 'Remove'; }, 4000);
+      } }, 'Remove');
+      grid.append(h('figure', {}, img, h('figcaption', {}, k.name, remove)));
     }
   };
   const keepNow = async (): Promise<void> => {
-    if (!bench.gestureCount) { note.textContent = 'The bath is bare: there is nothing to keep yet.'; return; }
+    if (!bench.gestureCount) { note.textContent = 'The bath is bare: there is nothing to keep yet.'; await show(); return; }
+    const text = serializePiece(bench.piece);
+    if ((await listKept()).some((k) => k.piece === text)) { note.textContent = 'This paper is already kept.'; await show(); return; }
     const canvas = h('canvas');
     thumbnail(host, canvas, bench.ops, bench.piece.sheet, bench.piece.palette, 320, bench.piece.lay ?? null);
     const when = Date.now();
     const d = new Date(when);
-    const name = `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
-    const lasting = await keep({ name, when, piece: serializePiece(bench.piece), thumb: canvas.toDataURL('image/jpeg', 0.86) });
+    const name = `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+    const lasting = await keep({ name, when, piece: text, thumb: canvas.toDataURL('image/jpeg', 0.86) });
     host.audio().ui('save');
     note.textContent = lasting ? 'Kept in this browser.' : 'Kept until this page is closed: this browser would not store it.';
     await show();

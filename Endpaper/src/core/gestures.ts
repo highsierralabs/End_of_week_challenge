@@ -466,7 +466,12 @@ function checkGesture(g: unknown, inks: number): number {
 
 /** Read a piece back, refusing anything that is not one. */
 export function parsePiece(text: string): Piece {
-  const raw = JSON.parse(text) as Partial<Piece> | null;
+  let raw: Partial<Piece> | null;
+  try {
+    raw = JSON.parse(text) as Partial<Piece> | null;
+  } catch {
+    throw new Error('Not an Endpaper piece.');
+  }
   if (!raw || raw.v !== 1 || !raw.sheet || !raw.palette || !Array.isArray(raw.gestures)) {
     throw new Error('Not an Endpaper piece.');
   }
