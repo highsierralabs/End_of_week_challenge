@@ -40,6 +40,7 @@ export const ICON = {
   water: svg('<path d="M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>'),
   note: svg('<path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/>'),
   info: svg('<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".6" fill="currentColor"/>'),
+  palette: svg('<path d="M12 3.500a8.500 8.500 0 1 0 0 17c1.400 0 2-.900 2-1.800 0-1.700-1.300-2 -1.300-3.200 0-1 .800-1.700 1.900-1.700H17a3.500 3.500 0 0 0 3.500-3.500c0-3.800-3.800-6.800-8.500-6.800z"/><circle cx="8" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="7.500" r="1" fill="currentColor"/><circle cx="16" cy="10" r="1" fill="currentColor"/>'),
   kept: svg('<rect x="4" y="5" width="7" height="6" rx="1"/><rect x="13" y="5" width="7" height="6" rx="1"/><rect x="4" y="13" width="7" height="6" rx="1"/><rect x="13" y="13" width="7" height="6" rx="1"/>'),
 } as const;
 

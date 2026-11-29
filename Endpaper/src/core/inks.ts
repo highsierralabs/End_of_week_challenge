@@ -78,6 +78,13 @@ export const PALETTES: readonly NamedPalette[] = [
     inks: [ink('Sumi', '#1a1a1e'), ink('Grey wash', '#7a7d80'), ink('Indigo', '#2c3b68'), ink('Pale wash', '#c9c8c0')],
   },
   {
+    id: 'rose', title: 'Old rose',
+    note: 'The soft colours of the Spanish papers: old rose, pale green and fawn.',
+    paper: hex('#f3ecdc'),
+    inks: [ink('Old rose', '#bf8480'), ink('Pale green', '#a4b48a'), ink('Fawn', '#b8996c'),
+      ink('Brown', '#684a36'), ink('Slate', '#56667a'), ink('Cream', '#f2e8cf')],
+  },
+  {
     id: 'autumn', title: 'Autumn',
     note: 'Rust, mustard, plum and moss.',
     paper: hex('#f3ead8'),

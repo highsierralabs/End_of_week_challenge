@@ -3,7 +3,7 @@
 // the visitor's own hands, so a visitor can take over half way through one.
 
 import {
-  TRAY_MARGIN, type CombGesture, type Gesture, type Sheet, type StrokeGesture,
+  SPANISH_LAY, TRAY_MARGIN, type CombGesture, type Gesture, type Lay, type Sheet, type StrokeGesture,
 } from './gestures';
 import { INK_CLEAR } from './inks';
 import { makeRng, type Rng } from './rng';
@@ -27,6 +27,8 @@ export interface Recipe {
   readonly blurb: string;
   /** Id of the palette it is usually shown in (src/core/inks.ts). */
   readonly palette: string;
+  /** How the sheet is laid, when the paper depends on it. */
+  readonly lay?: Lay;
   steps(sheet: Sheet, seed: number): Step[];
 }
 
@@ -79,6 +81,7 @@ const SUMI = { sumi: 0, grey: 1, indigo: 2, pale: 3 } as const;
 const AUTUMN = { rust: 0, mustard: 1, plum: 2, moss: 3, cream: 4, umber: 5 } as const;
 const SHERBET = { coral: 0, mint: 1, lilac: 2, lemon: 3, navy: 4, white: 5 } as const;
 const WINTER = { ice: 0, slate: 1, pine: 2, berry: 3, snow: 4, night: 5 } as const;
+const ROSE = { rose: 0, green: 1, fawn: 2, brown: 3, slate: 4, cream: 5 } as const;
 
 function binderyStones(sheet: Sheet, rng: Rng): Step[] {
   return stones(sheet, rng, [
@@ -122,7 +125,7 @@ function snakePath(sheet: Sheet, x: number, amplitude: number, wavelength: numbe
 export const RECIPES: readonly Recipe[] = [
   {
     id: 'stone', title: 'Stone', aka: 'Turkish; battal',
-    blurb: 'Colour thrown from a brush, nothing more. Every colour that lands pushes the earlier ones into veins.',
+    blurb: 'Colour thrown from a brush and nothing more, black first. Every colour that lands pushes the earlier ones into veins.',
     palette: 'ebru',
     steps: (sheet, seed) => stones(sheet, makeRng(seed), [
       { ink: EARTH.soot, name: 'soot black', count: 60, size: 0.052 },
@@ -135,7 +138,7 @@ export const RECIPES: readonly Recipe[] = [
   },
   {
     id: 'vein', title: 'Italian vein', aka: 'hair vein',
-    blurb: 'A stone pattern finished with a rain of gall water. The clear drops crowd the colour into a net of fine veins.',
+    blurb: 'A stone pattern finished with a fine rain of gall water over the whole bath, which drives the colour into a net of hair veins.',
     palette: 'bindery',
     steps: (sheet, seed) => {
       const rng = makeRng(seed);
@@ -153,8 +156,8 @@ export const RECIPES: readonly Recipe[] = [
     },
   },
   {
-    id: 'getgel', title: 'Get-gel', aka: 'gel-git; come and go',
-    blurb: 'Over the stones a rake is drawn the length of the tray and back, then across and back, pulling the spots into flames.',
+    id: 'getgel', title: 'Gel-git', aka: 'come and go; get-gel',
+    blurb: 'Turkish for back and forth. Over the stones a rake is drawn the length of the tray and back, then across and back, each return between the lines of the pass before.',
     palette: 'bindery',
     steps: (sheet, seed) => {
       const rng = makeRng(seed);
@@ -167,13 +170,13 @@ export const RECIPES: readonly Recipe[] = [
   },
   {
     id: 'nonpareil', title: 'Nonpareil', aka: 'combed; taraklı',
-    blurb: 'Get-gel, then a fine comb pulled once through it. The paper of a thousand book covers.',
+    blurb: 'Gel-git, then a fine comb pulled once through it, across the last strokes: rows of small arches.',
     palette: 'bindery',
     steps: (sheet, seed) => nonpareilSteps(sheet, makeRng(seed)),
   },
   {
     id: 'bouquet', title: 'Bouquet', aka: 'peacock',
-    blurb: 'A nonpareil finished with a comb of two staggered rows of teeth, snaked from side to side as it is drawn down the tray.',
+    blurb: 'A nonpareil finished with a comb of two staggered rows of teeth, drawn down the tray in loose waves, which fans the arches into plumes.',
     palette: 'peacock',
     steps: (sheet, seed) => {
       const rng = makeRng(seed);
@@ -199,8 +202,8 @@ export const RECIPES: readonly Recipe[] = [
     },
   },
   {
-    id: 'curl', title: 'French curl', aka: 'snail; nightingale’s nest',
-    blurb: 'Rows of small whorls, each made by turning a stylus on the spot, over a ground of stones.',
+    id: 'curl', title: 'French curl', aka: 'snail',
+    blurb: 'Rows of whorls over a ground of stones, each made by circling a stylus. The Turkish nightingale’s nest is its cousin.',
     palette: 'autumn',
     steps: (sheet, seed) => {
       const rng = makeRng(seed);
@@ -218,7 +221,7 @@ export const RECIPES: readonly Recipe[] = [
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           steps.push({
-            tool: 'stylus', note: r === 0 && c === 0 ? 'A turn of the stylus, row by row' : 'A turn of the stylus', rest: 0.05,
+            tool: 'stylus', note: r === 0 && c === 0 ? 'The stylus, circled, row by row' : 'The stylus, circled', rest: 0.05,
             gesture: {
               kind: 'swirl', x: (c + 0.5) * sheet.w / cols, y: (r + 0.5) * sheet.h / rows,
               theta: 2.6 * Math.PI, lambda: 0.03, ring: 0.022,
@@ -231,7 +234,7 @@ export const RECIPES: readonly Recipe[] = [
   },
   {
     id: 'hearts', title: 'Hearts', aka: 'after the hatip papers',
-    blurb: 'Drops laid one inside another in rows, then a stylus drawn through each row: every ring it crosses folds into a heart.',
+    blurb: 'Drops set one inside another on a pale ground, then a stylus drawn through each row: every ring it crosses folds into a heart. Nested drops shaped with a needle are the way of the Turkish hatip papers.',
     palette: 'sherbet',
     steps: (sheet, seed) => {
       const rng = makeRng(seed);
@@ -273,7 +276,7 @@ export const RECIPES: readonly Recipe[] = [
   },
   {
     id: 'shawl', title: 'Shawl', aka: 'şal',
-    blurb: 'Get-gel, then the stylus swung through it in wide, lazy curves.',
+    blurb: 'Gel-git, then rows of large S-curves drawn through it with the stylus, each row from the other side.',
     palette: 'ebru',
     steps: (sheet, seed) => {
       const rng = makeRng(seed);
@@ -309,7 +312,7 @@ export const RECIPES: readonly Recipe[] = [
   },
   {
     id: 'suminagashi', title: 'Suminagashi', aka: 'floating ink',
-    blurb: 'Two brushes touched to still water in turn, one of ink and one of nothing, until the rings fill the tray. Then a breath across them.',
+    blurb: 'Japanese: ink floating. A brush of ink and a brush that only pushes ink away are touched to still water in turn until the rings fill the tray. Then a breath across them.',
     palette: 'sumi',
     steps: (sheet, seed) => {
       const rng = makeRng(seed);
@@ -317,17 +320,17 @@ export const RECIPES: readonly Recipe[] = [
       const centres: [number, number][] = sheet.w > sheet.h
         ? [[sheet.w * 0.3, sheet.h * 0.45], [sheet.w * 0.72, sheet.h * 0.58]]
         : [[sheet.w * 0.45, sheet.h * 0.3], [sheet.w * 0.58, sheet.h * 0.72]];
-      const rings = 26;
+      const rings = 34;
       for (let i = 0; i < rings; i++) {
         for (const [ci, c] of centres.entries()) {
           const ink = i % 5 === 3 ? SUMI.indigo : i % 3 === 1 ? SUMI.grey : SUMI.sumi;
           steps.push({
             tool: 'brush', note: i === 0 ? 'A brush of ink touches the water' : 'Ink', rest: 0.03,
-            gesture: { kind: 'drop', ink, x: c[0] + rng.range(-0.004, 0.004), y: c[1] + rng.range(-0.004, 0.004), r: rng.range(0.03, 0.05) },
+            gesture: { kind: 'drop', ink, x: c[0] + rng.range(-0.004, 0.004), y: c[1] + rng.range(-0.004, 0.004), r: rng.range(0.034, 0.054) },
           });
           steps.push({
-            tool: 'brush', note: i === 0 && ci === 0 ? 'Then a brush of clear water, inside it' : 'Water', rest: 0.03,
-            gesture: { kind: 'drop', ink: INK_CLEAR, x: c[0] + rng.range(-0.004, 0.004), y: c[1] + rng.range(-0.004, 0.004), r: rng.range(0.045, 0.07) },
+            tool: 'brush', note: i === 0 && ci === 0 ? 'Then a brush that pushes the ink away, inside it' : 'And the other brush', rest: 0.03,
+            gesture: { kind: 'drop', ink: INK_CLEAR, x: c[0] + rng.range(-0.004, 0.004), y: c[1] + rng.range(-0.004, 0.004), r: rng.range(0.05, 0.078) },
           });
         }
       }
@@ -338,8 +341,22 @@ export const RECIPES: readonly Recipe[] = [
     },
   },
   {
-    id: 'frost', title: 'Frost', aka: 'a winter nonpareil',
-    blurb: 'A cold palette raked one way only and combed across it, so the arches lean like frost on a window.',
+    id: 'spanish', title: 'Spanish wave', aka: 'Spanish',
+    blurb: 'An ordinary stone pattern in soft colours. The art is in the laying: the sheet goes down corner first, rocked to and fro, and takes the colour in bands of light and shade that look like folds in cloth.',
+    palette: 'rose',
+    lay: SPANISH_LAY,
+    steps: (sheet, seed) => stones(sheet, makeRng(seed), [
+      { ink: ROSE.brown, name: 'brown', count: 60, size: 0.05 },
+      { ink: ROSE.slate, name: 'slate', count: 60, size: 0.048 },
+      { ink: ROSE.rose, name: 'old rose', count: 95, size: 0.05 },
+      { ink: ROSE.green, name: 'pale green', count: 85, size: 0.046 },
+      { ink: ROSE.fawn, name: 'fawn', count: 80, size: 0.042 },
+      { ink: ROSE.cream, name: 'cream', count: 50, size: 0.03 },
+    ]),
+  },
+  {
+    id: 'frost', title: 'Frost', aka: 'this page’s own',
+    blurb: 'Not a traditional paper: a cold palette raked one way only, combed on the slant and bent by one wide rake.',
     palette: 'winter',
     steps: (sheet, seed) => {
       const rng = makeRng(seed);

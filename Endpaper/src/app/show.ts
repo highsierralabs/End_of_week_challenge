@@ -114,7 +114,8 @@ export class Show {
           this.onEnd?.();
           break;
         }
-        this.onCaption?.(this.recipe!.title, 'The sheet is laid on the bath');
+        this.onCaption?.(this.recipe!.title, this.recipe!.lay ? 'The sheet is laid corner first, rocked to and fro' : 'The sheet is laid on the bath');
+        b.setLay(this.recipe!.lay ?? null);
         b.layPaper();
         this.phase = 'printing';
         break;

@@ -64,6 +64,8 @@ export interface CombOp {
   /**
    * While the comb is still crossing: how far along L (measured from (ax, ay)) the teeth have
    * come. Colour behind them has been dragged, colour ahead has not. COMB_DONE when finished.
+   * The half-made pass is a picture for the eye and does not keep areas; only finished passes
+   * are ever part of a piece, and those do exactly.
    */
   travel: number;
   /** Width of the transition at the teeth, while crossing. */

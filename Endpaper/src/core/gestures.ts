@@ -112,12 +112,30 @@ export interface Sheet {
   readonly h: number;
 }
 
+/**
+ * How the sheet was moved as it went down on the bath. Rocked to and fro along `angle` it
+ * takes the colour up in bands, squeezed and stretched by turns: the Spanish wave. After
+ * Jaffer, "Pigment Transport in Paint Marbling" (2019): paper at distance a along the laying
+ * direction meets the bath at a + (amp / 2) sin(2 pi a / wavelength).
+ */
+export interface Lay {
+  readonly amp: number;
+  readonly wavelength: number;
+  /** Direction the sheet is laid in, radians, in the print's own coordinates. */
+  readonly angle: number;
+}
+
+/** A sheet rocked as it is laid from one corner: the bands run diagonally, as on the old papers. */
+export const SPANISH_LAY: Lay = { amp: 0.0115, wavelength: 0.066, angle: Math.PI / 4 };
+
 /** Everything needed to make the paper again. */
 export interface Piece {
   readonly v: 1;
   readonly sheet: Sheet;
   readonly palette: Palette;
   readonly gestures: Gesture[];
+  /** Absent when the sheet was laid still. */
+  readonly lay?: Lay;
 }
 
 /** How far the bath extends beyond the sheet on every side. Colour lands there too. */
@@ -125,6 +143,32 @@ export const TRAY_MARGIN = 0.09;
 
 /** Longest step of a freehand stroke, as a multiple of the tine's reach. */
 export const STROKE_STEP = 0.7;
+
+/**
+ * Longest stretch of a stroke's path taken as one step. A path drawn by hand is laid down in
+ * steps of STROKE_STEP reaches and then kept to four decimals; the allowance on top is that
+ * rounding, so a saved path is never split differently from the way it was drawn.
+ */
+export function strokeSpan(lambda: number): number {
+  return STROKE_STEP * lambda + 3e-4;
+}
+
+export const round4 = (v: number): number => Math.round(v * 1e4) / 1e4;
+
+/**
+ * A gesture with every measure kept to the four decimals a saved piece holds. The bench makes
+ * its operations from gestures rounded this way, so that what is on screen is exactly what the
+ * saved piece gives back.
+ */
+export function roundGesture<T extends Gesture>(g: T): T {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(g)) {
+    if (typeof v === 'number') out[k] = Number.isInteger(v) ? v : round4(v);
+    else if (Array.isArray(v)) out[k] = v.map((n: number) => round4(n));
+    else out[k] = v;
+  }
+  return out as T;
+}
 
 /**
  * A drop's tint: how densely its pigment lies, 0..1 around 0.5. Decided by where the drop lands,
@@ -152,10 +196,14 @@ export function resamplePath(path: readonly number[], step: number): number[] {
     const d = Math.hypot(bx - ax, by - ay);
     if (d < 1e-9) continue;
     const n = Math.ceil(d / step);
+    if (!(n <= MAX_PATH_STEPS)) throw new Error('A stroke is too long for its tine.');
     for (let k = 1; k <= n; k++) out.push(ax + (bx - ax) * k / n, ay + (by - ay) * k / n);
   }
   return out;
 }
+
+/** Most steps one stretch of a path may be cut into: far more than any real stroke needs. */
+const MAX_PATH_STEPS = 50_000;
 
 /**
  * Several tines side by side each feel the water the others carry. This is the factor that
@@ -318,7 +366,7 @@ export function expandGesture(g: Gesture, sheet: Sheet): Op[] {
     case 'scatter':
       return dropletsOf(g, sheet);
     case 'stroke': {
-      const pts = resamplePath(g.path, STROKE_STEP * g.lambda);
+      const pts = resamplePath(g.path, strokeSpan(g.lambda));
       const ops: Op[] = [];
       for (let i = 2; i + 1 < pts.length; i += 2) {
         ops.push(...strokeStepOps(g, pts[i - 2]!, pts[i - 1]!, pts[i]!, pts[i + 1]!));
@@ -349,11 +397,71 @@ export function expandPiece(piece: Piece): Op[] {
   return ops;
 }
 
-const round4 = (v: number): number => Math.round(v * 1e4) / 1e4;
-
 /** A piece as compact JSON text: coordinates to four decimals. */
 export function serializePiece(piece: Piece): string {
   return JSON.stringify(piece, (_k, v: unknown) => (typeof v === 'number' && !Number.isInteger(v) ? round4(v) : v));
+}
+
+const MAX_PIECE_WORK = 150_000;
+
+const within = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && v >= lo && v <= hi;
+const whole = (v: unknown, lo: number, hi: number): v is number => within(v, lo, hi) && Number.isInteger(v);
+
+/**
+ * Refuse a gesture the bench could not have made: wrong types, measures out of range, or so
+ * fine that expanding it would never end. Returns roughly how many operations it comes to.
+ */
+function checkGesture(g: unknown, inks: number): number {
+  const bad = (what: string): never => { throw new Error(`Unreadable ${what}.`); };
+  if (!g || typeof g !== 'object') return bad('gesture');
+  const q = g as Record<string, unknown>;
+  const ink = (): void => { if (q.ink !== INK_CLEAR && !whole(q.ink, 0, inks - 1)) throw new Error('A gesture uses an ink the palette does not have.'); };
+  const at = (): void => { if (!within(q.x, -4, 8) || !within(q.y, -4, 8)) bad('place'); };
+  switch (q.kind) {
+    case 'drop':
+      ink(); at();
+      if (!within(q.r, 1e-4, 2)) bad('drop');
+      return 1;
+    case 'sprinkle':
+      ink(); at();
+      if (!whole(q.count, 0, 5000) || !within(q.radius, 0, 4) || !within(q.size, 1e-4, 0.5) || !within(q.seed, -1e12, 1e12)) bad('sprinkle');
+      return q.count as number;
+    case 'scatter':
+      ink();
+      if (!whole(q.count, 0, 5000) || !within(q.size, 1e-4, 0.5) || !within(q.seed, -1e12, 1e12)) bad('scatter');
+      return q.count as number;
+    case 'stroke': {
+      const path = q.path;
+      if (!whole(q.tines, 1, 400) || !within(q.spacing, 0.002, 4) || !within(q.lambda, 0.002, 1) || !within(q.strength, 0, 4)
+        || !within(q.barAngle, -100, 100) || (q.doubleRow !== undefined && !within(q.doubleRow, 0, 1))
+        || (q.endless !== undefined && typeof q.endless !== 'boolean')
+        || !Array.isArray(path) || path.length < 2 || path.length % 2 !== 0 || path.length > 40_000) return bad('stroke');
+      let len = 0;
+      for (let i = 0; i < path.length; i++) {
+        if (!within(path[i], -4, 8)) bad('stroke');
+        if (i >= 2 && i % 2 === 0) len += Math.hypot((path[i] as number) - (path[i - 2] as number), (path[i + 1] as number) - (path[i - 1] as number));
+      }
+      const rows = q.doubleRow ? 2 : 1;
+      const perStep = q.endless ? rows : rows * Math.ceil((q.tines as number) / MAX_STROKE_TINES) * Math.min(q.tines as number, MAX_STROKE_TINES);
+      return (len / strokeSpan(q.lambda as number) + path.length / 2) * perStep * 6;
+    }
+    case 'comb':
+      if (!whole(q.tines, 1, 2000) || !within(q.spacing, 0.002, 4) || !within(q.lambda, 0.0005, 1) || !within(q.drag, -2, 2)
+        || !within(q.angle, -100, 100) || !within(q.offset, -8, 8)) bad('comb');
+      return 2;
+    case 'swirl':
+      at();
+      if (!within(q.theta, -200, 200) || !within(q.lambda, 0.002, 2) || !within(q.ring, 0, 2)) bad('curl');
+      return 1;
+    case 'breath':
+      if (!within(q.amp, 0, 0.2) || !within(q.scale, 0.02, 10) || !within(q.seed, -1e12, 1e12)) bad('breath');
+      return 4;
+    case 'wave':
+      if (!within(q.angle, -100, 100) || !within(q.amp, 0, 0.5) || !within(q.wavelength, 0.01, 10) || !within(q.phase, -100, 100)) bad('wave');
+      return 1;
+    default:
+      return bad('gesture');
+  }
 }
 
 /** Read a piece back, refusing anything that is not one. */
@@ -367,20 +475,26 @@ export function parsePiece(text: string): Piece {
   if (!Array.isArray(raw.palette.inks) || raw.palette.inks.length < 1 || raw.palette.inks.length > 16) {
     throw new Error('Unreadable palette.');
   }
-  const kinds = new Set(['drop', 'sprinkle', 'scatter', 'stroke', 'comb', 'swirl', 'breath', 'wave']);
+  const colour = (c: unknown): boolean => Array.isArray(c) && c.length === 3 && c.every((v) => whole(v, 0, 255));
+  if (!colour(raw.palette.paper)) throw new Error('Unreadable paper colour.');
+  for (const k of raw.palette.inks as unknown[]) {
+    const ink = k as { name?: unknown; rgb?: unknown } | null;
+    // Names go into files other programs read: plain text only, and not much of it.
+    if (!ink || typeof ink.name !== 'string' || ink.name.length < 1 || ink.name.length > 40
+      || /[\u0000-\u001f\u007f-\u009f\ufffe\uffff<>&"]/.test(ink.name) || !colour(ink.rgb)) throw new Error('Unreadable ink.');
+  }
+  if (raw.lay !== undefined) {
+    const { amp, wavelength, angle } = raw.lay;
+    // The sheet must never be moved backwards over colour it has already taken up.
+    if (!(amp >= 0 && wavelength > 0.005 && Number.isFinite(angle) && Math.PI * amp / wavelength < 0.95)) throw new Error('Unreadable laying of the sheet.');
+  }
+  if (raw.gestures.length > 20_000) throw new Error('Too many gestures.');
+  const inks = raw.palette.inks.length;
+  let work = 0;
   for (const g of raw.gestures) {
-    if (!g || !kinds.has((g as Gesture).kind)) throw new Error('Unreadable gesture.');
-    for (const v of Object.values(g)) {
-      const nums = Array.isArray(v) ? v : [v];
-      for (const n of nums) if (typeof n === 'number' && !Number.isFinite(n)) throw new Error('Unreadable number.');
-    }
-    const ink = (g as { ink?: number }).ink;
-    if (ink !== undefined && ink !== INK_CLEAR && !(Number.isInteger(ink) && ink >= 0 && ink < raw.palette.inks.length)) {
-      throw new Error('A gesture uses an ink the palette does not have.');
-    }
-    if (g.kind === 'stroke' && !(g.tines >= 1 && g.tines <= 400 && g.lambda > 0)) throw new Error('Unreadable stroke.');
-    if (g.kind === 'comb' && !(g.tines >= 1 && g.tines <= 2000 && g.lambda > 0 && g.spacing > 0)) throw new Error('Unreadable comb.');
-    if ((g.kind === 'sprinkle' || g.kind === 'scatter') && !(g.count >= 0 && g.count <= 5000)) throw new Error('Unreadable sprinkle.');
+    work += checkGesture(g, inks);
+    // A piece that would take longer to draw than anyone would wait is refused, not attempted.
+    if (work > MAX_PIECE_WORK) throw new Error('The piece is too large to draw.');
   }
   return raw as Piece;
 }

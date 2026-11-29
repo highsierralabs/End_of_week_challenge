@@ -14,16 +14,33 @@
 // alone the exact pass replaces the folded labels, so the picture at rest is always the true
 // one. Pictures and files for export are always traced exactly, at whatever size is asked.
 
-import { OP_FLOATS, packOp, type Op } from '../core/ops';
+import { FLOW_ROUNDS, OP_FLOATS, packOp, type Op } from '../core/ops';
 import { srgbToLinear } from '../core/inks';
 import { BARE, type LabelImage, type Palette, type Rgb } from '../core/types';
-import { type Sheet } from '../core/gestures';
+import { type Lay, type Sheet } from '../core/gestures';
 import { FRAG_BENCH, FRAG_LABELS, FRAG_PRINT, FRAG_SHEET, OPS_TEX_WIDTH, VERT } from './glsl';
 
 /** The label textures reach this far beyond the sheet, so colour pushed off it can come back. */
 export const LABEL_MARGIN = 0.2;
 const TEXELS_PER_OP = OP_FLOATS / 4;
 const TILE = 128;
+/**
+ * Rounds of the stroke solver while a stroke is live or folded. Half the work of the full count;
+ * the difference is a few per cent of area right beside the tine, and the exact pass that runs
+ * when the bath is left alone, and every export, use them all.
+ */
+const LIVE_ROUNDS = 3;
+
+/** What an operation costs a pixel to run backwards, roughly, in units of one drop. */
+function costOf(op: Op): number {
+  switch (op.kind) {
+    case 'stroke': return 2 * LIVE_ROUNDS * op.tines;
+    case 'row': return 5 * LIVE_ROUNDS;
+    case 'noise': return 4;
+    case 'comb': return 2;
+    default: return 1;
+  }
+}
 
 export interface BenchView {
   /** Canvas px of the sheet's top-left corner, and px per sheet unit. */
@@ -95,6 +112,8 @@ export class Renderer {
   private exact!: Target;
   private coarse!: Target;
   private maxLabelSide: number;
+  /** Widest block one trace may be asked for. */
+  readonly maxTexture: number;
 
   /** Operations [0, baked) are in `labels`. */
   private baked = 0;
@@ -107,6 +126,7 @@ export class Renderer {
   private paperLinear: [number, number, number] = [1, 1, 1];
   private paperSrgb: [number, number, number] = [1, 1, 1];
   private lost = false;
+  private lay: Lay | null = null;
   onRestored: (() => void) | null = null;
 
   constructor(canvas: HTMLCanvasElement, opts: { maxLabelSide?: number } = {}) {
@@ -117,10 +137,14 @@ export class Renderer {
     });
     if (!gl) throw new Error('This page needs WebGL2, which this browser did not provide.');
     this.gl = gl;
-    this.maxLabelSide = Math.min(opts.maxLabelSide ?? 3072, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+    this.maxTexture = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+    this.maxLabelSide = Math.min(opts.maxLabelSide ?? 3072, this.maxTexture);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
     canvas.addEventListener('webglcontextrestored', () => {
       this.lost = false;
+      // The targets made for tracing went with the old context; they are made again when asked for.
+      this.scratch = null;
+      this.labelScratch = null;
       this.init();
       this.allocateLabels();
       this.rebuild();
@@ -267,6 +291,18 @@ export class Renderer {
     this.paperSrgb = [p.paper[0] / 255, p.paper[1] / 255, p.paper[2] / 255];
   }
 
+  /** How the sheet is laid for the prints traced from now on: rocked, or (null) still. */
+  setLay(lay: Lay | null): void {
+    this.lay = lay;
+  }
+
+  private bindLay(p: Program): void {
+    const gl = this.gl;
+    const l = this.lay;
+    gl.uniform4f(this.u(p, 'uLay'), l?.amp ?? 0, l?.wavelength ?? 1, l?.angle ?? 0, l && l.amp > 0 ? 1 : 0);
+    gl.uniform1f(this.u(p, 'uSheetW'), this.sheet.w);
+  }
+
   /** The list of operations to draw. The renderer keeps the reference; say what changed. */
   setOps(ops: readonly Op[]): void {
     this.ops = ops;
@@ -322,9 +358,10 @@ export class Renderer {
     this.clean = n;
   }
 
-  private bindCommon(p: Program, labels: WebGLTexture, window: readonly number[] = this.window): void {
+  private bindCommon(p: Program, labels: WebGLTexture, rounds: number = FLOW_ROUNDS, window: readonly number[] = this.window): void {
     const gl = this.gl;
     gl.useProgram(p.program);
+    gl.uniform1i(this.u(p, 'uRounds'), rounds);
     gl.bindVertexArray(this.vao);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.opsTex);
@@ -347,7 +384,9 @@ export class Renderer {
     tile?: { x: number; y: number; w: number; h: number }): void {
     const gl = this.gl;
     const p = this.pLabels;
-    this.bindCommon(p, (from ?? this.labels).texture);
+    // Folding goes over labels that are already an approximation, at the live count; anything
+    // traced from the first operation is exact.
+    this.bindCommon(p, (from ?? this.labels).texture, from && last > first ? LIVE_ROUNDS : FLOW_ROUNDS);
     gl.bindFramebuffer(gl.FRAMEBUFFER, into.fbo);
     const t = tile ?? { x: 0, y: 0, w: into.width, h: into.height };
     gl.viewport(t.x, t.y, t.w, t.h);
@@ -357,6 +396,7 @@ export class Renderer {
     gl.uniform1i(this.u(p, 'uFirst'), first);
     gl.uniform1i(this.u(p, 'uLast'), last);
     gl.uniform1i(this.u(p, 'uFromLabels'), from ? 1 : 0);
+    gl.uniform1i(this.u(p, 'uPrint'), 0);
     gl.disable(gl.BLEND);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -384,7 +424,8 @@ export class Renderer {
   /**
    * Housekeeping before a frame is drawn. `stable` is the number of leading operations that will
    * not change again (a drop still spreading is not stable); `idle` says the visitor's hands are
-   * off the bath, so the exact pass may run.
+   * off the bath, so the exact pass may run. Operations are folded once those still live cost a
+   * pixel more than `liveLimit` drops' worth.
    */
   prepare(stable: number, idle: boolean, liveLimit: number): void {
     if (this.lost) return;
@@ -401,7 +442,9 @@ export class Renderer {
       this.baked = stable;
       this.pristine = stable === 0;
     }
-    if (n - this.baked > liveLimit || (idle && stable > this.baked)) this.fold(stable);
+    let live = 0;
+    for (let i = this.baked; i < n && live <= liveLimit; i++) live += costOf(this.ops[i]!);
+    if (live > liveLimit || (idle && stable > this.baked)) this.fold(stable);
     if (idle && !this.pristine && !this.settle && stable === n && n > 0) {
       const cols = Math.ceil(this.exact.width / TILE);
       const rows = Math.ceil(this.exact.height / TILE);
@@ -458,7 +501,7 @@ export class Renderer {
     if (this.lost) return;
     const gl = this.gl;
     const p = this.pBench;
-    this.bindCommon(p, this.labels.texture);
+    this.bindCommon(p, this.labels.texture, LIVE_ROUNDS);
     this.bindFinish(p, f.size);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -505,7 +548,7 @@ export class Renderer {
 
   private printPass(into: Target | null, viewport: [number, number, number, number],
     rect: readonly [number, number, number, number], pixel: readonly [number, number],
-    o: { count: number; samples: number; grain: number; mirror: boolean; quick: boolean }): void {
+    o: { count: number; samples: number; grain: number; quick: boolean }): void {
     const gl = this.gl;
     const p = this.pPrint;
     this.bindCommon(p, this.labels.texture);
@@ -518,8 +561,7 @@ export class Renderer {
     gl.uniform1i(this.u(p, 'uLast'), o.count);
     gl.uniform1i(this.u(p, 'uSamples'), o.samples);
     gl.uniform1f(this.u(p, 'uGrain'), o.grain);
-    gl.uniform1i(this.u(p, 'uMirror'), o.mirror ? 1 : 0);
-    gl.uniform1f(this.u(p, 'uSheetW'), this.sheet.w);
+    this.bindLay(p);
     gl.uniform1i(this.u(p, 'uFromLabels'), o.quick ? 1 : 0);
     gl.disable(gl.BLEND);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -530,7 +572,7 @@ export class Renderer {
    * The print as a texture, made at once from the labels on screen: good enough to look at
    * while the exact one is prepared. The caller owns the texture.
    */
-  quickPrint(longSide: number, mirror = true, grain = 1): WebGLTexture {
+  quickPrint(longSide: number, grain = 1): WebGLTexture {
     const gl = this.gl;
     this.upload();
     if (this.ops.length > this.baked) this.fold(this.ops.length);
@@ -539,12 +581,35 @@ export class Renderer {
     const th = w >= h ? Math.round(longSide * h / w) : longSide;
     const t = this.makeTarget(tw, th, 'rgba', true);
     this.printPass(t, [0, 0, tw, th], [0, 0, w, h], [w / tw, h / th],
-      { count: this.ops.length, samples: 2, grain, mirror, quick: true });
+      { count: this.ops.length, samples: 2, grain, quick: true });
     gl.bindTexture(gl.TEXTURE_2D, t.texture);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.deleteFramebuffer(t.fbo);
     return t.texture;
+  }
+
+  /** A texture from RGBA pixels given top row first, with mipmaps. The caller owns it. */
+  uploadPrint(pixels: Uint8Array, width: number, height: number): WebGLTexture {
+    const gl = this.gl;
+    const tex = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return tex;
+  }
+
+  /** Pixel size of a print whose longer side is `longSide`. */
+  printSize(longSide: number): { width: number; height: number } {
+    const { w, h } = this.sheet;
+    return w >= h ? { width: longSide, height: Math.round(longSide * h / w) } : { width: Math.round(longSide * w / h), height: longSide };
   }
 
   deleteTexture(t: WebGLTexture | null): void {
@@ -557,8 +622,9 @@ export class Renderer {
    * `pixel` sheet units across. Keep blocks small: one draw should stay well under a second.
    */
   tracePrint(rect: readonly [number, number, number, number], outW: number, outH: number,
-    o: { samples: number; grain: number; mirror: boolean; count?: number }): Uint8Array {
+    o: { samples: number; grain: number; count?: number }): Uint8Array {
     const gl = this.gl;
+    if (outW > this.maxTexture || outH > this.maxTexture) throw new Error('A block is larger than this device can draw.');
     this.upload();
     if (!this.scratch || this.scratch.width < outW || this.scratch.height < outH) {
       this.freeTarget(this.scratch ?? undefined);
@@ -566,7 +632,7 @@ export class Renderer {
     }
     const t = this.scratch;
     this.printPass(t, [0, 0, outW, outH], rect, [rect[2] / outW, rect[3] / outH],
-      { count: o.count ?? this.ops.length, samples: o.samples, grain: o.grain, mirror: o.mirror, quick: false });
+      { count: o.count ?? this.ops.length, samples: o.samples, grain: o.grain, quick: false });
     const raw = new Uint8Array(outW * outH * 4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
     gl.readPixels(0, 0, outW, outH, gl.RGBA, gl.UNSIGNED_BYTE, raw);
@@ -582,11 +648,13 @@ export class Renderer {
 
   /**
    * Trace part of the pattern exactly as labels, one byte per pixel, top row first: an ink
-   * index, or BARE. `rect` is in sheet units; with `mirror` it is read as the print.
+   * index, or BARE. `rect` is in sheet units: of the bath, or with `print` of the print
+   * (the mirror image of the bath, as the sheet was laid).
    */
   traceLabels(rect: readonly [number, number, number, number], outW: number, outH: number,
-    mirror: boolean, count = this.ops.length): Uint8Array {
+    print: boolean, count = this.ops.length): Uint8Array {
     const gl = this.gl;
+    if (outW > this.maxTexture || outH > this.maxTexture) throw new Error('A block is larger than this device can draw.');
     this.upload();
     if (!this.labelScratch || this.labelScratch.width < outW || this.labelScratch.height < outH) {
       this.freeTarget(this.labelScratch ?? undefined);
@@ -597,9 +665,9 @@ export class Renderer {
     this.bindCommon(p, this.labels.texture);
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
     gl.viewport(0, 0, outW, outH);
-    // A negative width walks the bath right to left: the print's left is the bath's right.
-    if (mirror) gl.uniform4f(this.u(p, 'uTarget'), this.sheet.w - rect[0], rect[1], -rect[2], rect[3]);
-    else gl.uniform4f(this.u(p, 'uTarget'), rect[0], rect[1], rect[2], rect[3]);
+    gl.uniform4f(this.u(p, 'uTarget'), rect[0], rect[1], rect[2], rect[3]);
+    gl.uniform1i(this.u(p, 'uPrint'), print ? 1 : 0);
+    this.bindLay(p);
     gl.uniform1i(this.u(p, 'uFirst'), 0);
     gl.uniform1i(this.u(p, 'uLast'), count);
     gl.uniform1i(this.u(p, 'uFromLabels'), 0);
@@ -617,9 +685,10 @@ export class Renderer {
    * Run fn with another piece in place of the bench's (its operations, colours and sheet), then
    * put everything back. For tracing pictures of pieces that are not on the bench.
    */
-  withPiece<T>(ops: readonly Op[], palette: Palette, sheet: Sheet, fn: () => T): T {
+  withPiece<T>(ops: readonly Op[], palette: Palette, sheet: Sheet, lay: Lay | null, fn: () => T): T {
     const gl = this.gl;
     const saved = {
+      lay: this.lay,
       ops: this.ops, data: this.opsData, rows: this.opsRows, clean: this.clean, tex: this.opsTex,
       ink: this.inkLinear.slice(), paper: this.paperLinear, paperS: this.paperSrgb, sheet: this.sheet,
     };
@@ -629,6 +698,7 @@ export class Renderer {
     this.clean = 0;
     this.opsTex = gl.createTexture()!;
     this.sheet = sheet;
+    this.lay = lay;
     this.setPalette(palette);
     try {
       return fn();
@@ -643,6 +713,7 @@ export class Renderer {
       this.paperLinear = saved.paper;
       this.paperSrgb = saved.paperS;
       this.sheet = saved.sheet;
+      this.lay = saved.lay;
     }
   }
 

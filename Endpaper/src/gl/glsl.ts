@@ -1,8 +1,6 @@
 // GLSL for the bath. `TRACE` carries the same backward maps as src/core/ops.ts (the reference),
 // reading operations from a float texture laid out by packOp: three RGBA texels per operation.
 
-import { FLOW_ROUNDS } from '../core/ops';
-
 export const OPS_TEX_WIDTH = 1024;
 
 export const VERT = /* glsl */ `#version 300 es
@@ -14,8 +12,8 @@ void main() {
 }`;
 
 export const TRACE = /* glsl */ `
-#define FLOW_ROUNDS ${FLOW_ROUNDS}
 uniform highp sampler2D uOps;
+uniform int uRounds;   // evaluations of the flow per stroke step: fewer while live, all for the exact pass
 
 vec4 opTexel(int i) { return texelFetch(uOps, ivec2(i & 1023, i >> 10), 0); }
 
@@ -117,14 +115,14 @@ void unapplyFlow(int i, vec4 a, inout vec2 p) {
     vec2 pb = vec2(a.w, b.x);
     int tines = int(b.w + 0.5);
     vec2 v = strokeFlow(p, pa, pb, b.y, b.z, tines, c.x, c.y);
-    for (int k = 1; k < FLOW_ROUNDS; ++k) v = strokeFlow(p - 0.5 * v, pa, pb, b.y, b.z, tines, c.x, c.y);
+    for (int k = 1; k < uRounds; ++k) v = strokeFlow(p - 0.5 * v, pa, pb, b.y, b.z, tines, c.x, c.y);
     p -= v;
   } else if (type == 6) {
     vec4 c = opTexel(3 * i + 2);
     vec2 pa = a.yz;
     vec2 pb = vec2(a.w, b.x);
     vec2 v = rowFlow(p, pa, pb, b.y, b.z, b.w, c.x);
-    for (int k = 1; k < FLOW_ROUNDS; ++k) v = rowFlow(p - 0.5 * v, pa, pb, b.y, b.z, b.w, c.x);
+    for (int k = 1; k < uRounds; ++k) v = rowFlow(p - 0.5 * v, pa, pb, b.y, b.z, b.w, c.x);
     p -= v;
   } else if (type == 3) {
     vec2 v = p - a.yz;
@@ -199,6 +197,28 @@ vec2 labelAt(vec2 p) {
 }
 `;
 
+// The print's own coordinates: where a point of the paper met the bath (the sheet may have been
+// rocked as it was laid), and how much more thinly or thickly the colour lies there for it.
+export const LAY = /* glsl */ `
+uniform vec4 uLay;      // amplitude, wavelength, angle, 1 when the sheet was rocked
+uniform float uSheetW;
+
+// s is a point of the print, face up. Returns the point of the bath it took its colour from;
+// gamma is the stretch of the paper over the bath there (1 when laid still).
+vec2 printToBath(vec2 s, out float gamma) {
+  vec2 q = s;
+  gamma = 1.0;
+  if (uLay.w > 0.5) {
+    vec2 L = vec2(cos(uLay.z), sin(uLay.z));
+    float ph = 6.2831853 * dot(s, L) / uLay.y;
+    q = s + L * (0.5 * uLay.x * sin(ph));
+    gamma = 1.0 + (3.14159265 * uLay.x / uLay.y) * cos(ph);
+  }
+  // Turned face up, the sheet shows the bath's left on its right.
+  return vec2(uSheetW - q.x, q.y);
+}
+`;
+
 // Writes labels: either every operation from the first (exact), or the operations since the
 // last bake on top of the labels already baked.
 export const FRAG_LABELS = /* glsl */ `#version 300 es
@@ -206,14 +226,17 @@ precision highp float;
 precision highp int;
 in vec2 vUv;
 out vec4 outColor;
-uniform vec4 uTarget;    // tray-space rectangle this draw covers
+uniform vec4 uTarget;    // rectangle this draw covers: of the tray, or of the print
 uniform int uFirst;
 uniform int uLast;
 uniform bool uFromLabels;
+uniform bool uPrint;     // uTarget is in the print's coordinates
 ${TRACE}
 ${LABELS}
+${LAY}
 void main() {
   vec2 p = uTarget.xy + vUv * uTarget.zw;
+  if (uPrint) { float g; p = printToBath(p, g); }
   vec2 hit;
   if (traceBack(p, uFirst, uLast, hit)) {
     outColor = vec4(hit.x / 255.0, hit.y, 0.0, 1.0);
@@ -311,9 +334,10 @@ float surface(vec2 p) {
     float age = uTime - r.z;
     if (r.w <= 0.0 || age < 0.0 || age > 4.0) continue;
     float d = length(p - r.xy);
-    float front = age * 0.28;
-    float x = (d - front) / 0.022;
-    h += r.w * exp(-x * x * 0.5) * cos(x * 2.2) * exp(-age * 1.3) / (1.0 + 6.0 * d);
+    float front = 0.02 + age * 0.26;
+    float x = (d - front) / 0.024;
+    // The ring rises as it leaves the point of contact, then dies away as it spreads.
+    h += r.w * exp(-x * x * 0.5) * cos(x * 1.8) * smoothstep(0.0, 0.25, age) * exp(-age * 1.5) / (1.0 + 5.0 * front);
   }
   return h;
 }
@@ -390,7 +414,8 @@ void main() {
     float e = 0.004;
     float h0 = surface(p);
     vec2 slope = vec2(surface(p + vec2(e, 0.0)) - h0, surface(p + vec2(0.0, e)) - h0) / e;
-    vec2 ps = p + slope * 0.0006;
+    slope = clamp(slope, vec2(-1.5), vec2(1.5));
+    vec2 ps = p + slope * 0.0005;
     vec3 bath = bathAt(ps, px);
     bath = mix(uSize, bath, uGhost);
     // Shadow of the tray wall on the water, upper and left sides.
@@ -400,7 +425,7 @@ void main() {
     vec2 n = slope * 0.02;
     float band = (p.x * 0.55 + p.y * 0.83 - 0.25 * (uSheet.x + uSheet.y)) + (n.x + n.y) * 6.0;
     float window = exp(-band * band * 7.0);
-    bath += vec3(1.0, 0.98, 0.94) * (0.045 * window + 0.35 * smoothstep(0.35, 1.2, abs(n.x + n.y) * 9.0));
+    bath += vec3(1.0, 0.98, 0.94) * (0.045 * window + 0.16 * smoothstep(0.3, 1.5, (n.x + n.y) * -9.0));
     // A tool's shadow.
     float ts = uTool.w * (1.0 - smoothstep(uTool.z * 0.3, uTool.z, length(p - uTool.xy - vec2(0.01, 0.014))));
     bath *= 1.0 - 0.25 * ts;
@@ -442,13 +467,15 @@ uniform vec2 uPixel;       // size of one output pixel in sheet units
 uniform int uLast;
 uniform int uSamples;      // samples per axis
 uniform float uGrain;      // 0 flat colour, 1 paper
-uniform bool uMirror;      // a print is the mirror image of the bath
-uniform float uSheetW;
 uniform bool uFromLabels;  // quick: read the baked labels instead of tracing every operation
 uniform int uFirst;
 ${TRACE}
 ${LABELS}
 ${FINISH}
+${LAY}
+vec3 toLinear(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
 void main() {
   vec2 base = uTarget.xy + vec2(vUv.x, 1.0 - vUv.y) * uTarget.zw;
   vec3 sum = vec3(0.0);
@@ -456,13 +483,19 @@ void main() {
     for (int sx = 0; sx < uSamples; ++sx) {
       vec2 o = (vec2(float(sx), float(sy)) + 0.5) / float(uSamples) - 0.5;
       vec2 s = base + o * uPixel;
-      vec2 p = uMirror ? vec2(uSheetW - s.x, s.y) : s;
+      float gamma;
+      vec2 p = printToBath(s, gamma);
       vec2 hit;
       vec2 label;
       if (traceBack(p, uFirst, uLast, hit)) label = vec2(hit.x / 255.0, hit.y);
       else if (uFromLabels) label = labelAt(p);
       else label = vec2(1.0, 0.5);
-      sum += paperColour(label, s, uGrain);
+      vec3 c = paperColour(label, s, uGrain);
+      // Where the paper was stretched over the bath the pigment lies thinner and prints paler;
+      // where it was squeezed, darker (Jaffer 2019): colour c becomes 1 - (1 - c)^gamma.
+      // Bare paper carries no pigment to thin or thicken.
+      if (uLay.w > 0.5 && label.x * 255.0 < 15.5) c = toLinear(1.0 - pow(1.0 - toSrgb(c), vec3(gamma)));
+      sum += c;
     }
   }
   outColor = vec4(toSrgb(sum / float(uSamples * uSamples)), 1.0);

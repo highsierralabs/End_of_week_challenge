@@ -2,9 +2,12 @@
 // and runs the frame loop.
 
 import './style.css';
-import { TRAY_MARGIN, type Sheet } from '../core/gestures';
+import { SPANISH_LAY, TRAY_MARGIN, expandPiece, parsePiece, serializePiece, type Sheet } from '../core/gestures';
 import { INK_CLEAR, PALETTES, paletteById, toHex, type NamedPalette } from '../core/inks';
-import { RECIPES, pass, recipeById, type Recipe } from '../core/recipes';
+import { traceBack } from '../core/ops';
+import { makeRng } from '../core/rng';
+import { pass, recipeById, type Recipe } from '../core/recipes';
+import { BARE } from '../core/types';
 import { type AudioEngine } from '../audio/api';
 import { createSilentAudio } from '../audio/silent';
 import { Bench, type Mode, type Sprite } from './bench';
@@ -12,7 +15,9 @@ import { ICON, h } from './dom';
 import { Overlay } from './overlay';
 import { Show } from './show';
 import { loadAudio } from './sound';
-import { openAbout, openBook, openKept, openMake, openSave, type PanelHost } from './panels';
+import { openMake } from './make';
+import { openAbout, openBook, openColours, openKept, openSave, type PanelHost } from './panels';
+import { tracePicture, type PictureOptions } from './picture';
 
 type ToolId = 'drop' | 'sprinkle' | 'stylus' | 'rake' | 'comb' | 'swirl';
 
@@ -22,7 +27,7 @@ const TOOLS: readonly { id: ToolId; name: string; hint: string }[] = [
   { id: 'stylus', name: 'Stylus', hint: 'Draw through the colour.' },
   { id: 'rake', name: 'Rake', hint: 'Draw a row of pins, as wide as the bath, through the colour.' },
   { id: 'comb', name: 'Comb', hint: 'Swipe across the bath: the comb is pulled straight through, the way you swiped.' },
-  { id: 'swirl', name: 'Curl', hint: 'Touch to turn the stylus on the spot. Hold to keep turning.' },
+  { id: 'swirl', name: 'Curl', hint: 'Touch to circle the stylus on the spot. Hold to keep circling.' },
 ];
 
 const DROP_R = [0.03, 0.055, 0.09] as const;
@@ -42,7 +47,19 @@ declare global {
       show?: Show;
       /** Advance the bench by hand, for tests: seconds of bench time in steps of 1/60. */
       run?: (seconds: number) => void;
+      /** Stop the page moving by itself, so that only run() advances it. */
+      hold?: (on: boolean) => void;
       state?: () => Record<string, unknown>;
+      /**
+       * Compare the shader with the reference: trace an n x n grid of points over the sheet both
+       * on the GPU and in double precision on the CPU, and count the points that disagree.
+       */
+      agree?: (n: number) => { points: number; differ: number };
+      /** True when the piece, saved and read back, gives exactly the operations on the bath. */
+      faithful?: () => boolean;
+      audio?: () => AudioEngine;
+      /** Trace a picture of the print and return the PNG, for tests. */
+      picture?: (o: PictureOptions) => Promise<Blob | null>;
     };
   }
 }
@@ -72,7 +89,9 @@ function boot(): void {
     return;
   }
   const overlay = new Overlay(toolsCanvas);
-  const show = new Show(bench, sheetFor, Math.random);
+  // ?seed=n makes every random choice repeatable, for pictures and tests.
+  const random: () => number = params.has('seed') ? makeRng(Number(params.get('seed')) || 1).next : Math.random;
+  const show = new Show(bench, sheetFor, random);
 
   // ---- state ----
   let tool: ToolId = 'drop';
@@ -124,20 +143,35 @@ function boot(): void {
   const undoBtn = h('button', { class: 'tool small', title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', html: ICON.undo, onclick: () => { takeOver(); bench.undo(); } });
   const redoBtn = h('button', { class: 'tool small', title: 'Redo (Ctrl+Y)', 'aria-label': 'Redo', html: ICON.redo, onclick: () => { takeOver(); bench.redoLast(); } });
   const skimBtn = h('button', { class: 'tool small', title: 'Skim the bath clean', 'aria-label': 'Skim the bath clean', html: ICON.skim, onclick: () => newSheet() });
-  const layBtn = h('button', { class: 'primary', onclick: () => { takeOver(); bench.layPaper(); } }, 'Lay the paper');
+  let rock = false;
+  const setRock = (on: boolean): void => {
+    rock = on;
+    rockBtn.setAttribute('aria-pressed', String(on));
+  };
+  const rockBtn = h('button', {
+    class: 'tool small', title: 'Rock the sheet as it is laid: the Spanish wave', 'aria-label': 'Rock the sheet as it is laid', 'aria-pressed': 'false', html: ICON.water,
+    onclick: () => { setRock(!rock); hint(rock ? 'The sheet will be rocked as it goes down, and print in bands of light and shade.' : 'The sheet will be laid still.'); },
+  });
+  const layBtn = h('button', { class: 'primary', onclick: () => { takeOver(); bench.setLay(rock ? SPANISH_LAY : null); bench.layPaper(); } }, 'Lay the paper');
   const inkGroup = h('div', { class: 'group', role: 'group', 'aria-label': 'Colours' });
   const paletteSel = h('select', { class: 'plain', title: 'Change the set of colours', 'aria-label': 'Set of colours', onchange: () => setPalette(paletteById(paletteSel.value), true) },
     ...PALETTES.map((p) => h('option', { value: p.id }, p.title)));
+  inkGroup.classList.add('inks');
+  toolGroup.classList.add('tools');
+  sizeGroup.classList.add('sizes');
   const dock = h('footer', { id: 'dock' },
-    h('div', { class: 'group' }, inkGroup, paletteSel),
+    inkGroup,
+    h('div', { class: 'group palette' }, paletteSel,
+      h('button', { class: 'tool small', title: 'Change the colours', 'aria-label': 'Change the colours', html: ICON.palette, onclick: () => openColours(host) })),
     toolGroup, sizeGroup,
-    h('div', { class: 'group' }, throwBtn, undoBtn, redoBtn, skimBtn),
-    layBtn);
+    h('div', { class: 'group acts' }, throwBtn, undoBtn, redoBtn, skimBtn),
+    h('div', { class: 'group lay' }, rockBtn, layBtn));
 
   const printbar = h('footer', { id: 'printbar', class: 'off' },
     h('button', { class: 'primary', onclick: () => openSave(host) }, 'Save the picture'),
     h('button', { class: 'ghost', onclick: () => openMake(host) }, 'Make it real'),
     h('button', { class: 'ghost', onclick: () => openKept(host, true) }, 'Keep it'),
+    h('button', { class: 'ghost', onclick: () => openColours(host) }, 'Colours'),
     h('button', { class: 'ghost', onclick: () => { bench.leavePrint(); } }, 'Back to the bath'),
     h('button', { class: 'ghost', onclick: () => newSheet() }, 'New sheet'));
 
@@ -200,13 +234,14 @@ function boot(): void {
     const area = (w + 2 * TRAY_MARGIN) * (sh + 2 * TRAY_MARGIN) / 1.9;
     const t = THROW[size]!;
     bench.mark();
-    bench.play({ kind: 'scatter', ink, count: Math.round(t.per * area), size: t.size, seed: Math.floor(Math.random() * 0x7fffffff) }, 'whisk');
+    bench.play({ kind: 'scatter', ink, count: Math.round(t.per * area), size: t.size, seed: Math.floor(random() * 0x7fffffff) }, 'whisk');
     refreshButtons();
   }
   function newSheet(): void {
     takeOver();
     bench.reset(sheetFor(), palette);
     audio.clear();
+    setRock(false);
     layout();
     refreshButtons();
   }
@@ -226,7 +261,9 @@ function boot(): void {
   show.onEnd = () => {
     watchBtn.innerHTML = `${ICON.play}<span>Watch</span>`;
     takeoverEl.classList.add('off');
+    syncBars();
     syncPaletteFromBench();
+    setRock(bench.piece.lay !== undefined);
     refreshButtons();
   };
   function syncPaletteFromBench(): void {
@@ -245,7 +282,7 @@ function boot(): void {
     if ((foley || music) && !audioLoaded) {
       audioLoaded = true;
       try {
-        const engine = await loadAudio({ seed: Math.floor(Math.random() * 0x7fffffff) });
+        const engine = await loadAudio({ seed: Math.floor(random() * 0x7fffffff) });
         if (engine) {
           audio = engine;
           bench.setPalette(bench.piece.palette);
@@ -256,8 +293,17 @@ function boot(): void {
     }
     audio.setFoley(foley);
     audio.setScore(music);
-    if (foley || music) await audio.resume().catch(() => {});
-    else audio.suspend();
+    if (foley || music) {
+      await audio.resume().catch(() => {});
+      if (!audio.running) {
+        // The browser would not start it: do not show a switch as on that makes no sound.
+        foley = false;
+        music = false;
+        foleyBtn.setAttribute('aria-pressed', 'false');
+        musicBtn.setAttribute('aria-pressed', 'false');
+        hint('This browser would not start the sound. Try again after touching the page.');
+      }
+    } else audio.suspend();
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) audio.suspend();
@@ -265,19 +311,26 @@ function boot(): void {
   });
 
   bench.onChange = refreshButtons;
-  bench.onMode = (m: Mode) => {
-    const print = m === 'print';
-    const bathMode = m === 'bath';
+  /** The bar under the tray: tools on the bath, the print's buttons once it is pulled. */
+  function syncBars(): void {
+    const bathMode = bench.mode === 'bath';
     dock.classList.toggle('off', !bathMode);
-    printbar.classList.toggle('off', !print || show.running);
+    // While the show runs the print is only passing through.
+    printbar.classList.toggle('off', bench.mode !== 'print' || show.running);
     toolsCanvas.classList.toggle('print', !bathMode);
-    if (bathMode && !show.running) closeDrawer();
+  }
+  bench.onMode = (m: Mode) => {
+    syncBars();
+    if (m !== 'bath' && !show.running) setCaption('', '');
     layout();
   };
 
   // ---- the drawer ----
   let drawerOpen = false;
   function openDrawer(title: string, body: HTMLElement): void {
+    // Whatever the panel before this one was doing (tracing a picture, say) stops with it.
+    host.onClose?.();
+    host.onClose = null;
     drawer.replaceChildren(
       h('header', {}, h('h2', {}, title), h('button', { onclick: closeDrawer, 'aria-label': 'Close' }, 'Close')),
       h('div', { class: 'body' }, body));
@@ -285,6 +338,7 @@ function boot(): void {
     drawer.setAttribute('aria-hidden', 'false');
     drawerOpen = true;
     host.onClose = null;
+    layout();
   }
   function closeDrawer(): void {
     if (!drawerOpen) return;
@@ -293,6 +347,7 @@ function boot(): void {
     drawerOpen = false;
     host.onClose?.();
     host.onClose = null;
+    layout();
   }
   const host: PanelHost = {
     bench,
@@ -308,42 +363,62 @@ function boot(): void {
       const p = paletteById(r.palette);
       bench.reset(sheet, p);
       setPalette(p, false);
-      for (const s of r.steps(sheet, Math.floor(Math.random() * 0x7fffffff))) bench.apply(s.gesture);
+      for (const s of r.steps(sheet, Math.floor(random() * 0x7fffffff))) bench.apply(s.gesture);
       bench.mark();
+      setRock(r.lay !== undefined);
       layout();
       refreshButtons();
       hint(`${r.title}: add to it, or lay the paper.`);
     },
-    loaded: () => { takeOver(); syncPaletteFromBench(); layout(); refreshButtons(); },
+    loaded: () => { takeOver(); syncPaletteFromBench(); setRock(bench.piece.lay !== undefined); layout(); refreshButtons(); },
     palette: () => palette,
     recolour: (p) => { palette = { id: 'custom', title: 'Your colours', note: '', ...p }; refreshInks(); bench.setPalette(p); },
+    choosePalette: (id) => setPalette(paletteById(id), true),
     audio: () => audio,
   };
 
   // ---- layout ----
   let dpr = 1;
+  let bare = params.get('bare') === '1';
+  const setBare = (on: boolean): void => {
+    bare = on;
+    app.classList.toggle('bare', on);
+    layout();
+  };
+  /**
+   * Share of the screen's own resolution the bath is drawn at. It drops while the visitor is
+   * working if the device cannot keep up, and comes back when the bath is left alone. The
+   * labels, the print and every export keep their full resolution throughout.
+   */
+  let quality = 1;
+  let slowFrames = 0;
+  let restAt = 0;
   function layout(): void {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(window.devicePixelRatio || 1, 2) * quality;
     const W = Math.round(innerWidth * dpr);
     const H = Math.round(innerHeight * dpr);
     bench.renderer.resize(W, H);
     overlay.resize(W, H);
-    const topH = top.getBoundingClientRect().height * dpr;
+    // With the interface put away (H), the tray has the whole window bar a line for the caption.
+    const topH = (bare ? 26 : top.getBoundingClientRect().height) * dpr;
     const bottomEl = bench.mode === 'bath' ? dock : printbar;
-    const dockH = Math.max(bottomEl.getBoundingClientRect().height, 70) * dpr;
+    const dockH = (bare ? 8 : Math.max(bottomEl.getBoundingClientRect().height, 70)) * dpr;
+    app.style.setProperty('--dock-h', `${Math.round(dockH / dpr)}px`);
     const { w, h: sh } = bench.piece.sheet;
     const pad = 0.05;
-    const availW = W;
+    // On a wide window an open panel takes the right-hand side; the tray keeps clear of it.
+    const panelW = drawerOpen && innerWidth >= 1000 ? drawer.getBoundingClientRect().width * dpr : 0;
+    const availW = W - panelW;
     const availH = H - topH - dockH;
     const outerW = w + 2 * (TRAY_MARGIN + 0.028 + pad);
     const outerH = sh + 2 * (TRAY_MARGIN + 0.028 + pad);
     const scale = Math.max(40, Math.min(availW / outerW, availH / outerH));
-    bench.view = { scale, x: 0.5 * (W - w * scale), y: topH + 0.5 * (availH - sh * scale) };
+    bench.view = { scale, x: 0.5 * (availW - w * scale), y: topH + 0.5 * (availH - sh * scale) };
     // The finished print is shown a little larger than it lay on the bath.
     const ps = Math.min((availW * 0.9) / w, (availH * 0.94) / sh);
-    bench.printRect = { cx: W / 2, cy: topH + availH / 2, hw: 0.5 * w * ps, hh: 0.5 * sh * ps };
-    bench.renderer.setResolution(Math.max(w, sh) * scale);
-    bench.setPrintResolution(Math.max(w, sh) * ps);
+    bench.printRect = { cx: availW / 2, cy: topH + availH / 2, hw: 0.5 * w * ps, hh: 0.5 * sh * ps };
+    bench.renderer.setResolution(Math.max(w, sh) * scale / quality);
+    bench.setPrintResolution(Math.max(w, sh) * ps / quality);
     bench.invalidate();
   }
   window.addEventListener('resize', layout);
@@ -351,7 +426,8 @@ function boot(): void {
   // ---- input ----
   let pointer: number | null = null;
   let hover: { x: number; y: number } | null = null;
-  let drag: { x0: number; y0: number; x: number; y: number; started: boolean; lastEmit: number } | null = null;
+  /** The gesture under the pointer. It keeps the tool it began with, whatever is picked meanwhile. */
+  let drag: { tool: ToolId; x0: number; y0: number; x: number; y: number; started: boolean; lastEmit: number } | null = null;
   const trayPoint = (e: PointerEvent): [number, number] => {
     const r = toolsCanvas.getBoundingClientRect();
     return bench.toTray((e.clientX - r.left) * dpr, (e.clientY - r.top) * dpr);
@@ -359,12 +435,14 @@ function boot(): void {
 
   function sprinkleAt(x: number, y: number): void {
     const s = SPRINKLE[size]!;
-    bench.play({ kind: 'sprinkle', ink, x, y, radius: s.radius, count: s.count, size: s.size, seed: Math.floor(Math.random() * 0x7fffffff) }, 'brush', 2.2);
+    bench.play({ kind: 'sprinkle', ink, x, y, radius: s.radius, count: s.count, size: s.size, seed: Math.floor(random() * 0x7fffffff) }, 'brush', 2.2);
   }
 
   toolsCanvas.addEventListener('pointerdown', (e) => {
     if (pointer !== null || e.button > 0) return;
     if (drawerOpen) { closeDrawer(); return; }
+    // With no keyboard there is no H to bring the interface back: a touch does it.
+    if (bare && (e.pointerType !== 'mouse' || show.running || bench.mode !== 'bath')) setBare(false);
     if (show.running) { takeOver(); if (bench.mode !== 'bath') return; }
     if (bench.mode !== 'bath') return;
     const [x, y] = trayPoint(e);
@@ -372,7 +450,7 @@ function boot(): void {
     e.preventDefault();
     pointer = e.pointerId;
     toolsCanvas.setPointerCapture(e.pointerId);
-    drag = { x0: x, y0: y, x, y, started: false, lastEmit: performance.now() };
+    drag = { tool, x0: x, y0: y, x, y, started: false, lastEmit: performance.now() };
     switch (tool) {
       case 'drop':
         bench.holdDrop(ink, x, y, DROP_R[size]!);
@@ -402,7 +480,7 @@ function boot(): void {
     if (pointer !== e.pointerId || !drag) return;
     drag.x = x; drag.y = y;
     const moved = Math.hypot(x - drag.x0, y - drag.y0);
-    switch (tool) {
+    switch (drag.tool) {
       case 'stylus': {
         const evs = e.getCoalescedEvents?.() ?? [];
         for (const c of evs) { const [cx, cy] = trayPoint(c); bench.strokeMove(cx, cy); }
@@ -436,7 +514,7 @@ function boot(): void {
     const [x, y] = trayPoint(e);
     const d = drag;
     drag = null;
-    switch (tool) {
+    switch (d.tool) {
       case 'drop':
       case 'swirl':
         bench.release();
@@ -469,7 +547,8 @@ function boot(): void {
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); takeOver(); bench.undo(); }
     else if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); takeOver(); bench.redoLast(); }
-    else if (e.key === 'Escape') closeDrawer();
+    else if (e.key === 'Escape') { if (bare) setBare(false); else closeDrawer(); }
+    else if (!mod && e.key.toLowerCase() === 'h') setBare(!bare);
     else if (!mod && e.key >= '1' && e.key <= '6') pickTool(TOOLS[Number(e.key) - 1]!.id);
   });
 
@@ -477,21 +556,43 @@ function boot(): void {
   let last = performance.now();
   const hoverRadius = (): number => (tool === 'drop' ? DROP_R[size]! : tool === 'sprinkle' ? SPRINKLE[size]!.radius
     : tool === 'stylus' ? STYLUS[size]! : tool === 'swirl' ? SWIRL[size]! : tool === 'rake' ? 0.012 : 0.012);
+  /** While held, the page only moves when a test or a recording steps it. */
+  let held = false;
   function frame(now: number): void {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     const raw = now - last;
     last = now;
+    if (held) return;
     show.update();
     if (!bench.needsFrame && !show.running && !drag) {
       overlay.draw(bench.view, [], hover && !drag ? { ...hover, r: hoverRadius() } : null);
       return;
     }
     bench.renderer.pace(raw);
+    step(dt);
+    // Keep up: a run of slow frames while something is moving costs a notch of sharpness.
+    const moving = bench.busy || bench.stroking || bench.holding || drag !== null;
+    if (moving) {
+      restAt = now + 900;
+      slowFrames = raw > 42 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+      if (slowFrames > 10 && quality > 0.5) {
+        quality = Math.max(0.5, quality - 0.17);
+        slowFrames = 0;
+        layout();
+      }
+    } else if (quality < 1 && now > restAt) {
+      quality = 1;
+      slowFrames = 0;
+      layout();
+    }
+  }
+  /** One frame: the bench, then the tools drawn over it. */
+  function step(dt: number): void {
     bench.frame(dt);
     const sprites: Sprite[] = [];
     if (bench.sprite) sprites.push(bench.sprite);
-    if (drag && tool === 'comb') {
+    if (drag && drag.tool === 'comb') {
       // Preview: the comb lies across the way the visitor is swiping.
       const moved = Math.hypot(drag.x - drag.x0, drag.y - drag.y0);
       if (moved > 0.04) {
@@ -509,12 +610,31 @@ function boot(): void {
   pickTool('drop');
   pickSize(1);
   setCaption('', '');
+  app.classList.toggle('bare', bare);
   layout();
   refreshButtons();
   window.endpaper = {
     ready: true, bench, show,
-    run: (seconds: number) => { for (let t = 0; t < seconds; t += 1 / 60) { show.update(); bench.frame(1 / 60); } },
-    state: () => ({ mode: bench.mode, gestures: bench.gestureCount, ops: bench.ops.length, show: show.running, recipe: show.current?.id ?? null, settled: bench.renderer.settled, tool, size, ink }),
+    run: (seconds: number) => { for (let t = 0; t < seconds; t += 1 / 60) { show.update(); step(1 / 60); } },
+    hold: (on: boolean) => { held = on; },
+    picture: (o: PictureOptions) => tracePicture(bench, o, () => {}).done,
+    audio: () => audio,
+    faithful: () => JSON.stringify(expandPiece(parsePiece(serializePiece(bench.piece)))) === JSON.stringify(bench.ops),
+    agree: (n: number) => {
+      const { w, h: sh } = bench.piece.sheet;
+      const gpu = bench.renderer.traceLabels([0, 0, w, sh], n, n, false);
+      let differ = 0;
+      for (let j = 0; j < n; j++) {
+        for (let i = 0; i < n; i++) {
+          const k = traceBack(bench.ops, (i + 0.5) * w / n, (j + 0.5) * sh / n);
+          const op = k >= 0 ? bench.ops[k] : undefined;
+          const want = op && op.kind === 'drop' ? op.ink : BARE;
+          if (gpu[j * n + i] !== want) differ++;
+        }
+      }
+      return { points: n * n, differ };
+    },
+    state: () => ({ quality, mode: bench.mode, gestures: bench.gestureCount, ops: bench.ops.length, show: show.running, recipe: show.current?.id ?? null, settled: bench.renderer.settled, tool, size, ink }),
   };
   // ?pattern=id opens the show on that paper; ?make=id puts it on the bath at once; ?show=0
   // opens on a clean bath.
@@ -524,7 +644,6 @@ function boot(): void {
   else if (params.get('show') === '0') hint('Choose a colour and touch the bath.');
   else startShow(want ? recipeById(want) : undefined);
   requestAnimationFrame(frame);
-  void RECIPES;
 }
 
 boot();

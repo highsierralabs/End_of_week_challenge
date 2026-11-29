@@ -3,10 +3,11 @@
 // sheet being laid, lifted and shown.
 
 import {
-  TRAY_MARGIN, STROKE_STEP, combOp, combSpan, dropletsOf, expandGesture, resamplePath, strokeStepOps, tintOf,
-  type CombGesture, type Gesture, type Piece, type Sheet, type StrokeGesture,
+  TRAY_MARGIN, STROKE_STEP, combOp, combSpan, dropletsOf, expandGesture, resamplePath, round4, roundGesture, strokeSpan,
+  strokeStepOps, tintOf,
+  type CombGesture, type Gesture, type Lay, type Piece, type Sheet, type StrokeGesture,
 } from '../core/gestures';
-import { COMB_DONE, type DropOp, type Op } from '../core/ops';
+import { COMB_DONE, type DropOp, type Op, type SwirlOp } from '../core/ops';
 import { INK_CLEAR, clonePalette, oklch } from '../core/inks';
 import { type Palette, type Rgb } from '../core/types';
 import { type ToolKind } from '../core/recipes';
@@ -57,6 +58,9 @@ export interface Sprite {
 export type Mode = 'bath' | 'laying' | 'lifting' | 'print';
 
 const easeOut = (u: number): number => 1 - Math.pow(1 - u, 3);
+/** Seconds a touch takes to give a drop its first spread, and a curl its first turn. */
+const TAP_DROP = 0.3;
+const TAP_SWIRL = 0.45;
 const easeInOut = (u: number): number => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
 
 export class Bench {
@@ -103,7 +107,16 @@ export class Bench {
     this.renderer.setSheet(sheet);
     this.renderer.setPalette(this.piece.palette);
     this.renderer.setOps(this.ops);
-    this.renderer.onRestored = () => { this.dirty = true; };
+    this.renderer.onRestored = () => {
+      // Every texture went with the old context: the print is made again from the operations.
+      this.printTex = null;
+      this.refine = null;
+      if (this.mode === 'print' || this.mode === 'lifting') {
+        this.printTex = this.renderer.quickPrint(this.printLong);
+        if (this.mode === 'print') this.startRefine();
+      }
+      this.dirty = true;
+    };
     this.pushPalette();
   }
 
@@ -121,6 +134,7 @@ export class Bench {
     this.renderer.setSheet(sheet);
     this.renderer.setPalette(this.piece.palette);
     this.renderer.setOps(this.ops);
+    this.renderer.setLay(null);
     this.pushPalette();
     this.touch();
     this.changed();
@@ -131,7 +145,18 @@ export class Bench {
     this.reset(piece.sheet, piece.palette);
     for (const g of piece.gestures) this.apply(g);
     this.marks = [];
+    if (piece.lay) this.setLay(piece.lay);
     this.changed();
+  }
+
+  /** How the sheet will be (or was) laid: rocked, or with null, still. */
+  setLay(lay: Lay | null): void {
+    const { lay: _old, ...rest } = this.piece;
+    this.piece = lay ? { ...rest, lay } : rest;
+    this.renderer.setLay(lay);
+    this.refreshPrint();
+    this.revision++;
+    this.dirty = true;
   }
 
   setPalette(palette: Palette): void {
@@ -139,6 +164,7 @@ export class Bench {
     this.renderer.setPalette(this.piece.palette);
     this.pushPalette();
     this.refreshPrint();
+    this.revision++;
     this.dirty = true;
     this.changed();
   }
@@ -161,7 +187,11 @@ export class Bench {
   private touch(): void {
     this.lastTouch = this.clock;
     this.dirty = true;
+    this.revision++;
   }
+
+  /** Goes up whenever the paper would print differently: a job tracing it can tell it changed. */
+  revision = 0;
 
   get gestureCount(): number {
     return this.piece.gestures.length;
@@ -197,8 +227,9 @@ export class Bench {
   }
 
   redoLast(): void {
+    if (this.mode !== 'bath') return;
     const gs = this.redo.pop();
-    if (!gs || this.mode !== 'bath') return;
+    if (!gs) return;
     this.marks.push(this.piece.gestures.length);
     for (const g of gs) this.apply(g);
     this.changed();
@@ -207,6 +238,7 @@ export class Bench {
   /** Add a gesture with no animation. */
   apply(g: Gesture): void {
     this.settleMotion();
+    g = roundGesture(g);
     this.starts.push(this.ops.length);
     this.piece.gestures.push(g);
     const from = this.ops.length;
@@ -223,6 +255,8 @@ export class Bench {
    */
   play(g: Gesture, tool: ToolKind, tempo = 1): number {
     this.settleMotion();
+    // The gesture is kept to the decimals it would be saved with, and performed from that.
+    g = roundGesture(g);
     this.starts.push(this.ops.length);
     this.piece.gestures.push(g);
     this.touch();
@@ -233,7 +267,7 @@ export class Bench {
         const [op] = expandGesture(g, sheet) as [DropOp];
         const grow = (0.28 + 2.2 * g.r) / tempo;
         this.land(op, grow, Math.min(1, g.r * 9));
-        this.audio.drop({ x: this.ax(g.x), y: this.ay(g.y), r: g.r, ink: this.tone(g.ink) });
+        this.audio.drop({ x: this.ax(g.x), y: this.ay(g.y), r: this.al(g.r), ink: this.tone(g.ink) });
         this.showSprite(tool, g.x, g.y, 0, 0, 0, grow + 0.15);
         return grow;
       }
@@ -257,7 +291,7 @@ export class Bench {
         for (let i = 2; i < pts.length; i += 2) len += Math.hypot(pts[i]! - pts[i - 2]!, pts[i + 1]! - pts[i - 1]!);
         const speed = 0.85 * tempo;
         const id = this.strokeId++;
-        this.walk = { gesture: g, pts: resamplePath(g.path, STROKE_STEP * g.lambda), next: 2, t0: now, speed, id };
+        this.walk = { gesture: g, pts: resamplePath(g.path, strokeSpan(g.lambda)), next: 2, t0: now, speed, id };
         this.audio.strokeStart({ id, x: this.ax(pts[0]!), y: this.ay(pts[1]!), tines: g.tines * (g.doubleRow ? 2 : 1) });
         this.showSprite(tool, pts[0]!, pts[1]!, g.barAngle, (g.tines - 1) * g.spacing, g.spacing, len / speed + 0.2);
         return len / speed;
@@ -288,7 +322,7 @@ export class Bench {
             const [x, y] = at(u);
             if (this.sprite) { this.sprite.x = x; this.sprite.y = y; }
             if (u >= 1) this.audio.strokeEnd({ id });
-            else this.audio.strokeMove({ id, x: this.ax(x), y: this.ay(y), speed: (span.to - span.from) / dur });
+            else this.audio.strokeMove({ id, x: this.ax(x), y: this.ay(y), speed: this.al((span.to - span.from) / dur) });
           },
         });
         this.showSprite(tool, sx, sy, g.angle + Math.PI / 2, bar, g.spacing, dur + 0.25);
@@ -354,6 +388,10 @@ export class Bench {
 
   /** Bring everything in flight to its end at once (the next gesture is about to begin). */
   private settleMotion(): void {
+    // Whatever is under the visitor's hand becomes a gesture first, so that the gestures stay
+    // in the order their operations are in.
+    this.release();
+    this.endLive();
     for (const a of this.arrivals) {
       this.ops.push(a.op);
       this.renderer.changed(this.ops.length - 1);
@@ -378,15 +416,7 @@ export class Bench {
   /** Drop everything in flight (the gestures it belonged to are being taken back). */
   private cancelMotion(): void {
     this.settleMotion();
-    if (this.held) {
-      // A drop still under the finger has no gesture yet: take its operation back.
-      this.ops.length = this.starts.pop() ?? this.ops.length;
-      this.renderer.changed(this.ops.length);
-    }
-    if (this.live) this.audio.strokeEnd({ id: this.live.id });
     this.anims = [];
-    this.live = null;
-    this.held = null;
     this.sprite = null;
   }
 
@@ -402,11 +432,13 @@ export class Bench {
   // ---- the visitor's own hands --------------------------------------------------------------
 
   private live: { gesture: StrokeGesture; path: number[]; id: number; lastT: number } | null = null;
-  private held: { anim: Anim; op: Op; t0: number; kind: 'drop' | 'swirl'; x: number; y: number; ink: number; base: number; dir: number; lambda: number; ring: number } | null = null;
+  private held: { anim: Anim; op: DropOp | SwirlOp; t0: number; ink: number; base: number; dir: number } | null = null;
 
   /** A drop that keeps spreading for as long as it is held. */
   holdDrop(ink: number, x: number, y: number, base: number): void {
     this.mark();
+    x = round4(x);
+    y = round4(y);
     const op: DropOp = { kind: 'drop', ink, x, y, r: 0, tint: tintOf(x, y) };
     this.starts.push(this.ops.length);
     // The gesture is written when the finger lifts and the radius is known.
@@ -417,21 +449,20 @@ export class Bench {
       index: this.ops.length - 1, t0, dur: 1e9, held: true,
       apply: () => {
         const t = this.clock - t0;
-        op.r = base * easeOut(Math.min(1, t / 0.3)) + Math.max(0, t - 0.3) * 0.07;
-        if (op.r > 0.4) op.r = 0.4;
+        op.r = Math.min(0.4, base * easeOut(Math.min(1, t / TAP_DROP)) + Math.max(0, t - TAP_DROP) * 0.07);
       },
     };
     this.anims.push(anim);
-    this.held = { anim, op, t0, kind: 'drop', x, y, ink, base, dir: 1, lambda: 0, ring: 0 };
+    this.held = { anim, op, t0, ink, base, dir: 1 };
     this.ripple(x, y, Math.min(1, base * 9));
-    this.audio.drop({ x: this.ax(x), y: this.ay(y), r: base, ink: this.tone(ink) });
+    this.audio.drop({ x: this.ax(x), y: this.ay(y), r: this.al(base), ink: this.tone(ink) });
     this.touch();
   }
 
-  /** A stylus twirled on the spot for as long as it is held. */
+  /** A stylus circled on the spot for as long as it is held. */
   holdSwirl(x: number, y: number, dir: number, lambda: number, ring: number): void {
     this.mark();
-    const op: Op = { kind: 'swirl', x, y, theta: 0, lambda, ring };
+    const op: SwirlOp = { kind: 'swirl', x: round4(x), y: round4(y), theta: 0, lambda: round4(lambda), ring: round4(ring) };
     this.starts.push(this.ops.length);
     this.ops.push(op);
     this.renderer.changed(this.ops.length - 1);
@@ -441,63 +472,73 @@ export class Bench {
       apply: () => {
         const t = this.clock - t0;
         // A tap gives one full turn; holding keeps turning at the same pace.
-        const turns = t < 0.45 ? easeOut(t / 0.45) : 1 + (t - 0.45) * 1.1;
-        (op as { theta: number }).theta = dir * 2 * Math.PI * Math.min(turns, 12);
+        const turns = t < TAP_SWIRL ? easeOut(t / TAP_SWIRL) : 1 + (t - TAP_SWIRL) * 1.1;
+        op.theta = dir * 2 * Math.PI * Math.min(turns, 12);
       },
     };
     this.anims.push(anim);
-    this.held = { anim, op, t0, kind: 'swirl', x, y, ink: 0, base: 0, dir, lambda, ring };
+    this.held = { anim, op, t0, ink: 0, base: 0, dir };
     this.ripple(x, y, 0.3);
-    this.audio.swirl({ x: this.ax(x), y: this.ay(y), turns: 1, duration: 0.45 });
+    this.audio.swirl({ x: this.ax(x), y: this.ay(y), turns: 1, duration: TAP_SWIRL });
     this.touch();
   }
 
-  /** The finger lifts: the held drop or swirl becomes a gesture as it stands. */
+  /**
+   * The finger lifts: the held drop or swirl becomes a gesture there and then. A touch too brief
+   * to have had its whole first spread is written with that spread and plays the rest of it out,
+   * so nothing done next can cut it short.
+   */
   release(): void {
     const h = this.held;
     if (!h) return;
     this.held = null;
-    // A quick tap still gets its full first spread.
-    const minT = h.kind === 'drop' ? 0.3 : 0.45;
-    const finish = (): void => {
-      h.anim.held = false;
-      h.anim.apply(0);
-      this.anims = this.anims.filter((a) => a !== h.anim);
-      const g: Gesture = h.kind === 'drop'
-        ? { kind: 'drop', ink: h.ink, x: h.x, y: h.y, r: (h.op as DropOp).r }
-        : { kind: 'swirl', x: h.x, y: h.y, theta: (h.op as { theta: number }).theta, lambda: h.lambda, ring: h.ring };
-      // Replace the live operation by the one the saved gesture expands to, so that the paper
-      // and the piece agree exactly.
-      const at = h.anim.index;
-      const ops = expandGesture(g, this.piece.sheet);
-      this.ops.splice(at, 1, ...ops);
-      this.piece.gestures.push(g);
-      this.renderer.changed(at);
-      this.touch();
-      this.changed();
-    };
+    h.anim.apply(0);
+    this.anims = this.anims.filter((a) => a !== h.anim);
+    const at = h.anim.index;
     const elapsed = this.clock - h.t0;
-    if (elapsed >= minT) finish();
-    else {
-      // Let the tap play out, then freeze it.
-      const end = h.t0 + minT;
-      const stop = h.anim.apply;
-      h.anim.apply = () => { stop(0); };
-      this.after.push({ time: end, fn: finish });
+    let g: Gesture;
+    let play: ((u: number) => void) | null = null;
+    let remaining = 0;
+    if (h.op.kind === 'drop') {
+      const now = h.op.r;
+      const final = round4(Math.max(now, h.base));
+      g = { kind: 'drop', ink: h.ink, x: h.op.x, y: h.op.y, r: final };
+      const [op] = expandGesture(g, this.piece.sheet) as [DropOp];
+      this.ops[at] = op;
+      if (final > now + 1e-6) {
+        remaining = Math.max(0.05, TAP_DROP - elapsed);
+        op.r = now;
+        play = (u) => { op.r = now + (final - now) * easeOut(u); };
+      }
+    } else {
+      const now = h.op.theta;
+      const final = round4(Math.abs(now) < 2 * Math.PI ? h.dir * 2 * Math.PI : now);
+      g = { kind: 'swirl', x: h.op.x, y: h.op.y, theta: final, lambda: h.op.lambda, ring: h.op.ring };
+      const [op] = expandGesture(g, this.piece.sheet) as [SwirlOp];
+      this.ops[at] = op;
+      if (Math.abs(final - now) > 1e-6) {
+        remaining = Math.max(0.05, TAP_SWIRL - elapsed);
+        op.theta = now;
+        play = (u) => { op.theta = now + (final - now) * easeOut(u); };
+      }
     }
+    this.piece.gestures.push(g);
+    if (play) this.anims.push({ index: at, t0: this.clock, dur: remaining, apply: play });
+    this.renderer.changed(at);
+    this.touch();
+    this.changed();
   }
 
-  /** True while a held drop or swirl has yet to become a gesture. */
+  /** True while a drop or a curl is under the visitor's finger. */
   get holding(): boolean {
-    return this.held !== null || this.after.length > 0;
+    return this.held !== null;
   }
 
   /** Begin drawing a stylus or rake through the bath. */
   strokeStart(g: Omit<StrokeGesture, 'path'>, x: number, y: number): void {
     this.mark();
-    const gesture: StrokeGesture = { ...g, path: [] };
+    const gesture = roundGesture<StrokeGesture>({ ...g, path: [x, y] });
     const path = gesture.path as number[];
-    path.push(x, y);
     this.starts.push(this.ops.length);
     this.piece.gestures.push(gesture);
     const id = this.strokeId++;
@@ -520,8 +561,11 @@ export class Bench {
     let px = ax;
     let py = ay;
     for (let k = 1; k <= n; k++) {
-      const qx = ax + (x - ax) * k / n;
-      const qy = ay + (y - ay) * k / n;
+      // The path is kept to the four decimals it is saved with, and the operations are made
+      // from the kept points, so the paper on screen is the paper a saved piece gives back.
+      const qx = round4(ax + (x - ax) * k / n);
+      const qy = round4(ay + (y - ay) * k / n);
+      if (qx === px && qy === py) continue;
       l.path.push(qx, qy);
       this.ops.push(...strokeStepOps(l.gesture, px, py, qx, qy));
       px = qx; py = qy;
@@ -529,15 +573,23 @@ export class Bench {
     this.renderer.changed(from);
     const dt = Math.max(1e-3, this.clock - l.lastT);
     l.lastT = this.clock;
-    this.audio.strokeMove({ id: l.id, x: this.ax(x), y: this.ay(y), speed: Math.min(4, d / dt) });
+    this.audio.strokeMove({ id: l.id, x: this.ax(x), y: this.ay(y), speed: this.al(Math.min(4, d / dt)) });
     if (d > 0.05) this.ripple(x, y, 0.12);
     this.touch();
   }
 
   strokeEnd(x: number, y: number): void {
+    if (!this.live) return;
+    this.strokeMove(x, y, true);
+    this.endLive();
+    this.touch();
+    this.changed();
+  }
+
+  /** Close the stroke being drawn, wherever it has got to. */
+  private endLive(): void {
     const l = this.live;
     if (!l) return;
-    this.strokeMove(x, y, true);
     this.live = null;
     this.audio.strokeEnd({ id: l.id });
     if (l.path.length < 4) {
@@ -545,8 +597,6 @@ export class Bench {
       this.piece.gestures.pop();
       this.starts.pop();
     }
-    this.touch();
-    this.changed();
   }
 
   get stroking(): boolean {
@@ -574,6 +624,7 @@ export class Bench {
   leavePrint(): void {
     this.renderer.deleteTexture(this.printTex);
     this.printTex = null;
+    this.refine = null;
     this.ghost = 1;
     if (this.mode !== 'bath') this.setMode('bath');
   }
@@ -582,6 +633,44 @@ export class Bench {
     if (this.mode !== 'print' && this.mode !== 'lifting') return;
     this.renderer.deleteTexture(this.printTex);
     this.printTex = this.renderer.quickPrint(this.printLong);
+    this.refine = null;
+    if (this.mode === 'print') this.startRefine();
+  }
+
+  /**
+   * The print first shown is made from the labels on screen, which may still be rough. Behind
+   * it the print is traced exactly, a few blocks a frame, and swapped in when it is whole.
+   */
+  private refine: { w: number; h: number; x: number; y: number; band: number; block: number; pixels: Uint8Array } | null = null;
+
+  private startRefine(): void {
+    const { width, height } = this.renderer.printSize(this.printLong);
+    this.refine = { w: width, h: height, x: 0, y: 0, band: 0, block: 96 * 96, pixels: new Uint8Array(width * height * 4) };
+  }
+
+  private refineStep(): void {
+    const r = this.refine;
+    if (!r || this.renderer.isLost) return;
+    const { w: sw, h: sh } = this.piece.sheet;
+    const t0 = performance.now();
+    while (r.y < r.h && performance.now() - t0 < 9) {
+      if (r.x === 0) r.band = Math.min(r.h - r.y, Math.max(8, Math.min(256, Math.floor(Math.sqrt(r.block)))));
+      const bw = Math.min(r.w - r.x, 2048, Math.max(8, Math.floor(r.block / r.band)));
+      const t1 = performance.now();
+      const px = this.renderer.tracePrint([r.x * sw / r.w, r.y * sh / r.h, bw * sw / r.w, r.band * sh / r.h], bw, r.band, { samples: 2, grain: 1 });
+      const ms = performance.now() - t1;
+      for (let j = 0; j < r.band; j++) r.pixels.set(px.subarray(j * bw * 4, (j + 1) * bw * 4), ((r.y + j) * r.w + r.x) * 4);
+      if (ms > 12) r.block = Math.max(256, Math.floor(r.block * 0.6));
+      else if (ms < 4) r.block = Math.min(512 * 512, Math.floor(r.block * 1.6));
+      r.x += bw;
+      if (r.x >= r.w) { r.x = 0; r.y += r.band; }
+    }
+    if (r.y >= r.h) {
+      this.renderer.deleteTexture(this.printTex);
+      this.printTex = this.renderer.uploadPrint(r.pixels, r.w, r.h);
+      this.refine = null;
+    }
+    this.dirty = true;
   }
 
   /** Called when the print is shown at a new size: the texture follows. */
@@ -609,6 +698,11 @@ export class Bench {
     return Math.min(1, Math.max(0, (x + TRAY_MARGIN) / (this.piece.sheet.w + 2 * TRAY_MARGIN)));
   }
 
+  /** A length in sheet units as the sound wants it: as a share of the tray's longer side. */
+  private al(len: number): number {
+    return len / (Math.max(this.piece.sheet.w, this.piece.sheet.h) + 2 * TRAY_MARGIN);
+  }
+
   private ay(y: number): number {
     return Math.min(1, Math.max(0, (y + TRAY_MARGIN) / (this.piece.sheet.h + 2 * TRAY_MARGIN)));
   }
@@ -621,7 +715,7 @@ export class Bench {
   /** Whether the next frame would differ from the last. */
   get needsFrame(): boolean {
     if (this.dirty || this.anims.length > 0 || this.arrivals.length > 0 || this.walk || this.after.length > 0) return true;
-    if (this.mode === 'laying' || this.mode === 'lifting') return true;
+    if (this.mode === 'laying' || this.mode === 'lifting' || this.refine) return true;
     if (!this.renderer.settled) return true;
     if (this.sprite) return true;
     for (let i = 0; i < 8; i++) {
@@ -663,7 +757,7 @@ export class Bench {
       const hx = w.pts[Math.min(w.next, total) - 2]!;
       const hy = w.pts[Math.min(w.next, total) - 1]!;
       if (this.sprite) { this.sprite.x = hx; this.sprite.y = hy; }
-      this.audio.strokeMove({ id: w.id, x: this.ax(hx), y: this.ay(hy), speed: w.speed });
+      this.audio.strokeMove({ id: w.id, x: this.ax(hx), y: this.ay(hy), speed: this.al(w.speed) });
       if (w.next >= total) {
         this.audio.strokeEnd({ id: w.id });
         this.walk = null;
@@ -718,13 +812,16 @@ export class Bench {
       if (u >= 1) {
         this.setMode('print');
         this.audio.reveal();
+        this.startRefine();
       }
     } else if (this.mode === 'print') {
       dim = 1;
       sheetDraw = { turn: 1, lift: 0.1, u: 1 };
+      this.refineStep();
     }
 
-    const idle = !this.busy && !this.live && !this.held && now - this.lastTouch > 0.18 && this.mode !== 'laying' && this.mode !== 'lifting';
+    // While the sheet goes down nothing else is happening: the exact pass may use the time.
+    const idle = !this.busy && !this.live && !this.held && now - this.lastTouch > 0.18 && this.mode !== 'lifting' && !this.refine;
     this.renderer.prepare(stable, idle, 28);
     const sp = this.sprite;
     this.renderer.drawBench({

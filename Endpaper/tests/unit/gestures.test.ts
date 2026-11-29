@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   STROKE_STEP, TRAY_MARGIN, combOp, combSpan, dropletsOf, expandGesture, expandPiece, parsePiece,
-  rakeStrength, resamplePath, serializePiece, strokeStepOps, type Gesture, type Piece, type Sheet, type StrokeGesture,
+  rakeStrength, resamplePath, round4, roundGesture, serializePiece, strokeSpan, strokeStepOps,
+  type Gesture, type Piece, type Sheet, type StrokeGesture,
 } from '../../src/core/gestures';
 import { INK_CLEAR, PALETTES, paletteById } from '../../src/core/inks';
 import { MAX_STROKE_TINES, unapply, type Op } from '../../src/core/ops';
@@ -122,6 +123,71 @@ describe('a saved piece', () => {
     expect(drop && drop.kind === 'drop' ? drop.x : NaN).toBeCloseTo(0.1235, 10);
   });
 
+  it('remembers how its sheet was laid', () => {
+    const rocked: Piece = { ...piece, lay: { amp: 0.0125, wavelength: 0.066, angle: Math.PI / 4 } };
+    expect(parsePiece(serializePiece(rocked)).lay).toEqual({ amp: 0.0125, wavelength: 0.066, angle: 0.7854 });
+    expect(parsePiece(serializePiece(piece)).lay).toBeUndefined();
+    // A sheet dragged backwards would smear: refuse it.
+    expect(() => parsePiece(JSON.stringify({ ...piece, lay: { amp: 0.05, wavelength: 0.066, angle: 0 } }))).toThrow();
+  });
+
+  it('gives back exactly the operations it was made with, once its gestures are kept to four decimals', () => {
+    // The bench rounds every gesture before making operations from it; so must a saved piece expand.
+    const rounded: Piece = { ...piece, gestures: piece.gestures.map((g) => roundGesture(g)) };
+    expect(expandPiece(parsePiece(serializePiece(rounded)))).toEqual(expandPiece(rounded));
+    for (const r of RECIPES) {
+      const p: Piece = { v: 1, sheet: LANDSCAPE, palette: paletteById(r.palette), gestures: r.steps(LANDSCAPE, 77).map((s) => roundGesture(s.gesture)) };
+      expect(expandPiece(parsePiece(serializePiece(p)))).toEqual(expandPiece(p));
+    }
+  });
+
+  it('never splits a hand-drawn stroke differently after saving', () => {
+    // Points laid down a step apart, then kept to four decimals, as the bench does it: rounding
+    // can lengthen a step a little, and the saved path must still be one operation a step.
+    const lambda = 0.01;
+    const step = STROKE_STEP * lambda;
+    const path: number[] = [round4(0.000049), round4(0.000049)];
+    let x = 0.000049;
+    let y = 0.000049;
+    for (let i = 0; i < 400; i++) {
+      const a = i * 0.37;
+      x += step * Math.cos(a) * 0.9999;
+      y += step * Math.sin(a) * 0.9999;
+      path.push(round4(x), round4(y));
+    }
+    const g: StrokeGesture = { kind: 'stroke', tines: 1, spacing: 1, lambda, strength: 1, barAngle: 0, path };
+    expect(expandGesture(g, LANDSCAPE)).toHaveLength(400);
+    expect(strokeSpan(lambda)).toBeGreaterThan(step);
+    // A coarse path (a recipe's) is still cut into steps.
+    expect(expandGesture({ ...g, path: [0, 0, 1, 0] }, LANDSCAPE).length).toBeGreaterThan(130);
+  });
+
+  it('is refused when it would never finish drawing', () => {
+    const stroke = { kind: 'stroke', tines: 1, spacing: 1, lambda: 1e-300, strength: 1, barAngle: 0, path: [0, 0, 1, 0] };
+    expect(() => parsePiece(JSON.stringify({ ...piece, gestures: [stroke] }))).toThrow();
+    expect(() => parsePiece(JSON.stringify({ ...piece, gestures: [{ ...stroke, lambda: 0.002, tines: 400, path: [0, 0, 8, 8, 0, 0, 8, 8] }] }))).toThrow(/too large/);
+    expect(() => parsePiece(JSON.stringify({ ...piece, gestures: [{ ...stroke, lambda: 0.02, path: [0, 0, 1e9, 0] }] }))).toThrow();
+    expect(() => parsePiece(JSON.stringify({ ...piece, gestures: [{ ...stroke, lambda: 0.02, path: 'x' }] }))).toThrow();
+    expect(() => parsePiece(JSON.stringify({ ...piece, gestures: [{ kind: 'drop', ink: 0, x: 0, y: 0, r: 'big' }] }))).toThrow();
+    expect(() => parsePiece(JSON.stringify({ ...piece, gestures: [{ kind: 'comb', tines: 40, spacing: 0, lambda: 0.01, drag: 0.05, angle: 0, offset: 0 }] }))).toThrow();
+    expect(() => parsePiece(JSON.stringify({ ...piece, gestures: Array.from({ length: 40 }, (_, i) => ({ kind: 'scatter', ink: 0, count: 5000, size: 0.01, seed: i })) }))).toThrow(/too large/);
+    // What the bench itself makes is read.
+    expect(parsePiece(JSON.stringify({ ...piece, gestures: [{ ...stroke, lambda: 0.011, path: [0, 0, 1, 1] }] })).gestures).toHaveLength(1);
+  });
+
+  it('is refused when its colours are not plain colours with plain names', () => {
+    const withInk = (ink: unknown): string => JSON.stringify({ ...piece, palette: { paper: [240, 240, 230], inks: [ink] }, gestures: [] });
+    expect(parsePiece(withInk({ name: 'Madder', rgb: [160, 40, 30] })).palette.inks).toHaveLength(1);
+    // Names are written into SVG files: nothing a strict reader would choke on.
+    expect(() => parsePiece(withInk({ name: 'A\u0001B', rgb: [1, 2, 3] }))).toThrow();
+    expect(() => parsePiece(withInk({ name: '<b>', rgb: [1, 2, 3] }))).toThrow();
+    expect(() => parsePiece(withInk({ name: 'x'.repeat(41), rgb: [1, 2, 3] }))).toThrow();
+    expect(() => parsePiece(withInk({ name: 'Red', rgb: [1, 2, 300] }))).toThrow();
+    expect(() => parsePiece(withInk({ name: 'Red', rgb: [1, 2] }))).toThrow();
+    expect(() => parsePiece(withInk({ rgb: [1, 2, 3] }))).toThrow();
+    expect(() => parsePiece(JSON.stringify({ ...piece, palette: { paper: 'white', inks: piece.palette.inks } }))).toThrow();
+  });
+
   it('is refused when it is not one', () => {
     expect(() => parsePiece('{}')).toThrow();
     expect(() => parsePiece('null')).toThrow();
@@ -133,9 +199,16 @@ describe('a saved piece', () => {
 });
 
 describe('the pattern book', () => {
-  it('has ten papers with distinct names', () => {
-    expect(RECIPES).toHaveLength(10);
-    expect(new Set(RECIPES.map((r) => r.id)).size).toBe(10);
+  it('has eleven papers with distinct names', () => {
+    expect(RECIPES).toHaveLength(11);
+    expect(new Set(RECIPES.map((r) => r.id)).size).toBe(11);
+  });
+
+  it('lays the Spanish wave rocked, never moving the sheet back over colour it has taken', () => {
+    const lay = RECIPES.find((r) => r.id === 'spanish')?.lay;
+    expect(lay).toBeDefined();
+    expect(Math.PI * lay!.amp / lay!.wavelength).toBeLessThan(1);
+    expect(RECIPES.filter((r) => r.lay).map((r) => r.id)).toEqual(['spanish']);
   });
 
   for (const r of RECIPES) {

@@ -130,7 +130,7 @@ button:disabled { opacity: 0.35; cursor: default; }
 #takeover {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--dock) + env(safe-area-inset-bottom) + 14px);
+  bottom: calc(var(--dock-h, var(--dock)) + 10px);
   transform: translateX(-50%);
   padding: 8px 18px;
   border-radius: 20px;
@@ -394,10 +394,27 @@ select.plain {
   text-align: center;
 }
 
+/* ---- the interface put away (H) ---- */
+
+#app.bare #top, #app.bare #dock, #app.bare #printbar, #app.bare #takeover { display: none; }
+#app.bare #caption { top: 4px; }
+
 /* ---- narrow screens ---- */
 
 @media (max-width: 760px) {
   :root { --dock: 160px; --top: 46px; }
+  /* Colours, then tools and sizes, then the set of colours with the actions, then the paper. */
+  #dock .inks { order: 1; width: 100%; justify-content: center; }
+  #dock .tools { order: 2; }
+  #dock .sizes { order: 3; }
+  #dock .palette { order: 4; }
+  #dock .acts { order: 5; }
+  #dock .lay { order: 6; }
+  #dock .primary { height: 42px; }
+  #dock .tool.text span { display: none; }
+  #dock .tool.text { padding: 0; width: 42px; justify-content: center; }
+  select.plain { max-width: 132px; }
+  .jar { flex: 0 1 38px; min-width: 26px; height: auto; aspect-ratio: 1; }
   .brand { font-size: 16px; }
   .brand small { display: none; }
   .nav { padding: 0 9px; font-size: 12px; }
