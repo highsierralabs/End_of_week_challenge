@@ -1,6 +1,6 @@
 # Third-party notices
 
-The built site contains three.js (in Cascade, Wheelwork and Loom), and in Wheelwork also fflate and earcut. Their licence texts are reproduced below as the libraries ship them. The builds' own licence is in [LICENSE](LICENSE).
+The built site contains three.js (in Cascade, Wheelwork and Loom), in Wheelwork also fflate and earcut, and in Endpaper earcut. Their licence texts are reproduced below as the libraries ship them. The builds' own licence is in [LICENSE](LICENSE).
 
 Drumhead ships no third-party code, fonts or images. Its reference eigenvalues and the geometry of its isospectral drums are taken, as published facts with citation, from T. A. Driscoll, "Eigenmodes of isospectral drums", SIAM Review 39 (1997) 1-17 (Table 3.1 and Figure 1.1), and its free square plate reference values from R. Porter, "Eigenfrequencies and eigenmodes for a thin rectangular elastic plate with free edges", technical report, University of Bristol (2017), Table 1.
 
@@ -37,6 +37,14 @@ published mathematical examples:
   Figure 1.1, reproduced as published facts with citation.
 - **WIF** (`Loom/src/core/wif.ts`): Loom reads and writes the Weaving Information File format, version 1.1 (Maple Hill
   Software, 1997). The specification's terms allow implementing it; its text is not reproduced.
+
+Endpaper ships one library (earcut; licence below) and no fonts, images or sound files: its bench, paper grain and
+tools are drawn in shaders and on a canvas, and every sound is synthesized in the page. Its mathematics follows
+published work, cited in `Endpaper/README.md` and reproduced only as formulas: the drop and the tracing of a point
+back through the operations from S. Lu, A. Jaffer, X. Jin, H. Zhao and X. Mao, "Mathematical Marbling", *IEEE Computer
+Graphics and Applications* 32(6), 2012; the exponential tine line and the shading of a sheet moved as it is laid from
+Aubrey Jaffer's later papers and notes (https://people.csail.mit.edu/jaffer/Marbling/). The recipes in its pattern book
+are this repository's own programs, written from published descriptions of how the papers are made.
 
 ## three.js 0.187.0
 
@@ -104,7 +112,7 @@ SOFTWARE.
 
 ## earcut 3.2.4
 
-https://github.com/mapbox/earcut (in Wheelwork, to triangulate the faces of its solids)
+https://github.com/mapbox/earcut (in Wheelwork and Endpaper, to triangulate the faces of their solids)
 
 ```
 ISC License
