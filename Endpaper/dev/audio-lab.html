@@ -1,0 +1,461 @@
+<!doctype html>
+<!--
+  Audio lab: a harness for scripts/audio-check.mjs. It drives the audio engine inside an
+  OfflineAudioContext and hands back measurements, since a test cannot listen. For someone
+  who can, the buttons play each sound on a live engine. It is served by the Vite dev server
+  only (npx vite, then /dev/audio-lab.html) and is not an input of the production build.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Endpaper audio lab</title>
+    <style>
+      body { font: 14px/1.5 system-ui, sans-serif; margin: 2rem; max-width: 46rem; }
+      button { font: inherit; padding: 0.4rem 0.9rem; margin: 0 0.3rem 0.4rem 0; }
+      label { margin-right: 1rem; }
+      pre { white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Endpaper audio lab</h1>
+    <p>Run <code>node scripts/audio-check.mjs</code> for the measurements (add <code>--wav</code> to keep the two-minute session as a sound file).</p>
+    <h2>Listen</h2>
+    <p>Each button plays one thing on a live engine; the score runs underneath unless switched off.</p>
+    <div id="bench">
+      <button data-play="drop-small" type="button">Drop, small</button>
+      <button data-play="drop-large" type="button">Drop, large</button>
+      <button data-play="sprinkle-12" type="button">Sprinkle of 12</button>
+      <button data-play="sprinkle-200" type="button">Sprinkle of 200</button>
+      <button data-play="stylus" type="button">Stylus</button>
+      <button data-play="rake" type="button">Rake</button>
+      <button data-play="comb" type="button">Comb</button>
+      <button data-play="swirl" type="button">Swirl</button>
+      <button data-play="lay" type="button">Lay paper</button>
+      <button data-play="lift" type="button">Lift paper</button>
+      <button data-play="reveal" type="button">Reveal</button>
+      <button data-play="clear" type="button">Clear</button>
+      <button data-play="pick" type="button">Pick</button>
+      <button data-play="tap" type="button">Tap</button>
+      <button data-play="save" type="button">Save</button>
+      <button data-play="piece" type="button">A whole piece</button>
+    </div>
+    <p>
+      <label><input id="foley" type="checkbox" checked /> Foley</label>
+      <label><input id="score" type="checkbox" checked /> Score</label>
+      <label>Volume <input id="volume" type="range" min="0" max="1" step="0.01" value="1" /></label>
+      <button id="stop" type="button">Stop</button>
+    </p>
+    <h2>Self-test</h2>
+    <button id="live" type="button">Start a live engine, play, suspend, resume, dispose</button>
+    <pre id="out"></pre>
+    <script type="module">
+      import { createAudio, inspectAudio } from '/src/audio/engine.ts';
+      import { difference, hashSamples, largestStep, measure, spectralCentroid, toDb } from '/src/audio/measure.ts';
+
+      const QUANTUM = 128;
+      const kept = new Map();
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const round = (v, places = 2) => (Number.isFinite(v) ? Number(v.toFixed(places)) : v === -Infinity ? -999 : v);
+
+      const summary = (channels, sampleRate, from = 0, to = Infinity) => {
+        const m = measure(channels, from * sampleRate, to * sampleRate);
+        return { peak: round(m.peak, 5), rmsDb: round(toDb(m.rms)), dc: m.dc, finite: m.finite };
+      };
+
+      /**
+       * Render `spec.seconds` of the engine offline. `spec.events` is a list of
+       * { t, call, args }: at time t the engine method `call` is invoked with `args`. The render
+       * is paused at each event's render quantum for that, the way a test has to drive an
+       * OfflineAudioContext. Returns levels for the whole render and for each [from, to] in
+       * `spec.windows`, the spectral centroid, a hash of the samples and the engine's statistics.
+       */
+      async function render(spec) {
+        const sampleRate = spec.sampleRate ?? 44100;
+        const length = Math.ceil(spec.seconds * sampleRate);
+        const ctx = new OfflineAudioContext(2, length, sampleRate);
+        const engine = createAudio({ context: ctx, seed: spec.seed ?? 1 });
+        const thrown = [];
+        const apply = (ev) => {
+          try {
+            engine[ev.call](...(ev.args ?? []));
+          } catch (error) {
+            thrown.push(`${ev.call}: ${error}`);
+          }
+        };
+        const groups = new Map();
+        const atStart = [];
+        for (const ev of spec.events ?? []) {
+          const q = Math.floor((ev.t * sampleRate) / QUANTUM);
+          if (q <= 0) atStart.push(ev);
+          else if (groups.has(q)) groups.get(q).push(ev);
+          else groups.set(q, [ev]);
+        }
+        let collisions = 0;
+        for (const [q, list] of groups) {
+          if ((q + 2) * QUANTUM >= length) continue;
+          ctx.suspend((q * QUANTUM + QUANTUM / 2) / sampleRate).then(
+            () => {
+              for (const ev of list) apply(ev);
+              return ctx.resume();
+            },
+            () => {
+              collisions++;
+            },
+          );
+        }
+        if (spec.foley === false) engine.setFoley(false);
+        if (spec.score === false) engine.setScore(false);
+        if (spec.volume !== undefined) engine.setVolume(spec.volume);
+        if (spec.palette) engine.setPalette(spec.palette);
+        if (spec.resume !== false) await engine.resume();
+        const runningAtStart = engine.running;
+        for (const ev of atStart) apply(ev);
+        const t0 = performance.now();
+        const buffer = await ctx.startRendering();
+        const renderMs = performance.now() - t0;
+        const stats = inspectAudio(engine);
+        engine.dispose();
+        const after = inspectAudio(engine);
+        const channels = [buffer.getChannelData(0), buffer.getChannelData(1)];
+        if (spec.keep) kept.set(spec.keep, { channels, sampleRate });
+        const series = [];
+        if (spec.series) {
+          for (let t = 0; t + spec.series <= spec.seconds + 1e-9; t += spec.series) series.push(summary(channels, sampleRate, t, t + spec.series).rmsDb);
+        }
+        return {
+          ...summary(channels, sampleRate),
+          centroid: Math.round(spectralCentroid(channels, sampleRate)),
+          step: largestStep(channels),
+          hash: hashSamples(channels),
+          windows: (spec.windows ?? []).map(([from, to]) => ({ from, to, ...summary(channels, sampleRate, from, to) })),
+          series,
+          seconds: spec.seconds,
+          renderMs: Math.round(renderMs),
+          ratio: round((spec.seconds * 1000) / renderMs, 1),
+          runningAtStart,
+          stats,
+          afterDispose: { nodes: after.nodes, timers: after.timers, running: engine.running },
+          thrown,
+          collisions,
+        };
+      }
+
+      /** Levels of (render a - render b), both kept by name: what one render has that the other lacks. */
+      function compare(a, b, windows = []) {
+        const x = kept.get(a);
+        const y = kept.get(b);
+        if (!x || !y) return null;
+        const d = difference(x.channels, y.channels);
+        return {
+          ...summary(d, x.sampleRate),
+          windows: windows.map(([from, to]) => ({ from, to, ...summary(d, x.sampleRate, from, to) })),
+        };
+      }
+
+      const forget = () => kept.clear();
+
+      const EVERY_CALL = (ink) => [
+        ['setFoley', [true]],
+        ['setScore', [true]],
+        ['setVolume', [0.8]],
+        ['setPalette', [[ink]]],
+        ['drop', [{ x: 0.5, y: 0.5, r: 0.05, ink }]],
+        ['sprinkle', [{ x: 0.5, y: 0.5, count: 40, spread: 0.4, ink }]],
+        ['strokeStart', [{ id: 1, x: 0.2, y: 0.2, tines: 12 }]],
+        ['strokeMove', [{ id: 1, x: 0.4, y: 0.3, speed: 1 }]],
+        ['strokeEnd', [{ id: 1 }]],
+        ['strokeMove', [{ id: 99, x: 0.4, y: 0.3, speed: 1 }]],
+        ['strokeEnd', [{ id: 98 }]],
+        ['swirl', [{ x: 0.5, y: 0.5, turns: 2, duration: 0.6 }]],
+        ['paperLay', [0.5]],
+        ['paperLay', [1]],
+        ['paperLift', [0.5]],
+        ['paperLift', [1]],
+        ['reveal', []],
+        ['clear', []],
+        ['ui', ['pick']],
+        ['ui', ['tap']],
+        ['ui', ['save']],
+      ];
+      const NONSENSE = [
+        ['setFoley', [undefined]],
+        ['setScore', [null]],
+        ['setVolume', [NaN]],
+        ['setVolume', ['loud']],
+        ['setPalette', [null]],
+        ['setPalette', [[null, {}, { hue: NaN }]]],
+        ['drop', []],
+        ['drop', [{}]],
+        ['drop', [{ x: NaN, y: Infinity, r: -1, ink: null }]],
+        ['sprinkle', [{ x: 2, y: -3, count: 1e12, spread: -1, ink: {} }]],
+        ['sprinkle', [null]],
+        ['strokeStart', [{ id: NaN, tines: -5 }]],
+        ['strokeMove', [{ id: 'a', speed: Infinity }]],
+        ['strokeEnd', []],
+        ['swirl', [{ turns: 0, duration: 0 }]],
+        ['swirl', [{ turns: -1e9, duration: 1e9 }]],
+        ['paperLay', [NaN]],
+        ['paperLift', ['x']],
+        ['ui', ['nope']],
+        ['ui', []],
+      ];
+
+      /**
+       * Call every method, with sensible and with nonsense arguments, in every state the
+       * contract names: before resume(), while suspended, with both layers off, after
+       * dispose(). Returns what was thrown (it should be nothing).
+       */
+      async function misuse() {
+        const ink = { index: 0, hue: 0.6, light: 0.5, chroma: 0.7 };
+        const thrown = [];
+        const hammer = (engine, label) => {
+          for (const [call, args] of [...EVERY_CALL(ink), ...NONSENSE]) {
+            try {
+              engine[call](...args);
+            } catch (error) {
+              thrown.push(`${label} ${call}: ${error}`);
+            }
+          }
+        };
+        const states = [];
+        const settle = async (label, promise) => {
+          try {
+            await promise;
+          } catch (error) {
+            thrown.push(`${label}: ${error}`);
+          }
+        };
+        // resume() resolves only when audio can play: on a disposed engine it must reject.
+        let refusals = 0;
+        const refused = async (label, promise) => {
+          try {
+            await promise;
+            thrown.push(`${label}: resolved, though audio cannot play`);
+          } catch {
+            refusals++;
+          }
+        };
+
+        // An engine that never gets a context.
+        const bare = createAudio({ seed: 3 });
+        hammer(bare, 'no context, before resume');
+        bare.suspend();
+        states.push(bare.running);
+        bare.dispose();
+        hammer(bare, 'no context, after dispose');
+        await refused('resume after dispose', bare.resume());
+        states.push(bare.running);
+
+        // An offline engine: before resume, running, layers off, suspended, resumed, disposed.
+        const ctx = new OfflineAudioContext(2, 44100 * 3, 44100);
+        const engine = createAudio({ context: ctx, seed: 3 });
+        hammer(engine, 'offline, before resume');
+        states.push(engine.running);
+        await settle('resume', engine.resume());
+        states.push(engine.running);
+        hammer(engine, 'offline, running');
+        engine.setFoley(false);
+        engine.setScore(false);
+        hammer(engine, 'offline, layers off');
+        engine.setFoley(false);
+        engine.setScore(false);
+        engine.suspend();
+        states.push(engine.running);
+        hammer(engine, 'offline, suspended');
+        await settle('second resume', engine.resume());
+        engine.setFoley(true);
+        engine.setScore(true);
+        const buffer = await ctx.startRendering();
+        const level = summary([buffer.getChannelData(0), buffer.getChannelData(1)], 44100);
+        const stats = inspectAudio(engine);
+        engine.dispose();
+        engine.dispose();
+        hammer(engine, 'offline, after dispose');
+        engine.suspend();
+        await refused('resume after dispose', engine.resume());
+        states.push(engine.running);
+        return { thrown, states, refusals, level, errorsCounted: stats.errors, after: inspectAudio(engine) };
+      }
+
+      /** A live AudioContext, started from the button so that a user gesture stands behind it. */
+      async function live() {
+        const engine = createAudio({ seed: 7 });
+        const before = engine.running;
+        let resolved = false;
+        await Promise.race([engine.resume().then(() => (resolved = true)), sleep(8000)]);
+        const running = engine.running;
+        const ink = { index: 2, hue: 0.08, light: 0.55, chroma: 0.8 };
+        const thrown = [];
+        try {
+          engine.setPalette([ink]);
+          engine.drop({ x: 0.4, y: 0.5, r: 0.06, ink });
+          engine.sprinkle({ x: 0.6, y: 0.4, count: 60, spread: 0.5, ink });
+          engine.strokeStart({ id: 1, x: 0.2, y: 0.5, tines: 16 });
+          for (let i = 1; i <= 12; i++) {
+            engine.strokeMove({ id: 1, x: 0.2 + 0.05 * i, y: 0.5, speed: 1 });
+            await sleep(30);
+          }
+          engine.strokeEnd({ id: 1 });
+          engine.ui('tap');
+        } catch (error) {
+          thrown.push(String(error));
+        }
+        await sleep(400);
+        const playing = inspectAudio(engine);
+        engine.suspend();
+        const afterSuspend = engine.running;
+        await sleep(250);
+        const suspended = inspectAudio(engine);
+        let resolvedAgain = false;
+        await Promise.race([engine.resume().then(() => (resolvedAgain = true)), sleep(8000)]);
+        const runningAgain = engine.running;
+        engine.dispose();
+        await sleep(50);
+        const disposed = inspectAudio(engine);
+        return { before, resolved, running, thrown, playing, afterSuspend, suspended, resolvedAgain, runningAgain, afterDispose: engine.running, disposed };
+      }
+
+      /** A kept render as a 16-bit WAV file, handed to the browser as a download. */
+      function download(name, filename) {
+        const item = kept.get(name);
+        if (!item) return false;
+        const [left, right] = item.channels;
+        const frames = left.length;
+        const view = new DataView(new ArrayBuffer(44 + frames * 4));
+        const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+        text(0, 'RIFF');
+        view.setUint32(4, 36 + frames * 4, true);
+        text(8, 'WAVEfmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 2, true);
+        view.setUint32(24, item.sampleRate, true);
+        view.setUint32(28, item.sampleRate * 4, true);
+        view.setUint16(32, 4, true);
+        view.setUint16(34, 16, true);
+        text(36, 'data');
+        view.setUint32(40, frames * 4, true);
+        for (let i = 0; i < frames; i++) {
+          view.setInt16(44 + i * 4, Math.round(Math.max(-1, Math.min(1, left[i])) * 32767), true);
+          view.setInt16(46 + i * 4, Math.round(Math.max(-1, Math.min(1, right[i])) * 32767), true);
+        }
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([view], { type: 'audio/wav' }));
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+        return true;
+      }
+
+      // The listening bench: one live engine, made on the first press.
+      const INKS = [
+        { index: 0, hue: 0.09, light: 0.55, chroma: 0.75 },
+        { index: 1, hue: 0.66, light: 0.22, chroma: 0.6 },
+        { index: 2, hue: 0.13, light: 0.88, chroma: 0.25 },
+      ];
+      let bench = null;
+      let benchRun = 0;
+      const anyInk = () => INKS[Math.floor(Math.random() * INKS.length)];
+      async function stroke(engine, run, tines, from, to, seconds) {
+        const id = 100 + run;
+        engine.strokeStart({ id, x: from[0], y: from[1], tines });
+        const steps = Math.round(seconds * 60);
+        const speed = Math.hypot(to[0] - from[0], to[1] - from[1]) / seconds;
+        for (let i = 1; i <= steps && run === benchRun; i++) {
+          engine.strokeMove({ id, x: from[0] + ((to[0] - from[0]) * i) / steps, y: from[1] + ((to[1] - from[1]) * i) / steps, speed });
+          await sleep(1000 / 60);
+        }
+        engine.strokeEnd({ id });
+      }
+      async function sheet(engine, run, call, seconds) {
+        const steps = Math.round(seconds * 60);
+        for (let i = 0; i <= steps && run === benchRun; i++) {
+          engine[call](i / steps);
+          await sleep(1000 / 60);
+        }
+      }
+      const PLAY = {
+        'drop-small': (e) => e.drop({ x: Math.random(), y: Math.random(), r: 0.008, ink: anyInk() }),
+        'drop-large': (e) => e.drop({ x: Math.random(), y: Math.random(), r: 0.15, ink: anyInk() }),
+        'sprinkle-12': (e) => e.sprinkle({ x: Math.random(), y: 0.5, count: 12, spread: 0.4, ink: anyInk() }),
+        'sprinkle-200': (e) => e.sprinkle({ x: Math.random(), y: 0.5, count: 200, spread: 0.6, ink: anyInk() }),
+        stylus: (e, run) => stroke(e, run, 1, [0.1, 0.9], [0.9, 0.1], 2),
+        rake: (e, run) => stroke(e, run, 6, [0.3, 0.05], [0.3, 0.95], 1.6),
+        comb: (e, run) => stroke(e, run, 32, [0.03, 0.5], [0.97, 0.5], 2.5),
+        swirl: (e) => e.swirl({ x: 0.5, y: 0.5, turns: 2, duration: 0.8 }),
+        lay: (e, run) => sheet(e, run, 'paperLay', 1.8),
+        lift: (e, run) => sheet(e, run, 'paperLift', 2),
+        reveal: (e) => e.reveal(),
+        clear: (e) => e.clear(),
+        pick: (e) => e.ui('pick'),
+        tap: (e) => e.ui('tap'),
+        save: (e) => e.ui('save'),
+        piece: async (e, run) => {
+          const live = () => run === benchRun;
+          for (let i = 0; i < 14 && live(); i++) {
+            e.drop({ x: 0.1 + 0.8 * Math.random(), y: 0.1 + 0.8 * Math.random(), r: 0.01 + 0.14 * Math.random() ** 2, ink: anyInk() });
+            await sleep(300 + 500 * Math.random());
+          }
+          for (let i = 0; i < 3 && live(); i++) {
+            e.sprinkle({ x: 0.2 + 0.6 * Math.random(), y: 0.5, count: 200, spread: 0.6, ink: anyInk() });
+            await sleep(1400);
+          }
+          for (let i = 0; i < 4 && live(); i++) {
+            const y = 0.2 + 0.2 * i;
+            await stroke(e, run, 32, i % 2 ? [0.97, y] : [0.03, y], i % 2 ? [0.03, y] : [0.97, y], 2.5);
+            await sleep(300);
+          }
+          if (live()) await stroke(e, run, 1, [0.1, 0.8], [0.8, 0.2], 1.4);
+          if (live()) await sheet(e, run, 'paperLay', 1.8);
+          await sleep(1000);
+          if (live()) await sheet(e, run, 'paperLift', 2);
+          await sleep(500);
+          if (live()) e.reveal();
+        },
+      };
+      async function play(kind) {
+        if (!bench) {
+          bench = createAudio();
+          bench.setPalette(INKS);
+          bench.setFoley(document.getElementById('foley').checked);
+          bench.setScore(document.getElementById('score').checked);
+          bench.setVolume(Number(document.getElementById('volume').value));
+        }
+        await bench.resume();
+        await PLAY[kind](bench, benchRun);
+      }
+      document.getElementById('bench').addEventListener('click', (event) => {
+        const kind = event.target instanceof HTMLButtonElement ? event.target.dataset.play : undefined;
+        if (!kind || !PLAY[kind]) return;
+        play(kind).catch((error) => {
+          document.getElementById('out').textContent = `No sound: ${error}`;
+        });
+      });
+      document.getElementById('foley').addEventListener('change', (event) => bench?.setFoley(event.target.checked));
+      document.getElementById('score').addEventListener('change', (event) => bench?.setScore(event.target.checked));
+      document.getElementById('volume').addEventListener('input', (event) => bench?.setVolume(Number(event.target.value)));
+      document.getElementById('stop').addEventListener('click', () => {
+        benchRun++;
+        bench?.dispose();
+        bench = null;
+      });
+
+      const lab = { render, compare, forget, misuse, live, download, liveResult: null };
+      window.lab = lab;
+      document.getElementById('live').addEventListener('click', () => {
+        lab.liveResult = null;
+        live().then(
+          (result) => {
+            lab.liveResult = result;
+            document.getElementById('out').textContent = JSON.stringify(result, null, 2);
+          },
+          (error) => {
+            lab.liveResult = { failed: String(error) };
+          },
+        );
+      });
+      lab.ready = true;
+    </script>
+  </body>
+</html>

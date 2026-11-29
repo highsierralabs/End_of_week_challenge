@@ -6,7 +6,7 @@
 export interface InkTone {
   /** Slot of the ink on the bench, 0..15. */
   readonly index: number;
-  /** Hue as a fraction of the colour wheel (0 red, 1/3 green, 2/3 blue). */
+  /** Hue as a fraction of the OKLCH hue circle (red about 0.08, yellow 0.3, green 0.4, blue 0.73). */
   readonly hue: number;
   /** Lightness: 0 black, 1 white. */
   readonly light: number;
