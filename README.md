@@ -11,9 +11,9 @@ asks seven questions, then designs, builds, tests and ships it without further d
 <!-- BEGIN featured -->
 <!-- Generated from challenges.json by tools/build-readme.mjs. Edit the manifest, not this block. -->
 <p align="center">
-<a href="https://highsierralabs.github.io/End_of_week_challenge/loom/"><img src="Loom/docs/screenshots/loom.gif" alt="Picks of a Whig Rose coverlet are woven at the fell: the shed opens, the shuttle crosses and the beater packs each pick, then the view draws back and up over the cloth"></a>
+<a href="https://highsierralabs.github.io/End_of_week_challenge/endpaper/"><img src="Endpaper/docs/screenshots/endpaper.gif" alt="The bench works by itself: drops are set one inside another in rows, a stylus drawn through each row folds them into hearts, and the sheet is lifted off with the print on it"></a>
 <br>
-<b>Loom.</b> Weave a coverlet pick by pick on a wooden floor loom, then take the cloth off the loom.
+<b>Endpaper.</b> Float colour on a bath, comb it into a pattern and pull a marbled print to keep.
 </p>
 <!-- END featured -->
 
@@ -27,6 +27,15 @@ Lightbox on, what the run cost.
 <table>
 <tr>
 <td width="50%" valign="top">
+<a href="https://highsierralabs.github.io/End_of_week_challenge/endpaper/"><img src="Endpaper/docs/screenshots/card.jpg" alt="A bouquet pattern on the marbling bath: rows of fanned plumes in teal, gold, crimson and white"></a>
+<br>
+<b>6. Endpaper</b>
+<br>
+Float colour on a bath, comb it into a pattern and pull a marbled print to keep.
+<br>
+<a href="https://highsierralabs.github.io/End_of_week_challenge/endpaper/"><b>Try it</b></a> &middot; <a href="Endpaper/README.md">Behind the build</a>
+</td>
+<td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/loom/"><img src="Loom/docs/screenshots/card.jpg" alt="A Honeysuckle coverlet on the loom, indigo pattern on natural cotton, the warp rising behind it towards the reed"></a>
 <br>
 <b>5. Loom</b>
@@ -35,6 +44,8 @@ Weave a coverlet pick by pick on a wooden floor loom, then take the cloth off th
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/loom/"><b>Try it</b></a> &middot; <a href="Loom/README.md">Behind the build</a>
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/wheelwork/"><img src="Wheelwork/docs/screenshots/card.jpg" alt="A brass orrery with its walnut case open: a tower of spoked gear wheels under an engraved plate, the planets on stalks above"></a>
 <br>
@@ -44,8 +55,6 @@ Open a clockwork solar system, change its gears and see how it drifts against th
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/wheelwork/"><b>Try it</b></a> &middot; <a href="Wheelwork/README.md">Behind the build</a>
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/lightbox/"><img src="Lightbox/docs/screenshots/card.jpg" alt="Seven thin beams of white light skim a table, cross behind a glass rod and fan out fringed with colour"></a>
 <br>
@@ -55,19 +64,10 @@ Arrange glass, gems and mirrors, then watch the light settle into a picture.
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/lightbox/"><b>Try it</b></a> &middot; <a href="Lightbox/README.md">Behind the build</a>
 </td>
-<td width="50%" valign="top">
-<a href="https://highsierralabs.github.io/End_of_week_challenge/drumhead/"><img src="Drumhead/docs/screenshots/card.jpg" alt="The two isospectral twin drums, struck, with vermilion and blue contours of their vibration"></a>
-<br>
-<b>2. Drumhead</b>
-<br>
-Draw a shape. Strike it. Hear the drum you made.
-<br>
-<a href="https://highsierralabs.github.io/End_of_week_challenge/drumhead/"><b>Try it</b></a> &middot; <a href="Drumhead/README.md">Behind the build</a>
-</td>
 </tr>
 </table>
 
-The 4 newest of 5 builds are shown. **[Browse the full series](https://highsierralabs.github.io/End_of_week_challenge/)**
+The 4 newest of 6 builds are shown. **[Browse the full series](https://highsierralabs.github.io/End_of_week_challenge/)**
 <!-- END builds -->
 
 ## How it works

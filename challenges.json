@@ -75,6 +75,21 @@
       "clipAlt": "Picks of a Whig Rose coverlet are woven at the fell: the shed opens, the shuttle crosses and the beater packs each pick, then the view draws back and up over the cloth",
       "tech": ["three.js", "WebGL2 shaders", "XPBD cloth", "TypeScript"],
       "tag": "loom-v1.0.0"
+    },
+    {
+      "slug": "endpaper",
+      "dir": "Endpaper",
+      "title": "Endpaper",
+      "tagline": "Marbled paper, floated, combed and pulled in your browser",
+      "caption": "Float colour on a bath, comb it into a pattern and pull a marbled print to keep.",
+      "summary": "A marbler’s bench in your browser. Float drops of colour on a bath, draw a stylus, rakes and combs through them, lay a sheet on top and lift off the print. Eleven papers are written down as the movements that make them, and the bench will make them by itself while you watch. Take a print away as a picture of any size up to 7680 pixels, a drawing for a pen plotter, or a tile for a 3D printer.",
+      "date": "2026-11-28",
+      "image": "Endpaper/docs/screenshots/card.jpg",
+      "imageAlt": "A bouquet pattern on the marbling bath: rows of fanned plumes in teal, gold, crimson and white",
+      "clip": "Endpaper/docs/screenshots/endpaper.gif",
+      "clipAlt": "The bench works by itself: drops are set one inside another in rows, a stylus drawn through each row folds them into hearts, and the sheet is lifted off with the print on it",
+      "tech": ["WebGL2", "Area-keeping maps", "SVG and STL export", "Web Audio", "TypeScript"],
+      "tag": "endpaper-v1.0.0"
     }
   ]
 }
