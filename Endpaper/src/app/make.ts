@@ -216,6 +216,7 @@ export function openMake(host: PanelHost): void {
   async function prepare(): Promise<void> {
     stop();
     const mine = running;
+    const revision = bench.revision;
     const k = KINDS.find((x) => x.id === kind)!;
     const detail = DETAIL.find((x) => x.id === detailSel.value) ?? DETAIL[1];
     const feature = k.solid ? detail.solid : detail.plot;
@@ -260,6 +261,8 @@ export function openMake(host: PanelHost): void {
       if (mine !== running) return;
       if (reply.type === 'error') throw new Error(reply.message);
       if (reply.type !== 'done') return;
+      // The file is of the paper as it was when the work began.
+      if (bench.revision !== revision) throw new Error('The paper changed while its file was being prepared. Prepare it again.');
       result = { blob: new Blob([reply.bytes], { type: reply.mime }), name: reply.fileName };
       paintPreview(preview, reply.preview, plan.width, plan.height, palette, kind, reply.levels);
       preview.hidden = false;

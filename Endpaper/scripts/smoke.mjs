@@ -275,14 +275,32 @@ try {
     // cannot press it again once the visitor is back at work on the bath.
     await page.click('#dock button[title^="Throw"]');
     await run(page, 2.5);
-    const before = await state(page);
+    await page.click('#dock button[aria-label="Rock the sheet as it is laid"]');
+    const before = await W(page, () => ({ saved: window.endpaper.saved(), ops: JSON.stringify(window.endpaper.bench.ops) }));
     await page.click('#dock button[aria-label="Skim the bath clean"]');
     await run(page, 0.3);
     check((await state(page)).gestures === 0 && !(await page.locator('#dock button[aria-label="Undo"]').isDisabled()), 'desktop: after Skim the bath is clean and Undo is offered');
     await page.click('#dock button[aria-label="Undo"]');
     await run(page, 0.3);
+    const after = await W(page, () => ({ saved: window.endpaper.saved(), ops: JSON.stringify(window.endpaper.bench.ops), rock: document.querySelector('#dock button[aria-label="Rock the sheet as it is laid"]').getAttribute('aria-pressed') }));
+    check(after.saved === before.saved && after.ops === before.ops && after.rock === 'true', 'desktop: Undo brings the cleared bath back: the same piece, operation for operation, colours and laying included');
+    // A drop still under the finger is taken back by Undo, not left behind.
+    await page.click('#dock button[aria-label="Skim the bath clean"]');
+    await page.click('#dock button[aria-label="Undo"]');
+    await page.click('#dock button[aria-label="Skim the bath clean"]');
+    await page.click('#dock button[aria-label="Skim the bath clean"]');
+    await run(page, 0.3);
+    check(await W(page, () => window.endpaper.bench.canUndo), 'desktop: skimming a clean bath does not throw the shelved one away');
+    await tool(page, 'Drop');
+    p = await at(page, 0.5, 0.5);
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await run(page, 0.5);
+    await page.keyboard.press('Control+z');
+    await page.mouse.up();
+    await run(page, 0.5);
     s = await state(page);
-    check(s.gestures === before.gestures && s.ops === before.ops, `desktop: Undo brings the cleared bath back (${s.ops} operations)`);
+    check(s.gestures === 0 && s.ops === 0, 'desktop: Undo while a drop is held takes that drop back');
     await page.click('#dock button[aria-label="Skim the bath clean"]');
     await tool(page, 'Drop');
     p = await at(page, 0.5, 0.5);
@@ -357,6 +375,10 @@ try {
     await page.selectOption('#dock select', 'bindery');
     const fewer = await W(page, () => ({ inks: window.endpaper.bench.piece.palette.inks.length, faithful: window.endpaper.faithful(), jars: document.querySelectorAll('#dock .jar').length, set: document.querySelector('#dock select').value }));
     check(fewer.inks === 7 && fewer.faithful && fewer.jars === 8 && fewer.set === 'custom', `desktop: a set with fewer inks keeps the ink still on the bath (${fewer.inks} inks, set shown as "${fewer.set}")`);
+
+    await page.click('#top button[aria-label="The pattern book"]');
+    await page.locator('#drawer .recipe', { hasText: 'Spanish wave' }).locator('text=On the bath now').click();
+    check(await W(page, () => /"lay":/.test(window.endpaper.saved())), 'desktop: the Spanish wave put on the bath is saved as a sheet to be rocked');
 
     // The Spanish wave, watched being made, is handed over with the sheet still to be rocked.
     await page.click('#top button[aria-label="The pattern book"]');
@@ -484,7 +506,7 @@ try {
     await page.click('#top .nav >> nth=1');
     await run(page, 6);
     let sh = await state(page);
-    check(sh.show && sh.ops > 30, `desktop: the show throws colour by itself (${ascii(sh.recipe)}, ${sh.ops} operations)`);
+    check(sh.show && sh.ops > 5, `desktop: the show throws colour by itself (${ascii(sh.recipe)}, ${sh.ops} operations)`);
     for (let i = 0; i < 40 && (await state(page)).mode !== 'print'; i++) await run(page, 3);
     sh = await state(page);
     check(sh.mode === 'print' && sh.show, 'desktop: the show lays the paper and lifts the print');

@@ -95,7 +95,11 @@ export function tracePicture(bench: Bench, o: PictureOptions, onProgress: (fract
       y += bandH;
     }
     onProgress(1);
-    return partsToBlob(await png.finish());
+    const parts = await png.finish();
+    // Cancelled, or the paper changed, while the last rows were being packed: no file.
+    if (cancelled) return null;
+    if (bench.revision !== revision) throw new Error('The paper changed while its picture was being traced. Save it again.');
+    return partsToBlob(parts);
   };
   return { width, height, done: run(), cancel: () => { cancelled = true; } };
 }

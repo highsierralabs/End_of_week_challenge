@@ -71,8 +71,15 @@ function run(req: MakeRequest): void {
   if (req.modeRadius >= 1) img = modeFilter(img, req.modeRadius);
   if (req.minArea > 1) img = mergeSpecks(img, req.minArea);
   // No four shapes may meet at a point: as solids they would touch along a line with no thickness.
-  const corners = uncross(img);
+  // Opening a corner can cut an island off, so the islands are merged again, and so on round
+  // until nothing changes (in practice the second round finds nothing to do).
+  let corners = uncross(img);
   img = corners.image;
+  for (let round = 0; round < 4 && corners.changed > 0 && req.minArea > 1; round++) {
+    img = mergeSpecks(img, req.minArea);
+    corners = uncross(img);
+    img = corners.image;
+  }
   const counts = labelCounts(img);
   const used: number[] = [];
   for (let l = 0; l < 256; l++) if (l !== OUTSIDE && counts[l]! > 0) used.push(l);
@@ -144,7 +151,7 @@ function run(req: MakeRequest): void {
       }
       const sound = kit.report.manifold && kit.report.weldedBadEdges === 0 && kit.report.faultyFaces === 0;
       lines.push('', 'Checked by computation, with points that coincide joined as a slicer joins them:',
-        `every edge of every part is shared by exactly two faces (${sound ? 'yes' : `NO: ${kit.report.weldedBadEdges} are not`});`,
+        `every edge of every part is shared by exactly two faces (${sound ? 'yes' : `NO: ${kit.report.weldedBadEdges} edges are not, and ${kit.report.faultyFaces} shapes were left out`});`,
         `the coloured parts together fill ${mm(kit.report.inlayVolumeMm3 / 1000)} cm3 of the layer's ${mm(kit.report.expectedInlayVolumeMm3 / 1000)} cm3.`,
         'Not checked: that it prints. Nobody has printed this file.');
       files.push({ name: 'README.txt', data: text(lines.join('\r\n')) });
@@ -181,7 +188,7 @@ function run(req: MakeRequest): void {
       });
       const whole = relief.report.mesh.manifold && relief.report.weldedBadEdges === 0 && relief.report.faultyFaces === 0;
       lines.push('', 'Checked by computation, with points that coincide joined as a slicer joins them:',
-        `every edge is shared by exactly two faces (${whole ? 'yes' : `NO: ${relief.report.weldedBadEdges} are not`});`,
+        `every edge is shared by exactly two faces (${whole ? 'yes' : `NO: ${relief.report.weldedBadEdges} edges are not, and ${relief.report.faultyFaces} shapes were left flat`});`,
         `volume ${mm(relief.report.mesh.volume / 1000)} cm3 against ${mm(relief.report.expectedVolumeMm3 / 1000)} cm3 expected.`,
         'Not checked: that it prints. Nobody has printed this file.');
       report.push(order.length > 1

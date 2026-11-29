@@ -328,7 +328,8 @@ export class Renderer {
     this.needCoarse = true;
   }
   private needCoarse = false;
-  private settleBegan = 0;
+  private settleSpent = 0;
+  private lastPrepare = 0;
 
   private upload(): void {
     const gl = this.gl;
@@ -450,11 +451,15 @@ export class Renderer {
       const cols = Math.ceil(this.exact.width / TILE);
       const rows = Math.ceil(this.exact.height / TILE);
       this.settle = { target: n, tile: 0, tiles: cols * rows, cols };
-      this.settleBegan = performance.now();
+      this.settleSpent = 0;
     }
-    // A device that has not got half way in six seconds will take longer than anyone waits:
-    // halve the labels' resolution (a quarter of the work) and start again from the coarse pass.
-    if (this.settle && idle && this.wantSide > 1024 && performance.now() - this.settleBegan > 6000
+    // Time counts only while frames are coming: a tab left in the background is not a slow device.
+    const now = performance.now();
+    if (this.settle && idle && now - this.lastPrepare < 400) this.settleSpent += now - this.lastPrepare;
+    this.lastPrepare = now;
+    // A device that has not got half way in six seconds of work will take longer than anyone
+    // waits: halve the labels' resolution (a quarter of the work) and start from the coarse pass.
+    if (this.settle && idle && this.wantSide > 1024 && this.settleSpent > 6000
       && this.settle.tile < this.settle.tiles / 2) {
       this.maxLabelSide = Math.max(1024, Math.round(this.wantSide / 512) * 256);
       this.wantSide = this.maxLabelSide;

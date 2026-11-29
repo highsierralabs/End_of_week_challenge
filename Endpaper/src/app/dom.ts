@@ -53,13 +53,20 @@ export const ICON = {
 export function press(el: HTMLElement, fn: () => void): void {
   let touched = -1e9;
   el.addEventListener('pointerup', (e) => {
-    if (e.pointerType !== 'touch' || (el as HTMLButtonElement).disabled) return;
+    if (e.pointerType !== 'touch' || (el as HTMLButtonElement).disabled || el.closest('[inert]')) return;
     const r = el.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
     touched = performance.now();
     fn();
   });
-  el.addEventListener('click', () => { if (performance.now() - touched > 700) fn(); });
+  el.addEventListener('click', (e) => {
+    // Only the click that the same touch goes on to make is passed over: one from the keyboard
+    // (no pointer, no count) or from a mouse is a press of its own.
+    const kind = (e as PointerEvent).pointerType;
+    const byTouch = kind === 'touch' || (!kind && e.detail > 0);
+    if (byTouch && performance.now() - touched < 1000) { touched = -1e9; return; }
+    fn();
+  });
 }
 
 /** Offer a blob to the visitor as a file. */

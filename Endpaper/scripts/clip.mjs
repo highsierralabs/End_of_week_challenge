@@ -130,7 +130,7 @@ async function stills() {
     await page.waitForTimeout(400);
     const full = join(tmp, 'card.png');
     await page.screenshot({ path: full });
-    ffmpeg(['-i', full, '-vf', 'crop=1280:720:160:90,scale=1200:675:flags=lanczos', '-q:v', '4', join(outDir, 'card.jpg')], 'still: card.jpg');
+    ffmpeg(['-i', full, '-vf', 'crop=1280:720:160:90,scale=1200:675:flags=lanczos', '-q:v', '12', join(outDir, 'card.jpg')], 'still: card.jpg');
     await page.close();
   }
   await browser.close();

@@ -55,6 +55,8 @@ declare global {
        * on the GPU and in double precision on the CPU, and count the points that disagree.
        */
       agree?: (n: number) => { points: number; differ: number };
+      /** The piece as it would be saved. */
+      saved?: () => string;
       /** True when the piece, saved and read back, gives exactly the operations on the bath. */
       faithful?: () => boolean;
       audio?: () => AudioEngine;
@@ -193,7 +195,7 @@ function boot(): void {
     h('button', { class: 'ghost', onclick: () => openMake(host) }, 'Make it real'),
     h('button', { class: 'ghost', onclick: () => openKept(host, true) }, 'Keep it'),
     h('button', { class: 'ghost', onclick: () => openColours(host) }, 'Colours'),
-    h('button', { class: 'ghost', onclick: () => { bench.leavePrint(); hint('The bath as you left it.'); } }, 'Back to the bath'),
+    h('button', { class: 'ghost', onclick: () => { closeDrawer(); bench.leavePrint(); hint('The bath as you left it.'); } }, 'Back to the bath'),
     h('button', { class: 'ghost', onclick: () => newSheet() }, 'New sheet'));
 
   const takeoverEl = h('div', { id: 'takeover', class: 'off' }, 'Touch the bath to take over');
@@ -258,9 +260,12 @@ function boot(): void {
   }
   function undo(): void {
     takeOver();
-    const restoring = bench.undoRestores;
-    bench.undo();
-    if (restoring) { syncPaletteFromBench(); setRock(bench.piece.lay !== undefined); layout(); hint('The bath is back as it was.'); }
+    if (bench.undo() === 'restored') {
+      syncPaletteFromBench();
+      setRock(bench.piece.lay !== undefined);
+      layout();
+      hint('The bath is back as it was.');
+    }
     refreshButtons();
   }
   function throwInk(): void {
@@ -274,6 +279,7 @@ function boot(): void {
   }
   function newSheet(): void {
     takeOver();
+    closeDrawer();
     const had = bench.gestureCount > 0;
     // A clean bath takes the colours it had, back at the size of their own set.
     const named = PALETTES.find((p) => p.id === palette.id) ?? palette;
@@ -315,7 +321,8 @@ function boot(): void {
   function syncPaletteFromBench(): void {
     // The show changes the colours on the bench; the jars follow.
     const current = bench.piece.palette;
-    const named = PALETTES.find((p) => p.inks.length === current.inks.length && p.inks.every((k, i) => toHex(k.rgb) === toHex(current.inks[i]!.rgb)));
+    const named = PALETTES.find((p) => p.inks.length === current.inks.length && toHex(p.paper) === toHex(current.paper)
+      && p.inks.every((k, i) => toHex(k.rgb) === toHex(current.inks[i]!.rgb)));
     if (named) setPalette(named, false);
     else {
       palette = { id: 'custom', title: 'Your colours', note: '', ...current };
@@ -429,6 +436,7 @@ function boot(): void {
       // One Undo takes the whole paper off again; the next brings back what was there before.
       bench.mark();
       for (const s of r.steps(sheet, Math.floor(random() * 0x7fffffff))) bench.apply(s.gesture);
+      bench.setLay(r.lay ?? null);
       setRock(r.lay !== undefined);
       layout();
       refreshButtons();
@@ -484,13 +492,13 @@ function boot(): void {
     const { w, h: sh } = bench.piece.sheet;
     const pad = 0.05;
     const availW = W - panelCss * dpr;
-    const availH = H - topH - dockH;
+    const availH = Math.max(60 * dpr, H - topH - dockH);
     const outerW = w + 2 * (TRAY_MARGIN + 0.028 + pad);
     const outerH = sh + 2 * (TRAY_MARGIN + 0.028 + pad);
     const scale = Math.max(40, Math.min(availW / outerW, availH / outerH));
     bench.view = { scale, x: 0.5 * (availW - w * scale), y: topH + 0.5 * (availH - sh * scale) };
     // The finished print is shown a little larger than it lay on the bath.
-    const ps = Math.min((availW * 0.9) / w, (availH * 0.94) / sh);
+    const ps = Math.max(20, Math.min((availW * 0.9) / w, (availH * 0.94) / sh));
     bench.printRect = { cx: availW / 2, cy: topH + availH / 2, hw: 0.5 * w * ps, hh: 0.5 * sh * ps };
     bench.renderer.setResolution(Math.max(w, sh) * scale / quality);
     bench.setPrintResolution(Math.max(w, sh) * ps / quality);
@@ -719,6 +727,7 @@ function boot(): void {
     hold: (on: boolean) => { held = on; },
     picture: (o: PictureOptions) => tracePicture(bench, o, () => {}).done,
     audio: () => audio,
+    saved: () => serializePiece(bench.piece),
     faithful: () => JSON.stringify(expandPiece(parsePiece(serializePiece(bench.piece)))) === JSON.stringify(bench.ops),
     agree: (n: number) => {
       const { w, h: sh } = bench.piece.sheet;

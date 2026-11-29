@@ -42,14 +42,14 @@ export class Show {
     this.once = false;
     this.keepBath = false;
     this.order = [];
-    this.begin(first ?? this.nextRecipe(), true);
+    this.begin(first ?? this.nextRecipe());
   }
 
   /** Make one pattern while the visitor watches, then hand the bath over. */
   demonstrate(recipe: Recipe): void {
     this.once = true;
     this.keepBath = true;
-    this.begin(recipe, true);
+    this.begin(recipe);
   }
 
   stop(): void {
@@ -72,11 +72,11 @@ export class Show {
     return this.order.pop()!;
   }
 
-  /** `first` is the paper the show opens with: only then may the bath hold the visitor's own work. */
-  private begin(recipe: Recipe, first = false): void {
+  private begin(recipe: Recipe): void {
     this.recipe = recipe;
     const sheet = this.sheet();
-    this.bench.reset(sheet, paletteById(recipe.palette), first);
+    // The bench puts the old bath by only if it was the visitor's own; this one is the show's.
+    this.bench.reset(sheet, paletteById(recipe.palette), true, false);
     // The paper's way of laying goes with it from the start, so a visitor who takes over has it.
     this.bench.setLay(recipe.lay ?? null);
     this.bench.audio.clear();
@@ -130,7 +130,10 @@ export class Show {
         if (b.mode === 'print') {
           this.phase = 'admire';
           this.until = now + 5.5;
-          this.onCaption?.(this.recipe!.title, this.recipe!.aka ? `Also called ${this.recipe!.aka}.` : '');
+          // Most papers have other names; two have a note in that place instead.
+          const aka = this.recipe!.aka ?? '';
+          const line = /^(after|this) /.test(aka) ? `${aka[0]!.toUpperCase()}${aka.slice(1)}.` : aka ? `Also called ${aka.replace(/; /g, ', ')}.` : '';
+          this.onCaption?.(this.recipe!.title, line);
         }
         break;
       case 'admire':

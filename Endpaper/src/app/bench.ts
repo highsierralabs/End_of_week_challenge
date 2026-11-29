@@ -128,14 +128,21 @@ export class Bench {
    * bath a visitor has worked on is never thrown away by a single press.
    */
   private shelved: Piece | null = null;
+  /**
+   * Whether the bath is the visitor's own work. A paper the show is making is not, until the
+   * visitor does something to it; only the visitor's own bath is ever put by, so the show
+   * cannot push it off the shelf.
+   */
+  private mine = true;
 
   /**
-   * Start again with a clean bath. Unless told not to, what was on the bath is put by, and
-   * Undo on the clean bath brings it back.
+   * Start again with a clean bath. Unless told not to, a bath of the visitor's own is put by,
+   * and Undo on the clean bath brings it back. `mine` says whose the new bath is.
    */
-  reset(sheet: Sheet, palette: Palette, shelve = true): void {
+  reset(sheet: Sheet, palette: Palette, shelve = true, mine = true): void {
     this.cancelMotion();
-    if (shelve && this.piece.gestures.length > 0) this.shelved = parsePiece(serializePiece(this.piece));
+    if (shelve && this.mine && this.piece.gestures.length > 0) this.shelved = parsePiece(serializePiece(this.piece));
+    this.mine = mine;
     this.piece = { v: 1, sheet, palette: clonePalette(palette), gestures: [] };
     this.ops.length = 0;
     this.starts = [];
@@ -171,6 +178,8 @@ export class Bench {
   }
 
   setPalette(palette: Palette): void {
+    // A drop still under the finger becomes a gesture first, so that its ink is counted.
+    this.release();
     // A set with fewer inks than the paper uses keeps the paper's own for the rest: an ink that
     // is on the bath never goes missing.
     let most = -1;
@@ -237,18 +246,24 @@ export class Bench {
   /** Call before the gestures of one action by the visitor, so undo takes them back together. */
   mark(): void {
     this.settleMotion();
+    this.mine = true;
     if (this.marks[this.marks.length - 1] !== this.piece.gestures.length) this.marks.push(this.piece.gestures.length);
     this.redo = [];
   }
 
-  undo(): void {
-    if (!this.canUndo || this.mode !== 'bath') return;
+  /** Take back the last action, or bring back a bath that was cleared. Says which it did. */
+  undo(): 'undone' | 'restored' | 'nothing' {
+    if (this.mode !== 'bath') return 'nothing';
+    // A drop or curl still under the finger is an action too: it becomes one, then is taken back.
     this.cancelMotion();
+    if (!this.canUndo) return 'nothing';
     if (this.piece.gestures.length === 0) {
       const back = this.shelved;
       this.shelved = null;
-      if (back) this.load(back, false);
-      return;
+      if (!back) return 'nothing';
+      this.load(back, false);
+      this.mine = true;
+      return 'restored';
     }
     let to = this.marks.pop();
     while (to !== undefined && to >= this.piece.gestures.length) to = this.marks.pop();
@@ -259,6 +274,7 @@ export class Bench {
     this.renderer.changed(this.ops.length);
     this.touch();
     this.changed();
+    return 'undone';
   }
 
   redoLast(): void {
