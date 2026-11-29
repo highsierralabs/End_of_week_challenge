@@ -6,7 +6,10 @@ A Claude Code skill and the builds it has made. Whatever is left of a week's Cla
 into one build: Claude proposes projects drawn from your own work, or picks one itself if you choose *Surprise me*,
 asks seven questions, then designs, builds, tests and ships it without further direction.
 
-**[See the builds](#the-builds) · [Run your own](#run-your-own) · [Read the skill](.claude/skills/end-of-week-challenge/SKILL.md)**
+<!-- BEGIN links -->
+<!-- Generated from challenges.json by tools/build-readme.mjs. Edit the manifest, not this block. -->
+**[See the builds](https://highsierralabs.github.io/End_of_week_challenge/) · [Run your own](#run-your-own) · [Read the skill](.claude/skills/end-of-week-challenge/SKILL.md)**
+<!-- END links -->
 
 <!-- BEGIN featured -->
 <!-- Generated from challenges.json by tools/build-readme.mjs. Edit the manifest, not this block. -->

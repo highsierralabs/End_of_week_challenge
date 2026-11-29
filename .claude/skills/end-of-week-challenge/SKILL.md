@@ -101,7 +101,7 @@ answers opened up that you cannot settle from sensible defaults.
   `git remote get-url origin`), as a static site that works from a subfolder.
 - Leave the other challenges' folders alone. The shared files you do touch are few:
   `challenges.json`, `THIRD-PARTY-NOTICES.md`, the ledger, and the root `README.md` only through
-  `node tools/build-readme.mjs`, which rewrites its featured clip and gallery from the manifest.
+  `node tools/build-readme.mjs`, which rewrites its links line, featured clip and gallery from the manifest.
   Write nothing about your build into the root README by hand: what it is made of, what you
   verified and what it cost belong in your own README.
 

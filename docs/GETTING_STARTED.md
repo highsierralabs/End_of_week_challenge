@@ -19,10 +19,10 @@ site deploys only from a public repository, at `https://<your account>.github.io
 
 **Your name.** In `challenges.json`, set `owner` to your name: it heads the index page.
 
-**Your links.** Run `node tools/build-readme.mjs` and commit the result. The root README's featured clip and gallery are
-generated from `challenges.json`, and their live links are worked out from your `origin` remote, so this is what points
-the README at your site instead of the one you forked. The gate fails until it has been done. If your site is not at
-the usual GitHub Pages address (a custom domain, say), set `site` at the top of `challenges.json` first.
+**Your links.** Run `node tools/build-readme.mjs` and commit the result. The root README's links line, featured clip and
+gallery are generated from `challenges.json`, and their live links are worked out from your `origin` remote, so this is
+what points the README at your site instead of the one you forked. The gate fails until it has been done. If your site
+is not at the usual GitHub Pages address (a custom domain, say), set `site` at the top of `challenges.json` first.
 
 **The example builds.** Keep them, or start your own series at No. 1:
 

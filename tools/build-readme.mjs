@@ -1,13 +1,15 @@
-// PURPOSE: Write the generated parts of the root README from challenges.json: the featured clip
-//          and the gallery of the newest builds. Live links point at the Pages site of the
+// PURPOSE: Write the generated parts of the root README from challenges.json: the links line at
+//          the top, the featured clip and the gallery of the newest builds. Live links point at the Pages site of the
 //          repository this runs in, so a fork's README points at the fork.
 // USAGE:   node tools/build-readme.mjs [--check]
 //            --check   write nothing; fail if README.md differs from what would be written
 // OUTPUT:  README.md, rewritten between its "<!-- BEGIN name -->" and "<!-- END name -->" lines
-//          (blocks "featured" and "builds"); everything outside them is left as it is.
+//          (blocks "links", "featured" and "builds"); everything outside them is left as it is.
 //          One ASCII line, "readme: PASS" or "readme: FAIL ..."; exit 0 / 1.
 // VERSION HISTORY:
 //   1.0  2026-11-28  Initial release.
+//   1.1  2026-11-28  The links line at the top is generated too ("links" block), so its first link
+//                    goes to the fork's own index page.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadManifest, numbered } from './build-site.mjs';
@@ -25,6 +27,13 @@ function siteUrl(site, repo) {
   const m = repo.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)$/);
   if (!m) throw new Error(`cannot tell the Pages address of ${repo}: set "site" in challenges.json`);
   return `https://${m[1].toLowerCase()}.github.io/${m[2]}/`;
+}
+
+const SKILL = '.claude/skills/end-of-week-challenge/SKILL.md';
+
+function linksBlock(site) {
+  return `${NOTE}
+**[See the builds](${site}) · [Run your own](#run-your-own) · [Read the skill](${SKILL})**`;
 }
 
 function featuredBlock(c, site) {
@@ -84,7 +93,8 @@ function main() {
     const newestFirst = numbered(challenges).reverse();
     const lead = featured ? newestFirst.find((x) => x.c.slug === featured) : newestFirst[0];
     const current = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-    let next = fill(current, 'featured', featuredBlock(lead?.c, site));
+    let next = fill(current, 'links', linksBlock(site));
+    next = fill(next, 'featured', featuredBlock(lead?.c, site));
     next = fill(next, 'builds', buildsBlock(newestFirst, site));
     if (check && next !== current) {
       console.log('readme: FAIL (README.md does not match challenges.json: run "node tools/build-readme.mjs" and commit it)');

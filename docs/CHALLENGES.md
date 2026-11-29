@@ -89,9 +89,10 @@ does, is the stricter test.
 
 ## The root README
 
-The root README is a showcase with a route into the instructions, and two parts of it are generated from the manifest
-by `tools/build-readme.mjs`, between `<!-- BEGIN ... -->` and `<!-- END ... -->` marker lines:
+The root README is a showcase with a route into the instructions, and three parts of it are generated from the
+manifest by `tools/build-readme.mjs`, between `<!-- BEGIN ... -->` and `<!-- END ... -->` marker lines:
 
+- **`links`**: the line of links under the introduction. Its first link goes to the index page.
 - **`featured`**: one clip, linked to its live build. It is the newest build's `clip` unless `featured` names another.
 - **`builds`**: a gallery of the four newest builds, each with its card `image`, its number and title, its `caption`,
   a link to the live build and a link to its README. The index page lists every build, and the gallery links to it.
