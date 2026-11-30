@@ -11,9 +11,12 @@
 //                    assembles the Pages site with tools/build-site.mjs.
 //   1.3  2026-11-28  Readme member: the root README's generated blocks match challenges.json
 //                    (tools/build-readme.mjs --check).
+//   1.4  2026-11-29  Public member: the local account name is read from the system when the gate
+//                    runs instead of being written in this file, and this file is scanned too.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { userInfo } from 'node:os';
 import { checkMessage } from './check-commit-msg.mjs';
 import { loadManifest } from './build-site.mjs';
 
@@ -72,10 +75,14 @@ run('readme', 'gallery', 'node', ['tools/build-readme.mjs', '--check'], root);
 
 // 4: public-safety scan of tracked text files (the repository goes public).
 {
+  // The account name comes from the system: written here, it would publish what it guards.
+  let account = '';
+  try { account = userInfo().username; } catch { account = ''; }
+  const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const PATTERNS = [
     [/[A-Za-z]:\\Users\\/, 'Windows user-home path'],
     [/\/Users\/[a-z]/, 'macOS user-home path'],
-    [/\bkgran\b/i, 'local account name'],
+    ...(account.length >= 4 ? [[new RegExp(`\\b${literal(account)}\\b`, 'i'), 'local account name']] : []),
     [/tailf[0-9a-f]{5}|\.ts\.net\b/, 'tailnet host'],
     [/desktop-[a-z0-9]{6,}/i, 'host name'],
     [/RC-110-\d{6}/, 'detector serial'],
@@ -86,7 +93,7 @@ run('readme', 'gallery', 'node', ['tools/build-readme.mjs', '--check'], root);
   const files = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter(Boolean);
   let hits = 0;
   for (const f of files) {
-    if (/\.(png|jpg|glb|bin|ico)$/i.test(f) || f.endsWith('package-lock.json') || f === 'tools/gate.mjs') continue;
+    if (/\.(png|jpg|glb|bin|ico)$/i.test(f) || f.endsWith('package-lock.json')) continue;
     let text;
     try { text = readFileSync(join(root, f), 'utf8'); } catch { continue; }
     text.split('\n').forEach((line, i) => {
