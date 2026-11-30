@@ -5,6 +5,15 @@ This repository follows the shared-layer rules of RHACO-SOP-20260708-001 v4
 adapted for a small public software project. RHACO-specific machinery (catalog
 cards, librarians, CHG routing) is not used.
 
+Since 2026-11-29 it also follows the git governance baseline, version 1.0
+(https://github.com/highsierralabs/Git_Governance/blob/main/BASELINE.md), which is
+drawn from the same SOP. The rules below are this repository's settings for it: the
+change id of rule 3, attribution on (rule 4), a push that publishes (rules 8 and 11),
+gate-then-amend on (rule 9), and its own hook and gate, which it keeps. Where the
+baseline says more than this page does, the baseline applies: adds are path-scoped,
+`git status` is read at session open, and pushed history is rewritten only through the
+baseline's exception procedure.
+
 ## Rules
 
 1. **Branch.** Work commits directly on `main`. No force-push; `main` is never rewritten
