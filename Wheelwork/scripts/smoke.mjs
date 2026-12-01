@@ -13,6 +13,10 @@
 //   1.1  2026-11-28  The camera-drift check waits for the drift (up to 3 s) instead of sampling the
 //                    first 500 ms after boot, where the drift is still starting and the check
 //                    failed intermittently.
+//   1.2  2026-12-01  The crank view: the handle stays clear of the page's controls through a whole
+//                    turn, on the desktop and on the phone with the sheet open and closed. The
+//                    crank-drag check had failed on some dates only, when the machine's setting
+//                    put the handle under a view button at the moment of the press.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -69,6 +73,24 @@ const picture = (page) => W(page, () => {
   return { mean: sum / n, spread: Math.sqrt(sq / n - (sum / n) ** 2) };
 });
 const settle = (page, ms = 400) => page.waitForTimeout(ms);
+// Of 100 positions through one turn of the crank, at how many the handle is under something other
+// than the canvas: its centre, or a point half a finger's width below it. A press there goes to
+// that thing (a view button, on the day this was added) and never reaches the crank.
+const crankCovered = (page) => W(page, () => {
+  const { stage, model } = window.wheelwork;
+  const start = model.turns;
+  const [x, y, z] = stage.parts.find((p) => p.id === 'crankHandle').anchor;
+  const clear = (px, py) => document.elementFromPoint(px, py) === stage.canvas;
+  let covered = 0;
+  for (let i = 0; i < 100; i++) {
+    model.setTurns(start + i / 100);
+    const f = model.pose().frame.crank;
+    const p = stage.project(f[0] * x + f[1] * y + f[2] * z + f[3], f[4] * x + f[5] * y + f[6] * z + f[7], f[8] * x + f[9] * y + f[10] * z + f[11]);
+    if (!p || !clear(p.x, p.y) || !clear(p.x, p.y + 14)) covered++;
+  }
+  model.setTurns(start);
+  return covered;
+});
 
 const gpu = await chromium.launch({ headless: true, channel: 'chromium', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'] });
 try {
@@ -126,6 +148,8 @@ try {
     await page.click('.views button:has-text("Whole")');
     await W(page, () => window.wheelwork.stage.setView('crank', 0));
     await settle(page, 200);
+    const coveredAtOnce = await crankCovered(page);
+    check(coveredAtOnce === 0, `desktop: in the crank view the handle stays clear of the controls for a whole turn (covered at ${coveredAtOnce} of 100 positions)`);
     const handle = await W(page, () => {
       const { stage, model } = window.wheelwork;
       const f = model.pose().frame.crank;
@@ -343,6 +367,12 @@ try {
     check(!boot.error && boot.quality === 'low' && pic.spread > 8, `phone: boots at ${boot.quality} quality and draws (spread ${pic.spread.toFixed(0)})`);
     const fits = await W(page, () => document.documentElement.scrollWidth <= window.innerWidth + 1 && [...document.querySelectorAll('.transport, .views, .drawer .bar')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= -1 && r.right <= window.innerWidth + 1; }));
     check(fits, 'phone: the controls fit the width');
+    // The crank view as a visitor reaches it, moving there, with the sheet open.
+    await W(page, () => window.wheelwork.app.setView('crank'));
+    await settle(page, 2600);
+    const coveredOpen = await crankCovered(page);
+    check(coveredOpen === 0, `phone: in the crank view the handle stays clear of the controls, sheet open (covered at ${coveredOpen} of 100 positions)`);
+    await W(page, () => window.wheelwork.app.setView('whole', 0));
     await page.tap('.drawer .tabs button:has-text("Sky")');
     await settle(page, 300);
     check((await page.locator('.sky table.readings').count()) >= 1, 'phone: the tabs work by touch');
@@ -354,6 +384,10 @@ try {
     await settle(page, 400);
     const closed = await W(page, () => document.querySelector('.drawer').classList.contains('closed'));
     check(closed, 'phone: the sheet closes');
+    await W(page, () => window.wheelwork.app.setView('crank', 0));
+    await settle(page, 200);
+    const coveredClosed = await crankCovered(page);
+    check(coveredClosed === 0, `phone: in the crank view the handle stays clear of the controls, sheet closed (covered at ${coveredClosed} of 100 positions)`);
     check(errors.length === 0, `phone: no page errors${errors.length ? `: ${ascii(errors.slice(0, 3).join(' | '))}` : ''}`);
     await ctx.close();
   }

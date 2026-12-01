@@ -72,6 +72,7 @@ export class App {
   private speedSelect!: HTMLSelectElement;
   private crankDial!: SVGElement | HTMLElement;
   private tooltip!: HTMLElement;
+  private dock!: HTMLElement;
   private lastRefresh = 0;
   private dirty = true;
   private drag: { kind: 'crank3d' | 'dial'; lastAngle: number; cx: number; cy: number; sign: number } | null = null;
@@ -175,7 +176,10 @@ export class App {
     this.tooltip = h('div.tooltip', { role: 'status' });
     // The view buttons stand on the transport, whatever height either wraps to.
     const dock = h('div.dock', null, views, transport);
+    this.dock = dock;
     this.root.append(this.labels.el, brand, dock, this.drawer, this.tooltip);
+    // The dock grows a row when its buttons wrap; the stage is told whenever its height changes.
+    new ResizeObserver(() => this.layout()).observe(dock);
     this.syncPlay();
     this.syncButtons();
   }
@@ -238,16 +242,20 @@ export class App {
     }
   }
 
-  /** Tell the stage how much of the window the drawer covers, so the machine sits in what is left. */
+  /**
+   * Tell the stage how much of the window the drawer covers, so the machine sits in what is left,
+   * and how high the dock reaches, so the crank view can keep the crank above its buttons.
+   */
   layout(): void {
     const closed = this.drawer.classList.contains('closed');
     document.body.classList.toggle('sheet-closed', closed);
     document.body.classList.toggle('drawer-closed', closed);
-    if (this.root.style.display === 'none') { this.stage.setInset(0, 0); return; }
+    if (this.root.style.display === 'none') { this.stage.setInset(0, 0); this.stage.setDock(0); return; }
     const sheet = matchMedia('(max-width: 820px)').matches;
     const r = this.drawer.getBoundingClientRect();
     if (sheet) this.stage.setInset(0, closed ? 42 : r.height);
     else this.stage.setInset(closed ? 0 : r.width, 0);
+    this.stage.setDock(Math.max(0, this.stage.canvas.getBoundingClientRect().bottom - this.dock.getBoundingClientRect().top));
   }
 
   setView(name: ViewName, seconds?: number): void {

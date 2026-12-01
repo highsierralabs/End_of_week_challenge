@@ -309,7 +309,9 @@ export class Stage {
       case 'tellurion': return { position: [-118, 84, 66], target: [0, 4, ecl - 12], caseOpen: 0, explode: 0, follow: true };
       // High enough that Saturn, which stands well above the deck, stays in view wherever it is in its round.
       case 'above': return { position: [0, -8, 960], target: [0, 0, top], caseOpen: 0, explode: 0 };
-      case 'crank': return { position: [-560, -330, 250], target: [-40, 0, 62], caseOpen: 0, explode: 0 };
+      // Aimed so the machine stands midway between the top of the picture and the dock: in this view
+      // the dock counts as covered (see place), and the crank has to stay above it.
+      case 'crank': return { position: [-560, -330, 250], target: [-40, 0, 76], caseOpen: 0, explode: 0 };
       case 'sky': return { position: [0, -500, 250], target: [0, 0, ecl], caseOpen: 0, explode: 0 };
     }
   }
@@ -321,6 +323,11 @@ export class Stage {
 
   setView(name: ViewName, seconds = 1.4): void {
     this.view = name;
+    // A view taken at once is placed at once; a view moved to has its place eased in frame().
+    if (seconds <= 0) {
+      this.clearDock = name === 'crank' ? 1 : 0;
+      this.place();
+    }
     this.applyPreset(this.preset(name), seconds);
   }
 
@@ -360,10 +367,26 @@ export class Stage {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.fov = 30;
-    // Keep the whole machine in the part of the window the drawer leaves free: where that part is
-    // narrow or short the camera stands farther back, by the same factor in every view.
+    this.place();
+    if (this.composer) {
+      const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+      this.composer.setSize(size.x / this.renderer.getPixelRatio(), size.y / this.renderer.getPixelRatio());
+      this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    }
+  }
+
+  /** Stand the camera back and shift the picture so the machine sits in the free part of the window. */
+  private place(): void {
+    const w = this.canvas.clientWidth || 1;
+    const h = this.canvas.clientHeight || 1;
+    // The dock lies over the bottom of the picture in every view. The crank view is the one whose
+    // subject, the crank, is at the bottom, where the dock's buttons took the press meant for the
+    // handle; there the dock counts as covered, as the drawer does.
+    const bottom = this.insetBottom + Math.max(0, this.dockBottom - this.insetBottom) * this.clearDock;
+    // Keep the whole machine in the part of the window left free: where that part is narrow or
+    // short the camera stands farther back, by the same factor in every view.
     const freeW = Math.max(1, w - Math.min(this.insetRight, w * 0.6));
-    const freeH = Math.max(1, h - Math.min(this.insetBottom, h * 0.6));
+    const freeH = Math.max(1, h - Math.min(bottom, h * 0.6));
     const fit = Math.max(1, (1.12 * h) / freeW, h / freeH);
     if (Math.abs(fit - this.fit) > 1e-3) {
       const k = fit / this.fit;
@@ -375,21 +398,20 @@ export class Stage {
       fog.near = 1100 * fit;
       fog.far = 2600 * fit;
     }
-    // Centre the machine in the part of the window the drawer leaves free.
+    // Centre the machine in the part of the window left free.
     const sx = Math.min(this.insetRight, w * 0.6) / 2;
-    const sy = Math.min(this.insetBottom, h * 0.6) / 2;
+    const sy = Math.min(bottom, h * 0.6) / 2;
     if (sx > 0 || sy > 0) this.camera.setViewOffset(w, h, sx, sy, w, h);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
-    if (this.composer) {
-      const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
-      this.composer.setSize(size.x / this.renderer.getPixelRatio(), size.y / this.renderer.getPixelRatio());
-      this.composer.setPixelRatio(this.renderer.getPixelRatio());
-    }
   }
 
   private insetRight = 0;
   private insetBottom = 0;
+  /** Pixels of the canvas, from its bottom edge up, that the dock and whatever it stands on cover. */
+  private dockBottom = 0;
+  /** How far the dock counts as covered: 1 in the crank view, 0 in the others, eased between. */
+  private clearDock = 0;
   /** How many times farther back than its presets the camera stands, to fit the window. */
   private fit = 1;
 
@@ -399,6 +421,13 @@ export class Stage {
     this.insetRight = right;
     this.insetBottom = bottom;
     this.resize();
+  }
+
+  /** Pixels of the canvas, from its bottom edge up to the top of the dock. */
+  setDock(bottom: number): void {
+    if (bottom === this.dockBottom) return;
+    this.dockBottom = bottom;
+    this.place();
   }
 
   private setMatrix(g: THREE.Group, a: Affine, dx = 0, dy = 0): void {
@@ -416,6 +445,11 @@ export class Stage {
     this.caseOpen = this.ease(this.caseOpen, this.caseTarget, dt);
     this.explode = this.ease(this.explode, this.explodeTarget, dt, 2.4);
     this.lamp = this.ease(this.lamp, this.lampTarget, dt, 2.2);
+    const clearDock = this.ease(this.clearDock, this.view === 'crank' ? 1 : 0, dt);
+    if (clearDock !== this.clearDock) {
+      this.clearDock = clearDock;
+      this.place();
+    }
 
     const pose = this.model.pose();
     // The case halves part across the crank's line.

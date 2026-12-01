@@ -124,8 +124,8 @@ Verified, by running it:
 - `npm run check`: typecheck, lint and 322 unit tests. They include the reference astronomy against the Horizons rows
   and the eclipse catalogue, a rack cutter rolled independently past every generated tooth outline, sweeps of 16 gear
   pairs, the solver against brute force, and every part and kit piece as a closed solid.
-- `npm run smoke`: the production build served from a subfolder in GPU Chromium, 52 checks: boot, the crank dragged in
-  the scene and on the dial, running, turning to AD 2100 and 501 BC, re-setting, every view, the lamp, hovering and
+- `npm run smoke`: the production build served from a subfolder in GPU Chromium, 55 checks: boot, the crank dragged in
+  the scene and on the dial, its handle clear of the controls through a whole turn in the crank view, running, turning to AD 2100 and 501 BC, re-setting, every view, the lamp, hovering and
   clicking a wheel, editing a train, the solver, a 40-tooth redesign, a machine carried in a link, the sky panel, all
   thirteen tour stops, running to the next eclipse, the kit checked and downloaded (2.8 MB), the validation page, a
   phone viewport with touch, and the software renderer.
@@ -170,6 +170,9 @@ Not verified:
 - Orbits are spaced so the arms clear one another, and the balls are sized to be seen. Nothing above the deck is to
   scale.
 - The Earth does not spin, and Saturn's ring turns with its arm.
+- On a phone held on its side the controls cover most of the picture. In the opening view the crank's handle is under
+  them for about three quarters of a turn (measured at 844 × 390), and the dial in the controls turns the crank
+  instead. Only the crank view moves the machine clear of the controls.
 - The eclipse rule is a limit on the Moon's latitude at the machine's own new or full Moon. The lamp throws shadows
   far more often than that, because the model's Earth and Moon are huge for their distance.
 - The calendar ring is engraved for 2026. The machine keeps sidereal years, so against the seasons the ring is a day
