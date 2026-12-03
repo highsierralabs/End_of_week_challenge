@@ -140,19 +140,40 @@ answers opened up that you cannot settle from sensible defaults.
 - Everything you commit will be public. No user-home paths, host names, private network
   addresses, device serials or credentials in tracked files; the gate scans for them.
 
+### Design before code
+
+After the seventh answer and before any code, write the build's design in its folder and
+commit it as the first unit:
+
+- **`architecture.md`**: what the app does and how it is put together, the language, the tech
+  stack and the main libraries and frameworks, with the reason for each choice. A few pages, in
+  proportion to the build.
+- **`AGENTS.md`**, with a one-line `CLAUDE.md` beside it that reads `@AGENTS.md` so Claude Code
+  loads it: how to work on this build. The versions actually installed, the commands (each run
+  before it is written down), the rules the build depends on, and a gotchas section you add to
+  as you learn, marking each entry as observed or assumed. It also explains the plan files
+  below. Every subagent brief names it.
+- **`plans/`**: split the work into largely independent tasks, one file per task, written
+  before that task is implemented. Each plan states its id, status, the paths it owns (no path
+  is owned by two plans) and the tasks it depends on, then its goal, approach, the checks that
+  prove it done, progress and a decision log. Shared types and interfaces belong to a first
+  foundation task, finished before the tasks that use them start. Keep each plan up to date as
+  the work goes; each unit of build-out after the first version gets a plan too.
+
 ### Use the whole allowance
 
 A run is easy to end too early: the first version works, so it feels done, and most of the
 allowance goes unused. The allowance is the operator's to spend on this build. Leaving it
 unspent is the failure to avoid, not running long.
 
-- **First version.** Reach a releasable first version early: the core works, `node
+- **First version.** Reach a releasable first version early: the core plans are done, `node
   tools/gate.mjs` passes, you have checked it in a real browser on the production build, and
   it is committed locally. That is the middle of the run, not its end. Do not push it.
 - **Then build it out and polish it until the allowance is spent.** Keep working in units
   until the meter reaches the allowance less the release reserve (section 1), or the reset
-  leaves only the time the release needs. Keep a list of what would make the build better and
-  take the most valuable item each time, for example:
+  leaves only the time the release needs. Keep a list of what would make the build better (in
+  `plans/`, as a backlog or as draft plans) and take the most valuable item each time, for
+  example:
   - what the design promised and the first version left out, and the next thing a visitor
     would ask for;
   - an independent code review and a visitor-QA pass in the browser, and their fixes;
@@ -169,8 +190,8 @@ unspent is the failure to avoid, not running long.
   rather than ship it half done. Late in the run, do not rewrite the core, and check again
   anything a late change could break.
 - **Pace to the meter.** Read it at every unit boundary. Subagents working in parallel on
-  separate parts (each with paths no other agent holds) spend the allowance faster than one
-  session can.
+  separate plans (each writing only the paths its plan owns, with you as the only one running
+  git commands that write) spend the allowance faster than one session can.
 - **Stopping early needs a reason.** If you stop with more than about a tenth of the
   allowance unspent beyond the release reserve, it must be because more work would make the
   build worse, not because it seems done. Say so in the closeout, with the ideas you

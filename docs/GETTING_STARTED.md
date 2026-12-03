@@ -112,6 +112,9 @@ settings decide which commands stop for your approval.
 **It stops at the reset, finished or not.** If you name a smaller share of the week, it stops when that share is used
 up or the reset arrives, whichever comes first. Nothing carries over into the new week.
 
+**It designs before it codes.** After the questions, the agent writes the build's `architecture.md`, an `AGENTS.md`
+on how to work on it, and a plan for each largely independent task in `plans/`, and commits them before any code.
+
 **It spends the allowance, not just stays under it.** The agent reaches a releasable first version early, then keeps
 building it out and polishing it, one committed unit at a time with its tests passing, until the allowance is used. It
 checks usage at each unit of work when it has a source to read, holds back about the last tenth for the release, and
