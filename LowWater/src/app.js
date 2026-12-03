@@ -1,4 +1,5 @@
 import { initial, restore, advance, impressions, stopAt } from './model.js';
+import { saveKeepsake } from './keepsake.js';
 import { paintDetail } from './details.js';
 import { plates, routeNames, sceneFor } from './story.js';
 import { paintLandscape, hotspotPosition } from './landscape.js';
@@ -133,6 +134,19 @@ function note(detail,index) {
 function renderBook() {
   const sheets = $('sheets');
   sheets.replaceChildren();
+  const tools = $('book-tools'); tools.replaceChildren();
+  if (state.phase === 'ending') {
+    const save = document.createElement('button'), status = document.createElement('p');
+    save.className='primary'; save.type='button'; save.textContent='Save fieldbook';
+    status.setAttribute('role','status'); status.className='save-status';
+    save.addEventListener('click',async () => {
+      save.disabled = true; status.textContent = 'Preparing your illustrated sheet…';
+      try { await saveKeepsake(state.route); status.textContent='Your illustrated fieldbook is ready to save as a PNG.'; }
+      catch { status.textContent='The image could not be prepared. You can try again.'; }
+      finally { save.disabled=false; }
+    });
+    tools.append(save,status);
+  }
   const list = impressions(state);
   if (!list.length) {
     const intro = document.createElement('p');
@@ -259,6 +273,7 @@ function render() {
       for (const [id, name] of Object.entries(routeNames)) button(name, () => transition(id),'choose'); break;
     case 'ending':
       button('Revisit the fork', () => transition('retrace'));
+      button('View your fieldbook', () => { renderBook(); show($('book-dialog')); },'text-button',false);
       button('Start a new walk', () => transition('restart'),'text-button',false); break;
   }
   draw(); animate();

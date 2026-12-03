@@ -41,6 +41,7 @@ dialog::backdrop{background:#102e2ac7}dialog h2{font-size:clamp(30px,4.4vw,46px)
 dialog .close,#leave-wax{border:none;background:transparent;font:28px/1 var(--sans);min-height:44px;min-width:44px}.close{position:absolute;right:8px;top:8px}
 .dialog-head{justify-content:space-between}.done{margin-top:20px}
 #detail-art{width:100%;height:clamp(116px,22dvh,200px);border:1px solid var(--line);margin:0 0 12px;display:block}
+#book-tools:not(:empty){margin-top:12px}#book-tools .save-status{margin-top:7px;font:13px/1.35 var(--sans)}#book-tools:not(:empty) + .done{color:var(--ink);border:0;background:none;text-decoration:underline;padding:4px 0;margin-top:8px}
 #sheets{display:grid;gap:10px}.sheet{display:grid;grid-template-columns:82px 1fr;align-items:center;gap:16px;border-top:1px solid var(--line);padding:12px 0}
 .sheet canvas{width:82px;height:60px}.sheet h3{font:normal 20px var(--serif);margin:0 0 4px}.sheet small{color:var(--muted);font-size:12px}
 .sheet .mark-description{font:14px/1.4 var(--serif);margin-top:4px}
