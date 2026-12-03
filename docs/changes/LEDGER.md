@@ -115,3 +115,4 @@
 | EOWC-DOC-20261203-046 | Design, working guide and seven owned plans for Low Water. |
 | EOWC-CHG-20261203-047 | Low Water foundation, recoverable state and branch transition tests. |
 | EOWC-CHG-20261203-048 | Original score, two route-specific codas, gesture-gated playback and five cue tests. |
+| EOWC-CHG-20261203-049 | Four original relief plates, normalized wax coverage and touch handling. |
