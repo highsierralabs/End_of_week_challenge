@@ -28,7 +28,9 @@ const soundAvailable = Boolean(globalThis.AudioContext || globalThis.webkitAudio
 if (!soundAvailable) {
   const control = /** @type {HTMLButtonElement} */ ($('sound'));
   control.disabled=true;
-  $('sound-label').textContent='Sound unavailable';
+  control.setAttribute('aria-label','Sound unavailable in this browser');
+  control.title='This browser plays the silent version.';
+  $('sound-label').textContent='Silent';
 }
 const waxSave = createWaxSave();
 let soundWanted = read(soundKey) === 'on';
@@ -50,7 +52,7 @@ let logicalWidth = 0, logicalHeight = 0, scale = 1;
 
 function applySoundLabel() {
   $('sound').setAttribute('aria-pressed', String(sounding));
-  $('sound-label').textContent = !soundAvailable ? 'Sound unavailable' : sounding ? 'Sound on' : 'Sound off';
+  $('sound-label').textContent = !soundAvailable ? 'Silent' : sounding ? 'Sound on' : 'Sound off';
 }
 async function setSound(wanted, remember = true) {
   const epoch = ++soundEpoch;
