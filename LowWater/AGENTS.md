@@ -11,3 +11,5 @@ From the repository on this machine, `node --version` printed v24.14.1, `npm --v
 - Observed. The repository gate discovers npm builds through the manifest. A pre-manifest build needs its own explicit check, production build and browser smoke at the first milestone.
 - Observed. The repository's generated gallery reads the manifest and must be regenerated when the entry changes.
 - Assumed. Browser touch emulation can check responsive geometry and input handling. Physical device rendering and audio need separate evidence.
+
+From LowWater, run `npm run check` for syntax and model tests and `npm run build` to copy the static site into dist. Both commands ran on the foundation.
