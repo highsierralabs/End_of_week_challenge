@@ -16,6 +16,8 @@
 //   1.3  2026-11-28  For tools/build-readme.mjs: the manifest's optional "caption" per entry and
 //                    "featured" and "site" at the top are validated and returned; the numbering is
 //                    exported; an empty manifest can be loaded on request.
+//   1.4  2026-12-03  Every entry names the model that made it (manifest "madeBy": agent, model, id),
+//                    shown in its entry's meta line.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -50,6 +52,14 @@ export function loadManifest({ allowEmpty = false } = {}) {
     if (c.clip && extname(c.clip).toLowerCase() !== '.gif') findings.push(`${id}: clip must be a .gif`);
     if (c.clip && !c.image) findings.push(`${id}: clip needs a still image for reduced motion`);
     if (c.caption !== undefined && (typeof c.caption !== 'string' || !c.caption.trim())) findings.push(`${id}: caption must be a sentence`);
+    const by = c.madeBy;
+    if (!by || typeof by !== 'object') findings.push(`${id}: missing madeBy (the agent and model that made it)`);
+    else {
+      for (const k of ['agent', 'model', 'id']) {
+        if (typeof by[k] !== 'string' || !by[k].trim()) findings.push(`${id}: madeBy.${k} must be a non-empty string`);
+      }
+      if (typeof by.id === 'string' && !/^[a-z0-9][a-z0-9.-]*$/.test(by.id)) findings.push(`${id}: madeBy.id must be a model id such as claude-opus-5-5`);
+    }
   }
   if (manifest.featured !== undefined && !seen.has(manifest.featured)) findings.push(`featured "${manifest.featured}" is not a listed slug`);
   if (manifest.site !== undefined && !/^https:\/\/\S+$/.test(manifest.site)) findings.push('site must be an https address');
@@ -81,6 +91,11 @@ export function numbered(challenges) {
   return [...challenges].sort((a, b) => a.date.localeCompare(b.date)).map((c, i) => ({ c, n: i + 1 }));
 }
 
+// The label shown with an entry, e.g. "Claude Opus 5.5 in Claude Code".
+export function madeByLabel(c) {
+  return `${c.madeBy.model} in ${c.madeBy.agent}`;
+}
+
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 function longDate(iso) {
@@ -101,7 +116,7 @@ function entryHtml(c, number, repo) {
   const tech = (c.tech ?? []).map((t) => `<li>${esc(t)}</li>`).join('');
   return `        <article class="entry">
 ${shot}          <div>
-            <p class="meta"><span class="no">No. ${String(number).padStart(2, '0')}</span><time datetime="${c.date}">${longDate(c.date)}</time></p>
+            <p class="meta"><span class="no">No. ${String(number).padStart(2, '0')}</span><time datetime="${c.date}">${longDate(c.date)}</time><span class="by" title="${esc(c.madeBy.id)}">${esc(madeByLabel(c))}</span></p>
             <h2><a href="${href}">${esc(c.title)}</a></h2>
             <p class="tagline">${esc(c.tagline)}</p>
             <p class="summary">${esc(c.summary)}</p>

@@ -143,9 +143,12 @@ rebuilds and redeploys the whole public site.
 
 When it is finished, follow "Releasing" in `docs/CHALLENGES.md`: README ending with its build
 cost (below), third-party notices,
-manifest entry with a card image, a one-sentence `caption` saying what a visitor can do, and
+manifest entry with a card image, a one-sentence `caption` saying what a visitor can do,
 the README's lead GIF as its `clip` (a 16:9 crop of it if it is another shape; see the `clip`
-row in `docs/CHALLENGES.md`), `node tools/build-readme.mjs` to put the build in the root
+row in `docs/CHALLENGES.md`), and `madeBy`, the model that made the build:
+`{ "agent": "Claude Code", "model": "<display name>", "id": "<model id>" }` for the model your
+main session ran on (the build cost's model row gives both; hand-off subagents and outside
+reviews are not named here), `node tools/build-readme.mjs` to put the build in the root
 README's gallery, `node tools/gate.mjs` passing, the gate tuple in the last commit's body, an annotated tag `<slug>-v1.0.0`, then
 `git push --follow-tags`. Running this skill is the operator's standing approval for that one
 push. Watch the Pages run, then open the index page and your challenge on the live site and

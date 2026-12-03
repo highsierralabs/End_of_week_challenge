@@ -29,8 +29,10 @@ tree under the baseline's rules for parallel work.
    blank. The whole message is printable ASCII plus LF: no em dashes, curly quotes or
    ellipsis characters. Enforced by `tools/githooks/commit-msg`
    (`git config core.hooksPath tools/githooks`).
-4. **Attribution.** At the owner's direction, commits in this repository carry
-   `Co-Authored-By: Claude ...` and `Claude-Session: ...` trailers.
+4. **Attribution.** At the owner's direction, commits made in Claude Code carry
+   `Co-Authored-By: Claude ...` and `Claude-Session: ...` trailers, and commits made in
+   Codex carry no AI attribution. Which model made each build is recorded in its
+   manifest entry (`madeBy`, [CHALLENGES.md](CHALLENGES.md)), not in the commits.
 5. **No automated commits.** No script, hook or scheduled task stages files or creates
    commits. Hooks validate only.
 6. **Tags.** Annotated tags only, forward-only, pushed with `--follow-tags`

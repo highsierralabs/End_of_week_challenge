@@ -10,9 +10,12 @@
 //   1.0  2026-11-28  Initial release.
 //   1.1  2026-11-28  The links line at the top is generated too ("links" block), so its first link
 //                    goes to the fork's own index page.
+//   1.2  2026-12-03  The featured clip and each gallery cell say which model made the build
+//                    (manifest "madeBy"). The links line links both copies of the skill, Claude
+//                    Code's and Codex's.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadManifest, numbered } from './build-site.mjs';
+import { loadManifest, madeByLabel, numbered } from './build-site.mjs';
 
 const root = join(import.meta.dirname, '..');
 const GALLERY = 4; // the newest builds shown; the index page lists all of them
@@ -29,11 +32,15 @@ function siteUrl(site, repo) {
   return `https://${m[1].toLowerCase()}.github.io/${m[2]}/`;
 }
 
-const SKILL = '.claude/skills/end-of-week-challenge/SKILL.md';
+const SKILLS = [
+  ['Claude Code', '.claude/skills/end-of-week-challenge/SKILL.md'],
+  ['Codex', '.agents/skills/end-of-week-challenge/SKILL.md'],
+];
 
 function linksBlock(site) {
+  const skills = SKILLS.map(([agent, path]) => `[${agent}](${path})`).join(' · ');
   return `${NOTE}
-**[See the builds](${site}) · [Run your own](#run-your-own) · [Read the skill](${SKILL})**`;
+**[See the builds](${site}) · [Run your own](#run-your-own) · Read the skill: ${skills}**`;
 }
 
 function featuredBlock(c, site) {
@@ -45,6 +52,8 @@ function featuredBlock(c, site) {
 <a href="${live}"><img src="${encodeURI(picture)}" alt="${esc(c.clip ? c.clipAlt ?? c.imageAlt : c.imageAlt)}"></a>
 <br>
 <b>${esc(c.title)}.</b> ${esc(c.caption ?? c.tagline)}
+<br>
+<sub>Made by ${esc(madeByLabel(c))}</sub>
 </p>`;
 }
 
@@ -55,6 +64,8 @@ function cell({ c, n }, site) {
 ${picture}<b>${n}. ${esc(c.title)}</b>
 <br>
 ${esc(c.caption ?? c.tagline)}
+<br>
+<sub>Made by ${esc(madeByLabel(c))}</sub>
 <br>
 <a href="${live}"><b>Try it</b></a> &middot; <a href="${encodeURI(c.dir)}/README.md">Behind the build</a>
 </td>`;

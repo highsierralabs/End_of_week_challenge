@@ -5,7 +5,10 @@ has the short form; this page has each step in full.
 
 ## What you need
 
-- Claude Code on a Pro or Max subscription. The skill spends what is left of the subscription's week.
+- A coding agent with a weekly usage limit: Claude Code on a Pro or Max subscription, or Codex. The skill spends what
+  is left of the agent's week. Each has its own copy of the skill, `.claude/skills/end-of-week-challenge/` for Claude
+  Code and `.agents/skills/end-of-week-challenge/` for Codex; they set the same challenge and differ where the agents
+  do (how usage is read, the build cost, commit attribution).
 - Node 24, git and a GitHub account.
 - A GPU helps. Most builds use one, and the gate's smoke tests run each build in GPU Chromium;
   `node tools/gate.mjs --no-smoke` skips them.
@@ -45,13 +48,14 @@ set.
 
 ## 3. Notes for the run (optional)
 
-The skill reads `~/.claude/end-of-week-challenge.local.md` first, if it exists. It is yours, it is not in the
-repository, and it is where anything about your machine goes:
+The skill reads its notes file first, if it exists: `~/.claude/end-of-week-challenge.local.md` in Claude Code,
+`~/.codex/end-of-week-challenge.local.md` in Codex. It is yours, it is not in the repository, and it is where anything
+about your machine goes:
 
 - where your other projects are. Round one's suggestions are drawn from them;
-- where your weekly usage figures can be read during a run: a file your statusline or a usage log keeps, with the
-  7-day usage percentage and the time to the reset. Without one the skill asks you to run `/usage` and tell it both
-  figures, sizes the build conservatively and keeps to the reset time;
+- where your weekly usage figures can be read during a run: in Claude Code, a file your statusline or a usage log
+  keeps, with the 7-day usage percentage and the time to the reset (Codex reads its own usage limits when it can).
+  Without one the skill asks you for both figures, sizes the build conservatively and keeps to the reset time;
 - where the metered cost of a session can be read, for the README's build cost. Without one that line says "not
   metered";
 - your hardware, and anything that may be holding the GPU;
@@ -62,22 +66,29 @@ after the command.
 
 ## 4. Start a run
 
-Near the end of your week, start Claude Code in your clone and run:
+Near the end of your week, start your agent in your clone and run, in Claude Code:
 
 ```text
 /end-of-week-challenge
 ```
 
-or, with notes for this run only:
+or in Codex:
+
+```text
+$end-of-week-challenge
+```
+
+Either takes notes for this run only after the command:
 
 ```text
 /end-of-week-challenge something with sound; phone first; spend no more than 10% of the week
 ```
 
-You start each run yourself. Nothing is scheduled, and Claude cannot start the skill on its own.
+You start each run yourself. Nothing is scheduled, and neither agent can start the skill on its own.
 
-The skill is a project skill, so it is there whenever Claude Code starts in the clone. To run it from anywhere, copy
-`.claude/skills/end-of-week-challenge/` into `~/.claude/skills/` and give the clone's path in your notes.
+Both copies are project skills, so each is there whenever its agent starts in the clone. To run one from anywhere, copy
+`.claude/skills/end-of-week-challenge/` into `~/.claude/skills/`, or `.agents/skills/end-of-week-challenge/` into
+`~/.codex/skills/`, and give the clone's path in your notes.
 
 ## What a run does
 
@@ -90,21 +101,22 @@ the source public and redeploys the whole site. The skill holds the push and ask
 - the run stopped unfinished. Everything stays committed locally, unpushed, with no manifest entry.
 
 **It reads about your work.** To ground its suggestions, the skill looks at your other projects as your notes,
-CLAUDE.md files and Claude Code memory describe them. What it builds from that becomes public, so use your notes to say
+CLAUDE.md and AGENTS.md files and your agent's memory describe them. What it builds from that becomes public, so use your notes to say
 what is off limits.
 
 **It asks seven questions, and may ask a little more.** Four questions, then three follow-ups, then no check-ins. Before
 those it may ask for your usage figures, or what share of the week to spend if the reset is more than two days away or
-more than about half the week is unspent. Claude Code's permission prompts still apply throughout: your permission mode
-decides which commands stop for your approval.
+more than about half the week is unspent. Your agent's permission or approval prompts still apply throughout: its
+settings decide which commands stop for your approval.
 
 **It stops at the reset, finished or not.** If you name a smaller share of the week, it stops when that share is used
 up or the reset arrives, whichever comes first. The skill sizes the build to the allowance it has, checks usage at each
 unit of work when it has a source to read, and holds back about the last tenth for the release. Nothing carries over
 into the new week. These are rules the skill follows, not a spending cap that anything else enforces.
 
-**Its commits carry Claude attribution trailers**, by rule 4 of [GOVERNANCE.md](GOVERNANCE.md). Change that rule, and
-say so in your notes, if you want otherwise.
+**Claude Code's commits carry Claude attribution trailers; Codex's carry none**, by rule 4 of
+[GOVERNANCE.md](GOVERNANCE.md). Change that rule, and say so in your notes, if you want otherwise. Either way the build
+is labeled with the model that made it.
 
 ## Afterwards
 

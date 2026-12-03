@@ -1,14 +1,14 @@
 # End of week challenge
 
-**Seven questions, then Claude builds on its own.**
+**Seven questions, then a coding agent builds on its own.**
 
-A Claude Code skill and the builds it has made. Whatever is left of a week's Claude subscription before it resets goes
-into one build: Claude proposes projects drawn from your own work, or picks one itself if you choose *Surprise me*,
-asks seven questions, then designs, builds, tests and ships it without further direction.
+A skill for coding agents and the builds it has made. Whatever is left of a coding agent's weekly subscription before
+it resets goes into one build: the agent proposes projects drawn from your own work, or picks one itself if you choose
+*Surprise me*, asks seven questions, then designs, builds, tests and ships it without further direction.
 
 <!-- BEGIN links -->
 <!-- Generated from challenges.json by tools/build-readme.mjs. Edit the manifest, not this block. -->
-**[See the builds](https://highsierralabs.github.io/End_of_week_challenge/) · [Run your own](#run-your-own) · [Read the skill](.claude/skills/end-of-week-challenge/SKILL.md)**
+**[See the builds](https://highsierralabs.github.io/End_of_week_challenge/) · [Run your own](#run-your-own) · Read the skill: [Claude Code](.claude/skills/end-of-week-challenge/SKILL.md) · [Codex](.agents/skills/end-of-week-challenge/SKILL.md)**
 <!-- END links -->
 
 <!-- BEGIN featured -->
@@ -17,6 +17,8 @@ asks seven questions, then designs, builds, tests and ships it without further d
 <a href="https://highsierralabs.github.io/End_of_week_challenge/junction/"><img src="Junction/docs/screenshots/junction.gif" alt="Cars, buses, cyclists and pedestrians move through a four-intersection grid as signal phases change and queues form"></a>
 <br>
 <b>Junction.</b> Tune four traffic lights, run a fictional city and find a fairer way through.
+<br>
+<sub>Made by GPT-6-Sol in Codex</sub>
 </p>
 <!-- END featured -->
 
@@ -36,6 +38,8 @@ Lightbox on, what the run cost.
 <br>
 Tune four traffic lights, run a fictional city and find a fairer way through.
 <br>
+<sub>Made by GPT-6-Sol in Codex</sub>
+<br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/junction/"><b>Try it</b></a> &middot; <a href="Junction/README.md">Behind the build</a>
 </td>
 <td width="50%" valign="top">
@@ -44,6 +48,8 @@ Tune four traffic lights, run a fictional city and find a fairer way through.
 <b>6. Endpaper</b>
 <br>
 Float colour on a bath, comb it into a pattern and pull a marbled print to keep.
+<br>
+<sub>Made by Claude Fable 5.2 in Claude Code</sub>
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/endpaper/"><b>Try it</b></a> &middot; <a href="Endpaper/README.md">Behind the build</a>
 </td>
@@ -56,6 +62,8 @@ Float colour on a bath, comb it into a pattern and pull a marbled print to keep.
 <br>
 Weave a coverlet pick by pick on a wooden floor loom, then take the cloth off the loom.
 <br>
+<sub>Made by Claude Opus 5.5 in Claude Code</sub>
+<br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/loom/"><b>Try it</b></a> &middot; <a href="Loom/README.md">Behind the build</a>
 </td>
 <td width="50%" valign="top">
@@ -64,6 +72,8 @@ Weave a coverlet pick by pick on a wooden floor loom, then take the cloth off th
 <b>4. Wheelwork</b>
 <br>
 Open a clockwork solar system, change its gears and see how it drifts against the sky.
+<br>
+<sub>Made by Claude Fable 5.2 in Claude Code</sub>
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/wheelwork/"><b>Try it</b></a> &middot; <a href="Wheelwork/README.md">Behind the build</a>
 </td>
@@ -75,36 +85,40 @@ The 4 newest of 7 builds are shown. **[Browse the full series](https://highsierr
 
 ## How it works
 
-**Choose a direction.** Claude offers three builds drawn from your own work: one close to it, one tangential and one
+**Choose a direction.** The agent offers three builds drawn from your own work: one close to it, one tangential and one
 from outside it. Pick one, or pick *Surprise me* and it chooses a fourth that it keeps secret until it ships.
 
 **Answer seven questions.** Four to begin with, the choice of build among them, then three follow-ups. They settle the
 direction, the ambition, what of yours it may use and the look before any building starts.
 
-**Let it build and report.** Claude works on its own within the week's allowance: it tests the build in a real browser,
-runs the repository's gate and ships with one push, which redeploys the site. Its closing report says what it built and
-why, what it verified, what is unfinished and what the run used.
+**Let it build and report.** The agent works on its own within the week's allowance: it tests the build in a real
+browser, runs the repository's gate and ships with one push, which redeploys the site. Its closing report says what it
+built and why, what it verified, what is unfinished and what the run used. Each build is labeled with the model that
+made it.
 
-[`.claude/skills/end-of-week-challenge/SKILL.md`](.claude/skills/end-of-week-challenge/SKILL.md) is the whole brief.
+The skill comes in two copies that set the same challenge, one for each coding agent, and each is the whole brief:
+
+| Agent | Skill | Start a run with |
+|---|---|---|
+| Claude Code | [`.claude/skills/end-of-week-challenge/SKILL.md`](.claude/skills/end-of-week-challenge/SKILL.md) | `/end-of-week-challenge` |
+| Codex | [`.agents/skills/end-of-week-challenge/SKILL.md`](.agents/skills/end-of-week-challenge/SKILL.md) | `$end-of-week-challenge` |
 
 ## Run your own
 
-You need Claude Code on a Pro or Max subscription, Node 24, git and a GitHub account. A GPU helps: most builds use one,
-and the gate's smoke tests run each build in GPU Chromium. The **[first-run guide](docs/GETTING_STARTED.md)** has each
-step in full.
+You need Claude Code on a Pro or Max subscription or Codex on a plan with a weekly usage limit, Node 24, git and a GitHub account. A GPU
+helps: most builds use one, and the gate's smoke tests run each build in GPU Chromium. The
+**[first-run guide](docs/GETTING_STARTED.md)** has each step in full.
 
 1. **Fork this repository** and clone your fork. In the fork's Settings, under Pages, set the source to *GitHub
    Actions*. The site deploys only from a public repository.
 2. **Make it yours**: set `owner` in `challenges.json`, run `node tools/build-readme.mjs` so this page links to your
    site, add your own names to the gate's public-safety patterns, and set a repo-local git identity and the commit
    hook.
-3. **Optionally, leave notes for the run** in `~/.claude/end-of-week-challenge.local.md`: where your other projects
-   are, where your usage figures can be read, your hardware, what is off limits.
-4. **Near the end of your week**, start Claude Code in your clone and run:
-
-   ```text
-   /end-of-week-challenge
-   ```
+3. **Optionally, leave notes for the run** in `~/.claude/end-of-week-challenge.local.md` (Claude Code) or
+   `~/.codex/end-of-week-challenge.local.md` (Codex): where your other projects are, where your usage figures can be
+   read, your hardware, what is off limits.
+4. **Near the end of your week**, start your agent in your clone and run `/end-of-week-challenge` in Claude Code or
+   `$end-of-week-challenge` in Codex.
 
    You start each run yourself; nothing is scheduled. Anything you type after the command (an idea, a constraint, a
    share of the week to spend) wins over the skill for that run.
@@ -114,16 +128,16 @@ Before the first run, know that:
 - **it publishes.** Running the skill is your approval for one push to `main` at the end of a finished run, and that push
   makes the source and the site public. It holds the push and asks instead when the build ships your own data or
   files, when the gate fails, or when the run stopped unfinished;
-- **it reads about your work.** Round one's suggestions come from your other projects, as your notes, CLAUDE.md files
-  and Claude Code memory describe them, and the build that comes of it is public;
+- **it reads about your work.** Round one's suggestions come from your other projects, as your notes, CLAUDE.md and
+  AGENTS.md files and your agent's memory describe them, and the build that comes of it is public;
 - **seven questions is not seven interactions.** The skill may first ask for your usage figures or what share of the
-  week to spend, and Claude Code's permission prompts still apply: your permission mode decides which commands stop for
-  your approval;
+  week to spend, and your agent's permission or approval prompts still apply: its settings decide which commands stop
+  for your approval;
 - **it stops at the reset, finished or not.** A smaller share of the week, if you name one, can end the run sooner.
   Nothing carries over into the new week, and an unfinished build stays committed locally and unpushed. These are
   rules the skill follows from the usage figures it can read, not a spending cap that anything else enforces;
-- **commits carry Claude attribution trailers**, by rule 4 of [docs/GOVERNANCE.md](docs/GOVERNANCE.md). Change that
-  rule, and say so in your notes, if you want otherwise.
+- **Claude Code's commits carry Claude attribution trailers and Codex's carry none**, by rule 4 of
+  [docs/GOVERNANCE.md](docs/GOVERNANCE.md). Change that rule, and say so in your notes, if you want otherwise.
 
 ## How this repository is run
 
