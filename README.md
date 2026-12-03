@@ -91,9 +91,10 @@ from outside it. Pick one, or pick *Surprise me* and it chooses a fourth that it
 **Answer seven questions.** Four to begin with, the choice of build among them, then three follow-ups. They settle the
 direction, the ambition, what of yours it may use and the look before any building starts.
 
-**Let it build and report.** The agent works on its own within the week's allowance: it tests the build in a real
-browser, runs the repository's gate and ships with one push, which redeploys the site. Its closing report says what it
-built and why, what it verified, what is unfinished and what the run used. Each build is labeled with the model that
+**Let it build and report.** The agent works on its own and spends the week's allowance: a releasable first version
+early, then building it out and polishing it until the allowance is used. It tests the build in a real browser, runs the
+repository's gate and ships with one push, which redeploys the site. Its closing report says what it built and why, what
+it verified, what is unfinished and what the run used against its allowance. Each build is labeled with the model that
 made it.
 
 The skill comes in two copies that set the same challenge, one for each coding agent, and each is the whole brief:

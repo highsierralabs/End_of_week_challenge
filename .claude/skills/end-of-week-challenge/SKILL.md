@@ -42,16 +42,20 @@ $ARGUMENTS
   notes, or in answer to the check below). **Stop when that allowance is used up or the reset
   arrives, whichever comes first, finished or not.** Nothing carries over into the new week:
   the challenge is what this week had left.
+- **The allowance is what you spend, not only a ceiling.** The run ends when it is used up
+  (less the release reserve below) or the reset is near, not when the first version works.
+  What comes after the first version is in "Use the whole allowance" (section 5).
 - Sanity check before anything else: if the reset is more than two days away, or more than
   about half of the week is still unspent, this is probably not an end-of-week run. Tell the
-  operator what you see and ask what share to spend. The share they name takes the place of
-  "what is left of this week"; it does not take the place of the reset. That does not count as
-  one of the seven questions below either.
-- Size the project to the budget you actually have, and check usage at every unit boundary
-  (if you have no source you can read during the run, size it conservatively and keep to the
-  reset time). Hold back roughly the last tenth of the budget for the release steps in
-  section 6. A smaller build that is finished, verified and live beats a larger one that is
-  not.
+  operator what you see and ask what share to spend, saying that the run will use all of it.
+  The share they name takes the place of "what is left of this week"; it does not take the
+  place of the reset. That does not count as one of the seven questions below either.
+- Size the first version so it is finished, verified and releasable well inside the budget,
+  and plan the build-out that spends the rest. Check usage at every unit boundary (if you
+  have no source you can read during the run, size it conservatively and keep to the reset
+  time). Hold back roughly the last tenth of the budget for the release steps in section 6.
+  A smaller build that is finished, verified and live beats a larger one that is not: that
+  is why the first version comes early, not a reason to stop there.
 - Note the start time and the usage figures before the first question. The README's build cost
   (section 6) and the closeout report start from them.
 
@@ -136,10 +140,48 @@ answers opened up that you cannot settle from sensible defaults.
 - Everything you commit will be public. No user-home paths, host names, private network
   addresses, device serials or credentials in tracked files; the gate scans for them.
 
+### Use the whole allowance
+
+A run is easy to end too early: the first version works, so it feels done, and most of the
+allowance goes unused. The allowance is the operator's to spend on this build. Leaving it
+unspent is the failure to avoid, not running long.
+
+- **First version.** Reach a releasable first version early: the core works, `node
+  tools/gate.mjs` passes, you have checked it in a real browser on the production build, and
+  it is committed locally. That is the middle of the run, not its end. Do not push it.
+- **Then build it out and polish it until the allowance is spent.** Keep working in units
+  until the meter reaches the allowance less the release reserve (section 1), or the reset
+  leaves only the time the release needs. Keep a list of what would make the build better and
+  take the most valuable item each time, for example:
+  - what the design promised and the first version left out, and the next thing a visitor
+    would ask for;
+  - an independent code review and a visitor-QA pass in the browser, and their fixes;
+  - performance and touch on a phone, accessibility, loading time;
+  - depth: more content, presets, a guided tour, sound, a validation page against known
+    answers;
+  - finish: visual detail, motion, wording, the README, the pictures and the clip.
+
+  Polish counts as much as new features.
+- **Every unit leaves the build releasable.** Commit it under its own change id with the
+  build's own check, production build and smoke test still passing (the full gate runs at the
+  first version and at release), so the run can stop at any boundary and ship what is there.
+  Do not start a unit that will not fit in what is left; revert one that cannot be finished
+  rather than ship it half done. Late in the run, do not rewrite the core, and check again
+  anything a late change could break.
+- **Pace to the meter.** Read it at every unit boundary. Subagents working in parallel on
+  separate parts (each with paths no other agent holds) spend the allowance faster than one
+  session can.
+- **Stopping early needs a reason.** If you stop with more than about a tenth of the
+  allowance unspent beyond the release reserve, it must be because more work would make the
+  build worse, not because it seems done. Say so in the closeout, with the ideas you
+  considered and why none was worth doing.
+
 ## 6. Release
 
 Commit locally as you go, and **do not push until the challenge is finished**: a push to `main`
-rebuilds and redeploys the whole public site.
+rebuilds and redeploys the whole public site. Finished means the allowance is spent down to the
+release reserve, or the reset is near, or you have stopped early for a reason you will give in
+the closeout (section 5, "Use the whole allowance").
 
 When it is finished, follow "Releasing" in `docs/CHALLENGES.md`: README ending with its build
 cost (below), third-party notices,
@@ -166,9 +208,9 @@ say when that was and which release steps were still to come.
   where it is rather than copying it into your folder.
 - First table: start date and time, elapsed wall clock, model time summed over the agents, the
   model or models with their ids, API responses, output tokens, input tokens (uncached / written to
-  cache / read from cache), the cost at API prices as Claude Code metered it, and the weekly meter
-  at the start and when you wrote the section. Take the metered cost from the source the local
-  notes name. If there is none, write "not metered" and do not price the tokens yourself.
+  cache / read from cache), the cost at API prices as Claude Code metered it, the weekly meter
+  at the start and when you wrote the section, and the allowance the run was given. Take the
+  metered cost from the source the local notes name. If there is none, write "not metered" and do not price the tokens yourself.
 - Second table, one row per agent, each subagent named by what it did: API responses, output,
   cache writes, cache reads, first to last response.
 - Then "How to read these" notes, at least these: the dollar figure is an estimate on a
@@ -182,13 +224,13 @@ Two cases where you hold the push and ask instead:
 
 - the build ships any of the operator's own data or files (anything from another project of
   theirs). Build and commit it, then have them review the selection first;
-- the gate does not pass, or you stopped at the budget limit with the build unfinished. Leave
-  everything committed locally and unpushed, with no manifest entry.
+- the gate does not pass, or the budget or the reset arrived before the first version was
+  releasable. Leave everything committed locally and unpushed, with no manifest entry.
 
 ## 7. Closeout
 
 End with a short report: what you built and why you chose it, the live URL, what you verified
-and how, what is unfinished or uncertain, the usage figures at start and finish, and the build cost's
-headline figures. If the
+and how, what is unfinished or uncertain, the usage figures at start and finish, the allowance and
+how much of it the run used (and, if it stopped early, why), and the build cost's headline figures. If the
 operator keeps a memory note for this series, update it with the new build's name, tag and
 date.

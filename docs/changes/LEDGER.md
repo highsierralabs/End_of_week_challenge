@@ -110,3 +110,4 @@
 | EOWC-CHG-20261203-041 | Disco Salvage cabinet, procedural auroras and mirror tiles, orbital cargo current, four synthesized music layers, touch controls and full-flight Chromium replay |
 | EOWC-DOC-20261203-042 | Disco Salvage flight guide, implementation and verification notes, gallery card and an 82-frame clip from a winning browser replay |
 | EOWC-REL-20261203-043 | Release Disco Salvage v1.0.0 with the generated gallery, notices and measured build cost |
+| EOWC-CHG-20261203-044 | Both skill copies: the allowance is a target, not only a ceiling. A releasable first version early, then build-out and polish in committed, gate-passing units until the allowance less the release reserve is spent; stopping early needs a reason in the closeout; the build cost and closeout record the allowance. README, GETTING_STARTED and CHALLENGES say so |

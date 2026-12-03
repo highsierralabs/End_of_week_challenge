@@ -110,9 +110,12 @@ more than about half the week is unspent. Your agent's permission or approval pr
 settings decide which commands stop for your approval.
 
 **It stops at the reset, finished or not.** If you name a smaller share of the week, it stops when that share is used
-up or the reset arrives, whichever comes first. The skill sizes the build to the allowance it has, checks usage at each
-unit of work when it has a source to read, and holds back about the last tenth for the release. Nothing carries over
-into the new week. These are rules the skill follows, not a spending cap that anything else enforces.
+up or the reset arrives, whichever comes first. Nothing carries over into the new week.
+
+**It spends the allowance, not just stays under it.** The agent reaches a releasable first version early, then keeps
+building it out and polishing it, one committed unit at a time with its tests passing, until the allowance is used. It
+checks usage at each unit of work when it has a source to read, holds back about the last tenth for the release, and
+may stop early only with a reason it gives in its closing report. These are rules the skill follows, not a spending cap that anything else enforces.
 
 **Claude Code's commits carry Claude attribution trailers; Codex's carry none**, by rule 4 of
 [GOVERNANCE.md](GOVERNANCE.md). Change that rule, and say so in your notes, if you want otherwise. Either way the build
