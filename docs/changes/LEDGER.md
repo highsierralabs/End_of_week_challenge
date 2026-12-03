@@ -131,3 +131,4 @@
 | EOWC-CHG-20261203-062 | Eight synthesized field-note sounds follow the observed objects and respect mute, visibility and dialog dismissal. |
 | EOWC-CHG-20261203-063 | Brief relief-print transitions preserve pointer and keyboard access and respect motion preferences. |
 | EOWC-CHG-20261203-064 | Two original destination prints with adjacent, accessible route descriptions and roomy phone targets. |
+| EOWC-CHG-20261203-065 | Development-only axe audit of 44 production views, supplemented by focus and target checks. |
