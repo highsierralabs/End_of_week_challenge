@@ -1,0 +1,11 @@
+.plate-turn {
+  display: block;
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  touch-action: none;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .plate-turn { display: none; }
+}

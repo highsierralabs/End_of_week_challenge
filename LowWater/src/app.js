@@ -1,5 +1,6 @@
 import { initial, restore, advance, impressions, stopAt } from './model.js';
 import { mountComparison } from './overlay.js';
+import { createPlateTurn } from './turn.js';
 import { createCrossings, appendEarlierSheets } from './crossings.js';
 import { renderChart } from './chart.js';
 import { saveKeepsake } from './keepsake.js';
@@ -35,6 +36,7 @@ let rub = null;
 let lastWax = 0;
 let waxDone = false;
 const land = /** @type {HTMLCanvasElement} */ ($('land'));
+const turn = createPlateTurn(land);
 const waxDialog = /** @type {HTMLDialogElement} */ ($('wax-dialog'));
 const ctx = land.getContext('2d');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -267,7 +269,9 @@ $('wax-dialog').addEventListener('cancel', e => { e.preventDefault(); leaveWax()
 $('wax-dialog').addEventListener('close', () => { rub?.destroy(); rub = null; });
 
 function render() {
-  scene = sceneFor(state);
+  const nextScene = sceneFor(state);
+  if (scene !== nextScene) turn.begin();
+  scene = nextScene;
   const p = plates[scene], phase = state.phase;
   const onShore = phase === 'shore';
   const collected = impressions(state).length;
