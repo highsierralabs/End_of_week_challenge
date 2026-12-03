@@ -133,3 +133,4 @@
 | EOWC-CHG-20261203-064 | Two original destination prints with adjacent, accessible route descriptions and roomy phone targets. |
 | EOWC-CHG-20261203-065 | Development-only axe audit of 44 production views, supplemented by focus and target checks. |
 | EOWC-CHG-20261203-066 | Read landmarks retain their original sketches and text in a folded notebook section. The walk persists only visited observations. |
+| EOWC-CHG-20261203-067 | Expanded field notes pass keyboard focus, marked-read and accessibility checks at desktop and phone sizes. |

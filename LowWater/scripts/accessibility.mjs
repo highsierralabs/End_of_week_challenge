@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { serve } from './serve.mjs';
 
@@ -92,7 +93,34 @@ async function auditAt(browser,url,width,height,route) {
     await scan(page,'field note / '+await page.locator('#note-title').textContent());
     await page.keyboard.press('Escape');await focused(opener,'field-note pin');
   }
-  await note(0);await note(1);
+  await note(0);
+  const readPin = page.locator('.pin').first();
+  assert.equal(await readPin.getAttribute('aria-description'),'Already in your fieldbook');
+  assert.equal(await readPin.getAttribute('data-read'),'true');
+  assert.equal(await page.locator('.pin').nth(1).getAttribute('aria-description'),null);
+  const readTitle = await page.locator('#note-title').textContent();
+  const readText = await page.locator('#note-text').textContent();
+  await tabTo(page,book);await page.keyboard.press('Enter');
+  const savedNote = page.locator('.observations');
+  const fold = savedNote.locator('summary');
+  assert.equal(await fold.textContent(),'One field note');
+  assert.equal(await savedNote.evaluate(el=>el.open),false);
+  await tabTo(page,fold);await page.keyboard.press('Enter');
+  const article = savedNote.getByRole('article');
+  await article.waitFor();
+  await focused(fold,'expanded note disclosure');
+  assert.equal(await article.getByRole('heading').textContent(),readTitle);
+  assert.equal(await article.locator('p').textContent(),readText);
+  assert.equal(await article.locator('canvas').getAttribute('aria-hidden'),'true');
+  const overflows = await page.locator('#book-dialog').evaluate(el=>el.scrollWidth>el.clientWidth);
+  assert.equal(overflows,false,'Expanded field note must fit the notebook.');
+  await scan(page,'expanded saved field note');
+  if(process.argv.includes('--capture')) {
+    await mkdir('shots/accessibility',{recursive:true});
+    await article.screenshot({path:'shots/accessibility/saved-note-'+width+'.png'});
+  }
+  await page.keyboard.press('Escape');await focused(book,'saved note fieldbook opener');
+  await note(1);
 
   await activate(page,'Take a rubbing');
   await page.keyboard.press('Escape');await focused(button('Take a rubbing'),'rubbing opener after cancellation');
