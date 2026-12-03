@@ -102,3 +102,4 @@
 | EOWC-CHG-20261203-033 | The baseline kit's pre-push hook in tools/githooks (kit 1.0, with public-safety.sh and governance.conf publishes=true): refuses a non-fast-forward, a ref deletion, a moved or lightweight tag, and a pushed tree that fails the public-safety scan; the commit-msg hook and the gate are unchanged. GitHub protects main against force-push and deletion, administrators included (a repository setting, recorded in docs/GOVERNANCE.md rules 1 and 8) |
 | EOWC-CHG-20261203-034 | Junction: deterministic multimodal signal game, five challenges, timing controls and model checks |
 | EOWC-DOC-20261203-035 | Junction README, browser captures, gallery card and gameplay clip |
+| EOWC-REL-20261203-036 | Release Junction v1.0.0 with manifest card and clip, generated gallery, notices and build cost |

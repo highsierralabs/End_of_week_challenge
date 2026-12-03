@@ -90,6 +90,22 @@
       "clipAlt": "The bench works by itself: drops are set one inside another in rows, a stylus drawn through each row folds them into hearts, and the sheet is lifted off with the print on it",
       "tech": ["WebGL2", "Area-keeping maps", "SVG and STL export", "Web Audio", "TypeScript"],
       "tag": "endpaper-v1.0.0"
+    },
+    {
+      "slug": "junction",
+      "dir": "Junction",
+      "title": "Junction",
+      "tagline": "Make the city move",
+      "caption": "Tune four traffic lights, run a fictional city and find a fairer way through.",
+      "summary": "A signal timing game for four connected junctions. Set green times and offsets, then watch cars, buses, cyclists and pedestrians move through five repeatable challenges while the score weighs delay, waiting and a safe crossing window.",
+      "date": "2026-12-04",
+      "image": "Junction/docs/screenshots/card.jpg",
+      "imageAlt": "A four-intersection city grid during a run, with yellow vehicles queued at protected crossings and signal controls to the right",
+      "clip": "Junction/docs/screenshots/junction.gif",
+      "clipAlt": "Cars, buses, cyclists and pedestrians move through a four-intersection grid as signal phases change and queues form",
+      "tech": ["Canvas 2D", "JavaScript", "Deterministic simulation"],
+      "out": "site",
+      "tag": "junction-v1.0.0"
     }
   ]
 }

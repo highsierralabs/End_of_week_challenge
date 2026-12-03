@@ -46,6 +46,8 @@ Graphics and Applications* 32(6), 2012; the exponential tine line and the shadin
 Aubrey Jaffer's later papers and notes (https://people.csail.mit.edu/jaffer/Marbling/). The recipes in its pattern book
 are this repository's own programs, written from published descriptions of how the papers are made.
 
+Junction ships no third-party code, fonts, data or assets. Its fictional scenarios, art and animation are made for this challenge.
+
 ## three.js 0.187.0
 
 https://threejs.org

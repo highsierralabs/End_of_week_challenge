@@ -42,3 +42,19 @@ In Chromium, the production files were served under `/junction/` and checked at 
 Not verified: Safari, Firefox, a physical phone, screen-reader use, or whether these simplified traffic dynamics resemble a particular real city. The map can be selected through numbered buttons, but the canvas animation itself has only a text label.
 
 MIT licence: see [LICENSE](../LICENSE). Third-party notices: [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
+
+## Build cost
+
+The run started on 3 December 2026 at 06:42:08 Pacific. This section was cut off at 07:45:58 Pacific, after 1 h 03 min 50 s of wall time. At that cutoff the game, model checks, desktop and phone browser checks, media, documentation, manifest and generated gallery were complete. The release commit, full gate, tag, push, Pages deployment and live-site check remained.
+
+| Measure | Recorded value |
+|---|---|
+| Codex seven-day account meter at start | 0% used |
+| Codex seven-day account meter at cutoff | 0% used |
+| Allowance for this run | Up to 50% of the weekly window |
+| Weekly reset | 10 December 2026, 06:31 Pacific |
+| Model names | Not available in the Codex usage record |
+| Response and token counts | Not metered |
+| Dollar cost | Not available |
+
+The weekly meter covers the whole account, including other sessions; its unchanged displayed percentage does not establish that this run used no tokens. Machine work, browser tests and deployment are outside model usage. No per-agent accounting is available.
