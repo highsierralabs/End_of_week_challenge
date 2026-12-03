@@ -1,0 +1,9 @@
+.observations{margin:12px 0 0;border-block:1px solid var(--line);padding:3px 0}
+.observations summary{cursor:pointer;padding:12px 2px;min-height:44px;font:600 14px/1.4 var(--sans)}
+.observations summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.observations article{padding:15px 0;border-top:1px solid var(--line)}
+.observations small{color:var(--muted);font:12px var(--sans)}
+.observations h3{font:normal 24px/1.25 var(--serif);margin:3px 0 10px}
+.observations article canvas{width:100%;height:auto;border:1px solid var(--line);display:block}
+.observations article p{font-size:17px;margin-top:10px}
+.pin[data-read=true]::before{content:'✓';background:var(--ink);color:var(--paper);font:bold 13px var(--sans)}

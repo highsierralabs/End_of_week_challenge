@@ -160,7 +160,7 @@ async function noStorage(browser) {
     await keyboardRub(page);
     await keyPress(page, 'Follow the road');
     await keyPress(page, 'Old slipway');
-    await keyPress(page, 'Open fieldbook, 1 impressions');
+    await keyPress(page, 'Open fieldbook, 1 impression');
     assert.equal(await page.locator('#book-dialog .sheet').count(), 1);
     await keyPress(page, 'Close fieldbook');
     await page.reload();
@@ -210,7 +210,7 @@ async function touchRub(browser) {
     assert.ok(partial, 'a partial impression appeared between touches');
     await control(page, 'Lift the paper').tap();
     await page.locator('body[data-phase="found"]').waitFor();
-    await control(page, 'Open fieldbook, 1 impressions').tap();
+    await control(page, 'Open fieldbook, 1 impression').tap();
     assert.equal(await page.locator('#book-dialog .sheet').count(), 1);
   } finally { await visitor.close(); }
 }

@@ -132,3 +132,4 @@
 | EOWC-CHG-20261203-063 | Brief relief-print transitions preserve pointer and keyboard access and respect motion preferences. |
 | EOWC-CHG-20261203-064 | Two original destination prints with adjacent, accessible route descriptions and roomy phone targets. |
 | EOWC-CHG-20261203-065 | Development-only axe audit of 44 production views, supplemented by focus and target checks. |
+| EOWC-CHG-20261203-066 | Read landmarks retain their original sketches and text in a folded notebook section. The walk persists only visited observations. |

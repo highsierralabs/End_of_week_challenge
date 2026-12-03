@@ -1,5 +1,6 @@
 import { initial, restore, advance, impressions, stopAt } from './model.js';
 import { mountComparison } from './overlay.js';
+import { createObservations, appendObservations } from './observations.js';
 import { decorateRouteChoice } from './fork.js';
 import { createPlateTurn } from './turn.js';
 import { createCrossings, appendEarlierSheets } from './crossings.js';
@@ -21,6 +22,7 @@ function savedWalk() { try { return restore(JSON.parse(read(saveKey))); } catch 
 
 let state = savedWalk();
 const crossings = createCrossings(state);
+const observations = createObservations();
 const score = createScore();
 const soundAvailable = Boolean(globalThis.AudioContext || globalThis.webkitAudioContext);
 if (!soundAvailable) {
@@ -138,6 +140,9 @@ function paintNote() {
 new ResizeObserver(paintNote).observe(detailArt);
 function note(detail,index) {
   activeNote = {stop: stopAt(state), index};
+  observations.record(activeNote.stop,index);
+  const pin = $('pins').querySelector('[data-pin="' + index + '"]');
+  if (pin) { pin.setAttribute('data-read','true'); pin.setAttribute('aria-description','Already in your fieldbook'); }
   detailArt.setAttribute('aria-label', 'Field sketch of the ' + detail[0].toLowerCase());
   $('note-title').textContent = detail[0];
   $('note-text').textContent = detail[1];
@@ -181,6 +186,7 @@ function renderBook() {
     words.append(title, place, description); row.append(image, words); sheets.append(row);
   }
   sheets.prepend(renderChart(state));
+  appendObservations(sheets,observations.list());
   appendEarlierSheets(tools, crossings.list(), state.phase === 'ending' ? state.route : null);
 }
 $('book').addEventListener('click', () => { renderBook(); score.cue('page'); show($('book-dialog')); });
@@ -289,7 +295,7 @@ function render() {
   $('position').textContent = phase === 'cover' ? 'A self-paced walk · About five minutes' : p.label + ' · Bellstrand';
   $('footer-right').textContent = phase === 'cover' ? 'Two paths across the bay' : collected + ' of 3 impressions';
   $('count').textContent = String(collected);
-  $('book').setAttribute('aria-label', 'Open fieldbook, ' + collected + ' impressions');
+  $('book').setAttribute('aria-label', 'Open fieldbook, ' + collected + (collected === 1 ? ' impression' : ' impressions'));
   score.setScene({phase, stop:phase === 'cover' ? null : stopAt(state), route:state.route});
   $('pins').replaceChildren();
   if (phase === 'arrival') {
@@ -297,6 +303,10 @@ function render() {
       const pin = document.createElement('button'); pin.type = 'button'; pin.className = 'pin';
       const leader = document.createElement('i'); leader.className = 'leader'; leader.setAttribute('aria-hidden','true');
       pin.setAttribute('aria-label', 'Examine ' + detail[0].toLowerCase()); pin.title = detail[0];
+      if (observations.has(scene,i)) {
+        pin.dataset.read='true';
+        pin.setAttribute('aria-description','Already in your fieldbook');
+      }
       pin.dataset.pin = i; pin.addEventListener('click', () => note(detail,i)); $('pins').append(leader,pin);
     }
   }
