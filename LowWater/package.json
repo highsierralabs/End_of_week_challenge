@@ -1,10 +1,21 @@
 {
-  "name": "low-water", "version": "1.0.0", "private": true, "type": "module",
-  "engines": { "node": ">=24.14.1 <25" },
-  "scripts": {
-    "check": "node scripts/build.mjs --check && node --test",
-    "build": "node scripts/build.mjs",
-    "smoke": "node scripts/smoke.mjs"
+  "name": "low-water",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.14.1 <25"
   },
-  "devDependencies": { "playwright": "1.64.1" }
+  "scripts": {
+    "check": "npm run typecheck && npm run lint && node --test tests/*.test.js",
+    "build": "node scripts/build.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "typecheck": "tsc --project tsconfig.json",
+    "lint": "eslint src scripts tests --max-warnings 0"
+  },
+  "devDependencies": {
+    "eslint": "10.16.0",
+    "playwright": "1.64.1",
+    "typescript": "6.0.3"
+  }
 }
