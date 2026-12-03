@@ -118,3 +118,4 @@
 | EOWC-CHG-20261203-049 | Four original relief plates, normalized wax coverage and touch handling. |
 | EOWC-CHG-20261203-050 | Illustrated field walk, optional close observations, accessible rubbing desk, saved routes and two original endings. |
 | EOWC-CHG-20261203-051 | Production server and browser verification for two endings, sound, rubbing and resuming on the nested Pages path. |
+| EOWC-CHG-20261203-052 | Original relief-print landscapes with cached ink layers, reduced-motion stills and distinct landmarks on each branch. |
