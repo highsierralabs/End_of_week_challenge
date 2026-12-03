@@ -114,3 +114,4 @@
 | EOWC-CHG-20261203-045 | Both skill copies: "Design before code". After the seventh answer and before any code, the build gets architecture.md, an AGENTS.md on how to work on it (a CLAUDE.md importing it in the Claude Code copy) and plans/ with one plan per largely independent task (owned paths, dependencies, checks, progress, decision log; shared types in a foundation task); build-out units get plans too. GETTING_STARTED says so |
 | EOWC-DOC-20261203-046 | Design, working guide and seven owned plans for Low Water. |
 | EOWC-CHG-20261203-047 | Low Water foundation, recoverable state and branch transition tests. |
+| EOWC-CHG-20261203-048 | Original score, two route-specific codas, gesture-gated playback and five cue tests. |
