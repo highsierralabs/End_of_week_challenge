@@ -1,0 +1,72 @@
+/* In shallow landscape windows the print sits beside the text and tools. */
+@media (orientation: landscape) and (min-width: 480px) and (max-height: 480px) {
+  #note-dialog[open], #wax-dialog[open], #compare-dialog[open] {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    align-items: start;
+    align-content: start;
+    column-gap: clamp(12px,2.3vw,22px);
+    row-gap: 5px;
+    width: min(760px,calc(100% - 16px));
+    max-height: calc(100dvh - 14px);
+    padding: 14px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  #note-dialog[open] {
+    grid-template-areas: "art meta" "art title" "art text" "art action";
+  }
+  #wax-dialog[open] {
+    grid-template-areas: "art meta" "art title" "art text" "art tools" "meter tools";
+  }
+  #compare-dialog[open] {
+    grid-template-areas: "art meta" "art title" "art label" "art slider" "art text" "art action";
+  }
+  #note-dialog .eyebrow, #compare-dialog .eyebrow, #wax-dialog .dialog-head {
+    grid-area: meta;
+    padding-right: 34px;
+  }
+  #note-dialog h2, #wax-dialog h2, #compare-dialog h2 {
+    grid-area: title;
+    margin: 0 0 2px;
+    padding-right: 24px;
+    font-size: 27px;
+    line-height: 1.08;
+    overflow-wrap: anywhere;
+  }
+  #note-dialog .close, #compare-dialog .close, #leave-wax {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+  }
+  #detail-art, #wax, #tracing {
+    grid-area: art;
+    align-self: center;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    height: auto;
+  }
+  #detail-art { aspect-ratio: 1.7; }
+  #wax { aspect-ratio: 1.49; }
+  #tracing { aspect-ratio: 2; }
+  #note-text, #wax-lead, #compare-status {
+    grid-area: text;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  #note-text, #wax-lead { font-size: 16px; line-height: 1.38; }
+  #compare-status { min-height: 0; }
+  #note-dialog .done, #compare-action {
+    grid-area: action;
+    justify-self: start;
+    margin: 4px 0 0;
+    min-width: 0;
+  }
+  #wax-dialog .wax-meter { grid-area: meter; align-self: start; margin: 0; min-width: 0; }
+  #wax-dialog progress { min-width: 0; }
+  #wax-bottom { grid-area: tools; flex-direction: column; gap: 2px; align-items: start; }
+  #finish-wax { min-height: 44px; }
+  #compare-dialog label { grid-area: label; margin: 0; }
+  #register { grid-area: slider; min-width: 0; min-height: 44px; margin: 0; }
+}

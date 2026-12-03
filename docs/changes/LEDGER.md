@@ -135,3 +135,4 @@
 | EOWC-CHG-20261203-066 | Read landmarks retain their original sketches and text in a folded notebook section. The walk persists only visited observations. |
 | EOWC-CHG-20261203-067 | Expanded field notes pass keyboard focus, marked-read and accessibility checks at desktop and phone sizes. |
 | EOWC-CHG-20261203-068 | Real-time production verification of manual rubbings, scene continuity, score output, mute, final cadence and restored fieldbook. |
+| EOWC-FIX-20261203-069 | Compact landscape dialogs show their controls alongside the artwork, with checks at standard size and magnification. |
