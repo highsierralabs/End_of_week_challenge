@@ -48,6 +48,8 @@ are this repository's own programs, written from published descriptions of how t
 
 Junction ships no third-party code, fonts, data or assets. Its fictional scenarios, art and animation are made for this challenge.
 
+Disco Salvage generates its graphics, original score and sound effects in the browser. It ships no third-party code, fonts, data or assets. Playwright is a development dependency used for browser verification.
+
 ## three.js 0.187.0
 
 https://threejs.org

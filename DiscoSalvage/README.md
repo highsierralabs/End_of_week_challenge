@@ -55,3 +55,31 @@ Six model tests cover steering and wrapping, asteroid fracture, magnetic links a
 The Chromium smoke test serves the production files under `/End_of_week_challenge/disco-salvage/`. It checks pickup through keyboard input, pause and resume, opening and closing the manual, audio output above silence, preference persistence and simultaneous emulated touch inputs. A second flight fixes the starting seed and clock, follows all three sectors through keyboard events and finishes with 10,800 points. Running `node scripts/smoke.mjs --capture` also captures the title, playfield, phone layout and frames from that flight in `shots/`.
 
 The phone check used Chromium touch emulation. Physical phones and speaker playback were outside the test setup.
+
+## Build cost
+
+Codex recorded this run from 3 December 2026 at 18:34:41 UTC through the 18:58:24 UTC cutoff. The release commit, repository gate, tag, push, Pages deployment and live verification followed the cutoff.
+
+| Measure | Recorded value |
+|---|---|
+| Start | 3 December 2026, 10:34:41 Pacific |
+| Elapsed wall clock to cutoff | 24 minutes, rounded |
+| Main model | GPT-6.2-Astra (`gpt-6.2-astra`), high reasoning effort |
+| API responses | 53 |
+| Output tokens, including reasoning | 34,168, of which 4,561 were reasoning |
+| Input tokens, uncached / cached | 60,096 / 3,967,360 |
+| Dollar cost | Not metered |
+| Account weekly meter (prolite plan) | 1% at the start and 1% at the last reading before cutoff |
+| Allowance selected | Remaining weekly allowance as needed |
+| Reset | 10 December 2026, 06:31:14 Pacific |
+
+| Agent | Model | Responses | Uncached input | Cached input | Output | First to last response |
+|---|---|---:|---:|---:|---:|---|
+| Main session, game design through release preparation | `gpt-6.2-astra` | 53 | 60,096 | 3,967,360 | 34,168 | 24 min |
+
+### How to read these figures
+
+- The weekly meter reports whole percentage points. A run can consume tokens while the displayed percentage stays the same. The account-wide change is an upper bound on the run's share when other sessions are active, subject to that rounding.
+- The accounting tool includes approval-reviewer tokens whenever a reviewer participates. The records through this cutoff contained one main thread and no reviewer or subagent responses.
+- Output includes reasoning tokens. The input columns count uncached and cached tokens separately.
+- These figures exclude post-cutoff responses, machine work such as browser runs, rendering, builds and encoding, and the Pages deploy. Codex does not report model time or a metered dollar cost. No external model or media-generation service contributed assets.

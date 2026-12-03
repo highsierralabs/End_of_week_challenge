@@ -109,3 +109,4 @@
 | EOWC-CHG-20261203-040 | Disco Salvage flight, magnetic trains, breakable cargo, sector scoring and the rotating eight-panel Mirror Moon, with six model checks |
 | EOWC-CHG-20261203-041 | Disco Salvage cabinet, procedural auroras and mirror tiles, orbital cargo current, four synthesized music layers, touch controls and full-flight Chromium replay |
 | EOWC-DOC-20261203-042 | Disco Salvage flight guide, implementation and verification notes, gallery card and an 82-frame clip from a winning browser replay |
+| EOWC-REL-20261203-043 | Release Disco Salvage v1.0.0 with the generated gallery, notices and measured build cost |

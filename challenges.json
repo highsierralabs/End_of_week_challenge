@@ -113,6 +113,22 @@
       "tech": ["Canvas 2D", "JavaScript", "Deterministic simulation"],
       "out": "site",
       "tag": "junction-v1.0.0"
+    },
+    {
+      "slug": "disco-salvage",
+      "dir": "DiscoSalvage",
+      "title": "Disco Salvage",
+      "tagline": "Bring the dance floor online",
+      "caption": "Tow a train of glittering cores to a roving dance floor, build a synth track and shatter the Mirror Moon.",
+      "summary": "Fly a hot-pink salvage ship through green auroras and fields of crystalline asteroids. Longer cargo trains earn bigger payouts, each delivery brings another instrument into the mix, and the final sector pits you against a moon-sized mirror ball with sweeping beams.",
+      "date": "2026-12-04",
+      "madeBy": { "agent": "Codex", "model": "GPT-6.2-Astra", "id": "gpt-6.2-astra" },
+      "image": "DiscoSalvage/docs/screenshots/card.jpg",
+      "imageAlt": "Chrome and pink Disco Salvage lettering beside a mirrored sphere studded with neon crystals under a green aurora",
+      "clip": "DiscoSalvage/docs/screenshots/disco-salvage.gif",
+      "clipAlt": "A ship gathers a train of bright cores, delivers them to a moving pink dance floor and shoots panels off a laser-firing mirror moon",
+      "tech": ["Canvas 2D", "Web Audio", "JavaScript"],
+      "tag": "disco-salvage-v1.0.0"
     }
   ]
 }
