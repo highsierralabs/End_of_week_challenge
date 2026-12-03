@@ -108,3 +108,4 @@
 | EOWC-DOC-20261203-039 | Junction's build cost rewritten from Codex's session records with tools/build-cost-codex.mjs: the model (GPT-6-Sol, high then xhigh effort), 166 API responses over the main session and the approval reviewer, tokens per agent, the weekly meter from 0% to 1% (whole percent only), through the session's last response after the push; the first version had only the meter |
 | EOWC-CHG-20261203-040 | Disco Salvage flight, magnetic trains, breakable cargo, sector scoring and the rotating eight-panel Mirror Moon, with six model checks |
 | EOWC-CHG-20261203-041 | Disco Salvage cabinet, procedural auroras and mirror tiles, orbital cargo current, four synthesized music layers, touch controls and full-flight Chromium replay |
+| EOWC-DOC-20261203-042 | Disco Salvage flight guide, implementation and verification notes, gallery card and an 82-frame clip from a winning browser replay |
