@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#11152a">
+  <meta name="description" content="Junction: tune four traffic signals and find a fairer way through the city.">
+  <title>Junction — make the city move</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <a class="brand" href="./" aria-label="Junction home"><span class="brand-mark">J<span>·</span></span><span>JUNCTION <small>THE SIGNAL LAB</small></span></a>
+      <div class="mast-actions"><span class="edition">AN INTERACTIVE SIGNAL GAME</span><button id="howButton" class="ghost" type="button">HOW TO PLAY <span aria-hidden="true">↗</span></button></div>
+    </header>
+    <main>
+      <section class="intro">
+        <div class="eyebrow"><span class="live-dot"></span> CITY CONTROL / FIVE CHALLENGES</div>
+        <h1>Make the city <em>move.</em></h1>
+        <p>Four lights. A hundred competing journeys. Give each direction its turn, then watch the consequences ripple across the grid.</p>
+      </section>
+      <section class="game" aria-label="Traffic signal game">
+        <div class="stage">
+          <div class="stage-top"><div><span class="panel-index">THE GRID / <b id="stageName">MORNING THREAD</b></span><span class="stage-hint">Select an intersection to tune its offset</span></div><div class="clock"><span class="clock-label">SIM TIME</span><strong id="clock">00:00</strong></div></div>
+          <div class="map-wrap"><canvas id="map" aria-label="Animated map of four city intersections and traffic" role="img"></canvas><div class="map-label map-label-west">WEST</div><div class="map-label map-label-east">EAST</div><div class="map-legend"><span><i class="key car"></i> CARS</span><span><i class="key bus"></i> BUSES</span><span><i class="key bike"></i> BIKES</span><span><i class="key walk"></i> PEOPLE</span></div></div>
+          <div class="transport"><button id="runButton" class="primary" type="button"><span id="runIcon">▶</span> <span id="runLabel">RUN THE CITY</span></button><button id="resetButton" class="secondary" type="button" title="Restart this scenario">↺ <span>RESET</span></button><div class="speed-control"><span>PACE</span><button class="speed active" data-speed="3" type="button">3×</button><button class="speed" data-speed="8" type="button">8×</button><button class="speed" data-speed="20" type="button">20×</button></div><span id="runState" class="run-state">READY TO RUN</span></div>
+        </div>
+        <aside class="sidebar">
+          <div class="scenario-head"><div class="eyebrow" id="scenarioKicker">01 / COMMUTE</div><h2 id="scenarioName">Morning thread</h2><p id="scenarioDescription"></p></div>
+          <div class="scenario-tabs" id="scenarioTabs" aria-label="Choose a challenge"></div>
+          <div class="control-head"><div><span class="panel-index">SIGNAL PLAN</span><h3>Give time where it counts.</h3></div><button id="presetButton" class="mini-button" type="button">TRY A PLAN ↗</button></div>
+          <div class="signal-controls">
+            <label class="slider-row" for="east"><span><i class="swatch east"></i> EAST / WEST GREEN</span><output id="eastValue">21s</output></label><input id="east" type="range" min="8" max="40" value="21"><div class="range-ends"><span>8 SEC</span><span>40 SEC</span></div>
+            <label class="slider-row" for="north"><span><i class="swatch north"></i> NORTH / SOUTH GREEN</span><output id="northValue">21s</output></label><input id="north" type="range" min="8" max="40" value="21"><div class="range-ends"><span>8 SEC</span><span>40 SEC</span></div>
+            <label class="slider-row" for="walk"><span><i class="swatch walk"></i> ALL-WALK CROSSING</span><output id="walkValue">14s</output></label><input id="walk" type="range" min="8" max="20" value="14"><div class="range-ends"><span>8 SEC</span><span>20 SEC</span></div>
+          </div>
+          <div class="offset-head"><span>SELECTED SIGNAL</span><strong id="junctionName">NORTHWEST</strong></div>
+          <div class="junction-picker" id="junctionPicker" aria-label="Select an intersection"></div>
+          <div class="offset-control"><button id="offsetMinus" type="button" aria-label="Decrease offset by two seconds">−</button><div><strong id="offsetValue">0s</strong><span>START OFFSET</span></div><button id="offsetPlus" type="button" aria-label="Increase offset by two seconds">+</button></div>
+          <div class="cycle"><div class="cycle-top"><span>ONE FULL CYCLE</span><strong id="cycleValue">62s</strong></div><div id="cycleBar" class="cycle-bar"></div><p>Amber clearance is fixed at 3 seconds after each vehicle phase. People cross together during all-walk.</p></div>
+        </aside>
+      </section>
+      <section class="readout"><div class="readout-heading"><div><span class="eyebrow">THE AFTERMATH</span><h2>Every second has a cost.</h2></div><p>Same arrivals on every run. Change the plan, then compare what happens.</p></div><div class="score-grid"><div class="big-score"><span>FAIR CITY SCORE</span><strong id="score">—</strong><div class="target">TARGET <b id="target">70</b> <span id="verdict">RUN A PLAN TO SEE HOW IT HOLDS UP</span></div></div><div class="metric"><span>VEHICLE DELAY</span><strong id="vehicleDelay">—</strong><small>AVERAGE SECONDS, BUSES WEIGHTED</small></div><div class="metric"><span>PEDESTRIAN WAIT</span><strong id="pedestrianWait">—</strong><small>AVERAGE SECONDS</small></div><div class="metric"><span>STILL ON THE GRID</span><strong id="backlog">—</strong><small>AT END OF THREE MINUTES</small></div></div><div class="chart-wrap"><div class="chart-title"><span>QUEUE PRESSURE</span><span>0 → 3 MIN</span></div><canvas id="chart" aria-label="Queue length over simulation time" role="img"></canvas></div><div id="analysis" class="analysis">Press <b>Run the city</b> to see how your timing plan handles a repeatable stream of travelers.</div></section>
+      <section class="footnote"><div class="number">01 — 05</div><p>Junction is a game with a deliberately simplified traffic model. Its score is for these fictional challenges; it is not a safety assessment or a traffic engineering recommendation.</p><a href="https://github.com/highsierralabs/End_of_week_challenge" target="_blank" rel="noopener noreferrer">BEHIND THE BUILD ↗</a></section>
+    </main>
+  </div>
+  <dialog id="helpDialog"><form method="dialog"><button class="dialog-close" aria-label="Close instructions">×</button><span class="eyebrow">THE QUICK START</span><h2>Find a rhythm for everyone.</h2><ol><li><b>Pick a challenge.</b> Every scenario brings the same travelers on every attempt.</li><li><b>Set the green times.</b> East–west and north–south traffic take turns. All-walk gives people a protected crossing.</li><li><b>Offset the lights.</b> Click an intersection on the grid and use + or − to shift its start time. Try a wave along a corridor.</li><li><b>Run and compare.</b> A three-minute round reveals delay, waiting and anyone left on the grid. A short walk phase loses points because the crossing cannot clear.</li></ol><p>The simulation is intentionally abstract. Vehicles follow straight corridors, and all modes obey their signals.</p><button class="primary" type="submit">LET'S GO ↗</button></form></dialog>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
