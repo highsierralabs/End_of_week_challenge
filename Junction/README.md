@@ -45,16 +45,38 @@ MIT licence: see [LICENSE](../LICENSE). Third-party notices: [THIRD-PARTY-NOTICE
 
 ## Build cost
 
-The run started on 3 December 2026 at 06:42:08 Pacific. This section was cut off at 07:45:58 Pacific, after 1 h 03 min 50 s of wall time. At that cutoff the game, model checks, desktop and phone browser checks, media, documentation, manifest and generated gallery were complete. The release commit, full gate, tag, push, Pages deployment and live-site check remained.
+What the build took, from Codex's own records of the session: the token usage and the weekly meter it logs with each
+API response, summed by [`tools/build-cost-codex.mjs`](../tools/build-cost-codex.mjs). The run started on 3 December
+2026 at 06:41 Pacific. The figures run to the session's last response at 07:59, four minutes after the release was
+tagged and pushed at 07:55, so the release steps are in them. They were added after the release: the first version of
+this section, written at 07:46, had only the meter, because the skill did not yet point to these records.
 
-| Measure | Recorded value |
+| | |
 |---|---|
-| Codex seven-day account meter at start | 0% used |
-| Codex seven-day account meter at cutoff | 0% used |
-| Allowance for this run | Up to 50% of the weekly window |
+| Elapsed, wall clock | 1 h 18 min |
+| Model time | not recorded by Codex |
+| Models | GPT-6-Sol (`gpt-6-sol`, reasoning effort high, then xhigh) for the main session; Codex's approval reviewer (`codex-auto-review`, effort low) for the commands it was asked to approve |
+| API responses | 166 |
+| Output tokens (of them reasoning) | 51,166 (12,869) |
+| Input tokens: uncached / cached | 225,777 / 15,562,752 |
+| Cost | not metered: Codex does not meter one |
+| The account's Codex weekly meter (plan `prolite`) during the run | from 0% to 1% |
+| Allowance for this run | up to 50% of the week |
 | Weekly reset | 10 December 2026, 06:31 Pacific |
-| Model names | Not available in the Codex usage record |
-| Response and token counts | Not metered |
-| Dollar cost | Not available |
 
-The weekly meter covers the whole account, including other sessions; its unchanged displayed percentage does not establish that this run used no tokens. Machine work, browser tests and deployment are outside model usage. No per-agent accounting is available.
+| Agent | Model | API responses | Input, uncached | Input, cached | Output (of it reasoning) | First to last response |
+|---|---|---:|---:|---:|---:|---:|
+| Main session (design, the game, checks, captures, documentation, release) | `gpt-6-sol` | 112 | 101,675 | 12,045,184 | 46,789 (11,652) | 78 min |
+| Approval reviewer | `codex-auto-review` | 54 | 124,102 | 3,517,568 | 4,377 (1,217) | 29 min |
+
+How to read these:
+
+- **The meter moves in whole points.** Codex records the weekly meter as a whole percentage, so this run's use is
+  bounded, not measured: the meter read 0% at the start and at the 07:46 cutoff, and 1% at the last response. The token
+  counts are the precise measure.
+- **The meter is the account's.** It counts every Codex session on the account, so it is an upper bound if others ran.
+- **The approval reviewer is counted.** It is a separate model that Codex ran to approve commands during the run, so its
+  tokens are part of what the run used.
+- **Output tokens include the reasoning tokens.** The figure in brackets is the part of them that was reasoning.
+- **Not counted:** the machine's own work (the browser checks, the gate's builds), the Pages deploy, and model time,
+  which Codex's records do not give.
