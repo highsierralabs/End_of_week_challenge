@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ede9da">
+<meta name="description" content="Walk a tidal causeway, take three wax rubbings and find what the sea left in Bellstrand. An original illustrated short story.">
+<title>Low Water · Bellstrand</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' rx='15' fill='%23233f3c'/%3E%3Ccircle cx='49' cy='27' r='12' fill='%23e9a16a'/%3E%3Cpath d='m5 59 21-26 15 20 10-10 24 16' fill='%23a9bfab'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<a class="skip" href="#story">Skip to the story</a>
+<div class="wrap">
+<header><div class="mast"><span class="brand-icon" aria-hidden="true"><i></i></span><span>Bellstrand</span></div>
+<nav aria-label="Field walk controls"><button id="sound" type="button" aria-pressed="false"><span aria-hidden="true">♫</span> <span id="sound-label">Sound off</span></button><button type="button" id="book"><span class="book-icon" aria-hidden="true"></span> Fieldbook <span id="count">0</span></button></nav></header>
+<main id="story" tabindex="-1">
+<figure id="plate"><canvas id="land" role="img"></canvas><div id="pins"></div><figcaption><span id="plate-caption"></span><span id="plate-time"></span></figcaption></figure>
+<section id="copy" aria-labelledby="title"><div class="title-column"><div id="location"></div><h1 id="title" tabindex="-1"></h1><p id="subtitle"></p></div><div class="body-column"><p id="narration"></p><p id="after"></p><div id="actions"></div></div></section>
+</main>
+<footer><span id="position">An illustrated field walk</span><span id="footer-right">Three wax impressions</span></footer>
+</div>
+<dialog id="note-dialog" aria-labelledby="note-title"><button class="close" type="button" aria-label="Close field note">×</button><div class="eyebrow">Field note</div><h2 id="note-title"></h2><p id="note-text"></p><button type="button" class="primary done">Back to the view</button></dialog>
+<dialog id="book-dialog" aria-labelledby="book-title"><button class="close" type="button" aria-label="Dismiss notebook">×</button><div class="eyebrow">Bellstrand</div><h2 id="book-title">Your fieldbook</h2><div id="sheets"></div><button type="button" class="primary done">Close fieldbook</button></dialog>
+<dialog id="wax-dialog" aria-labelledby="wax-title"><div class="dialog-head"><span class="eyebrow" id="wax-meta"></span><button type="button" id="leave-wax" aria-label="Put paper away">×</button></div><h2 id="wax-title">Take an impression</h2><p id="wax-lead"></p><canvas id="wax" aria-label="Wax rubbing surface. Drag to rub, or use the button below."></canvas><div class="wax-meter"><progress max="1" value="0" aria-label="Wax coverage"></progress><span id="pct">0%</span></div><div id="wax-bottom"><span>Rub back and forth across the sheet.</span><button id="finish-wax" type="button">Rub automatically</button></div></dialog>
+<noscript>This illustrated walk requires JavaScript to draw its landscapes and rubbings.</noscript>
+<script type="module" src="./app.js"></script></body></html>

@@ -116,3 +116,4 @@
 | EOWC-CHG-20261203-047 | Low Water foundation, recoverable state and branch transition tests. |
 | EOWC-CHG-20261203-048 | Original score, two route-specific codas, gesture-gated playback and five cue tests. |
 | EOWC-CHG-20261203-049 | Four original relief plates, normalized wax coverage and touch handling. |
+| EOWC-CHG-20261203-050 | Illustrated field walk, optional close observations, accessible rubbing desk, saved routes and two original endings. |
