@@ -1,0 +1,12 @@
+.earlier-sheets{margin-top:20px;border-top:1px solid var(--ink);padding-top:12px}
+.earlier-sheets h3{margin:0 0 8px;font:normal 21px/1.2 var(--serif)}
+.earlier-sheets details{border-bottom:1px solid var(--line)}
+.earlier-sheets summary{min-height:46px;display:flex;align-items:center;gap:10px;cursor:pointer;font:bold 14px/1.4 var(--sans);list-style:none}
+.earlier-sheets summary::-webkit-details-marker{display:none}
+.earlier-sheets summary::after{content:'';display:block;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-left:auto;margin-right:5px}
+.earlier-sheets details[open]>summary::after{transform:rotate(225deg)}
+.crossing-stamp{width:42px;height:30px;flex:none;background:#e9e2cf;border:1px solid #b5b8a4}
+.crossing-print{padding:3px 0 13px}
+.crossing-print canvas{display:block;width:min(100%,330px);height:auto;margin:0 auto 12px;border:1px solid var(--line)}
+.crossing-print p{margin:5px 0 10px;font:16px/1.42 var(--serif)}
+.crossing-print .save-status:empty{display:none}

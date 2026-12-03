@@ -1,5 +1,6 @@
 import { initial, restore, advance, impressions, stopAt } from './model.js';
 import { mountComparison } from './overlay.js';
+import { createCrossings, appendEarlierSheets } from './crossings.js';
 import { renderChart } from './chart.js';
 import { saveKeepsake } from './keepsake.js';
 import { paintDetail } from './details.js';
@@ -17,6 +18,7 @@ function write(key, value) { try { localStorage.setItem(key, value); } catch { /
 function savedWalk() { try { return restore(JSON.parse(read(saveKey))); } catch { return initial(); } }
 
 let state = savedWalk();
+const crossings = createCrossings(state);
 const score = createScore();
 const waxSave = createWaxSave();
 let soundWanted = read(soundKey) === 'on';
@@ -168,6 +170,7 @@ function renderBook() {
     words.append(title, place, description); row.append(image, words); sheets.append(row);
   }
   sheets.prepend(renderChart(state));
+  appendEarlierSheets(tools, crossings.list(), state.phase === 'ending' ? state.route : null);
 }
 $('book').addEventListener('click', () => { renderBook(); score.cue('page'); show($('book-dialog')); });
 
@@ -196,6 +199,7 @@ function transition(action) {
   if (next === state) return;
   state = next;
   write(saveKey, JSON.stringify(state));
+  crossings.remember(state);
   if (['impression','retrace','restart'].includes(action)) waxSave.clear();
   score.cue(action === 'impression' ? 'impression' : next.phase === 'ending' ? 'home' : next.phase === 'fork' ? 'fork' : 'page');
   render();

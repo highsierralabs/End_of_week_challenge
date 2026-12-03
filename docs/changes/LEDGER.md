@@ -127,3 +127,4 @@
 | EOWC-CHG-20261203-058 | Two route-specific 1800 by 2520 PNG keepsakes from the real scenery and three rubbings, with a retryable local download. |
 | EOWC-CHG-20261203-059 | Original coastal chart with responsive labels, walked routes, current position and a textual itinerary. |
 | EOWC-CHG-20261203-060 | Two hands-on tracing comparisons and accessible alternatives reveal the fate of the chosen carving. |
+| EOWC-CHG-20261203-061 | A returning walker can reopen and reprint each completed route without seeing any unvisited ending. |
