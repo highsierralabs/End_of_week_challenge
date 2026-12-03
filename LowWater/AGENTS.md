@@ -13,3 +13,5 @@ From the repository on this machine, `node --version` printed v24.14.1, `npm --v
 - Assumed. Browser touch emulation can check responsive geometry and input handling. Physical device rendering and audio need separate evidence.
 
 From LowWater, run `npm run check` for syntax and model tests and `npm run build` to copy the static site into dist. Both commands ran on the foundation.
+
+After building, run `npm run smoke` for the Chromium production journey. `npm run smoke -- --capture` also writes browser stills to the ignored shots folder. Both use the nested Pages path.
