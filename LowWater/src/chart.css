@@ -1,0 +1,36 @@
+.coast-chart {
+  margin: 0 0 12px;
+  border: 1px solid #9b9e85;
+  background: #ece5ce;
+  color: #28483f;
+}
+.coast-chart h3 {
+  margin: 0;
+  padding: 7px 11px 6px;
+  border-bottom: 1px solid #aeb39b;
+  font: italic 18px/1.15 Georgia, serif;
+  letter-spacing: -.02em;
+}
+.coast-chart canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.coast-chart figcaption {
+  display: grid;
+  gap: 3px;
+  justify-content: start;
+  background: #eee8d4;
+  color: #3c554b;
+  border-top: 1px solid #aeb39b;
+  padding: 7px 10px 9px;
+  font: 12px/1.4 var(--sans);
+  letter-spacing: 0;
+}
+.coast-chart figcaption strong {
+  color: #743625;
+  font-weight: 700;
+}
+@media (max-width: 360px) {
+  .coast-chart { margin-inline: -8px; }
+}

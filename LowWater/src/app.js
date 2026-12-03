@@ -1,4 +1,5 @@
 import { initial, restore, advance, impressions, stopAt } from './model.js';
+import { renderChart } from './chart.js';
 import { saveKeepsake } from './keepsake.js';
 import { paintDetail } from './details.js';
 import { plates, routeNames, sceneFor } from './story.js';
@@ -165,6 +166,7 @@ function renderBook() {
     description.textContent = plates[id].markDescription;
     words.append(title, place, description); row.append(image, words); sheets.append(row);
   }
+  sheets.prepend(renderChart(state));
 }
 $('book').addEventListener('click', () => { renderBook(); score.cue('page'); show($('book-dialog')); });
 
