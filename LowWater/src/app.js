@@ -20,6 +20,12 @@ function savedWalk() { try { return restore(JSON.parse(read(saveKey))); } catch 
 let state = savedWalk();
 const crossings = createCrossings(state);
 const score = createScore();
+const soundAvailable = Boolean(globalThis.AudioContext || globalThis.webkitAudioContext);
+if (!soundAvailable) {
+  const control = /** @type {HTMLButtonElement} */ ($('sound'));
+  control.disabled=true;
+  $('sound-label').textContent='Sound unavailable';
+}
 const waxSave = createWaxSave();
 let soundWanted = read(soundKey) === 'on';
 let sounding = false;
@@ -39,7 +45,7 @@ let logicalWidth = 0, logicalHeight = 0, scale = 1;
 
 function applySoundLabel() {
   $('sound').setAttribute('aria-pressed', String(sounding));
-  $('sound-label').textContent = sounding ? 'Sound on' : 'Sound off';
+  $('sound-label').textContent = !soundAvailable ? 'Sound unavailable' : sounding ? 'Sound on' : 'Sound off';
 }
 async function setSound(wanted, remember = true) {
   const epoch = ++soundEpoch;
@@ -132,8 +138,10 @@ function note(detail,index) {
   detailArt.setAttribute('aria-label', 'Field sketch of the ' + detail[0].toLowerCase());
   $('note-title').textContent = detail[0];
   $('note-text').textContent = detail[1];
-  score.cue('page'); show($('note-dialog')); paintNote();
+  score.observe(stopAt(state),index); show($('note-dialog')); paintNote();
 }
+
+$('note-dialog').addEventListener('close', () => score.endObservation());
 
 function renderBook() {
   const sheets = $('sheets');
@@ -290,6 +298,10 @@ function render() {
   $('actions').replaceChildren();
   switch (phase) {
     case 'cover':
+      if (!soundAvailable) {
+        button('Walk the causeway', () => transition('begin'));
+        break;
+      }
       button(sounding ? 'Walk the causeway' : 'Walk with sound', () => { void setSound(true); transition('begin'); });
       if (!sounding) button('Walk in silence', () => { void setSound(false); transition('begin'); },'text-button',false);
       break;

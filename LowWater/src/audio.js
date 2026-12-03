@@ -1,3 +1,5 @@
+import { playObservation } from './foley.js';
+
 // Low Water, an original chamber score in six. Notes are [eighth-note offset,
 // MIDI pitch, length in eighth notes]. The first three pitches form the call
 // the walker hears again across the bay.
@@ -98,7 +100,7 @@ function instrument(ctx) {
     source.start(when, (when % 0.16));
     source.stop(when + duration + 0.01);
   }
-  return { tone, brush };
+  return { tone, brush, grain };
 }
 
 function part(view) {
@@ -130,11 +132,18 @@ export function createScore() {
   let bar = 0, cursor = 0, start = 0;
   let events = [];
   let lastWax = -1;
+  let closeObservation;
+
+  function endObservation() {
+    closeObservation?.();
+    closeObservation = undefined;
+  }
 
   // Disconnect the old track synchronously so hidden pages and muted scores
   // cannot emit even already-scheduled notes.
   function stopPlayback() {
     active = false;
+    endObservation();
     clearInterval(timer);
     timer = undefined;
     musicBus?.disconnect();
@@ -240,9 +249,17 @@ export function createScore() {
     disable() { requested = false; hush(); },
     setScene(next) {
       const previous = part(view);
+      if (next.phase !== view.phase || next.stop !== view.stop || next.route !== view.route) endObservation();
       view = { phase: next.phase, stop: next.stop, route: next.route };
       if (active && previous !== part(view)) beginPiece();
     },
+    observe(stop, index) {
+      endObservation();
+      if (active && !page?.hidden && ctx.state === 'running') {
+        closeObservation = playObservation(ctx, master, voices.grain, stop, index);
+      }
+    },
+    endObservation,
     cue(name) {
       if (!active || page?.hidden || ctx.state !== 'running') return;
       const t = ctx.currentTime + 0.008;
