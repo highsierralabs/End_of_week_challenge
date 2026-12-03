@@ -123,3 +123,4 @@
 | EOWC-FIX-20261203-054 | Phone and keyboard repairs: preserve unfinished rubbings, accept the first tap after a swipe, anchor field notes to their landmarks, describe impressions and recover sound on input after reload. |
 | EOWC-CHG-20261203-055 | Pinned typechecking and linting with a clean flat output and tests scoped to the committed test suite. |
 | EOWC-CHG-20261203-056 | Cross-engine visitor audit covers keyboard paths, access to field notes, storage denial, audio unlock and real browser-dispatched touch strokes. |
+| EOWC-CHG-20261203-057 | Eight original close-up plates for the inspectable landmarks, drawn at the dimensions of the open note. |

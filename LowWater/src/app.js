@@ -1,4 +1,5 @@
 import { initial, restore, advance, impressions, stopAt } from './model.js';
+import { paintDetail } from './details.js';
 import { plates, routeNames, sceneFor } from './story.js';
 import { paintLandscape, hotspotPosition } from './landscape.js';
 import { mountRubbing, paintImpression } from './rubbing.js';
@@ -111,10 +112,22 @@ for (const dialog of document.querySelectorAll('dialog')) {
   dialog.querySelectorAll('.done,.close').forEach(btn => btn.addEventListener('click', () => dialog.close()));
   dialog.addEventListener('close', animate);
 }
-function note(detail) {
+let activeNote = null;
+const detailArt = /** @type {HTMLCanvasElement} */ ($('detail-art'));
+function paintNote() {
+  if (!activeNote || !detailArt.clientWidth) return;
+  const width=detailArt.clientWidth, height=detailArt.clientHeight, ratio=Math.min(2,devicePixelRatio || 1);
+  detailArt.width=Math.round(width*ratio); detailArt.height=Math.round(height*ratio);
+  const context=detailArt.getContext('2d'); context.scale(ratio,ratio);
+  paintDetail(context,width,height,activeNote.stop,activeNote.index);
+}
+new ResizeObserver(paintNote).observe(detailArt);
+function note(detail,index) {
+  activeNote = {stop: stopAt(state), index};
+  detailArt.setAttribute('aria-label', 'Field sketch of the ' + detail[0].toLowerCase());
   $('note-title').textContent = detail[0];
   $('note-text').textContent = detail[1];
-  score.cue('page'); show($('note-dialog'));
+  score.cue('page'); show($('note-dialog')); paintNote();
 }
 
 function renderBook() {
@@ -228,7 +241,7 @@ function render() {
       const pin = document.createElement('button'); pin.type = 'button'; pin.className = 'pin';
       const leader = document.createElement('i'); leader.className = 'leader'; leader.setAttribute('aria-hidden','true');
       pin.setAttribute('aria-label', 'Examine ' + detail[0].toLowerCase()); pin.title = detail[0];
-      pin.dataset.pin = i; pin.addEventListener('click', () => note(detail)); $('pins').append(leader,pin);
+      pin.dataset.pin = i; pin.addEventListener('click', () => note(detail,i)); $('pins').append(leader,pin);
     }
   }
   placePins();
