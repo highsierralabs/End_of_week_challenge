@@ -1,5 +1,6 @@
 import { initial, restore, advance, impressions, stopAt } from './model.js';
 import { mountComparison } from './overlay.js';
+import { decorateRouteChoice } from './fork.js';
 import { createPlateTurn } from './turn.js';
 import { createCrossings, appendEarlierSheets } from './crossings.js';
 import { renderChart } from './chart.js';
@@ -226,6 +227,7 @@ function button(label, run, cls = 'primary', withArrow = true) {
     arrow.setAttribute('aria-hidden','true'); arrow.textContent = '→'; item.append(arrow);
   }
   item.addEventListener('click', run); $('actions').append(item);
+  return item;
 }
 
 function wax() {
@@ -314,7 +316,10 @@ function render() {
     case 'found':
       button(['Follow the road', 'Walk to the school', 'Return to the village'][state.index], () => transition('continue')); break;
     case 'fork':
-      for (const [id, name] of Object.entries(routeNames)) button(name, () => transition(id),'choose'); break;
+      for (const [id, name] of Object.entries(routeNames)) {
+        decorateRouteChoice(button(name, () => transition(id),'choose'),id);
+      }
+      break;
     case 'shore':
       button('Hold up the rubbing', compare);
       button('Read the ending', () => transition('recognize'),'text-button',false);

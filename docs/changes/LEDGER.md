@@ -130,3 +130,4 @@
 | EOWC-CHG-20261203-061 | A returning walker can reopen and reprint each completed route without seeing any unvisited ending. |
 | EOWC-CHG-20261203-062 | Eight synthesized field-note sounds follow the observed objects and respect mute, visibility and dialog dismissal. |
 | EOWC-CHG-20261203-063 | Brief relief-print transitions preserve pointer and keyboard access and respect motion preferences. |
+| EOWC-CHG-20261203-064 | Two original destination prints with adjacent, accessible route descriptions and roomy phone targets. |
