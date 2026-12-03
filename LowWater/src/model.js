@@ -11,13 +11,13 @@ export function restore(value) {
   if (!Number.isInteger(index) || index < 0 || index > 2) return initial();
   if (index === 0 ? route !== null : !ROUTES.includes(route)) return initial();
   if ((phase === 'cover' || phase === 'fork') && index !== 0) return initial();
-  if (phase === 'ending' && index !== 2) return initial();
+  if (['shore','ending'].includes(phase) && index !== 2) return initial();
   return { version: 1, phase, index, route };
 }
 
 export function impressions(s) {
   if (s.phase === 'cover') return [];
-  const count = s.index + Number(['found', 'fork', 'ending'].includes(s.phase));
+  const count = s.index + Number(['found', 'fork', 'shore', 'ending'].includes(s.phase));
   return ['quay', s.route, 'school'].slice(0, count);
 }
 
@@ -31,7 +31,8 @@ export function advance(s, action) {
       if (action !== 'continue') return s;
       if (s.index === 0) return next('fork');
       if (s.index === 1) return next('arrival', { index: 2 });
-      return next('ending');
+      return next('shore');
+    case 'shore': return action === 'recognize' ? next('ending') : s;
     case 'fork':
       return ROUTES.includes(action) ? next('arrival', { index: 1, route: action }) : s;
     case 'ending':

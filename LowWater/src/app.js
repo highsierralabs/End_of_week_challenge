@@ -1,4 +1,5 @@
 import { initial, restore, advance, impressions, stopAt } from './model.js';
+import { mountComparison } from './overlay.js';
 import { renderChart } from './chart.js';
 import { saveKeepsake } from './keepsake.js';
 import { paintDetail } from './details.js';
@@ -170,6 +171,26 @@ function renderBook() {
 }
 $('book').addEventListener('click', () => { renderBook(); score.cue('page'); show($('book-dialog')); });
 
+const compareDialog = /** @type {HTMLDialogElement} */ ($('compare-dialog'));
+let comparison = null;
+let aligned = false;
+function compare() {
+  show(compareDialog);
+  const range = /** @type {HTMLInputElement} */ ($('register')); range.value = '0';
+  const route = state.route;
+  comparison = mountComparison($('tracing'), range, route, matched => {
+    aligned = matched;
+    $('compare-status').textContent = matched ? (route === 'orchard' ? 'The same missing bite. The same leaf curled left.' : 'Even the longer tail feather falls in the same cut.') : 'The cut in the wood is just visible through the paper.';
+    $('compare-action').textContent = matched ? 'Lower the sheet' : 'Align the sheet';
+    range.setAttribute('aria-valuetext', matched ? 'The two marks match' : range.value + '% across');
+  });
+}
+$('compare-action').addEventListener('click', () => {
+  if (!aligned) { comparison?.align(); score.cue('page'); return; }
+  compareDialog.close(); transition('recognize');
+});
+compareDialog.addEventListener('close', () => { comparison?.destroy(); comparison = null; });
+
 function transition(action) {
   const next = advance(state, action);
   if (next === state) return;
@@ -236,16 +257,17 @@ $('wax-dialog').addEventListener('close', () => { rub?.destroy(); rub = null; })
 function render() {
   scene = sceneFor(state);
   const p = plates[scene], phase = state.phase;
+  const onShore = phase === 'shore';
   const collected = impressions(state).length;
   document.body.dataset.phase = phase;
   $('plate-caption').textContent = p.caption;
-  $('plate-time').textContent = p.time + '  /  ' + (phase === 'ending' ? 'Flood tide' : 'Field time');
+  $('plate-time').textContent = p.time + '  /  ' + (phase === 'ending' || onShore ? 'Flood tide' : (state.index === 2 ? 'Tide rising' : 'Ebb tide'));
   land.setAttribute('aria-label', p.description);
-  $('location').textContent = phase === 'cover' ? 'A tidal island story' : phase === 'fork' ? 'The road divides' : phase === 'ending' ? 'On the dry shore' : 'Stop ' + (state.index + 1) + ' of 3 · ' + p.label;
-  $('title').textContent = phase === 'fork' ? 'Two ways inland' : phase === 'found' ? p.foundTitle : p.title;
+  $('location').textContent = phase === 'cover' ? 'A tidal island story' : phase === 'fork' ? 'The road divides' : phase === 'ending' || onShore ? 'On the dry shore' : 'Stop ' + (state.index + 1) + ' of 3 · ' + p.label;
+  $('title').textContent = phase === 'fork' ? 'Two ways inland' : phase === 'found' ? p.foundTitle : onShore ? (state.route === 'orchard' ? 'Above the school door' : 'A boat at the landing') : p.title;
   $('subtitle').textContent = p.subtitle || '';
-  $('narration').textContent = phase === 'fork' ? 'At the far end of the quay, steps climb to the old orchard. Off to the right a pair of iron rails leads to the boatbuilders’ slip. You have one sheet for this part of the walk. Which way will you go?' : phase === 'found' ? p.found : p.text;
-  $('after').textContent = p.after || '';
+  $('narration').textContent = phase === 'fork' ? 'At the far end of the quay, steps climb to the old orchard. Off to the right a pair of iron rails leads to the boatbuilders’ slip. You have one sheet for this part of the walk. Which way will you go?' : phase === 'found' ? p.found : onShore ? (state.route === 'orchard' ? 'The new school is on the dry side of the bay. A child waits in the open doorway. Something cut into the timber above her head makes you reach for the second sheet.' : 'The morning ferry is coming alongside. On the stern, just above the wash, a carving catches the light. You unfold the second sheet while the boat is still turning.') : p.text;
+  $('after').textContent = onShore ? '' : p.after || '';
   $('position').textContent = phase === 'cover' ? 'A self-paced walk · About five minutes' : p.label + ' · Bellstrand';
   $('footer-right').textContent = phase === 'cover' ? 'Two paths across the bay' : collected + ' of 3 impressions';
   $('count').textContent = String(collected);
@@ -273,6 +295,10 @@ function render() {
       button(['Follow the road', 'Walk to the school', 'Return to the village'][state.index], () => transition('continue')); break;
     case 'fork':
       for (const [id, name] of Object.entries(routeNames)) button(name, () => transition(id),'choose'); break;
+    case 'shore':
+      button('Hold up the rubbing', compare);
+      button('Read the ending', () => transition('recognize'),'text-button',false);
+      break;
     case 'ending':
       button('Revisit the fork', () => transition('retrace'));
       button('View your fieldbook', () => { renderBook(); show($('book-dialog')); },'text-button',false);

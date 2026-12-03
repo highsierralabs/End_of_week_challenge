@@ -95,6 +95,7 @@ async function keyboardWalk(browser) {
       await keyPress(page, 'Walk to the school');
       await keyboardRub(page);
       await keyPress(page, 'Return to the village');
+      await keyPress(page, 'Read the ending');
       await page.getByRole('heading', { name: ending }).waitFor();
       await noSideScroll(page);
       await keyPress(page, 'Open fieldbook, 3 impressions');

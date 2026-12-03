@@ -40,6 +40,11 @@ async function finish(page, route) {
   await click(page,route === 'orchard' ? 'Orchard stair' : 'Old slipway');
   await rub(page); await click(page,'Walk to the school');
   await rub(page); await click(page,'Return to the village');
+  await click(page, 'Hold up the rubbing');
+  if (route === 'orchard') {
+    const slider=page.locator('#register'); await slider.focus(); await slider.press('End');
+  } else await click(page,'Align the sheet');
+  await click(page,'Lower the sheet');
   const title = await page.locator('h1').innerText();
   assert.equal(title,route === 'orchard' ? 'The pear is still in season' : 'The swallow still goes to sea');
 }

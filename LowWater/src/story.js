@@ -55,7 +55,7 @@ export const plates = {
       ['Empty sill', 'Two square sockets are full of clear water. There was a timber here once. Somebody lifted it cleanly out, without breaking the stone.', .67, .75],
     ],
     foundTitle: 'The height of a child',
-    found: 'The little cuts come through as a ladder of light. Above them sits the mason’s circle. Another marked piece, meant to find its way back to its neighbour. Water taps the bottom of the lane. Time to cross.',
+    found: 'The little cuts come through as a ladder of light. Between them sits the mason’s circle. Another marked piece, meant to find its way back to its neighbour. Water taps the bottom of the lane. Time to cross.',
     markDescription: 'Child-height notches flank the same divided circle found on the quay.', object: 'The school marks', instruction: 'Smooth your last sheet over the school doorpost.',
   },
   'return-orchard': {
@@ -63,19 +63,19 @@ export const plates = {
     description: 'On the dry hillside the new school has a pear carved above its entrance.',
     title: 'The pear is still in season',
     text: 'In the upper village a child holds the school door for you. Above her head is a pear. One bite missing. One leaf curled left. You open your second sheet and hold it up. The gate is gone, but someone carried its other post up the hill.',
-    after: 'The child reaches up and gives the pear a pat on her way inside. The wood is shiny there.',
+    after: 'Halfway through the door, the child looks up to see what you are looking at. She smiles as if you have just learned somebody’s name.',
   },
   'return-slipway': {
     caption: 'The morning ferry', label: 'Upper village', time: '08:10', tide: .86,
     description: 'A working ferry rides at the new landing, a fork-tailed swallow carved across its stern.',
     title: 'The swallow still goes to sea',
     text: 'The morning ferry turns at the new landing. A swallow slides across the water on its stern. One tail feather longer than the other. You open your second sheet. The boatbuilder had a pair of birds. One stayed to watch the slip. One went afloat.',
-    after: 'The ferryman takes a painter in his hand. For a moment the painted bird and its reflection fly alongside.',
+    after: 'The ferryman catches the rope. The swallow comes to rest against the landing, ready for the next crossing.',
   },
 };
 export const routeNames = { orchard: 'Orchard stair', slipway: 'Old slipway' };
 export function sceneFor(s) {
   if (s.phase === 'cover') return 'cover';
-  if (s.phase === 'ending') return 'return-' + s.route;
+  if (['shore','ending'].includes(s.phase)) return 'return-' + s.route;
   return ['quay', s.route, 'school'][s.index];
 }

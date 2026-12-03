@@ -1,0 +1,6 @@
+#compare-dialog{width:min(640px,calc(100% - 20px))}#compare-dialog h2{padding-right:18px}
+#tracing{width:100%;aspect-ratio:2/1;display:block;margin:16px 0 10px;border:1px solid var(--ink);touch-action:none;cursor:grab}#tracing:active{cursor:grabbing}
+#register{accent-color:var(--ink);width:100%;margin:3px 0;min-height:36px}
+#compare-dialog label{display:block;margin-top:10px;font:600 13px var(--sans)}
+#compare-status{min-height:1.5em;color:var(--muted);font:italic 16px/1.4 var(--serif);margin:4px 0 14px}
+#compare-action{min-width:12em}

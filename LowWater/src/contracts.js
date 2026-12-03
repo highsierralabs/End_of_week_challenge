@@ -17,4 +17,4 @@
 export const STOPS = Object.freeze(['quay', 'orchard', 'slipway', 'school']);
 export const ROUTES = Object.freeze(['orchard', 'slipway']);
 export const SCENES = Object.freeze(['cover', ...STOPS, 'return-orchard', 'return-slipway']);
-export const PHASES = Object.freeze(['cover', 'arrival', 'rubbing', 'found', 'fork', 'ending']);
+export const PHASES = Object.freeze(['cover', 'arrival', 'rubbing', 'found', 'fork', 'shore', 'ending']);

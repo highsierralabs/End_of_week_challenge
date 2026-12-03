@@ -4,7 +4,7 @@ import { advance, initial, restore, impressions } from '../src/model.js';
 for (const route of ['orchard', 'slipway']) {
   test('a complete walk through ' + route, () => {
     let state = initial();
-    for (const step of ['begin','inspect','impression','continue',route,'inspect','impression','continue','inspect','impression','continue']) {
+    for (const step of ['begin','inspect','impression','continue',route,'inspect','impression','continue','inspect','impression','continue','recognize']) {
       const next = advance(state, step);
       assert.notDeepEqual(next, state);
       assert.deepEqual(next, restore(next));
