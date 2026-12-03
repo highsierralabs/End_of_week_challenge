@@ -108,8 +108,9 @@ tool runs in, so a fork regenerates the README once to point it at itself.
 
 1. The challenge folder has a README that says what the build is, how to run it and what was verified. A build run
    by the skill ends its README with a `## Build cost` section: time, tokens per agent, the metered cost and the
-   weekly meter, as the skill sets out (section 6 of the Claude Code copy, section 4 of the Codex copy, which records
-   what Codex's own records support) (Lightbox is the first; Cascade and Drumhead predate the rule).
+   weekly meter, as the skill sets out (section 6 of the Claude Code copy, summed by `tools/build-cost.mjs`; section 4
+   of the Codex copy, summed by `tools/build-cost-codex.mjs`, where the cost is "not metered" because Codex does not
+   meter one) (Lightbox is the first; Cascade and Drumhead predate the rule).
 2. `THIRD-PARTY-NOTICES.md` lists any third-party code, data or assets the build ships.
 3. The manifest entry is added, with its card image, the README's lead clip and a `caption`, and
    `node tools/build-readme.mjs` is run to put it in the root README's gallery.
