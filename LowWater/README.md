@@ -53,3 +53,34 @@ The accessibility pass exercised 46 screen and viewport combinations at 1200 and
 A continuous production test spent 300 seconds on the orchard route, opened six observations, rubbed three sheets manually and finished the comparison. It sampled 4,274 audio windows. The largest sampled absolute amplitude was 0.225 and the final 92 windows were silent. The test prescribed that pace. Visitors set their own.
 
 The [architecture](architecture.md), [working guide](AGENTS.md) and [task plans](plans/) record the implementation and its checks. The story, illustrations and score were made for this build under the [repository licence](../LICENSE).
+
+## Build cost
+
+Codex session records cover the design, implementation, visitor testing and local gallery preview through **2026-12-03 22:00:39 UTC**. The release commit, final full gate, tag, push, Pages deployment and live checks followed this cutoff.
+
+| Measure | Recorded value |
+|---|---|
+| Start | 2026-12-03 21:15:05 UTC |
+| Elapsed wall clock to cutoff | 46 minutes, rounded |
+| Model for all four contributors | GPT-6.2-Astra, `gpt-6.2-astra`, high reasoning effort |
+| API responses | 491 |
+| Output tokens, including reasoning | 190,380 total, including 35,599 reasoning |
+| Input tokens, uncached / cached | 320,550 / 58,664,832 |
+| Dollar cost | Not metered |
+| Weekly account meter, plan `prolite` | 2% at start, 11% at cutoff |
+| Reset | 2026-12-10 14:31:14 UTC |
+| Run allowance | 10 percentage points of the full week, including release |
+
+| Contributor | Model | Responses | Uncached input | Cached input | Output (reasoning) | First to last response |
+|---|---|---:|---:|---:|---:|---:|
+| Main session, story, integration and release preparation | `gpt-6.2-astra` | 202 | 128,882 | 23,665,664 | 57,658 (11,427) | 45 min |
+| Landscape art, field sketches, fork and compact layouts | `gpt-6.2-astra` | 98 | 67,920 | 12,508,672 | 53,309 (7,391) | 31 min |
+| Wax impressions, keepsakes, saved crossings and accessibility | `gpt-6.2-astra` | 99 | 70,384 | 11,936,512 | 41,073 (8,185) | 31 min |
+| Score, sound cues, coastal chart and sustained visitor testing | `gpt-6.2-astra` | 92 | 53,364 | 10,553,984 | 38,340 (8,596) | 31 min |
+
+### How to read these figures
+
+- The weekly meter reports whole percentages. A short unit can leave the displayed number unchanged while consuming allowance. The account-wide change is an upper bound on this run’s contribution if other sessions were active.
+- The counter includes approval-reviewer responses when present because those responses are part of the run. The records here contained the main session and three contributors, with no separate reviewer responses.
+- Output counts include reasoning tokens. Cached and uncached input are reported separately. The records give elapsed wall time and no model-time or dollar-cost measurement.
+- The counts exclude work after the cutoff, other models or services outside these records, local machine work such as drawing, browser tests and builds, and the Pages deployment.

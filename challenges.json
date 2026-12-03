@@ -129,6 +129,22 @@
       "clipAlt": "A ship gathers a train of bright cores, delivers them to a moving pink dance floor and shoots panels off a laser-firing mirror moon",
       "tech": ["Canvas 2D", "Web Audio", "JavaScript"],
       "tag": "disco-salvage-v1.0.0"
+    },
+    {
+      "slug": "low-water",
+      "dir": "LowWater",
+      "title": "Low Water",
+      "tagline": "A walk on the old coast road",
+      "caption": "Walk a road uncovered by the tide, take three wax rubbings and find where one carving went.",
+      "summary": "Cross a fictional tidal island in seven illustrated landscapes with an original score. Take wax impressions by hand, choose a road and carry a field sheet back to the dry shore. The other road leads to a different ending.",
+      "date": "2026-12-04",
+      "madeBy": { "agent": "Codex", "model": "GPT-6.2-Astra", "id": "gpt-6.2-astra" },
+      "image": "LowWater/docs/screenshots/card.jpg",
+      "imageAlt": "A long stone causeway winds across green water to an island village under the rising sun.",
+      "clip": "LowWater/docs/screenshots/walk.gif",
+      "clipAlt": "The tide uncovers the quay and strokes of wax bring a divided circle through a sheet of paper.",
+      "tech": ["Canvas 2D", "Web Audio", "JavaScript"],
+      "tag": "low-water-v1.0.0"
     }
   ]
 }

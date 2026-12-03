@@ -50,6 +50,8 @@ Junction ships no third-party code, fonts, data or assets. Its fictional scenari
 
 Disco Salvage generates its graphics, original score and sound effects in the browser. It ships no third-party code, fonts, data or assets. Playwright is a development dependency used for browser verification.
 
+Low Water’s fictional village, writing, artwork, score and environmental sounds were created for this challenge. The site draws with Canvas 2D and synthesizes audio in the browser. Playwright, axe-core, ESLint and TypeScript are development tools and are excluded from the published browser assets.
+
 ## three.js 0.187.0
 
 https://threejs.org

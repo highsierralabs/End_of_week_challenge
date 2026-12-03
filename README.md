@@ -14,9 +14,9 @@ it resets goes into one build: the agent proposes projects drawn from your own w
 <!-- BEGIN featured -->
 <!-- Generated from challenges.json by tools/build-readme.mjs. Edit the manifest, not this block. -->
 <p align="center">
-<a href="https://highsierralabs.github.io/End_of_week_challenge/disco-salvage/"><img src="DiscoSalvage/docs/screenshots/disco-salvage.gif" alt="A ship gathers a train of bright cores, delivers them to a moving pink dance floor and shoots panels off a laser-firing mirror moon"></a>
+<a href="https://highsierralabs.github.io/End_of_week_challenge/low-water/"><img src="LowWater/docs/screenshots/walk.gif" alt="The tide uncovers the quay and strokes of wax bring a divided circle through a sheet of paper."></a>
 <br>
-<b>Disco Salvage.</b> Tow a train of glittering cores to a roving dance floor, build a synth track and shatter the Mirror Moon.
+<b>Low Water.</b> Walk a road uncovered by the tide, take three wax rubbings and find where one carving went.
 <br>
 <sub>Made by GPT-6.2-Astra in Codex</sub>
 </p>
@@ -32,6 +32,17 @@ Lightbox on, what the run cost.
 <table>
 <tr>
 <td width="50%" valign="top">
+<a href="https://highsierralabs.github.io/End_of_week_challenge/low-water/"><img src="LowWater/docs/screenshots/card.jpg" alt="A long stone causeway winds across green water to an island village under the rising sun."></a>
+<br>
+<b>9. Low Water</b>
+<br>
+Walk a road uncovered by the tide, take three wax rubbings and find where one carving went.
+<br>
+<sub>Made by GPT-6.2-Astra in Codex</sub>
+<br>
+<a href="https://highsierralabs.github.io/End_of_week_challenge/low-water/"><b>Try it</b></a> &middot; <a href="LowWater/README.md">Behind the build</a>
+</td>
+<td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/disco-salvage/"><img src="DiscoSalvage/docs/screenshots/card.jpg" alt="Chrome and pink Disco Salvage lettering beside a mirrored sphere studded with neon crystals under a green aurora"></a>
 <br>
 <b>8. Disco Salvage</b>
@@ -42,6 +53,8 @@ Tow a train of glittering cores to a roving dance floor, build a synth track and
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/disco-salvage/"><b>Try it</b></a> &middot; <a href="DiscoSalvage/README.md">Behind the build</a>
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/junction/"><img src="Junction/docs/screenshots/card.jpg" alt="A four-intersection city grid during a run, with yellow vehicles queued at protected crossings and signal controls to the right"></a>
 <br>
@@ -53,8 +66,6 @@ Tune four traffic lights, run a fictional city and find a fairer way through.
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/junction/"><b>Try it</b></a> &middot; <a href="Junction/README.md">Behind the build</a>
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/endpaper/"><img src="Endpaper/docs/screenshots/card.jpg" alt="A bouquet pattern on the marbling bath: rows of fanned plumes in teal, gold, crimson and white"></a>
 <br>
@@ -66,21 +77,10 @@ Float colour on a bath, comb it into a pattern and pull a marbled print to keep.
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/endpaper/"><b>Try it</b></a> &middot; <a href="Endpaper/README.md">Behind the build</a>
 </td>
-<td width="50%" valign="top">
-<a href="https://highsierralabs.github.io/End_of_week_challenge/loom/"><img src="Loom/docs/screenshots/card.jpg" alt="A Honeysuckle coverlet on the loom, indigo pattern on natural cotton, the warp rising behind it towards the reed"></a>
-<br>
-<b>5. Loom</b>
-<br>
-Weave a coverlet pick by pick on a wooden floor loom, then take the cloth off the loom.
-<br>
-<sub>Made by Claude Opus 5.5 in Claude Code</sub>
-<br>
-<a href="https://highsierralabs.github.io/End_of_week_challenge/loom/"><b>Try it</b></a> &middot; <a href="Loom/README.md">Behind the build</a>
-</td>
 </tr>
 </table>
 
-The 4 newest of 8 builds are shown. **[Browse the full series](https://highsierralabs.github.io/End_of_week_challenge/)**
+The 4 newest of 9 builds are shown. **[Browse the full series](https://highsierralabs.github.io/End_of_week_challenge/)**
 <!-- END builds -->
 
 ## How it works
