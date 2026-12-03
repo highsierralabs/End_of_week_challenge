@@ -137,3 +137,4 @@
 | EOWC-CHG-20261203-068 | Real-time production verification of manual rubbings, scene continuity, score output, mute, final cadence and restored fieldbook. |
 | EOWC-FIX-20261203-069 | Compact landscape dialogs show their controls alongside the artwork, with checks at standard size and magnification. |
 | EOWC-FIX-20261203-070 | Short visible label and a full accessible name for the silent-only browser control. The 320-pixel WebKit keyboard journey and 360-pixel storage-denial visit pass without horizontal overflow. |
+| EOWC-DOC-20261203-071 | Visitor guide, final system and test notes, original gallery card, field note and 82-frame production clip. |

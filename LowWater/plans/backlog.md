@@ -1,3 +1,5 @@
 # Build-out after the first crossing
 
-Evaluate in visitor order after both endings work: direct keyboard and touch use, rereading collected rubbings, the visual link between the fork and the ending, phone framing, audio balance, resuming interrupted sessions, a keepsake made from the actual rubbings, loading and render cost. Give each selected unit a plan before implementation. Preserve the five-minute pace.
+The first complete crossing passed the project browser smoke and the repository gate. The follow-up units added the pocket chart, downloadable sheets, archival reprints, close-up sketches and sounds, physical comparison at the dry shore, ink transitions, fork prints and rereadable observations. The phone and keyboard audits corrected lost first taps, imprecise landmarks, unfinished-sheet recovery, sound reactivation and dialog framing.
+
+The release keeps two paths and three impressions per visit. Adding stops or another ending would lengthen the walk and dilute the single choice. Physical-device and assistive-technology sessions remain outside the observed verification.

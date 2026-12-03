@@ -12,6 +12,12 @@ From the repository on this machine, `node --version` printed v24.14.1, `npm --v
 - Observed. The repository's generated gallery reads the manifest and must be regenerated when the entry changes.
 - Assumed. Browser touch emulation can check responsive geometry and input handling. Physical device rendering and audio need separate evidence.
 
-From LowWater, run `npm run check` for syntax and model tests and `npm run build` to copy the static site into dist. Both commands ran on the foundation.
+From LowWater, `npm ci` installs the lockfile. `npm run check` runs TypeScript 6.0.3 over the JavaScript sources, ESLint 10.16.0 and the Node tests. `npm run build` writes the flat browser assets into dist and removes stale files. These commands ran on the release candidate. The tests use Playwright 1.64.1 and axe-core 4.14.1. All packages are development dependencies.
+
+For deeper checks, run `node scripts/visitor-audit.mjs` for three browser engines, `node scripts/accessibility.mjs` for keyboard, focus and axe rules, and `node scripts/compact-audit.mjs` for landscape phones. `node scripts/long-walk.mjs` takes five real minutes. Each ran against the production build.
+
+Observed. A pointer-only audio unlock after reload could swallow the first click on the sound switch. Both keyboard and pointer activation are covered in the visitor audit. An isolated touchstart default on the rubbing canvas also prevented Chromium from discarding the first tap after a stroke.
+
+Observed. The Windows WebKit test binary did not expose Web Audio. Its narrow-screen checks exercise the visible silent fallback. Use a physical device for device-specific conclusions.
 
 After building, run `npm run smoke` for the Chromium production journey. `npm run smoke -- --capture` also writes browser stills to the ignored shots folder. Both use the nested Pages path.
