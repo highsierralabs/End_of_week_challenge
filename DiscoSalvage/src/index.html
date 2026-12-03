@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0a15" />
+    <meta
+      name="description"
+      content="Fly a salvage ship through a neon asteroid belt. Chain glittering cores, build a synth track and break the Mirror Moon."
+    />
+    <title>Disco Salvage · Afterhours Arcade</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0a15'/%3E%3Cpath d='M16 2 20 12 30 16 20 20 16 30 12 20 2 16 12 12Z' fill='%23d1ff58'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="top-inner">
+        <div class="brand">
+          <i class="brandmark" aria-hidden="true"><b></b><b></b><b></b><b></b></i
+          ><span>AFTERHOURS <em>ARCADE</em></span>
+        </div>
+        <nav aria-label="Game settings">
+          <button id="sound" aria-pressed="true">
+            <span class="sound-icon" aria-hidden="true">◖))</span
+            ><span id="sound-text">Sound on</span></button
+          ><button id="manual"><span class="key-icon" aria-hidden="true">?</span> Flight manual</button>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <div class="telemetry">
+        <span class="link-status"><i></i><span id="signal">CABINET READY</span></span
+        ><span class="record">HIGH SCORE <strong id="best">000000</strong></span>
+      </div>
+      <section class="cabinet" aria-label="Disco Salvage game">
+        <div class="screen" id="screen">
+          <canvas
+            id="space"
+            role="img"
+            aria-label="Arcade playfield with mirrored asteroids, pink crystals and green auroras"
+          ></canvas>
+          <div class="frame-corner a"></div>
+          <div class="frame-corner b"></div>
+          <div class="frame-corner d"></div>
+          <div class="frame-corner e"></div>
+          <div id="intro" class="intro">
+            <p class="overline"><span class="slashes">///</span> DEEP SPACE SALVAGE</p>
+            <h1><span>DISCO</span><b>SALVAGE</b></h1>
+            <p class="pitch">Crack the rocks. Chain the cores.<br />Bring the dance floor online.</p>
+            <button id="launch" class="action"><span class="play-icon"></span> Launch game</button>
+            <span class="enter-hint"><kbd>↵</kbd> ENTER TO START</span>
+          </div>
+          <div id="hud" hidden>
+            <div class="sector-label"><span id="sec-num"></span><strong id="sec-title"></strong></div>
+            <button id="pause" aria-label="Pause game">Ⅱ</button>
+            <div id="objective"></div>
+          </div>
+          <div id="toast" role="status"></div>
+          <div id="overlay" class="overlay" hidden>
+            <div class="overlay-card">
+              <p class="overline" id="overlay-kicker"></p>
+              <h2 id="overlay-title"></h2>
+              <p id="overlay-copy"></p>
+              <button class="action" id="continue"></button>
+            </div>
+          </div>
+        </div>
+        <div class="instruments">
+          <div class="stat">
+            <span class="label">SCORE</span><strong class="number" id="score">000000</strong>
+          </div>
+          <div class="stat">
+            <span class="label">CARGO TRAIN</span
+            ><strong class="cargo-value"><i class="core-icon"></i><span id="cargo">00</span></strong>
+          </div>
+          <div class="stat">
+            <span class="label">HULL</span>
+            <div id="hull" aria-label="3 lives"><i></i><i></i><i></i></div>
+          </div>
+          <div class="stat mix">
+            <span class="label">TRACK MIX</span>
+            <div class="mix-value">
+              <span class="meters" aria-hidden="true"><i></i><i></i><i></i><i></i></span
+              ><span id="mix">STANDBY</span>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div class="touch" aria-label="Touch flight controls">
+        <div>
+          <button data-control="left" aria-label="Rotate left">↶</button
+          ><button data-control="right" aria-label="Rotate right">↷</button>
+        </div>
+        <div><button data-control="up">Thrust</button><button data-control="fire">Fire</button></div>
+      </div>
+      <section class="route" aria-label="Sector route">
+        <h2>SECTOR ROUTE</h2>
+        <ol>
+          <li class="current"><span>01</span> Prism Belt</li>
+          <li><span>02</span> Velvet Rift</li>
+          <li><span>03</span> Mirror Moon</li>
+        </ol>
+      </section>
+      <div class="bindings" aria-label="Keyboard controls">
+        <span><kbd>←</kbd><kbd>→</kbd> Rotate</span><span><kbd>↑</kbd> Thrust</span
+        ><span><kbd>Space</kbd> Fire</span><span><kbd>P</kbd> Pause</span>
+      </div>
+    </main>
+    <dialog id="guide">
+      <form method="dialog">
+        <div class="dialog-head">
+          <p class="overline">PILOT REFERENCE</p>
+          <button aria-label="Close manual" autofocus>×</button>
+        </div>
+        <h2>Flight manual</h2>
+        <p>
+          Rotate with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>. Hold <kbd>↑</kbd> or
+          <kbd>W</kbd> to thrust. Release to drift. Hold <kbd>Space</kbd> to fire. The ship wraps around
+          the field.
+        </p>
+        <h3>Build a train</h3>
+        <p>
+          Break mirrored rocks and pink crystals. Fly close to green cores to link them behind you. A
+          rock can shear off the tail. Longer trains pay a bigger bonus.
+        </p>
+        <h3>Fill the floor</h3>
+        <p>
+          Bring any part of your train to the moving pink dance floor. Each haul adds a drum, chord or
+          lead layer. Meet the sector quota and make at least three deliveries to move on.
+        </p>
+        <h3>Break the Mirror Moon</h3>
+        <p>
+          Shoot each of its eight turning panels until it goes dark. A dashed warning line becomes a live
+          beam. Fly clear before it fires.
+        </p>
+        <button class="action">Close manual</button>
+      </form>
+    </dialog>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
