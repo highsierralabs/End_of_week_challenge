@@ -11,6 +11,7 @@ import { buildMixer, fade, type Mixer } from './graph';
 import { clamp, clamp01, cleanInk, num, VOICE_CAP } from './logic';
 import { createRng, splitSeed } from './rng';
 import { Score, type ScoreState } from './score';
+import { preferPlayback } from './session';
 import { newCounters, VoicePool, type Counters } from './voices';
 
 /** A look inside a running engine, for the lab page and scripts/audio-check.mjs. */
@@ -128,6 +129,9 @@ export function createAudio(options: AudioOptions = {}): AudioEngine {
     if (!ctx) {
       const Ctor = (globalThis as { AudioContext?: typeof AudioContext }).AudioContext;
       if (typeof Ctor !== 'function') throw new Error('Endpaper audio: there is no Web Audio here');
+      // Before the context exists, so it starts in that session. The page has asked already, in
+      // the click; this covers any other caller.
+      preferPlayback((globalThis as { navigator?: unknown }).navigator);
       ctx = new Ctor({ latencyHint: 'interactive' });
     }
     const context = ctx;

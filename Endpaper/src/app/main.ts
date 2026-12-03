@@ -15,6 +15,7 @@ import { ICON, h, press } from './dom';
 import { Overlay } from './overlay';
 import { Show } from './show';
 import { loadAudio } from './sound';
+import { preferPlayback } from '../audio/session';
 import { openMake } from './make';
 import { openAbout, openBook, openColours, openKept, openSave, type PanelHost } from './panels';
 import { tracePicture, type PictureOptions } from './picture';
@@ -336,6 +337,8 @@ function boot(): void {
     music = wantMusic;
     foleyBtn.setAttribute('aria-pressed', String(foley));
     musicBtn.setAttribute('aria-pressed', String(music));
+    // Inside the click and before the engine loads, so the context is made in that session.
+    if (foley || music) preferPlayback((globalThis as { navigator?: unknown }).navigator);
     if ((foley || music) && !audioLoaded) {
       audioLoaded = true;
       try {
