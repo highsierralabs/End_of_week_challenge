@@ -1,3 +1,5 @@
+import { MASK_COLUMNS, MASK_ROWS, snapshotWax } from './wax-save.js';
+
 // Four ink matrices for the walker’s wax book. Coordinates remain in plate space
 // from the first pointer sample through the finished impression.
 const WIDTH = 320;
@@ -75,12 +77,11 @@ function quay(ctx) {
 
 function orchard(ctx) {
   // Two narrow shoulders open into a broad, leaning pear.
-  fill(ctx, 'M 159 62 C 147 59 139 68 136 81 C 132 103 123 107 110 122 C 94 140 97 162 112 176 C 124 188 144 192 160 189 C 178 193 194 186 203 171 C 215 151 208 134 194 118 C 179 102 177 84 173 72 C 171 65 167 61 159 62 Z');
+  fill(ctx, 'M 159 62 C 147 59 139 68 136 81 C 132 103 123 107 110 122 C 94 140 97 162 112 176 C 124 188 144 192 160 189 C 178 193 194 186 203 171 C 210 161 211 150 207 143 C 197 146 189 142 191 135 C 180 133 182 124 194 118 C 179 102 177 84 173 72 C 171 65 167 61 159 62 Z');
   fill(ctx, 'M 157 67 C 160 52 170 36 184 27 L 188 32 C 176 41 167 54 166 69 Z');
   fill(ctx, 'M 166 54 C 153 33 128 23 101 30 C 115 51 137 65 165 58 Z');
-  fill(ctx, 'M 178 37 C 184 22 199 17 215 18 C 211 35 197 47 174 46 Z');
   cut(ctx, () => {
-    line(ctx, 'M 106 32 Q 132 43 164 56 M 126 41 L 124 34 M 138 47 L 140 38 M 139 48 L 127 50 M 148 50 L 150 44 M 178 42 Q 192 34 208 22', 1.8);
+    line(ctx, 'M 106 32 Q 132 43 164 56 M 126 41 L 124 34 M 138 47 L 140 38 M 139 48 L 127 50 M 148 50 L 150 44', 1.8);
     line(ctx, 'M 150 69 Q 159 74 168 69 M 143 84 C 139 106 128 114 120 122 M 115 131 Q 106 146 112 156', 2.6);
     line(ctx, 'M 146 84 Q 143 98 139 103 M 117 145 Q 112 156 121 164', 1.1);
     for (let i = 0; i < 8; i++) {
@@ -153,6 +154,9 @@ function plateFor(stop) {
   ctx.lineCap = 'round';
   ART[stop](ctx);
 
+  const stamp = surface(width, height);
+  const stampCtx = stamp.getContext('2d');
+  stampCtx.drawImage(ink, 0, 0);
   const print = ctx.getImageData(0, 0, width, height);
   const target = new Uint8Array(COLS * ROWS);
   const hue = HUES[stop];
@@ -181,7 +185,9 @@ function plateFor(stop) {
   }
   ctx.putImageData(print, 0, 0);
 
-  const plate = { ink, target };
+  stampCtx.globalCompositeOperation = 'source-in';
+  stampCtx.drawImage(ink, 0, 0);
+  const plate = { ink, stamp, target };
   PLATES.set(stop, plate);
   return plate;
 }
@@ -216,6 +222,12 @@ function drawSheet(ctx, width, height, ink, opacity = 1) {
   ctx.globalAlpha = opacity;
   ctx.drawImage(ink, x, y, WIDTH * scale, HEIGHT * scale);
   ctx.restore();
+}
+
+export function paintInk(ctx, width, height, stop) {
+  if (!(width > 0 && height > 0)) return;
+  const { x, y, scale } = frame(width, height);
+  ctx.drawImage(plateFor(stop).stamp, x, y, WIDTH * scale, HEIGHT * scale);
 }
 
 export function paintImpression(ctx, width, height, stop) {
@@ -278,9 +290,10 @@ function applyWax(ctx, from, to) {
   ctx.globalAlpha = 1;
 }
 
-export function mountRubbing(canvas, stop, { onProgress, onComplete }) {
+export function mountRubbing(canvas, stop, { onProgress, onComplete, persistence }) {
   const { ink, target } = plateFor(stop);
   const coverage = new RubbingCoverage(target);
+  const saved = persistence?.load(stop);
   const mask = surface(ink.width, ink.height);
   const maskCtx = mask.getContext('2d');
   maskCtx.scale(RESOLUTION, RESOLUTION);
@@ -300,6 +313,35 @@ export function mountRubbing(canvas, stop, { onProgress, onComplete }) {
   let width = 0;
   let height = 0;
   let projection;
+  let dirty = false;
+
+  function savePartial() {
+    if (!persistence || !dirty || complete || destroyed) return;
+    const small = surface(MASK_COLUMNS, MASK_ROWS);
+    const sc = small.getContext('2d', { willReadFrequently: true });
+    sc.drawImage(mask, 0, 0, MASK_COLUMNS, MASK_ROWS);
+    const pixels = sc.getImageData(0, 0, MASK_COLUMNS, MASK_ROWS).data;
+    const alpha = new Uint8Array(MASK_COLUMNS * MASK_ROWS);
+    for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[4 * i + 3];
+    persistence.save(stop, snapshotWax(alpha, coverage.seen));
+    dirty = false;
+  }
+
+  function restorePartial() {
+    if (!saved?.pigment) return;
+    const small = surface(MASK_COLUMNS, MASK_ROWS);
+    const sc = small.getContext('2d');
+    const pixels = sc.createImageData(MASK_COLUMNS, MASK_ROWS);
+    saved.pigment.forEach((alpha, i) => { pixels.data[4 * i + 3] = alpha; });
+    sc.putImageData(pixels, 0, 0);
+    maskCtx.drawImage(small, 0, 0, WIDTH, HEIGHT);
+    saved.seen.forEach((seen, i) => {
+      if (seen && target[i]) { coverage.seen[i] = 1; coverage.count++; }
+    });
+    progress = Math.min(1, coverage.count / (coverage.total * .78));
+    onProgress(progress);
+  }
+
 
   function paint() {
     pending = 0;
@@ -344,6 +386,7 @@ export function mountRubbing(canvas, stop, { onProgress, onComplete }) {
   function finish() {
     if (destroyed || complete) return;
     complete = true;
+    if (!saved?.complete) persistence?.save(stop, { complete: true });
     release();
     cancelAnimationFrame(pending);
     paint();
@@ -361,6 +404,7 @@ export function mountRubbing(canvas, stop, { onProgress, onComplete }) {
     const from = previous ?? next;
     previous = next;
     applyWax(maskCtx, from, next);
+    dirty = true;
     const fraction = coverage.stroke(from, next);
     if (fraction === 1) {
       finish();
@@ -376,6 +420,14 @@ export function mountRubbing(canvas, stop, { onProgress, onComplete }) {
   function listen(name, callback) {
     canvas.addEventListener(name, callback, { signal: listeners.signal });
   }
+  // Keep a completed rub from suppressing the browser's next button click.
+  canvas.addEventListener('touchstart', event => event.preventDefault(), {
+    passive: false, signal: listeners.signal,
+  });
+  window.addEventListener('pagehide', savePartial, { signal: listeners.signal });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) savePartial();
+  }, { signal: listeners.signal });
   listen('pointerdown', event => {
     if (complete || pointer !== null || event.button !== 0) return;
     pointer = event.pointerId;
@@ -392,20 +444,26 @@ export function mountRubbing(canvas, stop, { onProgress, onComplete }) {
   listen('pointerup', event => {
     if (event.pointerId === pointer) {
       stroke(event);
+      savePartial();
       release();
     }
   });
   for (const name of ['pointercancel', 'lostpointercapture']) {
-    listen(name, event => { if (event.pointerId === pointer) release(); });
+    listen(name, event => {
+      if (event.pointerId === pointer) { savePartial(); release(); }
+    });
   }
 
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
+  restorePartial();
   resize();
+  if (saved?.complete) finish();
   return {
     finish,
     destroy() {
       if (destroyed) return;
+      savePartial();
       destroyed = true;
       release();
       listeners.abort();

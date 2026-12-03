@@ -10,7 +10,7 @@ header{min-height:66px;justify-content:space-between;border-bottom:1px solid var
 .mast{font:700 22px/1 var(--serif);letter-spacing:-.06em;gap:11px}
 .brand-icon{width:29px;height:25px;position:relative;background:linear-gradient(166deg,transparent 49%,var(--ink) 50% 57%,transparent 58%) left bottom/85% 70% no-repeat;border-bottom:3px double var(--ink)}
 .brand-icon i{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--red);right:2px;top:1px}
-nav{gap:clamp(8px,2.3vw,32px)}nav button{border:0;background:transparent;padding:12px 1px;display:inline-flex;align-items:center;gap:7px;font:700 13px var(--sans)}
+nav{gap:clamp(8px,2.3vw,32px)}nav button{white-space:nowrap;border:0;background:transparent;padding:12px 1px;display:inline-flex;align-items:center;gap:7px;font:700 13px var(--sans)}
 nav button:hover,.text-button:hover,#finish-wax:hover{color:var(--red)}
 #count{font:11px/19px var(--sans);border:1px solid var(--line);border-radius:50%;min-width:20px;text-align:center}
 .book-icon{display:inline-block;width:15px;height:13px;border:1.5px solid currentColor;border-radius:2px;background:linear-gradient(90deg,transparent 42%,currentColor 45% 51%,transparent 54%)}
@@ -19,6 +19,7 @@ nav button:hover,.text-button:hover,#finish-wax:hover{color:var(--red)}
 figcaption{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:6px 12px;background:#243f3c;color:#f6edd6;font:italic 13px/1.35 var(--serif);letter-spacing:.018em}
 #plate-time{font:11px/1.2 ui-monospace,monospace;letter-spacing:.04em}
 #pins{position:absolute;inset:0 0 30px;pointer-events:none}.pin{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;width:44px;height:44px;border:0;background:transparent;display:grid;place-items:center}
+.leader{position:absolute;height:1px;background:var(--ink);transform-origin:left center;box-shadow:0 1px 0 var(--paper)}
 .pin::before{content:'+';font:22px/23px var(--serif);width:25px;height:25px;display:grid;place-content:center;background:#f9efd9ed;color:#223e39;border:1px solid var(--ink);border-radius:50%;box-shadow:0 0 0 3px #f9efd936}
 .pin:hover::before,.pin:focus-visible::before{background:var(--ink);color:var(--paper)}
 #copy{display:grid;grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);gap:clamp(24px,5vw,92px);padding:clamp(22px,3vw,44px) 0}
@@ -41,6 +42,7 @@ dialog .close,#leave-wax{border:none;background:transparent;font:28px/1 var(--sa
 .dialog-head{justify-content:space-between}.done{margin-top:20px}
 #sheets{display:grid;gap:10px}.sheet{display:grid;grid-template-columns:82px 1fr;align-items:center;gap:16px;border-top:1px solid var(--line);padding:12px 0}
 .sheet canvas{width:82px;height:60px}.sheet h3{font:normal 20px var(--serif);margin:0 0 4px}.sheet small{color:var(--muted);font-size:12px}
+.sheet .mark-description{font:14px/1.4 var(--serif);margin-top:4px}
 #wax-dialog{width:min(580px,calc(100% - 20px));padding-top:14px}#wax{width:100%;height:clamp(145px,32dvh,285px);border:1px solid var(--line);display:block;margin-top:16px;touch-action:none;background:#e7dec4;cursor:crosshair}
 .wax-meter{gap:12px;font:12px ui-monospace,monospace;margin-top:9px}.wax-meter progress{flex:1;height:7px;accent-color:var(--ink)}
 #wax-bottom{justify-content:space-between;gap:12px;color:var(--muted);font:13px/1.4 var(--sans)}#finish-wax{flex:none}

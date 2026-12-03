@@ -4,7 +4,7 @@ export const plates = {
     description: 'A winding stone causeway cuts across green shallows toward a huddle of roofs.',
     label: 'East bank', time: '06:12', tide: .78,
     title: 'Low Water', subtitle: 'A walk on the old coast road.',
-    text: 'The tide has gone out farther than it has all winter. From the east bank you can see a road that usually belongs to the sea. In your pocket, a stick of blue wax and three sheets of thin paper.',
+    text: 'The tide has gone out farther than it has all winter. From the east bank you can see a road that usually belongs to the sea. In your pocket, a tin of rubbing wax and three sheets of thin paper.',
   },
   quay: {
     caption: 'The lower quay', label: 'Lower quay', time: '06:28', tide: .43,
@@ -17,7 +17,7 @@ export const plates = {
     ],
     foundTitle: 'Two halves of a circle',
     found: 'The wax skips over the join. On your paper the circle has a thin white line through its middle. You fold the sheet with the wax facing inward.',
-    object: 'The joining mark', instruction: 'Lay the first sheet across the mason’s mark.',
+    markDescription: 'A circle split down the middle by a narrow joint.', object: 'The joining mark', instruction: 'Lay the first sheet across the mason’s mark.',
   },
   orchard: {
     caption: 'The orchard stair', label: 'Orchard stair', time: '06:43', tide: .19,
@@ -30,7 +30,7 @@ export const plates = {
     ],
     foundTitle: 'A pear with a bite out',
     found: 'The notch in the fruit comes through first. The leaf is the last part to take the wax. It curls left, as if a wind were blowing across the paper.',
-    object: 'The orchard pear', instruction: 'Spread the second sheet against the gatepost.',
+    markDescription: 'A pear with one small bite missing and a single leaf curled left.', object: 'The orchard pear', instruction: 'Spread the second sheet against the gatepost.',
   },
   slipway: {
     caption: 'The boatbuilders’ slip', label: 'Old slipway', time: '06:43', tide: .19,
@@ -43,7 +43,7 @@ export const plates = {
     ],
     foundTitle: 'An uneven tail',
     found: 'The bird looks quick even in wax. The long feather leaves a blue stroke almost to the edge of the sheet. You fold it carefully clear of the crease.',
-    object: 'The slipway swallow', instruction: 'Lay the second sheet along the boatbuilder’s timber.',
+    markDescription: 'A swallow with one tail feather longer than the other.', object: 'The slipway swallow', instruction: 'Lay the second sheet along the boatbuilder’s timber.',
   },
   school: {
     caption: 'The school threshold', label: 'School lane', time: '07:02', tide: .27,
@@ -56,7 +56,7 @@ export const plates = {
     ],
     foundTitle: 'The height of a child',
     found: 'The little cuts come through as a ladder of light. Above them sits the mason’s circle. Another marked piece, meant to find its way back to its neighbour. Water taps the bottom of the lane. Time to cross.',
-    object: 'The school marks', instruction: 'Smooth your last sheet over the school doorpost.',
+    markDescription: 'Child-height notches flank the same divided circle found on the quay.', object: 'The school marks', instruction: 'Smooth your last sheet over the school doorpost.',
   },
   'return-orchard': {
     caption: 'Morning at the new school', label: 'Upper village', time: '08:10', tide: .86,

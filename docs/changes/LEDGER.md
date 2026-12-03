@@ -120,3 +120,4 @@
 | EOWC-CHG-20261203-051 | Production server and browser verification for two endings, sound, rubbing and resuming on the nested Pages path. |
 | EOWC-CHG-20261203-052 | Original relief-print landscapes with cached ink layers, reduced-motion stills and distinct landmarks on each branch. |
 | EOWC-DOC-20261203-053 | Plan the coastal chart, keepsake, comparison, pinpointed observations, saved wax and accessibility fixes after the first complete browser walk. |
+| EOWC-FIX-20261203-054 | Phone and keyboard repairs: preserve unfinished rubbings, accept the first tap after a swipe, anchor field notes to their landmarks, describe impressions and recover sound on input after reload. |

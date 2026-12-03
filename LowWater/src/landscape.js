@@ -58,10 +58,6 @@ function cut(c, colour, x, y, length, weight, rise = 0) {
     x + length*.82,y + rise + weight*.62, x + length*.22,y + weight]);
 }
 
-function outline(c, colour, weight, p) {
-  line(c, colour, weight, [...p, p[0], p[1]]);
-}
-
 function withLocal(c, x, y, scale, fn) {
   c.save();
   c.translate(x,y);
@@ -419,20 +415,22 @@ function orchard(c,w,rnd) {
     const x=w*rnd(), y=395+Math.abs(.38-x/w)*15+rnd()*100;
     cut(c,rnd()>.45?P.pine:P.jade,x,y,3+rnd()*21,.8+rnd()*1.6,-1.2);
   }
+  orchardTree(c,w*.32,326,.92,rnd);
   const wallX=w*.27,wallY=323;
   shape(c,P.plum,[wallX-67,wallY,wallX+55,wallY-13,wallX+62,wallY+4,wallX-66,wallY+18]);
   for(let j=0;j<10;j++) {
     const dx=-67+j*12.3,dy=wallY-(dx+67)*.10;
     shape(c,j%3?P.dune:P.plum,[wallX+dx,dy+1,wallX+dx+10,dy-2,wallX+dx+14,dy+3,wallX+dx+2,dy+8]);
   }
-  shape(c,'#7db1b5',[wallX,wallY-5,wallX+5,wallY-9,wallX+9,wallY-7,wallX+6,wallY-3]);
+  shape(c,P.ink,[wallX-5,wallY-6,wallX+3,wallY-13,wallX+13,wallY-9,wallX+8,wallY-3]);
+  shape(c,'#70afbc',[wallX-3,wallY-6,wallX+3,wallY-11,wallX+11,wallY-9,wallX+7,wallY-5]);
+  cut(c,P.cream,wallX,wallY-7,9,1.5,-1);
   for(let i=0;i<4;i++) {
     const f=i/3, x=w*(.40+.12*f), y=330+104*f, a=18+70*f;
     shape(c,P.plum,[x-a,y,x+a*.8,y-9,x+a*.88,y+4+f*6,x-a*.98,y+9+f*7]);
     shape(c,i%2?P.dune:'#a49c7e',[x-a,y,x-a*.85,y-4-f*12,x+a*.69,y-14-f*10,x+a*.8,y-9]);
     cut(c,P.paper,x-a*.89,y-2,a*1.34,1.3,-8);
   }
-  orchardTree(c,w*.32,326,.92,rnd);
   const x=w*.61,y=373;
   shape(c,P.plum,[x-20,y,x-21,y-53,x-14,y-62,x+10,y-67,x+22,y-57,x+24,y-2]);
   shape(c,P.dune,[x-18,y-1,x-19,y-49,x-11,y-59,x+6,y-62,x+14,y-54,x+14,y-2]);
@@ -560,11 +558,15 @@ function school(c,w,rnd) {
     rect(c,P.dark,-55,-27,65,9);
     rect(c,P.dune,-53,-29,63,6);
     for(let k=0;k<6;k++)line(c,P.dark,.9,[-48+k*6,-27,-48+k*6,-23]);
-    shape(c,P.dune,[25,0,68,-3,78,4,29,8]);
-    shape(c,P.tide,[35,3,40,2,42,4,36,5]);
-    shape(c,P.tide,[58,1,63,0,65,2,59,3]);
     for(let i=0;i<43;i++) {
       rock(c,-147+rnd()*298,-4+rnd()*23,1.3+rnd()*10,rnd);
+    }
+    shape(c,P.plum,[20,-2,73,-7,83,5,82,10,26,16]);
+    shape(c,P.dune,[20,-2,73,-7,83,5,26,11]);
+    for(const [sx,sy] of [[31,2],[58,-.5]]) {
+      shape(c,P.dark,[sx,sy,sx+9,sy-1,sx+13,sy+4,sx+3,sy+5]);
+      shape(c,P.jade,[sx+2,sy+2,sx+9,sy+1,sx+11,sy+3,sx+4,sy+4]);
+      cut(c,P.cream,sx+2,sy+4,8,.85,-.8);
     }
   });
   for(let k=0;k<40;k++)grass(c,w*rnd(),424+rnd()*72,5+rnd()*15,rnd);
@@ -717,17 +719,46 @@ function tideRipples(c,w,scene,time,tide) {
   }
 }
 
+function framing(width,height) {
+  const worldW=Math.max(480,Math.min(1750,width/height*480));
+  const scale=Math.max(width/worldW,height/480);
+  return {worldW,scale,ox:(width-worldW*scale)/2,oy:(height-480*scale)/2};
+}
+
+function landmarkPoints(scene,w) {
+  switch(scene) {
+    case 'quay':
+      return [[w*.29,331-84*.29+33],[w*.65,331-84*.65+29]];
+    case 'orchard':
+      return [[w*.27+5,316],[w*.40,324]];
+    case 'slipway': {
+      const f=(345-261)/(482-261);
+      return [[(w*.57-14)*(1-f)-w*.1*f,345],[w*.72+19,300]];
+    }
+    case 'school': {
+      const s=Math.max(.78,Math.min(1.12,w/620));
+      return [[w*.47+12*s,357-42*s],[w*.47+49*s,357+2*s]];
+    }
+    default: return [];
+  }
+}
+
+/** Position the observation in the same cropped view as its printed object. */
+export function hotspotPosition(scene,index,width,height) {
+  if (!(width>0 && height>0)) return null;
+  const {worldW,scale,ox,oy}=framing(width,height);
+  const point=landmarkPoints(scene,worldW)[index];
+  if(!point) return null;
+  return {x:(ox+point[0]*scale)/width, y:(oy+point[1]*scale)/height};
+}
+
 /** Paint in the logical CSS dimensions, preserving the caller's transform. */
 export function paintLandscape(ctx,width,height,view) {
   if (!(width>0 && height>0)) return;
   const scene=Object.hasOwn(plates,view.scene)?view.scene:'cover';
   const tide=Number.isFinite(view.tide)?Math.min(1,Math.max(0,view.tide)):0.5;
   const time=view.reducedMotion?0:(Number.isFinite(view.time)?view.time:0);
-  const worldW=Math.max(480,Math.min(1750,width/height*480));
-  // In extreme portrait center the place of interest; on broad banners retain
-  // the full coastline and crop a little sky and foreground with equal weight.
-  const scale=Math.max(width/worldW,height/480);
-  const ox=(width-worldW*scale)/2, oy=(height-480*scale)/2;
+  const { worldW, scale, ox, oy } = framing(width,height);
   ctx.save();
   try {
     const transform=ctx.getTransform();

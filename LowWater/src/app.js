@@ -1,7 +1,8 @@
 import { initial, restore, advance, impressions, stopAt } from './model.js';
 import { plates, routeNames, sceneFor } from './story.js';
-import { paintLandscape } from './landscape.js';
+import { paintLandscape, hotspotPosition } from './landscape.js';
 import { mountRubbing, paintImpression } from './rubbing.js';
+import { createWaxSave } from './wax-save.js';
 import { createScore } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -13,13 +14,16 @@ function savedWalk() { try { return restore(JSON.parse(read(saveKey))); } catch 
 
 let state = savedWalk();
 const score = createScore();
+const waxSave = createWaxSave();
 let soundWanted = read(soundKey) === 'on';
 let sounding = false;
+let needsSoundGesture = soundWanted;
 let soundEpoch = 0;
 let rub = null;
 let lastWax = 0;
 let waxDone = false;
-const land = $('land');
+const land = /** @type {HTMLCanvasElement} */ ($('land'));
+const waxDialog = /** @type {HTMLDialogElement} */ ($('wax-dialog'));
 const ctx = land.getContext('2d');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 let scene = sceneFor(state);
@@ -34,6 +38,7 @@ function applySoundLabel() {
 async function setSound(wanted, remember = true) {
   const epoch = ++soundEpoch;
   if (remember) {
+    needsSoundGesture = false;
     soundWanted = wanted;
     write(soundKey, wanted ? 'on' : 'off');
   }
@@ -53,6 +58,27 @@ $('sound').addEventListener('click', () => {
   });
 });
 
+function placePins() {
+  const host = $('pins');
+  host.style.height = logicalHeight + 'px';
+  const nodes = Array.from(host.querySelectorAll('button'));
+  if (!logicalWidth || !logicalHeight || !nodes.length) return;
+  const targets = nodes.map((_, index) => hotspotPosition(scene, index, logicalWidth, logicalHeight));
+  const [a,b] = targets;
+  const close = a && b && Math.hypot((a.x-b.x)*logicalWidth,(a.y-b.y)*logicalHeight) < 58;
+  nodes.forEach((pin,index) => {
+    const anchor = targets[index];
+    if (!anchor) return;
+    const ax = anchor.x * logicalWidth, ay = anchor.y * logicalHeight;
+    const x = Math.min(logicalWidth - 22, Math.max(22, ax + (close ? (index ? 22 : -22) : 0)));
+    const y = Math.min(logicalHeight - 22, Math.max(22, ay - (close ? 28 : 0)));
+    pin.style.left = x + 'px'; pin.style.top = y + 'px';
+    const leader = /** @type {HTMLElement} */ (pin.previousElementSibling);
+    leader.style.left = ax + 'px'; leader.style.top = ay + 'px';
+    leader.style.width = Math.hypot(x-ax,y-ay) + 'px';
+    leader.style.transform = 'rotate(' + Math.atan2(y-ay,x-ax) + 'rad)';
+  });
+}
 function draw(now = performance.now()) {
   if (!logicalWidth || !logicalHeight) return;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -72,7 +98,7 @@ new ResizeObserver(() => {
   logicalWidth = land.clientWidth; logicalHeight = land.clientHeight;
   scale = Math.min(2, devicePixelRatio || 1);
   land.width = Math.round(logicalWidth * scale); land.height = Math.round(logicalHeight * scale);
-  draw(); animate();
+  placePins(); draw(); animate();
 }).observe(land);
 new IntersectionObserver(entries => { visible = entries[0].isIntersecting; if (visible) animate(); }).observe(land);
 reduce.addEventListener('change', () => { draw(); animate(); });
@@ -97,7 +123,7 @@ function renderBook() {
   const list = impressions(state);
   if (!list.length) {
     const intro = document.createElement('p');
-    intro.textContent = 'Three clean sheets and a stick of wax. Each impression you take on the walk will stay here.';
+    intro.textContent = 'Three clean sheets and a tin of rubbing wax. Each impression you take on the walk will stay here.';
     sheets.append(intro);
   }
   for (const [i, id] of list.entries()) {
@@ -107,7 +133,10 @@ function renderBook() {
     paintImpression(image.getContext('2d'), image.width, image.height, id);
     const words = document.createElement('div'), title = document.createElement('h3'), place = document.createElement('small');
     title.textContent = plates[id].object; place.textContent = 'Sheet ' + (i + 1) + ' · ' + plates[id].caption;
-    words.append(title, place); row.append(image, words); sheets.append(row);
+    const description = document.createElement('p');
+    description.className = 'mark-description';
+    description.textContent = plates[id].markDescription;
+    words.append(title, place, description); row.append(image, words); sheets.append(row);
   }
 }
 $('book').addEventListener('click', () => { renderBook(); score.cue('page'); show($('book-dialog')); });
@@ -117,6 +146,7 @@ function transition(action) {
   if (next === state) return;
   state = next;
   write(saveKey, JSON.stringify(state));
+  if (['impression','retrace','restart'].includes(action)) waxSave.clear();
   score.cue(action === 'impression' ? 'impression' : next.phase === 'ending' ? 'home' : next.phase === 'fork' ? 'fork' : 'page');
   render();
   if (state.phase !== 'rubbing') {
@@ -146,6 +176,7 @@ function wax() {
   show($('wax-dialog'));
   rub?.destroy();
   rub = mountRubbing($('wax'), id, {
+    persistence: waxSave,
     onProgress(value) {
       $('pct').textContent = Math.round(value * 100) + '%';
       $('wax-dialog').querySelector('progress').value = value;
@@ -160,11 +191,11 @@ function wax() {
   });
 }
 $('finish-wax').addEventListener('click', () => {
-  if (waxDone) { $('wax-dialog').close(); transition('impression'); }
+  if (waxDone) { waxDialog.close(); transition('impression'); }
   else rub?.finish();
 });
 function leaveWax() {
-  $('wax-dialog').close();
+  waxDialog.close();
   if (waxDone) { transition('impression'); return; }
   state = {...state, phase:'arrival'}; write(saveKey, JSON.stringify(state)); render();
   $('actions').querySelector('button')?.focus();
@@ -195,11 +226,12 @@ function render() {
   if (phase === 'arrival') {
     for (const [i, detail] of p.details.entries()) {
       const pin = document.createElement('button'); pin.type = 'button'; pin.className = 'pin';
-      pin.style.left = (detail[2]*100) + '%'; pin.style.top = (detail[3]*100) + '%';
+      const leader = document.createElement('i'); leader.className = 'leader'; leader.setAttribute('aria-hidden','true');
       pin.setAttribute('aria-label', 'Examine ' + detail[0].toLowerCase()); pin.title = detail[0];
-      pin.dataset.pin = i; pin.addEventListener('click', () => note(detail)); $('pins').append(pin);
+      pin.dataset.pin = i; pin.addEventListener('click', () => note(detail)); $('pins').append(leader,pin);
     }
   }
+  placePins();
   $('actions').replaceChildren();
   switch (phase) {
     case 'cover':
@@ -219,7 +251,13 @@ function render() {
   draw(); animate();
   if (phase === 'rubbing') wax();
 }
-document.addEventListener('pointerdown', () => {
-  if (soundWanted && !sounding && !document.hidden && state.phase !== 'cover') void setSound(true, false);
-},{capture:true});
+function resumeFromGesture(event) {
+  if (!needsSoundGesture || !soundWanted || sounding || document.hidden || state.phase === 'cover') return;
+  if (event.target instanceof Element && event.target.closest('#sound')) return;
+  if (event.type === 'keydown' && !['Enter',' '].includes(event.key)) return;
+  needsSoundGesture = false;
+  void setSound(true, false);
+}
+document.addEventListener('pointerdown', resumeFromGesture, {capture:true});
+document.addEventListener('keydown', resumeFromGesture, {capture:true});
 render();
