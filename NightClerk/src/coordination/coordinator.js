@@ -165,6 +165,16 @@ export function createCoordinator(io) {
 
   return {
     peek,
+    /** Release an evicted private shift after any already submitted writes finish. */
+    forget(shift,stillEvicted) {
+      const key=keyOf(shift);
+      function whenIdle() {
+        const pending=pendingByNight.get(key);
+        if(pending) {pending.then(whenIdle,whenIdle);return;}
+        if(stillEvicted()) isolated.delete(key);
+      }
+      queueMicrotask(whenIdle);
+    },
     /** Select the authoritative saved version under its normal signature guard. */
     activate(local) {
       if(!validShift(local)) throw new TypeError('Invalid local shift');

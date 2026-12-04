@@ -22,7 +22,7 @@ function validRecord(value) {
     Number.isFinite(Date.parse(value.updated))
   );
 }
-export function openShelf(storage) {
+export function openShelf(storage,onEvict=(_shift)=>{}) {
   const transient = new Map();
   function scan() {
     const combined = new Map(transient);
@@ -69,6 +69,7 @@ export function openShelf(storage) {
       } catch {
         /* Storage can be read-only. */
       }
+      onEvict(old.shift);
     }
     return durable;
   }

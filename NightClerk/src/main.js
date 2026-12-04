@@ -36,7 +36,16 @@ try {
 let session=null;
 try {session=window.sessionStorage;} catch { /* Durable writes still run when the tab journal is unavailable. */ }
 const recovery=openRecovery(session);
-const shelf = openShelf(storage);
+let evictedActive=null;
+const shelf = openShelf(storage,retireFromShelf);
+function retireFromShelf(shift) {
+  coordinator.forget(shift,()=>{
+    if(shelf.find(shift.seed,shift.edition)) return false;
+    if(sameNight(shift,state)) {evictedActive=shift;return false;}
+    recovery.forget(shift);
+    return true;
+  });
+}
 const requestedCode = new URL(location.href).searchParams.get('night');
 const requested = identify(requestedCode);
 const saved = readShift(storage);
@@ -352,6 +361,10 @@ function freshNight(edition) {
 function displayActive(result) {
   if(!result.durable) shelf.keep(result.shift,{memoryOnly:true});
   state=result.shift;
+  if(evictedActive && !sameNight(evictedActive,state)) {
+    retireFromShelf(evictedActive);
+    evictedActive=null;
+  }
   if(modal.open) modal.close();
   slips = drawSlips(state);
   render(true,false);

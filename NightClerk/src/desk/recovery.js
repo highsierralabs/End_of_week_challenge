@@ -26,5 +26,8 @@ export function openRecovery(session) {
       if(pending?.stamp===stamp) session.removeItem(key(shift));
     } catch { /* The durable record is authoritative after a completed transaction. */ }
   }
-  return {read,preserve,acknowledge};
+  function forget(shift) {
+    try {session.removeItem(key(shift));} catch { /* Session storage can be inaccessible. */ }
+  }
+  return {read,preserve,acknowledge,forget};
 }
