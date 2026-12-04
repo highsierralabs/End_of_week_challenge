@@ -1,0 +1,543 @@
+/*
+ * The app shell's layout (plan T14, architecture.md section 8): the picture fills the window,
+ * and everything else floats over it. A top bar, a rail of panel tabs at each side with the
+ * open panel beside it, and the time bar along the bottom. Below 900 px the rails become one
+ * tab bar under the time bar and a panel is a sheet (the kit's panel.css does that part).
+ *
+ * The one thing to know before changing anything: the shell's root lets every pointer event
+ * through (pointer-events: none) and only its boxes take them back. The camera (plan T11) is
+ * the only listener on the picture, so anything here that is larger than what it draws would
+ * silently eat drags meant for the camera. Colours, sizes and spaces are the kit's tokens
+ * (src/ui/kit/theme.css); the few lengths of the shell's own are named once, below.
+ */
+
+:root {
+  /* Width of a rail tab and height of the bottom tab bar's tabs. */
+  --eg-tab: calc(var(--ctl-h) + var(--sp-7));
+  --eg-gap: var(--sp-4);
+  /* Height of a line of label text; src/app/pick.ts lays names out with the same number. */
+  --eg-label-h: 16px;
+  /* Widest the hint, the caption and the boot line may be. */
+  --eg-hint-w: 26rem;
+  --eg-caption-w: 40rem;
+  --eg-boot-w: 22rem;
+  /* Least width of the warp read-out, so the buttons either side do not move as it changes. */
+  --eg-warp-w: 11.5rem;
+  /* Letter spacing of the name, on the boot screen and in the top bar. */
+  --eg-wide: 0.2em;
+  --eg-wide-small: 0.16em;
+  /* Tallest a tool's sheet may be on a phone: the picture above it must stay in reach. */
+  --eg-toolsheet-max: 40dvh;
+  /* How long the boot screen takes to clear. */
+  --eg-reveal: 600ms;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* The picture. It keeps the whole window whatever is open (plan T14's decision log). */
+.eg-view {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  background: var(--c-ground);
+  outline: none;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.eg-view:active { cursor: grabbing; }
+/* With a pointer tool in hand a press places something; it does not take hold of the view. */
+.eg-view--tool,
+.eg-view--tool:active { cursor: crosshair; }
+.eg-view:focus-visible {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: calc(-1 * var(--focus-w));
+}
+
+/* Names beside the bodies: over the picture, under everything else. */
+.eg-labels {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.eg-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: var(--eg-label-h);
+  padding: 0 var(--sp-2);
+  color: var(--c-text-dim);
+  font-size: var(--fs-xs);
+  line-height: var(--eg-label-h);
+  letter-spacing: var(--tracking-label);
+  white-space: nowrap;
+  text-shadow: 0 0 var(--sp-2) var(--c-ground), 0 0 var(--sp-1) var(--c-ground);
+  will-change: transform;
+}
+.eg-label[hidden] { display: none; }
+.eg-label--selected {
+  color: var(--c-accent-strong);
+  font-weight: var(--fw-strong);
+}
+
+/* The frame everything else sits in. */
+.eg-shell {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-panel);
+  display: grid;
+  grid-template: "top top top" auto "left mid right" minmax(0, 1fr) "bottom bottom bottom" auto / auto minmax(0, 1fr) auto;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  pointer-events: none;
+  color: var(--c-text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+}
+.eg-shell > * { min-width: 0; min-height: 0; }
+
+/* A floating box of controls: the kit's panel surface, smaller. */
+.eg-box {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  box-sizing: border-box;
+  padding: var(--sp-2);
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-3);
+  background: var(--c-panel);
+  box-shadow: 0 var(--sp-2) var(--sp-5) var(--c-shadow);
+  -webkit-backdrop-filter: blur(var(--blur));
+  backdrop-filter: blur(var(--blur));
+  pointer-events: auto;
+}
+.eg-rule {
+  flex: none;
+  align-self: stretch;
+  width: var(--rule-w);
+  margin: var(--sp-2) var(--sp-2);
+  background: var(--c-rule);
+}
+
+/* Top bar. */
+.eg-top {
+  grid-area: top;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--eg-gap);
+  padding: var(--eg-gap);
+  background: linear-gradient(to bottom, var(--c-scrim), transparent);
+}
+.eg-title {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: baseline;
+  gap: var(--sp-4);
+  min-width: 0;
+  min-height: calc(var(--ctl-h) + 2 * var(--sp-2) + 2 * var(--rule-w));
+  padding: 0 var(--sp-3);
+  align-self: center;
+  pointer-events: auto;
+}
+.eg-brand {
+  flex: none;
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--eg-wide-small);
+  text-transform: uppercase;
+  align-self: center;
+}
+.eg-scene {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  align-self: center;
+  color: var(--c-text);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-strong);
+  line-height: var(--lh-tight);
+  text-overflow: ellipsis;
+  text-shadow: 0 0 var(--sp-3) var(--c-ground);
+  white-space: nowrap;
+}
+.eg-spacer { flex: 1 1 0; min-width: 0; }
+.eg-actions { flex: none; }
+
+/* Sides: a rail of tabs at the window's edge and the open panel beside it. */
+.eg-side {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--eg-gap);
+  padding: 0 var(--eg-gap) var(--eg-gap);
+}
+.eg-side--left { grid-area: left; }
+.eg-side--right { grid-area: right; flex-direction: row-reverse; }
+.eg-side > .ek-panel { pointer-events: auto; }
+.eg-rail {
+  flex-direction: column;
+  align-items: stretch;
+}
+.eg-tabbtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  box-sizing: border-box;
+  width: var(--eg-tab);
+  min-height: var(--eg-tab);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-1);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--c-text-dim);
+  font: inherit;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-tight);
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.eg-tabbtn:hover { background: var(--c-raise); color: var(--c-text); }
+.eg-tabbtn:focus-visible { outline: var(--focus-w) solid var(--c-focus); outline-offset: calc(-1 * var(--focus-w)); }
+.eg-tabbtn[aria-pressed="true"] {
+  background: var(--c-accent-wash);
+  color: var(--c-accent-strong);
+}
+.eg-tabbtn .ek-icon { width: calc(var(--icon) * 1.25); height: calc(var(--icon) * 1.25); }
+.eg-tabbtn__text {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Middle column: notices at the top, the hint at the bottom; the picture shows through. */
+.eg-mid {
+  grid-area: mid;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--eg-gap);
+  padding: 0 var(--eg-gap) var(--eg-gap);
+  overflow: hidden;
+}
+.eg-mid__fill { flex: 1 1 0; }
+.eg-mid > .ek-panel {
+  align-self: flex-start;
+  flex: 0 1 auto;
+  pointer-events: auto;
+}
+.eg-tag {
+  flex: none;
+  max-width: 100%;
+  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-5);
+  border-radius: var(--r-round);
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+}
+.eg-fault {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: min(100%, var(--dialog-w));
+  padding: var(--sp-4) var(--sp-5);
+  border-color: var(--c-danger);
+  background: var(--c-panel-solid);
+}
+.eg-fault__text {
+  flex: 1 1 100%;
+  margin: 0 0 var(--sp-3);
+  color: var(--c-text);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+.eg-hint {
+  position: relative;
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+  max-width: min(100%, var(--eg-hint-w));
+  padding: var(--sp-5) calc(var(--ctl-h) + var(--sp-5)) var(--sp-5) var(--sp-6);
+  animation: eg-rise var(--t-slow) var(--ease);
+}
+.eg-hint__title {
+  margin: 0;
+  color: var(--c-accent-strong);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-strong);
+}
+.eg-hint__list {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--c-text);
+  line-height: var(--lh-body);
+}
+.eg-hint__close {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+}
+.eg-key {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 var(--sp-2);
+  border: var(--rule-w) solid var(--c-edge);
+  border-radius: var(--r-2);
+  background: var(--c-well);
+  color: var(--c-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+  text-align: center;
+  white-space: nowrap;
+}
+.eg-keyrun { white-space: nowrap; }
+@keyframes eg-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--sp-4));
+  }
+}
+
+/* Debug read-outs. */
+.eg-hud {
+  align-self: flex-start;
+  flex: none;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 var(--sp-5);
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  color: var(--c-text-dim);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-body);
+}
+.eg-hud dt { color: var(--c-text-faint); }
+.eg-hud dd { margin: 0; color: var(--c-text); text-align: right; }
+
+/* Bottom: the caption, then the time bar (and on a phone the tab bar under it). */
+.eg-bottom {
+  grid-area: bottom;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 0 var(--eg-gap) var(--eg-gap);
+}
+.eg-caption {
+  max-width: min(100%, var(--eg-caption-w));
+  min-height: 0;
+  padding: var(--sp-2) var(--sp-5);
+  border-radius: var(--r-round);
+  background: var(--c-panel);
+  color: var(--c-text);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+  text-align: center;
+  pointer-events: none;
+}
+.eg-caption:empty {
+  padding: 0;
+  background: none;
+}
+.eg-bars {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  max-width: 100%;
+}
+.eg-time { max-width: 100%; }
+.eg-time__warp {
+  display: grid;
+  flex: 1 1 auto;
+  justify-items: center;
+  min-width: var(--eg-warp-w);
+  padding: 0 var(--sp-3);
+  line-height: var(--lh-tight);
+  text-align: center;
+}
+.eg-time__rate {
+  color: var(--c-text);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+}
+.eg-time__sub {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eg-time__sub--short { color: var(--c-accent-strong); }
+.eg-tabs {
+  align-self: stretch;
+  justify-content: space-around;
+  gap: 0;
+}
+.eg-tabs .eg-tabbtn { flex: 1 1 0; width: auto; max-width: calc(var(--eg-tab) * 2.5); }
+
+/* The camera switch and the tools on a phone: over the picture, above the bars. */
+.eg-float {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: flex-end;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  max-width: 100%;
+}
+
+/* The boot screen: over everything until the first frame is drawn. */
+.eg-boot {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: var(--sp-7);
+  background: var(--c-ground);
+  color: var(--c-text);
+  font-family: var(--font-ui);
+  transition: opacity var(--eg-reveal) var(--ease), visibility var(--eg-reveal);
+}
+.eg-boot--done {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+/* The words go at once; only the dark ground fades, so the picture comes up clean. */
+.eg-boot--done .eg-boot__box { display: none; }
+.eg-boot__box {
+  display: grid;
+  gap: var(--sp-5);
+  width: min(100%, var(--eg-boot-w));
+}
+.eg-boot__ring {
+  width: calc(var(--sp-8) * 2);
+  height: calc(var(--sp-8) * 2);
+  margin: 0 auto var(--sp-4);
+  border-radius: var(--r-round);
+  background: var(--c-ground);
+  box-shadow: 0 0 0 var(--focus-w) var(--c-accent), 0 0 var(--sp-7) var(--c-accent), inset 0 0 var(--sp-5) var(--c-accent-wash);
+}
+.eg-boot__name {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--eg-wide);
+  text-align: center;
+  text-transform: uppercase;
+}
+.eg-boot__line {
+  margin: 0;
+  color: var(--c-text-dim);
+  line-height: var(--lh-body);
+  text-align: center;
+}
+.eg-boot--failed .eg-boot__box { width: min(100%, var(--dialog-w)); }
+.eg-boot--failed .eg-boot__line { color: var(--c-text); text-align: left; }
+.eg-boot--failed .eg-boot__ring { box-shadow: 0 0 0 var(--focus-w) var(--c-edge); }
+
+/* Dialog contents. */
+.eg-form {
+  display: grid;
+  gap: var(--sp-5);
+}
+.eg-form__note {
+  margin: 0;
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+.eg-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+.eg-keys {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+.eg-keys th,
+.eg-keys td {
+  padding: var(--sp-2) var(--sp-4) var(--sp-2) 0;
+  border-bottom: var(--rule-w) solid var(--c-rule);
+  text-align: left;
+  vertical-align: top;
+}
+.eg-keys th {
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tracking-label);
+}
+.eg-keys td:first-child { white-space: nowrap; }
+.eg-link {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--ctl-h);
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--rule-w) solid var(--c-edge);
+  border-radius: var(--r-2);
+  background: var(--c-well);
+  color: var(--c-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  resize: none;
+  overflow-wrap: anywhere;
+}
+.eg-link:focus-visible { outline: var(--focus-w) solid var(--c-focus); outline-offset: var(--sp-1); }
+.eg-panel-error {
+  display: grid;
+  gap: var(--sp-4);
+  color: var(--c-text-dim);
+  line-height: var(--lh-body);
+}
+
+/* The narrow layout: one column of chrome at the top and bottom, nothing at the sides. */
+@media (max-width: 899px) {
+  /* A tool is used by pressing on the picture, so its sheet stays low. */
+  .eg-toolsheet { --sheet-max: var(--eg-toolsheet-max); }
+  .eg-top { padding: var(--sp-3); gap: var(--sp-3); }
+  .eg-brand { display: none; }
+  .eg-title { padding: 0 var(--sp-2); }
+  .eg-side { display: contents; }
+  .eg-mid { padding: 0 var(--sp-3) var(--sp-3); }
+  .eg-bottom { padding: 0; gap: var(--sp-3); }
+  .eg-caption { margin: 0 var(--sp-3); }
+  .eg-float { margin: 0 var(--sp-3); }
+  .eg-bars { align-self: stretch; align-items: stretch; gap: 0; }
+  .eg-time,
+  .eg-tabs {
+    align-self: stretch;
+    border-width: var(--rule-w) 0 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .eg-time { justify-content: center; }
+  .eg-time__warp { min-width: 0; }
+  .eg-tabs { padding-top: 0; padding-bottom: 0; border-top: 0; }
+  .eg-form__grid { grid-template-columns: minmax(0, 1fr); }
+}

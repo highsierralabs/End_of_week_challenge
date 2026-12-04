@@ -1,9 +1,9 @@
 ---
 id: T14
 title: App shell
-status: planned
+status: done
 milestone: first-version
-owner: unassigned
+owner: T14 builder (Claude Code agent)
 owns:
   - src/app/
   - index.html
@@ -59,6 +59,70 @@ scaffold's placeholder `src/app/main.ts` and `index.html`.
 
 `window.ergosphere`; nothing else is imported from the shell by other plans.
 
+## As built (2026-12-04)
+
+Where this differs from the Approach above, this section is right.
+
+Files in `src/app/`: `main.tsx` (entry: canvas, hook, boot line), `boot.ts` (the wiring, in the
+order plans T05, T06, T08, T11 and T13 ask for), `loop.ts` (`createLoop`, `runLoop`), `hook.ts`,
+`context.ts` (`ShellContext`, for `src/ui/shell` alone), and the pure parts `keys.ts`,
+`timeText.ts`, `pick.ts`, `events.ts`, `firstView.ts`, `prefs.ts`, plus `labels.ts` (the names
+over the picture). In `src/ui/shell/`: `layout.ts` (the reducer), `Shell.tsx`, `TopBar.tsx`,
+`TimeBar.tsx`, `Dialogs.tsx`, `shell.css`.
+
+- **The first scene** is `known-ton-618`, not Sagittarius A* (the orchestrator asked for the
+  best first view; see the Decision log). A link in the address wins, then the last session,
+  then that scenario.
+- **Services.** `AppServices` is the store, spread, plus `camera` (T11's controller),
+  `openNote` (`requestNote`, then the panel `notes`), `caption` (a polite live line above the
+  time bar, gone after 7 s) and `has`. `has(id)` is true for the id of any worker system,
+  panel, tool, render layer or camera rig in the build.
+- **Panels.** Every `PanelDef` is wrapped in the kit's `Panel` and in an error boundary. Docks
+  `left` and `right` get a rail of tabs at the window's edge; `bottom` panels sit over the time
+  bar with their tabs under it; `modal` panels open in the kit's `Dialog`. Below 900 px every
+  docked panel is a tab of one bar and opens as a sheet above the time bar.
+- **Tools.** Every `ToolDef` gets a button (top bar; on a phone, floating above the time bar).
+  The shell calls `create(app)`, hands the tool to `camera.setTool`, shows `palette` in a
+  `Panel` (a low folding sheet on a phone), and puts the tool down with `cancel()` and
+  `dispose()` on Escape, on its close button, or when another tool is taken up. The canvas has
+  the class `eg-view--tool` while a tool is in hand.
+- **Rigs.** The camera switch lists `camera.rigList()`, so the ship's rig appears when it exists.
+- **Keys**: space (only when no control has the focus), N step, comma and period warp, F focus
+  the selection, Ctrl Z and Ctrl Shift Z or Ctrl Y, Escape (tool, then dialog, then sheet), `?`.
+  None fires in a text field, a select box or a number field. V and I stay the camera's.
+- **Stored by the shell** under `ergosphere.shell.v1`: first visit, hint seen, reduced motion,
+  debug display, which panels were open. Everything else is the store's.
+- **The page address** `?tier=phone|laptop|desktop|ultra` forces the quality tier (for tests);
+  the settings then show the choice as fixed.
+- **`window.ergosphere`**: `ready` once a frame of the first scene is drawn; `error` with a
+  sentence when the app cannot run; `state()`, `load`, `send`, `exportScene`, `selfTest`
+  (pipeline, post and Kerr), `capture`, and `probe` with the names listed at the top of
+  `src/app/hook.ts`: `stats`, `loop`, `time`, `diag`, `pose`, `lookAt`, `anchors`, `layout`,
+  `features`, `settle`, `frames`, `tier`.
+- **Not built**, and why: the sound button (there is no sound yet: plan T28 adds it with its
+  host); the calendar date in the time bar (`Scene` has no epoch field); the label's own ring
+  (plan T16's overlay layer draws the selection ring; the shell draws only the name).
+
+Measured on the development machine, 2026-12-04, production build served under `/ergosphere/`
+(`node scripts/serve.mjs 5286`), GPU Chromium through Playwright, scratch scripts in `shots/`:
+
+| Check | Result |
+|---|---|
+| `npm run check:task -- T14` | PASS: typecheck 0 errors, lint clean, 90 tests in 6 files |
+| `npm run build` | passes; `dist/index.html` and the bundles load only relative URLs. Main script 737 kB (267 kB gzipped) with every plan's work of that hour in it, styles 51 kB (9 kB), worker 74 kB, a shared chunk 17 kB (7 kB), star file 116 kB (93 kB): about 376 kB gzipped to the first frame, against the 500 kB of section 7 |
+| `npm run smoke` (the scaffold's ten boot checks) | PASS |
+| Browser checks at 1440 by 900 and 412 by 915 (`shots/t14-check.mjs`) | 60 of 60 pass |
+| Failure and edge paths (`shots/t14-edges.mjs`) | 24 of 24 pass: no WebGL2, a bad link, an uncaught error, a lost and restored context, a window made narrow and wide again, the shader self-tests, no worker, reduced motion, the software renderer |
+| Boot to the first frame, 1440 by 900 | 6.6 s the first time (shaders and star map), 3.1 s on a warm cache |
+| Boot, 412 by 915 with touch | 3.0 s, tier `phone` |
+| Tier forced to `phone` at 1440 by 900, camera dragged for a second | 165 frames per second (the display's rate), lens target 720 by 450, 0.6 ms of GPU per frame; the target of section 7 is 30 |
+| Software renderer (SwiftShader), tier `phone` | boots, no layer off, about 8 frames per second |
+| Shader self-tests through the hook | pipeline, post and Kerr all pass; Kerr worst error 3.3e-4 against a tolerance of 2e-3 |
+| A share link of the solar system | 1,646 characters; opens the same scene in a new page |
+
+Not done: a real phone, Firefox, Safari. The frame-rate check is on a desktop GPU only, as the
+Checks below say.
+
 ## Checks
 
 - Node (`tests/app/`, `tests/ui/shell/`): the loop's ordering with fakes (never two `advance`
@@ -75,16 +139,67 @@ scaffold's placeholder `src/app/main.ts` and `index.html`.
 
 ## Progress
 
-- [ ] Boot and failure paths
-- [ ] Frame loop
-- [ ] Layout at both widths, panel hosting
-- [ ] Time bar
-- [ ] Settings
-- [ ] Selection, labels, keyboard
-- [ ] Test hook
-- [ ] Browser checks at both sizes
+- [x] Boot and failure paths
+- [x] Frame loop
+- [x] Layout at both widths, panel hosting
+- [x] Time bar
+- [x] Settings
+- [x] Selection, labels, keyboard
+- [x] Test hook
+- [x] Browser checks at both sizes
 
 ## Decision log
 
 - 2026-12-04. Panels float over a full-window canvas rather than shrinking it: the picture is
   the product, and the lens pass's cost should not change when a panel opens.
+- 2026-12-04. The first scene is TON 618, not Sagittarius A* as the Approach says: the
+  orchestrator asked for the best first view. Every known hole's opening view was looked at.
+  TON 618 has a disk whose accretion rate is published, the catalog's stand-in spin of one
+  half, and a view 70 degrees off the axis, so the shadow, the far side of the disk lifted
+  over it and the brighter approaching side are all in the first picture. Sagittarius A* opens
+  30 degrees off the axis (nearly face on) and GRS 1915+105, the fastest spinner, drew as a
+  white glare at its 9,000 K display temperature on that day's lens pass.
+- 2026-12-04. On a first visit the catalog is open on a wide window only. On a phone a sheet
+  would cover the picture the visitor came for, so nothing is open and the tab bar offers it.
+- 2026-12-04. A scenario's camera is composed for a wide picture. When one opens in a tall
+  window the camera stands back by 1.5 over the aspect ratio, at most 2.4 times, so a phone
+  held upright sees the whole disk. Never applied to a pose a visitor chose (link, file,
+  session).
+- 2026-12-04. The loop counts the answers it is waiting for: one per `advance` it sends and
+  one per `load` (the store's `onLoad` tells it). It sends the next `advance` only at zero, so
+  the worker never holds two, and the snapshot of a load is not taken for an advance's. After
+  3 s without an answer it asks again, so a lost answer cannot stop time for good.
+- 2026-12-04. "A late snapshot is not drawn twice" is read as: work that belongs to a snapshot
+  (its events, the names kept for captions) is done once, when it arrives. The picture itself
+  is drawn every frame from the newest snapshot, because the camera moves between snapshots.
+- 2026-12-04. Space plays and pauses only when nothing, or the picture, has the focus. A
+  focused button keeps the space bar (it is how a keyboard presses it); the picture takes the
+  focus when pressed (plan T11), which gives space back after a visitor has used a panel.
+  Comma, period, F, N and `?` work from a focused button; nothing works from a text field.
+- 2026-12-04. Escape on a wide window closes a dialog or puts a tool down but leaves docked
+  panels open: they are not in the way there. On a phone it closes the sheet.
+- 2026-12-04. Names are placed with plan T16's `labelAnchors`, so a name sits beside the body's
+  lensed image, and clicks are tested against the same places. The frame of reference for it
+  is worked out with the pipeline's own `chooseFrame`, not read from `pipeline.stats()`, which
+  makes a new object on every call. At most 24 names; the selected one first, then holes,
+  stars, planets, nearest first; a name that would lie on another is left out.
+- 2026-12-04. The pipeline's focus (`setFocus`) follows the camera's target, looked at every
+  twelfth frame, and falls back to the scene's `focus`. A scene exported for a link or a file
+  carries the same value.
+- 2026-12-04. Only events nobody else explains get a caption here: capture, collision, escape,
+  a system switched off, a refused command. Mergers, disruptions and the ship have features of
+  their own that will say more, through `AppServices.caption`.
+- 2026-12-04. A layer or system that is switched off, a shader that did not compile and a
+  star map that did not load are each one toast that stays until dismissed. An uncaught error
+  is a banner with Reset; three failed frames in a row stop the picture and offer "Try again".
+- 2026-12-04. Only a missing WebGL2 context stops the boot. Without float targets the kit
+  falls back to 8-bit ones (plan T01), so the app runs and the settings show the kit's notes.
+- 2026-12-04. The settings button uses the kit's `more` icon: its `settings` icon is already
+  the editor panel's (plan T15), and two buttons with one icon would be told apart only by
+  their tooltips.
+- 2026-12-04. `src/registry/systems.ts` is imported on the main thread, only for the ids `has`
+  answers for. It brings the systems' code into the main bundle; they are pure and small today.
+  If that grows, the ids should come from the worker instead.
+- 2026-12-04. The Kerr self-test is loaded with a dynamic import, so its tables are not in the
+  first load. The disk's self-test (plan T03) has no `run` function that takes the kit, so the
+  hook's `selfTest` leaves it out until one exists.

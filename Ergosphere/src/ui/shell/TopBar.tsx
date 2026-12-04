@@ -1,0 +1,72 @@
+// The top bar (plan T14): the scene's name, the camera switch, the pointer tools, undo and
+// redo, share, settings and help. Also the camera switch and the tool buttons by themselves,
+// which on a phone leave the bar and float above the time bar where a thumb reaches them.
+//
+// The one thing to know before changing anything: the camera switch lists whatever rigs the
+// registry has (orbit and fly today, the ship's when plan T19 lands), and the tool buttons
+// whatever tools it has (plan T20's). Nothing here names a rig or a tool, so a new one appears
+// without this file changing.
+import { type ShellContext } from '../../app/context';
+import { Button, IconButton } from '../kit/Button';
+import { Segmented, type ChoiceOption } from '../kit/Choice';
+import { isIconName, type IconName } from '../kit/icons';
+import { useReadable } from '../kit/util';
+
+const RIG_ICONS: Readonly<Record<string, IconName>> = { orbit: 'orbit', fly: 'fly', ship: 'ship' };
+
+/** Orbit, fly, and any other rig: the obvious way to leave orbit and fly. */
+export function RigSwitch({ shell, iconsOnly }: { readonly shell: ShellContext; readonly iconsOnly?: boolean }) {
+  const { camera } = shell;
+  const rig = useReadable(camera.rig);
+  const options: ChoiceOption<string>[] = camera.rigList().map((r) => ({ value: r.id, label: r.title, icon: RIG_ICONS[r.id] }));
+  if (options.length < 2) return null;
+  return <Segmented label="Camera" value={rig} options={options} iconsOnly={iconsOnly} onChange={(id) => camera.setRig(id)} />;
+}
+
+/** One button per pointer tool of the registry; the tool in hand stays down. Nothing when the build has no tools. */
+export function ToolButtons({ shell, iconsOnly }: { readonly shell: ShellContext; readonly iconsOnly?: boolean }) {
+  const active = shell.activeTool.value;
+  if (shell.tools.length === 0) return null;
+  return (
+    <div class="eg-box" role="group" aria-label="Tools">
+      {shell.tools.map((tool) => {
+        const toggle = (): void => shell.setTool(active === tool.id ? null : tool.id);
+        const icon = isIconName(tool.icon) ? tool.icon : undefined;
+        return iconsOnly
+          ? <IconButton key={tool.id} icon={icon ?? 'target'} label={tool.title} pressed={active === tool.id} onClick={toggle} />
+          : <Button key={tool.id} variant="quiet" icon={icon} pressed={active === tool.id} onClick={toggle}>{tool.title}</Button>;
+      })}
+    </div>
+  );
+}
+
+export function TopBar({ shell }: { readonly shell: ShellContext }) {
+  const { store } = shell;
+  const narrow = shell.narrow.value;
+  const scene = useReadable(store.loaded);
+  const history = useReadable(store.history);
+  return (
+    <header class="eg-top">
+      <div class="eg-title">
+        <span class="eg-brand">Ergosphere</span>
+        <h1 class="eg-scene" title={scene.name}>{scene.name}</h1>
+      </div>
+      <span class="eg-spacer" />
+      {!narrow && (
+        <div class="eg-box">
+          <RigSwitch shell={shell} />
+        </div>
+      )}
+      {!narrow && <ToolButtons shell={shell} />}
+      <span class="eg-spacer" />
+      <div class="eg-box eg-actions" role="group" aria-label="Scene and app">
+        <IconButton icon="undo" label={history.undoLabel ? `Undo: ${history.undoLabel}` : 'Undo'} disabled={history.undoCount === 0} onClick={() => store.undo()} />
+        <IconButton icon="redo" label={history.redoLabel ? `Redo: ${history.redoLabel}` : 'Redo'} disabled={history.redoCount === 0} onClick={() => store.redo()} />
+        <IconButton icon="link" label="Copy a link to this scene" onClick={() => { void shell.share(); }} />
+        <span class="eg-rule" aria-hidden="true" />
+        <IconButton icon="more" label="Settings" onClick={() => { shell.dialog.value = 'settings'; }} />
+        <IconButton icon="help" label="Help and keyboard shortcuts" onClick={() => { shell.dialog.value = 'help'; }} />
+      </div>
+    </header>
+  );
+}

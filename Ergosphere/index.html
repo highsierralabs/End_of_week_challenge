@@ -21,15 +21,22 @@
       }
       .boot-note h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
     </style>
+    <noscript><style>#boot-note { display: none; }</style></noscript>
   </head>
   <body>
-    <div id="app"></div>
+    <!-- The script empties this and puts the picture and the interface in its place. -->
+    <div id="app">
+      <div class="boot-note" id="boot-note">
+        <h1>Ergosphere</h1>
+        <p>Loading the sandbox.</p>
+      </div>
+    </div>
     <noscript>
       <div class="boot-note">
         <h1>Ergosphere needs JavaScript</h1>
         <p>This sandbox computes its black holes in the page, so it cannot work with scripts turned off.</p>
       </div>
     </noscript>
-    <script type="module" src="./src/app/main.ts"></script>
+    <script type="module" src="./src/app/main.tsx"></script>
   </body>
 </html>
