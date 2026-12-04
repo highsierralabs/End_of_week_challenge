@@ -1,7 +1,7 @@
 ---
 id: T06
 title: Engine: sequencer, mixer, offline render
-status: planned
+status: done
 owner: Opus
 owns:
   - src/dsp/engine/
@@ -99,12 +99,31 @@ Use a test instrument that writes an impulse on the sample of each note-on, and 
 
 ## Progress
 
-- [ ] compile (clips, loop and cut, arp, swing)
-- [ ] transport and sample-accurate block splitting
-- [ ] strips, pump, sends, rack
-- [ ] frames
-- [ ] song replace while playing
-- [ ] renderSong
-- [ ] tests green
+- [x] compile (clips, loop and cut, arp, swing)
+- [x] transport and sample-accurate block splitting
+- [x] strips, pump, sends, rack
+- [x] frames
+- [x] song replace while playing
+- [x] renderSong
+- [x] tests green
 
 ## Decision log
+
+- 2026-12-03 Time is an integer sample count since an origin (section start, play, tempo change); an event at swung tick e falls on sample ceil((e - originTick) * samplesPerTick - 1e-7). Ticks are never accumulated per block, so rounding cannot depend on block size, and at 48 kHz / 120 bpm every grid event lands on its exact sample.
+- 2026-12-03 The engine always renders whole internal 128-frame blocks and stages them, so `process` gives bit-identical output for any buffer size (tested with 1, 77, 128, 1000 and 4096). A message handled while part of a block is still staged takes effect at the next internal block; in the worklet (always 128) nothing is ever staged between calls.
+- 2026-12-03 Arp `down` is the `up` run (pitch order repeated over the octaves upward) reversed, highest first; the literal reading (descending order, then repeated upward) gives 64 60 57 76 72 69, which no arpeggiator plays. `upDown` is up then back down without repeating either end (period 2n - 2). `asPlayed` orders by start, ties by pitch. `random` picks entry hash3(song.seed, track index, step tick) mod length from the up run. Recorded because ArpSettings does not spell out down.
+- 2026-12-03 Arp details the contract leaves open: a pitch held twice gets one entry (velocity of the first); entries above 127 are dropped; rate is rounded and at least 1, octaves clamped 1..4, gate clamped 0.05..1; the arpeggio note takes the velocity of the clip note it came from. Drum tracks ignore `arp.on`.
+- 2026-12-03 Compile order: place clips (loop, cut at the section end), arpeggiate, swing starts and ends, then the 1 ms minimum length (in swung time, so swing cannot shrink a note below it), then the cut at the section end, then the same-pitch rule (an earlier note of the same pitch ends where the new one starts). Sort: tick, offs before ons, pitch, input order.
+- 2026-12-03 Clip notes with t outside [0, clip length), a non-finite field, a melodic pitch outside 0..127 or a drum lane outside 0..11 are skipped. A clip id missing from the track is silence. Sections of 0 bars are skipped by the transport; if every section is empty the transport stops.
+- 2026-12-03 The sequencer keeps a per-track `held` table and only sends a note-off for a pitch it started, so a stray sequenced off never cuts a note played by hand.
+- 2026-12-03 `loop` set while playing takes effect at the end of the current section (to jump at once, the host sends `play` for that section). `play` defaults to section 0, tick 0 as the contract says; `stop` keeps the position.
+- 2026-12-03 `panic` resets every instrument and the rack (an immediate cut, by intent), stops the transport and drops tracks that were fading out.
+- 2026-12-03 Mute and solo: a track sounds when it is not muted and (no track is soloed or it is soloed); mute wins over solo.
+- 2026-12-03 Strip smoothing: one-pole, time constant 2.5 ms (about 98% in 10 ms) on left and right gain (level, pan, mute and solo folded in), each send and the duck amount. A new strip starts settled at its targets, so the first note is not faded in. -60 dB is silence (gain 0), as the MIX_PARAMS hint says. The low cut is a 12 dB/oct Butterworth state-variable high-pass, its frequency eased per block, bypassed at or below 20.5 Hz.
+- 2026-12-03 Removed tracks, and the old instrument of a track whose kind changed, are not dropped at once: they get allNotesOff and ramp to silence through their strip, then are dropped at the next song message. Dropping at once would click.
+- 2026-12-03 Pump shape: from its current value, a straight fall to 0 over 5 ms, then 1 - (1 - x)^2 over `duck.release` beats (quadratic ease-out). A live kick on a drum track restarts it too, at the next block start. The frame's `duck` is the envelope at the end of the block.
+- 2026-12-03 Instrument seeds are hash3(song.seed, FNV-1a(track id), 0), so a track keeps its seed when tracks are reordered. The rack is created with a fixed seed. An unknown instrument kind falls back to `sub`. Only the first MAX_TRACKS tracks are played.
+- 2026-12-03 Frames: posted at the end of the internal block every 1024 samples while playing or while any track or the master peak is above -90 dB, and once at every play, stop, end and panic so the host never shows a stale `playing`. `process` writes frames into preallocated arrays (frames.ts) and `drain` builds the message objects; a queue nobody drains merges new frames into its last slot instead of growing.
+- 2026-12-03 `renderSong` length is the sum of the engine's own section lengths in samples (ceil per section) plus round(tail * sampleRate); a section render is loops times that section. It renders through `process` in 4096-frame chunks and reports progress at most about 50 times, ending with exactly 1.
+- 2026-12-03 Allocation: V8 boxes a float passed to a call it does not inline. The strips therefore read the per-block numbers from a shared MixBus object and the pump its rise length from a field, which took the engine from about 16 bytes per strip per block to none while stopped. What remains while playing (about 2.4 bytes per block on average for a busy song) is the velocity passed to Instrument.noteOn, once per note-on; the contract signature makes that unavoidable in V8, and engines that NaN-box numbers do not allocate there.
+- 2026-12-03 Nothing here imports src/dsp/core (being written in parallel): the low cut, the smoothers and the hashes are inline in this folder.
