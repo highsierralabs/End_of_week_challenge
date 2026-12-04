@@ -262,3 +262,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Night Clerk
+
+The station's clock-practice drawing uses the timing of the ordinary WWV seconds mark published by the U.S. National Institute of Standards and Technology. The waveform is drawn locally from those timing values. Sources: [NIST WWV and WWVH digital time code and broadcast format](https://www.nist.gov/pml/time-and-frequency-division/time-distribution/radio-station-wwv/wwv-and-wwvh-digital-time-code), [NIST Special Publication 250-67, figure 2.6](https://doi.org/10.6028/NIST.SP.250-67), and [NIST copyright and reuse policy](https://www.nist.gov/copyrights-disclaimers). NIST-authored works of the U.S. government are generally in the public domain in the United States.
+
+The fictional station papers, instrument sample arrays, diagrams and synthesized sounds are original to this challenge. The paired station panoramas were generated for Night Clerk. The deployed JavaScript bundles the project's own browser modules. esbuild, TypeScript, ESLint, Playwright and axe-core are development tools.
+
+
+The manual reproduces **WWV broadcast format**, an illustration credited to NIST on its [image record](https://www.nist.gov/image/wwv-broadcast-format). The displayed 656 × 498 WebP preserves the decoded RGB pixels of the agency's [full-resolution JPEG](https://www.nist.gov/sites/default/files/images/2024/06/24/wwv_wheel_3_new.jpg). Retrieved 4 December 2026. The [NIST reuse statement](https://www.nist.gov/copyrights-disclaimers) permits copying and distribution of unmarked material and asks for credit. The example minute reader is original to Night Clerk.
+

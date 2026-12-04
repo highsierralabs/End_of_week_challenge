@@ -1,5 +1,6 @@
 import {ORDERS} from '../core.js';
 import {icon} from '../desk/icons.js';
+import {mountArchive} from './archive/archive.js';
 import {routes, routeDiagram} from './routes.js';
 import {exercises, leadingEdge, plotRange, rightsSource, signedMs, technicalSource, timingFeedback, timingSource, wavePath, xAt} from './timing.js';
 
@@ -67,7 +68,9 @@ function clockPractice(panel) {
       <p>At the WWV transmitter an ordinary seconds mark is a 1,000 Hz tone lasting 5 ms. Ten milliseconds of silence precede it and 25 ms follow it. Its five cycles give you a repeatable edge to line up. This exercise draws the burst locally.</p>
       <p><a href="${timingSource}" target="_blank" rel="noopener noreferrer">NIST broadcast specification</a> · <a href="${technicalSource}" target="_blank" rel="noopener noreferrer">NIST SP 250-67, figure 2.6</a></p>
       <p>Original diagram using timing values from the U.S. National Institute of Standards and Technology. <a href="${rightsSource}" target="_blank" rel="noopener noreferrer">NIST reuse policy</a></p>
+      <div class="fg-archive-slot"></div>
     </details>`;
+  mountArchive(panel.querySelector('.fg-archive-slot'));
   const shift = /** @type {HTMLInputElement} */ (panel.querySelector('#fg-shift'));
   const check = panel.querySelector('.fg-check');
   const next = panel.querySelector('.fg-next');
