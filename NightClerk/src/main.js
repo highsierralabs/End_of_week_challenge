@@ -9,6 +9,7 @@ import { mountStation } from './station.js';
 import { mountWitness } from './witness/witness.js';
 import {getExhibit,mountExhibit} from './exhibits/exhibit.js';
 import { crewReply } from './day-crew/reply.js';
+import {mountLightTable} from './light-table/light-table.js';
 import { mountFieldGuide } from './field-guide/guide.js';
 import { html, number } from './desk/format.js';
 import { icon } from './desk/icons.js';
@@ -326,10 +327,11 @@ function review(index) {
           ORDERS.find((o) => o.id === state.calls[index]).label +
           '. The day crew reviews this at dawn.</p>') +
       marginSummary(state,index,slip) + '<div id="review-recorder"></div>' +
-      evidence(slip, state.opened[index], true),
+      evidence(slip, state.opened[index], true) + (dawn && !slip.comparison?'<div id="light-table"></div>':''),
   );
   modalRecorder = mountStrip(modal.querySelector('#review-recorder'), slip);
   mountEvidence(modal.querySelector('.follow'),slip);
+  if(dawn && !slip.comparison) mountLightTable(modal.querySelector('#light-table'),slip);
   // The screen can display fresh readings here. The signed slip preserves what was read before the call.
 }
 render();

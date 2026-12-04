@@ -1,6 +1,6 @@
 # T16 · Dawn light table
 
-Status: planned
+Status: complete
 
 Owns: src/light-table/**, tests/light-table.test.js
 
@@ -20,8 +20,10 @@ All six families offer meaningful alternatives. Changed evidence, test results a
 
 ## Progress
 
-Planned before implementation. Update this section at the unit boundary.
+Implemented two alternate histories for every duty incident. The folded light table pairs the signed evidence with a hypothetical set. Visitors can inspect any of the four source papers on each side, choose a disposition and check it. Feedback names the old and new deciding returns, explains the applicable standing order and links back to the changed record. Each set remembers its answer only while the review remains mounted.
+
+Three unit checks cover all 36 directed sibling comparisons, the exact waveform and receipt, sample-derived return delays, isolation from the signed checks and the absence of alternates for non-duty slips. The integrated project check passed. A freshly built browser fixture passed a 1280 px keyboard visit and a 320 px touch visit, including both outcomes, focus movement, evidence inspection and preservation of the signed record and local storage. Each viewport exercised 144 expanded original/alternate instrument comparisons without horizontal overflow or premature findings. Scoped axe-core WCAG A/AA checks found zero violations in the sampled answered panels.
 
 ## Decisions
 
-Follow the shared foundation contract. Record changes of direction here.
+The two candidate histories use the same channels and original shift slot. The shared instrumentReturns helper regenerates their bench receipts and delay settings exactly as on duty. The outpost and rack papers use the existing evidence renderers. Call feedback and the decisive reading are constructed only after the visitor submits a judgement; no alternate writes to a shift or archive.
