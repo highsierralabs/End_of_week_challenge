@@ -19,7 +19,9 @@ Run them from the `Afterglow/` folder.
 ```sh
 npm run check:task -- T04      # typecheck + lint + tests, reported only for plan T04's owned paths
 npx vitest run tests/dsp/core  # one test folder or file
-npm run check                  # the whole build: typecheck, lint, every test (the orchestrator's gate)
+npm run check:task -- T04 --slow   # the same, plus T04's slow tests (speed, heap growth, long renders)
+npm run check                  # the whole build: typecheck, lint, every ordinary test (CI runs this)
+npm run test:slow              # every slow test, one file at a time (about a minute; not run in CI)
 npm run plans:check            # every plan parses; no path is owned by two plans
 npm run build                  # production build to dist/
 AFTERGLOW_PORT=5247 npx vite   # a dev server on your own port (PowerShell: $env:AFTERGLOW_PORT='5247'; npx vite)
@@ -27,6 +29,24 @@ AFTERGLOW_PORT=5247 npx vite   # a dev server on your own port (PowerShell: $env
 
 `npm run check:task -- <your plan id>` is your gate. The full `npm run check` can fail because
 another agent is mid-edit; that is not yours to fix. `npm run smoke` arrives with T18.
+
+## Ordinary tests and slow tests
+
+A test file is one of two kinds, told apart by its name.
+
+- **`name.test.ts`: what the code does.** Runs in `npm test`, in CI on every push and in every
+  plan's check. Its result must not depend on the machine: no assertion on wall-clock time, none
+  on heap growth, and no more than about ten seconds of rendered audio in the whole file.
+- **`name.slow.test.ts`: how fast, how much memory, and long renders.** Runs in
+  `npm run test:slow` and in `npm run check:task -- <id> --slow`, one file at a time, on the
+  development machine: by you before you report, and by the orchestrator at the first version
+  and before the release. Print what you measured; assert only with a wide margin.
+
+A file that mixes the two is split. Moved under this rule on 2026-12-03, with no change to their
+contents: `tests/dsp/core/speed`, `tests/dsp/drums/speed`, `tests/dsp/engine/perf` and
+`tests/dsp/fx/perf` (each now `.slow.test.ts`). Still to be split by their owners:
+`tests/dsp/sub/robust.test.ts` (one speed assertion) and `tests/dsp/fm/contract.test.ts` (one heap
+assertion).
 
 ## The rules of the shared tree
 

@@ -6,12 +6,14 @@ owner: orchestrator (Claude Fable 5.2)
 owns:
   - src/contracts/
   - tests/contracts/
+  - tests/integration/
   - src/dsp/registry.ts
   - package.json
   - package-lock.json
   - tsconfig.json
   - vite.config.ts
   - vitest.config.ts
+  - vitest.slow.config.ts
   - eslint.config.js
   - scripts/check-task.mjs
   - architecture.md

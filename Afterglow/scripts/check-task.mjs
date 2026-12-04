@@ -11,6 +11,8 @@
 //   1.2  2026-12-03  A syntax error in another plan's file no longer yields a clean typecheck
 //                    that was never done: the plan's own files are checked by themselves, and
 //                    failing that the result is INCOMPLETE.
+//   1.3  2026-12-03  --slow also runs the plan's *.slow.test.ts files (speed, heap, long renders).
+//                    The pool now comes from the vitest configs, the same for every caller.
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -77,8 +79,9 @@ function run(cmd, args) {
 const norm = (s) => s.replace(/\\/g, '/');
 
 const arg = process.argv[2];
+const slow = process.argv.includes('--slow');
 const plans = readPlans();
-if (!arg) { console.log('usage: node scripts/check-task.mjs <plan id> | --plans'); process.exit(1); }
+if (!arg) { console.log('usage: node scripts/check-task.mjs <plan id> [--slow] | --plans'); process.exit(1); }
 if (arg === '--plans') {
   const ok = checkPlans(plans);
   console.log(`plans: ${plans.length} files, ${ok ? 'PASS' : 'FAIL'}`);
@@ -143,14 +146,21 @@ if (lintable.length) {
   if (lint.status !== 0) { console.log(lint.stdout + lint.stderr); failed = true; }
 } else console.log('lint: nothing to lint yet');
 
-// 3. Run the owned tests.
+// 3. Run the owned tests: the ordinary suite always, and with --slow the plan's *.slow.test.ts
+//    files too (speed, heap growth, long renders; see vitest.slow.config.ts).
 const tests = owned.filter((o) => o.startsWith('tests/') && existsSync(join(root, o)));
-if (tests.length) {
-  const vt = run('npx', ['vitest', 'run', '--pool=threads', '--configLoader', 'native', '--no-color', ...tests]);
-  const tail = (vt.stdout + vt.stderr).split('\n').filter((l) => /Test Files|Tests|FAIL|✗|×|Error/.test(l)).slice(0, 40);
-  console.log(`tests: ${vt.status === 0 ? 'passed' : 'FAILED'}`);
+function runTests(label, config) {
+  const vt = run('npx', ['vitest', 'run', '--config', config, '--configLoader', 'native', '--no-color', '--passWithNoTests', ...tests]);
+  const out = vt.stdout + vt.stderr;
+  if (/No test files found/.test(out)) { console.log(`${label}: none found`); return; }
+  const tail = out.split('\n').filter((l) => /Test Files|Tests|FAIL|✗|×|Error/.test(l)).slice(0, 40);
+  console.log(`${label}: ${vt.status === 0 ? 'passed' : 'FAILED'}`);
   for (const l of tail) console.log(`  ${l.replace(/[^\x20-\x7e]/g, '?')}`);
   if (vt.status !== 0) failed = true;
+}
+if (tests.length) {
+  runTests('tests', 'vitest.config.ts');
+  if (slow) runTests('slow tests', 'vitest.slow.config.ts');
 } else console.log('tests: none owned yet');
 
 console.log(`check:task ${arg}: ${failed ? 'FAIL' : 'PASS'}`);

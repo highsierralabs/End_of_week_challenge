@@ -141,17 +141,27 @@ follow-up starts from a green gate.
   that is thrown away: roughly 330 a second at 48 kHz, in the audio thread. Fix: return one
   shared, frozen empty array when the queue is empty, with a test that an empty drain returns
   the same object and that many empty drains do not grow the heap.
-- **A stale label.** `tests/dsp/engine/perf.test.ts` prints "placeholder registry" for the cost
+- **A stale label.** `tests/dsp/engine/perf.slow.test.ts` (renamed from `perf.test.ts` by the
+  orchestrator on 2026-12-03, contents unchanged) prints "placeholder registry" for the cost
   and allocation lines; the registry has held the real instruments and rack since
   EOWC-CHG-20261203-088.
-- **The allocation test is red for a reason outside the engine.** With the real rack registered
-  it measures about 60 bytes per block (stopped and playing alike); the rack is the cause and
-  its owner is fixing it. Do not loosen this test.
+- **The allocation test is green again** (updated 2026-12-03 20:10). With the first real rack it
+  measured about 60 bytes per block, stopped and playing alike; the rack was the cause. With the
+  revised rack it reads 0.15 B/block stopped and 2.38 playing with silent instruments, observed
+  three times by the orchestrator and once by the rack's builder. Do not loosen this test.
+- **Unresolved, do not act on it yet: the test's third printed figure.** The line for the real
+  registry, playing, read 52.86 and 64.14 B/block in two runs. Nothing asserts on it. It is
+  taken after four passes with silent instruments in the same process, so it may show engine
+  code de-optimised by the change of instrument types rather than allocation by the
+  instruments; a wider measurement by the orchestrator that swapped parts in one process gave
+  figures that cannot all be true (removing a part raised the reading). The orchestrator is
+  measuring each part alone in a fresh process; the result will be recorded here and in the
+  plan of whichever part it concerns.
 - Findings of the independent review of the engine, when it has run, are added here.
 
 Progress:
 
-- [ ] rack allocation fix landed; engine gate green again
+- [x] rack allocation fix landed; engine gate green again (2026-12-03 20:03, `npm run test:slow`)
 - [ ] drain() on an empty queue allocates nothing
 - [ ] label corrected
 - [ ] review findings addressed
