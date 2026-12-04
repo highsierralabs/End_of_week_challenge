@@ -327,3 +327,4 @@
 | EOWC-CHG-20261204-137 | Add the Ergosphere dynamics: IAS15 integrator, Newtonian, Kerr-geodesic and post-Newtonian forces, Kepler orbits and Peters decay, checked against DE441, Mercury and Hulse-Taylor. |
 | EOWC-DOC-20261204-138 | Record what the Ergosphere builders observed: catalogue terms, toolchain and GPU gotchas, the superposed metric limit and the James et al. disk note. |
 | EOWC-FIX-20261204-139 | Give the Ergosphere planets their system gravitational parameters to match the barycentric elements, and solve Kepler through the shared orbits module. |
+| EOWC-CHG-20261204-140 | Add the Ergosphere sky: 8,874 Hipparcos stars in an HDR cube map with flux-conserving splats, B-V colours and a GPU check against Float64. |

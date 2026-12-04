@@ -1,9 +1,9 @@
 ---
 id: T05
 title: The sky, a real star catalogue
-status: planned
+status: done
 milestone: first-version
-owner: unassigned
+owner: Claude Code (T05 builder)
 owns:
   - src/render/sky/
   - tests/render/sky/
@@ -12,7 +12,7 @@ owns:
   - public/data/stars.bin
   - dev/sky.html
   - dev/sky.ts
-depends: [T00, T01]
+depends: [T00, T01, T03]
 updated: 2026-12-04
 ---
 
@@ -34,6 +34,9 @@ built in the page from a compact catalogue file, in the right place and the righ
   MIT-licensed public repository, use the Hipparcos main catalogue (ESA 1997) cut at magnitude
   6.5 under ESA's terms instead, and record the change here and in `THIRD-PARTY.md` (T00).
   Do not use a derived database with a share-alike licence.
+  **Outcome (2026-12-04): the Yale catalogue's terms do not allow it, so the fallback is used.
+  ESA's terms for the fallback are CC BY-NC 3.0 IGO: the star file is a non-commercial
+  carve-out from the repository's MIT licence. See the Decision log and `SOURCE.md`.**
 - **Build script.** `scripts/build-stars.mjs` reads the raw catalogue in `data-src/stars/`
   (kept in the repository as provenance if the terms allow; otherwise fetched by the script
   and only the checksum kept) and writes `public/data/stars.bin`: a small header (magic,
@@ -67,12 +70,44 @@ built in the page from a compact catalogue file, in the right place and the righ
 `toSim` (a `Mat3`), `stars` (the parsed arrays, for labels and tests). The lens pass samples
 `cube`. `layer.ts` is not needed: the sky is drawn by the lens pass, not as its own layer.
 
+As built (everything below is exported by `src/render/sky/index.ts`):
+
+- `loadSky(gfx, budget, options?)`: fetches `./data/stars.bin` (relative to the page; a page in
+  a subfolder passes `{ url }`), draws the cube at `budget.skyCube`, resolves to a `Sky`.
+  `createSky(gfx, catalog, size, options?)` is the same without the fetch; `fetchStars(url?)`
+  is the fetch alone. `options.fluxV0` overrides the calibration.
+- `Sky` satisfies the contract's `SkyResource`: `cube`, `toSim`; plus `stars`, `size`, `hdr`,
+  `sigma`, `fluxV0`, `totalFlux`, `credit`, `redraw()`, `dispose()`.
+  **`cube` is a getter and its handle changes after a restored context**: hand the pipeline the
+  `Sky` object itself as `FrameContext.sky`, do not copy its fields into a new object.
+- **For the lens pass (T04):** `uniform highp samplerCube u_sky;` then
+  `texture(u_sky, skyFromSim * dir)` with `skyFromSim = mat3Transpose(sky.toSim)` (given to the
+  kit row-major, as every `Mat3`). The cube holds linear sRGB radiance, trilinear, mipmapped,
+  seamless. `texture()` picks the level from screen derivatives; across the shadow's edge the
+  derivative is huge and the lookup lands in the smallest levels (a faint average of the sky),
+  which is the right answer for a pixel that covers a large part of the sky. Use `textureLod`
+  or `textureGrad` if the march gives a better footprint.
+- **For exposure (T06):** `SKY_FLUX_V0 = 1.8e-5` is the flux (radiance times steradians) of a
+  magnitude 0 star. On a 2048 cube that star peaks at radiance about 5, Sirius about 20, and a
+  magnitude 6.5 star about 0.013; on a 512 cube all sixteen times lower, with the same flux.
+- Pure parts, importable in Node: `parseStars`, `encodeStars`, `findStar` (catalog.ts, which has
+  no imports so the build script can load it); `bvToKelvin`, `magnitudeToFlux`, `starColour`;
+  `CUBE_FACES`, `dirToCube`, `cubeToDir`, `raDecToDir`, `dirToRaDec`, `texelSolidAngle`;
+  `SKY_TO_SIM`, `EQUATORIAL_TO_ECLIPTIC`, `OBLIQUITY_J2000`; `starRadiance`, `skySigma`,
+  `depositedFlux`, `buildStarAttributes`; `STAR_NAMES` (37 named stars by Hipparcos number).
+- Shaders (`sky.glsl.ts`): `SKY_STAR_VERT`, `SKY_STAR_FRAG`, the chunk `skystar`;
+  `SKY_VIEW_FRAG` (the cube through a plain camera, with an optional coordinate grid) and
+  `SKY_FACE_FRAG` (one face to a flat target). `SkyProbe` reads faces back and adds up flux:
+  T17 can run the same measurements as `dev/sky.html`.
+- `notes.ts`: three notes under the feature `sky`.
+
 ## Checks
 
-- Node: the parser round-trips a synthetic file; the built file has between 9,000 and 9,110
-  stars; Sirius, Canopus and Vega are present at their catalogue positions to an arcsecond and
-  magnitudes to 0.01; the B-V to temperature fit gives about 5,800 K at 0.65 and about 10,000 K
-  at 0.0; the direction-to-cube-face mapping and its inverse agree.
+- Node: the parser round-trips a synthetic file; the built file has between 8,700 and 9,110
+  stars (the plan said 9,000 to 9,110 for the Yale catalogue; the Hipparcos Catalogue cut at
+  V 6.5 has 8,874); Sirius, Canopus and Vega are present at their catalogue positions to an
+  arcsecond and magnitudes to 0.01; the B-V to temperature fit gives about 5,800 K at 0.65 and
+  about 10,000 K at 0.0; the direction-to-cube-face mapping and its inverse agree.
 - On the GPU (`dev/sky.html`): Orion's belt and the Southern Cross look right against a
   planetarium picture; the summed flux in the cube equals the catalogue's summed flux to 1
   percent; no single texel dominates when the cube is minified.
@@ -81,15 +116,124 @@ built in the page from a compact catalogue file, in the right place and the righ
 
 ## Progress
 
-- [ ] Source fetched, terms read and recorded
-- [ ] Build script and binary
-- [ ] Loader and parser
-- [ ] Cube map rendering and colour
-- [ ] Frame rotation
-- [ ] Dev page checked
-- [ ] Notes
+- [x] Source fetched, terms read and recorded
+- [x] Build script and binary
+- [x] Loader and parser
+- [x] Cube map rendering and colour
+- [x] Frame rotation
+- [x] Dev page checked
+- [x] Notes
+- [x] Labels: the table of names (`STAR_NAMES`); drawing them belongs to the overlay stage
+
+Measured on 2026-12-04:
+
+- Star file: 8,874 stars, 115,848 bytes, 92,980 bytes through `gzip -9`. The build prints:
+  118,218 rows, 1 without a magnitude, 109,343 fainter than 6.5, 4 placed from the coarse
+  position fields, 4 without B-V. A second run gave the same bytes.
+- Tests (32 in 2 files): round trip of a synthetic file within 0.040 arcseconds; Sirius, Canopus
+  and Vega 0.034, 0.010 and 0.017 arcseconds from their catalogue rows moved to J2000,
+  magnitudes exact; `bvToKelvin` 5,778 K at 0.65 and 10,125 K at 0; direction to cube and back
+  within 3.4e-16.
+- Against the Yale catalogue's J2000 positions (a local comparison; that table is not shipped):
+  of its 518 stars of V 4 or brighter, 513 have a star of the file within 5 arcseconds. The
+  other five are Yale's two entries for Alpha Centauri (6 arcseconds off), its second entry
+  for Mizar (15 arcseconds from the one Hipparcos star there) and two variables it lists at
+  magnitude 4 and 2 that Hipparcos has fainter than 6.5 (R Horologii, T Coronae Borealis).
+  Median magnitude difference 0.010.
+- Flux a unit star leaves in the cube, Float64 reference: 0.9999 to 1.0002 inside a face and on
+  an edge, 1.0072 exactly on a corner of the cube (the worst place), mean over 400 random
+  places 0.999995.
+- GPU, headless Chromium on ANGLE over Direct3D 11 on a discrete desktop GPU, cube 2048: drawn
+  in about 65 ms including mipmaps; cube flux / catalogue flux 0.99964 to 0.99965 per channel;
+  no bad texel in 25,165,824; star centres within 0.004 texels of prediction; shader against
+  its Float64 twin within 0.092 percent over 528 texels; mip levels 1, 2, 3 and 5 hold the
+  same flux within 0.003 percent; a lookup by direction finds each of six stars (one a face)
+  within 0.067 pixels; minified four times, Sirius's flux is 0.976 to 1.012 of the true value
+  over 16 sub-pixel camera offsets with mipmaps, against 0.035 to 4.03 without. All seven
+  checks passed again after a simulated context loss. Also passed: cube 1024 and 512 on the
+  same GPU; cube 512 on SwiftShader, with a context loss (flux ratio 0.99999 to 1.00000);
+  cube 1024 in headless Firefox. No page error, no console warning, no request outside the
+  dev server.
+- By eye, in screenshots of `dev/sky.html` (north up, east left): Orion with orange Betelgeuse
+  upper left, blue-white Rigel lower right, the belt running from Mintaka in the west down to
+  Alnitak in the east, on the celestial equator; the Southern Cross with orange Gacrux at the
+  top, Acrux at the bottom and the two Pointers to the east; the Plough with its handle to the
+  east and Merak and Dubhe pointing at Polaris. Compared with the builder's knowledge of these
+  figures and with the names overlay (stars found by Hipparcos number and projected
+  independently of the shader), not with a planetarium picture laid alongside.
+
+Not done, not measured:
+
+- `npm run build` and the smoke test were not run with the sky in: nothing imports it yet (T04
+  and T14 do). That `public/data/stars.bin` reaches `dist/data/stars.bin` is Vite's documented
+  behaviour for `public/`, not something seen here.
+- The 8-bit fallback (`hdr: false`, where a GPU cannot draw into half floats) is written and has
+  never run: every renderer tried has float targets.
+- Memory: a 2048 RGBA16F cube with its mipmaps is about 268 MB of GPU memory by arithmetic
+  (6 faces, 8 bytes a texel, a third more for the levels); 67 MB at 1024, 17 MB at 512. Not
+  measured. If that is too much for the desktop tier the budget's `skyCube` is the knob (T00).
+- No phone was tried.
 
 ## Decision log
 
 - 2026-12-04. A catalogue rendered into a cube in the page, not a photograph of the sky: it is
   small, it is sourced star by star, and it is HDR, so a lensed star brightens correctly.
+- 2026-12-04. **The Yale Bright Star Catalogue is not shipped.** NASA HEASARC's page for it says
+  it is provided "solely for the purposes of scientific research", that HEASARC does not own
+  the copyright, and that Yale University Observatory or the authors may still hold it; the CDS
+  record states no licence. That is not permission to redistribute. The words are in
+  `data-src/stars/SOURCE.md`.
+- 2026-12-04. **The plan's fallback, the Hipparcos Catalogue (ESA 1997), is used, and it is not
+  MIT-compatible either: ESA distributes it under CC BY-NC 3.0 IGO with the credit line
+  "Credit: ESA".** It may be shared and adapted with credit, non-commercially. So
+  `public/data/stars.bin` is a carve-out from the repository's MIT licence. The orchestrator
+  was told before the file was written and decided to go ahead on the precedent of other
+  builds in this repository that ship reference data under their sources' terms; the operator's
+  own acceptance was still to be asked at closeout. The credit and licence are in the file's
+  header, in the note `sky-stars`, and are to go in the third-party notices (the
+  orchestrator's file; wording in `SOURCE.md`). No other catalogue looked at states a more
+  permissive licence (list in `SOURCE.md`).
+- 2026-12-04. The raw catalogue (53 MB) is not kept in the repository; `SOURCE.md` holds its
+  address, date, size and SHA-256, and the build script checks the checksum. It was fetched
+  from the VizieR mirror at the Center for Astrophysics because CDS's own file server answered
+  404 for every file that day. The checksum has therefore not been compared with a copy from
+  CDS or ESA.
+- 2026-12-04. Positions are moved from the catalogue's epoch J1991.25 to J2000.0 with each
+  star's proper motion (Sirius moves 11.7 arcseconds), so the file is what the plan and the
+  contract call it: J2000. Parallax and radial velocity are ignored.
+- 2026-12-04. Four bright close pairs have no astrometric solution in Hipparcos (among them Xi
+  Ursae Majoris, V 3.79). They are kept, placed from the catalogue's identification fields and
+  not moved, rather than leaving holes in constellations.
+- 2026-12-04. File format: columns, not records, with 24-bit angles (0.08 arcseconds), Int16
+  millimagnitudes for V and B-V, a 24-bit Hipparcos number: 13 bytes a star. The credit text
+  is part of the header, so the terms cannot be separated from the data. `catalog.ts` has no
+  imports so that the build script loads it directly (Node strips the types): one encoder.
+- 2026-12-04. A star is a Gaussian in angle on the sphere, of standard deviation 0.75 texels of
+  a face centre (full width at half maximum 1.8 texels), cut off at 4 standard deviations and
+  normalised exactly. Defined in angle, not in texels, so that a star looks the same on every
+  part of every face and needs no special case at edges; the cost is that near the corners of
+  the cube, where texels are smaller, a star covers up to about 18 texels across.
+- 2026-12-04. Stars are instanced quads, not GL points: a point is clipped by its centre, so a
+  star just across a face's edge would leave nothing on this face. Each face draws all stars;
+  the vertex shader throws out those that cannot reach it.
+- 2026-12-04. The cube is a raw GL texture owned by the sky, because the kit has no cube
+  targets. The sky rebuilds it in `onRestore`; `Sky.cube` is a getter. A cube target in the
+  kit would remove about forty lines here (a suggestion to T01, not a defect).
+- 2026-12-04. "No single texel dominates when the cube is minified" is read as: with pixels
+  several texels wide, the flux seen from a star does not depend on where the star falls
+  between pixels. A star is smaller than a texel of the coarse levels, so it does sit in one
+  texel there; what protects the picture is that the levels conserve flux and are sampled
+  trilinearly. The dev page measures exactly that.
+- 2026-12-04. `SKY_FLUX_V0 = 1.8e-5` was chosen from arithmetic, not from a picture with a
+  disk: it makes magnitude 6.5 just visible where radiance 1 is white on the 2048 cube. T06 or
+  T14 should revisit it once a disk and the tone curve are on screen together.
+- 2026-12-04. Stars without a B-V are drawn as B-V 0.65 (near white). B-V is clamped to -0.4
+  to 4 before the Ballesteros fit, whose second denominator reaches zero at -0.67.
+- 2026-12-04. Obliquity 84381.406 arcseconds (IAU 2006; read from the IAU Division A list of
+  current best estimates). The catalogue's frame, ICRS, is taken as the J2000 equatorial frame;
+  they differ by a few hundredths of an arcsecond.
+- 2026-12-04. `depends` now lists T03: the colour comes from its blackbody table, imported
+  through `src/physics/disk/index.ts`.
+- 2026-12-04. Observed, cause inferred: on Direct3D 11 the cube holds 0.035 percent less flux
+  than the catalogue, on SwiftShader 0.001 percent less. That is the size of a half-float
+  rounding that always rounds down. Harmless at the 1 percent the plan asks for.

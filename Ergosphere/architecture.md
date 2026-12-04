@@ -165,13 +165,14 @@ Kerr and a moving camera; we trace single rays, not their ray bundles, and say s
   ship's camera has the ship's own four-velocity, so its view has the right aberration and
   Doppler shift. Either way the CPU builds an orthonormal tetrad in Float64 and the shader turns
   pixel directions into photon momenta with it.
-- **The sky** is the Yale Bright Star Catalogue, 5th revised edition (Hoffleit and Warren 1991;
-  9,110 stars to about magnitude 6.5), drawn once into an HDR cube map with each star's colour
-  from its B-V index (Ballesteros 2012). Sampling a map through the lens conserves surface
-  brightness, which is what lensing does; a magnified star becomes a brighter arc. The catalogue
-  is distributed by NASA and CDS and is understood to be free of copyright; T05 confirms and
-  records the terms before shipping it, and falls back to the Hipparcos catalogue (ESA 1997) if
-  they are not what we assume. A Milky Way band is a build-out item.
+- **The sky** is the Hipparcos Catalogue (ESA 1997), the 8,874 stars of V magnitude 6.5 or
+  brighter, drawn once into an HDR cube map with each star's colour from its B-V index
+  (Ballesteros 2012). Sampling a map through the lens conserves surface brightness, which is
+  what lensing does; a magnified star becomes a brighter arc. The Yale Bright Star Catalogue
+  was the first choice, but its archives give no permission to redistribute it (T05, observed
+  2026-12-04). Hipparcos is CC BY-NC 3.0 IGO, "Credit: ESA": a data carve-out from this
+  repository's MIT licence, named in its third-party notices. A Milky Way band is a build-out
+  item.
 - **A redshifted blackbody is a blackbody.** Along a ray `I_nu / nu^3` is conserved, so a
   surface at temperature `T` seen with redshift factor `g = E_observed / E_emitted` looks like a
   blackbody at `g T`. Colour and brightness come from one table of CIE 1931 XYZ against
