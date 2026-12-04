@@ -1,6 +1,7 @@
 import { blankShift, nightCode, newSeed, ORDERS, readShift, writeShift } from './core.js';
 import { makeNight } from './cases.js';
 import { mountRecorder } from './recorder.js';
+import {mountListening} from './listen/listen.js';
 import { mountStation } from './station.js';
 import { mountWitness } from './witness/witness.js';
 import {getExhibit,mountExhibit} from './exhibits/exhibit.js';
@@ -100,10 +101,7 @@ function render(focus = false) {
   document.querySelector('#manual').addEventListener('click', showManual);
   document.querySelector('#shelf').addEventListener('click', showShelf);
   if (!dawn) {
-    const cleanup = /** @type {unknown} */ (
-      mountRecorder(document.querySelector('#recorder'), slips[i])
-    );
-    if (typeof cleanup === 'function') activeRecorder = cleanup;
+    activeRecorder = mountStrip(document.querySelector('#recorder'), slips[i]);
     mountEvidence(document.querySelector('.follow'), slips[i]);
     listenChecks(document.querySelector('.follow'), i);
     document.querySelectorAll('input[name="call"]').forEach((r) =>
@@ -150,6 +148,13 @@ function render(focus = false) {
   if (focus) /** @type {HTMLElement} */ (document.querySelector('#work-title'))?.focus();
 }
 
+function mountStrip(container,slip) {
+  const plot=document.createElement('div');
+  const audio=document.createElement('div');
+  container.replaceChildren(plot,audio);
+  mountRecorder(plot,slip);
+  return mountListening(audio,slip);
+}
 function mountEvidence(root, slip) {
   for (const item of root.querySelectorAll('details.reading')) {
     item.addEventListener('toggle', () => {
@@ -305,8 +310,7 @@ function review(index) {
       '<div id="review-recorder"></div>' +
       evidence(slip, state.opened[index], true),
   );
-  const cleanup = /** @type {unknown} */ (mountRecorder(modal.querySelector('#review-recorder'), slip));
-  if (typeof cleanup === 'function') modalRecorder = cleanup;
+  modalRecorder = mountStrip(modal.querySelector('#review-recorder'), slip);
   mountEvidence(modal.querySelector('.follow'),slip);
   // The screen can display fresh readings here. The signed slip preserves what was read before the call.
 }
