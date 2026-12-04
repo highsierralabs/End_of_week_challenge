@@ -10,7 +10,7 @@
 import { type BlackHoleBody, type Body, type Scene } from '../contracts/scene';
 import { type PlanetId } from '../data/types';
 import { elementsFromState, stateAbout } from '../physics/orbits';
-import { AU, DEG, KM_PER_S, START_JD, YEAR, atDate, atRest, centreOfMass, defaultView, flyby, orbiting, planetBody, sceneOf, sunBody, viewFrom } from './helpers';
+import { AU, DEG, KM_PER_S, START_JD, YEAR, atDate, atRest, centreOfMass, defaultView, flyby, inHoleCoordinates, orbiting, planetBody, sceneOf, sunBody, viewFrom } from './helpers';
 
 /** A hole with no spin and no disk: in these scenes only its mass matters, and nothing feeds it. */
 function bareHole(id: string, name: string, mass: number): BlackHoleBody {
@@ -35,9 +35,19 @@ export function buildSolarSystem(): Scene {
  * The same, with the Sun replaced by a black hole of exactly its mass, where the Sun was and
  * moving as it moved. The body keeps the id 'sun', so the two scenes can be compared body by
  * body. Nothing else differs, and so nothing else moves differently: that is the lesson.
+ *
+ * One thing must be rewritten for that to be true. Round a hole the planets move by the
+ * geodesic law, which reads positions in the hole's own coordinates; round the Sun they move by
+ * the post-Newtonian law, which reads the coordinates the planet table is in. So each planet's
+ * place and motion relative to the hole go through `inHoleCoordinates`: the same orbit, written
+ * in the other set of numbers, about 1.5 km further out. Without it the two scenes are two
+ * slightly different solar systems (Mercury 3.4e-5 of its orbit apart after ten years).
  */
 export function buildSunAsHole(): Scene {
-  const bodies = atDate(START_JD).map((b): Body => (b.id === 'sun' ? { ...bareHole('sun', 'Black hole of one solar mass', b.mass), pos: b.pos, vel: b.vel } : b));
+  const system = atDate(START_JD);
+  const sun = system[0]!;
+  const hole: BlackHoleBody = { ...bareHole('sun', 'Black hole of one solar mass', sun.mass), pos: sun.pos, vel: sun.vel };
+  const bodies = system.map((b): Body => (b.id === 'sun' ? hole : inHoleCoordinates(b, hole)));
   return solarScene('The Sun becomes a black hole', bodies, 100);
 }
 

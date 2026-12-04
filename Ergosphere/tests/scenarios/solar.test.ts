@@ -3,10 +3,12 @@
 // without the books failing to balance, and every number a caption or blurb states is the
 // scene's own.
 import { describe, expect, it } from 'vitest';
+import { type Vec3 } from '../../src/contracts/math';
+import { LIGHT_RATIO } from '../../src/contracts/physics';
 import { type BlackHoleBody } from '../../src/contracts/scene';
 import { SIM_LENGTH_M, YEAR_S } from '../../src/contracts/units';
 import { PLANETS } from '../../src/data/solarsystem';
-import { apoapsisDistance, periapsisDistance, semiMajorAxis, specificEnergy } from '../../src/physics/orbits';
+import { apoapsisDistance, kerrSchildToHarmonic, periapsisDistance, semiMajorAxis, specificEnergy } from '../../src/physics/orbits';
 import { AU, DEG, KM_PER_S, YEAR } from '../../src/scenarios/helpers';
 import { scenarios } from '../../src/scenarios/scenarios';
 import { INTRUDER, JUPITER_HOLE, KUIPER_HOLE, OUTER_PLANETS, buildIntruder, buildJupiterAsHole, buildKuiperHole, buildSolarSystem, buildSunAsHole } from '../../src/scenarios/solar';
@@ -58,12 +60,33 @@ describe('the solar system, undisturbed', () => {
 });
 
 describe('the Sun as a black hole', () => {
-  it('differs from the undisturbed scene in the Sun\'s kind and name and in nothing else', () => {
+  it('differs from the undisturbed scene in the Sun\'s kind and name, and in the coordinates the planets are written in', () => {
     const plain = buildSolarSystem();
     const swapped = buildSunAsHole();
     const hole = swapped.bodies[0] as BlackHoleBody;
-    expect(hole).toEqual({ id: 'sun', kind: 'blackhole', name: 'Black hole of one solar mass', mass: 1, pos: plain.bodies[0]!.pos, vel: plain.bodies[0]!.vel, chi: [0, 0, 0], disk: null });
-    expect(swapped.bodies.slice(1)).toEqual(plain.bodies.slice(1));
+    const sun = plain.bodies[0]!;
+    expect(hole).toEqual({ id: 'sun', kind: 'blackhole', name: 'Black hole of one solar mass', mass: 1, pos: sun.pos, vel: sun.vel, chi: [0, 0, 0], disk: null });
+    swapped.bodies.slice(1).forEach((b, k) => {
+      const was = plain.bodies[k + 1]!;
+      // Everything but the place and the motion is untouched.
+      expect({ ...b, pos: 0, vel: 0 }, b.id).toEqual({ ...was, pos: 0, vel: 0 });
+      // Every planet is light enough to move on the hole's geodesics (the contract's LIGHT_RATIO; Jupiter with its moons is 1/1047 of the Sun).
+      expect(b.mass, b.id).toBeLessThan(LIGHT_RATIO * hole.mass);
+      const rel: Vec3 = [b.pos[0] - hole.pos[0], b.pos[1] - hole.pos[1], b.pos[2] - hole.pos[2]];
+      const relVel: Vec3 = [b.vel[0] - hole.vel[0], b.vel[1] - hole.vel[1], b.vel[2] - hole.vel[2]];
+      const wasRel: Vec3 = [was.pos[0] - sun.pos[0], was.pos[1] - sun.pos[1], was.pos[2] - sun.pos[2]];
+      const wasVel: Vec3 = [was.vel[0] - sun.vel[0], was.vel[1] - sun.vel[1], was.vel[2] - sun.vel[2]];
+      // Written in the hole's coordinates: one gravitational radius further out along the same
+      // line (plan T07's relation r_ks = r_h + M; the mass is the pair's, 1.48 km for the Sun) ...
+      expect(Math.hypot(...rel) - Math.hypot(...wasRel), b.id).toBeCloseTo(hole.mass + b.mass, 3);
+      expect((rel[0] * wasRel[0] + rel[1] * wasRel[1] + rel[2] * wasRel[2]) / (Math.hypot(...rel) * Math.hypot(...wasRel)), b.id).toBeCloseTo(1, 14);
+      // ... and, read back by plan T07's inverse, the planet table's own numbers again.
+      const back = kerrSchildToHarmonic(rel, relVel, hole.mass + b.mass);
+      for (let d = 0; d < 3; d++) {
+        expect(Math.abs(back.pos[d]! - wasRel[d]!) / Math.hypot(...wasRel), b.id).toBeLessThan(1e-13);
+        expect(Math.abs(back.vel[d]! - wasVel[d]!) / Math.hypot(...wasVel), b.id).toBeLessThan(1e-13);
+      }
+    });
     // "About 6 km across": the horizon of a hole without spin has radius 2 G M / c^2, so it is 4 sim lengths wide per solar mass.
     expect((4 * hole.mass * SIM_LENGTH_M) / 1e3).toBeCloseTo(5.9, 1);
     expect(def('sun-black-hole').blurb).toContain('about 6 km across');
@@ -74,19 +97,32 @@ describe('the Sun as a black hole', () => {
     const swapped = start(buildSunAsHole());
     plain.integrator.step(10 * YEAR);
     swapped.integrator.step(10 * YEAR);
-    let worst = 0;
-    for (const id of ['sun', ...PLANET_IDS]) {
-      const a = posOf(plain.world, at(plain.world, id));
-      const b = posOf(swapped.world, at(swapped.world, id));
-      const sun = posOf(plain.world, 0);
-      // The difference in position, over the planet's distance from the Sun (for the Sun itself, over an astronomical unit).
-      const scale = id === 'sun' ? AU : Math.hypot(a[0] - sun[0], a[1] - sun[1], a[2] - sun[2]);
-      worst = Math.max(worst, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / scale);
+    // Two comparisons. `asStored`: the numbers of the two scenes side by side, which is what a
+    // visitor's readout shows; they cannot agree better than the 1.5 km between the two sets
+    // of coordinates, 2.6e-8 of Mercury's distance. `sameCoordinates`: the hole scene read back
+    // into the planet table's coordinates first, which compares the orbits themselves.
+    let asStored = 0;
+    let sameCoordinates = 0;
+    const sunA = posOf(plain.world, 0);
+    const sunB = posOf(swapped.world, 0);
+    asStored = Math.hypot(sunA[0] - sunB[0], sunA[1] - sunB[1], sunA[2] - sunB[2]) / AU;
+    for (const id of PLANET_IDS) {
+      const a = relative(plain.world, at(plain.world, id), 0);
+      const b = relative(swapped.world, at(swapped.world, id), 0);
+      const scale = Math.hypot(...a.pos);
+      asStored = Math.max(asStored, Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]) / scale);
+      const back = kerrSchildToHarmonic(b.pos, b.vel, 1 + swapped.world.mass[at(swapped.world, id)]!).pos;
+      sameCoordinates = Math.max(sameCoordinates, Math.hypot(a.pos[0] - back[0], a.pos[1] - back[1], a.pos[2] - back[2]) / scale);
     }
-    // Measured here on 2026-12-04: exactly zero. The laws of motion ask a body's kind only close
-    // to a hole (within 2,000 gravitational radii, 3,000 km here) and Mercury is 58 million km out.
-    console.log(`Sun as a hole against the Sun, ten years: largest relative difference in any position ${worst.toExponential(1)}`);
-    expect(worst).toBeLessThan(1e-6);
+    // Rev 2, 2026-12-04. Since contract change CCR-6 a planet round a hole moves by the
+    // geodesic law at every distance, and round the Sun by the post-Newtonian law: two
+    // formulations of the same gravity. Without `inHoleCoordinates` in the scene the stored
+    // numbers ended 3.4e-5 apart (Mercury); plan T07 measured 9e-11 with the conversion
+    // (tests/physics/nbody/join.test.ts). What is left is the difference between the first
+    // post-Newtonian order and the exact geodesic, and the planets' pulls on one another.
+    console.log(`Sun as a hole against the Sun, ten years: largest relative difference in any position ${asStored.toExponential(1)} as stored, ${sameCoordinates.toExponential(1)} in the same coordinates`);
+    expect(asStored).toBeLessThan(1e-6);
+    expect(sameCoordinates).toBeLessThan(1e-9);
     expect(def('sun-black-hole').blurb).toContain('their paths agree to better than a part in a million after ten years');
   });
 });

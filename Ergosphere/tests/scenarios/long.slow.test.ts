@@ -150,20 +150,17 @@ describe('the scenes of orbits over long times', () => {
     S_STARS.forEach((s, p) => {
       expect(last[p]!.e, s.id).toBeLessThan(1);
       const change = Math.abs(semiMajorAxis(last[p]!) - semiMajorAxis(first[p]!)) / semiMajorAxis(first[p]!);
-      // Seven of the eight keep the size of their orbits to parts in ten thousand (what is left
-      // is where on the orbit the Kepler ellipse is read off). S14 does not: it comes within
-      // 1,335 gravitational radii, inside the band from 1,000 to 2,000 where the simulation
-      // blends two laws of motion, and loses about a third of a percent of its orbit's size at
-      // each of its two passes in this century. That is the drag plan T07's decision log
-      // describes at the join of the laws, not physics; the scenario's note says so.
-      if (s.id === 's14') expect(change, s.id).toBeLessThan(1e-2);
-      else expect(change, s.id).toBeLessThan(5e-4);
+      // All eight keep the size of their orbits to a part in ten thousand; what is left is
+      // where on the orbit the Kepler ellipse is read off (largest 9.5e-5, S29, measured
+      // 2026-12-04). In the first version S14, which comes within 1,335 gravitational radii,
+      // lost 0.64 percent here: it crossed a band where two laws of motion were blended.
+      // Contract change CCR-6 removed the band; S14 now changes by 5e-6.
+      expect(change, s.id).toBeLessThan(5e-4);
     });
     // Nothing came anywhere near the horizon: no capture was skipped.
     expect(closestM).toBeGreaterThan(1000);
-    // The diagnostics' energy is not a constant where the geodesic law acts (plan T07,
-    // diagnostics.ts); all of this drift is S14's. Measured 5.9e-4 on 2026-12-04.
-    expect(Math.abs(drift)).toBeLessThan(2e-3);
+    // Measured 6.8e-10 on 2026-12-04 (5.9e-4 in the first version, all of it S14's).
+    expect(Math.abs(drift)).toBeLessThan(1e-7);
   });
 
   it('the close orbit, three hundred loops: the same closest and farthest points throughout, the plane carried all the way round', () => {
@@ -210,9 +207,13 @@ describe('the scenes of orbits over long times', () => {
     console.log(`close orbit, ${peri.length} loops: ${steps} steps in ${(performance.now() - t0).toFixed(0)} ms; closest ${(Math.min(...peri) / M).toFixed(4)} to ${(Math.max(...peri) / M).toFixed(4)} M; farthest ${(apo[0]! / M).toFixed(4)} M on the first loop, ${(apo[apo.length - 1]! / M).toFixed(4)} M on the last (${(((apo[apo.length - 1]! - apo[0]!) / M) / (apo.length - 1)).toExponential(1)} M a loop); plane carried ${(turned / DEG).toFixed(0)} degrees round the spin axis, ${(turned / DEG / peri.length).toFixed(2)} a loop; tilt ${tiltLo.toFixed(2)} to ${tiltHi.toFixed(2)} degrees`);
     expect(allFinite(world)).toBe(true);
     expect(peri.length).toBe(300);
-    // Far outside the innermost stable orbit throughout: it neither plunges nor drifts.
-    for (const r of peri) expect(Math.abs(r / M - 10)).toBeLessThan(0.02);
-    for (const r of apo) expect(Math.abs(r / M - 37.84)).toBeLessThan(0.1);
+    // Far outside the innermost stable orbit throughout: it neither plunges nor drifts. The
+    // farthest point is 37.8407 M on the first loop and on the last (1e-9 M a loop, measured
+    // 2026-12-04). In the first version it came in by 9e-5 M a loop, the dwarf's Newtonian pull
+    // on the hole meeting the geodesic law; plan T07's Rev 2 moves the pair as one geodesic.
+    for (const r of peri) expect(Math.abs(r / M - 10)).toBeLessThan(1e-3);
+    for (const r of apo) expect(Math.abs(r / M - 37.8407)).toBeLessThan(1e-3);
+    expect(Math.abs(apo[apo.length - 1]! - apo[0]!) / M / (apo.length - 1)).toBeLessThan(1e-6);
     // About 11 degrees a loop, always the way the hole spins: nine whole turns in 300 loops.
     expect(turned / DEG / peri.length).toBeGreaterThan(10);
     expect(turned / DEG / peri.length).toBeLessThan(12);

@@ -19,10 +19,11 @@ import {
   type StarBody,
   type ViewSettings,
 } from '../contracts/scene';
+import { LIGHT_RATIO } from '../contracts/physics';
 import { AU_M, C_M_S, DAY_S, R_SUN_M, SIM_LENGTH_M, SIM_TIME_S, T_EFF_SUN_K, YEAR_S } from '../contracts/units';
 import { J2000_JD, PLANETS, planetState } from '../data/solarsystem';
 import { inSimUnits, type PlanetId } from '../data/types';
-import { elementsFromClassical, semiMajorAxisForPeriod, stateAbout, type OrbitElements } from '../physics/orbits';
+import { elementsFromClassical, harmonicToKerrSchild, semiMajorAxisForPeriod, stateAbout, type OrbitElements } from '../physics/orbits';
 
 /** One astronomical unit in sim lengths. */
 export const AU = AU_M / SIM_LENGTH_M;
@@ -137,6 +138,26 @@ export function centreOfMass(bodies: readonly Body[]): Centre {
 export function atRest<B extends Body>(bodies: readonly B[]): B[] {
   const c = centreOfMass(bodies);
   return bodies.map((b) => ({ ...b, pos: sub(b.pos, c.pos), vel: sub(b.vel, c.vel) }));
+}
+
+/**
+ * The same body, with its place and motion relative to a black hole rewritten in the hole's own
+ * (Kerr-Schild) coordinates, for a body placed there from an orbit's elements or a planet
+ * table.
+ *
+ * Why it is needed: a body lighter than `LIGHT_RATIO` of a hole moves on that hole's geodesics
+ * at every distance (the contract's `lawWeights`), and that law reads positions in Kerr-Schild
+ * coordinates, whose radius is one gravitational radius more than the radius orbit elements
+ * and the post-Newtonian law mean. The same numbers under the two laws are two slightly
+ * different orbits: Mercury round a hole in place of the Sun ends 3.4e-5 of its orbit away
+ * after ten years. Plan T07's `harmonicToKerrSchild` is the conversion; it is right for a hole
+ * without spin, and for a spinning one far out. A body too heavy to be on the hole's geodesics
+ * is returned as it came: the post-Newtonian law moves it, in the coordinates it already has.
+ */
+export function inHoleCoordinates<B extends Body>(body: B, hole: Centre): B {
+  if (!(body.mass < LIGHT_RATIO * hole.mass)) return body;
+  const s = harmonicToKerrSchild(sub(body.pos, hole.pos), sub(body.vel, hole.vel), hole.mass + body.mass);
+  return { ...body, pos: add(hole.pos, s.pos), vel: add(hole.vel, s.vel) };
 }
 
 /** The Sun as a body of the scene: one solar mass, the nominal radius and temperature of IAU 2015 Resolution B3. */

@@ -14,8 +14,7 @@ import { KNOWN_HOLES } from '../data/blackholes';
 import { S_STARS, sStarOrbit } from '../data/sstars';
 import { STAR_TYPES } from '../data/stars';
 import { inSimUnits, type SStar, type StarType } from '../data/types';
-import { AU, DEG, START_JD, YEAR, atRest, decimalYear, defaultView, orbiting, sceneOf, viewFrom } from './helpers';
-import { stagingOf } from './known';
+import { AU, DEG, START_JD, YEAR, atRest, decimalYear, defaultView, inHoleCoordinates, orbiting, sceneOf, viewFrom } from './helpers';
 
 function starType(id: string): StarType {
   const t = STAR_TYPES.find((x) => x.id === id);
@@ -40,21 +39,28 @@ export const S_STAR_STAND_IN = 'b-dwarf';
 const fromSky = (v: Vec3): Vec3 => [v[1], v[0], v[2]];
 
 /** Sagittarius A* as plan T09 gives it, and its distance in parsecs. */
-function sgrA(): { readonly mass: number; readonly distancePc: number; readonly id: string; readonly name: string; readonly spin: number } {
+function sgrA(): { readonly mass: number; readonly distancePc: number; readonly id: string; readonly name: string } {
   const h = KNOWN_HOLES.find((x) => x.id === 'sgr-a-star');
   if (!h) throw new Error('Sagittarius A* is missing from the table of known holes');
-  return { mass: inSimUnits(h.mass), distancePc: (inSimUnits(h.distance) * SIM_LENGTH_M) / PARSEC_M, id: h.id, name: h.name, spin: stagingOf(h).spin };
+  return { mass: inSimUnits(h.mass), distancePc: (inSimUnits(h.distance) * SIM_LENGTH_M) / PARSEC_M, id: h.id, name: h.name };
 }
 
 /**
  * One S star where its orbit puts it at a date (a decimal year), relative to a hole at rest at
  * the origin. The mean anomaly is the time since the tabulated closest approach over the
  * period, and the period is Kepler's for the hole's mass (plan T09's `sStarOrbit`).
+ *
+ * The star moves on the hole's geodesics, so the place the elements give is then rewritten in
+ * the hole's own coordinates (`inHoleCoordinates`): about 0.04 au further out, which keeps the
+ * orbit the one the table describes and not one that runs a day and a half fast each turn.
+ * That rewriting depends only on the direction to the hole, so it does not care that the two
+ * sky axes are swapped afterwards.
  */
 export function sStarBody(s: SStar, holeMass: number, distancePc: number, year: number): StarBody {
   const orbit = sStarOrbit(s, holeMass, distancePc);
   const turns = ((year - s.tPeri.value) * YEAR) / orbit.period;
-  const onSky = orbiting(starOfType(starType(S_STAR_STAND_IN), s.id, s.name), { mass: holeMass, pos: [0, 0, 0], vel: [0, 0, 0] }, {
+  const centre = { mass: holeMass, pos: [0, 0, 0], vel: [0, 0, 0] } as const;
+  const elliptic = orbiting(starOfType(starType(S_STAR_STAND_IN), s.id, s.name), centre, {
     a: orbit.semiMajorAxis,
     e: s.eccentricity.value,
     inclination: s.inclination.value * DEG,
@@ -62,6 +68,7 @@ export function sStarBody(s: SStar, holeMass: number, distancePc: number, year: 
     argPeri: s.argPeri.value * DEG,
     meanAnomaly: 2 * Math.PI * (turns - Math.floor(turns)),
   });
+  const onSky = inHoleCoordinates(elliptic, centre);
   return { ...onSky, pos: fromSky(onSky.pos), vel: fromSky(onSky.vel) };
 }
 
@@ -70,8 +77,12 @@ export function buildSStars(): Scene {
   const hole = sgrA();
   const year = decimalYear(START_JD);
   const bodies = atRest<Body>([
-    // The spin is the same placeholder as in the hole's own scene; at these distances it moves nothing. No disk is drawn: it would be far smaller than a pixel.
-    { id: hole.id, kind: 'blackhole', name: hole.name, mass: hole.mass, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, hole.spin], disk: null },
+    // No spin in this scene. The hole's spin is not measured, and since the stars move on its
+    // geodesics a made-up spin would be felt: the 0.5 of the hole's own scene, set along our
+    // line of sight, changes the turning of S2's orbit by about half a percent (measured in
+    // tests/scenarios). With none, the turning is the part that was measured on the sky.
+    // No disk is drawn either: it would be far smaller than a pixel.
+    { id: hole.id, kind: 'blackhole', name: hole.name, mass: hole.mass, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0], disk: null },
     ...S_STARS.map((s) => sStarBody(s, hole.mass, hole.distancePc, year)),
   ]);
   // From our side of the sky (-z), looking away from us: north is up and east is to the left, as on a star chart.

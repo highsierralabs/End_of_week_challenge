@@ -58,26 +58,28 @@ describe('notes of src/scenarios', () => {
     expect(520 / 3600).toBeCloseTo(1 / 7, 2);
   });
 
-  it('state the close orbit as the scene has it, and compare its artefact with the waves fairly', () => {
+  it('state the close orbit as the scene has it, and what the waves it leaves out would do', () => {
     const n = note('scenes-close-orbit');
     expect(n.body).toContain(`spins at ${CLOSE_ORBIT.spin}`);
     expect(n.body).toContain(`Its closest point is ${CLOSE_ORBIT.periapsisM} gravitational radii out and its orbit is tilted ${CLOSE_ORBIT.tiltDeg} degrees`);
     expect(n.body).toContain('about 67 degrees');
     expect(n.body).toContain('about 11 degrees a loop');
     expect(n.body).toContain(`reach out to ${CLOSE_ORBIT.apoapsisM} gravitational radii`);
-    // "By the simplest formula they would shrink the orbit over ten times more slowly than that
-    // artefact does." The artefact, measured in the slow test on 2026-12-04: the farthest point
-    // comes in by 9.0e-5 M a loop of 830 M. Peters' rate for the semi-major axis (plan T07's
+    // "By the simplest formula they would shrink the orbit by about seven millionths of a
+    // gravitational radius each loop." Peters' rate for the semi-major axis (plan T07's
     // `petersDaDt`) of the ellipse between 10 M and 37.84 M, with a million solar masses and
-    // the dwarf's 1.018, is 7.0e-6 M a loop: a rough comparison of two different lengths of
-    // the same orbit, and Peters' formula is itself only the lowest order this close in.
+    // the dwarf's 1.018, over a loop of 830 M (both measured in orbits.test.ts): 7.0e-6 M.
+    // Peters' formula is only the lowest order this close in; the note says "simplest".
+    // (In the first version the simulation itself lost 9e-5 M a loop here, an artefact; since
+    // plan T07's Rev 2 the slow test measures 1e-9.)
     const M = CLOSE_ORBIT.holeMass;
     const a = 0.5 * (10 + 37.84) * M;
     const e = (37.84 - 10) / (37.84 + 10);
     const perLoop = (Math.abs(petersDaDt(a, e, M, 1.018)) * 830 * M) / M;
-    console.log(`Peters' formula for the close orbit: ${perLoop.toExponential(2)} M a loop (${((830 * M * SIM_TIME_S) / 60).toFixed(0)} minutes); the artefact is ${(9.0e-5 / perLoop).toFixed(1)} times that`);
-    expect(9.0e-5 / perLoop).toBeGreaterThan(10);
-    expect(9.0e-5 / perLoop).toBeLessThan(20);
+    console.log(`Peters' formula for the close orbit: ${perLoop.toExponential(2)} M a loop (${((830 * M * SIM_TIME_S) / 60).toFixed(0)} minutes)`);
+    expect(n.approximations.join(' ')).toContain('about seven millionths of a gravitational radius each loop');
+    expect(perLoop).toBeGreaterThan(6.5e-6);
+    expect(perLoop).toBeLessThan(7.5e-6);
   });
 });
 

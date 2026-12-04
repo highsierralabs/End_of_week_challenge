@@ -96,7 +96,7 @@ const setPieces: ScenarioDef[] = [
     id: 's-stars',
     title: 'The stars around Sagittarius A*',
     caption: 'Eight stars on their measured orbits round the black hole at the centre of our galaxy.',
-    blurb: `The black hole at the centre of the Milky Way and eight stars whose orbits round it have been measured, where they stand on ${START_DATE_TEXT}. You look from our side: north is up and east is to the left, as on a star chart. The star S2 goes round in about 16 years, about 25 seconds here, and next swings past the hole in 2034. Each drawn ellipse is the orbit a star would keep under Newton's gravity; its trail is where it really goes. S2's ellipse turns by about a fifth of a degree each orbit, as general relativity predicts. The stars' own masses and sizes are not in this build's data, so each is drawn as the same typical hot star; the hole's spin is a placeholder too, and plays no part at these distances.`,
+    blurb: `The black hole at the centre of the Milky Way and eight stars whose orbits round it have been measured, where they stand on ${START_DATE_TEXT}. You look from our side: north is up and east is to the left, as on a star chart. The star S2 goes round in about 16 years, about 25 seconds here, and next swings past the hole in 2034. Each drawn ellipse is the orbit a star would keep under Newton's gravity; its trail is where it really goes. S2's ellipse turns by about a fifth of a degree each orbit, as general relativity predicts. The stars' own masses and sizes are not in this build's data, so each is drawn as the same typical hot star. The hole's spin is not measured and is left at zero in this scene.`,
     group: 'orbits',
     order: 200,
     needs: [],

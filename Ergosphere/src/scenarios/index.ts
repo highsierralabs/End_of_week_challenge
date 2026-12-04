@@ -18,6 +18,7 @@ export {
   decimalYear,
   defaultView,
   flyby,
+  inHoleCoordinates,
   orbiting,
   planetBody,
   sceneOf,

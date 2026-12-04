@@ -110,8 +110,51 @@ these; `npm run check:task -- T10 --slow` passed: 56 ordinary tests in 6 files, 
 | Close orbit, spin 0, flat | turns at 10.00000 M and 40.00000 M: `periapsisSpeed` agrees with T07's geodesic law |
 | Close orbit as shipped | 10.000 M to 37.84 M, a loop every 829.6 M (68.1 minutes), closest point advances 66.9 degrees a loop, plane dragged 10.9 degrees a loop, tilt 30.0 to 31.3 degrees; over 300 loops the farthest point comes in by 9.0e-5 M a loop |
 
+## Revisions
+
+### Rev 2 (2026-12-04): after the contract change CCR-6
+
+Asked for by the orchestrator. Since CCR-6 a body lighter than `LIGHT_RATIO` of a hole moves on
+that hole's geodesics at every distance, in the hole's Kerr-Schild coordinates, whose radius is
+one gravitational radius more than the radius orbit elements and the post-Newtonian law mean.
+
+- [x] `helpers.ts`: `inHoleCoordinates(body, hole)` rewrites a light body's state relative to a
+  hole with T07's `harmonicToKerrSchild` (mass of both); a body too heavy for the geodesic law
+  is returned unchanged. Exported from `index.ts`.
+- [x] `buildSunAsHole`: every planet goes through it (each is below a thousandth of the Sun).
+- [x] `sStarBody`: every S star goes through it, before the sky axes are swapped.
+- [x] The S-star scene's hole has no spin (it had the 0.5 placeholder). On geodesics the spin
+  is felt: 0.5 along the line of sight changed S2's turning from 1.0003 to 0.9938 of the
+  formula. The blurb and the note say the spin is not measured and is left at zero.
+- [x] Notes and tests: the two artefacts the first version reported are gone and the notes no
+  longer list them; tests read stored states back with `kerrSchildToHarmonic` where they
+  compare with a table or with the undisturbed scene.
+
+Not converted, on purpose: the intruder, the hole in Jupiter's place and the Kuiper-belt hole.
+Their planets are on orbits round the Sun, which is a star; relative to the added hole they are
+on no prescribed orbit, so there is nothing for a 1.5 km (or 15 km) shift to be faithful to.
+The known holes' companions and the close orbit are unaffected (too heavy for the geodesic law;
+already placed in Kerr-Schild coordinates).
+
+Measured on 2026-12-04 (`npm run check:task -- T10 --slow`: PASS, 57 ordinary tests in 6
+files, 6 slow tests; share links round-trip for all 19, 237 to 1,781 characters):
+
+| Check | First version | Rev 2 |
+|---|---|---|
+| Sun as a hole against the Sun, 10 years, largest relative difference in a position | 0 (before CCR-6); 3.4e-5 after it, unconverted | 2.6e-8 as stored (the 1.5 km between the coordinates), 9.8e-11 read back into the same coordinates |
+| S2, one orbit | 12.20 arcminutes, formula 12.20 | 12.20 with no spin (1.0003 of the formula); 12.13 with the 0.5 placeholder |
+| S stars, 100 years, change of semi-major axis | S14 -0.64 percent, the others up to 1.3e-4 | S14 -5e-6, largest 9.5e-5 (S29); energy 6.8e-10 |
+| Close orbit, 300 loops, farthest point | comes in 9.0e-5 M a loop | 37.8407 M first and last, 1e-9 M a loop |
+| Intruder, Jupiter's place, Kuiper belt | as in the table above | unchanged to the digits printed (energy 2.8e-12, 3.5e-12, 1.6e-10) |
+
 ## Decision log
 
+- 2026-12-04 (Rev 2). Coordinates are converted where a scene puts a light body on an orbit
+  round a hole from elements or a planet table (Sun as a hole, S stars), and nowhere else; see
+  Rev 2 for the scenes left alone and why.
+- 2026-12-04 (Rev 2). The S-star scene's hole has spin 0, not the placeholder: a made-up spin
+  would add a made-up half percent to the one effect the scene is about. The known-hole scene
+  of Sagittarius A* keeps its labelled 0.5, where the spin shapes only the picture.
 - 2026-12-04. Scenarios are functions, not stored JSON: they stay in step with the data and
   the orbit helpers, and a date or a mass can be a parameter.
 - 2026-12-04. The start date is fixed at Julian date 2461379.0 (4 December 2026, 12:00) for the
