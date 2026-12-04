@@ -1,0 +1,7 @@
+@media print{
+  .mast,.banner,.status-bar,.right-col,footer,button,.skip,dialog{display:none!important}
+  .frame{width:100%!important}
+  .work{display:block!important;padding:0!important}
+  .dawn-list article{break-inside:avoid}
+  body{background:white!important}
+}

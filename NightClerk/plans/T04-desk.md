@@ -1,6 +1,6 @@
 # T04 · Duty desk and handover
 
-Status: planned
+Status: complete
 
 Owns: src/index.html, src/main.js, src/desk.css, src/desk/**, tests/desk.test.js
 
@@ -25,3 +25,5 @@ Planned before implementation. Update this section at the unit boundary.
 ## Decisions
 
 Follow the shared foundation contract. Record changes of direction here.
+
+Implemented the responsive two-column desk, unrestricted follow-up checks, sealed file review, visible standing orders, persistent state and dawn handover. Completed the five-scenario opening docket in Chromium at 1440 and 390 CSS pixels. Inspected the rendered desktop and phone views.
