@@ -1,10 +1,9 @@
 // One voice renders a block per operator, from operator four down to one, so each modulator's
 // output is ready before its carriers run. Offsets are in cycles and a full edge adds four radians.
 
-import { midiToHz } from '../../contracts/music';
 import { MAX_BLOCK } from '../../contracts/dsp';
-import { Adsr, centsToRatio, clamp, flush, panLeft, panRight, Smoother, TAU } from '../core';
-import { FIXED_RATIO, type OperatorPatch } from './params';
+import { type Adsr, clamp, flush, panLeft, panRight, Smoother, TAU } from '../core';
+import { type TunedPatch } from './tuning';
 
 const INDEX = 4 / TAU;
 const FEEDBACK_INDEX = 0.8 / TAU;
@@ -28,8 +27,9 @@ class Operator {
   private step = 0;
   private level = 0;
   private band = 0;
+  private tunedHz = 0;
   private smoothing = false;
-  private readonly env: Adsr;
+  private env!: Adsr;
   private readonly hz: Smoother;
   private readonly gain: Smoother;
   private readonly bandwidth: Smoother;
@@ -41,43 +41,38 @@ class Operator {
   muted = false;
 
   constructor(private readonly rate: number) {
-    this.env = new Adsr(rate);
     this.hz = new Smoother(rate, 5);
     this.gain = new Smoother(rate, 5);
     this.bandwidth = new Smoother(rate, 5);
   }
 
-  configure(p: OperatorPatch, pitch: number, velocity: number, start: boolean): void {
-    const ratio = p.ratio === 0 ? 0.5 : p.ratio;
-    const hz = (ratio === FIXED_RATIO ? p.hz : midiToHz(pitch) * ratio) * centsToRatio(p.fine);
-    const octaves = Math.max(0, (pitch - 60) / 12);
-    const keyGain = 2 ** (-0.5 * p.key * octaves);
-    const keyTime = 2 ** (-p.key * octaves);
-    // Inaudibly high ratios fade out before Nyquist. Leave room for a full semitone of vibrato.
-    const audible = clamp((0.46 - hz / this.rate) / 0.08, 0, 1);
-    const gain = p.level * (1 - p.vel * (1 - velocity)) * keyGain * audible;
-    // Reduce the index on both ends of an edge as the operators run out of sideband bandwidth.
-    const bandwidth = Math.min(1, (0.065 * this.rate) / hz);
-    this.env.set(p.a, p.d * keyTime, p.s, p.r * keyTime);
+  configure(patch: TunedPatch, pitch: number, velocity: number, start: boolean): void {
+    const p = patch.params, key = patch.keys[pitch]!;
+    if (!start && !this.smoothing) {
+      // Only a live edit needs a ramp. Seed it from the values the renderer is using.
+      this.hz.snap(this.tunedHz);
+      this.gain.snap(this.level);
+      this.bandwidth.snap(this.band);
+    }
+    this.tunedHz = key.hz;
+    this.env = key.env;
     this.percussive = p.s === 0;
+    const gain = p.level * (1 - p.vel * (1 - velocity)) * key.keyGain * key.audible;
     if (start) {
-      this.hz.snap(hz);
-      this.gain.snap(gain);
-      this.bandwidth.snap(bandwidth * bandwidth);
       this.phase = this.previous = this.older = 0;
-      this.step = hz / this.rate;
+      this.step = this.tunedHz / this.rate;
       this.level = gain;
       this.muted = gain === 0;
-      this.band = bandwidth * bandwidth;
+      this.band = key.band;
       this.smoothing = false;
       this.env.reset();
       this.env.gate(true);
       this.passedAttack = false;
       this.finished = false;
     } else {
-      this.hz.set(hz);
+      this.hz.set(this.tunedHz);
       this.gain.set(gain);
-      this.bandwidth.set(bandwidth * bandwidth);
+      this.bandwidth.set(key.band);
       this.smoothing = true;
     }
   }
@@ -179,7 +174,7 @@ export class Voice {
     this.panR = new Smoother(rate, 5);
   }
 
-  start(pitch: number, velocity: number, order: number, patches: OperatorPatch[], width: number): void {
+  start(pitch: number, velocity: number, order: number, patches: TunedPatch[], width: number): void {
     this.pitch = pitch;
     this.velocity = velocity;
     this.order = order;
@@ -200,14 +195,14 @@ export class Voice {
     }
   }
 
-  configure(i: number, patch: OperatorPatch): void {
+  configure(i: number, patch: TunedPatch): void {
     this.ops[i]!.configure(patch, this.pitch, this.velocity, false);
   }
 
   release(order: number): void {
     this.released = true;
     this.order = order;
-    for (const op of this.ops) op.release();
+    for (let i = 0; i < this.ops.length; i++) this.ops[i]!.release();
   }
 
   render(w: Float64Array, m: ModulationBlock, count: number, ramp?: readonly Float64Array[]): void {

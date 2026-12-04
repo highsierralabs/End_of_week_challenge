@@ -1,7 +1,7 @@
 ---
 id: T03
 title: FM synth
-status: in-progress
+status: done
 owner: Astra
 owns:
   - src/dsp/fm/
@@ -99,6 +99,10 @@ attack. Labels 12 characters or fewer; every spec has a `hint`.
 - Cache operator frequency step, gain and bandwidth on note-on and advance their smoothers only during a live edit. Keep the cached values on the operator. Hoisting mutable copies of gain and bandwidth into the sample loop caused V8 to box numbers after the fuzz workload.
 - Share the full-depth vibrato ratio and tremolo gain once a note's fade-in ends. A fourth-order exponential over the one-semitone vibrato range avoids a power call for each voice. The two-sample feedback and filter still run at audio rate.
 - The retirement test now steps the block renderer one frame at a time. Its assertions and every existing sound tolerance are unchanged. A separate test counts voice-render calls with idle slots and after carrier retirement.
+- Revision 3 scans slots and operators by index on note events. V8 heap sampling attributed allocation to array iteration in both note handlers and to numeric operator setup on note-on.
+- Prepare tuning and ADSR settings for all 128 pitches when a patch is created or the relevant controls change. Each instrument owns four envelopes per MIDI key because its allocator reuses a sounding key and renders the outgoing tail before resetting the envelope. This also covers melodies that change pitch on every strike.
+- Seed operator smoothing from the current render values when a live edit starts a ramp. A strike can set its initial frequency, gain and bandwidth directly.
+- Keep the ten-second timing and 20,000-block heap measurements together in `perf.slow.test.ts`. Their workloads and assertions moved intact.
 
 ## Revision 2 (2026-12-03): cost
 
@@ -156,7 +160,7 @@ The engine's busy-song fixture ran with the same registered engine, instruments 
 
 After warm-up and forced collection, 20,000 blocks gave 0.15 bytes/block of measured young-generation growth both idle and playing eight voices, below the one-byte assertion including measurement overhead. The idle-slot test observed zero voice renders after the held percussion carriers finished. The scoped gate passed all 19 tests in three files.
 
-## Revision 3 (2026-12-03): pending, small
+## Revision 3 (2026-12-03): note-event allocation
 
 Measured by the orchestrator (`tests/integration/alloc-fm.slow.test.ts`, the synth alone in its
 own process): 1 B per block with voices held (the floor, agreeing with revision 2's own test),
@@ -167,5 +171,20 @@ of `tests/dsp/fm/contract.test.ts` into a `.slow.test.ts` file.
 
 Progress:
 
-- [ ] note events allocate under 200 B each
-- [ ] heap and timing tests moved to a slow file
+- [x] note events allocate under 200 B each
+- [x] heap and timing tests moved to a slow file
+
+The unchanged integration probe measured the following medians. Each event is one scheduled
+note-off and note-on pair every 16 blocks. Each reading used seven clean 3,000-block windows
+with no discarded windows.
+
+| FM allocation | Before | After |
+|---|---:|---:|
+| Voices held, B/block | 0.98 | 0.98 |
+| Notes playing, B/block | 116.13 | 7.99 |
+| Playing minus held, B/event | 1,842 | 112 |
+
+A separate run cycling through all 128 pitches also measured 112 B/event. Across 44.1, 48 and
+96 kHz, a comparison with the original renderer matched all 963,414 stereo frames through patch
+edits, note releases, voice steals and resets. The scoped gate passed 17 ordinary and two slow
+tests, and all 141 preset tests passed.

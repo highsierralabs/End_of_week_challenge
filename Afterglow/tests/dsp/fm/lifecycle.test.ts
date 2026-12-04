@@ -8,6 +8,7 @@ import { magnitudes, peak, peakHz, rms } from '../../../src/dsp/core';
 import { FM_DEF } from '../../../src/dsp/fm';
 import { ROUTES } from '../../../src/dsp/fm/algorithms';
 import { operatorDefaults } from '../../../src/dsp/fm/params';
+import { TunedPatch } from '../../../src/dsp/fm/tuning';
 import { ModulationBlock, Voice } from '../../../src/dsp/fm/voice';
 import { harmonic, RATE, render, steady } from './render';
 
@@ -15,12 +16,13 @@ it('retires decayed carriers even with a held modulator and shortens high keys',
   const patches = [0, 1, 2, 3].map(operatorDefaults);
   Object.assign(patches[0]!, { a: 0.001, d: 0.3, s: 0, key: 1 });
   patches[1]!.s = 1;
+  const tuned = patches.map(p => new TunedPatch(RATE, p));
   const mod = new ModulationBlock();
   mod.prepare(1);
   const times: number[] = [];
   for (const key of [60, 84]) {
     const v = new Voice(RATE);
-    v.start(key, 1, 0, patches, 0);
+    v.start(key, 1, 0, tuned, 0);
     let frames = 0, last = 0;
     while (v.pitch >= 0 && frames < RATE) {
       v.render(ROUTES[0]!, mod, 1);

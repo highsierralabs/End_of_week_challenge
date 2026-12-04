@@ -6,6 +6,7 @@ import { clampParam } from '../../contracts/params';
 import { clamp, dbToGain, OnePole, SineOsc, Smoother } from '../core';
 import { ROUTES } from './algorithms';
 import { FM_PARAMS, operatorDefaults, type OperatorPatch } from './params';
+import { TunedPatch } from './tuning';
 import { ModulationBlock, Voice } from './voice';
 
 const specs = new Map(FM_PARAMS.map(p => [p.id, p]));
@@ -76,7 +77,7 @@ function limit(x: number): number {
 }
 
 export class FmInstrument implements Instrument {
-  private readonly patches = [0, 1, 2, 3].map(operatorDefaults);
+  private readonly patches: TunedPatch[];
   private readonly slots: Slot[];
   private readonly lfo: SineOsc;
   private readonly filterL: OnePole;
@@ -103,6 +104,7 @@ export class FmInstrument implements Instrument {
   private readonly values = new Map(FM_PARAMS.map(p => [p.id, p.def]));
 
   constructor(private readonly rate: number) {
+    this.patches = [0, 1, 2, 3].map(i => new TunedPatch(rate, operatorDefaults(i)));
     this.slots = Array.from({ length: 8 }, () => new Slot(rate));
     this.rampLength = Math.max(1, Math.round(0.005 * rate));
     this.lfo = new SineOsc(rate);
@@ -136,7 +138,7 @@ export class FmInstrument implements Instrument {
     if (id.startsWith('op')) {
       const i = Number(id[2]) - 1;
       const patch = this.patches[i]!;
-      patch[id.slice(4) as keyof OperatorPatch] = v;
+      patch.set(id.slice(4) as keyof OperatorPatch, v);
       for (const slot of this.slots) if (slot.voice.pitch >= 0) slot.voice.configure(i, patch);
     } else if (id === 'out.width') {
       this.width = v;
@@ -168,7 +170,8 @@ export class FmInstrument implements Instrument {
     let released: Slot | undefined;
     let oldest = this.slots[0]!;
     let same: Slot | undefined;
-    for (const slot of this.slots) {
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i]!;
       const voice = slot.voice;
       if (voice.pitch === key) same = slot;
       if (voice.pitch < 0) free ??= slot;
@@ -193,13 +196,15 @@ export class FmInstrument implements Instrument {
   noteOff(pitch: number): void {
     if (!Number.isFinite(pitch)) return;
     const key = clamp(Math.round(pitch), 0, 127);
-    for (const slot of this.slots) {
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i]!;
       if (slot.voice.pitch === key && !slot.voice.released) slot.voice.release(++this.order);
     }
   }
 
   allNotesOff(): void {
-    for (const slot of this.slots) {
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i]!;
       if (slot.voice.pitch >= 0 && !slot.voice.released) slot.voice.release(++this.order);
     }
   }
