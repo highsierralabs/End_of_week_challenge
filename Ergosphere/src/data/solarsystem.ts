@@ -7,10 +7,11 @@
 // to arcminutes between 1800 and 2050 (their table of errors: 15 arcseconds for Mercury, 600
 // for Saturn). The element numbers below must stay digit for digit those of
 // data-src/solarsystem/, which a test compares; the row called Earth is really the centre of
-// mass of the Earth and the Moon. `planetState` uses a local Kepler solver until plan T07's
-// element conversion exists; then it should call that one and this copy should go.
+// mass of the Earth and the Moon, and every `gm` is that of the planet with its moons, to match.
+// Kepler's equation is solved by src/physics/orbits (plan T07): there is one solver in the build.
 
 import { AU_M, C_M_S, DAY_S, GM_EARTH_M3_S2, GM_JUPITER_M3_S2, SIM_LENGTH_M } from '../contracts/units';
+import { eccentricAnomaly } from '../physics/orbits/kepler';
 import { type ElementWithRate, type Measured, type Planet, type PlanetElements, type PlanetId, type PlanetType, type StateVector } from './types';
 
 /** Julian date of the epoch J2000.0 (2000 January 1, 12:00 TT). */
@@ -66,7 +67,9 @@ export const PLANETS: readonly Planet[] = [
     elements: row([1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0.0], [0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0.0]),
     elementsSource: 'jpl-approx-pos',
     elementsNote: 'The table\'s row is the centre of mass of the Earth and the Moon, not the Earth\'s own centre.',
-    gm: gmNominal(GM_EARTH_M3_S2, 'Nominal terrestrial mass parameter, exact by definition; without the Moon. DE440 gives 398600.435507.'),
+    // JPL astrodynamic parameters page, DE440: Earth 398600.435507, Moon 4902.800118 km^3/s^2.
+    gm: gmDe440(398600.435507 + 4902.800118, 'The Earth and the Moon together, as the element row is their centre of mass: the sum, made here, of the DE440 values 398600.435507 and 4902.800118.'),
+    gmBody: gmNominal(GM_EARTH_M3_S2, 'Nominal terrestrial mass parameter, exact by definition; the Earth alone. DE440 gives 398600.435507.'),
     meanRadius: radius(6371.0084, 0.0001),
     siderealPeriod: period(1.0000174),
     color: '#4f7fc4',
@@ -86,7 +89,8 @@ export const PLANETS: readonly Planet[] = [
     name: 'Jupiter',
     elements: row([5.20288700, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909], [-0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106]),
     elementsSource: 'jpl-approx-pos',
-    gm: gmNominal(GM_JUPITER_M3_S2, 'Nominal jovian mass parameter, exact by definition; the planet alone. DE440 gives 126712764.1 for the system with its moons.'),
+    gm: gmDe440(126712764.1, WITH_MOONS),
+    gmBody: gmNominal(GM_JUPITER_M3_S2, 'Nominal jovian mass parameter, exact by definition; the planet alone.'),
     meanRadius: radius(69911, 6),
     siderealPeriod: period(11.862615),
     color: '#d6b48a',
@@ -145,10 +149,10 @@ export function planet(id: PlanetId): Planet {
 
 const kind = (id: string, name: string, modelledOn: PlanetId): PlanetType => {
   const p = planet(modelledOn);
-  return { id, name, modelledOn, gm: p.gm, meanRadius: p.meanRadius, color: p.color };
+  return { id, name, modelledOn, gm: p.gmBody ?? p.gm, meanRadius: p.meanRadius, color: p.color };
 };
 
-/** The kinds of planet a visitor can throw: copies of three rows of the table above. */
+/** The kinds of planet a visitor can throw: copies of three rows of the table above, without their moons where the table can tell (Neptune's value includes them, 2 parts in 10,000). */
 export const PLANET_TYPES: readonly PlanetType[] = [
   kind('earth-like', 'Earth-like planet', 'earth'),
   kind('neptune-like', 'Neptune-like planet', 'neptune'),
@@ -158,38 +162,20 @@ export const PLANET_TYPES: readonly PlanetType[] = [
 const DEG = Math.PI / 180;
 
 /**
- * Solves Kepler's equation M = E - e sin E for the eccentric anomaly E (radians) by Newton's
- * method from the starting guess E = M + e sin M that JPL's page recommends. For e < 1 the
- * derivative 1 - e cos E is at least 1 - e, so the division is safe.
- */
-export function solveKepler(meanAnomaly: number, e: number): number {
-  const ecc = Math.min(Math.max(e, 0), 0.999999);
-  let E = meanAnomaly + ecc * Math.sin(meanAnomaly);
-  for (let i = 0; i < 60; i++) {
-    const dE = (meanAnomaly - (E - ecc * Math.sin(E))) / (1 - ecc * Math.cos(E));
-    E += dE;
-    if (Math.abs(dE) < 1e-14) break;
-  }
-  return E;
-}
-
-/**
  * Position of a planet relative to the Sun in au, in the mean ecliptic and equinox of J2000,
  * `T` Julian centuries after J2000: the steps of JPL's "Approximate Positions of the Planets".
  */
 function positionAu(elements: PlanetElements, T: number): [number, number, number] {
   const at = (x: ElementWithRate): number => x.at + x.perCentury * T;
   const a = at(elements.a);
-  const e = at(elements.e);
+  // Kept inside the ellipse range: far outside 1800 to 2050 a drifting eccentricity could leave it.
+  const e = Math.min(Math.max(at(elements.e), 0), 0.999999);
   const inc = at(elements.inclination) * DEG;
   const node = at(elements.longNode) * DEG;
   const peri = at(elements.longPeri) * DEG;
   const argPeri = peri - node;
-  // Mean anomaly, wrapped to (-pi, pi] as the page asks, so the solver starts near the answer.
-  let M = (at(elements.meanLongitude) * DEG - peri) % (2 * Math.PI);
-  if (M > Math.PI) M -= 2 * Math.PI;
-  if (M <= -Math.PI) M += 2 * Math.PI;
-  const E = solveKepler(M, e);
+  // The solver wraps the mean anomaly itself and returns E with the same whole turns.
+  const E = eccentricAnomaly(at(elements.meanLongitude) * DEG - peri, e);
 
   // In the orbit's plane, x toward perihelion.
   const xp = a * (Math.cos(E) - e);

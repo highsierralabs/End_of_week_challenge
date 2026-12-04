@@ -492,9 +492,9 @@ called Earth is the centre of mass of the Earth and the Moon.
 | Sun | 1.3271244e11 | iau2015-b3 (nominal, exact) | | | |
 | Mercury | 22031.868551 | jpl-astro-par | 2439.4 +/-0.1 | 0.2408467 | jpl-phys-par |
 | Venus | 324858.592 | jpl-astro-par | 6051.8 +/-1.0 | 0.61519726 | jpl-phys-par |
-| Earth | 398600.4 | iau2015-b3 (nominal, exact); DE440 gives 398600.435507 | 6371.0084 +/-0.0001 | 1.0000174 | jpl-phys-par |
+| Earth with the Moon | 403503.235625, the sum made here of Earth 398600.435507 and Moon 4902.800118 | jpl-astro-par; the Earth alone, for a thrown planet: 398600.4, iau2015-b3 (nominal, exact) | 6371.0084 +/-0.0001 | 1.0000174 | jpl-phys-par |
 | Mars | 42828.375816 (with its moons) | jpl-astro-par | 3389.50 +/-0.2 | 1.8808476 | jpl-phys-par |
-| Jupiter | 126686530 | iau2015-b3 (nominal, exact); DE440 gives 126712764.1 with its moons | 69911 +/-6 | 11.862615 | jpl-phys-par |
+| Jupiter | 126712764.1 (with its moons) | jpl-astro-par; the planet alone, for a thrown planet: 126686530, iau2015-b3 (nominal, exact) | 69911 +/-6 | 11.862615 | jpl-phys-par |
 | Saturn | 37940584.8418 (with its moons) | jpl-astro-par | 58232 +/-6 | 29.447498 | jpl-phys-par |
 | Uranus | 5794556.4 (with its moons) | jpl-astro-par | 25362 +/-7 | 84.016846 | jpl-phys-par |
 | Neptune | 6836527.10058 (with its moons) | jpl-astro-par | 24622 +/-19 | 164.79132 | jpl-phys-par |

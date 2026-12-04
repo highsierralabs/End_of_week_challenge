@@ -131,7 +131,7 @@ export const notes: PhysicsNote[] = [
     ].join('\n\n'),
     approximations: [
       'Starting speeds come from each orbit\'s ellipse on the starting day and leave out the slow drift of the orbit itself, a few parts in a million.',
-      'Mars and the giant planets carry the mass of their moons; the Earth and Jupiter use the standard round values of the International Astronomical Union.',
+      'Each planet carries the mass of its moons, because the formulae place the balance point of each planet with its moons. A planet you throw uses the mass of the planet alone where that is known separately.',
       'For Uranus, Neptune and Pluto the formulae give the place relative to the balance point of the whole solar system more closely than relative to the Sun, which itself strays about a million kilometres from that point; this build takes them as places relative to the Sun all the same, as the laboratory describes them.',
       'The colours of the planets were chosen by hand.',
     ],

@@ -99,6 +99,25 @@ source**. This is the part of the build a knowledgeable visitor will check first
 - [x] Checks: `npm run check:task -- T09` PASS on 2026-12-04, 48 tests in 3 files; 198 measured
   values, 0 unverified
 
+## Revisions
+
+### Rev 2, 2026-12-04 (routed from T07's report)
+
+- The element rows place system barycentres, so each planet's `gm` is now its system's: the
+  Earth's is DE440's Earth plus Moon (398600.435507 + 4902.800118 = 403503.235625 km^3/s^2)
+  and Jupiter's the DE440 system value 126712764.1, both confirmed on JPL's astrodynamic
+  parameters page (`jpl-astro-par`). Mars, Saturn, Uranus, Neptune and Pluto already carried
+  system values; Mercury and Venus have no moons. T07 measured the old mismatch at 4e-5 au in
+  27 years.
+- The planet alone moved to a new optional field, `Planet.gmBody` (IAU 2015 nominal values for
+  the Earth and Jupiter). `PLANET_TYPES` uses `gmBody ?? gm`, so a thrown Earth has no Moon in
+  it. Neptune-like keeps the system value: the page gives no planet-alone value.
+- `solveKepler` is gone. `planetState` calls `eccentricAnomaly` from `src/physics/orbits/kepler`
+  (T07): AGENTS.md lets the pure layers import each other, and the lint rule for `src/data`
+  allows it. The eccentricity is clamped to the ellipse range before the call.
+- Checks: `npm run check:task -- T09` PASS, 47 tests in 3 files (the two solver tests went
+  with the solver; one test of the system masses was added). Offsets from DE441 unchanged.
+
 ## Decision log
 
 - 2026-12-04. Values live in TypeScript beside their source key, and the bibliography lives in

@@ -8,7 +8,7 @@
 
 export { KNOWN_HOLES } from './blackholes';
 export { S_STARS, sStarOrbit } from './sstars';
-export { DAYS_PER_CENTURY, J2000_JD, PLANETS, PLANET_TYPES, planet, planetState, solveKepler } from './solarsystem';
+export { DAYS_PER_CENTURY, J2000_JD, PLANETS, PLANET_TYPES, planet, planetState } from './solarsystem';
 export { STAR_TYPES } from './stars';
 export { SOURCES, SOURCE_KINDS, asNoteSource, parseBibliography, source, type DataSource, type SourceKind } from './sources';
 export { DATA_TABLES, everyMeasured, unverifiedValues, type MeasuredAt } from './audit';

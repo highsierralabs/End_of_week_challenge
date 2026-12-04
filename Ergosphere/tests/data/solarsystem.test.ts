@@ -4,7 +4,7 @@
 // approximate formulae.
 import { describe, expect, it } from 'vitest';
 import { AU_M, C_M_S, DAY_S, GM_SUN_M3_S2, SIM_LENGTH_M, YEAR_S, fromSim } from '../../src/contracts/units';
-import { DAYS_PER_CENTURY, J2000_JD, PLANETS, PLANET_TYPES, planet, planetState, solveKepler } from '../../src/data/solarsystem';
+import { DAYS_PER_CENTURY, J2000_JD, PLANETS, PLANET_TYPES, planet, planetState } from '../../src/data/solarsystem';
 import { PLANET_IDS, inSimUnits, type PlanetId } from '../../src/data/types';
 import tableText from '../../data-src/solarsystem/jpl-approx-pos-table1.txt?raw';
 import plutoText from '../../data-src/solarsystem/jpl-p-elem-t1-2018-pluto.txt?raw';
@@ -55,14 +55,29 @@ describe('the planets table', () => {
     // The Sun is 1047.57 Jupiters and 332,946 Earths: the ratios of the nominal mass
     // parameters of IAU 2015 Resolution B3, 1.3271244e20, 1.2668653e17 and 3.986004e14
     // m^3/s^2 (Prsa et al. 2016, table of nominal values).
-    expect(1 / inSimUnits(planet('jupiter').gm)).toBeCloseTo(1047.57, 1);
-    expect(1 / inSimUnits(planet('earth').gm)).toBeCloseTo(332946.0, 0);
+    expect(1 / inSimUnits(planet('jupiter').gmBody!)).toBeCloseTo(1047.57, 1);
+    expect(1 / inSimUnits(planet('earth').gmBody!)).toBeCloseTo(332946.0, 0);
+  });
+
+  it('gives each row the mass of the whole system it places, moons included', () => {
+    // JPL, "Astrodynamic Parameters", planetary masses from DE440 (read 2026-12-04): Earth
+    // 398600.435507, Moon 4902.800118, Jupiter system 126712764.1 km^3/s^2. The element rows
+    // are system barycentres, so a planet's pull on the others must be its system's.
+    expect(planet('earth').gm.value).toBeCloseTo(403503.235625, 6);
+    expect(planet('jupiter').gm.value).toBe(126712764.1);
+    expect(planet('earth').gm.source).toBe('jpl-astro-par');
+    expect(planet('jupiter').gm.source).toBe('jpl-astro-par');
+    // The planet alone is lighter than its system: by 1.2 percent for the Earth (the Moon),
+    // by 2 parts in 10,000 for Jupiter.
+    expect(planet('earth').gm.value / planet('earth').gmBody!.value - 1).toBeCloseTo(0.0123, 4);
+    expect(planet('jupiter').gm.value / planet('jupiter').gmBody!.value - 1).toBeCloseTo(0.000207, 5);
+    for (const p of PLANETS) if (p.gmBody) expect(p.gmBody.value, p.id).toBeLessThan(p.gm.value);
   });
 
   it('offers an Earth-like, a Neptune-like and a Jupiter-like planet to throw, copied from the table', () => {
     expect(PLANET_TYPES.map((t) => t.modelledOn)).toEqual(['earth', 'neptune', 'jupiter']);
     for (const t of PLANET_TYPES) {
-      expect(t.gm).toBe(planet(t.modelledOn).gm);
+      expect(t.gm).toBe(planet(t.modelledOn).gmBody ?? planet(t.modelledOn).gm);
       expect(t.meanRadius).toBe(planet(t.modelledOn).meanRadius);
     }
   });
@@ -84,22 +99,6 @@ describe('periods implied by the elements', () => {
       const seconds = fromSim(2 * Math.PI * Math.sqrt((a * a * a) / (1 + inSimUnits(p.gm))), 's');
       expect(Math.abs(seconds / YEAR_S / p.siderealPeriod.value - 1), p.id).toBeLessThan(1e-3);
     }
-  });
-});
-
-describe('solveKepler', () => {
-  it('satisfies M = E - e sin E for small and large eccentricity', () => {
-    for (const e of [0, 0.0167, 0.2488, 0.9, 0.99]) {
-      for (let k = -8; k <= 8; k++) {
-        const M = (k * Math.PI) / 8.5;
-        const E = solveKepler(M, e);
-        expect(E - e * Math.sin(E)).toBeCloseTo(M, 12);
-      }
-    }
-  });
-
-  it('never returns NaN, even for an eccentricity outside the ellipse range', () => {
-    for (const e of [-1, 1, 1.5, 10]) expect(Number.isFinite(solveKepler(1, e))).toBe(true);
   });
 });
 

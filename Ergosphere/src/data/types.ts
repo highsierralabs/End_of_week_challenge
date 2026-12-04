@@ -158,8 +158,14 @@ export interface Planet {
   readonly elementsSource: string;
   /** Anything about the row a user of it must know. */
   readonly elementsNote?: string;
-  /** The mass parameter G M: known far better than the mass in kilograms. */
+  /**
+   * The mass parameter G M of what the element row places: the planet with its moons, since
+   * the rows follow the centre of mass of each planet's system. Known far better than the mass
+   * in kilograms.
+   */
   readonly gm: Measured;
+  /** G M of the planet alone, where the source read gives one that differs from `gm`. */
+  readonly gmBody?: Measured;
   readonly meanRadius: Measured;
   /** Time for one orbit against the stars, as tabulated, for checking the elements. */
   readonly siderealPeriod: Measured;
@@ -191,6 +197,7 @@ export interface PlanetType {
   readonly name: string;
   /** The planet of `PLANETS` it copies. */
   readonly modelledOn: PlanetId;
+  /** G M of the planet alone where the table has it (`gmBody`), else of its system. */
   readonly gm: Measured;
   readonly meanRadius: Measured;
   readonly color: string;
