@@ -1,0 +1,193 @@
+/*
+ * The physics notes panel (plan T18): notes that unfold under their feature, and the "About the
+ * physics" page. Every colour, size and space is a token from src/ui/kit/theme.css.
+ *
+ * The one thing to know before changing anything: a note's title is the button that unfolds
+ * it, and titles are sentences that wrap in a narrow panel. So inside this panel the kit's
+ * disclosure button may grow taller than one control; it never gets shorter than --ctl-h, which
+ * is what keeps it a full touch target. A feature with no note is marked by an icon and by
+ * words as well as by colour.
+ */
+
+.nt {
+  display: grid;
+  min-width: 0;
+}
+.nt-panel {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.nt-text {
+  margin: 0;
+  color: var(--c-text);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+}
+.nt-fine {
+  margin: 0;
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+.nt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+/* The list of notes under a feature: a rule between one and the next. */
+.nt-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nt-note { border-top: var(--rule-w) solid var(--c-rule); }
+.nt-note:first-child { border-top: 0; }
+.nt-note .ek-disc__button {
+  align-items: flex-start;
+  height: auto;
+  min-height: var(--ctl-h);
+  padding: calc((var(--ctl-h) - var(--fs-md) * var(--lh-tight)) / 2) 0;
+  font-weight: var(--fw-normal);
+  line-height: var(--lh-tight);
+}
+.nt-note .ek-disc[data-open="true"] .ek-disc__button { font-weight: var(--fw-strong); }
+.nt-note .ek-disc__body {
+  gap: var(--sp-5);
+  /* Under the title, not under the chevron. */
+  padding: var(--sp-2) 0 var(--sp-6) calc(var(--icon) + var(--sp-3));
+}
+
+/* A note's body: paragraphs, lists, emphasis. */
+.nt-body {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+  color: var(--c-text);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+.nt-body p { margin: 0; }
+.nt-body ul,
+.nt-approx {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0 0 0 var(--sp-6);
+  /* Said outright: a list inside a list item would otherwise get the hollow marker. */
+  list-style: disc;
+}
+.nt-body em {
+  color: var(--c-text);
+  font-style: italic;
+  font-weight: var(--fw-strong);
+}
+.nt-body li::marker,
+.nt-approx li::marker { color: var(--c-text-faint); }
+
+.nt-part {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.nt-part__title {
+  margin: 0;
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tracking-label);
+  line-height: var(--lh-tight);
+}
+.nt-approx {
+  color: var(--c-text-dim);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+
+/* Something is missing: an icon, the words, and the warm warning colour. */
+.nt-flag {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-left: var(--focus-w) solid var(--c-danger);
+  border-radius: var(--r-1);
+  background: var(--c-danger-wash);
+  color: var(--c-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+.nt-flag .ek-icon {
+  margin-top: var(--sp-1);
+  color: var(--c-danger);
+}
+
+/* About the physics: one block for each part of the simulation. */
+.nt-about {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+.nt-features {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nt-feature {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-5) 0;
+  border-top: var(--rule-w) solid var(--c-rule);
+}
+.nt-feature:last-child { padding-bottom: 0; }
+.nt-feature__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+.nt-feature__title {
+  margin: 0;
+  color: var(--c-text);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tracking-label);
+  line-height: var(--lh-tight);
+}
+.nt-feature[data-state="not-built"] .nt-feature__title { color: var(--c-text-dim); }
+.nt-state {
+  flex: none;
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.nt-state[data-state="undocumented"] {
+  padding: 0 var(--sp-2);
+  border: var(--rule-w) solid var(--c-danger);
+  border-radius: var(--r-1);
+  color: var(--c-danger);
+}
+.nt-notelinks {
+  display: grid;
+  justify-items: start;
+  margin: 0 0 0 calc(-1 * var(--sp-4));
+  padding: 0;
+  list-style: none;
+}
+.nt-notelinks .ek-btn {
+  justify-content: flex-start;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--ctl-h);
+  padding: var(--sp-2) var(--sp-4);
+  text-align: left;
+  white-space: normal;
+}

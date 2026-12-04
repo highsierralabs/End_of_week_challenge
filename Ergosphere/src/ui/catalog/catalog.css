@@ -1,0 +1,221 @@
+/*
+ * The catalog (plan T18): cards separated by a thin rule, value rows from the kit, and the size
+ * strip. Every colour, size and space is a token from src/ui/kit/theme.css.
+ *
+ * The one thing to know before changing anything: the amber accent marks the one chosen thing,
+ * the hole picked out on the size strip, and the "Build your own" button; nothing else here is
+ * amber. A status tag is told from the value beside it by its outline and its words, never by
+ * colour alone. Places along the strip are percentages set by the component; this file only
+ * says how tall and how thick a mark is.
+ */
+
+.ct {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.ct-text {
+  margin: 0;
+  color: var(--c-text);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+}
+.ct-text--dim { color: var(--c-text-dim); }
+.ct-fine {
+  margin: 0;
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+.ct-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  /* A quiet button has no edge; pull it left so its words line up with the text above. */
+  margin-left: calc(-1 * var(--sp-4));
+}
+.ct-actions .ek-btn { padding: 0 var(--sp-4); }
+.ct-actions .ek-btn:not(.ek-btn--quiet) { margin-left: var(--sp-4); }
+
+/* "Build your own": one line of what it does, and the one amber button. */
+.ct-own {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-4);
+  padding-bottom: var(--sp-3);
+}
+
+/* A list of cards: no boxes, a rule between one and the next. */
+.ct-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ct-card {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-5) 0;
+  border-top: var(--rule-w) solid var(--c-rule);
+}
+.ct-card:first-child { border-top: 0; padding-top: var(--sp-3); }
+.ct-card:last-child { padding-bottom: 0; }
+.ct-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.ct-card__name {
+  min-width: 0;
+  margin: 0;
+  color: var(--c-text);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tracking-label);
+  line-height: var(--lh-tight);
+  overflow-wrap: anywhere;
+}
+.ct-card__name:focus-visible {
+  border-radius: var(--r-1);
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: var(--sp-1);
+}
+.ct-card__line {
+  margin: 0;
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+
+/* A value row: the kit's, with the data's note in a cell of its own under the value. */
+/* The label column is as wide as its words, up to the kit's label width, so a long value keeps its line. */
+.ct-row { grid-template-columns: fit-content(var(--label-w)) minmax(0, 1fr); }
+.ct-row .ek-data__label { align-self: start; padding-top: var(--sp-1); }
+/* The citation always takes a line of its own under the value, so every row reads the same way. */
+.ct-row .ek-data__source {
+  flex-basis: 100%;
+  text-align: right;
+}
+.ct-absent { color: var(--c-text-dim); }
+.ct-tag {
+  padding: 0 var(--sp-2);
+  border: var(--rule-w) solid var(--c-edge);
+  border-radius: var(--r-1);
+  color: var(--c-text-dim);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-body);
+  white-space: nowrap;
+}
+.ct-row__note {
+  grid-column: 1 / -1;
+  margin: var(--sp-1) 0 var(--sp-2);
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+  text-align: left;
+}
+
+/* Behind the expander: groups of rows under small headings. */
+.ct-group {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding-top: var(--sp-3);
+}
+.ct-group__title {
+  margin: 0;
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tracking-label);
+  line-height: var(--lh-tight);
+}
+
+/* The size strip. */
+.ct-size {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.ct-strip {
+  --strip-up: calc(var(--sp-7) + var(--sp-5));
+  --strip-down: calc(var(--sp-8) + var(--sp-5));
+  position: relative;
+  height: calc(var(--strip-up) + var(--strip-down));
+  /* Room for half a label at either end. */
+  margin: 0 var(--sp-2);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-tight);
+}
+.ct-strip__axis {
+  position: absolute;
+  top: var(--strip-up);
+  right: 0;
+  left: 0;
+  height: var(--rule-w);
+  background: var(--c-edge);
+}
+.ct-strip__decade {
+  position: absolute;
+  top: calc(var(--strip-up) - var(--sp-1));
+  width: var(--rule-w);
+  height: calc(var(--sp-2) + var(--rule-w));
+  margin-left: calc(var(--rule-w) / -2);
+  background: var(--c-edge);
+}
+/* A hole: a mark standing on the line. */
+.ct-strip__hole {
+  position: absolute;
+  bottom: calc(100% - var(--strip-up));
+  width: var(--rule-w);
+  height: var(--sp-5);
+  margin-left: calc(var(--rule-w) / -2);
+  background: var(--c-text-dim);
+}
+.ct-strip__hole--chosen {
+  width: var(--focus-w);
+  height: var(--sp-6);
+  margin-left: calc(var(--focus-w) / -2);
+  background: var(--c-accent);
+}
+.ct-strip__name {
+  position: absolute;
+  top: 0;
+  color: var(--c-accent-strong);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+/* A familiar length: a stem hanging from the line, its label at the foot, on one of two rows. */
+.ct-strip__ref {
+  position: absolute;
+  top: var(--strip-up);
+  display: grid;
+  justify-items: center;
+  color: var(--c-text-dim);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.ct-strip__stem {
+  display: block;
+  width: var(--rule-w);
+  height: var(--sp-4);
+  background: var(--c-text-faint);
+}
+.ct-strip__ref[data-row="2"] .ct-strip__stem { height: calc(var(--sp-4) + var(--sp-6)); }
+.ct-strip__label { padding-top: var(--sp-1); }
+.ct-strip__name[data-align="start"],
+.ct-strip__ref[data-align="start"] {
+  justify-items: start;
+  transform: none;
+}
+.ct-strip__name[data-align="end"],
+.ct-strip__ref[data-align="end"] {
+  justify-items: end;
+  transform: translateX(-100%);
+}

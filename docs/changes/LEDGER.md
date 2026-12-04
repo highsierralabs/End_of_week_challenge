@@ -328,3 +328,4 @@
 | EOWC-DOC-20261204-138 | Record what the Ergosphere builders observed: catalogue terms, toolchain and GPU gotchas, the superposed metric limit and the James et al. disk note. |
 | EOWC-FIX-20261204-139 | Give the Ergosphere planets their system gravitational parameters to match the barycentric elements, and solve Kepler through the shared orbits module. |
 | EOWC-CHG-20261204-140 | Add the Ergosphere sky: 8,874 Hipparcos stars in an HDR cube map with flux-conserving splats, B-V colours and a GPU check against Float64. |
+| EOWC-CHG-20261204-141 | Add the Ergosphere catalog of known black holes with sourced values and a size strip, and the physics-notes panel with citations. |

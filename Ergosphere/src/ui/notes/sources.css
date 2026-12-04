@@ -1,0 +1,50 @@
+/*
+ * A list of sources, as the notes panel and the catalog both show it (plan T18). Every colour,
+ * size and space is a token from src/ui/kit/theme.css.
+ *
+ * The one thing to know before changing anything: a source link is small text, so under a
+ * finger it is given the full target height and a target width, as the kit does for the
+ * citation beside a value (panel.css). Links are underlined: colour alone never marks one.
+ */
+
+.nt-sources {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nt-source {
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+.nt-source__who { color: var(--c-text-dim); }
+.nt-source__links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-4);
+  vertical-align: baseline;
+}
+.nt-link {
+  border-radius: var(--r-1);
+  color: var(--c-text-dim);
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-w);
+  text-underline-offset: var(--sp-1);
+}
+.nt-link:hover { color: var(--c-text); }
+.nt-link:focus-visible {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: var(--rule-w);
+}
+@media (pointer: coarse) {
+  .nt-source__links { display: flex; }
+  .nt-link {
+    display: inline-flex;
+    align-items: center;
+    min-width: var(--hit);
+    min-height: var(--hit);
+  }
+}

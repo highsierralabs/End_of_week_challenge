@@ -1,0 +1,59 @@
+/*
+ * The search box of the catalog and the notes panel (plan T18). Every colour, size and space
+ * is a token from src/ui/kit/theme.css.
+ *
+ * The one thing to know before changing anything: the box's height is --ctl-h and nothing
+ * else, so it grows to 40 px under a finger with every other control (theme.css). The browser's
+ * own clear cross is hidden because the kit's button stands in for it at the full target size.
+ */
+
+.sf {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--ctl-h);
+  border-radius: var(--r-2) var(--r-2) 0 0;
+  background: var(--c-well);
+  /* The foot rule is a shadow, as on the kit's number field, so the input keeps the full height. */
+  box-shadow: inset 0 calc(-1 * var(--rule-w)) 0 var(--c-edge);
+  transition: background-color var(--t-fast) var(--ease);
+}
+.sf:hover { background: var(--c-well-hover); }
+.sf:focus-within {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: var(--rule-w);
+}
+.sf__input {
+  flex: 1 1 0;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 var(--ctl-pad);
+  border: 0;
+  border-radius: inherit;
+  outline: 0;
+  background: transparent;
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--fs-md);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.sf__input::placeholder {
+  color: var(--c-text-faint);
+  opacity: 1;
+}
+.sf__input::-webkit-search-cancel-button,
+.sf__input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+/* The clear button has its own ring, inside the well. */
+.sf__clear:focus-visible { outline-offset: calc(-1 * var(--focus-w)); }
+/* 16 px keeps a phone's browser from zooming the page when the box takes focus. */
+@media (pointer: coarse) {
+  .sf__input { font-size: 1rem; }
+}
