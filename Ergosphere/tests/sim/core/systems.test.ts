@@ -55,6 +55,20 @@ describe('systems: hooks', () => {
     expect(core.snapshot().events).toEqual([]);
   });
 
+  it('tells the systems each edit of a batch, not the batch', () => {
+    const heard: string[] = [];
+    const listener: SimSystemDef = { id: 'listener', order: 0, create: () => ({ onCommand(cmd, w) { heard.push(`${cmd.type} ${w.count}`); } }) };
+    const core = coreWith(TWO_BODY.scene, { systems: [listener] });
+    heard.length = 0;
+    core.handle({ type: 'batch', edits: [
+      { type: 'addBody', body: planet('moon', 1e-8, [1.6e8, 0, 0]) },
+      { type: 'removeBody', id: 'nobody' },
+      { type: 'removeBody', id: 'world' },
+    ] });
+    // Each is heard after it was applied, with the world as that edit left it; a refused one too.
+    expect(heard).toEqual(['addBody 3', 'removeBody 3', 'removeBody 2']);
+  });
+
   it('adds a system\'s acceleration inside every force evaluation', () => {
     // A steady push along +z on body 1, as a thruster would give.
     const push = 1e-12;

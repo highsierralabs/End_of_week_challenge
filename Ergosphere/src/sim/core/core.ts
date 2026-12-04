@@ -14,17 +14,18 @@ import { MAX_MASSIVE_BODIES, MAX_PROBES } from '../../contracts/physics';
 import { DEFAULT_OBSERVER, DEFAULT_VIEW, emptyScene, validateScene, type Body, type Scene } from '../../contracts/scene';
 import {
   BODY_STRIDE, OFF_CHI, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_TAU, OFF_VEL,
-  type BodyMeta, type BodyPatch, type Limiter, type SimCommand, type SimSnapshot, type SimSystemDef,
+  type BodyMeta, type BodyPatch, type EditCommand, type Limiter, type SimCommand, type SimSnapshot, type SimSystemDef,
 } from '../../contracts/sim';
 import { SIM_TIME_S } from '../../contracts/units';
 import { createDetectors, createIntegrator, diagnostics, standardForces, type Detectors, type Force, type Integrator } from '../../physics/nbody/index';
+import { EXTRA_DISABLED, MERGER_SYSTEM_ID } from './ids';
 import { PLUNGE_REACH_M, collide, combineHoles, feed, horizonOf, onGeodesicsOf, plungeRadius, swallow } from './absorb';
 import { createSystemRates, type LiveSystem, type SystemRates } from './rates';
 import { EXTRA_TRAILS, createTrailRecorder } from './trails';
 import { WORLD_CAPACITY, createWorld, metaOf, readBody, writeBody, type SimWorld } from './world';
 
-/** The key in `SimSnapshot.extras` that lists the ids of systems disabled after an error. */
-export const EXTRA_DISABLED = 'disabled';
+// Kept importable from here; ids.ts is where anything outside the worker should take them from.
+export { EXTRA_DISABLED, MERGER_SYSTEM_ID } from './ids';
 
 /**
  * A body is "leaving" beyond this many times the scene's size (the farthest placed body from the
@@ -46,13 +47,6 @@ export const FROZEN_STEPS = 64;
 /** "A few": this many times the spacing of numbers at the present time, or at the time asked for if that is larger. */
 const FROZEN_ULPS = 16;
 
-/**
- * The id of the system that models mergers (plan T25). While one is running, two comparable
- * holes it has not claimed are combined by the plain rule only when their horizons touch; with
- * none, they are combined where their orbit ends (`plungeRadius`).
- */
-export const MERGER_SYSTEM_ID = 'merger';
-
 /** The seed of the world's random sequence, restarted at every load. */
 const DEFAULT_SEED = 0x4552474f;
 
@@ -65,6 +59,9 @@ export interface SimCoreOptions {
 }
 
 const NO_DISABLE = (): void => undefined;
+
+/** A batch inside a batch inside a batch: allowed, but not without end (a command can come from anywhere). */
+const MAX_BATCH_DEPTH = 8;
 
 type SceneShell = Omit<Scene, 'bodies' | 't'>;
 
@@ -227,14 +224,13 @@ export class SimCore {
         this.load(cmd.scene);
         break;
       case 'addBody':
-        this.addBody(cmd.body);
-        break;
       case 'removeBody':
-        this.removeBody(cmd.id);
-        break;
       case 'editBody':
-        this.editBody(cmd.id, cmd.patch);
-        break;
+      case 'batch':
+        // Each edit is applied, and told to the systems, by itself; the world settles once.
+        this.edit(cmd, 0);
+        this.settleEdit();
+        return;
       case 'accrete':
         this.accrete(cmd.holeId, cmd.mass, cmd.angMom);
         break;
@@ -245,13 +241,51 @@ export class SimCore {
         // The probe system (plan T19) hears this through `onCommand` below.
         break;
     }
+    this.tell(cmd);
+    this.settleEdit();
+    if (cmd.type === 'load') answer = this.snapshot();
+    return answer;
+  }
+
+  /** Let every system hear a command that has just been carried out. */
+  private tell(cmd: SimCommand): void {
     for (const s of this.live) {
       if (s.dead || !s.system.onCommand) continue;
       try { s.system.onCommand(cmd, this.world); } catch (e) { this.disable(s, e); }
     }
-    this.settleEdit();
-    if (cmd.type === 'load') answer = this.snapshot();
-    return answer;
+  }
+
+  /**
+   * One edit, or a batch of them in order (contract change CCR-7). A batch is not all or
+   * nothing: an edit in it that cannot be made is refused by itself, with its own `refused`
+   * event, and the rest are made, exactly as if they had been sent one by one. The systems hear
+   * each edit of a batch, not the batch. What makes it one step is that the caller settles the
+   * world once afterwards: one restart of the integrator, and one new revision in the next
+   * snapshot.
+   */
+  private edit(cmd: EditCommand, depth: number): void {
+    switch (cmd.type) {
+      case 'addBody':
+        this.addBody(cmd.body);
+        break;
+      case 'removeBody':
+        this.removeBody(cmd.id);
+        break;
+      case 'editBody':
+        this.editBody(cmd.id, cmd.patch);
+        break;
+      case 'batch':
+        if (!Array.isArray(cmd.edits)) return this.refuse('That batch of edits could not be read.');
+        if (depth >= MAX_BATCH_DEPTH) return this.refuse('Batches of edits were nested too deeply.');
+        for (const inner of cmd.edits as readonly unknown[]) {
+          if (typeof inner === 'object' && inner !== null) this.edit(inner as EditCommand, depth + 1);
+          else this.refuse('An entry of a batch of edits could not be read.');
+        }
+        return;
+      default:
+        return this.refuse('A batch holds only edits: adding, removing or changing a body.');
+    }
+    this.tell(cmd);
   }
 
   /** The world as it is now. Takes the queued events with it: the next snapshot starts a new list. */

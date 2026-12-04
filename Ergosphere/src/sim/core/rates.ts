@@ -11,7 +11,7 @@
 // command, and the integrator sees the change and starts afresh. The layout (who sits where) is
 // fixed by `fromSystems` and never changes inside a step. Nothing here allocates after creation.
 import { type SimSystem, type World } from '../../contracts/sim';
-import { type RateSet } from '../../physics/nbody/index';
+import type { RateSet } from '../../physics/nbody/index';
 
 /** A system the core is hosting. `dead` is set when one of its hooks threw. */
 export interface LiveSystem {

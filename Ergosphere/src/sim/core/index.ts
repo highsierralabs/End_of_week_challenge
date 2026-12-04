@@ -6,7 +6,8 @@
 // headless scenario checks. The app needs only `createSimClient` (client.ts loads the core by
 // itself if it ever has to run it on the main thread), and nothing here may import the DOM or
 // the interface's libraries: eslint holds src/sim to that.
-export { SimCore, EXTRA_DISABLED, ESCAPE_EXTENTS, ESCAPE_MIN_M, FROZEN_STEPS, MERGER_SYSTEM_ID, type SimCoreOptions } from './core';
+export { SimCore, ESCAPE_EXTENTS, ESCAPE_MIN_M, FROZEN_STEPS, type SimCoreOptions } from './core';
+export { EXTRA_DISABLED, MERGER_SYSTEM_ID } from './ids';
 export {
   createSimClient, connectLocal, connectWorker, MAIN_THREAD_BUDGET_MS,
   type Cell, type Connect, type CorePort, type MakeCell, type SimClient, type SimClientOptions, type SimMode,

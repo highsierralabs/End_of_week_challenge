@@ -113,6 +113,26 @@ describe('the client: order', () => {
     client.dispose();
   });
 
+  it('keeps a batch of edits in its place between two exports', async () => {
+    const worker = fakeWorker();
+    const client = createSimClient({ connect: worker.connect });
+    client.send({ type: 'load', scene: TWO_BODY.scene });
+    client.send(advance(1e9));
+    client.send(advance(2e9));
+    const before = client.exportScene();
+    client.send({ type: 'batch', edits: [
+      { type: 'addBody', body: planet('a', 1e-8, [3e8, 0, 0]) },
+      { type: 'addBody', body: planet('b', 1e-8, [4e8, 0, 0]) },
+      { type: 'removeBody', id: 'world' },
+    ] });
+    const after = client.exportScene();
+    worker.work();
+    expect((await before).bodies.map((b) => b.id)).toEqual(['sun', 'world']);
+    expect((await before).t).toBe(2e9);
+    expect((await after).bodies.map((b) => b.id).sort()).toEqual(['a', 'b', 'sun']);
+    client.dispose();
+  });
+
   it('keeps exports matched to their answers when an exportScene command is sent by hand', async () => {
     const worker = fakeWorker();
     const client = createSimClient({ connect: worker.connect });

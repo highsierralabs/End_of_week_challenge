@@ -143,11 +143,11 @@ export function connectLocal(budgetMs = MAIN_THREAD_BUDGET_MS): Connect {
       setTimeout(drain, 0);
     };
     // Loaded only when needed: the worker carries its own copy of the physics.
-    Promise.all([import('./core'), import('../../registry/systems')]).then(([{ SimCore }, { systems }]) => {
+    import('./local').then(({ createLocalCore }) => {
       if (closed) return;
-      const core = new SimCore({ now: () => performance.now(), systems });
+      const { core, systems } = createLocalCore(() => performance.now());
       handle = createShell(core, (message) => { answers.push(message); });
-      onMessage({ type: 'ready', systems: systems.map((s) => s.id) });
+      onMessage({ type: 'ready', systems });
       schedule();
     }).catch((e: unknown) => { if (!closed) onFailure(describe(e)); });
     return {

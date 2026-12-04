@@ -311,6 +311,59 @@ describe('SimCore: edits', () => {
     expect(snap.meta[0]).toMatchObject({ polytrope: 1.5, type: 'A0V' });
   });
 
+  it('applies a batch of edits in order as one step: one new revision, the same world as the edits one by one', () => {
+    const edits = [
+      { type: 'addBody', body: planet('moon', 1e-8, [1.6e8, 0, 0], [0, 1e-4, 1e-5]) },
+      { type: 'editBody', id: 'moon', patch: { name: 'Luna', mass: 2e-8 } },
+      { type: 'addBody', body: probe('ship', [0, 3e8, 0], [1e-4, 0, 0]) },
+      { type: 'removeBody', id: 'world' },
+    ] as const;
+    const batched = coreWith(TWO_BODY.scene);
+    const rev = batched.snapshot().rev;
+    expect(batched.handle({ type: 'batch', edits })).toBeUndefined();
+    const snap = batched.snapshot();
+    expect(snap.events).toEqual([]);
+    expect(snap.rev).toBe(rev + 1);
+    expect(snap.meta.map((m) => [m.id, m.name])).toEqual([['sun', 'sun'], ['ship', 'ship'], ['moon', 'Luna']]);
+
+    const single = coreWith(TWO_BODY.scene);
+    for (const e of edits) single.handle(e);
+    expect(Array.from(single.snapshot().state)).toEqual(Array.from(snap.state));
+    expect(Array.from(run(single, 1e10).state)).toEqual(Array.from(run(batched, 1e10).state));
+  });
+
+  it('refuses only the edits of a batch that cannot be made, and makes the rest', () => {
+    const core = coreWith(TWO_BODY.scene);
+    core.handle({ type: 'batch', edits: [
+      { type: 'editBody', id: 'nobody', patch: { mass: 2 } },
+      { type: 'editBody', id: 'world', patch: { mass: 7e-3 } },
+      { type: 'addBody', body: planet('sun', 1, [5e8, 0, 0]) },
+      // A batch within a batch is a batch.
+      { type: 'batch', edits: [{ type: 'removeBody', id: 'nobody' }, { type: 'addBody', body: planet('moon', 1e-8, [1.6e8, 0, 0]) }] },
+    ] });
+    const snap = core.snapshot();
+    expect(snap.events.map((e) => e.type)).toEqual(['refused', 'refused', 'refused']);
+    expect(snap.meta.map((m) => m.id)).toEqual(['sun', 'world', 'moon']);
+    expect(numOf(snap, 1, OFF_MASS)).toBe(7e-3);
+  });
+
+  it('does not throw for a batch that is not one', () => {
+    const core = coreWith(TWO_BODY.scene);
+    const before = Array.from(core.snapshot().state);
+    const endless: { type: 'batch'; edits: unknown[] } = { type: 'batch', edits: [] };
+    endless.edits.push(endless);
+    const bad: unknown[] = [
+      { type: 'batch', edits: 'all of them' },
+      { type: 'batch', edits: [null, 7, { type: 'load', scene: TWO_BODY.scene }, { type: 'advance', until: 1e9, budgetMs: 5 }] },
+      endless,
+    ];
+    for (const command of bad) expect(() => core.handle(command as never)).not.toThrow();
+    const snap = core.snapshot();
+    expect(snap.events.map((e) => e.type)).toEqual(['refused', 'refused', 'refused', 'refused', 'refused', 'refused']);
+    expect(snap.t).toBe(0);
+    expect(Array.from(snap.state)).toEqual(before);
+  });
+
   it('refuses an edit to an unknown id, and bad numbers, without throwing or changing anything', () => {
     const core = coreWith(TWO_BODY.scene);
     const before = Array.from(core.snapshot().state);

@@ -8,7 +8,10 @@
 // puts it back, so nobody downstream sees a snapshot without one.
 import { type Scene } from '../../contracts/scene';
 import { type BodyMeta, type SimCommand, type SimSnapshot } from '../../contracts/sim';
-import { type SimCore } from './core';
+// `import type`, not `import { type ... }`: with this build's settings the second form leaves an
+// empty import of core.ts behind, and that was enough to pull the whole core into the page's
+// main bundle (plan T08 Rev 3). The client reaches this file statically; the core it must not.
+import type { SimCore } from './core';
 import { EXTRA_TRAILS, type TrailsExtra } from './trails';
 
 /** A snapshot as it crosses the port: `meta` is null when the revision is one already sent. */

@@ -10,7 +10,9 @@
 // read from the step's own polynomial (`denseState`), which costs no force evaluation.
 // Positions are absolute Float64 scene coordinates: subtract the frame origin before drawing.
 import { type SimSnapshot, type World } from '../../contracts/sim';
-import { type Integrator } from '../../physics/nbody/index';
+// `import type`: the main thread imports this file for the trail store, and must not get the
+// integrator with it (see shell.ts).
+import type { Integrator } from '../../physics/nbody/index';
 
 /** The key of the trail payload in `SimSnapshot.extras`. */
 export const EXTRA_TRAILS = 'trails';

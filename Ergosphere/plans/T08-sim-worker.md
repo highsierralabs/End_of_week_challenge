@@ -182,6 +182,35 @@ Measured on 2026-12-04 (the tests print these):
   changes sign at every evaluation.
 - Checks: 88 tests and 3 slow; `npm run check:task -- T08 --slow` passes.
 
+### Rev 3 (2026-12-04): the core out of the main bundle
+
+- The build warned that the client's dynamic import of the core did nothing. Cause in these
+  paths: `import { type SimCore } from './core'` in `shell.ts`. With `verbatimModuleSyntax` that
+  form leaves an empty import of the module behind; `import type { ... }` leaves nothing. Fixed
+  there, in `trails.ts` and in `rates.ts` (both reached the integrator the same way).
+- The fallback is now one module, `local.ts` (the core with the registry's systems), and the
+  client's only dynamic import. Nothing may import it statically.
+- `ids.ts` holds `MERGER_SYSTEM_ID` and `EXTRA_DISABLED` with no code behind them; `core.ts`
+  and `index.ts` still export both.
+- Result of `npm run build`: no INEFFECTIVE_DYNAMIC_IMPORT warning. The core itself is still in
+  the main chunk, because `src/sim/systems/merger/engine.ts` (T25) imports `MERGER_SYSTEM_ID`
+  from `core.ts` and the app imports every system. Measured with that one import redirected to
+  `ids.ts` in a scratch build, same tree, same minute: main chunk 787.98 kB (286.69 gzipped)
+  becomes 772.31 kB (281.67), and `local` becomes a lazy chunk of 16.09 kB (5.80). The
+  integrator and the forces stay in the main chunk either way: the throw tool's predictor and
+  the systems import them.
+- **`batch` (CCR-7).** `SimCore.handle` applies the edits of a batch in order and settles
+  once: one restart of the integrator, one new revision in the next snapshot. A batch is not all
+  or nothing: an edit that cannot be made is refused by itself, with its own `refused` event, and
+  the rest are made, so a batch leaves exactly the world the same edits sent one by one would
+  (tested). All or nothing was not chosen because undoing half a batch would mean reloading the
+  world, which restarts every system, and because a shower of bodies over the limit should keep
+  the ones that fit. Systems hear each edit of a batch through `onCommand`, not the batch. A
+  batch may hold batches, eight deep; anything in it that is not an edit is refused. The client
+  treats it as any other command, so `exportScene` ordering holds (tested).
+- Checks: 93 tests; `npm run check:task -- T08` passes; the fallback was run again in Chromium
+  from a production build (before the batch change, which does not touch the client).
+
 ## Decision log
 
 - 2026-12-04. The main thread drives time with `advance { until }`; the worker never runs
