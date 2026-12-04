@@ -218,7 +218,7 @@ export function createSimClient(opts: SimClientOptions = {}): SimClient {
         stopTimer();
         mode.value = local ? 'main-thread' : 'worker';
         if (local && fallbackReason !== null) {
-          emit({ type: 'refused', t: lastT, reason: `The simulation is running on the page's own thread, which may be slower, because a background worker could not be started (${fallbackReason}).` });
+          emit({ type: 'notice', t: lastT, reason: `The simulation is running on the page's own thread, which may be slower, because a background worker could not be started (${fallbackReason}).` });
         }
         return;
       case 'snapshot': {
@@ -254,7 +254,7 @@ export function createSimClient(opts: SimClientOptions = {}): SimClient {
     mode.value = 'failed';
     queue.length = 0;
     for (const waiter of exports.splice(0)) waiter?.reject(new Error(up));
-    emit({ type: 'refused', t: lastT, reason: `The simulation could not be started: ${up}` });
+    emit({ type: 'notice', t: lastT, reason: `The simulation could not be started: ${up}` });
   }
 
   function failed(reason: string): void {
@@ -264,7 +264,7 @@ export function createSimClient(opts: SimClientOptions = {}): SimClient {
       // The worker had started and something in it threw outside a command. It may still be
       // alive, so it is kept; whatever it was doing is not waited for any longer.
       inFlight = false;
-      emit({ type: 'refused', t: lastT, reason: `The simulation worker reported an error: ${reason}` });
+      emit({ type: 'notice', t: lastT, reason: `The simulation worker reported an error: ${reason}` });
       pump();
       return;
     }

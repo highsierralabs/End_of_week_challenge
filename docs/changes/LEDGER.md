@@ -339,3 +339,4 @@
 | EOWC-CHG-20261204-149 | Add the Ergosphere camera: orbit and fly rigs from inside a horizon to parsecs, logarithmic speed, guided goTo, mouse, keyboard, touch and pen input, reduced motion. |
 | EOWC-CHG-20261204-150 | Add the Ergosphere bodies and overlays: star and planet impostors with conserved light, trails, and diagram overlays for horizon, ergosphere, photon orbits, ISCO, tidal radius and orbits. |
 | EOWC-CHG-20261204-151 | Let Ergosphere worker systems integrate extra state on the integrator substeps (CCR-4) and send notices that are not refusals (CCR-5). |
+| EOWC-CHG-20261204-152 | Integrate the Ergosphere worker systems extra state with the bodies and send fallbacks and stuck steps as notices. |

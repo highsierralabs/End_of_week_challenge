@@ -35,8 +35,9 @@ function heavyScene(): Scene {
 
 /**
  * Sixty-four stars in a loose ball, almost at rest. After about 1.15e11 time units two of them
- * pass within 7e4 of each other, 5e8 from the origin, and plan T07's integrator shrinks its
- * step without limit there (observed 2026-12-04; reported to the orchestrator).
+ * pass within 7e4 of each other, 5e8 from the origin. Plan T07's first integrator shrank its
+ * step without limit there (observed 2026-12-04); its Rev 2 gets through. The test holds either
+ * way: an advance comes back. The give-up itself is tested in systems.test.ts.
  */
 function closePassFarOut(): Scene {
   const rng = createRng(7);
@@ -141,7 +142,7 @@ describe('SimCore: time', () => {
     if (first.t < until) {
       // Stuck: said once, with the processor named as the limit, and not said again every frame.
       expect(first.limiter).toBe('cpu');
-      expect(first.events.filter((e) => e.type === 'refused')).toHaveLength(1);
+      expect(first.events.map((e) => e.type)).toEqual(['notice']);
       const second = run(core, until);
       expect(second.t).toBeGreaterThanOrEqual(first.t);
       expect(second.events).toEqual([]);

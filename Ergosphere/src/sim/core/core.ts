@@ -14,11 +14,12 @@ import { MAX_MASSIVE_BODIES, MAX_PROBES } from '../../contracts/physics';
 import { DEFAULT_OBSERVER, DEFAULT_VIEW, emptyScene, validateScene, type Body, type Scene } from '../../contracts/scene';
 import {
   BODY_STRIDE, OFF_CHI, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_TAU, OFF_VEL,
-  type BodyMeta, type BodyPatch, type Limiter, type SimCommand, type SimSnapshot, type SimSystem, type SimSystemDef,
+  type BodyMeta, type BodyPatch, type Limiter, type SimCommand, type SimSnapshot, type SimSystemDef,
 } from '../../contracts/sim';
 import { SIM_TIME_S } from '../../contracts/units';
 import { createDetectors, createIntegrator, diagnostics, standardForces, type Detectors, type Force, type Integrator } from '../../physics/nbody/index';
 import { PLUNGE_REACH_M, collide, combineHoles, feed, horizonOf, onGeodesicsOf, plungeRadius, swallow } from './absorb';
+import { createSystemRates, type LiveSystem, type SystemRates } from './rates';
 import { EXTRA_TRAILS, createTrailRecorder } from './trails';
 import { WORLD_CAPACITY, createWorld, metaOf, readBody, writeBody, type SimWorld } from './world';
 
@@ -63,11 +64,7 @@ export interface SimCoreOptions {
   readonly seed?: number;
 }
 
-interface LiveSystem {
-  readonly id: string;
-  readonly system: SimSystem;
-  dead: boolean;
-}
+const NO_DISABLE = (): void => undefined;
 
 type SceneShell = Omit<Scene, 'bodies' | 't'>;
 
@@ -128,8 +125,11 @@ export class SimCore {
   private readonly now: (() => number) | undefined;
   private readonly defs: readonly SimSystemDef[];
   private readonly seed: number;
-  private readonly integrator: Integrator;
+  private integrator: Integrator;
+  private readonly forces: Force[];
   private readonly detectors: Detectors;
+  /** The systems' extra first-order state, laid end to end for the integrator (see `rates.ts`). */
+  private rates: SystemRates = createSystemRates([], NO_DISABLE);
   private readonly trails = createTrailRecorder(WORLD_CAPACITY);
 
   private live: LiveSystem[] = [];
@@ -184,15 +184,22 @@ export class SimCore {
       removing: () => undefined,
       moved: (to, from) => { this.trails.move(to, from); },
     };
-    const forces: Force[] = [
+    this.forces = [
+      // First, so that every hook below reads its system's extra state as it is at this substep.
+      { accel: () => this.rates.toSystems() },
       ...standardForces(),
       // A claimed body is moved by the system that claimed it: the ordinary laws give it nothing.
       { accel: (_w, out) => this.clearClaimed(out) },
       { accel: (_w, out) => this.systemsAccel(out) },
     ];
-    this.integrator = createIntegrator(world, forces, { ...(this.now ? { now: this.now } : {}), onStep: (dt) => this.afterStep(dt) });
+    this.integrator = this.makeIntegrator();
     this.detectors = createDetectors(world);
     this.startSystems();
+  }
+
+  /** An integrator carrying the present systems' extra state. Its arrays are sized once, so a new set of systems needs a new one. */
+  private makeIntegrator(): Integrator {
+    return createIntegrator(this.world, this.forces, { ...(this.now ? { now: this.now } : {}), extra: this.rates.set, onStep: (dt) => this.afterStep(dt) });
   }
 
   /** Ids of the systems that were disabled after an error, in the order it happened. */
@@ -338,11 +345,13 @@ export class SimCore {
       for (;;) {
         this.interrupted = false;
         steps += this.integrator.step(until, timed ? budget - (now() - began) : undefined);
+        // A step that was given up leaves the systems holding a trial value: give them the true one.
+        this.rates.toSystems();
         if (this.integrator.stalled || this.stuck) {
           const why = this.stuck
             ? 'its steps have become too short to move the clock, which happens when two bodies pass very close to each other far from the middle of the scene'
             : 'a force on a body was not a number';
-          if (!this.stallReported) w.emit({ type: 'refused', t: w.t, reason: `The simulation cannot get past this moment: ${why}. Moving or removing a body lets it go on.` });
+          if (!this.stallReported) w.emit({ type: 'notice', t: w.t, reason: `The simulation cannot get past this moment: ${why}. Moving or removing a body lets it go on.` });
           this.stallReported = true;
           this.stuck = false;
           this.frozenSteps = 0;
@@ -383,6 +392,8 @@ export class SimCore {
     }
     integ.denseState(integ.lastT, this.startPos, this.startVel);
     this.trails.record(w, integ, this.startVel);
+    // The step is done: give each system its extra state at the step's end before its hooks run.
+    this.rates.toSystems();
     const structure = w.structure;
     for (let k = 0; k < this.live.length; k++) {
       const s = this.live[k]!;
@@ -612,6 +623,9 @@ export class SimCore {
       }
     }
     this.prune();
+    this.rates = createSystemRates(this.live, (s, e) => this.disable(s, e));
+    this.rates.fromSystems(this.world);
+    this.integrator = this.makeIntegrator();
   }
 
   /** A system that throws is switched off for the rest of this scene; the world goes on without it. */
@@ -677,6 +691,8 @@ export class SimCore {
     const n = w.count;
     let changed = w.structure !== this.structureSeen;
     this.structureSeen = w.structure;
+    // A system may have changed its extra state, or how much of it is live: take it as it is now.
+    if (this.rates.fromSystems(w)) changed = true;
     for (let i = 0; i < n; i++) {
       if (w.mass[i] !== this.massSeen[i]) { changed = true; this.massSeen[i] = w.mass[i]!; }
       for (let c = 3 * i; c < 3 * i + 3; c++) {

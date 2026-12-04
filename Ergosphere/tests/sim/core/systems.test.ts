@@ -146,6 +146,38 @@ describe('systems: errors', () => {
   });
 });
 
+describe('systems: a force no step can follow', () => {
+  it('gives up with one notice instead of stepping for ever, and goes on when the cause is gone', () => {
+    // A push that changes sign at every evaluation: no step is short enough to make it smooth,
+    // so the integrator's step shrinks to the least the clock can hold.
+    let sign = 1;
+    let on = true;
+    const jitter: SimSystemDef = {
+      id: 'jitter',
+      order: 0,
+      create: () => ({
+        accel(_w, out) { if (on) { sign = -sign; out[4]! += sign * 1e-15; } },
+        onReport() { on = false; },
+      }),
+    };
+    const core = coreWith(TWO_BODY.scene, { systems: [jitter] });
+    const first = run(core, 1e9);
+    expect(first.t).toBeLessThan(1e9);
+    expect(first.limiter).toBe('cpu');
+    expect(first.events).toEqual([{ type: 'notice', t: first.t, reason: expect.stringContaining('cannot get past this moment') as string }]);
+    // Not said again at every frame.
+    const second = run(core, 1e9);
+    expect(second.events).toEqual([]);
+    expect(second.t).toBeGreaterThanOrEqual(first.t);
+    for (const x of second.state) expect(Number.isFinite(x)).toBe(true);
+    // With the cause gone the world goes on.
+    core.handle({ type: 'report', system: 'jitter', payload: null });
+    const third = run(core, 1e9);
+    expect(third.t).toBe(1e9);
+    expect(third.limiter).toBe('none');
+  });
+});
+
 describe('systems: claimed bodies', () => {
   const claimer = (id: string, bodyId: string, extra: Partial<ReturnType<SimSystemDef['create']>> = {}): SimSystemDef => ({
     id,
@@ -198,14 +230,19 @@ describe('systems: claimed bodies', () => {
     expect(held.events).toEqual([]);
     expect(held.last.n).toBe(2);
 
-    // A merger system that claims nothing: the plain rule waits for the horizons (100 apart
-    // here), which the first post-Newtonian law never lets this pair reach; without the system
-    // they are combined at 6 total masses, 300 apart.
-    const watching = coreWith(pair, { systems: [{ id: MERGER_SYSTEM_ID, order: 0, create: () => ({}) }] });
-    expect(runGathering(watching, 3e4, 30).events).toEqual([]);
+    // Without a merger system they are combined at 6 total masses, 300 apart.
     const plain = runGathering(coreWith(pair), 3e4, 30);
     expect(plain.events.map((e) => e.type)).toEqual(['remnant']);
     expect(numOf(plain.last, 0, OFF_MASS)).toBe(50);
+    // A merger system that claims nothing: the plain rule waits for the horizons to touch
+    // (100 apart here), so at the moment the pair above was combined these two are still two.
+    const watching = coreWith(pair, { systems: [{ id: MERGER_SYSTEM_ID, order: 0, create: () => ({}) }] });
+    const then = run(watching, plain.events[0]!.t);
+    expect(then.events).toEqual([]);
+    expect(then.n).toBe(2);
+    const gap = Math.hypot(watching.world.pos[3]! - watching.world.pos[0]!, watching.world.pos[4]! - watching.world.pos[1]!);
+    expect(gap).toBeGreaterThan(100);
+    expect(gap).toBeLessThanOrEqual(300);
   });
 });
 

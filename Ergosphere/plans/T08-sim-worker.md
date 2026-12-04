@@ -156,6 +156,32 @@ Measured on 2026-12-04 (the tests print these):
   `client.ts`. Not tried: Firefox, Safari, a phone.
 - [ ] Not done here: the solar-system integration check (T00's, needs T10's scenario).
 
+## Revisions
+
+### Rev 2 (2026-12-04): systems' extra state, and notices
+
+- **`SimSystem.rates` (CCR-4).** `rates.ts` joins the live systems' sets, in system order, into
+  the one `extra` the integrator carries. Two copies, and who holds the truth alternates: inside
+  a step the joined array is the integrator's and is copied out to each system's own `state`
+  before every force evaluation and before `afterStep`; between steps each system's own array
+  is the truth and is copied in after `afterStep` and after every command. A system may
+  therefore reset or resize its state there. A change of any `size()` or value is treated like
+  a change of the world (integrator reset). The integrator is made anew at every `load`, because
+  its arrays are sized by the systems' arrays. A rate that throws disables the system; a rate
+  that is not a number holds its value still.
+- **For T19.** The integrator chooses its step for the bodies alone: the extra state is carried
+  on those substeps but takes no part in the error control. A rate that depends on the state
+  itself and changes faster than the bodies do is not integrated well (dy/dt = -k y with k dt = 2
+  in a single step: 28 percent off; with k dt = 6e-3 per step: exact to rounding over 152
+  steps). Proper time, whose rate depends on position and velocity only, is not affected.
+- **`notice` (CCR-5).** The fall-back to the main thread, a simulation that could not start, a
+  worker error, a system payload that could not be sent, and a stuck or stalled step are now
+  `notice` events. `refused` is kept for commands that were refused.
+- T07 Rev 2 landed meanwhile: the close pass far from the origin now goes through (the test
+  prints `limiter none`). The give-up after 64 frozen steps stays, tested with a force that
+  changes sign at every evaluation.
+- Checks: 88 tests and 3 slow; `npm run check:task -- T08 --slow` passes.
+
 ## Decision log
 
 - 2026-12-04. The main thread drives time with `advance { until }`; the worker never runs

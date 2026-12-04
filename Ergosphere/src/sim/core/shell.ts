@@ -49,7 +49,7 @@ export function createShell(core: SimCore, post: Post): (command: SimCommand) =>
           post(message, transfer);
         } catch (e) {
           // Something a system put in `extras` cannot cross the port. The world itself can.
-          post({ type: 'snapshot', reply: command.type, snapshot: { ...wire, extras: {}, events: [...wire.events, { type: 'refused', t: wire.t, reason: `A system's data could not be sent: ${describe(e)}` }] } }, [snapshot.state.buffer as ArrayBuffer]);
+          post({ type: 'snapshot', reply: command.type, snapshot: { ...wire, extras: {}, events: [...wire.events, { type: 'notice', t: wire.t, reason: `A system's data could not be sent: ${describe(e)}` }] } }, [snapshot.state.buffer as ArrayBuffer]);
         }
         sentRev = snapshot.rev;
       }

@@ -232,7 +232,7 @@ describe('the client: when the worker fails', () => {
     expect(client.mode.value).toBe('main-thread');
     expect((await scene).t).toBe(1e9);
     expect(events).toHaveLength(1);
-    expect(events[0]!.type).toBe('refused');
+    expect(events[0]!.type).toBe('notice');
     expect((events[0] as { reason: string }).reason).toMatch(/running on the page's own thread.*workers are not available here/);
     expect(client.snapshot.peek()!.meta.map((m) => m.id)).toEqual(['sun', 'world']);
     client.dispose();
@@ -275,7 +275,7 @@ describe('the client: when the worker fails', () => {
     expect(spare.types()).toEqual(['load', 'advance', 'exportScene', 'advance']);
     expect((await scene).t).toBe(1e9);
     expect(client.snapshot.peek()!.t).toBe(2e9);
-    expect(events.map((e) => e.type)).toEqual(['refused']);
+    expect(events.map((e) => e.type)).toEqual(['notice']);
     expect((events[0] as { reason: string }).reason).toContain('the script would not load');
     // Nothing more comes from the worker that was given up on.
     dead.work();
@@ -374,7 +374,7 @@ describe('the shell', () => {
     const sent = calls[0]!.message as Extract<FromCore, { type: 'snapshot' }>;
     expect(sent.snapshot.extras).toEqual({});
     expect(sent.snapshot.n).toBe(2);
-    expect(sent.snapshot.events.at(-1)).toMatchObject({ type: 'refused' });
+    expect(sent.snapshot.events.at(-1)).toMatchObject({ type: 'notice' });
     expect(calls[0]!.transfer).toEqual([sent.snapshot.state.buffer]);
 
     // Normally: the state and the trail points are both handed over, not copied.
