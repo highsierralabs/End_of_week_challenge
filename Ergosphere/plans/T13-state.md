@@ -48,7 +48,8 @@ and share links. It implements the `AppServices` that panels and tools are hande
 
 ## Interfaces
 
-`src/state/index.ts`: `createStore(simClient): Store`; `Store` satisfies `AppServices` and adds
+`src/state/index.ts`: `createStore(simClient): Store`; `Store` satisfies `StoreServices` (the
+contract; T14 adds the camera, notes and captions to make `AppServices`) and adds
 `open`, `reset`, `undo`, `redo`, the time and persistence functions, `shareLink()` and
 `loadFromLocation()`.
 

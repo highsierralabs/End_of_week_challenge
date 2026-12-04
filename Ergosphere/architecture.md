@@ -85,7 +85,7 @@ Rules, enforced by `eslint.config.js` and `scripts/check-glsl.mjs` where they ca
   function names. The smoke test compares the two on the GPU (§10).
 - **Features plug in by file name.** `src/registry` collects, with `import.meta.glob`:
   render layers (`src/render/*/layer.ts`), worker systems (`src/sim/systems/*/system.ts`), panels
-  (`src/**/panel.tsx`), pointer tools (`src/interact/*/tool.ts`), scenarios
+  (`src/**/panel.tsx`), pointer tools (`src/interact/*/tool.ts`), camera rigs (`src/**/rig.ts`), scenarios
   (`src/**/scenarios.ts`) and physics notes (`src/**/notes.ts`). Each exports a list of
   definitions, each with an `id` and an `order`. A plan adds a feature by adding a file in a
   folder it owns; nobody edits a shared list, so plans do not collide.

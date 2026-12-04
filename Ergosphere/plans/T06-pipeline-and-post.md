@@ -31,6 +31,11 @@ into a picture.
     is disabled and reported once; the frame goes on without it.
   - Targets: lens colour + first-hit distance (scaled); scene HDR + depth (full size); the
     post chain's own; the canvas. Allocate lazily, resize in place.
+  - The pipeline fills every field of `FrameContext` (contracts): besides camera, snapshot and
+    targets, that is `sky` (handed over by the app shell with `setSky`), `fluid` and `gw`
+    (handed over the same way when those features exist, else null), `selection`, and
+    `lensSpheres`: the indices of the up to `MAX_SPHERES` stars and planets nearest a hole
+    within the lens zone, which the lens pass draws and the bodies layer skips.
   - `RenderFrame` choice each frame: origin at the focused hole, else the heaviest hole within
     view, else the camera's focus body; `unit` that hole's mass (or a scene length if there is
     no hole). Changing origin between frames must not make anything jump: all layers read the

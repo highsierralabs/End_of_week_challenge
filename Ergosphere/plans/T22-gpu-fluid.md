@@ -74,7 +74,8 @@ under the exact gravity of the hole. Several stars and clouds at once.
 
 ## Interfaces
 
-`src/sph/index.ts`: `createFluid(gfx, budget): Fluid` with `resolve(spec, particles)`,
+The particle textures handed to the renderer follow `FluidTextures` in the contracts (which
+channel holds what); keep any further textures private. `src/sph/index.ts`: `createFluid(gfx, budget): Fluid` with `resolve(spec, particles)`,
 `step(snapshot, wallBudgetMs): { advanced: number }`, `textures` (for T23), `reports()`,
 `stats`, `dispose`. The worker system as a `SimSystemDef`.
 

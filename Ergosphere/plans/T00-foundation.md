@@ -3,7 +3,7 @@ id: T00
 title: Foundation, contracts and integration
 status: in-progress
 milestone: first-version
-owner: designer (Claude Fable 5.2), then the orchestrator
+owner: orchestrator (contracts and registry written by the designer, Claude Fable 5.2)
 owns:
   - src/contracts/
   - tests/contracts/
@@ -155,6 +155,53 @@ matches a pattern but lacks the export is a registry error naming the file, not 
 Decide when writing the registry whether panels and tools load eagerly or on first use, and
 record it; layers and systems are eager.
 
+## As written (2026-12-04)
+
+The contracts and the registry exist and are frozen from here. Where the files differ from the
+sketch above, the files are right; the differences, each for a reason:
+
+- `lawWeights(massI, kindI, massJ, kindJ, distance)` takes both kinds. With only `kindJ` it
+  could not know that body J is itself on I's geodesics, and the post-Newtonian term would be
+  counted on one side of such a pair. Post-Newtonian terms switch on by compactness
+  (`PN_COMPACTNESS_OFF` to `_ON`), not by kind, so Mercury round the Sun and S2 beyond the
+  geodesic range both precess.
+- `SimSnapshot.meta` is always present on the main thread; the client keeps it between
+  revisions. Every reader would otherwise need its own cache. Kinds live in `meta`.
+- `BodyMeta.temperature` serves stars and clouds; `BodyMeta.ghost` marks a body resolved into
+  fluid.
+- `validateScene` never throws and returns `usable: false` with an empty scene for input that
+  is not a scene.
+- `CameraPose` has `offset` (the point looked at, relative to the target). `CameraState` has
+  `moving`.
+- `strainAt` takes the source's time and omits the light-travel delay; `sampleQ2` is exported
+  for the readers that interpolate the history themselves. `GwHistory` is linear (oldest
+  first) with an `origin`.
+- `FrameContext` carries `sky`, `fluid`, `gw`, `lensSpheres` and `selection`, so the lens, gas
+  and wave layers need nothing passed to them by name. `StageTargets` has `lens`, `scene` and
+  `lensDistance`.
+- `GfxCore` and `TargetCore` are the least a layer may assume; T01's types extend them.
+  Contracts may not import `src/gfx`.
+- `ui.ts` has `Readable<T>` in place of a signal type and a plain function in place of a
+  component type, because contracts may not import Preact. `StoreServices` is what T13's store
+  provides; `AppServices` adds `camera`, `openNote`, `caption` and `has`, which T14 supplies.
+- `EditCommand` (`addBody`, `removeBody`, `editBody`) is the undoable subset of `SimCommand`.
+- `SimSystem` hooks take the `World`; the hook is `claims`. Events add `probe-lost`,
+  `system-disabled` and `refused`.
+- `CameraRigDef.create()` takes no argument; rigs are found by a seventh glob, `src/**/rig.ts`
+  exporting `rigs`, in `src/registry/tools.ts`. `InputFrame` is in the contract so the ship's
+  rig reads the same input as the free camera.
+- `ErgosphereHook` methods beyond `ready`, `error` and `state()` are optional so the scaffold
+  conforms; `probe(name)` carries new read-outs without a contract change. The `Window`
+  declaration lives in `hook.ts`; the placeholder `src/app/main.ts` was updated to use it.
+- `createRng` (mulberry32), `smoothstep` and the `Mat3` helpers are in `math.ts`.
+- `ScenarioDef` has `caption`, `order`, `warp` and `knownHole`; `PhysicsNote` has `order`.
+- Registry lists load eagerly, panels and tools included: a list that is sometimes a promise
+  would complicate every reader. A heavy panel defers its own weight.
+- No barrel file: import from the contract file that defines the thing.
+
+Not written, and not needed before wave 3: contracts for the tour and missions (T29 and T30
+ask for them by change request when they start).
+
 ## Checks
 
 - `npm run check`, `npm run build`, `npm run plans:check` pass.
@@ -170,8 +217,8 @@ record it; layers and systems are eager.
 - [x] `architecture.md`, `AGENTS.md`, plans T00 to T31, `BACKLOG.md`
 - [x] `scripts/check-task.mjs`, `scripts/check-glsl.mjs`
 - [x] `src/contracts/units.ts` with tests
-- [ ] The remaining contracts above, with tests
-- [ ] `src/registry/` with tests
+- [x] The remaining contracts above, with tests (2026-12-04; see "As written")
+- [x] `src/registry/` with tests (2026-12-04)
 - [ ] `THIRD-PARTY.md` (what the build ships that is not ours; feeds the repository's notices)
 - [ ] Integration tests in `tests/integration/` as modules land (a scenario runs headless in Node: worker core + dynamics + data)
 - [ ] README (at release)
@@ -198,5 +245,8 @@ Each request is recorded here with who asked, what changed and why.
   undo, reset and sharing. Two owners of a body's position would disagree within a frame.
 - 2026-12-04. Preact with signals for the interface, as an earlier build of this repository
   proved with this exact toolchain.
+- 2026-12-04. Kept the `DOM` lib alone in `tsconfig.json` (no `WebWorker`): worker files use
+  `self.onmessage` and a cast to `Worker` for `postMessage`, which typecheck as they are, and the
+  two libs declare conflicting globals.
 - 2026-12-04. `npm run check` includes `plans:check` and the GLSL gate, so CI refuses a plan
   overlap or a mediump shader, not only a type error.

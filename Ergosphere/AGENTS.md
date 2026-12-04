@@ -32,7 +32,7 @@ node scripts/serve.mjs 5264        # serve dist/ under /ergosphere/ on a port of
 ERGOSPHERE_PORT=5263 npx vite      # a dev server on your own port (PowerShell: $env:ERGOSPHERE_PORT='5263'; npx vite)
 ```
 
-What they did on the scaffold, 2026-12-04: `check` passed (8 tests in 1 file); `build` wrote
+What they did on 2026-12-04, with the contracts and registry in: `check` passed (53 tests in 7 files); `build` wrote
 `dist/` with no absolute URL; `smoke` passed its ten boot checks at a desktop and a phone size;
 `plans:check` reported 32 plans, 19 in the first version; the dev server and `serve.mjs`
 answered on the ports above and were stopped afterwards.
@@ -98,11 +98,36 @@ owns, exporting a list under the given name; nobody edits a shared list.
 | `src/sim/systems/*/system.ts` | `systems: SimSystemDef[]` (worker side: no DOM imports reachable) |
 | `src/**/panel.tsx` | `panels: PanelDef[]` |
 | `src/interact/*/tool.ts` | `tools: ToolDef[]` |
+| `src/**/rig.ts` | `rigs: CameraRigDef[]` |
 | `src/**/scenarios.ts` | `scenarios: ScenarioDef[]` |
 | `src/**/notes.ts` | `notes: PhysicsNote[]` |
 
-A file that matches a pattern is loaded into everyone's build the moment it exists. Keep a
-half-written one under another name (`layer.wip.ts`) until it typechecks and runs.
+A file that matches a pattern is loaded into everyone's build the moment it exists, and one that
+lacks its export or repeats an id makes the registry throw, naming the file. Keep a half-written
+one under another name (`layer.wip.ts`) until it typechecks and runs. Do not name any other
+file `layer.ts`, `system.ts`, `panel.tsx`, `tool.ts`, `rig.ts`, `scenarios.ts` or `notes.ts`
+where a pattern would find it.
+
+## Contracts in brief
+
+Import from the file, not from a barrel: `src/contracts/units.ts` (sim units, display units),
+`math.ts` (`Vec3`, `basisFromAxis`, quaternions, `createRng`), `physics.ts` (limits,
+`HoleParams`, `DiskSpec`, `lawWeights`), `scene.ts` (`Scene`, `Body`, `validateScene`),
+`sim.ts` (`SimCommand`, `SimSnapshot` and its offsets, `World`, `SimSystemDef`), `render.ts`
+(`FrameContext`, `RenderLayerDef`, `TIER_BUDGET`, `toRender`, `GfxCore`), `camera.ts`
+(`InputFrame`, `CameraRigDef`, `CameraApi`), `gw.ts` (`GwHistory`, `strainAt`), `sph.ts`,
+`ui.ts` (`AppServices`, `PanelDef`, `ToolDef`), `notes.ts`, `scenario.ts`, `hook.ts`.
+
+- Contracts may not import Preact or `src/gfx`. So a component is typed as a plain function, a
+  signal as `Readable<T>`, and the graphics kit as `GfxCore`. T01's `Gfx` extends `GfxCore` and
+  its target type extends `TargetCore`; a layer writes `create(gfx: Gfx)` with T01's type, which
+  the contract's method signature accepts.
+- `SimSnapshot.state` is absolute Float64 scene coordinates. Read it with `vecOf`, `numOf` and
+  `holesOf`; convert with `toRender(frame, pos)` before anything becomes Float32.
+- `lawWeights(massI, kindI, massJ, kindJ, distance)` is called once per ordered pair. Its `pn`
+  weight is already zero where either body of the pair is on the other's geodesics.
+- `strainAt(history, observer, tSource)` takes the source's time: it leaves out the light-travel
+  delay to the observer.
 
 ## Physics rules
 
@@ -244,10 +269,18 @@ Mark each entry observed, reported or assumed, with the date. Add yours.
   `--use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist`; a software run uses
   `--use-angle=swiftshader --enable-unsafe-swiftshader`. Playwright's WebKit on Windows has no
   Web Audio and cannot stand in for Safari.
-- *Assumed 2026-12-04.* `import.meta.glob` in `src/registry/` works under vitest in Node as it
-  does in the build. T00 checks this when it writes the registry and updates this line.
-- *Assumed 2026-12-04.* `tsconfig.json` has the `DOM` lib and not `WebWorker`; worker files
-  will need to cast `self` to a worker scope type. T08 confirms.
+- *Observed 2026-12-04.* `import.meta.glob`, with an array of patterns and a `!` exclusion,
+  works under vitest in Node (`tests/registry/registry.test.ts` finds fixture files with it, also
+  through `check:task`, which runs vitest with `--configLoader native`) and in a production
+  build (tried once with the registry imported from the entry; the scaffold's entry does not
+  import it). A pattern must be a literal string.
+- *Observed 2026-12-04.* With the `DOM` lib and no `WebWorker` lib, the type
+  `DedicatedWorkerGlobalScope` does not exist (`error TS2304`). In a worker file
+  `self.onmessage = (ev: MessageEvent<T>) => ...` and
+  `(self as unknown as Worker).postMessage(msg, [buffer])` both typecheck; use those. Whether
+  they run was not tested here: T08 runs the first worker.
+- *Observed 2026-12-04.* `src/registry/scenarios.ts` and `notes.ts` would match their own
+  patterns; the patterns exclude `src/registry/` and `src/contracts/`.
 - *Assumed 2026-12-04.* A fragment shader with an all-pairs loop of 16,384 texel fetches per
   fragment compiles in reasonable time and runs within the frame on ANGLE's D3D11 back end
   when tiled. Nobody has measured it in this build; T22's first act is to measure, and

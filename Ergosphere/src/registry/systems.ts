@@ -1,0 +1,10 @@
+// Plug-in point: systems of the simulation worker. Every `src/sim/systems/<name>/system.ts`
+// exports `systems: SimSystemDef[]`.
+//
+// The one thing to know before changing anything: this file is bundled into the worker, where
+// there is no DOM. Nothing reachable from a system.ts may import a module that touches `window`
+// or `document` when it loads. The glob pattern must stay a literal string.
+import { type SimSystemDef } from '../contracts/sim';
+import { collect } from './collect';
+
+export const systems: SimSystemDef[] = collect<SimSystemDef>(import.meta.glob('../sim/systems/*/system.ts', { eager: true }), 'systems');

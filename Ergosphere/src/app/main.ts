@@ -1,21 +1,13 @@
 // PLACEHOLDER entry point, written with the scaffold so that the build, the dev server and the
 // smoke test have something real to load. Plan T14 (app shell) replaces this file.
 //
-// The one thing to keep when replacing it: the page must set `window.ergosphere` with `ready`
-// or `error` once it has booted, because the smoke test waits for exactly that
-// (architecture.md section 10).
-import { SIM_LENGTH_M } from '../contracts/units';
+// The one thing to keep when replacing it: the page must set `window.ergosphere` (the
+// `ErgosphereHook` of src/contracts/hook.ts) with `ready` or `error` once it has booted,
+// because the smoke test waits for exactly that (architecture.md section 10).
+import { type HookState } from '../contracts/hook';
 
-interface Hook {
-  ready: boolean;
-  error: string | null;
-  state: () => { stage: string; webgl2: boolean; simLengthMetres: number };
-}
-
-declare global {
-  interface Window {
-    ergosphere?: Hook;
-  }
+function hookState(stage: string, webgl2: boolean): HookState {
+  return { stage, webgl2, tier: null, t: 0, bodies: 0, scenario: null, disabled: [] };
 }
 
 function boot(): void {
@@ -38,15 +30,11 @@ function boot(): void {
   note.append(title, text);
   app.append(note);
 
-  window.ergosphere = {
-    ready: true,
-    error: null,
-    state: () => ({ stage: 'scaffold', webgl2: gl !== null, simLengthMetres: SIM_LENGTH_M }),
-  };
+  window.ergosphere = { ready: true, error: null, state: () => hookState('scaffold', gl !== null) };
 }
 
 try {
   boot();
 } catch (e) {
-  window.ergosphere = { ready: false, error: e instanceof Error ? e.message : String(e), state: () => ({ stage: 'failed', webgl2: false, simLengthMetres: SIM_LENGTH_M }) };
+  window.ergosphere = { ready: false, error: e instanceof Error ? e.message : String(e), state: () => hookState('failed', false) };
 }
