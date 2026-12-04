@@ -31,3 +31,7 @@ A Chromium probe of the built modules at the nested production route rendered al
 ## Decisions
 
 Use qualitative order and source labels unless the actual return supplies a numerical interval. The bench time on the delayed-pair card is relative and comes from the issued reading. The bracket diagrams show order only. Replayed displays share one incoming branch. No exhibit reads a ruling or dawn finding.
+
+## Revision 2 · Archive labels
+
+Update the earlier receipt's rendering and its parser with the case owner so readers can identify exactly what was tested and when. Identify helpful neutral subtitles for the evidence drawers without exposing case answers.

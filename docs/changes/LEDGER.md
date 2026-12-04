@@ -230,3 +230,4 @@
 | EOWC-CHG-20261204-040 | Save optional clerk notes and opened-evidence citations, freeze them at signing and include the signed margins in offline handovers. |
 | EOWC-CHG-20261204-041 | Offer computed timing, gate, count, gain and exposure investigations, daily duty postings and distinct shareable archives for both editions. |
 | EOWC-CHG-20261204-042 | Offer thirty-six alternative incident reconstructions after handover, keeping the original detector samples and signed history intact. |
+| EOWC-DOC-20261204-043 | Record verified first-visit issues with call criteria, receipt context and long phone investigations. |

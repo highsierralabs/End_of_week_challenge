@@ -37,3 +37,7 @@ The health return records the scheduled handoff before every later slip. A stand
 Seven case tests, scoped type checking and lint passed. A fixture taken before the revision verifies five seeded dockets including sample arrays, times, incident identities and calls. Numeric comparisons cover seeds 0–127, including exactly equal gaps, and verify each of the three ongoing fault types followed by a working handoff.
 
 The dawn light table reuses the same instrumentReturns routine as a live shift when it draws an alternative reconstruction on the identical local trace.
+
+## Revision 3 · Drawer receipt context
+
+An independent reader found the earlier changeover ambiguous in the current health check. Give the receipt a relative slip number or a sensible known station time and name its scope. Keep the unobserved time between two checks explicit. Preserve case sampling, past readings, and the separation mark used by the returned exhibit.
