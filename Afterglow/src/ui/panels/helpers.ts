@@ -344,7 +344,7 @@ export const ARP_MODE_LABELS: Readonly<Record<ArpMode, string>> = { up: 'Up', do
 export const ARP_RATE_OPTIONS = ARP_RATES.map((r) => ({ value: r as number, label: ARP_RATE_LABELS[r] ?? String(r) }));
 export const ARP_MODE_OPTIONS = ARP_MODES.map((m) => ({ value: m, label: ARP_MODE_LABELS[m] }));
 /** The gate as a knob: percent of a step. */
-export const ARP_GATE_SPEC: ParamSpec = { id: 'arp.gate', label: 'Gate', group: 'Arpeggiator', min: 5, max: 100, def: 50, curve: 'lin', unit: '%', hint: 'How long each note of the run lasts, as a share of a step.' };
+export const ARP_GATE_SPEC: ParamSpec = { id: 'arp.gate', label: 'Gate', group: 'Arpeggiator', min: 0, max: 100, def: 50, curve: 'lin', unit: '%', hint: 'How long each note of the run lasts, as a share of a step.' };
 
 // ---------------------------------------------------------------------------------------------
 // Mixer strip.
@@ -408,12 +408,18 @@ export function stripKeys(base: number, keyLock: boolean, key: SongKey, span: nu
   return out;
 }
 
-/** `count` successive notes of the key from its root in the octave of `base`. */
+/**
+ * `count` successive notes of the key, starting on its tonic: the highest tonic at or below
+ * `base`, so the strip keeps the first version's register (A minor on a bass from A1); only when
+ * that tonic would be below pitch 0, the lowest tonic at or above `base`. So the strip always
+ * starts on the tonic, also at the bottom of the range. Notes above 127 are left out.
+ */
 export function scaleRun(base: number, key: SongKey, count: number): number[] {
   const out: number[] = [];
-  let p = base - (((base - key.root) % 12) + 12) % 12;
+  let p = base - ((((base - key.root) % 12) + 12) % 12);
+  if (p < 0) p += 12 * Math.ceil(-p / 12);
   while (out.length < count && p <= 127) {
-    if (p >= 0 && inScale(p, key.root, key.scale)) out.push(p);
+    if (inScale(p, key.root, key.scale)) out.push(p);
     p++;
   }
   return out;

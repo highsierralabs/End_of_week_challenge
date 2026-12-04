@@ -93,7 +93,7 @@ function Strip({ app, track, meter, narrow, width, expanded, onExpand }: { app: 
     store.nudgeParam(track.id, id, v);
   };
   const commit = (id: string, label: string) => (v: number) => {
-    store.edit(`${name} ${label.toLowerCase()}`, (s) => setMix(s, track.id, mixPatch(id, v)), { coalesce: `mix:${track.id}:${id}` });
+    store.edit(`${name} ${label.toLowerCase()}`, (s) => setMix(s, track.id, mixPatch(id, v)));
     live.clear(id);
   };
   const flip = (id: 'mix.mute' | 'mix.solo', on: boolean) => {
@@ -187,7 +187,7 @@ function Master({ app, song, meters, narrow, width }: { app: AppLike; song: Song
         store.nudgeParam('fx', MASTER_GAIN.id, v);
       }}
       onCommit={(v) => {
-        store.edit('Master gain', (s) => setFx(s, MASTER_GAIN.id, v), { coalesce: 'fx:master.gain' });
+        store.edit('Master gain', (s) => setFx(s, MASTER_GAIN.id, v));
         live.clear('g');
       }}
     />

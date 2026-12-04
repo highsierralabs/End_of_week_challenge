@@ -85,6 +85,7 @@ function Instrument({ app, song, track }: PanelProps & { song: Song; track: Trac
   const keyNotes = useRef(new Map<string, number>());
   const sounding = useRef(new Set<number>());
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const phraseNotes = useRef(new Set<number>());
   const pads = useRef<HTMLDivElement | null>(null);
 
   const base = Math.max(0, Math.min(108, baseOctave(track.role) + 12 * octave));
@@ -111,9 +112,14 @@ function Instrument({ app, song, track }: PanelProps & { song: Song; track: Trac
     keyNotes.current.clear();
     setHeld(new Set());
   };
+  // The audition phrase's notes that have started and not yet been released. Cancelling the
+  // phrase (another preset, another instrument, another track, leaving the panel) clears its
+  // timers, so a note-off still waiting would never come: these are released by hand instead.
   const stopPhrase = () => {
     for (const t of timers.current) clearTimeout(t);
     timers.current = [];
+    for (const p of phraseNotes.current) store.release(track.id, p);
+    phraseNotes.current.clear();
   };
   const audition = (kind: InstrumentKind) => {
     stopPhrase();
@@ -122,13 +128,20 @@ function Instrument({ app, song, track }: PanelProps & { song: Song; track: Trac
       timers.current.push(setTimeout(() => {
         store.audition(track.id, n.pitch, n.velocity);
         if (kind === 'drums') flashPad(pads.current, n.pitch, n.velocity);
+        else phraseNotes.current.add(n.pitch);
       }, n.at));
-      if (kind !== 'drums') timers.current.push(setTimeout(() => store.release(track.id, n.pitch), n.at + n.len));
+      if (kind !== 'drums') {
+        timers.current.push(setTimeout(() => {
+          phraseNotes.current.delete(n.pitch);
+          store.release(track.id, n.pitch);
+        }, n.at + n.len));
+      }
     }
   };
   useEffect(() => () => {
-    for (const t of timers.current) clearTimeout(t);
+    stopPhrase();
     for (const p of sounding.current) store.release(track.id, p);
+    sounding.current.clear();
   }, []);
 
   // Pads light when the song plays them.
@@ -146,8 +159,8 @@ function Instrument({ app, song, track }: PanelProps & { song: Song; track: Trac
     return s ? `${s.group} ${s.label.toLowerCase()}` : id;
   };
   const onInput = (id: string, v: number) => store.nudgeParam(track.id, id, v);
-  const onCommit = (id: string, v: number) => store.edit(`Set ${nameOf(id)}`, (s) => setTrackParam(s, track.id, id, v), { coalesce: `param:${track.id}:${id}` });
-  const onArp = (fields: Partial<ArpSettings>, label: string) => store.edit(label, (s) => setArp(s, track.id, fields), { coalesce: `arp:${track.id}:${Object.keys(fields).join()}` });
+  const onCommit = (id: string, v: number) => store.edit(`Set ${nameOf(id)}`, (s) => setTrackParam(s, track.id, id, v));
+  const onArp = (fields: Partial<ArpSettings>, label: string) => store.edit(label, (s) => setArp(s, track.id, fields));
 
   const presets = presetsFor(track.kind, track.role);
   const current = presets.find((p) => p.name === track.preset);
@@ -162,6 +175,7 @@ function Instrument({ app, song, track }: PanelProps & { song: Song; track: Trac
   };
   const changeKind = (kind: InstrumentKind) => {
     const first = presetsFor(kind, track.role)[0];
+    stopPhrase();
     releaseAll();
     store.edit(`Instrument ${KIND_NAMES[kind]}`, (s) => {
       let next = setTrackKind(s, track.id, kind);

@@ -1,7 +1,7 @@
 ---
 id: T16
 title: Instrument, mixer and effects panels
-status: in-progress
+status: done
 owner: Opus
 owns:
   - src/ui/panels/
@@ -187,6 +187,61 @@ In the orchestrator's order of what a visitor would notice:
 
 Progress:
 
-- [ ] B14, B12
-- [ ] B19, B18
-- [ ] the first version's browser checks (`shots/t16-check.mjs`) still pass at both sizes
+- [x] B14, B12
+- [x] B19, B18
+- [x] the first version's browser checks (`shots/t16-check.mjs`) still pass at both sizes
+
+Decision log (revision 2):
+
+- 2026-12-03. **B14 fixed.** The panel keeps the pitches its audition phrase has started and not
+  yet released (`phraseNotes`, added by the note-on timer, removed by the note-off timer).
+  `stopPhrase` clears the timers and releases those pitches; it runs when another preset is
+  picked (`audition`), when the instrument changes (`changeKind`, now before the edit, so the
+  note-offs reach the instrument that played them), and on unmount, which is also how a track
+  change ends it (the instrument is keyed by track id). Drum hits are one-shots and are not
+  tracked. Regression tests in `tests/ui/panels/handlers.test.ts`: the review's
+  "unmounting a preset audition releases a note that has already started" (as written), "picking
+  another preset releases the notes the first audition started", "cancelling the phrase by
+  changing the instrument releases the notes it started", "choosing another track ends the panel
+  of the first and releases its audition", "a preset audition left to finish releases each of its
+  notes once".
+- 2026-12-03. **B12 fixed.** No commit in the instrument, mixer or effects panels passes a
+  coalescing key any more (instrument parameters, arpeggiator, strip controls, master gain, rack
+  knobs): the kit commits once per finished gesture, so each commit is one undo step, and a drag
+  stays one step because the kit commits only on release. Regression tests in
+  `tests/ui/panels/handlers.test.ts`: the review's "two separately committed knob values can be
+  undone separately" and "the mixer master fader and effects gain knob each keep their own undo"
+  (both as written), "two instrument knobs released within 800 ms undo separately", "one drag of
+  a knob is one undo step", "two mixer strip controls, and two gestures on one fader, undo
+  separately", "two effects knobs released within 800 ms undo separately", "arpeggiator changes
+  are each their own undo step". The kit's keyboard gesture ends on key up, so separate arrow
+  presses are separate steps; a held arrow key is one.
+- 2026-12-03. **B19 fixed.** `ARP_GATE_SPEC.min` is 0 (the song allows 0; the engine floors the
+  gate at 1 ms). Regression tests in `tests/ui/panels/logic.test.ts`: the review's "the gate knob
+  can represent and restore a valid zero gate" (as written), "the gate knob covers 0 to 100
+  percent".
+- 2026-12-03. **B18 fixed** (rule set by the orchestrator after a first fix that started every
+  strip on the tonic above its base, which moved most strips up nearly an octave). `scaleRun`
+  starts on the highest tonic at or below `base`, as the first version did (A minor: bass strip
+  from A1, pitch 33; other roles from A3, pitch 57); only when that tonic would be below 0 it
+  starts on the lowest tonic at or above `base` (A major pentatonic at base 0: pitch 9, where the
+  first version started on pitch 1). Pitches above 127 are left out. An octave shift moves the
+  strip by exactly 12, except at the bounds: at the bottom, where the tonic below would be under 0,
+  the lower strip starts on the same tonic as the one above, so the shift does not move it (A
+  major pentatonic at bases 12 and 0 both start on 9); at the top the strip has fewer notes, cut
+  at 127. The first version's helper assertion (57) is unchanged. Regression tests in
+  `tests/ui/panels/logic.test.ts`: the review's "a locked bass strip starts on the tonic in the
+  requested lowest octave" (as written), "a locked strip starts on the highest tonic at or below
+  its base, else the lowest above it", "an octave shift moves a locked strip by 12, except at the
+  0 and 127 bounds", "a locked strip near the top of the range stops at pitch 127".
+- 2026-12-03. `dev/panels.tsx` has an "Instrument" toggle (and `window.__panels.instrumentShown`)
+  that unmounts the instrument panel, for the browser check of leaving the panel mid-audition.
+- 2026-12-03. Verified in Chromium: `shots/t16-check.mjs` 83 of 83 at both sizes;
+  `shots/t16r2-extra.mjs` 66 of 66 (each of the four audition exits on a bass and a pad track
+  releases the sounding phrase notes at once and note-ons balance note-offs; two knobs, two
+  faders, two rack knobs and one knob turned twice undo step by step; the gate reaches 0; the
+  locked bass strip starts on A1, after the B18 rule above). Against the committed code the same script failed 30 checks.
+  In the studio with real audio, after a preset pick and an immediate tab switch the analyser
+  level fell under 0.01 in 981 ms (pad, release 1.3 s) and 841 ms (bass, release 0.16 s); one
+  note of the same bass sound released by hand took 912 ms, so the bass's tail is the level
+  measure's own, not a held note. With the committed panel the pad never fell silent in 10 s.

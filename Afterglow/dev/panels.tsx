@@ -54,6 +54,8 @@ export interface Call { type: string; args: unknown[]; at: number }
 const calls: Call[] = [];
 const counts = { param: signal(0), song: signal(0), noteOn: signal(0), noteOff: signal(0), frames: signal(0) };
 const framesOn = signal(true);
+// Off unmounts the instrument panel, as leaving its tab does in the studio (review B14).
+const instrumentShown = signal(true);
 
 function record(type: string, ...args: unknown[]) {
   calls.push({ type, args, at: performance.now() });
@@ -156,7 +158,7 @@ const trackIndex = Number(params.get('track') ?? '');
 if (Number.isInteger(trackIndex) && store.song.peek().tracks[trackIndex]) store.select({ trackId: store.song.peek().tracks[trackIndex]!.id });
 
 declare global {
-  interface Window { __panels: { store: Store; calls: Call[]; framesOn: typeof framesOn; tables: Record<string, string[]> } }
+  interface Window { __panels: { store: Store; calls: Call[]; framesOn: typeof framesOn; instrumentShown: typeof instrumentShown; tables: Record<string, string[]> } }
 }
 const tables = {
   drums: REGISTRY.instruments.drums.params.map((s) => s.id),
@@ -164,7 +166,7 @@ const tables = {
   fm: REGISTRY.instruments.fm.params.map((s) => s.id),
   fx: [...REGISTRY.fx.params, ...ENGINE_FX_PARAMS].map((s) => s.id),
 };
-window.__panels = { store, calls, framesOn, tables };
+window.__panels = { store, calls, framesOn, instrumentShown, tables };
 
 function Page() {
   const show = (name: string) => !only || only === name;
@@ -176,13 +178,14 @@ function Page() {
         <Button size="sm" icon="redo" disabled={!store.canRedo.value} onClick={() => store.redo()}>Redo</Button>
         <Toggle size="sm" label="Key lock" checked={store.song.value.keyLock} onChange={(on) => store.edit('Key lock', (s) => setKeyLock(s, on))} />
         <Toggle size="sm" label="Meters" checked={framesOn.value} onChange={(on) => (framesOn.value = on)} />
+        <Toggle size="sm" label="Instrument" checked={instrumentShown.value} onChange={(on) => (instrumentShown.value = on)} />
         <span class="pg-stats ag-num">
           param <span data-testid="param-count">{counts.param.value}</span> · song <span data-testid="song-count">{counts.song.value}</span> ·
           on <span data-testid="noteon-count">{counts.noteOn.value}</span> · off <span data-testid="noteoff-count">{counts.noteOff.value}</span>
         </span>
       </header>
       <main class="pg">
-        {show('instrument') && (
+        {show('instrument') && instrumentShown.value && (
           <section class="pg-section" data-testid="instrument">
             <h2>Instrument</h2>
             <InstrumentPanel app={app} />

@@ -86,7 +86,7 @@ export function FxPanel({ app }: PanelProps) {
             onInput={(id, v) => store.nudgeParam('fx', id, v)}
             onCommit={(id, v) => {
               const s = ALL.find((x) => x.id === id);
-              store.edit(`Set ${s ? `${s.group} ${s.label.toLowerCase()}` : id}`, (song2) => setFx(song2, id, v), { coalesce: `fx:${id}` });
+              store.edit(`Set ${s ? `${s.group} ${s.label.toLowerCase()}` : id}`, (song2) => setFx(song2, id, v));
             }}
             collapsible={narrow}
             open={open === null ? i === 0 : open === g.group}
