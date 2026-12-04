@@ -1,6 +1,6 @@
 // Does the FM synth allocate while it plays? Alone, in its own process (see alloc.ts for why).
 // Two cases: voices held with no note events in the window, and notes starting and ending.
-// The difference is what a note event costs. Prints; asserts nothing yet.
+// The difference is what a note event costs. Prints, and asserts with a wide margin.
 import { expect, it } from 'vitest';
 import { MAX_BLOCK } from '../../src/contracts';
 import { REGISTRY } from '../../src/dsp/registry';
@@ -37,5 +37,12 @@ it('prints the FM synth heap growth per block, held and playing', async () => {
     line('FM synth, voices held', heldReading),
     line('FM synth, notes playing', playingReading, `about ${perEvent.toFixed(0)} B per note event`),
   ].join('\n'));
-  expect(heldReading.clean + playingReading.clean).toBeGreaterThan(0);
+  // Each reading must stand on windows of its own: a sum would pass with one of them empty.
+  expect(heldReading.clean).toBeGreaterThan(0);
+  expect(playingReading.clean).toBeGreaterThan(0);
+  // Thresholds, with a wide margin over what plan T03's third revision reached (0.98 B per block
+  // held, 112 B per note event): the floor for held voices, and no return of the 1.8 kB a note
+  // event cost before it.
+  expect(heldReading.median).toBeLessThan(4);
+  expect(perEvent).toBeLessThan(400);
 });

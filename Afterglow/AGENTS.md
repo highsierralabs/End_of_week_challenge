@@ -44,9 +44,9 @@ A test file is one of two kinds, told apart by its name.
 
 A file that mixes the two is split. Moved under this rule on 2026-12-03, with no change to their
 contents: `tests/dsp/core/speed`, `tests/dsp/drums/speed`, `tests/dsp/engine/perf` and
-`tests/dsp/fx/perf` (each now `.slow.test.ts`). Still to be split by their owners:
-`tests/dsp/sub/robust.test.ts` (one speed assertion) and `tests/dsp/fm/contract.test.ts` (one heap
-assertion).
+`tests/dsp/fx/perf` (each now `.slow.test.ts`). Split by its owner since:
+`tests/dsp/fm/contract.test.ts` (its heap and timing tests are in `tests/dsp/fm/perf.slow.test.ts`).
+Still to be split: `tests/dsp/sub/robust.test.ts` (one speed assertion).
 
 ## The rules of the shared tree
 

@@ -32,5 +32,7 @@ it('prints the drum machine heap growth per block, silent and playing', async ()
     line('drum machine, silent', silentReading),
     line('drum machine, playing', playingReading, `about ${perHit.toFixed(0)} B per hit`),
   ].join('\n'));
-  expect(silentReading.clean + playingReading.clean).toBeGreaterThan(0);
+  // Each reading must stand on windows of its own: a sum would pass with one of them empty.
+  expect(silentReading.clean).toBeGreaterThan(0);
+  expect(playingReading.clean).toBeGreaterThan(0);
 });
