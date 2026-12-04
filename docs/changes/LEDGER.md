@@ -258,3 +258,4 @@
 | EOWC-CHG-20261204-068 | Compare either recorded channel to a chosen level and inspect the span on the original trace. Analytical checks cover interpolation, equality and endpoint behavior. |
 | EOWC-CHG-20261204-069 | Reopen separately launched persistent Chromium, Firefox and WebKit profiles on a new URL with all HTTP service denied and complete the saved shift. |
 | EOWC-CHG-20261204-070 | Place eligible issued evidence on the original hut time base, carrying documented uncertainty, copy provenance and zoom clipping through both recorder mounts. |
+| EOWC-CHG-20261204-071 | Add a sourced historical exercise using the proposed Explorer I flight response, the orbit tape and the bench result. Verify both published examples on a disconnected phone desk. |

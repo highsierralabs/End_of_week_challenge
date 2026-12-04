@@ -1,0 +1,39 @@
+{
+  "literature_grounding": {
+    "claim": "Explorer I quiet telemetry, the Explorer III orbit record and the spare-unit bench tests support the published saturation interpretation. Ludwig's proposed Explorer I flight correction gives nearly the same apparent rate at 2,130 and 13,300 input counts/s.",
+    "mode": "correctness",
+    "date_utc": "2026-12-04",
+    "tools": [
+      "Web search",
+      "University of Iowa primary-paper scan",
+      "NASA Technical Reports Server scan",
+      "Poppler page rendering",
+      "numerical substitution"
+    ],
+    "queries": [
+      "Van Allen Ludwig Ray McIlwain Observation of High Intensity Radiation by Satellites 1958 zero counting Explorer III pdf original paper",
+      "site:nasa.gov Explorer 1 geiger saturation explorer 3 recorder cosmic ray Van Allen"
+    ],
+    "sources": [
+      {
+        "id": "Jet Propulsion 28, 588–592",
+        "title": "Observation of High Intensity Radiation by Satellites 1958 Alpha and Gamma",
+        "authors_year": "J. A. Van Allen, G. H. Ludwig, E. C. Ray and C. E. McIlwain, 1958",
+        "venue": "Jet Propulsion 28, 588–592",
+        "url": "https://space.physics.uiowa.edu/plasma-wave/ProfVanAllen/1958_VanAllen_ObservationOfHighIntensityRadiationBySatellites1958AlphaAndGamma_JPL_28_588-592.pdf"
+      },
+      {
+        "id": "NTRS 19620000986",
+        "title": "Radiation Observations with Satellite 1958 Alpha (Explorer I)",
+        "authors_year": "George H. Ludwig, 1961",
+        "venue": "State University of Iowa, Department of Physics and Astronomy",
+        "url": "https://ntrs.nasa.gov/api/citations/19620000986/downloads/19620000986.pdf#page=4"
+      }
+    ],
+    "compared": "1958 pp. 588–591, sections 1–3 and figures 4, 6 and 8. 1961 p. iv, equation 1, proposed flight time constant 164 microseconds, measured spare fit 344 microseconds, input examples 2130 and 13300 per second.",
+    "outcome": "confirmed",
+    "detail": "At 164 microseconds the two examples give 1502.0066 and 1501.6493 counts/s, each within 3 counts/s of the published rounded 1500. Pages 590–591 describe roughly two minutes of received telemetry on individual quiet passes and a 15-minute quiet segment on an Explorer III tape.",
+    "residual_gaps": "The flight response was inferred. This exercise uses the published suggested formula and does not reconstruct an orbit, fit a detector or establish a flux for the fictional station.",
+    "principle": "Grounding Against the Literature"
+  }
+}
