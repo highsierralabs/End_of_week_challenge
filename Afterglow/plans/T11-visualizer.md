@@ -1,7 +1,7 @@
 ---
 id: T11
 title: Visualizer: stage, palettes, scenes
-status: planned
+status: done
 owner: Opus
 owns:
   - src/viz/
@@ -83,12 +83,57 @@ operator's other projects.
 
 ## Progress
 
-- [ ] gl helpers, stage, post pass
-- [ ] palettes
-- [ ] fake frames
-- [ ] scene: horizon
-- [ ] scene: scope
-- [ ] scene: lattice
-- [ ] dev page; browser checks; screenshots reviewed twice
+- [x] gl helpers, stage, post pass
+- [x] palettes
+- [x] fake frames
+- [x] scene: horizon
+- [x] scene: scope
+- [x] scene: lattice
+- [x] dev page; browser checks; screenshots reviewed twice
 
 ## Decision log
+
+- 2026-12-03 Reduced motion is done by the stage, not the scenes: in still mode scenes get a
+  reused copy of the frame with `time` and `beat` frozen. Rule for every scene: positional
+  motion (camera, scrolling, drift) comes only from `time` and `beat`; levels, impulses, notes
+  and colour may change anything else. No contract field was needed.
+- 2026-12-03 `setPalette(null)` (the default) follows `frame.palette`, the song's own; a number
+  overrides it. `paletteForSong` wraps any number, NaN and Infinity included, to a palette.
+- 2026-12-03 Palettes are treated as sRGB-ish and raised to 2.2 for lighting; the post pass
+  tone-maps with the ACES fit and encodes 1/2.2. A palette colour at intensity 1 shows close to
+  itself, and hot cores roll to white the way neon does.
+- 2026-12-03 The scene target is RGBA16F with a depth buffer when `EXT_color_buffer_float` (or
+  the half-float variant) allows, else RGBA8 (checked by framebuffer completeness).
+- 2026-12-03 Scenes draw into whatever framebuffer is bound when `render` starts (the stage's
+  HDR target). A scene with its own passes (scope) reads it with
+  `getParameter(FRAMEBUFFER_BINDING)` and binds it again for its last pass.
+- 2026-12-03 Waveform and spectrum reach shaders as one 512x2 R16F texture (`createFrameTexture`):
+  uniform arrays of 512 floats would exceed phone uniform limits, and R16F filters linearly.
+- 2026-12-03 Drum onsets are detected in the scenes from the impulse jumping up (and kept as an
+  age in seconds), because shapes that expand need a time since the hit, not a decaying value.
+- 2026-12-03 Scope triggers on the steepest rising zero crossing in the first 128 samples and
+  shows 96 to 380 samples depending on width; without a trigger the persistence smeared the
+  trace into a band (seen in the first screenshots). The live trace is drawn crisp on top; the
+  persistence buffer holds only its afterglow, drum sparks and hat marks.
+- 2026-12-03 Scope's kick ring and snare hexagon are drawn in the compose pass, not into the
+  persistence: drawn there they stacked into a filled disc of rings at 60 fps.
+- 2026-12-03 Lattice rows advance on sixteenth-note steps from `frame.beat` (a 48-row ring in an
+  R16F texture), so the field moves at the song's speed at any frame rate; a row holds the
+  maximum of its step while playing. Notes carry a role, not a track, so a note lands in the
+  first lane with its role.
+- 2026-12-03 Persistence decay in scope uses a nominal 1/60 s step when `frame.time` does not
+  advance (still mode), or the buffer would integrate to white.
+- 2026-12-03 Drawing buffer: device pixel ratio capped at 2, then at 1920x1080 pixels, or about
+  1.1 million when the canvas's short side is under 600 CSS px.
+- 2026-12-03 Stopped scenes stay alive from `frame.time`: horizon's grid creeps and stars
+  twinkle, lattice's columns breathe, scope shows a slow standing wave and a low shimmer in the
+  bars (a silent host would otherwise leave scope a flat line; seen in the screenshots).
+- 2026-12-03 `post.end(strength, seed, palette)` takes positional arguments so a frame builds
+  no object. Sampling the heap over 2000 frames per scene found 0.5 to 2.4 bytes per frame,
+  attributed to Math call sites (taken to be V8 number boxing, not objects the code makes).
+- 2026-12-03 Browser checks live in `shots/viz-check.mjs` (shots, checks, perf, lost, motion),
+  `shots/viz-snap.mjs` and `shots/viz-alloc.mjs`; untracked scratch, rerun against the dev
+  server on 5241.
+- 2026-12-03 `createFakeFrames` returns a callable with `play(t)`, `stop(t)` and `seek(t, s)`
+  so the dev page and the tour can show stopped and playing states; the returned frame object is
+  reused, as the host's is.

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Afterglow visualizer (dev)</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #05030a; color: #e8e4f0; font: 13px/1.3 system-ui, sans-serif; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #bar { position: fixed; left: 8px; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #bar button { min-height: 40px; min-width: 40px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 6px; background: #0b0814cc; color: inherit; font: inherit; cursor: pointer; }
+  #bar button:focus-visible { outline: 2px solid #7fd8ff; }
+  #fps { padding: 0 8px; font-variant-numeric: tabular-nums; opacity: 0.8; }
+  body.clean #bar { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Visualizer"></canvas>
+<div id="bar">
+  <button id="scene" type="button" aria-label="Next scene (S)">Scene</button>
+  <button id="palette" type="button" aria-label="Next palette (P)">Palette</button>
+  <button id="play" type="button" aria-label="Play or stop (space)">Stop</button>
+  <button id="still" type="button" aria-label="Toggle reduced motion (M)">Motion on</button>
+  <span id="fps" aria-live="off">-- fps</span>
+</div>
+<script type="module" src="./viz.ts"></script>
+</body>
+</html>
