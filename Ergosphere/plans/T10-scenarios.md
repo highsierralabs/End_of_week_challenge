@@ -1,9 +1,9 @@
 ---
 id: T10
 title: Scenarios
-status: planned
+status: done
 milestone: first-version
-owner: unassigned
+owner: Claude Code (T10 builder)
 owns:
   - src/scenarios/
   - tests/scenarios/
@@ -49,7 +49,28 @@ and the S stars. Each scenario is a pure function that builds a `Scene`.
 
 ## Interfaces
 
-`scenarios` as above; `buildKnownHole(id): Scene`; the helpers.
+`src/scenarios/index.ts` re-exports everything below; the catalog reads the registry, not it.
+
+- `scenarios.ts`: `scenarios` (19: the 11 known holes and 8 set pieces), `buildYourOwn()`,
+  `OWN_HOLE_MASS`. Ids: `known-<hole id>` (group `known`, `knownHole` set), `build-your-own`,
+  `solar-system`, `sun-black-hole`, `intruder`, `jupiter-black-hole`, `kuiper-black-hole`,
+  `s-stars`, `precessing-orbit`. None has a `needs`.
+- `known.ts`: `buildKnownHole(id): Scene`, `knownHoleScenarios()`, `stagingOf(hole)` (every
+  choice made for a hole: spin and whether it is published, capped or a placeholder; disk and
+  whether its rate is published; companion; viewing angle), and the constants
+  `ILLUSTRATIVE_SPIN`, `ILLUSTRATIVE_MDOT`, `DISK_OUTER_M`, `DISPLAY_KELVIN`, `DEFAULT_VIEW_DEG`.
+- `solar.ts`: `buildSolarSystem`, `buildSunAsHole`, `buildIntruder`, `buildJupiterAsHole`,
+  `buildKuiperHole`, with `INTRUDER`, `JUPITER_HOLE`, `KUIPER_HOLE`, `OUTER_PLANETS`.
+- `orbits.ts`: `buildSStars`, `sStarBody(star, holeMass, distancePc, year)`, `buildCloseOrbit`,
+  `periapsisSpeed(rp, ra)`, `CLOSE_ORBIT`, `S_STAR_STAND_IN`.
+- `helpers.ts`: `orbiting(body, around, spec)`, `flyby(body, around, spec)`,
+  `atDate(julianDate, only?)`, `atRest(bodies)`, `centreOfMass(bodies)`, `sunBody()`,
+  `planetBody(id, julianDate)`, `viewFrom({ target, distance, polar, azimuth?, fovY? })`,
+  `defaultView(bodies, overlays?)`, `warpFor(simTime, wallSeconds)`, `sceneOf(...)`,
+  `decimalYear(jd)`, the unit constants `AU`, `YEAR`, `DAY`, `KM_PER_S`, `DEG`, and `START_JD`.
+- `notes.ts`: four notes (`scenes-known-holes`, `scenes-solar-system`, `scenes-s-stars`,
+  `scenes-close-orbit`) listing every chosen number and every artefact.
+- `tests/scenarios/run.ts`: runs a `Scene` headless on T07's integrator (test helper).
 
 ## Checks (tests under `tests/scenarios/`)
 
@@ -64,14 +85,104 @@ and the S stars. Each scenario is a pure function that builds a `Scene`.
 
 ## Progress
 
-- [ ] Helpers
-- [ ] Known-hole scenes
-- [ ] Solar-system set
-- [ ] S stars and the close precessing orbit
-- [ ] Captions and blurbs
-- [ ] Headless checks
+- [x] Helpers
+- [x] Known-hole scenes
+- [x] Solar-system set
+- [x] S stars and the close precessing orbit
+- [x] Captions and blurbs
+- [x] Headless checks
+
+Measured on 2026-12-04 with T07's integrator and `standardForces()` (the tests print or assert
+these; `npm run check:task -- T10 --slow` passed: 56 ordinary tests in 6 files, 6 slow tests):
+
+| Check | Result |
+|---|---|
+| All 19 scenarios through `validateScene` | no repairs, scene returned unchanged; share links 237 to 1,781 characters |
+| Known holes | each mass is `inSimUnits(hole.mass)` exactly; the 7 holes without a measured spin carry 0.5 and say so in caption and blurb |
+| Companions (Cygnus X-1, Gaia BH1, BH2, BH3), 3 orbits | energy to 5e-13 or better; back at the start within 2.3e-4 of the separation (Cygnus X-1) and 3e-6 or better (the Gaia pairs); periods 5.600 d, 186.28 d, 1,275.3 d, 4,253.1 d against 5.6, 185.59, 1,276.7, 4,253.1 tabulated |
+| Solar system, 10 years | largest departure of a semi-major axis (Jacobi) 2.6e-4, Saturn's; energy 2e-12. Over 100 years 1.2e-3 (Saturn), energy 7e-13 |
+| Sun replaced by a hole, 10 years | largest relative difference in any position: exactly 0 |
+| Intruder, 12 years | passes the Sun at 8.00 au after 6.00 years; nearest to a planet 2.0 au; energy 2.6e-12; Mercury to Mars stay the Sun's (Mars 24 percent more tightly bound), Jupiter to Pluto are lost. Over 100 years energy 4.5e-10 |
+| Hole in Jupiter's place | Sun and hole 4.951 to 5.454 au apart, period 8.4 years; 100 years: energy 1e-11, Mercury, Venus and Earth still bound (Earth 1.016 au, e 0.031) |
+| Hole in the Kuiper belt | 200 years: Neptune's eccentricity 0.009 to 0.146. 2,000 years: energy 2e-10, Jupiter's and Saturn's semi-major axes 5.20 to 5.20 and 9.54 to 9.55 au, Pluto's 39.7 to 26.0 au |
+| S2, one orbit | period 16.045 years, closest approach 2034.43 at 2,816 M; orbit turned 12.20 arcminutes, formula 12.20 |
+| S stars, 100 years | seven stars keep their semi-major axes to 1.3e-4; S14 loses 0.64 percent (see the decision log) |
+| Close orbit, spin 0, flat | turns at 10.00000 M and 40.00000 M: `periapsisSpeed` agrees with T07's geodesic law |
+| Close orbit as shipped | 10.000 M to 37.84 M, a loop every 829.6 M (68.1 minutes), closest point advances 66.9 degrees a loop, plane dragged 10.9 degrees a loop, tilt 30.0 to 31.3 degrees; over 300 loops the farthest point comes in by 9.0e-5 M a loop |
 
 ## Decision log
 
 - 2026-12-04. Scenarios are functions, not stored JSON: they stay in step with the data and
   the orbit helpers, and a date or a mass can be a parameter.
+- 2026-12-04. The start date is fixed at Julian date 2461379.0 (4 December 2026, 12:00) for the
+  solar-system scenes and the S stars: a scenario may not read a clock, and a share link must
+  open the same tomorrow. `Scene.t` is 0: the contract has no epoch from which a date could be
+  shown, so the date is in the texts only.
+- 2026-12-04. A hole with no measured spin gets 0.5 (`ILLUSTRATIVE_SPIN`), stated as a
+  placeholder in the caption, the blurb and the note; tests assert the wording for all seven.
+  Cygnus X-1's lower limit, 0.9985, is held at the contract's 0.998 and the blurb says so.
+- 2026-12-04. The spin axis of every known hole is the scene's +z: no direction is in the data.
+  A published inclination (of the orbit or the jet) is used as the camera's angle from that
+  axis, which assumes the spin is lined up with it; the blurb says so. Sagittarius A* has no
+  published angle and starts at 30 degrees, inside the 50 the EHT image disfavours going beyond
+  (T09's note); the others without one start at 70.
+- 2026-12-04. Disks: only TON 618 has an accretion rate in the data (0.14). Sagittarius A*,
+  M87*, Cygnus X-1, V404 Cygni and GRS 1915+105 get an illustrative thin disk at 0.1 Eddington;
+  the Gaia holes (dormant, T09) and the two merger remnants get none. Every disk's outer edge
+  (40 M) and display temperature (5,500 K supermassive, 9,000 K stellar) are choices.
+- 2026-12-04. A companion is placed only where T09 gives its mass, radius, temperature and an
+  orbit (semi-major axis, else the period through Kepler's third law): Cygnus X-1 and the three
+  Gaia holes. V404 Cygni (mass only) and GRS 1915+105 (period only) are shown without their
+  companions and say so, instead of this plan inventing the missing values. Orbits lie in the
+  hole's equatorial plane, an assumption the text states.
+- 2026-12-04. The merger events are scenes of the remnant (T09's `mass` and `spin` for them).
+  The inspiral scenes belong to T25 (`src/sim/systems/merger/scenarios.ts`), which should carry
+  T07's findings that 1PN with 2.5PN runs about 15 percent fast when close, and that
+  GW150914's 0.2 s is from 35 Hz, about 900 km.
+- 2026-12-04. Known-hole scenario ids are `known-<hole id>` so that T25's `gw150914` cannot
+  collide; the catalog finds them by `group` and `knownHole`.
+- 2026-12-04. The 0.1 percent check is made on each planet's orbit about the centre of mass of
+  the Sun and the planets inside it (Jacobi coordinates). About the Sun alone the outer
+  planets' semi-major axes appear to change by 0.6 to 1 percent in ten years (measured), which
+  is the Sun's own motion round the barycentre.
+- 2026-12-04. Intruder: closest approach 8 au, six years after the start, path tilted 30
+  degrees (node 240, argument 60 degrees), warp 5e6 so the pass comes at about 38 seconds. The
+  solar system stays at rest about its own centre of mass and the intruder moves, so the
+  scene's total momentum is not zero.
+- 2026-12-04. "A hole replacing Jupiter" is a hole of one solar mass, not of Jupiter's: a second
+  "nothing happens" scene would repeat the Sun's. It is put on Jupiter's ellipse with the speed
+  that ellipse needs for two solar masses; at Jupiter's own speed it would fall to 1.7 au.
+- 2026-12-04. The Kuiper-belt hole is 0.1 solar masses on a 48 to 72 au orbit, and the four
+  inner planets are left out of that scene so centuries pass in seconds at warp 5e8.
+- 2026-12-04. S stars: the scene's x-y plane is the plane of the sky, +x east, +y north, +z
+  away from us, camera on our side. Orbit tables use (north, east, away), a left-handed set, so
+  the first two components are swapped. That the ascending node is where a star recedes (the
+  usual convention) was not checked in the papers; it decides only which half of each orbit is
+  nearer us, not the picture from our side.
+- 2026-12-04. The S stars' masses, radii and temperatures are not in T09's data; all eight are
+  drawn as T09's `b-dwarf` type and the text says so.
+- 2026-12-04. The plan's "precession overlay" does not exist in `OverlaySettings`; the S-star
+  scene shows orbit paths (the Newtonian forecast) and trails (the true path) instead. "The
+  editor open" is not something a `Scene` can say; T18's "Build your own" button does it.
+- 2026-12-04. Close orbit: a white dwarf (T09's type) round a made-up hole of a million solar
+  masses with spin 0.9, started at a turning point on the equator at Kerr-Schild radius 10 M
+  with the speed that gives turning points at 10 M and 40 M without spin (`periapsisSpeed`,
+  from the Schwarzschild radial equation, written from memory of Misner, Thorne and Wheeler
+  section 25.5 and confirmed against T07's geodesic law to seven digits). With spin and a 30
+  degree tilt the farthest point is 37.84 M.
+- 2026-12-04. `viewFrom` builds a `CameraPose` for the orbit rig. Its convention (orientation
+  takes camera x right, y up, z back to scene axes; camera at target plus offset plus distance
+  times back) is not stated in the frozen contract; T11's `src/camera/pose.ts`, written in
+  parallel, uses the same one, and a scratch comparison of 625 directions against its
+  `poseLookingAt` agreed to 4e-16. A later revision could call T11's function instead.
+- 2026-12-04. `defaultView` takes the bodies and optional overlay switches; the warp is the
+  separate `warpFor`, which rounds to the time bar's 1, 2, 5 ladder.
+- 2026-12-04. The headless checks use T07's integrator through `tests/scenarios/run.ts`, not
+  `SimCore`: T08 was in progress. Nothing there captures or merges, so each run also asserts
+  that no two bodies came near enough for that to matter.
+- 2026-12-04. Found while testing, not fixed here (both are at the join of the laws of motion):
+  S14 passes 1,335 M from the hole, inside the 1,000 to 2,000 M blend band, and loses about
+  0.3 percent of its semi-major axis at each pass; the close orbit's farthest point comes in by
+  9e-5 M a loop, which vanishes when the dwarf's mass is made a million times smaller, so it is
+  the Newtonian pull of the dwarf on the hole meeting the geodesic law. Both are stated in the
+  notes as artefacts.
