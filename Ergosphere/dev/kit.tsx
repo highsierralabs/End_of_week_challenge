@@ -36,6 +36,7 @@ import {
   Sparkline,
   TabPanel,
   Tabs,
+  TextField,
   ToastHost,
   Toggle,
   Tooltip,
@@ -141,6 +142,8 @@ function VectorPanel() {
 function StatesPanel() {
   const [value, setValue] = useState(unit('km').sim * 5);
   const [stack, setStack] = useState(1.25);
+  const [sceneName, setSceneName] = useState('Sagittarius A* and S2');
+  const [query, setQuery] = useState('');
   return (
     <Panel title="Field states" icon="settings" sheet={false}>
       <Quantity label="Editable" dimension="length" value={value} onChange={setValue} unit="km" />
@@ -149,6 +152,11 @@ function StatesPanel() {
       <Quantity label="Read only" dimension="length" value={drift} />
       <Quantity label="Disabled" dimension="mass" value={12} onChange={() => undefined} disabled />
       <Quantity label="Plain number" value={stack} onChange={setStack} />
+      <TextField label="Scene name" value={sceneName} onChange={setSceneName} maxLength={60} hint="Shown in the top bar and in a shared link." />
+      <TextField label="Search the catalog by name" hideLabel type="search" placeholder="Search by name" value={query} onChange={setQuery} onCommit={(q) => toast(q ? `Searched for ${q}.` : 'Nothing to search for.')} />
+      <Raw id="query" value={() => `query ${query}`} />
+      <TextField label="Label above" layout="stack" clearable value={sceneName} onChange={setSceneName} />
+      <TextField label="Disabled" value="Cannot be changed here" onChange={() => undefined} disabled />
       <Quantity label="Label above the field" layout="stack" dimension="speed" value={0.31} onChange={() => undefined} />
       <Quantity label="No visible label" hideLabel layout="stack" dimension="time" value={unit('h').sim * 3} onChange={() => undefined} />
     </Panel>
@@ -234,6 +242,9 @@ function ControlsPanel() {
         <TabPanel tabs="kg-tabs" value="notes" active={tab === 'notes'}><p class="kg-text">What is computed and what is approximate.</p></TabPanel>
         <Disclosure title="Disk" defaultOpen aside="on">
           <Toggle label="Moving pattern" hint="Decoration: it makes the rotation visible." checked onChange={() => undefined} />
+        </Disclosure>
+        <Disclosure title="All values and sources, with a title long enough that it has to wrap onto a second line" label="All values and sources, with a title long enough that it has to wrap onto a second line, Sagittarius A*">
+          <p class="kg-text">A long title grows the button; it does not spill out of it.</p>
         </Disclosure>
         <Disclosure title="Advanced">
           <p class="kg-text">Folded until asked for.</p>

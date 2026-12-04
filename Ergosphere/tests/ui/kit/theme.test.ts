@@ -191,7 +191,7 @@ describe('the kit stylesheets', () => {
 
 describe('icons', () => {
   it('has every icon the plan names', () => {
-    for (const name of ['play', 'pause', 'step', 'orbit', 'fly', 'ship', 'throw', 'layers', 'notes', 'sound', 'wave', 'plus', 'trash', 'link', 'undo', 'redo']) {
+    for (const name of ['play', 'pause', 'step', 'orbit', 'fly', 'ship', 'throw', 'layers', 'notes', 'sound', 'wave', 'plus', 'trash', 'link', 'undo', 'redo', 'search']) {
       expect(isIconName(name), name).toBe(true);
     }
     expect(isIconName('no-such-icon')).toBe(false);

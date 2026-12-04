@@ -49,6 +49,7 @@ export {
   parseQuantity,
   reduceQuantity,
   rgUnit,
+  singularLabel,
   unitsFor,
 } from './quantity-core';
 export {
@@ -66,6 +67,7 @@ export {
 } from './Readouts';
 export { type SliderScale, decadesOf, roundSig, sliderFraction, sliderValue, sparklineRuns } from './scale';
 export { type SliderProps, Slider } from './Slider';
+export { type TextFieldProps, TextField } from './TextField';
 export { type ToastOptions, type ToastTone, ToastHost, dismissToast, toast } from './Toast';
 export { type TooltipProps, Tooltip } from './Tooltip';
 export { cx, safeHref, useReadable } from './util';

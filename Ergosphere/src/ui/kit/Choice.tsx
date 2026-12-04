@@ -178,11 +178,17 @@ export interface DisclosureProps {
   defaultOpen?: boolean;
   /** Something at the right of the title row (a count, a small button). */
   aside?: ComponentChildren;
+  /**
+   * Accessible name of the button when the title alone does not tell it from its neighbours:
+   * "All values and sources, Sagittarius A*". Begin it with the visible title, so that someone
+   * who speaks what they see still reaches it.
+   */
+  label?: string;
   class?: string;
 }
 
 /** A titled section that folds away. */
-export function Disclosure({ title, children, open, onToggle, defaultOpen = false, aside, class: cls }: DisclosureProps) {
+export function Disclosure({ title, children, open, onToggle, defaultOpen = false, aside, label, class: cls }: DisclosureProps) {
   const id = useId();
   const [own, setOwn] = useState(defaultOpen);
   const isOpen = open ?? own;
@@ -193,7 +199,7 @@ export function Disclosure({ title, children, open, onToggle, defaultOpen = fals
   return (
     <div class={cx('ek-disc', cls)} data-open={isOpen ? 'true' : 'false'}>
       <div class="ek-disc__head">
-        <button type="button" id={`${id}-b`} class="ek-disc__button" aria-expanded={isOpen} aria-controls={`${id}-r`} onClick={toggle}>
+        <button type="button" id={`${id}-b`} class="ek-disc__button" aria-label={label} aria-expanded={isOpen} aria-controls={`${id}-r`} onClick={toggle}>
           <Icon name="chevron" class="ek-disc__chevron" />
           <span>{title}</span>
         </button>

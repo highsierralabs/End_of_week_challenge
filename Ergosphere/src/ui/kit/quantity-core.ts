@@ -20,6 +20,26 @@ export interface QuantityUnit {
   readonly menuLabel?: string;
   /** True when the label sits against the number with no space (the degree sign). */
   readonly tight?: boolean;
+  /** The label after exactly one ("solar mass"). The contract's units get theirs from a table here. */
+  readonly singular?: string;
+}
+
+// The contract's labels are plural where they are words; one of them reads "1 solar mass".
+// Keyed by unit id. Symbols (km, au, pc, s) are the same for one and for many.
+const SINGULAR: Readonly<Record<string, string>> = {
+  rsun: 'solar radius',
+  ly: 'light year',
+  d: 'day',
+  yr: 'year',
+  msun: 'solar mass',
+  mjup: 'Jupiter mass',
+  mearth: 'Earth mass',
+  rg: 'gravitational radius',
+};
+
+/** A unit's label for exactly one of it; its usual label when it has no other form. */
+export function singularLabel(unit: QuantityUnit): string {
+  return unit.singular ?? SINGULAR[unit.id] ?? unit.label;
 }
 
 /** The hole a length may be measured against: its mass in sim units is its gravitational radius. */
@@ -82,12 +102,12 @@ export function autoUnit(sim: number, dimension: QuantityDimension, reference?: 
   return list[list.length - 1]!;
 }
 
-/** The unit in `units` a visitor means by `text`: its id, its label or its menu name, any case. */
+/** The unit in `units` a visitor means by `text`: its id, its label (for one or many) or its menu name, any case. */
 export function findUnit(units: readonly QuantityUnit[], text: string): QuantityUnit | null {
   const t = text.trim().toLowerCase();
   if (!t) return null;
   return units.find((u) => u.id.toLowerCase() === t)
-    ?? units.find((u) => u.label.toLowerCase() === t || u.menuLabel?.toLowerCase() === t)
+    ?? units.find((u) => u.label.toLowerCase() === t || u.menuLabel?.toLowerCase() === t || singularLabel(u).toLowerCase() === t)
     ?? null;
 }
 
@@ -196,13 +216,16 @@ export function formatNumber(x: number, digits = 4, format: NumberFormat = {}): 
 
 /**
  * A sim-unit value as a visitor reads it: the number in `unit` followed by the unit's label
- * ("4.3 x 10^6 solar masses"). Pass null for a plain number.
+ * ("4.3 x 10^6 solar masses"). Pass null for a plain number. When the number as shown is
+ * exactly one, the label is the unit's singular ("1 solar mass"): it follows what is read, not
+ * the value behind it, so 1.00004 at four digits is "1 solar mass" too.
  */
 export function formatQuantity(sim: number, unit: QuantityUnit | null, digits = 4, format: NumberFormat = { notation: 'times' }): string {
   const u = unit ?? NO_UNIT;
   const number = formatNumber(sim / u.sim, digits, format);
   if (!u.label || number === NOT_A_NUMBER) return number;
-  return u.tight ? `${number}${u.label}` : `${number} ${u.label}`;
+  const label = number === '1' || number === '-1' || number === `${MINUS}1` ? singularLabel(u) : u.label;
+  return u.tight ? `${number}${label}` : `${number} ${label}`;
 }
 
 // ---------------------------------------------------------------------------------------------

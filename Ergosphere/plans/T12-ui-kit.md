@@ -171,3 +171,44 @@ phone.
 - 2026-12-04. No uppercase styling anywhere: AGENTS.md asks for sentence case.
 - 2026-12-04. Text files hold the characters themselves (the multiplication sign,
   superscripts, the degree sign) in UTF-8, not escapes.
+
+## Rev 2 (2026-12-04)
+
+Four changes asked for by the orchestrator, three of them routed from T18's report. Every
+earlier export and prop works as before; only additions.
+
+- **Disclosure title that wraps.** `.ek-disc__button` had a fixed height, so a title of two
+  lines spilled out of it. It now has a least height (`--ctl-h`) and grows.
+- **Disclosure name.** New optional prop `label`: the button's accessible name where the
+  title alone does not tell it from its neighbours (eleven "All values and sources" in the
+  catalog). Callers should begin it with the visible title.
+- **`TextField` and a `search` icon.** One line of text: `value`, `onChange` on every
+  keystroke, `label` (always the accessible name), `hideLabel`, `placeholder`, `type` 'text'
+  or 'search', `icon`, `clearable`, `clearLabel`, `onCommit` on Enter, `hint`, `maxLength`,
+  `disabled`, `layout`. A search field has the search icon, a clear button that the keyboard
+  reaches and that hands focus back, and Escape empties it before anything around it hears
+  Escape. T18's `SearchField` in `src/ui/catalog/` can now be replaced by it; that file is
+  T18's to change.
+- **Singular unit labels.** `formatQuantity` writes "1 solar mass", "1 year", "1 gravitational
+  radius" when the number as shown is exactly one (plus or minus). New export
+  `singularLabel(unit)`; `QuantityUnit` has an optional `singular`; `findUnit` reads the
+  singular back, so "1 solar mass" typed into a field is understood. The words come from a
+  table in `quantity-core.ts` keyed by unit id, because the contract's `UnitDef` has one
+  label. Unit menus and the words beside a field keep the plural.
+
+Results. `npm run check:task -- T12`: PASS (typecheck 0 errors in T12's paths, lint clean, 74
+tests in 3 files). Browser check on `dev/kit.html`, Chromium and Firefox at 1440 and 412 px:
+296 checks passed, 0 failed, including the new field, the clear button by keyboard, and the
+long title measured inside its button.
+
+Decisions.
+
+- 2026-12-04. Singular follows the number that is read, not the value: 1.00004 at four digits
+  is shown as "1" and so reads "1 solar mass".
+- 2026-12-04. The singular words live in the kit, not in the contracts: a frozen contract
+  change for wording was not worth asking for. If `UnitDef` ever gains a singular, drop the
+  table.
+- 2026-12-04. `TextField` reports every keystroke (a search filters as you type) and has
+  `onCommit` for Enter; it does not buffer text as `Quantity` does, because any text is valid.
+- 2026-12-04. Preact types an `<input>` by its literal `type`; a prop that may be 'text' or
+  'search' is spread from one of two constant objects.

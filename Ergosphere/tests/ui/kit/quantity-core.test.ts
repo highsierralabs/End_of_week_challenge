@@ -17,6 +17,7 @@ import {
   parseQuantity,
   reduceQuantity,
   shownValue,
+  singularLabel,
   unitsFor,
 } from '../../../src/ui/kit/quantity-core';
 
@@ -146,6 +147,44 @@ describe('formatQuantity', () => {
     expect(formatQuantity(AU_M / SIM_LENGTH_M, unit('au'))).toBe('1 au');
     expect(formatQuantity(AU_M / SIM_LENGTH_M, unit('km'), 4, { notation: 'e' })).toBe('1.496e8 km');
     expect(formatQuantity(2.5, null)).toBe('2.5');
+  });
+
+  it('writes the unit in the singular after exactly one, as shown', () => {
+    expect(formatQuantity(1, unit('msun'))).toBe('1 solar mass');
+    expect(formatQuantity(-1, unit('msun'))).toBe('−1 solar mass');
+    expect(formatQuantity(-1, unit('msun'), 4, { notation: 'e' })).toBe('-1 solar mass');
+    expect(formatQuantity(unit('yr').sim, unit('yr'))).toBe('1 year');
+    expect(formatQuantity(unit('d').sim, unit('d'))).toBe('1 day');
+    expect(formatQuantity(unit('ly').sim, unit('ly'))).toBe('1 light year');
+    expect(formatQuantity(unit('rsun').sim, unit('rsun'))).toBe('1 solar radius');
+    expect(formatQuantity(unit('mjup').sim, unit('mjup'))).toBe('1 Jupiter mass');
+    expect(formatQuantity(unit('mearth').sim, unit('mearth'))).toBe('1 Earth mass');
+    const rg = unitsFor('length', { mass: 10, name: 'the hole' })[0]!;
+    expect(formatQuantity(10, rg)).toBe('1 gravitational radius');
+    expect(formatQuantity(20, rg)).toBe('2 gravitational radii');
+    // It follows the number that is read: 1.00004 at four digits reads "1"; 1.5, 0 and 10 do not.
+    expect(formatQuantity(1.00004, unit('msun'))).toBe('1 solar mass');
+    expect(formatQuantity(1.00004, unit('msun'), 6)).toBe('1.00004 solar masses');
+    expect(formatQuantity(1.5, unit('msun'))).toBe('1.5 solar masses');
+    expect(formatQuantity(0, unit('msun'))).toBe('0 solar masses');
+    expect(formatQuantity(10, unit('msun'))).toBe('10 solar masses');
+    expect(formatQuantity(1e6, unit('msun'))).toBe('1 × 10⁶ solar masses');
+    // Symbols have one form, and a unit may bring its own singular.
+    expect(formatQuantity(unit('km').sim, unit('km'))).toBe('1 km');
+    expect(singularLabel(unit('au'))).toBe('au');
+    expect(formatQuantity(1, { id: 'orbits', label: 'orbits', sim: 1, singular: 'orbit' })).toBe('1 orbit');
+    // Every word label of the contract that ends in a plural has a singular here.
+    for (const u of [...unitsFor('length'), ...unitsFor('time'), ...unitsFor('mass'), ...unitsFor('speed')]) {
+      if (/(masses|radii|years|days)$/.test(u.label)) expect(singularLabel(u), u.id).not.toBe(u.label);
+    }
+  });
+
+  it('reads a singular unit name back', () => {
+    expect(findUnit(unitsFor('mass'), 'solar mass')?.id).toBe('msun');
+    expect(findUnit(unitsFor('time'), 'Year')?.id).toBe('yr');
+    expect(findUnit(unitsFor('length', { mass: 10, name: 'x' }), 'gravitational radius')?.id).toBe('rg');
+    const parsed = parseQuantity(formatQuantity(1, unit('msun')))!;
+    expect(findUnit(unitsFor('mass'), parsed.unit!)?.id).toBe('msun');
   });
 
   it('sets the degree sign against the number', () => {
@@ -345,7 +384,7 @@ describe('the Quantity reducer', () => {
     expect(high.text).toBe('1e11');
     const low = run(start, mass, { type: 'input', text: '0.2' }, { type: 'blur' });
     expect(low.sim).toBe(1);
-    expect(low.notice).toBe('The smallest allowed is 1 solar masses.');
+    expect(low.notice).toBe('The smallest allowed is 1 solar mass.');
     const set = run(start, mass, { type: 'set', sim: 5e11 });
     expect(set.sim).toBe(1e11);
     expect(set.notice).not.toBeNull();
