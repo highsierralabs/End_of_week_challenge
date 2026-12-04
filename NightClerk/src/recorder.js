@@ -1,4 +1,5 @@
 import {sampleLink} from './samples/csv.js';
+import {mountAlignment} from './alignment/alignment.js';
 import {mountThreshold} from './threshold/threshold.js';
 /** @typedef {import('./types.js').Slip} Slip */
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -130,6 +131,7 @@ export function mountRecorder(container, slip, nightCode='') {
   const maximum = Math.max(1, ...slip.channels.map(channel => channel.samples.length - 1));
   const dt = slip.durationMs / maximum;
   const peaks = slip.channels.map(channel => peakOf(channel.samples));
+  let alignment;
   let cursor = Math.round(peaks[peaks[0].value >= peaks[1].value ? 0 : 1].fraction * maximum);
   let zoom = 1;
   let view = timeWindow(zoom, cursor / maximum);
@@ -153,6 +155,7 @@ export function mountRecorder(container, slip, nightCode='') {
   });
 
   function drawWindow() {
+    alignment?.setView(view);
     lanes.forEach((lane, i) => lane.querySelector('path').setAttribute('d', tracePath(slip.channels[i].samples, view)));
     ticks.forEach((tick, i) => {
       const fraction = view.start + (view.end - view.start) * i / 4;
@@ -276,6 +279,14 @@ export function mountRecorder(container, slip, nightCode='') {
   drawCursor();
   return {
     transportSlot: /** @type {HTMLElement} */ (root.querySelector('.nc-rec-transport')),
+    offerPaper(slot,paper) {
+      if(!paper) return;
+      if(!alignment) {
+        alignment=mountAlignment(plot,plots,slip.durationMs);
+        alignment.setView(view);
+      }
+      alignment.offerPaper(slot,paper);
+    },
     readProbe() {
       const fields=['Probe '+clock.textContent,'A '+outputs[0].textContent,'B '+outputs[1].textContent];
       if(pin!==null) fields.push(pinTime.textContent,interval.textContent);

@@ -101,4 +101,5 @@ export function mountWitness(container,slip) {
   paper.append(facts,graphic(ticket),element('div','wt-observation',ticket.observation));
   if(ticket.marks.length) paper.append(markLedger(ticket));
   container.replaceChildren(paper);
+  return ticket;
 }

@@ -10,6 +10,7 @@ import {createCoordinator} from './coordination/coordinator.js';
 import {openRecovery} from './desk/recovery.js';
 import { mountStation } from './station.js';
 import { mountWitness } from './witness/witness.js';
+import {registerPaper,witnessPaper} from './alignment/papers.js';
 import {getExhibit,mountExhibit} from './exhibits/exhibit.js';
 import {mountRehearing} from './rehearing/rehearing.js';
 import {mountLightTable} from './light-table/light-table.js';
@@ -184,7 +185,7 @@ function render(focus = false, save=true) {
   document.querySelector('#shelf').addEventListener('click', showShelf);
   if (!dawn) {
     activeRecorder = mountStrip(document.querySelector('#recorder'), slips[i]);
-    mountEvidence(document.querySelector('.follow'), slips[i]);
+    mountEvidence(document.querySelector('.follow'), slips[i], activeRecorder);
     listenChecks(document.querySelector('.follow'), i);
     releaseMargin=mountMargin(document.querySelector('#margin'),slips[i],state,i,()=>store(true,true),activeRecorder.readProbe);
     document.querySelectorAll('input[name="call"]').forEach((r) =>
@@ -241,9 +242,9 @@ async function signCall(index,call) {
 }
 function mountStrip(container,slip) {
   const recorder=mountRecorder(container,slip,codeOf(state));
-  return {readProbe:recorder.readProbe,release:mountListening(recorder.transportSlot,slip,recorder)};
+  return {readProbe:recorder.readProbe,offerPaper:recorder.offerPaper,release:mountListening(recorder.transportSlot,slip,recorder)};
 }
-function mountEvidence(root, slip) {
+function mountEvidence(root, slip, recorder) {
   for (const item of root.querySelectorAll('details.reading')) {
     item.addEventListener('toggle', () => {
       if (!item.open || item.querySelector('.exhibit-slot')) return;
@@ -253,8 +254,9 @@ function mountEvidence(root, slip) {
       body.append(slot);
       if (slip.comparison || slip.extraDuty) {
         mountComparisonExhibit(slot,slip,item.dataset.id);
+        recorder.offerPaper(slot,registerPaper(slip.checks.find(reading=>reading.id===item.dataset.id)));
       } else if (item.dataset.id === 'outpost') {
-        mountWitness(slot,slip);
+        recorder.offerPaper(slot,witnessPaper(mountWitness(slot,slip)));
       } else {
         const exhibit = getExhibit(slip,item.dataset.id);
         const copy = body.querySelector(':scope > p');
@@ -437,7 +439,7 @@ function review(index) {
       evidence(slip, state.opened[index], true) + (dawn?'<div id="light-table"></div>':''),
   );
   modalRecorder = mountStrip(modal.querySelector('#review-recorder'), slip);
-  mountEvidence(modal.querySelector('.follow'),slip);
+  mountEvidence(modal.querySelector('.follow'),slip,modalRecorder);
   if(dawn) {
     const openTable=slip.comparison?mountRehearing:mountLightTable;
     openTable(modal.querySelector('#light-table'),slip);
