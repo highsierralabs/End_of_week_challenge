@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
-import {makeNight} from '../src/cases.js';
+import {instrumentReturns,makeNight} from '../src/cases.js';
 import {ledger} from '../src/library/ledger.js';
 import {shapeNames} from '../src/library/traces.js';
 
@@ -127,11 +127,21 @@ test('each handoff documents verified recording after a fault without disclosing
   const handoffs=new Set();
   for(let seed=0;seed<128;seed++) {
     const night=makeNight(seed);
-    for(let i=1;i<night.length;i++) {
+    for(let i=0;i<night.length;i++) {
       const health=night[i].checks.find(c=>c.id==='health').result;
-      assert.ok(health.includes('Before this slip the standby covered the scheduled changeover.'));
-      assert.ok(health.includes('Drawer '+(i%2?'B':'A')+' took duty with a tested module and replayed three fresh input marks.'));
-      if(faults.has(night[i-1].storyKey)) handoffs.add(night[i-1].storyKey);
+      const drawer=i%2?'B':'A';
+      const context=i===0?'Before event 01, drawer A opened the shift.':
+        'Between events 0'+i+' and 0'+(i+1)+', standby covered the change from drawer '+(i%2?'A':'B')+' to drawer '+drawer+'.';
+      const suffix=health.slice(health.indexOf(context));
+      assert.ok(suffix.startsWith(context));
+      assert.ok(suffix.includes('Drawer '+drawer+' stored and replayed three fresh input marks at acceptance.'));
+      assert.ok(suffix.includes('no further readback between acceptance and this slip’s follow-up test'));
+      for (const alternative of ledger[night[i].family]) {
+        // The archive substitutes a different event reconstruction on this same slot.
+        const returned=instrumentReturns(alternative,night[i],i).find(c=>c.id==='health').result;
+        assert.equal(returned,alternative.checks.find(c=>c.id==='health').result+' '+suffix);
+      }
+      if(i>0 && faults.has(night[i-1].storyKey)) handoffs.add(night[i-1].storyKey);
     }
   }
   assert.deepEqual(handoffs,faults);

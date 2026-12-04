@@ -232,3 +232,4 @@
 | EOWC-CHG-20261204-042 | Offer thirty-six alternative incident reconstructions after handover, keeping the original detector samples and signed history intact. |
 | EOWC-DOC-20261204-043 | Record verified first-visit issues with call criteria, receipt context and long phone investigations. |
 | EOWC-FIX-20261204-044 | Serialize signatures and draft updates across tabs, merge evidence, preserve signed margins and recover edits pending at reload. |
+| EOWC-FIX-20261204-045 | Give earlier health receipts their drawer and slip context, with an explicit distinction between successful acceptance and the later live test. |

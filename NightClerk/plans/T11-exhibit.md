@@ -35,3 +35,7 @@ Use qualitative order and source labels unless the actual return supplies a nume
 ## Revision 2 · Archive labels
 
 Update the earlier receipt's rendering and its parser with the case owner so readers can identify exactly what was tested and when. Identify helpful neutral subtitles for the evidence drawers without exposing case answers.
+
+Complete. The health card names the incoming drawer and the event its acceptance preceded. Its disclosure contains the exact earlier receipt. The previous two receipt formats retain their original text with a separate scope note. Unfamiliar text stays in the current return. The original and legacy parsing checks cover all 18 incidents. The full check passed with 59 tests at this boundary.
+
+A 320 px Chromium run through the first three real duty desk events verified sign-on, both handoff directions, and keyboard disclosure. In the frozen-frame case the earlier passing acceptance appeared once beside the separate current failure. Neutral drawer subtitles were supplied to the desk owner.

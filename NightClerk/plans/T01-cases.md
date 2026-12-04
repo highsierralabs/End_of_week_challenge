@@ -41,3 +41,5 @@ The dawn light table reuses the same instrumentReturns routine as a live shift w
 ## Revision 3 · Drawer receipt context
 
 An independent reader found the earlier changeover ambiguous in the current health check. Give the receipt a relative slip number or a sensible known station time and name its scope. Keep the unobserved time between two checks explicit. Preserve case sampling, past readings, and the separation mark used by the returned exhibit.
+
+Complete. The receipt names the opening drawer or both drawers at the change, identifies the adjacent event numbers, and records the incoming drawer’s three-mark readback. The intervening state remains unknown. The slot supplies the relative chronology for both the signed case and any reconstruction on the light table. The five pre-revision sample and docket fixtures still pass.

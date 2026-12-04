@@ -35,10 +35,13 @@ export function instrumentReturns(record,trace,slot) {
   // remains on the bench. The standby buffers only the handoff.
   const health=checks.find(check=>check.id==='health');
   const drawer=slot%2===0 ? 'A' : 'B';
-  const receipt=slot===0
-    ? 'At start of duty, drawer A stored and replayed three fresh test marks.'
-    : 'Before this slip the standby covered the scheduled changeover. Drawer '+drawer+' took duty with a tested module and replayed three fresh input marks.';
-  health.result+=' '+receipt;
+  const eventNumber=String(slot+1).padStart(2,'0');
+  const priorEvent=String(slot).padStart(2,'0');
+  const outgoing=drawer==='A' ? 'B' : 'A';
+  const change=slot===0
+    ? 'Before event '+eventNumber+', drawer A opened the shift.'
+    : 'Between events '+priorEvent+' and '+eventNumber+', standby covered the change from drawer '+outgoing+' to drawer '+drawer+'.';
+  health.result+=' '+change+' Drawer '+drawer+' stored and replayed three fresh input marks at acceptance. The receipt has no further readback between acceptance and this slip’s follow-up test.';
   return checks;
 }
 

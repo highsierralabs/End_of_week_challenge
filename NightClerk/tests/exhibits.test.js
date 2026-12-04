@@ -26,7 +26,15 @@ test('clock, service and health exhibits cover all authored cases and use existi
       assert.doesNotMatch(JSON.stringify(card),/\b\d\d:\d\d\b/);
       if(id==='health'){
         assert.equal(card.period,'Follow-up test');
-        assert.ok(card.handoff && slip.checks.find(r=>r.id===id).result.endsWith(card.handoff));
+        const reading=slip.checks.find(r=>r.id===id);
+        const original=Object.values(ledger).flat().find(r=>r.key===slip.storyKey).checks.find(r=>r.id===id);
+        assert.equal(reading.result,original.result+' '+card.handoff);
+        const event=Number(slip.id.split('-')[1]);
+        assert.ok(card.handoffLabel.includes((event%2?'Drawer A':'Drawer B')));
+        assert.ok(card.handoffLabel.endsWith('before event '+String(event).padStart(2,'0')));
+        assert.equal(card.handoffScope,null);
+        assert.match(card.handoff,/at acceptance/);
+        assert.match(card.handoff,/no further readback/);
       }else{
         assert.equal(card.handoff,null);
       }
@@ -65,4 +73,22 @@ test('old slips and missing handoff receipts leave the relevant section absent',
   assert.equal(getExhibit(slip,'constructor'),null);
   const checks=slip.checks.map(r=>r.id==='health'?{...r,result:'Both heads respond.'}:r);
   assert.equal(getExhibit({...slip,checks},'health').handoff,null);
+});
+
+test('legacy sign-on and changeover receipts keep their exact text and earlier scope',()=>{
+  for(const slip of samples.values()) {
+    const original=slip.checks.find(c=>c.id==='health').result.split(/ (?=Before event |Between events )/)[0];
+    for(const [drawer,receipt] of [
+      ['A','At start of duty, drawer A stored and replayed three fresh test marks.'],
+      ['B','Before this slip the standby covered the scheduled changeover. Drawer B took duty with a tested module and replayed three fresh input marks.'],
+      ['A','Before this slip the standby covered the scheduled changeover. Drawer A took duty with a tested module and replayed three fresh input marks.']
+    ]) {
+      const checks=slip.checks.map(c=>c.id==='health'?{...c,result:original+' '+receipt}:c);
+      const card=getExhibit({...slip,checks},'health');
+      assert.equal(card.handoff,receipt);
+      assert.equal(card.handoffLabel,'Earlier drawer '+drawer+' acceptance');
+      assert.match(card.handoffScope,/earlier path test/);
+      assert.equal(checks.find(c=>c.id==='health').result.slice(0,-card.handoff.length).trimEnd(),original);
+    }
+  }
 });

@@ -7,9 +7,19 @@ const paperNames = {
 };
 
 function handoffOf(result) {
-  // Only show a separate handoff if the author actually included one.
-  const match = /(?:^| )((?:At start of duty, drawer|Before this slip the standby covered the scheduled changeover\. Drawer) .+)$/.exec(result);
-  return match ? match[1] : null;
+  if (typeof result!=='string') return null;
+  // Return the precise suffix for callers that move the earlier receipt out of
+  // the live reading. Anchor captions only to the context supplied by that receipt.
+  const opening=/(?:^| )(Before event (\d{2}), drawer ([AB]) opened the shift\. .+)$/.exec(result);
+  if(opening) return {body:opening[1],label:'Drawer '+opening[3]+' sign-on · before event '+opening[2]};
+  const change=/(?:^| )(Between events (\d{2}) and (\d{2}), standby covered the change from drawer ([AB]) to drawer ([AB])\. .+)$/.exec(result);
+  if(change) return {body:change[1],label:'Drawer '+change[5]+' acceptance · before event '+change[3]};
+  const legacy=/(?:^| )((?:At start of duty, drawer|Before this slip the standby covered the scheduled changeover\. Drawer) ([AB]) .+)$/.exec(result);
+  if(!legacy) return null;
+  return {
+    body:legacy[1], label:'Earlier drawer '+legacy[2]+' acceptance',
+    scope:'This receipt covers the earlier path test. The intervening condition is unrecorded here.'
+  };
 }
 
 /**
@@ -31,10 +41,11 @@ export function getExhibit(slip, readingId) {
     if (!setting) return null;
     rows[1][1] = setting[1] + ' ms';
   }
+  const earlier=readingId==='health' ? handoffOf(reading.result) : null;
   return {
     title:paperNames[readingId], kind:readingId, period:record.period,
     rows, diagram:record.diagram,
-    handoff:readingId==='health' ? handoffOf(reading.result) : null
+    handoff:earlier?.body ?? null, handoffLabel:earlier?.label ?? null, handoffScope:earlier?.scope ?? null
   };
 }
 
@@ -89,7 +100,8 @@ export function mountExhibit(container,slip,readingId) {
 
   if (record.handoff) {
     const earlier=element('details','nc-ex-earlier');
-    earlier.append(element('summary','','Compare earlier drawer receipt'),element('p','',record.handoff));
+    const body=record.handoffScope ? record.handoff+' '+record.handoffScope : record.handoff;
+    earlier.append(element('summary','',record.handoffLabel),element('p','',body));
     card.append(earlier);
   }
   container.replaceChildren(card);
