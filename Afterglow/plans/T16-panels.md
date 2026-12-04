@@ -1,7 +1,7 @@
 ---
 id: T16
 title: Instrument, mixer and effects panels
-status: done
+status: in-progress
 owner: Opus
 owns:
   - src/ui/panels/
@@ -157,3 +157,36 @@ and build against a local fake of the same shape in your dev page until it appea
   Chromium on the dev page at 1440x900 and 390x844 with touch: 83 checks passed, covering every
   parameter of the three instruments and the rack, drag and undo, presets, the kind dialog, arp,
   keys, pads, mixer and meters, 40 px targets, names, overflow and console errors.
+
+## Revision 2 (2026-12-03): review findings
+
+Two independent reviews of the view layer by the other model (Codex Astra) are in
+`docs/reviews/ui-review-a-20261203.md` (findings A1 to A25) and
+`docs/reviews/ui-review-b-20261203.md` (B1 to B22). Each finding has a file, a line, what is
+wrong, a demonstration and a suggested smallest fix. The demonstrations are in
+`shots/review-ui-a/` and `shots/review-ui-b/`; the orchestrator re-ran them (15 failing and 7
+passing; 20 failing and 7 passing, as reported). Eight findings were made by both reviewers
+independently.
+
+For every finding listed below: fix it and move its demonstration into this plan's tests as a
+regression test (keep the assertion as strict as the reviewer wrote it), or decline it here with
+the reason and the evidence. A finding marked "by reading" has reproduction steps instead of a
+test: fix it, write a test for the logic where one is possible, and check it in the browser.
+A demonstration is never dropped because it fails.
+
+In the orchestrator's order of what a visitor would notice:
+
+1. **B14** A preset audition can leave a note held for good when the panel is left while its
+   phrase plays: release what the phrase started when it is cancelled or the panel unmounts.
+2. **B12** Two different controls released within 800 ms become one undo step, so the first
+   value is skipped: a finished gesture is its own undo step in the instrument, mixer and
+   effects panels (the kit already commits once per gesture; do not coalesce commits).
+3. **B19** The arpeggiator's gate knob stops at 5% where the song allows 0: the knob covers 0 to
+   100% (the contract's comment now says the gate is 0..1 with a 1 ms floor in the engine).
+4. **B18** The locked bass key strip can start on the wrong degree at the bottom of the range.
+
+Progress:
+
+- [ ] B14, B12
+- [ ] B19, B18
+- [ ] the first version's browser checks (`shots/t16-check.mjs`) still pass at both sizes

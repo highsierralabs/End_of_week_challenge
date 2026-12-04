@@ -1,7 +1,7 @@
 ---
 id: T17
 title: Scene view, play mode, export and share
-status: done
+status: in-progress
 owner: Opus
 owns:
   - src/ui/export/
@@ -109,3 +109,55 @@ exports `ExportDialog`.
 - 2026-12-03 Opening a song file uses `store.load(song, { keepHistory: true })`, so it is one undoable step; files over 4 MB are refused unread.
 - 2026-12-03 The link card says the length in characters and warns about links over 2000 characters; copying falls back to selecting the field with a sentence saying how to copy by hand; Share appears only where `navigator.share` exists.
 - 2026-12-03 Browser checks: `shots/t17/check.mjs` (58 checks at both sizes), `shots/t17/extra.mjs` (touch sizes and names, the dock's own dialogs, looped ranges, cancel, stop early, close during recording), `shots/t17/sync.mjs` (picture to sound lag), `shots/t17/look.mjs` and `shots/t17/frame.mjs` (screenshots and video frames). Untracked scratch; dev server on 5248.
+
+## Revision 2 (2026-12-03): review findings
+
+Two independent reviews of the view layer by the other model (Codex Astra) are in
+`docs/reviews/ui-review-a-20261203.md` (findings A1 to A25) and
+`docs/reviews/ui-review-b-20261203.md` (B1 to B22). Each finding has a file, a line, what is
+wrong, a demonstration and a suggested smallest fix. The demonstrations are in
+`shots/review-ui-a/` and `shots/review-ui-b/`; the orchestrator re-ran them (15 failing and 7
+passing; 20 failing and 7 passing, as reported). Eight findings were made by both reviewers
+independently.
+
+For every finding listed below: fix it and move its demonstration into this plan's tests as a
+regression test (keep the assertion as strict as the reviewer wrote it), or decline it here with
+the reason and the evidence. A finding marked "by reading" has reproduction steps instead of a
+test: fix it, write a test for the logic where one is possible, and check it in the browser.
+A demonstration is never dropped because it fails.
+
+In the orchestrator's order of what a visitor would notice:
+
+1. **B15** Play mode's "play from the start" inherits the studio's section loop and never
+   leaves the first section: suspend the loop while play mode has the transport, and restore it.
+2. **A17 and B4** After another song is opened, Copy link and Share still offer the previous
+   song's link while the new one is made: tie each link to the song it encodes.
+3. **A20 and B13** A recorder error or a failed audio host leaves the card saying "Recording":
+   end the job, release everything and say what happened. The audio host is being revised at the
+   same time (plans/T07-audio-host.md, Revision 2: recorder failures, fault restart); do these
+   two last, against the host as it then is, and say in your report which host behaviour you
+   relied on.
+4. **A5 and B6** A song file can be opened while a video is recording, changing the music
+   under it: no import while video has the transport.
+5. **A25 and B10** Cancelling during the warm-up leaves the stage claimed, and its late cleanup
+   can change the next recording's range: register the cleanup before the warm-up and run it once.
+6. **B9** A slower file read can undo a newer choice of file.
+7. **A2 and B2** The studio can save a song file it then refuses to open (over 4,000,000 bytes):
+   one size policy for both.
+8. **B16** A WAV that fails after the dialog was closed fails silently. **B20** A finished
+   video loses its warning that the picture froze while the tab was hidden.
+9. **B21** The WebM length patch can invalidate a seek table that precedes the first cluster
+   (a made-up header; no browser was seen to write one): leave such a file untouched.
+
+Deferred by the orchestrator, not to be attempted here: **B7** (a looped-section video can
+include the next pass's downbeat). It needs the engine to play a section a set number of times
+and then end, a contract addition that waits for the engine and host revisions to land. Say so
+in the video card's text if the looped range is offered meanwhile.
+
+Progress:
+
+- [ ] B15, A17 and B4
+- [ ] A5 and B6, A25 and B10, B9
+- [ ] A2 and B2, B16, B20, B21
+- [ ] A20 and B13, against the revised host
+- [ ] the first version's browser checks (the scripts in `shots/t17/`) still pass at both sizes

@@ -1,7 +1,7 @@
 ---
 id: T10
 title: UI kit and theme
-status: done
+status: in-progress
 owner: Opus
 owns:
   - src/ui/kit/
@@ -108,3 +108,43 @@ imported once by the app entry (and by the gallery).
 - 2026-12-03. Display type prefers Bahnschrift / DIN Alternate (system fonts with a technical
   DIN feel) and falls back to the UI stack; values use the monospace stack with tabular numerals.
 
+
+## Revision 2 (2026-12-03): review findings
+
+Two independent reviews of the view layer by the other model (Codex Astra) are in
+`docs/reviews/ui-review-a-20261203.md` (findings A1 to A25) and
+`docs/reviews/ui-review-b-20261203.md` (B1 to B22). Each finding has a file, a line, what is
+wrong, a demonstration and a suggested smallest fix. The demonstrations are in
+`shots/review-ui-a/` and `shots/review-ui-b/`; the orchestrator re-ran them (15 failing and 7
+passing; 20 failing and 7 passing, as reported). Eight findings were made by both reviewers
+independently.
+
+For every finding listed below: fix it and move its demonstration into this plan's tests as a
+regression test (keep the assertion as strict as the reviewer wrote it), or decline it here with
+the reason and the evidence. A finding marked "by reading" has reproduction steps instead of a
+test: fix it, write a test for the logic where one is possible, and check it in the browser.
+A demonstration is never dropped because it fails.
+
+1. **A4 and B5** A wheel change reaches the sound at once but is committed to the song 350 ms
+   later; if the control unmounts first (a change of tab), the commit is dropped and the value
+   is lost from the saved song. Flush the pending commit on unmount, against the target the
+   gesture began with.
+2. **A22 and B17** The dialog's focus trap counts controls a visitor cannot reach (a hidden
+   file input with a negative tab index), so Shift+Tab from the first control lands on nothing
+   visible: leave out negative tab index, hidden and inert controls.
+
+Also, reported by the scene and export builder and seen by the orchestrator:
+
+3. `Dialog`: Escape is handled only on the dialog box, so when the focused control inside is
+   removed (a button replaced by a progress bar) focus falls to the page and Escape stops
+   closing the dialog.
+4. `Knob` and `Fader`: `aria-valuenow` carries the raw value (52.123288042056075); round it to
+   what the control can show, and keep `aria-valuetext`.
+5. `Pad` has no `tabIndex` prop, which is why the song grid could not use it for its cells.
+
+Progress:
+
+- [ ] wheel commit flushed on unmount (A4, B5)
+- [ ] focus trap and Escape (A22, B17, item 3)
+- [ ] aria-valuenow, Pad tabIndex
+- [ ] the gallery's browser checks (`shots/kit-check.mjs`) still pass at both sizes

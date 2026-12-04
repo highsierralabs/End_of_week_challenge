@@ -15,7 +15,7 @@ smoke test on a clean export of the committed tree.
 | Engine: the independent review's findings (pump envelope, recompile on every edit, swing and tempo edits, play once, and more) | T06 rev 2 | Opus |
 | Audio host: the review's findings (recorder failures, fault restart, message ordering, visual timing) | T07 rev 2 | Opus |
 | FM synth: allocation per note event; timing and heap tests moved to the slow suite | T03 rev 3 | Codex Astra |
-| Independent reviews of the view layer, in two halves | (reviews) | Codex Astra |
+| View layer: the findings of two independent reviews (`docs/reviews/ui-review-*`), 47 in all, eight made by both | T08, T10, T14, T15, T16, T17 rev 2 | Opus, and Codex Astra for the state layer |
 
 ## Next, in order
 
@@ -24,14 +24,19 @@ smoke test on a clean export of the committed tree.
 2. **Visitor QA in a real browser**, on a built copy on its own port, at desktop and phone size,
    by an agent that did not build the views: every menu, dialog and gesture with the six demos,
    with a list of what a first-time visitor trips over. Then its fixes.
-3. **Fixes from the two view-layer reviews**, routed to the plans that own the paths.
+3. **A looped-section video that ends cleanly** (review finding B7): the recording polls to
+   stop an endless section loop and can catch the next pass's downbeat. Needs the engine to
+   play a section a set number of times and then end: a contract addition (`play` with a loop
+   count) for after the engine and host revisions have landed. Whole-song video is unaffected.
 4. **Re-measure the whole studio** after the block-rendering revisions (`npm run test:slow`):
    cost by part and garbage per block, and add thresholds to the integration tests once the
    numbers have settled. Then decide whether a phone needs an economy mode (fewer voices, a
    lighter reverb) on top.
 5. **The composer in the studio**: "write this part again" and "vary" in the clip editor's
-   toolbar (it has a slot for it), and the new-song dialog offering style and seed. Check first
-   what the new-song dialog already does now that the styles are wired in.
+   toolbar (it has a slot for it). The operator chose this in the second round of questions and
+   the architecture promises it; a reviewer flagged its absence (finding A24). The new-song
+   dialog already offers the styles (seen in the source by a reviewer; not yet by the
+   orchestrator in a browser).
 6. **A deeper composer**: it is the thinnest part of the build (about 670 lines), and the demo
    builder had to hand-arrange an intro or a break in every demo because the sketches' section
    assignments varied little. More pattern families, fills, and section-to-section development.
@@ -49,7 +54,9 @@ smoke test on a clean export of the committed tree.
 
 ## Small defects and polish, by the plan that owns the path
 
-Reported by builders about each other's paths, or seen by the orchestrator; none is fixed yet.
+Reported by builders about each other's paths, or seen by the orchestrator. Since 2026-12-03 21:00
+the kit, shell and state items below are part of those plans' second revisions, with the
+reviews' findings; the others are not yet assigned.
 
 - **Kit (T10).** `Dialog`: Escape is handled only on the dialog box, so when the focused button
   inside is removed (replaced by a progress bar), focus falls to the page and Escape stops

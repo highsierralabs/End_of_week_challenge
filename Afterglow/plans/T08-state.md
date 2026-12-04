@@ -1,7 +1,7 @@
 ---
 id: T08
 title: State: song edits, undo, store, storage, share links
-status: done
+status: in-progress
 owner: Astra
 owns:
   - src/state/
@@ -110,3 +110,44 @@ Files and exports (keep the names; add what you need):
 - Selecting a different cell follows its assigned clip, with the track's first clip available for silent cells. Explicit clip selection is independent of the assignment.
 - Expose the same storage instance on the store for shell preferences and library actions. Reattaching a host removes the previous subscriptions. Disposing the store flushes a pending save.
 - Verified on 2026-12-03 with `npm run check:task -- T08`. All 40 tests across five files passed, including 500 seeded edits. The eight-track, 16-section fixture contains 2048 notes and produced a 5858-character share URL.
+
+## Revision 2 (2026-12-03): review findings
+
+Two independent reviews of the view layer by the other model (Codex Astra) are in
+`docs/reviews/ui-review-a-20261203.md` (findings A1 to A25) and
+`docs/reviews/ui-review-b-20261203.md` (B1 to B22). Each finding has a file, a line, what is
+wrong, a demonstration and a suggested smallest fix. The demonstrations are in
+`shots/review-ui-a/` and `shots/review-ui-b/`; the orchestrator re-ran them (15 failing and 7
+passing; 20 failing and 7 passing, as reported). Eight findings were made by both reviewers
+independently.
+
+For every finding listed below: fix it and move its demonstration into this plan's tests as a
+regression test (keep the assertion as strict as the reviewer wrote it), or decline it here with
+the reason and the evidence. A finding marked "by reading" has reproduction steps instead of a
+test: fix it, write a test for the logic where one is possible, and check it in the browser.
+A demonstration is never dropped because it fails.
+
+1. **A7 and B8** `songFromFile` accepts any JSON object with a title and repairs it into an
+   empty song, which then replaces the visitor's song: `{"title":"Reading list","books":[]}`
+   opened as a song. Require the `format: 'afterglow-song'` marker the studio writes, or a
+   recognisable song (tracks and sections present as arrays), before repairing; anything else
+   is not a song.
+2. **A1** The 2,048-note cap is applied by keeping the first 2,048 notes after sorting, so
+   adding one note at the cap silently drops another. Export the cap and a predicate the
+   editors can ask before committing, and make the note-adding edits return the song unchanged
+   rather than drop a different note.
+
+Also, reported by the builders of the views:
+
+3. `toggleStep` matches only a note that starts exactly on the step, so it cannot clear one
+   that starts between steps.
+4. `moveNotes`, `resizeNotes` and `setNoteVelocity` take indices that the store's own re-sort
+   invalidates after each edit; the editors therefore replace the whole note list. Either make
+   them safe to use (identify notes by value) or say plainly in their comments that they are not.
+5. There is no `duplicateTrack`; the song view composes one from other edits.
+
+Progress:
+
+- [ ] A7 and B8
+- [ ] A1
+- [ ] items 3 to 5

@@ -1,7 +1,7 @@
 ---
 id: T14
 title: App shell, transport and song view
-status: done
+status: in-progress
 owner: Opus
 owns:
   - src/app/
@@ -132,3 +132,54 @@ orchestrator swaps for the real ones.
 - 2026-12-03 Placeholders: Notes and the phone's Scene are titled panels; the drawer and dock ones are bare (their tab or bar already names them) and lead with their name. Each shows the live selection it would edit.
 - 2026-12-03 Checked in Chromium (Playwright 1.64.1, dev server on 5244) at 1440x900 and 390x844 with touch: `shots/t14-check.mjs`, 101 checks, all passed (start, Space play and position, grid shape, add section, add track with its sound, assign, silence, arrows, Enter, rename, bars, remove: each one undo step; tempo and key reach the song; no page scroll on desktop, no horizontal overflow on the phone; tabs and drawer; placeholders; accessible names; 40 px touch targets on the phone; reload restores; a share fragment loads, is dropped from the address, plays after start and survives a reload; L, ?, Ctrl+Z, Shift+Ctrl+Z; Space while typing does not play; no console errors). `shots/t14-fail.mjs`: a refused worklet shows the reason and carrying on leaves an editable studio. `shots/t14-prod.mjs`: the production build served under `/afterglow/` starts and plays at both sizes with no failed request.
 - 2026-12-03 Design passes, from screenshots at both sizes: (1) the sun moved out from behind the text into a logo lockup above the wordmark, the floor lowered; the clipped tempo field fixed; doubled titles in the drawer and dock removed; (2) with a full eight-track song: rows tightened so eight tracks fit on desktop, the phone row header narrowed (menu beside the name), the corner label shortened on phones, the selected cell scrolled into view clear of the sticky headers, an empty-song hint added; then the logo's edge artefact and the fine print over the floor fixed.
+
+## Revision 2 (2026-12-03): review findings
+
+Two independent reviews of the view layer by the other model (Codex Astra) are in
+`docs/reviews/ui-review-a-20261203.md` (findings A1 to A25) and
+`docs/reviews/ui-review-b-20261203.md` (B1 to B22). Each finding has a file, a line, what is
+wrong, a demonstration and a suggested smallest fix. The demonstrations are in
+`shots/review-ui-a/` and `shots/review-ui-b/`; the orchestrator re-ran them (15 failing and 7
+passing; 20 failing and 7 passing, as reported). Eight findings were made by both reviewers
+independently.
+
+For every finding listed below: fix it and move its demonstration into this plan's tests as a
+regression test (keep the assertion as strict as the reviewer wrote it), or decline it here with
+the reason and the evidence. A finding marked "by reading" has reproduction steps instead of a
+test: fix it, write a test for the logic where one is possible, and check it in the browser.
+A demonstration is never dropped because it fails.
+
+In the orchestrator's order of what a visitor would notice:
+
+1. **B1** "Save a copy to the library" reuses the song's id, so a second copy overwrites the first.
+2. **A6** "Edit notes" in a cell's chooser opens whichever clip was last selected, not the cell's.
+3. **A9** Opening a shared link strips it from the address even when the song could not be
+   saved (a private window): keep the link until the save is durable.
+4. **A18 and B11** There are two export dialogs and two play modes: the dock and the scene view
+   open their own, and a WAV started from the phone's Scene tab is cancelled by changing tabs.
+   Give the dock and the scene view the shell's (`SceneDock` and `SceneView` already accept
+   `onPlayMode` and `onRecord`; type them in `views.ts` and pass them from the shell), so there
+   is one of each and its jobs survive a change of tab.
+5. **B3** One press deletes a library song for good: make it recoverable.
+6. **A14** Changing a track to the drum machine from the song grid collapses its notes without
+   the warning the Sound panel gives.
+7. **A19 and B12 (tempo)** Tap tempo and the tempo stepper merge into one undo step: a finished
+   gesture is its own step.
+8. **A21** A dense clip's preview in the song grid spends its drawing budget at the start, so
+   the last bars look silent.
+9. **A8** An older share link resolving late overwrites a newer one. **A23** A bad link pasted
+   into an open studio fails without a word.
+10. **B22** The new-song style choices are radios that the arrow keys do not move between.
+
+Also, noted by the orchestrator and the first version's own builder: the space bar plays or
+stops even when a button has focus, where a keyboard user expects it to press the button (make
+Space activate a focused button, link or control, and play only otherwise); `src/app/placeholders.tsx`
+is no longer used; at 900 px tall the sound drawer shows only the top of its knobs.
+
+Progress:
+
+- [ ] B1, A6, A9
+- [ ] one export dialog and one play mode (A18, B11)
+- [ ] B3, A14, A19, A21, A8, A23, B22
+- [ ] space bar, placeholders, drawer height
+- [ ] the first version's browser checks (`shots/t14-check.mjs`) still pass at both sizes

@@ -1,7 +1,7 @@
 ---
 id: T15
 title: Clip editors: drum grid and piano roll
-status: done
+status: in-progress
 owner: Opus
 owns:
   - src/ui/editors/
@@ -172,3 +172,42 @@ for direct use. A slot for extra toolbar buttons: `ClipEditor` accepts an option
   in `shots/`; the app never reads it.
 - 2026-12-03. Verified with `npm run check:task -- T15` (PASS, 46 tests) and `shots/t15-check.mjs` in Chromium:
   77 of 77 checks at 1440x900 with a mouse and 390x844 with CDP touch, no console errors, no horizontal overflow.
+
+## Revision 2 (2026-12-03): review findings
+
+Two independent reviews of the view layer by the other model (Codex Astra) are in
+`docs/reviews/ui-review-a-20261203.md` (findings A1 to A25) and
+`docs/reviews/ui-review-b-20261203.md` (B1 to B22). Each finding has a file, a line, what is
+wrong, a demonstration and a suggested smallest fix. The demonstrations are in
+`shots/review-ui-a/` and `shots/review-ui-b/`; the orchestrator re-ran them (15 failing and 7
+passing; 20 failing and 7 passing, as reported). Eight findings were made by both reviewers
+independently.
+
+For every finding listed below: fix it and move its demonstration into this plan's tests as a
+regression test (keep the assertion as strict as the reviewer wrote it), or decline it here with
+the reason and the evidence. A finding marked "by reading" has reproduction steps instead of a
+test: fix it, write a test for the logic where one is possible, and check it in the browser.
+A demonstration is never dropped because it fails.
+
+In the orchestrator's order of what a visitor would notice:
+
+1. **A10** A drag across the folded drum grid on a phone also paints the hidden lane between.
+2. **A3** Releasing a drag re-commits the notes as they were at pointer-down, undoing an Undo
+   made meanwhile: cancel the draft if the clip changed underneath.
+3. **A13** A long press or a repeating drum audition goes on after the editor is left: clear
+   hold timers on unmount and on a change of clip.
+4. **A11** Moving a note only in time must keep its pitch, even an out-of-key one under key
+   lock, and a dragged accidental lands on the row it is dropped on (the orchestrator's first
+   state plan said moves snap; the reviewer's expectation is the better one and is adopted).
+5. **A12** Under key lock a row kept to show an existing out-of-key note must not take new notes.
+6. **A1** At the 2,048-note cap, adding a note silently deletes another: refuse the addition and
+   say the clip is full (the state layer gets a predicate for this in its own revision).
+7. **A15** Shortening a clip leaves the keyboard cursor past its end.
+8. **A16** Paging the drum grid leaves the keyboard cursor on the old page.
+
+Progress:
+
+- [ ] A10, A3, A13
+- [ ] A11, A12
+- [ ] A1, A15, A16
+- [ ] the first version's browser checks (`shots/t15-check.mjs`) still pass at both sizes
