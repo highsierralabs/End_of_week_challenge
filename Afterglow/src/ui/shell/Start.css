@@ -6,16 +6,20 @@
  * opaque token (--ground) against transparent; the colour comes from the background underneath.
  */
 
+/*
+ * The card is centred by its auto margins, not by align-items or justify-content: centring by the
+ * container pushes a card taller than the window up past the top, where overflow: auto cannot
+ * scroll (a phone held sideways, 844x390). Auto margins fall to zero instead, so all of it scrolls.
+ * The card sits above the middle by the extra bottom padding (the floor shows under it).
+ */
 .st {
   position: fixed;
   inset: 0;
   z-index: var(--z-dialog);
   display: flex;
-  align-items: center;
-  justify-content: center;
   padding: var(--sp-5);
   padding-top: max(var(--sp-5), env(safe-area-inset-top, 0px));
-  padding-bottom: max(var(--sp-5), env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(max(var(--sp-5), env(safe-area-inset-bottom, 0px)) + 14vh);
   overflow: auto;
   background: radial-gradient(90% 60% at 50% 38%, var(--ground) 0%, var(--ground-deep) 70%);
 }
@@ -66,7 +70,7 @@
   gap: var(--sp-4);
   width: 100%;
   max-width: 560px;
-  margin-bottom: 14vh;
+  margin: auto;
   text-align: center;
 }
 .st-logo {
@@ -192,8 +196,11 @@
 }
 
 @media (max-width: 640px) {
-  .st { align-items: flex-start; padding-top: max(var(--sp-7), env(safe-area-inset-top, 0px)); }
-  .st-card { margin-bottom: 0; gap: var(--sp-3); }
+  .st {
+    padding-top: max(var(--sp-7), env(safe-area-inset-top, 0px));
+    padding-bottom: max(var(--sp-5), env(safe-area-inset-bottom, 0px));
+  }
+  .st-card { margin: 0 auto auto; gap: var(--sp-3); }
   .st-horizon { height: 20%; }
   .st-logo { width: 180px; height: 86px; }
   .st-sun { width: 164px; height: 164px; }

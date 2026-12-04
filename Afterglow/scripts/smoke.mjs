@@ -247,6 +247,17 @@ async function visitor(browser, label, opts, phone) {
   check(box.w <= box.iw + 1, `${label}: nothing overflows sideways (${box.w} of ${box.iw} px)`);
   if (!phone) check(box.h <= box.ih + 1, `${label}: the page itself does not scroll (${box.h} of ${box.ih} px)`);
 
+  // The tour: the song menu starts it, it points at a control on screen, and Escape ends it.
+  await page.getByRole('button', { name: /song menu/i }).click();
+  await page.getByRole('menuitem', { name: /take the tour/i }).click();
+  const tour = page.getByRole('region', { name: /^tour$/i });
+  const tourShown = await tour.waitFor({ timeout: 5000 }).then(() => true, () => false);
+  const tourBox = tourShown ? await tour.boundingBox() : null;
+  check(tourShown && tourBox !== null && tourBox.x >= 0 && tourBox.x + tourBox.width <= (phone ? 390 : 1440) + 1, `${label}: the song menu starts the tour, and its card is inside the window`);
+  await page.keyboard.press('Escape');
+  const tourGone = await tour.waitFor({ state: 'hidden', timeout: 3000 }).then(() => true, () => false);
+  check(tourGone, `${label}: Escape ends the tour`);
+
   // The export dialog.
   await page.getByRole('button', { name: /song menu/i }).click();
   await page.getByRole('menuitem', { name: /export and share/i }).click();

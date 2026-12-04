@@ -1,7 +1,8 @@
 // TopBar: the studio's transport and song controls. Play/stop and loop, the position (bar.beat
 // and section, written from the app's animation loop), tempo with tap tempo, swing, key, scale
 // and key lock, undo and redo, the song title, and the song menu. On a phone it keeps play,
-// position, tempo and the menu; everything else is in the menu (and its Song settings sheet).
+// position, tempo, Undo and the menu; everything else is in the menu (and its Song settings sheet).
+// Undo is on the phone's bar because the composer's notices say "Undo brings the old one back".
 //
 // Before changing it: controls hidden by width are hidden by CSS classes (tb-wide, tb-xl), so the
 // menu must offer what they do whenever they can be hidden. A finished gesture is its own undo
@@ -225,6 +226,18 @@ export function TopBar({ app, narrow, started, onCommand }: TopBarProps) {
         <Button size="sm" variant="ghost" tone="warn" icon="mute" class="tb-soundoff" onClick={() => ensureSound(app)} title="Sound is off. Press to start it.">
           <span class="tb-wide">Sound off</span>
         </Button>
+      )}
+
+      {narrow && (
+        <IconButton
+          icon="undo"
+          label="Undo"
+          title="Undo (Ctrl+Z)"
+          variant="ghost"
+          class="tb-phone-undo"
+          disabled={!store.canUndo.value}
+          onClick={() => store.undo()}
+        />
       )}
 
       <div class="tb-menu">

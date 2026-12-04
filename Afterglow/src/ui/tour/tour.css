@@ -37,9 +37,12 @@
   height: 1px;
   background: linear-gradient(90deg, transparent, var(--accent), transparent);
 }
+/* Before it is measured the card is invisible but still in the page (it has a role and a box),
+ * so even then it must lie inside the window. It used to start at left: 50%, which put the phone's
+ * full-width card half off the right edge for the first frame (the smoke test caught it there). */
 .tr-card {
-  left: 50%;
-  top: 50%;
+  left: max(12px, calc(50% - 170px));
+  top: 30%;
   width: min(340px, calc(100vw - 24px));
 }
 .tr-card:focus { outline: none; }
@@ -60,7 +63,7 @@
 .tr-spacer { flex: 1 1 auto; }
 
 /* The phone's card spans the width above the tab bar. */
-.tr--narrow .tr-card { width: calc(100vw - 16px); padding: var(--sp-4); }
+.tr--narrow .tr-card { left: 8px; width: calc(100vw - 16px); padding: var(--sp-4); }
 
 .tr-offer {
   right: var(--sp-5);

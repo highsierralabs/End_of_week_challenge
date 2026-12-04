@@ -56,7 +56,12 @@ body { overflow: hidden; }
   padding-left: max(var(--sp-3), env(safe-area-inset-left, 0px));
   padding-right: max(var(--sp-3), env(safe-area-inset-right, 0px));
 }
-.sh--wide .sh-main--tall { grid-template-rows: minmax(0, 1fr) minmax(300px, 64%); }
+/*
+ * Tall: up to 64%, but leaving the editor the height the piano roll needs whole (its keys plus the
+ * velocity lane, 366 px measured 2026-12-04) and never less than 52%. At 64% of a 900 px window
+ * the editor row was 290 px and the roll drew its velocity lane over the drawer's tabs.
+ */
+.sh--wide .sh-main--tall { grid-template-rows: minmax(0, 1fr) minmax(300px, max(52%, min(64%, 100% - var(--sh-editor-min) - var(--sp-3)))); }
 @media (min-width: 1600px) {
   .sh--wide .sh-main { grid-template-columns: minmax(440px, 40fr) minmax(0, 60fr); }
 }
@@ -70,7 +75,17 @@ body { overflow: hidden; }
   min-height: 0;
 }
 .sh-song { flex: 1 1 auto; }
-.sh-editor { grid-area: editor; }
+/*
+ * The editor is another builder's view. When its row is shorter than the view can draw itself
+ * (a short window, or the tall drawer), its overflow stays inside this pane and scrolls, so it can
+ * never be painted over the drawer, or take the drawer's clicks.
+ */
+.sh-editor {
+  grid-area: editor;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sh--wide .sh-main { --sh-editor-min: 366px; }
 
 /* The scene dock: a bar that opens a 16:9 picture under the song. */
 .sh-dock {

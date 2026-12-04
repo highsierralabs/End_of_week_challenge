@@ -138,7 +138,11 @@
 @media (max-width: 380px) {
   .tb-tempo .ag-stepper__unit { display: none; }
 }
+/* The phone's Undo (only rendered in the narrow layout): a full touch target beside the menu. */
+.tb-phone-undo.ag-btn { flex: none; width: 40px; height: 40px; }
+
 @media (pointer: coarse) {
+  .tb-phone-undo.ag-btn { width: 44px; height: 44px; }
   .tb-play.ag-btn { width: 48px; height: 44px; }
   .tb-pos { height: 44px; }
   .tb-menu .ag-btn { height: 44px; width: 44px; }
