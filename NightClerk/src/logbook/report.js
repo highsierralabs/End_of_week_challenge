@@ -2,6 +2,7 @@ import { ORDERS } from '../core.js';
 import {codeOf} from '../roster/identity.js';
 import {comparisonReply} from '../comparison/comparison.js';
 import { html, number } from '../desk/format.js';
+import {evidencePaper} from './packet.js';
 import {crewReply} from '../day-crew/reply.js';
 import {marginSummary} from '../margins/margin.js';
 const label = (id) => ORDERS.find((o) => o.id === id).label;
@@ -45,15 +46,15 @@ export function handoverDocument(shift, slips) {
     const checks = s.checks
       .map(
         (c) =>
-          '<details><summary>' +
+          '<section class="receipt"><h4>' +
           html(c.label) +
           ' · ' +
           (shift.opened[i].includes(c.id) ? 'Read before signing' : 'Unread at signing') +
-          '</summary><p>' +
+          '</h4><p>' +
           html(c.value) +
           ' — ' +
           html(c.result) +
-          '</p></details>',
+          '</p>' + evidencePaper(s,c) + '</section>',
       )
       .join('');
     return (
@@ -61,7 +62,7 @@ export function handoverDocument(shift, slips) {
       number(i) +
       ' · ' +
       html(s.time) +
-      ' LOCAL</small><h2>' +
+      ' LOCAL</small><h2 id="event-' + number(i) + '">' +
       html(s.title) +
       '</h2><p>' +
       html(s.entry) +
@@ -76,16 +77,16 @@ export function handoverDocument(shift, slips) {
       '</p><p><b>Deciding evidence.</b> ' +
       html(s.decisive) +
       '</p><blockquote>'+html(reply.note)+'<br>— '+html(reply.author)+'</blockquote>' +
-      marginSummary(shift,i,s) + checks +
+      marginSummary(shift,i,s) + '<h3>Source records</h3>' + checks +
       '</article>'
     );
   });
   return (
     '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Night ' +
     code +
-    ' · Dawn handover</title><style>*{box-sizing:border-box}body{background:#f7f5ed;color:#162e38;font:16px/1.5 system-ui,sans-serif;max-width:52rem;padding:1.5rem;margin:auto}h1,h2{font-family:Georgia,serif;line-height:1.15}h1{font-size:3rem;margin:.4rem 0}article{margin:2rem 0;border-top:2px solid #59756c;padding-top:1rem}figure{margin:1rem 0}svg{display:block;width:100%;height:auto}figcaption,small{font:12px/1.45 monospace}dl{display:grid;grid-template-columns:auto 1fr;gap:.2rem 1rem}dd{font-weight:bold;margin:0}summary{cursor:pointer;padding:.4rem 0}footer{border-top:1px solid #a1ada1;padding:1rem 0}@media print{article{break-before:page}details{display:block}}</style><header><small>SABLE RIDGE OBSERVATORY · NIGHT ' +
+    ' · Dawn handover</title><style>*{box-sizing:border-box}body{background:#f7f5ed;color:#162e38;font:16px/1.5 system-ui,sans-serif;max-width:52rem;padding:1.5rem;margin:auto}h1,h2{font-family:Georgia,serif;line-height:1.15}h1{font-size:3rem;margin:.4rem 0}article{margin:2rem 0;border-top:2px solid #59756c;padding-top:1rem}figure{margin:1rem 0}svg{display:block;width:100%;height:auto}figcaption,small{font:12px/1.45 monospace}dl{display:grid;grid-template-columns:auto 1fr;gap:.2rem 1rem}dd{font-weight:bold;margin:0}nav ol{padding-left:1.4rem}a{color:#234e53}h4{margin:1rem 0 .3rem}.receipt{border-top:1px solid #a1ada1;margin-block:1rem}table{border-collapse:collapse;font-size:.9rem;max-width:100%;overflow-wrap:anywhere}caption{text-align:left;font-weight:bold}td,th{text-align:left;vertical-align:top;border-bottom:1px solid #bac6c0;padding:.25rem .5rem}footer{border-top:1px solid #a1ada1;padding:1rem 0}@media print{body{background:white;max-width:none;font-size:10pt;padding:0}article{break-before:page;margin:0}figure,table,blockquote{break-inside:avoid}h2,h3,h4,caption{break-after:avoid}a{color:inherit}}</style><header><small>SABLE RIDGE OBSERVATORY · NIGHT ' +
     code +
-    '</small><h1>Dawn handover</h1><p>Five signed events from Night Clerk. Kept from a fictional station shift.</p></header><main>' +
+    '</small><h1>Dawn handover</h1><p>Five signed events from Night Clerk. Kept from a fictional station shift.</p><nav aria-label="Event index"><ol>' + slips.map((s,i)=>'<li><a href="#event-'+number(i)+'">'+html(s.time)+' · '+html(s.title)+'</a></li>').join('') + '</ol></nav></header><main>' +
     entries.join('') +
     '</main><footer>All measurements and records are synthetic. This standalone copy can be read offline.</footer></html>'
   );
