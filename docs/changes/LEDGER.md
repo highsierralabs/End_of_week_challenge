@@ -263,3 +263,4 @@
 | EOWC-CHG-20261204-073 | Make signed slips searchable by night, title, call, opened instrument or note on the local shelf. Keep drafts and crew findings outside the search index. |
 | EOWC-FIX-20261204-074 | Pair system ink and canvas colors and wrap zoom and probe readings under magnification. Verify changed plot pixels across three engines and twelve display configurations. |
 | EOWC-CHG-20261204-075 | Provide one release verification command with behavior and diagnostics groups, explicit browser and dependency checks, separate masked reviews and preserved child exit codes. |
+| EOWC-CHG-20261204-076 | Use one optional module for the manual, transfer and dawn tools. Preload the shared static module, retry failed loads and discard late mounts into departed views. |

@@ -12,22 +12,58 @@ import { mountStation } from './station.js';
 import { mountWitness } from './witness/witness.js';
 import {registerPaper,witnessPaper} from './alignment/papers.js';
 import {getExhibit,mountExhibit} from './exhibits/exhibit.js';
-import {mountRehearing} from './rehearing/rehearing.js';
-import {mountLightTable} from './light-table/light-table.js';
-import { mountFieldGuide } from './field-guide/guide.js';
 import { html, number } from './desk/format.js';
 import { icon } from './desk/icons.js';
 import { choices, decisionSummary, docket, evidence, slipHead, deskJumps } from './desk/desk-view.js';
 
 import { openShelf } from './logbook/shelf.js';
 import { prepareShelf, shelfMarkup, showShare, switchMarkup } from './logbook/view.js';
-import {mountSecondReader} from './second-reader/second-reader.js';
-import {mountTransfer} from './transfer/view.js';
-import { downloadHandover } from './logbook/report.js';
 
 const app = document.querySelector('#app');
 const modal = /** @type {HTMLDialogElement} */ (document.querySelector('#book'));
 const announce = document.querySelector('#announcer');
+let deskTools, toolsRequest, toolsAttempts=0;
+
+function loadDeskTools() {
+  if (!toolsRequest) {
+    // A failed ES module URL can be memoized by the browser. A new fragment
+    // identifies a fresh module load while retaining the same offline asset.
+    const retryPath=document.querySelector('script[data-tools]')?.getAttribute('data-tools') || './desk/optional.js';
+    const request=toolsAttempts++===0 ? import('./desk/optional.js') :
+      import(new URL(retryPath,document.baseURI).href+'#retry-'+toolsAttempts);
+    toolsRequest=request.then(module=>{deskTools=module;return module;},error=>{toolsRequest=null;throw error;});
+  }
+  return toolsRequest;
+}
+
+function withDeskTools(slot,mount) {
+  if(deskTools) {mount(deskTools);return;}
+  const status=document.createElement('p');
+  status.setAttribute('role','status');
+  slot.append(status);
+  function current() {
+    const owner=status.closest('dialog');
+    return status.isConnected && (!owner || owner.open);
+  }
+  function load() {
+    status.textContent='Loading desk tools…';
+    loadDeskTools().then(tools=>{
+      if(!current()) return;
+      status.remove();
+      mount(tools);
+    },()=>{
+      if(!current()) return;
+      status.textContent='Desk tools could not be loaded. ';
+      const retry=document.createElement('button');
+      retry.type='button';
+      retry.className='log-button';
+      retry.textContent='Retry desk tools';
+      retry.addEventListener('click',load,{once:true});
+      status.append(retry);
+    });
+  }
+  load();
+}
 let storage = null;
 try {
   storage = window.localStorage;
@@ -207,8 +243,14 @@ function render(focus = false, save=true) {
       );
   } else {
     document.querySelector('#roster').addEventListener('click',showShelf);
-    mountSecondReader(document.querySelector('#second-reader'),state,slips);
-    document.querySelector('#export').addEventListener('click', () => downloadHandover(state, slips));
+    const reader=document.querySelector('#second-reader');
+    const save=/** @type {HTMLButtonElement} */ (document.querySelector('#export'));
+    save.disabled=true;
+    withDeskTools(reader,tools=>{
+      tools.mountSecondReader(reader,state,slips);
+      save.disabled=false;
+      save.addEventListener('click',()=>tools.downloadHandover(state,slips));
+    });
     document.querySelector('#share').addEventListener('click', () => {
       showModal('<h2 id="book-title">Share this night</h2><div id="share-field"></div>');
       showShare(modal.querySelector('#share-field'), state);
@@ -386,7 +428,8 @@ function showShelf() {
   const records=shelf.list();
   showModal(shelfMarkup(records,state));
   prepareShelf(modal,records,drawSlips);
-  mountTransfer(modal.querySelector('.transfer-slot'),state,openTransfer);
+  const transfer=modal.querySelector('.transfer-slot');
+  withDeskTools(transfer,tools=>tools.mountTransfer(transfer,state,openTransfer));
   modal.querySelectorAll('[data-posting]').forEach(button=>button.addEventListener('click',()=>{
     const posting=button.getAttribute('data-posting');
     if(posting==='daily') {const daily=dailyPosting();switchNight(daily.seed,daily.edition);} else freshNight(posting==='comparison'?'relief':posting);
@@ -411,8 +454,9 @@ async function openTransfer(incoming) {
   return true;
 }
 function showManual() {
-  showModal('<div id="field-guide"></div>');
-  mountFieldGuide(modal.querySelector('#field-guide'));
+  showModal('<div id="field-guide"><h2 id="book-title">Field manual</h2></div>');
+  const guide=modal.querySelector('#field-guide');
+  withDeskTools(guide,tools=>tools.mountFieldGuide(guide));
 }
 function crewCorrespondence(slip,call) {
   const reply=replyFor(slip,call);
@@ -442,8 +486,8 @@ function review(index) {
   modalRecorder = mountStrip(modal.querySelector('#review-recorder'), slip);
   mountEvidence(modal.querySelector('.follow'),slip,modalRecorder);
   if(dawn) {
-    const openTable=slip.comparison?mountRehearing:mountLightTable;
-    openTable(modal.querySelector('#light-table'),slip);
+    const table=modal.querySelector('#light-table');
+    withDeskTools(table,tools=>(slip.comparison?tools.mountRehearing:tools.mountLightTable)(table,slip));
   }
   // The screen can display fresh readings here. The signed slip preserves what was read before the call.
 }

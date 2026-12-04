@@ -29,8 +29,12 @@ async function packPage(sourceRoot, distRoot, path) {
   const script = resolve(documentDir, scripts[0][1]);
   const style = resolve(documentDir, styles[0]);
   const outputPath = input => resolve(distRoot, relative(sourceRoot, input));
+  const scriptOutput = outputPath(script);
+  const split = path==='index.html';
   const products = await Promise.all([
-    build({...settings, entryPoints:[script], format:'esm', outfile:outputPath(script)}),
+    build({...settings, entryPoints:[script], format:'esm', ...(split
+      ? {splitting:true,outdir:dirname(scriptOutput),chunkNames:'[name]-[hash]'}
+      : {outfile:scriptOutput})}),
     build({...settings, stdin:{
       contents: styles.map(href => '@import '+JSON.stringify(href)+';').join('\n'),
       resolveDir: documentDir,
@@ -39,8 +43,21 @@ async function packPage(sourceRoot, distRoot, path) {
   ]);
   // Only the first link remains. Its bundled sheet follows the source order,
   // including @imports nested in individual sheets.
-  const document = html.replace(styleTag, (tag, _href, offset) =>
+  let document = html.replace(styleTag, (tag, _href, offset) =>
     offset === links[0].index ? tag : '');
+  if (split) {
+    const outputs=products[0].metafile.outputs;
+    const [,desk]=Object.entries(outputs).find(([name])=>resolve(sourceRoot,name)===scriptOutput);
+    const url=name=>'./'+relative(dirname(scriptOutput),resolve(sourceRoot,name)).split(sep).join('/');
+    // Make static shared code available during the initial HTML fetch without
+    // preloading the optional module. esbuild supplies revisioned chunk names.
+    const preload=desk.imports.filter(i=>i.kind==='import-statement').map(i=>
+      '    <link rel="modulepreload" href="'+url(i.path)+'">').join('\n');
+    const optional=desk.imports.find(i=>i.kind==='dynamic-import');
+    if (!optional) throw Error('Expected the optional desk tools module.');
+    document=document.replace('</head>',preload+'\n  </head>')
+      .replace(scripts[0][0],scripts[0][0].replace('<script ','<script data-tools="'+url(optional.path)+'" '));
+  }
   return {products, path: resolve(distRoot, path), document};
 }
 
