@@ -149,14 +149,15 @@ follow-up starts from a green gate.
   measured about 60 bytes per block, stopped and playing alike; the rack was the cause. With the
   revised rack it reads 0.15 B/block stopped and 2.38 playing with silent instruments, observed
   three times by the orchestrator and once by the rack's builder. Do not loosen this test.
-- **Unresolved, do not act on it yet: the test's third printed figure.** The line for the real
-  registry, playing, read 52.86 and 64.14 B/block in two runs. Nothing asserts on it. It is
-  taken after four passes with silent instruments in the same process, so it may show engine
-  code de-optimised by the change of instrument types rather than allocation by the
-  instruments; a wider measurement by the orchestrator that swapped parts in one process gave
-  figures that cannot all be true (removing a part raised the reading). The orchestrator is
-  measuring each part alone in a fresh process; the result will be recorded here and in the
-  plan of whichever part it concerns.
+- **Resolved (2026-12-03 20:20): the test's third printed figure was an undercount, and the
+  cause is not in the engine.** The line for the real registry, playing, read 52.86 and 64.14
+  B/block. Measured again by the orchestrator with each part alone in its own process and
+  windows checked to contain no collection (`tests/integration/alloc-*.slow.test.ts`), the real
+  studio grows the heap by 154 kB per block on the busy song. The instruments allocate (the
+  subtractive synth 51 kB per block with voices held, the drum machine 92 kB when playing),
+  through per-sample calls into the DSP core whose returned numbers are boxed; their plans carry
+  the revisions. The engine with silent instruments stays at 2.38 B/block. The old figure was
+  low because collections ran inside its 20,000-block window.
 - Findings of the independent review of the engine, when it has run, are added here.
 
 Progress:

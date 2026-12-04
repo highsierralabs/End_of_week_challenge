@@ -1,7 +1,7 @@
 ---
 id: T04
 title: Drum machine
-status: done
+status: in-progress
 owner: Opus
 owns:
   - src/dsp/drums/
@@ -120,3 +120,24 @@ fewer; every spec has a `hint`.
   - ride: -8.6 dBFS, ping 2950 Hz, centroid 5.4 kHz, 2.5 s.
 - 2026-12-03 Speed (vitest in Node 24 on the development machine, one run, tests/dsp/drums/speed.test.ts): 10 s of the busy pattern (every lane, ride on eighths, choked hats, crash every other bar, tom fills, gated room) renders in 586 ms with the room and 480 ms without, 5.9% of real time. Separately measured with a throwaway probe, one lane retriggered every 125 ms for 10 s: kick about 50 ms, snare 94, closed hat 94, open hat 122, crash 134, ride 152 (each including about 5 ms of rendering overhead); silent lanes cost nothing. The six band-limited squares make the metal voices the dearest.
 - 2026-12-03 No change was needed in src/dsp/core or src/contracts.
+
+## Revision 2 (2026-12-03): block-rendered voices, allocation
+
+Measured by the orchestrator at integration, the drum machine alone in its own process
+(`tests/integration/alloc-drums.slow.test.ts`): 1 B per block when silent (the floor), and
+**91,821 bytes of heap growth per 128-frame block when playing** (a hit every eight blocks,
+lanes in turn). The cause is per-sample calls into `src/dsp/core` whose returned numbers are
+boxed, above all the band-limited oscillator at 48 bytes a call, six of them per metal voice
+(plans/T01-dsp-core.md, Revision 2).
+
+- Render each lane a block at a time through the core's block methods; no call that returns a
+  number per sample may remain in a voice loop or in the room.
+- Targets: `tests/integration/alloc-drums.slow.test.ts` under 2 B per block silent and under
+  200 B per hit; cost of the busy pattern no higher than now (5.9% of real time).
+- The sound may change only within the existing tests' tolerances; every test in
+  `tests/dsp/drums/` still passes, and the kit tests in `tests/presets` too.
+
+Progress:
+
+- [ ] lanes and room rendered by block; no per-sample call returning a number
+- [ ] allocation at the floor silent, small per hit

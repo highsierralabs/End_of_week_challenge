@@ -1,7 +1,7 @@
 ---
 id: T02
 title: Subtractive synth
-status: done
+status: in-progress
 owner: Opus
 owns:
   - src/dsp/sub/
@@ -162,3 +162,32 @@ Envelope times are exp curves from 1 ms to 10 s. Labels are 12 characters or few
   one run while other builders were also running): 10 s of an 8-voice chord in 651 ms with the
   default patch (169 ns per voice-sample), 756 ms for a PWM pad with the cutoff sweeping (197 ns),
   895 ms with every source, sync and the LFO on the cutoff (233 ns). The plan's budget is 1200 ns.
+
+## Revision 2 (2026-12-03): block-rendered voices, allocation and cost
+
+Measured by the orchestrator at integration, the synth alone in its own process
+(`tests/integration/alloc-sub.slow.test.ts`): **50,884 bytes of heap growth per 128-frame block
+with six voices held** (about 66 bytes per voice per sample: four boxed numbers), 65,921 with
+notes playing. The cause is per-sample calls into `src/dsp/core` whose returned numbers are boxed
+(plans/T01-dsp-core.md, Revision 2). The synth is also now the largest share of the studio's
+cost: 16.8 of 25.9 percentage points of real time on the busy song, for four tracks.
+
+- Render each voice a block at a time through the core's new block methods: oscillators,
+  envelopes, LFO and noise into preallocated per-voice buffers, the mixer and drive over those
+  buffers, the ladder over the mixed buffer with cutoff ramped per control tick. No call that
+  returns a number per sample may remain in the voice loop.
+- Targets: `tests/integration/alloc-sub.slow.test.ts` under 2 B per block held, and under 200 B
+  per note event; cost at or under 0.10 microseconds per voice-sample for the default patch
+  (it measured 0.17) and for the PWM pad (0.20).
+- The sound may change only within the existing tests' tolerances; every test in
+  `tests/dsp/sub/` still passes, and the 141 preset tests (`tests/presets`) too: the presets were
+  level-matched against the first version.
+- Move the speed assertion out of `tests/dsp/sub/robust.test.ts` into a `.slow.test.ts` file
+  (AGENTS.md, "Ordinary tests and slow tests").
+
+Progress:
+
+- [ ] voices rendered by block; no per-sample call returning a number
+- [ ] allocation at the floor held, small per note event
+- [ ] cost at or under 0.10 microseconds per voice-sample
+- [ ] speed assertion moved to a slow test

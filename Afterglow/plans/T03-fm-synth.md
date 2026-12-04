@@ -1,7 +1,7 @@
 ---
 id: T03
 title: FM synth
-status: done
+status: in-progress
 owner: Astra
 owns:
   - src/dsp/fm/
@@ -155,3 +155,17 @@ The original Vitest speed case measured 1,511.1 ms (0.394 µs/voice-sample) befo
 The engine's busy-song fixture ran with the same registered engine, instruments and effects in a direct Node comparison, substituting only the committed or revised FM renderer. Over 2,000 blocks after 3,000 warm-up blocks, the three FM tracks made 6,046 timed instrument process calls per run. Their median share of real time fell from 11.55% to 2.62% across three runs per renderer. Whole-engine medians were 25.73% and 16.23%. These figures describe this harness and desktop.
 
 After warm-up and forced collection, 20,000 blocks gave 0.15 bytes/block of measured young-generation growth both idle and playing eight voices, below the one-byte assertion including measurement overhead. The idle-slot test observed zero voice renders after the held percussion carriers finished. The scoped gate passed all 19 tests in three files.
+
+## Revision 3 (2026-12-03): pending, small
+
+Measured by the orchestrator (`tests/integration/alloc-fm.slow.test.ts`, the synth alone in its
+own process): 1 B per block with voices held (the floor, agreeing with revision 2's own test),
+and 116 B per block with notes starting and ending 23 times a second: about 1.8 kB per note
+event. Find what a note-on or note-off allocates (a voice's setup, arrays, closures) and remove
+it; target under 200 B per note event. Also move the heap assertion and the timing printout out
+of `tests/dsp/fm/contract.test.ts` into a `.slow.test.ts` file.
+
+Progress:
+
+- [ ] note events allocate under 200 B each
+- [ ] heap and timing tests moved to a slow file

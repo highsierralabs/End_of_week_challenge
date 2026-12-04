@@ -1,7 +1,7 @@
 ---
 id: T01
 title: DSP core primitives
-status: done
+status: in-progress
 owner: Opus
 owns:
   - src/dsp/core/
@@ -135,3 +135,45 @@ Keep these names and shapes. Add methods if you need them; do not remove or rena
   SineOsc 25.2; Ladder 83.1 (fixed cutoff), 120.2 (`set()` every sample); Svf 25.2 (fixed),
   69.8 (`set()` every sample). Each `set()` costs one `Math.tan`; instruments can update filter
   coefficients every few samples if the budget gets tight.
+
+## Revision 2 (2026-12-03): block rendering, no boxed returns
+
+Measured by the orchestrator at integration (`tests/integration/alloc-*.slow.test.ts`, each part
+in its own process, windows with no collection inside):
+
+| Called once per sample from a direct loop | Heap growth per call |
+|---|---|
+| empty loop (floor) | 0 |
+| `PolyBlepOsc.next`, saw | 48 B, every call (three boxed numbers) |
+| `PolyBlepOsc.next`, pulse | 9.5 B (some calls) |
+| `SineOsc.next`, `Ladder.process`, `Svf.process`, `OnePole.lp`, `Adsr.next`, `Lfo.next` | 0 |
+| `DecayEnv.next`, `Noise.white` | 0 or 16 B, changing between windows |
+| `Smoother.next` while moving | 7.3 B |
+
+A call that returns a non-integer number allocates 16 bytes whenever the optimizer does not
+inline it, and whether it inlines is not ours to control: in a voice's larger loop more of these
+box than in the table above. The whole studio measures 154 kB of heap growth per 128-frame block
+on the busy song (about 58 MB a second in the audio thread); the subtractive synth 51 kB per
+block with six voices merely held; the drum machine 92 kB per block when playing.
+
+The first version's plan asked for per-sample `next()` methods. That was the orchestrator's
+design and it is the cause. The fix is the one the FM synth and the rack already took:
+
+- Give every primitive a voice calls per sample a **block method** that reads and writes typed
+  arrays and returns nothing: for example `PolyBlepOsc.render(out, from, to)` (and a variant
+  that takes a per-sample frequency or phase-increment buffer for vibrato and sync),
+  `Adsr.render(out, from, to)`, `DecayEnv.render`, `Lfo.render`, `Noise.fill`,
+  `Smoother.render`, `Ladder.processBlock(buf, from, to)` with cutoff ramped across the block,
+  `Svf.processBlock`, `OnePole` likewise. Keep the per-sample methods: tests and slow paths use
+  them, and their results must match the block methods sample for sample.
+- Inside `PolyBlepOsc`, find what allocates three numbers per sample (helpers that return
+  numbers, tuples, closures) and remove it from both the per-sample and the block path.
+- Acceptance: `tests/integration/alloc-core.slow.test.ts` extended with a row per block method,
+  all at the floor (under 2 B per block), and every existing core test still passing unchanged.
+  Block and per-sample results agree exactly (or to 1e-12 where the order of operations must differ).
+
+Progress:
+
+- [ ] the three allocations per sample inside `PolyBlepOsc` found and removed
+- [ ] block methods for every per-sample primitive, equal to the per-sample path
+- [ ] allocation rows at the floor
