@@ -194,7 +194,10 @@ export function mountRecorder(container, slip, nightCode='') {
     });
     clock.textContent = time;
     plot.setAttribute('aria-valuenow', String(cursor));
-    plot.setAttribute('aria-valuetext', time + ', ' + readings.join(', ') + drawPin());
+    const measurement = time + ', ' + readings.join(', ') + drawPin();
+    plot.setAttribute('aria-valuetext', measurement);
+    // Some range accessibility trees expose only the numeric step as the value.
+    plot.setAttribute('aria-description', measurement);
   }
 
   function moveCursor(next) {

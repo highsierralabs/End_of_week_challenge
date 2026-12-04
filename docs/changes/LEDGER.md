@@ -270,3 +270,4 @@
 | EOWC-FIX-20261204-080 | Publish the actual ordered change history with each courier slip, clarify isolated service contacts, and keep the printed log together. A masked reader assessed all 25 cases before seeing the key. |
 | EOWC-FIX-20261204-081 | Restore the focused margin to the visible area when typing resumes after a viewport change. Exercise desk rotation, back-forward navigation, audio teardown and signed recovery. |
 | EOWC-FIX-20261204-082 | Inspect the installed worker catalogue on logbook open, restore missing files with integrity checks, and retain working entries when repair lacks connectivity. |
+| EOWC-FIX-20261204-083 | Keep the focused recorder label short and expose time, both readings and pin details in its accessible description. Exercise a linked shift with keyboard and accessible roles. |
