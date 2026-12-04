@@ -73,7 +73,58 @@ describe('withDefaultSounds', () => {
   it('makes the empty new song with sounds', () => {
     const s = CONTENT.newSong({ seed: 1, style: null });
     expect(s.tracks.every((t) => t.preset !== '')).toBe(true);
-    expect(CONTENT.demos()).toEqual([]);
-    expect(CONTENT.styles()).toEqual([]);
+  });
+});
+
+// CONTENT pointed at the real demos and the new-song builder (the orchestrator's integration
+// step once T13 landed; before that this file asserted that both lists were empty).
+describe('CONTENT', () => {
+  it('offers the demo songs as stored, already carrying their sounds', () => {
+    const demos = CONTENT.demos();
+    expect(demos.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(demos.map((d) => d.id)).size).toBe(demos.length);
+    expect(new Set(demos.map((d) => d.title)).size).toBe(demos.length);
+    expect(CONTENT.demos()).toBe(demos); // the same list each call: nothing is built on demand
+    for (const d of demos) {
+      expect(d.title.length).toBeGreaterThan(0);
+      expect(d.blurb.length).toBeGreaterThan(0);
+      expect(d.song.tracks.every((t) => t.preset !== '')).toBe(true);
+      // Opening a demo goes through no default-sound pass: it plays as it was mixed.
+      expect(withDefaultSounds(d.song)).toBe(d.song);
+    }
+    const first = demos[0]!.song;
+    expect(repairSong(JSON.parse(JSON.stringify(first)))).toEqual(first);
+  });
+
+  it('lists the styles and writes a new song in each', () => {
+    const styles = CONTENT.styles();
+    expect(styles.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(styles.map((s) => s.id)).size).toBe(styles.length);
+    for (const style of styles) {
+      expect(style.label.length).toBeGreaterThan(0);
+      expect(style.blurb.length).toBeGreaterThan(0);
+      const a = CONTENT.newSong({ seed: 7, style: style.id });
+      expect(a.tracks.length).toBeGreaterThanOrEqual(4);
+      expect(a.sections.length).toBeGreaterThanOrEqual(3);
+      expect(a.tracks.every((t) => t.preset !== '')).toBe(true);
+      expect(a.tracks.some((t) => t.clips.some((c) => c.notes.length > 0))).toBe(true);
+      expect(repairSong(JSON.parse(JSON.stringify(a)))).toEqual(a);
+    }
+  });
+
+  it('writes the same song for the same seed and another for another', () => {
+    const style = CONTENT.styles()[0]!.id;
+    const notes = (seed: number): string => JSON.stringify(CONTENT.newSong({ seed, style }).tracks.map((t) => t.clips.map((c) => c.notes)));
+    expect(notes(3)).toBe(notes(3));
+    expect(notes(3)).not.toBe(notes(4));
+  });
+
+  it('makes an empty song, with sounds, for a style the composer does not know', () => {
+    const s = CONTENT.newSong({ seed: 1, style: 'no-such-style' });
+    const empty = CONTENT.newSong({ seed: 1, style: null });
+    expect(s.tracks.map((t) => [t.role, t.kind, t.preset])).toEqual(empty.tracks.map((t) => [t.role, t.kind, t.preset]));
+    expect(s.tracks.every((t) => t.clips.every((c) => c.notes.length === 0))).toBe(true);
+    // A key of Object.prototype is not a style either.
+    expect(CONTENT.newSong({ seed: 1, style: 'toString' }).tracks.every((t) => t.clips.every((c) => c.notes.length === 0))).toBe(true);
   });
 });

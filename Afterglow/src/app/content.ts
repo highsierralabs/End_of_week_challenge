@@ -1,22 +1,16 @@
 // The songs and sounds the studio offers that it did not make from the visitor's own edits: the
-// demo songs, the "new song" builder, and the default sound a new track gets for its role. Until
-// src/demos (T13) lands, the demo list is empty and "new song" makes an empty song; the
-// orchestrator points CONTENT at the real modules here, and nowhere else.
+// demo songs, the "new song" builder, and the default sound a new track gets for its role.
+// CONTENT points at the real modules (src/demos, src/composer) here, and nowhere else.
 //
-// Before changing it: this is the one app file that imports src/presets. src/state makes tracks
-// with no preset (`preset: ''`, `params: {}`), so every place the studio makes a track or an empty
-// song passes it through `soundFor` / `withDefaultSounds` here. A preset is never applied to a
-// track of another instrument kind. When T13 is in, replace CONTENT with:
-//
-//   import { DEMOS, newSong } from '../demos';
-//   import { STYLES, type StyleId } from '../composer';
-//   export const CONTENT: Content = {
-//     demos: () => DEMOS,
-//     styles: () => Object.values(STYLES),
-//     newSong: ({ seed, style }) => withDefaultSounds(style ? newSong({ seed, style: style as StyleId }) : emptySong()),
-//   };
+// Before changing it: this is the one app file that imports src/presets, src/demos and
+// src/composer. src/state makes tracks with no preset (`preset: ''`, `params: {}`), so every
+// place the studio makes a track or an empty song passes it through `soundFor` /
+// `withDefaultSounds` here. A preset is never applied to a track of another instrument kind.
+// Importing src/demos renders nothing: the demo songs are stored data.
 
+import { STYLES, type StyleId } from '../composer';
 import { type InstrumentKind, type Song, type TrackRole } from '../contracts';
+import { DEMOS, newSong } from '../demos';
 import { type Preset, defaultPreset, presetsFor } from '../presets';
 import { emptySong, setArp, setTrackParams } from '../state';
 
@@ -76,7 +70,10 @@ export function withDefaultSounds(song: Song): Song {
 }
 
 export const CONTENT: Content = {
-  demos: () => [],
-  styles: () => [],
-  newSong: () => withDefaultSounds(emptySong()),
+  demos: () => DEMOS,
+  styles: () => Object.values(STYLES),
+  // A style the composer does not know (a stale choice, a typo upstream) makes an empty song
+  // rather than reaching the composer as something it was never written for.
+  newSong: ({ seed, style }) =>
+    withDefaultSounds(style !== null && Object.hasOwn(STYLES, style) ? newSong({ seed, style: style as StyleId }) : emptySong()),
 };
