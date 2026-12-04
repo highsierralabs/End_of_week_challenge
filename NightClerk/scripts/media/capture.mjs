@@ -30,8 +30,8 @@ async function discardScratch() {
   await rm(target,{recursive:true,force:true});
 }
 
-async function makePage(viewport,mobile=false) {
-  const context=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1,reducedMotion:'reduce'});
+async function makePage(viewport,mobile=false,deviceScaleFactor=1) {
+  const context=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor,reducedMotion:'reduce'});
   const page=await context.newPage();
   page.on('pageerror',err=>faults.push(err.message));
   page.on('response',r=>{if(r.status()>=400) faults.push(r.status()+' '+r.url());});
@@ -156,6 +156,24 @@ try {
   await snap(mobile,'phone-dawn',false);
   const layers=['phone-opening','phone-witness','phone-dawn'].map((name,i)=>({name,dest:{x:i*400,y:0,width:390,height:844}}));
   await painter.render(join(output,'phone.jpg'),1190,844,layers,'jpeg');
+
+
+  // A single readable slip for the narrow README. Frame the real jump bar,
+  // entry and both traces at their native phone density.
+  const slipWidth=360, density=2;
+  const slipPage=await makePage({width:slipWidth,height:760},true,density);
+  await slipPage.goto(station.url+'?night=0000VSN');
+  await slipPage.getByRole('heading',{name:'Three knocks'}).waitFor();
+  await slipPage.evaluate(()=>document.fonts.ready);
+  const jumps=await bounds(slipPage,'.desk-jumps');
+  const strip=await bounds(slipPage,'#recorder');
+  const slipHeight=Math.ceil(strip.y+strip.height-jumps.y+8);
+  await slipPage.setViewportSize({width:slipWidth,height:slipHeight});
+  await slipPage.evaluate(y=>scrollTo(0,y),jumps.y);
+  await snap(slipPage,'phone-event',false);
+  const single=join(output,'phone-event.webp');
+  await painter.render(single,slipWidth*density,slipHeight*density,[{name:'phone-event'}],'webp');
+  assert.ok((await stat(single)).size<100000);
 
   const gif=join(output,'night-clerk.gif');
   execFileSync('ffmpeg',['-y','-v','error','-framerate','8','-i',join(frames,'frame-%03d.png'),

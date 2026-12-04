@@ -303,3 +303,4 @@
 | EOWC-CHG-20261204-113 | Give a second reader a code-only address, with offline support and independent calls, that opens directly in mobile or desktop browsers. |
 | EOWC-FIX-20261204-114 | Repeat the night, event and time on Firefox continuation sheets without altering the Chromium paper layout. |
 | EOWC-FIX-20261204-115 | Recognize a retired hosted module, keep a memory-only desk available for private transfer and reopen the public worksheet at the original address. |
+| EOWC-CHG-20261204-116 | Serve a single recorder capture at phone widths and retain the three-panel montage on a wider README. |

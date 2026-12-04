@@ -14,7 +14,7 @@ Work five events at a fictional mountain observatory. File a slip when the stati
 - **Ask for the paper.** Follow the outpost carrier, clock transfer, service ticket and bench tests. An empty reel, a running field recorder and a replay screen mean different things. In the clerk’s margin you can attach an opened reading, capture the current probe or write your reasoning.
 - **Sign once.** Each signed slip keeps its call, note and record of which checks you opened. You can revisit it during the night. At dawn the crew tells you how it handled your actual call. The light table lets you keep an original duty trace fixed and change the records around it to see what would justify a different decision.
 
-![The duty desk, instrument returns and signing controls at a 390-pixel phone width.](docs/screenshots/phone.jpg)
+<picture><source media="(max-width: 640px)" srcset="docs/screenshots/phone-event.webp" width="360" height="720"><img src="docs/screenshots/phone.jpg" alt="The Night Clerk phone desk showing the Three knocks event and both detector traces."></picture>
 
 ## Coming back
 
