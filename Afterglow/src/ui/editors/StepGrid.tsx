@@ -1,7 +1,8 @@
 // The step grid for drum clips: one row per drum lane (kick at the top), one column per 16th.
 // Tap lights a step, tap again for an accent, a third time clears it; drag paints or erases (the
 // first cell decides); press and hold or Shift-click cycles soft, normal, accent; right-click
-// erases. Row labels play their drum. Arrow keys move a cursor; Space or Enter toggles, 1, 2, 3
+// erases. Row labels play their drum. Arrow keys move a cursor; Enter (and Space, when focus came
+// by keyboard: after a click Space plays the song, keys.ts) toggles, 1, 2, 3
 // set the velocity, Delete clears.
 //
 // Before changing it: a stroke draws from a local draft and commits once on release, so a gesture
@@ -20,6 +21,7 @@ import { DRUM_LANES, DRUM_LANE_LABELS, STEPS_PER_BAR, STEPS_PER_BEAT, TICKS_PER_
 import { IconButton, Toggle, toast } from '../kit';
 import { useAudition } from './audition';
 import { REFUSED, commitNotes, roomFor, sameNotes } from './commit';
+import { isKeyboardFocus, spaceOwner } from './keys';
 import {
   VELOCITY, VELOCITY_LABELS, applyChanges, canFold, cellVelocity, cycleStroke, endStroke, extendStroke, setCell,
   startStroke, stepOnPage, stepsPerPage, velocityLevel, visibleLanes, type Stroke,
@@ -94,6 +96,8 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
   const blockH = RULER + lanes.length * rowH;
   const [cursor, setCursor] = useState({ lane: 0, step: 0 });
   const [focused, setFocused] = useState(false);
+  // Whether focus reached the grid by keyboard, read when it arrives (keys.ts says why).
+  const keyFocus = useRef(false);
   const [said, setSaid] = useState('');
 
   // Keep the cursor on a visible lane and inside the clip.
@@ -334,6 +338,7 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
   }
 
   function onDown(e: TargetedPointerEvent<HTMLCanvasElement>) {
+    keyFocus.current = false;
     if (e.pointerType === 'touch') {
       touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.current.size >= 2) {
@@ -477,6 +482,10 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
         case 'PageDown': moveCursor(cursorLane, cursorStep + perPage); return true;
         case 'PageUp': moveCursor(cursorLane, cursorStep - perPage); return true;
         case ' ':
+          // Space is the grid's only with keyboard focus; after a click it plays the song (keys.ts).
+          if (spaceOwner(keyFocus.current) === 'page') return false;
+          setAt(v === null ? VELOCITY.normal : null);
+          return true;
         case 'Enter': setAt(v === null ? VELOCITY.normal : null); return true;
         case '1': setAt(VELOCITY.soft); return true;
         case '2': setAt(VELOCITY.normal); return true;
@@ -570,8 +579,14 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
           aria-colcount={total}
           aria-activedescendant={cellId}
           onKeyDown={onKey}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={(e) => {
+            keyFocus.current = isKeyboardFocus(e.currentTarget);
+            setFocused(true);
+          }}
+          onBlur={() => {
+            keyFocus.current = false;
+            setFocused(false);
+          }}
         >
           <canvas
             ref={surface.canvasRef}

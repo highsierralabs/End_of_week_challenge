@@ -26,6 +26,7 @@ import { Button, toast } from '../kit';
 import { useAudition } from './audition';
 import { REFUSED, commitNotes, roomFor, sameNotes } from './commit';
 import { VELOCITY } from './drum';
+import { isKeyboardFocus, spaceOwner } from './keys';
 import {
   addAt, addOnRow, clampCursorTick, clampVelocity, clampView, dragMove, dragResize, drawLength, duplicate, hitNote, marquee, moveBy,
   noteAtCell, noteKey, pinchView, removeAt, resizeBy, rowToY, selectedIndices, tickToX, velocityTo, xToTick, yToRow, zoomTime,
@@ -83,6 +84,8 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
   // The cursor as used: never past the clip's end, even right after the clip was shortened.
   const cursor = { t: clampCursorTick(cursorState.t, clipLen, snap), p: cursorState.p };
   const [focused, setFocused] = useState(false);
+  // Whether focus reached the roll by keyboard, read when it arrives (keys.ts says why).
+  const keyFocus = useRef(false);
   const [touchUi, setTouchUi] = useState(false);
   const [said, setSaid] = useState('');
 
@@ -562,6 +565,7 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
   }
 
   function onDown(e: TargetedPointerEvent<HTMLCanvasElement>) {
+    keyFocus.current = false;
     const touch = e.pointerType === 'touch';
     setTouchUi(touch);
     if (touch) {
@@ -952,7 +956,8 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
             moveCursor(cursor.t + len, p);
           }
         }
-      } else if (k === ' ') {
+      } else if (k === ' ' && spaceOwner(keyFocus.current) === 'editor') {
+        // Space plays the row only with keyboard focus; after a click it plays the song (keys.ts).
         audition.blip(rows.pitchAt(r), lastVel.current, 300);
       } else if ((k === 'Delete' || k === 'Backspace') && at >= 0) {
         commit(clip.notes, removeAt(clip.notes, [at]), 'Delete note', `Deleted ${noteText(clip.notes[at]!, rows)}`);
@@ -989,8 +994,14 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
         aria-activedescendant={cellId}
         aria-multiselectable="true"
         onKeyDown={onKey}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={(e) => {
+          keyFocus.current = isKeyboardFocus(e.currentTarget);
+          setFocused(true);
+        }}
+        onBlur={() => {
+          keyFocus.current = false;
+          setFocused(false);
+        }}
       >
         <canvas
           ref={surface.canvasRef}

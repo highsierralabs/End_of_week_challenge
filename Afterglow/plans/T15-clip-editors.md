@@ -268,3 +268,14 @@ Decision log (Revision 2). Every finding was fixed; none declined. Regression te
   `shots/t15r2-check.mjs` 40 of 40, no console errors, no horizontal overflow on the phone. Of the
   reviewer's editor demonstrations, run unchanged, the two A11 tests now pass; A1 (line 28, declined), A10
   and A12 (calls adapted as above) still fail as written.
+- 2026-12-03. Space bar (orchestrator's studio-wide decision, after the revision was committed): in both
+  editors Space acts (and is default-prevented) only when focus reached the editor by keyboard; after a
+  click or a tap it is left alone for the page's play/stop shortcut. Enter still acts at the cursor either
+  way. The test is `spaceOwner` in `src/ui/editors/keys.ts` (tests/ui/editors/keys.test.ts). Keyboard focus
+  is read with `:focus-visible` in the focus event and cleared by a pointer press, not read at keydown:
+  in Playwright Chromium a grid focused by a click matched `:focus-visible` false at rest and true inside
+  the Space keydown (a capture listener on window saw true twice; shots/t15r2-fv-probe.mjs). The grid's
+  label still says "Space toggles": it is read by keyboard users, for whom that holds. Browser:
+  `shots/t15r2-check.mjs` 62 of 62 (22 new Space checks at both sizes); `shots/t15-check.mjs` 77 of 77
+  after one check ("desk drums: Space toggles a step on") was changed to Tab into the grid instead of a
+  programmatic focus after mouse clicks.
