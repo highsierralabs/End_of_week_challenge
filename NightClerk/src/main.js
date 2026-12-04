@@ -19,6 +19,7 @@ import { choices, decisionSummary, docket, evidence, slipHead, deskJumps } from 
 
 import { openShelf } from './logbook/shelf.js';
 import { prepareShelf, shelfMarkup, showShare, switchMarkup } from './logbook/view.js';
+import {mountSecondReader} from './second-reader/second-reader.js';
 import { downloadHandover } from './logbook/report.js';
 
 const app = document.querySelector('#app');
@@ -186,6 +187,7 @@ function render(focus = false, save=true) {
       );
   } else {
     document.querySelector('#roster').addEventListener('click',showShelf);
+    mountSecondReader(document.querySelector('#second-reader'),state,slips);
     document.querySelector('#export').addEventListener('click', () => downloadHandover(state, slips));
     document.querySelector('#share').addEventListener('click', () => {
       showModal('<h2 id="book-title">Share this night</h2><div id="share-field"></div>');
@@ -268,7 +270,7 @@ function dawnView() {
     matches +
     ' of your calls matched the standing orders. Open a slip to compare the evidence with the day crew’s finding.</p></div><button id="next" class="sign">Start another night ' +
     icon('arrow') +
-    '</button></div><div class="handover-tools"><button class="log-button" id="roster">Choose a posting</button><button class="log-button" id="export">Save handover</button><button class="log-button" id="share">Share this night</button></div><div class="dawn-list">' +
+    '</button></div><div class="handover-tools"><button class="log-button" id="roster">Choose a posting</button><button class="log-button" id="export">Save handover</button><button class="log-button" id="share">Share this night</button></div><div id="second-reader"></div><div class="dawn-list">' +
     slips
       .map((s, i) => {
         const agreed = s.expected === state.calls[i];

@@ -240,3 +240,4 @@
 | EOWC-CHG-20261204-050 | Synchronize silent and optional audible replay with the recorder sample cursor and verify signed docket labels on a narrow screen. |
 | EOWC-CHG-20261204-051 | Add an opt-in content-versioned offline station scoped to this challenge, with verified resources and a network-independent duty flow. |
 | EOWC-CHG-20261204-052 | Add reproducible desktop and narrow touch flows in three browser engines and a bandwidth-constrained cold performance measurement. |
+| EOWC-CHG-20261204-053 | Add optional five-call receipts for comparing independently played nights without sharing personal notes or changing a signature. |

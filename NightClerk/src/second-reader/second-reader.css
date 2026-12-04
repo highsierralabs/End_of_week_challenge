@@ -1,0 +1,42 @@
+.second-reader {
+  margin-block: 1rem;
+  border-block: 1px solid #a5b4aa;
+  color: #233e39;
+}
+.second-reader summary {
+  cursor: pointer;
+  padding: .85rem .25rem;
+  font-weight: 650;
+}
+.reader-sheet { padding: 0 .25rem 1rem; max-width: 46rem; }
+.reader-sheet p { margin: .5rem 0 1rem; }
+.reader-sheet label { display: block; font-weight: 600; }
+.reader-sheet textarea {
+  display: block;
+  width: 100%;
+  margin: .35rem 0;
+  padding: .55rem;
+  border: 1px solid #85998d;
+  border-radius: .25rem;
+  color: #18362e;
+  background: #fffef8;
+  font: 1rem/1.35 var(--mono, monospace);
+  resize: vertical;
+}
+.reader-sheet form { margin-top: 1.1rem; }
+.reader-sheet button { min-height: 44px; padding: .4rem .85rem; }
+.reader-message:empty { margin: 0; }
+.reader-sheet table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.reader-sheet caption { text-align: left; font-weight: 650; padding: .5rem 0; }
+.reader-sheet th, .reader-sheet td {
+  text-align: left;
+  vertical-align: top;
+  padding: .5rem .3rem;
+  border-bottom: 1px solid #a5b4aa;
+  overflow-wrap: anywhere;
+}
+.reader-sheet .other-call { background: #e7eee7; }
+.reader-sheet th:first-child { width: 39%; }
+.reader-sheet th small { display: block; font: .78rem/1.5 var(--mono, monospace); }
+.reader-sheet .other-call strong { display: block; font-size: .85em; }
+@media print { .second-reader { display: none; } }

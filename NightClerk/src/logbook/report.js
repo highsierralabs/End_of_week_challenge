@@ -2,6 +2,7 @@ import { ORDERS } from '../core.js';
 import {codeOf} from '../roster/identity.js';
 import {comparisonReply} from '../comparison/comparison.js';
 import { html, number } from '../desk/format.js';
+import {receiptFor} from '../second-reader/second-reader.js';
 import {evidencePaper} from './packet.js';
 import {crewReply} from '../day-crew/reply.js';
 import {marginSummary} from '../margins/margin.js';
@@ -88,7 +89,7 @@ export function handoverDocument(shift, slips) {
     code +
     '</small><h1>Dawn handover</h1><p>Five signed events from Night Clerk. Kept from a fictional station shift.</p><nav aria-label="Event index"><ol>' + slips.map((s,i)=>'<li><a href="#event-'+number(i)+'">'+html(s.time)+' · '+html(s.title)+'</a></li>').join('') + '</ol></nav></header><main>' +
     entries.join('') +
-    '</main><footer>All measurements and records are synthetic. This standalone copy can be read offline.</footer></html>'
+    '</main><footer><p><b>Second reader receipt</b> · '+html(receiptFor(shift))+'</p>All measurements and records are synthetic. This standalone copy can be read offline.</footer></html>'
   );
 }
 export function downloadHandover(shift, slips) {
