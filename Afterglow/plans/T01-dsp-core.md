@@ -1,7 +1,7 @@
 ---
 id: T01
 title: DSP core primitives
-status: in-progress
+status: done
 owner: Opus
 owns:
   - src/dsp/core/
@@ -78,12 +78,60 @@ Keep these names and shapes. Add methods if you need them; do not remove or rena
 
 ## Progress
 
-- [ ] rng, math, smooth
-- [ ] osc
-- [ ] filter
-- [ ] env, lfo
-- [ ] delay
-- [ ] fft
-- [ ] tests green, speeds noted here
+- [x] rng, math, smooth
+- [x] osc
+- [x] filter
+- [x] env, lfo
+- [x] delay
+- [x] fft
+- [x] tests green, speeds noted here (59 tests in `tests/dsp/core/`, `npm run check:task -- T01` PASS, 2026-12-03)
 
 ## Decision log
+
+- **PolyBlepOsc uses windowed-sinc BLEP/BLAMP tables, not two-sample polynomials.** Measured first
+  with the 2-point polyBLEP: worst alias of a 3520 Hz saw -25 dB re the fundamental (at 23.4 kHz),
+  hard sync -34 dB, both failing the Checks; no polynomial residual can suppress a harmonic 640 Hz
+  above Nyquist. The tables are a 64-tap Kaiser-windowed sinc (cutoff 0.45 fs, beta 8) and its
+  integral, 64 phases per sample, linearly interpolated. Measured after: 3520 Hz saw -102 dB, pulse
+  -102 dB, triangle -117 dB, 7040 Hz saw -97 dB, hard sync -110 dB. Class name and interface kept.
+- **PolyBlepOsc output is 32 samples late** (`OSC_LATENCY`, exported). The linear-phase residual
+  needs 32 samples of look-ahead. It also makes hard sync band-limited on both sides of the reset
+  for free. `phase`, `wrapped`, `wrapFraction` describe the sample being computed, so a master and
+  slave stay aligned. Mixing it with an undelayed SineOsc shifts that sine by 0.67 ms; use
+  PolyBlepOsc's 'sine' shape when alignment matters (a sub oscillator).
+- **Hard sync protocol:** `master.next(); if (master.wrapped) slave.syncTo(master.wrapFraction); slave.next();`
+  `wrapFraction` was added for this (samples since the wrap, 0..1). Value and slope jumps are both
+  corrected, so synced triangle and sine are band-limited too.
+- **The +-1.2 output bound holds for saw, triangle and sine at every pitch, and for the pulse up to
+  440 Hz at widths 0.1..0.9.** It cannot hold for an accurately band-limited pulse higher up: once
+  only the fundamental is below the cutoff, a pulse is its DC plus a sine of amplitude
+  (4/pi) sin(pi w), up to about 1.45 (a square above ~7 kHz is 4/pi = 1.27). Narrow pulses a few
+  samples wide add their two edges' Gibbs ripple (1.22 measured at 1 kHz, width 0.1). Tests assert
+  1.2 where it holds, 1.25 for 1 kHz pulses and 1.5 anywhere. Headroom is the mixer's business.
+- **Ladder:** four TPT one-poles; the tanh in the feedback is handled by linearising it around the
+  linear zero-delay solution (tanh(y) = T y with T from the linear estimate), then solving the
+  zero-delay equation again with gain k T. T is in (0, 1], so saturation can only lower the loop gain:
+  stable at any cutoff, resonance or modulation rate. resonance 0..1 maps to k = 0..4.3;
+  self-oscillation starts near resonance 0.93 (measured), exactly at the cutoff because of the
+  prewarping. The input is scaled by 1 + k, so linear passband gain is 1 at any resonance (bass loss
+  measured under 6 dB to resonance 0.9). Drive crossfades the input into tanh(x (1 + 9 drive)).
+  Measured response at resonance 0: -12 dB at cutoff, -49.8 dB two octaves up, -25.9 dB per octave
+  between 4 and 8 times the cutoff.
+- **Time definitions:** Smoother `timeMs` = time to settle within 1% of a step. Adsr attack = 0 to 1
+  (it aims at 1.3, so the curve is near-linear but rounded); decay and release = remaining distance
+  falls 60 dB. Envelopes go idle (and output exactly 0) below -80 dB. Minimum times: attack 0.5 ms,
+  decay and release 1 ms.
+- **DelayLine convention:** write, then read; `read(0)` is the sample just written. Comb and Allpass
+  take whole-sample delays (Freeverb and Schroeder forms).
+- **Rng.fork(salt)** depends only on the generator's seed and the salt, not on how many numbers were
+  drawn, so `rng.fork(voiceIndex)` is the same stream whenever it is called.
+- **Additions beyond the plan's list:** `flush` (denormal guard), `OSC_LATENCY`, `PolyBlepOsc.wrapFraction`,
+  `SineOsc.phase`, `Noise.reset`, `Svf.bpNorm` (band-pass at unity peak gain), `Biquad.magnitudeDb(hz)`
+  (for UI curves), `Smoother.setTime`, `Adsr.value`, `DecayEnv.value`, `Lfo.phase`,
+  `DelayLine.maxDelay`, `magnitudes(..., window = 'hann' | 'blackmanHarris')`, types `OscShape`,
+  `LfoShape`, `WindowKind`. fft helpers analyse the last power-of-two block of a signal.
+- **Speeds** (vitest in Node 24 on the development machine, ms per million samples, one run,
+  printed by `tests/dsp/core/speed.test.ts`): PolyBlepOsc saw 440 Hz 16.1, saw 3520 Hz 16.7;
+  SineOsc 25.2; Ladder 83.1 (fixed cutoff), 120.2 (`set()` every sample); Svf 25.2 (fixed),
+  69.8 (`set()` every sample). Each `set()` costs one `Math.tan`; instruments can update filter
+  coefficients every few samples if the budget gets tight.
