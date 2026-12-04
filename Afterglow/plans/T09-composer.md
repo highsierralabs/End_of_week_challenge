@@ -1,7 +1,7 @@
 ---
 id: T09
 title: Composer
-status: done
+status: in-progress
 owner: Astra
 owns:
   - src/composer/
@@ -130,3 +130,51 @@ looks like music you would be content to hear.
 - The final score shows E2/E3 on the outrun offbeats, two long attacks per dreamwave call, E2/F2 against the darksynth Phrygian change, Em7 to A in the short nightdrive chorus, and an arcade half-bar turnaround to D-sharp diminished. Review covered written timing, pitch, articulation and instrumentation. The audio mix belongs to T13.
 - To print the scores again, run `npx vitest run tests/composer/print.test.ts --pool=threads --configLoader native --reporter=verbose --silent=false --no-color`.
 - The plain `npm run check:task -- T09` passed with 265 tests across two files, including 50 seeds in every style. TypeScript and ESLint reported zero T09 diagnostics.
+
+## Revision 2 (2026-12-03): a deeper composer
+
+Recorded by the orchestrator. The composer is the thinnest part of the build (about 670 lines),
+and it is what a visitor's "New song" and, soon, "Write this part" will be judged by. The demo
+builder (plans/T13-demos.md) reported that the sketches' intro and break assignments varied so
+little across styles and seeds that every one of the six demos needed an entrance or a
+transition arranged by hand.
+
+Deepen it without changing its interface (`src/composer/index.ts`: every export keeps its name
+and signature; new options are optional and additive) or its guarantees (seeded and repeatable,
+in key, registers per role, pure):
+
+- **Arrangement** (`composeSong`): several distinct section plans per style, chosen by the seed:
+  intros that differ in kind (an arpeggio alone, bass and drums, a pad swell, the hook stated
+  bare), builds that add roles or density bar by bar, breaks that differ (drums out, bass out,
+  half-time, pad and lead only), a last chorus that is fuller than the first, outros that take
+  roles away. Across seeds a style must produce visibly different shapes.
+- **Drums**: more pattern families per style (half-time, tom grooves, sixteenth hats with
+  open-hat lifts, layered claps), A and B variations inside a section, ghost notes, and fills of
+  several kinds (snare roll, tom run, a stop, a crash on the downbeat that follows).
+- **Bass**: more behaviours (syncopated octaves, sustained notes with pickups, approach runs
+  into a change, answering the kick), chosen by style and section.
+- **Lead**: motif development that reads as written: a motif stated, repeated, varied by
+  sequence or by rhythm, and answered; phrases that end on stable tones; a register arc over a
+  section; rests.
+- **Chords, pads, arpeggio sources**: comping rhythms by style, voicings that keep the top line
+  smooth, pads whose top note moves.
+- **Progressions**: a larger pool per style, with eight-bar progressions and turnarounds, and
+  the borrowed chords the genre uses.
+- **`varyPart`**: variations that keep a part recognisable (the same motif, the same groove).
+
+Checks: every existing test in `tests/composer/` still passes with no assertion weakened. New
+tests for variety, per style over 50 seeds: at least four distinct section-activity layouts; at
+least three distinct intro kinds and two break kinds; drum patterns of main sections fall into
+at least three families; fills of at least three kinds; leads whose second phrase is a
+variation of the first (shares rhythm or contour) in at least 70% of seeds. The printed scores
+(one per style) reviewed by reading, as before, and two contrasting seeds per style printed
+side by side to show the difference. The callers must still work: `tests/demos` (ordinary) and
+`tests/app` pass unchanged; report any that fail rather than editing them.
+
+Progress:
+
+- [ ] arrangement plans
+- [ ] drums, bass
+- [ ] lead, chords, pads, progressions
+- [ ] varyPart
+- [ ] variety tests green; scores read; callers' tests pass

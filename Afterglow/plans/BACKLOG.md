@@ -11,7 +11,9 @@ smoke test on a clean export of the committed tree.
 
 | Work | Plan | Builder |
 |---|---|---|
-| DSP core and subtractive synth rendered by block: no garbage in the audio thread, lower cost | T01 rev 2, T02 rev 2 | Opus |
+| Drum machine rendered by block: the last large source of garbage in the audio thread | T04 rev 2 | Opus |
+| The composer in the studio: write this part, vary this part | T19 | Opus |
+| A deeper composer: arrangement, drums, bass, lead | T09 rev 2 | Codex Astra |
 | Engine: the independent review's findings (pump envelope, recompile on every edit, swing and tempo edits, play once, and more) | T06 rev 2 | Opus |
 | Audio host: the review's findings (recorder failures, fault restart, message ordering, visual timing) | T07 rev 2 | Opus |
 | FM synth: allocation per note event; timing and heap tests moved to the slow suite | T03 rev 3 | Codex Astra |
@@ -28,7 +30,13 @@ smoke test on a clean export of the committed tree.
    stop an endless section loop and can catch the next pass's downbeat. Needs the engine to
    play a section a set number of times and then end: a contract addition (`play` with a loop
    count) for after the engine and host revisions have landed. Whole-song video is unaffected.
-4. **Re-measure the whole studio** after the block-rendering revisions (`npm run test:slow`):
+4. **Find what the assembled studio still allocates.** Measured 2026-12-03 21:13, each in its
+   own process: about 9,000 B per audio block with everything playing, 543 B with the drum
+   machine silenced. The drums' block rendering (in flight) should remove the first; the 543
+   is unexplained: the synths, FM and rack measured alone add up to about 10 B per block at
+   this song's density. Profile the engine with the real instruments (V8's sampling heap
+   profiler found the synth's and FM's) once the drums are done, then set thresholds.
+   **Re-measure the whole studio** after the block-rendering revisions (`npm run test:slow`):
    cost by part and garbage per block, and add thresholds to the integration tests once the
    numbers have settled. Then decide whether a phone needs an economy mode (fewer voices, a
    lighter reverb) on top.
