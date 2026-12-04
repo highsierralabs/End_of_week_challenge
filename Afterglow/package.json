@@ -1,0 +1,37 @@
+{
+  "name": "afterglow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Afterglow: a synth studio in the browser. Write an 80s track on a step sequencer with modeled synths and a drum machine, watch it move, and take it away as sound, a link or a video.",
+  "license": "MIT",
+  "homepage": "https://highsierralabs.github.io/End_of_week_challenge/afterglow/",
+  "type": "module",
+  "engines": {
+    "node": ">=24.14.1 <25"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "check:task": "node scripts/check-task.mjs",
+    "plans:check": "node scripts/check-task.mjs --plans",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "eslint": "10.16.0",
+    "playwright": "1.64.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vite": "8.3.5",
+    "vitest": "5.1.0"
+  },
+  "dependencies": {
+    "@preact/signals": "2.11.4",
+    "preact": "11.2.0"
+  }
+}

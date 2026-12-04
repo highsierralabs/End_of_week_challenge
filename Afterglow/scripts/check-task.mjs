@@ -1,0 +1,106 @@
+// PURPOSE: Run the build's gates for one plan's owned paths only, so agents working in parallel
+//          in the same tree can each tell whether their own part is clean while the others are
+//          mid-edit. Also checks the plan files themselves.
+// USAGE:   node scripts/check-task.mjs T03        typecheck + lint + tests, reported for T03's paths
+//          node scripts/check-task.mjs --plans    every plan parses; no path is owned by two plans
+// OUTPUT:  ASCII lines and "check:task <id>: PASS" or "FAIL"; exit 0 / 1.
+// VERSION HISTORY:
+//   1.0  2026-12-03  Initial release.
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const root = join(import.meta.dirname, '..');
+const plansDir = join(root, 'plans');
+
+function readPlans() {
+  const plans = [];
+  for (const file of readdirSync(plansDir).filter((f) => /^T\d+.*\.md$/.test(f)).sort()) {
+    const text = readFileSync(join(plansDir, file), 'utf8').replace(/\r\n/g, '\n');
+    const m = /^---\n([\s\S]*?)\n---\n/.exec(text);
+    if (!m) { plans.push({ file, error: 'no frontmatter' }); continue; }
+    const plan = { file, owns: [], depends: [] };
+    let list = null;
+    for (const line of m[1].split('\n')) {
+      const item = /^\s+-\s+(.*)$/.exec(line);
+      if (item && list) { plan[list].push(item[1].trim()); continue; }
+      const kv = /^([a-z]+):\s*(.*)$/.exec(line);
+      if (!kv) continue;
+      const [, key, value] = kv;
+      if (key === 'owns' || key === 'depends') {
+        list = key;
+        const inline = /^\[(.*)\]$/.exec(value);
+        if (inline) { plan[key] = inline[1].split(',').map((s) => s.trim()).filter(Boolean); list = null; }
+      } else { plan[key] = value.trim(); list = null; }
+    }
+    plans.push(plan);
+  }
+  return plans;
+}
+
+function checkPlans(plans) {
+  let ok = true;
+  const say = (msg) => { console.log(`FAIL ${msg}`); ok = false; };
+  const seen = new Map();
+  for (const p of plans) {
+    if (p.error) { say(`${p.file}: ${p.error}`); continue; }
+    for (const key of ['id', 'title', 'status', 'owner', 'updated']) if (!p[key]) say(`${p.file}: missing ${key}`);
+    if (p.id && !p.file.startsWith(p.id)) say(`${p.file}: id ${p.id} does not match the file name`);
+    if (!['planned', 'in-progress', 'done', 'dropped'].includes(p.status)) say(`${p.file}: status "${p.status}"`);
+    for (const path of p.owns) {
+      for (const [other, owner] of seen) {
+        if (path.startsWith(other) || other.startsWith(path)) say(`${path} (${p.id}) overlaps ${other} (${owner})`);
+      }
+      seen.set(path, p.id);
+    }
+    for (const d of p.depends) if (!plans.some((q) => q.id === d)) say(`${p.file}: depends on unknown ${d}`);
+  }
+  return ok;
+}
+
+const run = (cmd, args) => spawnSync(cmd, args, { cwd: root, encoding: 'utf8', shell: true });
+const norm = (s) => s.replace(/\\/g, '/');
+
+const arg = process.argv[2];
+const plans = readPlans();
+if (!arg) { console.log('usage: node scripts/check-task.mjs <plan id> | --plans'); process.exit(1); }
+if (arg === '--plans') {
+  const ok = checkPlans(plans);
+  console.log(`plans: ${plans.length} files, ${ok ? 'PASS' : 'FAIL'}`);
+  process.exit(ok ? 0 : 1);
+}
+
+const plan = plans.find((p) => p.id === arg);
+if (!plan) { console.log(`no plan with id ${arg}`); process.exit(1); }
+const owned = plan.owns.map(norm);
+const mine = (path) => owned.some((o) => norm(path).startsWith(o));
+let failed = false;
+
+// 1. Typecheck the whole project, report only diagnostics in owned paths.
+const tsc = run('npx', ['tsc', '--noEmit', '-p', 'tsconfig.json', '--pretty', 'false']);
+const diags = (tsc.stdout + tsc.stderr).split('\n').filter((l) => /^[^\s(]+\(\d+,\d+\): error/.test(l));
+const own = diags.filter((l) => mine(l.split('(')[0]));
+console.log(`typecheck: ${own.length} error(s) in ${arg}'s paths (${diags.length - own.length} elsewhere, not yours)`);
+for (const l of own) console.log(`  ${l}`);
+if (own.length) failed = true;
+
+// 2. Lint the owned paths that exist.
+const lintable = owned.filter((o) => existsSync(join(root, o)) && !/\.(md|html|css|json)$/.test(o) && !o.startsWith('docs/') && !o.startsWith('plans/') && !o.startsWith('public/'));
+if (lintable.length) {
+  const lint = run('npx', ['eslint', '--max-warnings', '0', '--no-warn-ignored', ...lintable]);
+  console.log(`lint: ${lint.status === 0 ? 'clean' : 'FAILED'}`);
+  if (lint.status !== 0) { console.log(lint.stdout + lint.stderr); failed = true; }
+} else console.log('lint: nothing to lint yet');
+
+// 3. Run the owned tests.
+const tests = owned.filter((o) => o.startsWith('tests/') && existsSync(join(root, o)));
+if (tests.length) {
+  const vt = run('npx', ['vitest', 'run', ...tests]);
+  const tail = (vt.stdout + vt.stderr).split('\n').filter((l) => /Test Files|Tests|FAIL|✗|×|Error/.test(l)).slice(0, 40);
+  console.log(`tests: ${vt.status === 0 ? 'passed' : 'FAILED'}`);
+  for (const l of tail) console.log(`  ${l.replace(/[^\x20-\x7e]/g, '?')}`);
+  if (vt.status !== 0) failed = true;
+} else console.log('tests: none owned yet');
+
+console.log(`check:task ${arg}: ${failed ? 'FAIL' : 'PASS'}`);
+process.exit(failed ? 1 : 0);
