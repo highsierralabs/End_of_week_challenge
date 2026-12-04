@@ -306,3 +306,4 @@
 | EOWC-CHG-20261204-116 | Serve a single recorder capture at phone widths and retain the three-panel montage on a wider README. |
 | EOWC-CHG-20261204-117 | Add aligned time ticks and an amplitude reference to each signed or blank paper trace while preserving native sample placement. |
 | EOWC-CHG-20261204-118 | Compare deployed station and gallery bytes and exercise two independent browser journeys including an offline phone-profile return. |
+| EOWC-FIX-20261204-119 | Make native Android screen-reader focus cover the signed order row and verify touch targets, keyboard selection and stored citations. |

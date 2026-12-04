@@ -247,6 +247,13 @@ async function transferThroughFiles(page) {
   } finally {adb('reverse','--remove','tcp:'+port);await clean.close();}
 }
 
+if(process.argv[7]==='talkback') {
+  const {runTalkback}=await import('./android-talkback.mjs');
+  await runTalkback({adb,shell,key,tap,openChrome,attach,openAddress});
+  await new Promise(resolve=>process.stdout.write('',resolve));
+  process.exit(0);
+}
+
 const host=await pagesHost();
 const devicePort=adb('reverse','tcp:0','tcp:'+new URL(host.url).port);
 assert.match(devicePort,/^\d+$/);

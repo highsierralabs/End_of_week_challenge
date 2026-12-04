@@ -1,6 +1,9 @@
 # Run in a separate PowerShell 7 process on Windows after npm ci and npm run build.
 # No Android downloads, APK installs, AVD listing or physical-device discovery.
-param([string]$Sdk = (Join-Path $env:LOCALAPPDATA 'Android/Sdk'))
+param(
+    [string]$Sdk = (Join-Path $env:LOCALAPPDATA 'Android/Sdk'),
+    [ValidateSet('visit','talkback')][string]$Mode = 'visit'
+)
 $ErrorActionPreference='Stop'
 $project=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $emulator=Join-Path $Sdk 'emulator/emulator.exe'
@@ -65,7 +68,7 @@ try {
     & $adb -P $serverPort -s $serial shell cmd connectivity airplane-mode enable
     & $adb -P $serverPort -s $serial shell svc wifi disable
     & $adb -P $serverPort -s $serial shell svc data disable
-    & node (Join-Path $PSScriptRoot 'android-visit.mjs') $stage $adb $serverPort $serial $debugPort
+    & node (Join-Path $PSScriptRoot 'android-visit.mjs') $stage $adb $serverPort $serial $debugPort $Mode
     if ($LASTEXITCODE -ne 0) {throw 'The mobile Chrome visit did not complete.'}
 } finally {
     if ($guest -and -not $guest.HasExited) {

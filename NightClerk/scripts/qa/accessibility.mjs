@@ -33,7 +33,20 @@ try {
   const read = page.locator('.reading-state').first();
   assert.equal(await read.isVisible(), true);
   assert.equal(await read.textContent(), 'Read');
-  await page.locator('.order').first().tap();
+  // The native radio determines the Android screen reader's focus bounds.
+  for (const name of [/^File event/, /^Dawn watchlist/, /^Wake scientist/]) {
+    const radio = page.getByRole('radio', { name });
+    const row = radio.locator('..');
+    const control = await radio.boundingBox();
+    const label = await row.boundingBox();
+    for (const size of ['width', 'height']) {
+      assert.ok(Math.abs(control[size] - label[size]) <= 2, 'Radio must cover its visible order');
+    }
+    await row.tap({ position: { x: label.width - 5, y: label.height / 2 } });
+    assert.equal(await radio.isChecked(), true);
+  }
+  await page.locator('.order').first().tap({ position: { x: 5, y: 10 } });
+  assert.equal(await page.getByRole('radio', { name: /^File event/ }).isChecked(), true);
   await page.locator('#sign').tap();
   await page.getByRole('button', { name: /Review event 01/ }).waitFor();
   await audit(page, 'next slip with signed docket entry');
