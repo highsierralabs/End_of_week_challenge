@@ -11,7 +11,7 @@ export function routeBook(slips,{portable=false}={}) {
     const label='Slip '+number(index)+' · '+html(slip.title);
     const target=portable?'<a href="#event-'+number(index)+'">'+label+'</a>':
       '<button type="button" class="text-button" data-review="'+index+'">'+label+'</button>';
-    return '<li class="switchboard-stop"><div class="switchboard-heading"><time>'+html(slip.time)+'</time>'+target+'</div>'+
+    return '<li class="switchboard-stop"><div class="switchboard-heading"><time>'+html(slip.time)+'</time> '+target+'</div>'+
       (entries?'<ul>'+entries+'</ul>':'<p>No new entry on this copy.</p>')+'</li>';
   }).join('');
   const contents='<p>Read down the five copies to see which entries had reached the desk when each event arrived. Times are station local.</p>'+

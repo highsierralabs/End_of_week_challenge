@@ -44,7 +44,7 @@ function prepareStage(state,slot,stamp,r) {
       transfer(state,stamp-15,other(state.source),pick(r,['signed','signed','held','withdrawn']),'Inez');
       break;
     case 2:
-      add(state,stamp-14,'Roll '+rollName(state.roll)+' lifted. Inez set the used roll in its tin. The pickup selector remained sealed.');
+      add(state,stamp-14,'Roll '+rollName(state.roll)+' lifted. Inez set the used roll in its tin. The selector seal remained intact.');
       state.roll++;
       state.mounted=r()<0.53;
       if(state.mounted) add(state,stamp-5,'Roll '+rollName(state.roll)+' mounted. Len saw the spool turning on the local drive contact.');

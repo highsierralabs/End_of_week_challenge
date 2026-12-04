@@ -1,0 +1,194 @@
+{
+  "sample": "first-courier",
+  "protocol": "Fresh blinded model reader, then revision review by the same reader before disclosure of the crew key.",
+  "date": "2026-12-04",
+  "first": {
+    "sourceSHA256": "1ba28ffb2ba695304618f33086fb339093d4db1153d5e526765e31c93fb26ee0",
+    "judgmentsSHA256": "f49ea756f51ada444e30a6c1fcf27a6ba500b4bffe9c52aa3320baaf98ddd972",
+    "outcomes": [
+      "watch",
+      "watch",
+      "watch",
+      "file",
+      "wake",
+      "file",
+      "wake",
+      "wake",
+      "watch",
+      "file",
+      "watch",
+      "watch",
+      "wake",
+      "wake",
+      "watch",
+      "file",
+      "file",
+      "file",
+      "wake",
+      "wake",
+      "file",
+      "watch",
+      "watch",
+      "file",
+      "wake"
+    ]
+  },
+  "revision": {
+    "sourceSHA256": "33ef1f5295a4dc25f81d2ae8a6c7b381f2fb5fce1f1401966ffe57fc889d82ba",
+    "judgmentsSHA256": "8a8a9baba938f9dc19905e76b67460a88974d603a4da5d3e78ce98e0312bf46b",
+    "outcomes": [
+      "watch",
+      "watch",
+      "watch",
+      "file",
+      "wake",
+      "file",
+      "wake",
+      "wake",
+      "watch",
+      "file",
+      "watch",
+      "watch",
+      "wake",
+      "wake",
+      "watch",
+      "file",
+      "file",
+      "file",
+      "wake",
+      "wake",
+      "file",
+      "watch",
+      "watch",
+      "file",
+      "wake"
+    ]
+  },
+  "revisedJudgments": [
+    {
+      "id": "R01",
+      "call": "watch",
+      "reason": "The 22:06 request for Juniper pickup was held unsigned at 22:11. J-28 therefore replays the three hut crests. The sealed key supplies no cause and both archive trials were complete."
+    },
+    {
+      "id": "R02",
+      "call": "watch",
+      "reason": "Sol retained the Juniper input and roll. Adding 20 ms to its three stamps puts each 48 ms behind the corresponding hut mark. The key contacts preceded opening, and the archive took all eight delivered lamps."
+    },
+    {
+      "id": "R03",
+      "call": "watch",
+      "reason": "J-14 was mounted after the 20:01 replay seal and reproduces both hut marks. The two key contacts occurred before strip opening, so the crests remain unexplained."
+    },
+    {
+      "id": "R04",
+      "call": "file",
+      "reason": "The key drove both heads upward at 184, 464, 784 and 1052 ms. J-14 was on field pickup after the 02:11 seal and is blank. The later drive stamp proves only paper travel, but the hut-time ticket already accounts for every crest."
+    },
+    {
+      "id": "R05",
+      "call": "wake",
+      "reason": "The 20:15 seal routes the field pickup to J-28. Its corrected times are 132 and 348 ms, each 8 ms from its hut crest. Adding 4 ms of guard error meets the inclusive 12 ms limit. Both key contacts happened earlier."
+    },
+    {
+      "id": "R06",
+      "call": "file",
+      "reason": "Sol and Len sealed replay at 04:44, superseding the 02:32 field connection. The key fed both heads at 260, 532 and 860 ms in the observed upward direction. The copied stamps and two full archive returns fit."
+    },
+    {
+      "id": "R07",
+      "call": "wake",
+      "reason": "After the empty bed, J-29 was mounted at 02:15 and the field pickup sealed at 02:30. Its four corrected times are 8 ms early, within the 12 ms limit even with 4 ms of clock error. The socket was sealed."
+    },
+    {
+      "id": "R08",
+      "call": "wake",
+      "reason": "The 22:27 countersignature switched J-30 to hut replay, so those three matching times are copies. Both fresh trials delivered four lamps at the tap, but the archive recorded two and then three. That loss is ongoing."
+    },
+    {
+      "id": "R09",
+      "call": "watch",
+      "reason": "The roll change preserved the field input. Applying the opening offset puts both field marks 4 ms from the hut notches, but the closing guard is absent and drift is unbounded. Both key contacts occurred before the strip."
+    },
+    {
+      "id": "R10",
+      "call": "file",
+      "reason": "The 00:18 log records an empty bed, so there is no Juniper sheet to compare. The connected key drove both heads downward at exactly 184 and 416 ms, and both live archive returns were complete."
+    },
+    {
+      "id": "R11",
+      "call": "watch",
+      "reason": "Inez sealed replay at 20:29 and mounted J-13 at 20:35. Its two stamps therefore copy the hut times. The two key contacts each came 1800 ms too soon to explain the crests."
+    },
+    {
+      "id": "R12",
+      "call": "watch",
+      "reason": "The countersigned patch connects the field pickup. J-14 corrects to 192 and 472 ms, covering only two of three crests. The key stamped all three hut times on the isolated spare only. The 712 ms crest remains unsupported."
+    },
+    {
+      "id": "R13",
+      "call": "wake",
+      "reason": "Sol retained the field input. Its three corrected differences are 12 ms each, which exceeds the tolerance once 4 ms of clock error is included. The live archive recorded only one of four delivered lamps on each trial."
+    },
+    {
+      "id": "R14",
+      "call": "wake",
+      "reason": "Sol requested replay, but the second signature was held. J-14 thus remains on field pickup and lacks the third crest. Both fresh trials lost one of four delivered lamps, establishing an active archive fault."
+    },
+    {
+      "id": "R15",
+      "call": "watch",
+      "reason": "The 22:32 entry holds the patch for a second signature. J-13 still replays the hut and its identical marks supply no field evidence. The key was disconnected and both lamp batches were complete."
+    },
+    {
+      "id": "R16",
+      "call": "file",
+      "reason": "The key fed both heads downward at 236 and 524 ms. The held patch left replay in place when J-14 was mounted. The roll-lift phrase “pickup selector” could suggest a field connection, but the recorded seal explicitly identifies replay."
+    },
+    {
+      "id": "R17",
+      "call": "file",
+      "reason": "The connected key printed one upward contact per hut crest at 196, 452, 764 and 1068 ms. J-31 is blank after the field connection was sealed. Both fresh archive trials passed on the replacement west drawer."
+    },
+    {
+      "id": "R18",
+      "call": "file",
+      "reason": "Neither replay request received a second signature. The 02:33 stamp covers drive travel only, and J-29 remains a blank field return. The key fed both heads at 220, 484 and 696 ms, explaining all three crests."
+    },
+    {
+      "id": "R19",
+      "call": "wake",
+      "reason": "The held replay request leaves J-29 on field pickup after the splice. Subtracting 48 ms gives 192 and 440 ms, each 8 ms from its notch and within 12 ms including error. The coincident key contacts printed on the isolated spare only."
+    },
+    {
+      "id": "R20",
+      "call": "wake",
+      "reason": "The east drawer received all four check lamps when installed. At this bell it recorded only three and then two despite four delivered in each fresh trial. The paired hut notches are copied onto J-31 through replay."
+    },
+    {
+      "id": "R21",
+      "call": "file",
+      "reason": "The key drove all four upward hut crests at their recorded times. J-29 stayed on field pickup through the drive acceptance, but every corrected field mark is 48 ms late. The archive received both full batches."
+    },
+    {
+      "id": "R22",
+      "call": "watch",
+      "reason": "J-30 is on independent pickup. The opening correction puts both field marks 72 ms early, and without the closing guard drift remains unbounded. All key contacts preceded the strip."
+    },
+    {
+      "id": "R23",
+      "call": "watch",
+      "reason": "J-28 carries hut replay under the 20:17 seal. The seemingly exact key stamps at 272 and 524 ms printed on the isolated spare only, leaving both hut crests without a cause or independent return."
+    },
+    {
+      "id": "R24",
+      "call": "file",
+      "reason": "The drive-only acceptance left J-15 on field pickup. Its intact sheet is blank. The key ticket independently explains all four upward hut crests at their exact times, even with a closing guard missing from the field comparison."
+    },
+    {
+      "id": "R25",
+      "call": "wake",
+      "reason": "The replay request was held. Each of the three independent pickup stamps corrects to 4 ms from its hut crest, within 12 ms including error. The key was disconnected. The archive also recorded only three and then one of four delivered lamps."
+    }
+  ]
+}

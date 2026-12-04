@@ -81,6 +81,8 @@ test('the four public papers reproduce every ruling and a title permits every ca
       assert.equal(out.Carrier,roll||'No roll mounted');
       const seal=previous.findLast(e=>e.entry.startsWith('Selector sealed on '));
       assert.equal(out['Running seal'],seal.time+' · '+seal.entry);
+      assert.deepEqual(slip.checks[0].exhibit.rows.filter(([label])=>label.startsWith('Log · ')),
+        slip.changeLog.map(event=>['Log · '+event.time,event.entry]));
       const raw=out['Carrier stamps (ms)'];
       assert.equal(raw==='No sheet',roll===null);
       assert.equal(clock['Guard return']==='No paper',roll===null);

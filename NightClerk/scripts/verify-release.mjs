@@ -8,7 +8,7 @@ import {performance} from 'node:perf_hooks';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const qa=new URL('./qa/',import.meta.url);
 const require=createRequire(import.meta.url);
-const manual='incident-audit.mjs';
+const manual=new Set(['incident-audit.mjs','changeover-audit.mjs']);
 const diagnostics=new Set(['compatibility.mjs','load-boundaries.mjs','offline-restart.mjs','panorama.mjs','performance.mjs','sustained-play.mjs','trace-accessibility.mjs']);
 const usage=`npm run verify:release [-- browser|diagnostics|all|--list|--help]
 
@@ -24,6 +24,7 @@ On a Linux host missing shared libraries, add --with-deps to the Playwright inst
 Manual protocols:
   node scripts/qa/incident-audit.mjs blind RUN [SAMPLE]   then compare RUN
   node scripts/qa/return-visit.mjs blind RUN              then compare RUN
+  node scripts/qa/changeover-audit.mjs blind RUN          then compare RUN
 Each needs a fresh run name and a reviewer's recorded decisions before comparison.
 The automated return-visit check uses its regular visit mode.`;
 
@@ -34,7 +35,7 @@ async function discover() {
     .map(e=>e.name).sort();
   return {
     browser:['scripts/smoke.mjs','scripts/pack/bench-copy.mjs',
-      ...files.filter(f=>f!==manual && !diagnostics.has(f)).map(f=>'scripts/qa/'+f)],
+      ...files.filter(f=>!manual.has(f) && !diagnostics.has(f)).map(f=>'scripts/qa/'+f)],
     diagnostics:files.filter(f=>diagnostics.has(f)).map(f=>'scripts/qa/'+f)
   };
 }
@@ -87,7 +88,7 @@ async function main(args) {
   const groups=await discover();
   if(group==='--list') {
     for(const [name,items] of Object.entries(groups)) console.log(name+' ('+items.length+')\n  '+items.join('\n  '));
-    console.log('manual\n  scripts/qa/'+manual+'\n  scripts/qa/return-visit.mjs blind/compare');
+    console.log('manual\n  '+[...manual,'return-visit.mjs'].map(f=>'scripts/qa/'+f+' blind/compare').join('\n  '));
     return;
   }
   const checks=group==='all'?[...groups.browser,...groups.diagnostics]:groups[group];

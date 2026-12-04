@@ -16,7 +16,8 @@ function outpost(r) {
       ['Input legend','Juniper pickup has its own field head and clock. Hut replay copies the hut marks with their original hut time tags.'],
       ['Carrier',r.roll||'No roll mounted'],
       ['Paper span',r.roll?'Unbroken, from one edge of the strip to the other':'Missing throughout'],
-      ['Carrier stamps (ms)',onPaper]
+      ['Carrier stamps (ms)',onPaper],
+      ...r.log.map(event=>['Log · '+event.time,event.entry])
     ]);
 }
 
@@ -43,7 +44,8 @@ function service(r) {
     ['Key destination',r.servicePath],
     ['Contact stamps (hut ms)',r.key.length?list(r.key):'No contacts'],
     ['Zero','Strip opening. Negative stamps preceded the strip.'],
-    ['Test shape','With the key on both hut heads, each contact makes one paired '+r.polarity.toLowerCase()+'ward deflection. The field pickup receives none.'],
+    ['Test shape',connected?'Each contact makes one '+r.polarity.toLowerCase()+'ward deflection on each hut head. The field pickup receives none.':
+      r.key.length?'The contacts printed on the spare load only. The key was isolated from both hut heads and the field pickup.':'The disconnected key supplied no signal to the hut or field pickup.'],
     ['Bench allowance','One recorded contact per hut mark, in order, within 4 ms.']
   ]);
 }
