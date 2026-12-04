@@ -9,7 +9,7 @@ owns:
   - dev/viz.html
   - dev/viz.ts
 depends: [T00]
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # T11 Visualizer: stage, palettes, scenes
@@ -157,13 +157,43 @@ the camera.
 
 ### Checks
 
-- `npm run check:task -- T21` and `-- T11` pass; the scene passes whatever `tests/viz/viz.test.ts`
+- `npm run check:task -- T11` passes; the scene passes whatever `tests/viz/viz.test.ts`
   asks of every scene.
 - In GPU Chromium on a dev server, and with the software renderer: drawn, not blank, moves with
   the music, all eight palettes look deliberate; play mode and the phone's scene tab show it.
 
 ### Progress (revision 3)
 
-- [ ] Scene
-- [ ] Registered and tested
-- [ ] Browser checks, screenshots looked at
+- [x] Scene (`src/viz/scenes/tunnel.ts`, id `tunnel`, label `Tunnel`)
+- [x] Registered and tested (`tests/viz/tunnel.test.ts`)
+- [x] Browser checks, screenshots looked at (`shots/t11r3/`, dev server on 5264)
+
+### Decision log (revision 3)
+
+- 2026-12-04 One full-screen ray pass against an octagonal prism (8 face planes, nearest hit),
+  not geometry: every line is analytic, so it antialiases with `fwidth` and fades each line
+  pattern into its average coverage once it is finer than a pixel, and the far end stays clean.
+- 2026-12-04 The camera travels `beat * RING` (one ring per beat), so a ring passes the camera on
+  every beat at any frame rate. Stopped, it creeps on the clock; playing again, the creep eases
+  back to a whole bar of rings, so the rings land on the beats again within about a second.
+- 2026-12-04 Faces: 0 is the road (drums), 1..7 run up the right wall, over the ceiling and down
+  the left. Up to four melodic tracks are mirrored left and right on the face pairs, cycling so
+  every wall is lit; five or more take one face each. A ninth track (eight melodic) has no face.
+- 2026-12-04 Each strip is a level meter cut into sixteenth-note segments: the segment at the
+  camera is now, older steps travel away (an R16F 8x64 ring texture advanced on sixteenth steps
+  of `frame.beat`, as lattice's rows are). Levels go through `x^0.7`, because a real mix's track
+  levels sat low and the strips read dim in the studio (seen with the first demo).
+- 2026-12-04 Kick and snare onsets (same rule as lattice, exported as `isOnset`) fire pulses
+  that run down the tunnel striking the rings (kick) and washing the panels (snare). When
+  `frame.time` stops advancing (still mode) pulses and note streaks hold a fixed place and only
+  fade, so reduced motion shows no travelling light (measured: stopped still frames 1.5 s apart
+  differ on 0.00% of pixels).
+- 2026-12-04 Lead notes (arp when there is no lead) are streaks that appear 26 units ahead and
+  reach the camera two beats later. The host keeps at most 32 notes and a busy song keeps their
+  ages near one second, so a streak that took longer would never be seen.
+- 2026-12-04 The chord colour walks the circle of fifths round four palette slots (primary, glow,
+  secondary, accent), exported as `chordColor`, and tints the rings, the haze and the far light.
+- 2026-12-04 The plan's Checks name `npm run check:task -- T21`; there is no T21 plan in
+  `plans/`, so only `-- T11` was run. Measured on the development GPU: 0.60 ms a frame at
+  1920x1080 (synced), context loss recovers, all eight palettes compile and draw with no GL
+  errors and no saturated channel. Scripts: `shots/t11r3/snap.mjs`, `viz-check.mjs`, `studio.mjs`.

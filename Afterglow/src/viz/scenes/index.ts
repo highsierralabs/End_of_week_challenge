@@ -8,6 +8,7 @@ import { POST_SOURCES } from '../post';
 import { HORIZON_SOURCES, createHorizon } from './horizon';
 import { LATTICE_SOURCES, createLattice } from './lattice';
 import { SCOPE_SOURCES, createScope } from './scope';
+import { TUNNEL_SOURCES, createTunnel } from './tunnel';
 
 export interface SceneEntry {
   readonly id: string;
@@ -20,6 +21,7 @@ export const SCENES: readonly SceneEntry[] = Object.freeze([
   { id: 'horizon', label: 'Horizon', create: createHorizon, sources: HORIZON_SOURCES },
   { id: 'scope', label: 'Scope', create: createScope, sources: SCOPE_SOURCES },
   { id: 'lattice', label: 'Lattice', create: createLattice, sources: LATTICE_SOURCES },
+  { id: 'tunnel', label: 'Tunnel', create: createTunnel, sources: TUNNEL_SOURCES },
 ]);
 
 /** Every shader source the visualizer compiles, scenes and post pass together. */
