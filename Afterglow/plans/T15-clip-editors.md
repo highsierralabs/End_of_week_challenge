@@ -1,7 +1,7 @@
 ---
 id: T15
 title: Clip editors: drum grid and piano roll
-status: planned
+status: done
 owner: Opus
 owns:
   - src/ui/editors/
@@ -96,7 +96,7 @@ toggle. Leave room at the right of the toolbar for buttons other tasks add later
 
 ## Interfaces
 
-`src/ui/editors/index.ts` exports `ClipEditor` (`{ app: App }`), and `StepGrid`, `PianoRoll`
+`src/ui/editors/index.ts` exports `ClipEditor` (`{ app: AppLike; toolbarExtra? }`, `AppLike = { store: Store; host: AudioHost }`), and `StepGrid`, `PianoRoll` (both take `GridProps`)
 for direct use. A slot for extra toolbar buttons: `ClipEditor` accepts an optional
 `toolbarExtra?: ComponentChildren`.
 
@@ -110,12 +110,65 @@ for direct use. A slot for extra toolbar buttons: `ClipEditor` accepts an option
 
 ## Progress
 
-- [ ] pure logic and tests
-- [ ] step grid
-- [ ] piano roll
-- [ ] toolbar, clip switching
-- [ ] playhead, audition
-- [ ] keyboard and screen-reader path
-- [ ] browser checks at both sizes; screenshots reviewed twice
+- [x] pure logic and tests
+- [x] step grid
+- [x] piano roll
+- [x] toolbar, clip switching
+- [x] playhead, audition
+- [x] keyboard and screen-reader path
+- [x] browser checks at both sizes; screenshots reviewed twice
 
 ## Decision log
+
+- 2026-12-03. `ClipEditor` takes `{ app: AppLike; toolbarExtra? }` with `AppLike = { store, host }` declared in
+  `src/ui/editors/types.ts` (orchestrator's correction), so this folder never imports `src/app/`. `AudioHost` is
+  imported with `import type`, because under `verbatimModuleSyntax` an `import { type X }` stays as a bare
+  `import {} from` and would load the host's worklet bundle.
+- 2026-12-03. A gesture draws a local draft and commits once on release through `setClipNotes`. The store's
+  coalescing groups pushes only within 800 ms of each other, so a live-edited drag with a pause would split into
+  two undo steps; committing on release makes every gesture exactly one step however long it rests.
+- 2026-12-03. Note selection is a set of note keys (`t:p:d:v`), not indices: the store re-sorts and de-duplicates
+  notes after every edit. `roll.ts` returns notes already in the store's order (a test pins it), so keys survive.
+- 2026-12-03. Kick is the top row of the step grid: the order of `DRUM_LANES` and of most step sequencers, so the
+  list reads like the drum machine's panel and the most used lanes are nearest the toolbar.
+- 2026-12-03. Step taps follow the quality bar ("tap again for an accent"): empty, normal (100), accent (120),
+  empty. Press and hold (480 ms, repeating) or Shift-click cycles soft (60), normal, accent. Right-click erases.
+  Space or Enter toggles (on at 100, or off); 1, 2, 3 set soft, normal, accent.
+- 2026-12-03. A step is the 16th a note starts in (floor(t / 6)); a note between steps lights its step and goes
+  with it, so composer output off the grid can always be cleared from the grid.
+- 2026-12-03. Step grid paging: the whole clip when it fits at 16 px a step (36 on a coarse pointer), else pages of
+  64, 32 or 16 steps. When fewer than 16 fit (a phone gets 8 at 39 px) two half-bar blocks are stacked, so a whole
+  bar is always in view and a beat is drawn without paging. Desk rows grow with wide cells (28 to 40 px).
+- 2026-12-03. Lanes fold on narrow editors only (under 600 px): the core five (kick, snare, clap, both hats) plus
+  every lane any clip of the track uses, with an "All lanes" toggle.
+- 2026-12-03. Key lock rows: only the key's notes, plus any out-of-key pitch the clip already holds (shown dark,
+  named "out of key"), so nothing is hidden. With lock on a drag or arrow moves by scale degrees (a group moves
+  diatonically and keeps its shape); off, by semitones. Toolbar "step" transposes by a degree of the song's key
+  either way; octave buttons move 12 semitones. A move or transpose that would leave 0..127 is clamped as a group
+  (or refused for the whole-clip transpose, with a toast).
+- 2026-12-03. Piano-roll taps on empty space add a note of the last-used length and do not select it, so writing
+  a melody is one tap per note; a tap on a note selects it and a second tap (or a double-click, Delete, a long
+  press on touch, a right-click) removes it. Shift-drag or the Select tool draws a marquee.
+- 2026-12-03. The touch Delete button sits in the roll's foot bar with the selection count and Deselect, not over
+  the selection: floating over the notes it covered the note above (screenshot round 1).
+- 2026-12-03. Roll keyboard: with a selection, arrows move it (Shift: a bar or an octave), Alt+Left/Right resize,
+  1/2/3 set velocity, Delete removes, Escape or Enter deselects; without, arrows move a cursor, Enter adds a note
+  of the last length and steps the cursor past it (or selects the note already there), Space plays the row.
+  Undo and redo are left to the shell's global shortcuts so they are not handled twice.
+- 2026-12-03. Screen readers: each editor is a focusable `role="grid"` with `aria-rowcount` and `aria-colcount`
+  and one virtual row and cell referenced by `aria-activedescendant`, whose text describes the cursor cell or the
+  selection; a polite live region says what each edit did. Step-grid row labels are real buttons (one tab stop,
+  arrows move between them) that play the drum.
+- 2026-12-03. Chords are drawn for the clip's first pass through its section (chord `at` below the clip's
+  length); rows that are tones of the chord above are faintly lit in the track hue. The playhead shows only while
+  the playing section plays this clip on this track, at position modulo clip length.
+- 2026-12-03. Two fingers: on the roll they pan (midpoint) and zoom (spread per axis, rows clamped to 22..64 px on
+  touch); on the step grid a sideways swipe pages and an upward or downward drag scrolls the nearest scroller.
+  A second finger always cancels the first finger's half-done edit.
+- 2026-12-03. Desk roll rows fit about two and a half octaves (16 to 28 px); phone rows default to 40 px locked,
+  34 unlocked, and zoom to 64. In-key rows are lifted to `--s2`, out-of-key rows stay `--s1` (`--ground-deep` is
+  lighter than `--s1` and did not read as dimmed: screenshot round 3).
+- 2026-12-03. Each canvas stores the geometry it last drew on itself (`__grid`, `__roll`) for the browser checks
+  in `shots/`; the app never reads it.
+- 2026-12-03. Verified with `npm run check:task -- T15` (PASS, 46 tests) and `shots/t15-check.mjs` in Chromium:
+  77 of 77 checks at 1440x900 with a mouse and 390x844 with CDP touch, no console errors, no horizontal overflow.
