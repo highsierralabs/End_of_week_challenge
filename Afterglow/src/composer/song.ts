@@ -7,6 +7,7 @@ import {
   type ArpSettings, type ChordEvent, type Note, type SongKey, type TrackRole,
 } from '../contracts';
 import { clamp, composeProgression, tonicChord, type PartContext } from './harmony';
+import { arrange, energy, formFor, stage, type SectionName } from './arrangement';
 import { composeLead } from './lead';
 import { composePart } from './parts';
 import { composeDrums } from './rhythm';
@@ -47,23 +48,11 @@ export function suggestTitle(seed: number, style: StyleId): string {
   return rng.pick(titleWords[style]) + ' ' + rng.pick(endings);
 }
 
-const energy = { Intro: 0.23, Verse: 0.53, Build: 0.76, Chorus: 0.95, Break: 0.32, Outro: 0.36 };
-type SectionName = keyof typeof energy;
-const weights = { Intro: 1, Verse: 2, Build: 1, Chorus: 2, Break: 1, Outro: 1 };
-
-function formFor(target: number): SectionName[] {
-  if (target < 5) return ['Intro', 'Chorus', 'Chorus'];
-  if (target < 10) return ['Intro', 'Chorus', 'Break', 'Chorus', 'Outro'];
-  const form: SectionName[] = ['Intro', 'Verse', 'Build', 'Chorus', 'Break', 'Chorus', 'Outro'];
-  const middle: SectionName[] = ['Verse', 'Build', 'Chorus', 'Break', 'Chorus'];
-  while (form.length * 8 < target && form.length < MAX_SECTIONS) {
-    form.splice(form.length - 1, 0, ...middle.slice(0, MAX_SECTIONS - form.length));
-  }
-  return form;
-}
+const weights = { Intro: 1, Verse: 2, Build: 1, Chorus: 2, Break: 1, 'Half-time': 1, Outro: 1 };
 
 /** Fit the requested duration while keeping reprises identical and phrases in musical lengths. */
-function lengthsFor(form: SectionName[], target: number): Map<SectionName, number> {
+function lengthsFor(names: SectionName[], target: number): Map<SectionName, number> {
+  const form = names.map(n => n === 'Final chorus' ? 'Chorus' : n);
   const totalWeight = form.reduce((n, name) => n + weights[name], 0);
   const lengths = target > 8 * MAX_SECTIONS ? [...CLIP_BARS, MAX_SECTION_BARS] : CLIP_BARS;
   let choices = new Map([[0, { cost: 0, bars: new Map<SectionName, number>() }]]);
@@ -86,47 +75,51 @@ function lengthsFor(form: SectionName[], target: number): Map<SectionName, numbe
   return best[1].bars;
 }
 
-function plays(name: SectionName, role: TrackRole): boolean {
-  switch (name) {
-    case 'Intro': return role === 'pad' || role === 'arp';
-    case 'Verse': return ['drums', 'bass', 'chords', 'keys', 'lead'].includes(role);
-    case 'Build': return role !== 'lead';
-    case 'Break': return role === 'pad' || role === 'lead';
-    case 'Outro': return role === 'pad' || role === 'bass';
-    case 'Chorus': return true;
-  }
-}
-
-export function composeSong(opts: { seed: number; style: StyleId; key?: SongKey; bpm?: number; bars?: number }): SongSketch {
+export function composeSong(opts: { seed: number; style: StyleId; key?: SongKey; bpm?: number; bars?: number; borrowedChords?: boolean }): SongSketch {
   const rng = new Rng(opts.seed);
   const style = STYLES[opts.style];
   const setup = rng.fork('setup');
   const key = opts.key ? { ...opts.key } : { root: setup.int(0, 11), scale: setup.pick(style.scales) };
   const target = clamp(Math.round(opts.bars ?? 64), 3, MAX_SECTIONS * MAX_SECTION_BARS);
-  const form = formFor(target);
+  const form = formFor(target, rng.fork('form/' + opts.style));
+  const band = arrange(opts.style, rng.fork('arrangement/' + opts.style));
   const lengths = lengthsFor(form, target);
   const cache = new Map<SectionName, SketchSection>();
   const sections = form.map(name => {
     const reprise = cache.get(name);
     if (reprise) return reprise;
-    const bars = lengths.get(name)!;
+    const final = name === 'Final chorus';
+    const refrain = final ? cache.get('Chorus')! : undefined;
+    const bars = lengths.get(final ? 'Chorus' : name)!;
     const clipBars = Math.min(bars, CLIP_BARS[CLIP_BARS.length - 1]!);
-    const chorusHarmony = name === 'Chorus' || name === 'Break' || name === 'Build';
-    const chords = composeProgression({ ...opts, bars: clipBars, key, seed: rng.fork(chorusHarmony ? 'refrain' : 'verse').seed });
+    const bareHook = name === 'Intro' && band.entrance === 'hook';
+    const chorusHarmony = final || name === 'Chorus' || name === 'Break' || name === 'Build' || bareHook;
+    const compressed = (name === 'Chorus' || final) && clipBars === 1 && target >= 5;
+    const changes = composeProgression({ ...opts, bars: compressed ? 2 : clipBars, key, seed: rng.fork(chorusHarmony ? 'refrain' : 'verse').seed });
+    const chords = compressed ? changes.map(c => ({ ...c, at: c.at / 2, len: c.len / 2 })) : changes;
     if (name === 'Outro') {
       const last = chords[chords.length - 1]!;
       chords[chords.length - 1] = { ...last, ...tonicChord(key) };
     }
     const ctx: PartContext = { style: opts.style, seed: rng.fork(name).seed, key, chords, bars: clipBars, energy: energy[name] };
     const parts: SketchSection['parts'] = {};
-    for (const role of style.roles.filter(role => plays(name, role))) {
-      if (role === 'drums') parts.drums = composeDrums({ ...ctx, fill: true });
-      else if (role === 'lead') {
+    for (const role of band.roles[name]) {
+      if (refrain?.parts[role]) continue;
+      let notes: Note[];
+      if (role === 'drums') {
+        notes = composeDrums({ ...ctx, fill: name !== 'Outro' && name !== 'Intro' });
+      } else if (role === 'lead' || bareHook) {
         const hook = composeLead({ ...ctx, motifSeed: rng.fork('song hook').seed });
-        // Leave room at the drop, then let the hook's answer cue the returning drums.
-        parts.lead = name === 'Break' ? hook.filter(n => n.t >= clipBars * TICKS_PER_BAR / 2) : hook;
+        if (bareHook) {
+          // Keep the phrase in one octave placement wherever the keyboard range allows it.
+          const down = hook.some(n => n.p > 76);
+          notes = hook.map(n => ({ ...n, p: down && n.p >= 64 ? n.p - 12 : n.p, v: n.v - 15 }));
+        } else notes = name === 'Break' ? hook.filter(n => n.t >= clipBars * TICKS_PER_BAR / 2) : hook;
+      } else {
+        notes = composePart(role, ctx);
       }
-      else parts[role] = composePart(role, ctx);
+      const staged = stage(notes, name, role, clipBars, band.exit);
+      if (staged.length) parts[role] = staged;
     }
     if (bars > clipBars) {
       // Sixteen-bar sections play two passes of a legal eight-bar clip.
@@ -135,7 +128,7 @@ export function composeSong(opts: { seed: number; style: StyleId; key?: SongKey;
         notes.push(...notes.map(n => ({ ...n, t: n.t + clipBars * TICKS_PER_BAR })));
       }
     }
-    const section = { name, bars, chords, energy: energy[name], parts };
+    const section = { name, bars, chords: refrain?.chords ?? chords, energy: energy[name], parts: { ...refrain?.parts, ...parts } };
     cache.set(name, section);
     return section;
   });

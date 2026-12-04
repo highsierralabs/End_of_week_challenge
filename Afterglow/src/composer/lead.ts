@@ -22,12 +22,17 @@ export function composeLead(ctx: PartContext & { motifSeed?: number }): Note[] {
   const spacious = style.bass === 'sustain';
   const call = [attack, ...(!spacious || extra ? [pickup] : []), 8, ...(!spacious && extra ? [tail] : [])];
   const reply = [0, ...(!spacious && extra ? [3] : []), 8, tail];
+  const sequence = motif.pick([3, 5, -3]);
+  // Keep the identifying attack and beat three when the second phrase changes rhythm.
+  const echo = call.map(step => step === pickup ? pickup - 2 : step === tail ? tail - 1 : step);
+  const resolution = reply.filter(step => step !== tail);
   const notes: Note[] = [];
   for (let bar = 0; bar < ctx.bars; bar++) {
     const answering = bar % 2 === 1;
     const cadence = bar % 4 === 3 || bar === ctx.bars - 1;
-    const shape = answering ? reply : call;
-    const lift = bar % 8 === 4 || bar % 8 === 5 ? 3 : 0;
+    const phraseBar = bar % 8;
+    const shape = cadence && answering ? resolution : answering ? reply : phraseBar >= 4 ? echo : call;
+    const lift = [0, 0, 2, 0, sequence, sequence, 2, -2][phraseBar]!;
     let last = centre;
     for (let i = 0; i < shape.length; i++) {
       const step = shape[i]!;
@@ -46,8 +51,8 @@ export function composeLead(ctx: PartContext & { motifSeed?: number }): Note[] {
         const direction = (step < 8 ? leap : -leap) * (answering ? -1 : 1);
         pitch = nearest(last + Math.sign(direction), scale.filter(c => c !== last % 12), 60, 88);
       }
-      const gap = (shape[i + 1] ?? STEPS_PER_BAR) - step;
-      const length = Math.min(gap * TICKS_PER_STEP, final ? 21 : step === 8 ? 22 : i === 0 ? (spacious ? 29 : 18) : 8);
+      const gap = Math.min((shape[i + 1] ?? STEPS_PER_BAR) - step, chord.at + chord.len - time);
+      const length = Math.min(gap * TICKS_PER_STEP, final ? 30 : step === 8 ? 22 : i === 0 ? (spacious ? 29 : 18) : 8);
       notes.push({ t: time * TICKS_PER_STEP, d: length, p: pitch,
         v: (final ? 98 : i === 0 || step === 8 ? 103 : 84) + touch.int(-4, 4) });
       last = pitch;

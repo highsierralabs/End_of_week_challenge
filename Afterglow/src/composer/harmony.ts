@@ -11,6 +11,8 @@ interface ProgressionOptions {
   style: StyleId;
   key: SongKey;
   bars: number;
+  /** Use parallel-mode mixture on the turnaround when key lock is relaxed. */
+  borrowedChords?: boolean;
 }
 
 export interface PartContext extends ProgressionOptions {
@@ -57,20 +59,31 @@ export function composeProgression(opts: ProgressionOptions): ChordEvent[] {
   const rng = new Rng(opts.seed).fork('progression');
   const degrees = rng.pick(style.cycles);
   const cycle = degrees.map(degree => chordOn(opts.key, degree, rng.next() < 0.6 ? [rng.pick(style.colours)] : []));
-  const turn = rng.next() < style.turnaround;
-  const pickup = chordOn(opts.key, rng.pick([1, 3, 4, 6]), []);
+  const turn = rng.next() < style.turnaround || opts.borrowedChords;
+  const pickup = opts.borrowedChords
+    ? borrowedCadence(opts.key, rng)
+    : chordOn(opts.key, rng.pick([1, 3, 4, 6]), []);
   const events: ChordEvent[] = [];
   for (let bar = 0; bar < opts.bars; bar++) {
     let chord = cycle[bar % cycle.length]!;
     if (opts.bars === 2 && bar === 1 && chord.root === cycle[0]!.root) {
       chord = cycle.find(c => c.root !== chord.root) ?? chord;
     }
-    const split = turn && bar === opts.bars - 1 && pickup.root !== chord.root;
+    const split = turn && bar === opts.bars - 1 && (pickup.root !== chord.root || pickup.quality !== chord.quality);
     const len = split ? STEPS_PER_BAR / 2 : STEPS_PER_BAR;
     events.push({ at: bar * STEPS_PER_BAR, len, ...chord });
     if (split) events.push({ at: bar * STEPS_PER_BAR + len, len, ...pickup });
   }
   return events;
+}
+
+/** Minor subdominant or flat VI in major, major IV or the major dominant in minor. */
+function borrowedCadence(key: SongKey, rng: Rng): Pick<ChordEvent, 'root' | 'quality'> {
+  const choices = inScale(key.root + 4, key.root, key.scale)
+    ? [{ root: pc(key.root + 5), quality: 'min' }, { root: pc(key.root + 8), quality: 'maj' }] as const
+    : [{ root: pc(key.root + 5), quality: 'maj' }, { root: pc(key.root + 7), quality: 'dom7' }] as const;
+  const chromatic = choices.filter(c => CHORDS[c.quality].some(n => !inScale(c.root + n, key.root, key.scale)));
+  return rng.pick(chromatic.length ? chromatic : choices);
 }
 
 /** Empty harmony is legal in a hand-written section. Give its players a tonic. */

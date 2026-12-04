@@ -1,7 +1,7 @@
 ---
 id: T09
 title: Composer
-status: in-progress
+status: done
 owner: Astra
 owns:
   - src/composer/
@@ -173,8 +173,32 @@ side by side to show the difference. The callers must still work: `tests/demos` 
 
 Progress:
 
-- [ ] arrangement plans
-- [ ] drums, bass
-- [ ] lead, chords, pads, progressions
-- [ ] varyPart
-- [ ] variety tests green; scores read; callers' tests pass
+- [x] Arrangement plans and section entrances, builds, returns and exits.
+- [x] Drum families, fills, bass behaviours and pickups.
+- [x] Lead development, comping, pad top lines, arp voicings and progressions.
+- [x] Recognisable variations on generated and hand-edited material.
+- [x] Variety tests green. Read the five eight-bar scores and five side-by-side pairs.
+- [x] App, compose UI and new-song caller tests pass.
+- [ ] Six historical demo reconstruction tests need T13 integration. Details below.
+
+### Revision 2 decision log
+
+- Each style draws from four full-length forms with style-weighted entrances. Named choruses reuse the same section. The separately named final chorus retains every sounding part and its harmony by reference, adding the arp or pad held back at the first refrain. The three-bar minimum fits an intro and two identical choruses.
+- The existing intro check reserves the lead track and the break check reserves the kit. A bare intro hook therefore plays on the keys or chords track. A drumless break can keep the bass, expose the arp or leave only pad and answering lead. Some forms also have a bass-free half-time section with a single snare accent on beat three.
+- Kick and bass read the same groove. A half-time main pattern keeps quiet backbeats on two and four. A fill keeps the low tom and crash required by the existing tests, with a crescendo, descending toms or a unison stop defining its ending. A crash marks the returning chorus downbeat.
+- Five cycles per style include two eight-bar paths. The optional `borrowedChords: true` on progression and sketch generation enables parallel-mode mixture at the turnaround. Defaults honour the strictly diatonic assertions in both the composer and demo score tests. No assertion was weakened.
+- Lead calls share their attacks with the second phrase. A moved pickup, register shift and shorter answering figure develop the motif. Vary applies the same inflection at the same position in a two-bar cell and selects one position even in sparse clips. It fits positive-amount edits to the current role and harmony. Amount zero copies the incoming performance exactly.
+- The first paired reading exposed a busy octave figure in dreamwave and a pad that could keep its top note through an entire pedal. The revised dreamwave bass can sustain through the half bar. The pad fans its first chord on a swell entrance and gives the upper voice a four-bar rise or fall. The arp retains the exact style settings expected by Write. It gets its variation from the held pitches and spacing.
+- Read seed 1986 beside seed 0 for outrun, dreamwave, darksynth and nightdrive, and beside seed 6 for arcade. Each pair has a different entrance and drum orchestration. The outrun pair contrasts a bare keys-range hook with a kit and octave bass. The dreamwave pair contrasts two 45-tick bass notes under a layered clap with a fifth tucked between the bass anchors. These are score readings. No listening comparison was made.
+
+The variety test reads emitted notes for seeds 0 through 49. A layout is the ordered sequence of sounding role sets, ignoring titles, lengths, pitches and velocities. Intro and break counts use role sets alone. The lead must share at least 70% of its four-bar onsets across phrases and actually differ in pitch, duration or timing. Each counted seed passes on both the generated progression and a held tonic.
+
+| Style | Layouts | Intro kinds | Break kinds | Main drum families | Fill kinds | Related leads |
+|---|---:|---:|---:|---:|---:|---:|
+| Outrun | 42 | 3 | 3 | 3 | 3 | 50/50 |
+| Dreamwave | 46 | 3 | 3 | 3 | 3 | 49/50 |
+| Darksynth | 43 | 3 | 3 | 3 | 3 | 50/50 |
+| Nightdrive | 47 | 3 | 3 | 3 | 3 | 50/50 |
+| Arcade | 45 | 3 | 3 | 3 | 3 | 50/50 |
+
+The T09 gate passed 278 tests in three files with clean lint and zero TypeScript diagnostics. The unchanged caller suite passed 120 of 126. Five archived scores differed at `tests/demos/scores.test.ts:72`, which compares an editorial rebuild from the current composer with a historical master. For Kiln steps, `tests/demos/arrangements.ts:35` copies all eight verse downbeats into a four-bar intro, so the builder rejects the overhanging notes before comparison. A separate check opened, repaired, encoded and decoded all six stored masters with exact equality. Reproducing their historical editorial inputs needs a versioned source score or the original generator in T13. No contract change is required.

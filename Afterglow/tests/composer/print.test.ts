@@ -6,7 +6,7 @@ import { expect, test } from 'vitest';
 import { CHORD_SUFFIX, DRUM_LANES, NOTE_NAMES, TICKS_PER_BAR, TICKS_PER_STEP, pitchName, type Note } from '../../src/contracts';
 import {
   STYLES, composeArp, composeBass, composeChords, composeDrums, composeLead, composePad,
-  composeProgression, composeSong, type PartContext, type StyleId,
+  composeProgression, composeSong, type PartContext, type SongSketch, type StyleId,
 } from '../../src/composer';
 
 function barNotes(notes: Note[], bar: number): Note[] {
@@ -78,5 +78,46 @@ for (const style of Object.keys(STYLES) as StyleId[]) {
     const printed = score(style);
     expect(printed.match(/^Bar /gm)).toHaveLength(8);
     console.log(printed);
+  });
+}
+
+/** Show the arrangement and sounding chorus together so bar numbers refer to the same part. */
+function rehearsal(song: SongSketch, seed: number): string[] {
+  const chorus = song.sections.find(s => s.name === 'Chorus')!;
+  const rows = [song.title + ' | seed ' + seed + ' | ' + NOTE_NAMES[song.key.root] + ' ' + song.key.scale + ' | ' + song.bpm + ' bpm'];
+  for (const s of song.sections) {
+    rows.push(s.name + ' ' + s.bars + ' | ' + Object.keys(s.parts).join(' '));
+  }
+  while (rows.length < 11) rows.push('');
+  for (let bar = 0; bar < chorus.bars; bar++) {
+    const changes = chorus.chords.filter(c => Math.floor(c.at / 16) === bar);
+    rows.push('Chorus ' + (bar + 1) + ' | ' + changes.map(c => NOTE_NAMES[c.root] + CHORD_SUFFIX[c.quality]).join(' > '));
+    const drums = barNotes(chorus.parts.drums!, bar);
+    for (const lane of ['kick', 'snare', 'clap', 'tomMid', 'hatClosed'] as const) {
+      rows.push('  ' + lane.padEnd(6) + kit(drums.filter(n => DRUM_LANES[n.p] === lane)).slice(lane.length + 1));
+    }
+    for (const role of ['bass', 'lead'] as const) rows.push('  ' + role + ' ' + line(barNotes(chorus.parts[role]!, bar)));
+    const comp = chorus.parts.chords ?? chorus.parts.keys!;
+    rows.push('  comp ' + stacks(barNotes(comp, bar)).split(' ').join('  '));
+  }
+  return rows;
+}
+
+for (const style of Object.keys(STYLES) as StyleId[]) {
+  test('prints two ' + style + ' scores side by side', () => {
+    const first = composeSong({ style, seed: 1986 });
+    const entrance = (s: SongSketch) => Object.keys(s.sections[0]!.parts).join();
+    const backbeat = (s: SongSketch) => s.sections.find(section => section.name === 'Chorus')!.parts.drums!
+      .filter(n => n.t < TICKS_PER_BAR && ['snare', 'clap', 'tomMid'].includes(DRUM_LANES[n.p]!)).map(n => [n.t, n.p].join('/')).join();
+    let seed = 0, second = composeSong({ style, seed });
+    while (seed < 49 && (entrance(second) === entrance(first) || backbeat(second) === backbeat(first))) {
+      second = composeSong({ style, seed: ++seed });
+    }
+    expect(entrance(second)).not.toEqual(entrance(first));
+    expect(backbeat(second)).not.toEqual(backbeat(first));
+    const a = rehearsal(first, 1986), b = rehearsal(second, seed);
+    const width = Math.max(...a.map(s => s.length)) + 2;
+    console.log(Array.from({ length: Math.max(a.length, b.length) }, (_, i) =>
+      (a[i] ?? '').padEnd(width) + ' | ' + (b[i] ?? '')).join('\n'));
   });
 }

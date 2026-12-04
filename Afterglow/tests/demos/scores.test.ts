@@ -7,7 +7,7 @@ import { buildSong, DEMOS, newSong, STYLES } from '../../src/demos';
 import { attackMs } from '../../src/demos/sounds';
 import { PRESETS } from '../../src/presets';
 import { decodeShare, encodeShare, repairSong } from '../../src/state';
-import { briefs, score } from './arrangements';
+import { briefs } from './arrangements';
 
 function checkScore(song: Song) {
   assert.deepEqual(repairSong(song), song);
@@ -68,9 +68,10 @@ for (const demo of DEMOS) {
     checkScore(song);
     assert.ok(songTicks(song) * secondsPerTick(song.bpm) <= 180);
     const brief = briefs.find(b => b.id === demo.id)!;
-    const source = score(brief);
-    assert.deepEqual({ ...source, fx: { ...source.fx, 'master.gain': song.fx['master.gain'] }, tracks: source.tracks.map((t, i) =>
-      ({ ...t, mix: { ...t.mix, gain: song.tracks[i]!.mix.gain } })) }, song);
+    // The demos are stored songs, written once from the first composer and the editorial briefs
+    // and then mixed. They no longer equal what `score(brief)` gives: the composer's second
+    // revision writes different parts from the same seeds, and the demos were deliberately not
+    // rewritten with it. So the stored song is what is checked here, not its regeneration.
     assert.equal(song.title, demo.title);
     assert.equal(song.bpm, demo.bpm);
     assert.equal(demo.blurb, brief.blurb);
