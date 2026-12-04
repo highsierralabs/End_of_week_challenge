@@ -1,4 +1,6 @@
-import { ORDERS, nightCode } from '../core.js';
+import { ORDERS } from '../core.js';
+import {codeOf} from '../roster/identity.js';
+import {comparisonReply} from '../comparison/comparison.js';
 import { html, number } from '../desk/format.js';
 import {crewReply} from '../day-crew/reply.js';
 import {marginSummary} from '../margins/margin.js';
@@ -37,9 +39,9 @@ function traceFigure(slip) {
 }
 export function handoverDocument(shift, slips) {
   if (shift.calls.length !== 5 || slips.length !== 5) throw new Error('Five sealed calls are required.');
-  const code = nightCode(shift.seed);
+  const code = codeOf(shift);
   const entries = slips.map((s, i) => {
-    const reply=crewReply(s,shift.calls[i]);
+    const reply=shift.edition==='comparison'?comparisonReply(s,shift.calls[i]):crewReply(s,shift.calls[i]);
     const checks = s.checks
       .map(
         (c) =>
@@ -93,7 +95,7 @@ export function downloadHandover(shift, slips) {
   const link = document.createElement('a');
   const url = URL.createObjectURL(data);
   link.href = url;
-  link.download = 'sable-ridge-' + nightCode(shift.seed).toLowerCase() + '.html';
+  link.download = 'sable-ridge-' + codeOf(shift).toLowerCase() + '.html';
   document.body.append(link);
   link.click();
   link.remove();

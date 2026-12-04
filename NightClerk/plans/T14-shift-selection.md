@@ -1,6 +1,6 @@
 # T14 · Duty roster
 
-Status: planned
+Status: complete
 
 Owns: src/roster/**, tests/roster.test.js
 
@@ -25,3 +25,5 @@ Planned before implementation. Update this section at the unit boundary.
 ## Decisions
 
 Follow the shared foundation contract. Record changes of direction here.
+
+The duty roster offers a new random duty shift, the UTC daily duty night and a seeded comparison posting. A 320-pixel Chromium run opened all twenty comparison returns, signed all five calls, returned from a daily night to the archived handover, then shipped the same edition through the portable download and spoiler-free link.

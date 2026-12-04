@@ -228,3 +228,4 @@
 | EOWC-DOC-20261204-038 | Plan matched-strip comparison at dawn and explicit compatibility for annotated, multi-edition and concurrent saves. |
 | EOWC-CHG-20261204-039 | Extend the shift contract for optional editions, preserve old night codes and share the original instrument-return generator with dawn comparisons. |
 | EOWC-CHG-20261204-040 | Save optional clerk notes and opened-evidence citations, freeze them at signing and include the signed margins in offline handovers. |
+| EOWC-CHG-20261204-041 | Offer computed timing, gate, count, gain and exposure investigations, daily duty postings and distinct shareable archives for both editions. |

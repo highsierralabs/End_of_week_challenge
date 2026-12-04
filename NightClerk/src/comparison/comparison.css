@@ -1,0 +1,74 @@
+.cp-ticket {
+  margin: .65rem 0 0;
+  padding: .55rem .65rem;
+  min-width: 0;
+  background: #f4eddd;
+  border: 1px solid #cdbfa2;
+  border-top: 2px solid #957441;
+  color: #413c30;
+  font: 500 .71rem/1.4 var(--mono,ui-monospace,monospace);
+  font-variant-numeric: tabular-nums;
+  break-inside: avoid;
+}
+.cp-caption {
+  padding-bottom: .36rem;
+  border-bottom: 1px dashed #bbab8e;
+  font-weight: 700;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+.cp-sheet {
+  border-collapse: collapse;
+  inline-size: 100%;
+  margin-top: .34rem;
+  font-size: .69rem;
+  table-layout: auto;
+}
+.cp-sheet th,.cp-sheet td {
+  padding: .25rem .18rem;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.cp-sheet th { font-weight: 600; }
+.cp-sheet thead { color: #5d4931; }
+.cp-sheet tbody tr { border-top: 1px solid #d8cdb9; }
+.cp-receipt { margin-top: .35rem; padding-top: .35rem; border-top: 1px dashed #bbab8e; font-size: .64rem; }
+.cp-plot {
+  margin: .46rem 0 .37rem;
+  padding: .27rem .38rem .16rem;
+  border: 1px solid #d5c8b0;
+  background: #fbf6e9;
+}
+.cp-lane {
+  display: grid;
+  grid-template-columns: 3.55rem minmax(0,1fr);
+  align-items: center;
+  min-height: 1.04rem;
+  gap: .22rem;
+}
+.cp-lane-name,.cp-scale { color: #544936; font-size: .62rem; }
+.cp-track {
+  display: block;
+  height: .79rem;
+  position: relative;
+  border-bottom: 1px solid #9c8f72;
+  background: repeating-linear-gradient(to right, transparent 0 calc(10% - 1px),#c9bc9b77 calc(10% - 1px) 10%);
+}
+.cp-punch,.cp-band {
+  display: block;
+  position: absolute;
+  bottom: -1px;
+  border: 1px solid #6c5127;
+}
+.cp-punch { width: 2px; height: .66rem; transform: translateX(-50%); }
+.cp-band { height: .54rem; background: #b8a778; }
+.cp-lane:nth-child(2) .cp-band { background: #67877870; border-color: #476455; }
+.cp-empty {
+  text-align: center;
+  background: repeating-linear-gradient(130deg,transparent 0 5px,#e3d8c0 5px 6px);
+  border-bottom: 0;
+  font-size: .59rem;
+}
+.cp-scale { display: flex; justify-content: space-between; margin-left: 3.77rem; font-size: .58rem; }
+@media(forced-colors: active) { .cp-punch,.cp-band,.cp-track { border-color: CanvasText; } }

@@ -1,5 +1,7 @@
-import { blankShift, nightCode, newSeed, ORDERS, readShift, writeShift } from './core.js';
+import { blankShift, newSeed, ORDERS, readShift, writeShift } from './core.js';
 import { makeNight } from './cases.js';
+import {makeComparisonNight,mountComparisonExhibit,comparisonReply} from './comparison/comparison.js';
+import {identify,codeOf,sameNight,dailyPosting} from './roster/identity.js';
 import { mountRecorder } from './recorder.js';
 import {mountListening} from './listen/listen.js';
 import {mountMargin,marginSummary} from './margins/margin.js';
@@ -12,7 +14,7 @@ import { html, number } from './desk/format.js';
 import { icon } from './desk/icons.js';
 import { choices, decisionSummary, docket, evidence, slipHead } from './desk/desk-view.js';
 
-import { openShelf, readCode } from './logbook/shelf.js';
+import { openShelf } from './logbook/shelf.js';
 import { shelfMarkup, showShare, switchMarkup } from './logbook/view.js';
 import { downloadHandover } from './logbook/report.js';
 
@@ -27,21 +29,21 @@ try {
 }
 const shelf = openShelf(storage);
 const requestedCode = new URL(location.href).searchParams.get('night');
-const requestedSeed = readCode(requestedCode);
+const requested = identify(requestedCode);
 const saved = readShift(storage);
 const hasProgress = (shift) =>
   shift && (shift.calls.length > 0 || shift.opened.some((ids) => ids.length) || shift.margins?.some(m=>m.note || m.cited.length));
 const askBeforeSwitch =
-  requestedSeed !== null &&
-  saved &&
-  saved.seed !== requestedSeed &&
+  requested && saved && !sameNight(saved,requested) &&
   hasProgress(saved) &&
   saved.calls.length < 5;
 let state =
-  requestedSeed !== null && !askBeforeSwitch
-    ? shelf.find(requestedSeed) || (saved?.seed === requestedSeed && saved) || blankShift(requestedSeed)
+  requested && !askBeforeSwitch
+    ? shelf.find(requested.seed,requested.edition) || (sameNight(saved,requested) && saved) || blankShift(requested.seed,requested.edition)
     : saved || blankShift(41207);
-let slips = makeNight(state.seed);
+const drawSlips = shift => shift.edition==='comparison'?makeComparisonNight(shift.seed):makeNight(shift.seed);
+const replyFor = (slip,call) => slip.comparison?comparisonReply(slip,call):crewReply(slip,call);
+let slips = drawSlips(state);
 let lastFocus = null;
 let modalRecorder = null;
 let activeRecorder = null;
@@ -72,7 +74,7 @@ function render(focus = false) {
     '<div class="banner ' +
     (dawn ? 'dawn' : '') +
     '"><div class="landscape" id="landscape"></div><div class="frame banner-inner"><div class="hero-copy"><div class="hero-kicker"><i></i>' +
-    (dawn ? 'Day crew · Handover' : 'Night operations · Duty station') +
+    (dawn ? 'Day crew · Handover' : (state.edition==='comparison'?'Night operations · Comparison desk':'Night operations · Duty station')) +
     '</div><h1>Night Clerk</h1><p>' +
     (dawn
       ? 'First light at Sable Ridge. The day crew has your log.'
@@ -81,7 +83,7 @@ function render(focus = false) {
     '<div class="status-bar"><div class="frame status-inner"><span class="status-live"><i></i>' +
     (dawn ? 'Shift complete' : 'Shift in progress') +
     '</span><span class="status-id">Night ' +
-    nightCode(state.seed) +
+    codeOf(state) +
     '</span><span class="status-clock">' +
     icon('clock', 15) +
     html(time) +
@@ -133,15 +135,14 @@ function render(focus = false) {
         el.addEventListener('click', () => review(Number(el.getAttribute('data-review')))),
       );
   } else {
+    document.querySelector('#roster').addEventListener('click',showShelf);
     document.querySelector('#export').addEventListener('click', () => downloadHandover(state, slips));
     document.querySelector('#share').addEventListener('click', () => {
       showModal('<h2 id="book-title">Share this night</h2><div id="share-field"></div>');
-      showShare(modal.querySelector('#share-field'), state.seed);
+      showShare(modal.querySelector('#share-field'), state);
     });
     document.querySelector('#next').addEventListener('click', () => {
-      let next = newSeed();
-      while (shelf.find(next)) next = (next + 1) >>> 0;
-      switchNight(next);
+      freshNight(state.edition || 'duty');
     });
     document
       .querySelectorAll('[data-review]')
@@ -168,7 +169,9 @@ function mountEvidence(root, slip) {
       slot.className = 'exhibit-slot';
       const body = item.querySelector('.reading-body');
       body.append(slot);
-      if (item.dataset.id === 'outpost') {
+      if (slip.comparison) {
+        mountComparisonExhibit(slot,slip,item.dataset.id);
+      } else if (item.dataset.id === 'outpost') {
         mountWitness(slot,slip);
       } else {
         const exhibit = getExhibit(slip,item.dataset.id);
@@ -204,11 +207,11 @@ function dawnView() {
     matches +
     ' of your calls matched the standing orders. Open a slip to compare the evidence with the day crew’s finding.</p></div><button id="next" class="sign">Start another night ' +
     icon('arrow') +
-    '</button></div><div class="handover-tools"><button class="log-button" id="export">Save handover</button><button class="log-button" id="share">Share this night</button></div><div class="dawn-list">' +
+    '</button></div><div class="handover-tools"><button class="log-button" id="roster">Choose a posting</button><button class="log-button" id="export">Save handover</button><button class="log-button" id="share">Share this night</button></div><div class="dawn-list">' +
     slips
       .map((s, i) => {
         const agreed = s.expected === state.calls[i];
-        const reply=crewReply(s,state.calls[i]);
+        const reply=replyFor(s,state.calls[i]);
         return (
           '<article><div class="paper-id">' +
           number(i) +
@@ -264,26 +267,35 @@ modal.addEventListener('click', (ev) => {
 });
 function replaceNightUrl() {
   const address = new URL(location.href);
-  address.searchParams.set('night', nightCode(state.seed));
+  address.searchParams.set('night', codeOf(state));
   history.replaceState(null, '', address);
 }
-function switchNight(seed) {
+function freshNight(edition) {
+  let next=newSeed();
+  while(shelf.find(next,edition)) next=(next+1)>>>0;
+  switchNight(next,edition);
+}
+function switchNight(seed,edition='duty') {
   shelf.keep(state);
   if (modal.open) modal.close();
-  state = shelf.find(seed) || blankShift(seed);
-  slips = makeNight(seed);
+  state = shelf.find(seed,edition) || blankShift(seed,edition);
+  slips = drawSlips(state);
   replaceNightUrl();
   render(true);
 }
 function showShelf() {
-  showModal(shelfMarkup(shelf.list(), state.seed));
+  showModal(shelfMarkup(shelf.list(), state));
+  modal.querySelectorAll('[data-posting]').forEach(button=>button.addEventListener('click',()=>{
+    const posting=button.getAttribute('data-posting');
+    if(posting==='daily') {const daily=dailyPosting();switchNight(daily.seed,daily.edition);} else freshNight(posting);
+  }));
   modal
     .querySelector('#share-night')
-    .addEventListener('click', () => showShare(modal.querySelector('#share-field'), state.seed));
+    .addEventListener('click', () => showShare(modal.querySelector('#share-field'), state));
   modal.querySelectorAll('[data-night]').forEach((button) =>
     button.addEventListener('click', () => {
-      const seed = readCode(button.getAttribute('data-night'));
-      if (seed !== null) switchNight(seed);
+      const id = identify(button.getAttribute('data-night'));
+      if (id) switchNight(id.seed,id.edition);
     }),
   );
 }
@@ -292,7 +304,7 @@ function showManual() {
   mountFieldGuide(modal.querySelector('#field-guide'));
 }
 function crewCorrespondence(slip,call) {
-  const reply=crewReply(slip,call);
+  const reply=replyFor(slip,call);
   return '<section class="crew-letter"><h3 class="finding-head">From the day crew</h3><p>'+html(reply.note)+'</p><span class="crew-byline">— '+html(reply.author)+'</span></section>';
 }
 function review(index) {
@@ -322,13 +334,13 @@ function review(index) {
 }
 render();
 if (askBeforeSwitch) {
-  showModal(switchMarkup(requestedSeed, state));
-  modal.querySelector('#open-linked').addEventListener('click', () => switchNight(requestedSeed));
+  showModal(switchMarkup(requested, state));
+  modal.querySelector('#open-linked').addEventListener('click', () => switchNight(requested.seed,requested.edition));
   modal.querySelector('#stay').addEventListener('click', () => modal.close());
   modal.addEventListener('close', replaceNightUrl, { once: true });
-} else if (requestedCode !== null && requestedSeed === null) {
+} else if (requestedCode !== null && requested === null) {
   showModal(
-    '<h2 id="book-title">Unrecognized night code</h2><p>A night link carries seven letters or digits. Your duty desk is ready behind this message.</p>',
+    '<h2 id="book-title">Unrecognized night code</h2><p>A night link carries seven letters or digits. A comparison posting adds a C- prefix. Your duty desk is ready behind this message.</p>',
   );
   modal.addEventListener('close', replaceNightUrl, { once: true });
 }

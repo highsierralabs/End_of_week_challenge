@@ -1,16 +1,17 @@
 import { html } from '../desk/format.js';
-import { nightCode } from '../core.js';
+import {codeOf,sameNight} from '../roster/identity.js';
+import {rosterMarkup} from '../roster/roster.js';
 import { linkForNight } from './shelf.js';
 
 const counts = (n) => (n === 5 ? 'Dawn handover' : n + ' of 5 signed');
 
 export function shelfMarkup(records, current) {
   const rows = records.map(({ shift }) => {
-    const code = nightCode(shift.seed);
+    const code = codeOf(shift);
     const description = counts(shift.calls.length);
     return `<li><span class="log-code">Night ${code}</span><span class="log-stage">${description}</span>
       ${
-        shift.seed === current
+        sameNight(shift,current)
           ? '<span class="log-here">On desk</span>'
           : '<button class="log-link" data-night="' +
             code +
@@ -24,11 +25,11 @@ export function shelfMarkup(records, current) {
   return `<span class="topline">Sable Ridge Observatory</span><h2 id="book-title">Station logbook</h2>
     <p>The twelve most recent nights stay on this device. Open a shift to resume duty or revisit its handover.</p>
     <ul class="shelf-list">${rows.join('')}</ul>
-    <button id="share-night" class="log-button">Get a link to this night</button><div id="share-field"></div>`;
+    <button id="share-night" class="log-button">Get a link to this night</button><div id="share-field"></div>${rosterMarkup()}`;
 }
-export function showShare(root, seed) {
-  const url = linkForNight(location.href, seed);
-  root.innerHTML = `<div class="share-box"><label for="night-url">Share night ${nightCode(seed)}</label>
+export function showShare(root, shift) {
+  const url = linkForNight(location.href, shift.seed,shift.edition);
+  root.innerHTML = `<div class="share-box"><label for="night-url">Share night ${codeOf(shift)}</label>
     <p>The link opens the same five events. Your calls stay in your logbook.</p>
     <input id="night-url" type="url" value="${html(url)}" readonly><button class="log-button" type="button">Copy link</button>
     <span role="status"></span></div>`;
@@ -48,7 +49,7 @@ export function showShare(root, seed) {
   });
 }
 export function switchMarkup(target, current) {
-  return `<span class="topline">Incoming night</span><h2 id="book-title">Open night ${nightCode(target)}?</h2>
-    <p>Night ${nightCode(current.seed)} is on your desk with ${current.calls.length} of five events signed. You can return to it from the station logbook.</p>
+  return `<span class="topline">Incoming night</span><h2 id="book-title">Open night ${codeOf(target)}?</h2>
+    <p>Night ${codeOf(current)} is on your desk with ${current.calls.length} of five events signed. You can return to it from the station logbook.</p>
     <div class="log-actions"><button id="open-linked" class="sign">Open the linked night</button><button id="stay" class="log-button">Stay on this shift</button></div>`;
 }

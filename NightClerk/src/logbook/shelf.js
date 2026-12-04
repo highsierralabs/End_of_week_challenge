@@ -1,17 +1,17 @@
-import { nightCode, validSeed, validShift } from '../core.js';
+import { nightCode,validShift } from '../core.js';
+import {codeOf,identify,sameNight} from '../roster/identity.js';
 
 const PREFIX = 'sable-ridge.night-clerk.shelf.v1.';
 const MAX_ENTRIES = 12;
 export function readCode(value) {
-  if (typeof value !== 'string' || !/^[0-9A-Z]{7}$/i.test(value)) return null;
-  const seed = parseInt(value, 36);
-  return validSeed(seed) && nightCode(seed) === value.toUpperCase() ? seed : null;
+  const id=identify(value);
+  return id?.edition==='duty'?id.seed:null;
 }
-export function linkForNight(base, seed) {
+export function linkForNight(base, seed, edition='duty') {
   const url = new URL(base);
   url.search = '';
   url.hash = '';
-  url.searchParams.set('night', nightCode(seed));
+  url.searchParams.set('night', nightCode(seed,edition));
   return url.href;
 }
 
@@ -32,9 +32,9 @@ export function openShelf(storage) {
         if (!key?.startsWith(PREFIX)) continue;
         try {
           const record = JSON.parse(storage.getItem(key));
-          if (!validRecord(record) || key !== PREFIX + nightCode(record.shift.seed)) continue;
-          const other = combined.get(record.shift.seed);
-          if (!other || other.updated < record.updated) combined.set(record.shift.seed, record);
+          if (!validRecord(record) || key !== PREFIX + codeOf(record.shift)) continue;
+          const other = combined.get(codeOf(record.shift));
+          if (!other || other.updated < record.updated) combined.set(codeOf(record.shift), record);
         } catch {
           /* One bad page cannot spoil the rest of the log. */
         }
@@ -47,23 +47,23 @@ export function openShelf(storage) {
   function keep(shift) {
     if (!validShift(shift)) return false;
     const list = scan();
-    const prior = list.find((r) => r.shift.seed === shift.seed);
+    const prior = list.find((r) => sameNight(r.shift,shift));
     if (prior && JSON.stringify(prior.shift) === JSON.stringify(shift)) return true;
     const nextTime = Math.max(Date.now(), list.length ? Date.parse(list[0].updated) + 1 : 0);
     const record = { shift: structuredClone(shift), updated: new Date(nextTime).toISOString() };
-    transient.set(shift.seed, record);
+    transient.set(codeOf(shift), record);
     let durable = false;
     try {
-      storage.setItem(PREFIX + nightCode(shift.seed), JSON.stringify(record));
+      storage.setItem(PREFIX + codeOf(shift), JSON.stringify(record));
       durable = true;
     } catch {
       /* Still present until the tab closes. */
     }
-    const retained = [record, ...list.filter((r) => r.shift.seed !== shift.seed)];
+    const retained = [record, ...list.filter((r) => !sameNight(r.shift,shift))];
     for (const old of retained.slice(MAX_ENTRIES)) {
-      transient.delete(old.shift.seed);
+      transient.delete(codeOf(old.shift));
       try {
-        storage.removeItem(PREFIX + nightCode(old.shift.seed));
+        storage.removeItem(PREFIX + codeOf(old.shift));
       } catch {
         /* Storage can be read-only. */
       }
@@ -73,6 +73,6 @@ export function openShelf(storage) {
   return {
     keep,
     list: () => scan().slice(0, MAX_ENTRIES),
-    find: (seed) => scan().find((r) => r.shift.seed === seed)?.shift ?? null,
+    find: (seed,edition='duty') => scan().find((r) => codeOf(r.shift) === nightCode(seed,edition))?.shift ?? null,
   };
 }
