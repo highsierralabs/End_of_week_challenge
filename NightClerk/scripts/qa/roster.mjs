@@ -35,11 +35,13 @@ try {
   await page.locator('dialog .close').tap();
   await page.locator('#roster').tap();
   await page.locator('[data-posting=daily]').tap();
+  await page.waitForURL(url=>url.searchParams.get('night')===codeOf(dailyPosting()));
   assert.equal(new URL(page.url()).searchParams.get('night'),codeOf(dailyPosting()));
   await page.getByRole('button',{name:'Logbook',exact:true}).tap();
   await page.locator('[data-night="C-0000VSN"]').tap();
   await page.getByRole('heading',{name:'Dawn handover'}).waitFor();
   await page.locator('#roster').tap();await page.locator('[data-posting=comparison]').tap();
+  await page.waitForURL(url=>url.searchParams.get('night')?.startsWith('C2-'));
   assert.match(page.url(),/night=C2-/);
   assert.notEqual(new URL(page.url()).searchParams.get('night'),'C-0000VSN');
   console.log('PASS all five comparison families, exposed instruments, calibrated rulings, phone layout, UTC duty roster, edition-preserving archive, export and links.');

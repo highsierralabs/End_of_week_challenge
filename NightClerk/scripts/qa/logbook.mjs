@@ -9,17 +9,35 @@ const context = await browser.newContext({ viewport: { width: 390, height: 844 }
 try {
   const a = await context.newPage();
   await a.goto(station.url);
+  await a.getByText('Saved on this device',{exact:true}).waitFor();
+  // Hold the seal until after navigation. The incoming link must respect a
+  // journaled signature even while the archived active desk still looks blank.
+  const guard=await context.newPage();
+  await guard.goto(station.url+'desk/station-mark.svg');
+  await guard.evaluate(()=>new Promise(held=>{
+    navigator.locks.request('sable-ridge.night-clerk.seal.0000VSN',()=>new Promise(release=>{
+      window.releaseTestLock=release;
+      held();
+    }));
+  }));
   await a.locator('.order').first().click();
   await a.locator('#sign').click();
+  assert.equal(await a.evaluate(()=>JSON.parse(localStorage.getItem('sable-ridge.night-clerk.v1')).calls.length),0);
+  assert.equal(await a.evaluate(()=>JSON.parse(sessionStorage.getItem('sable-ridge.pending.v1.0000VSN')).call),'file');
   const linked = linkForNight(station.url, 27);
-  await a.goto(linked);
+  await a.goto(linked,{waitUntil:'commit'});
+  await a.locator('.status-id').filter({hasText:'0000VSN'}).waitFor({state:'attached'});
+  await guard.evaluate(()=>window.releaseTestLock());
+  await guard.close();
   await a.getByRole('button', { name: 'Stay on this shift' }).click();
   assert.equal(await a.locator('.docket .count').textContent(), '1 / 5 signed');
   await a.goto(linked);
   await a.getByRole('button', { name: 'Open the linked night' }).click();
+  await a.waitForFunction(()=>document.querySelector('.status-id')?.textContent==='Night 000000R');
   assert.equal(await a.locator('.docket .count').textContent(), '0 / 5 signed');
   await a.getByRole('button', { name: 'Logbook', exact: true }).click();
   await a.getByRole('button', { name: /Open night 0000VSN/ }).click();
+  await a.waitForURL(url=>url.searchParams.get('night')==='0000VSN');
   assert.equal(await a.locator('.docket .count').textContent(), '1 / 5 signed');
   for (let i = 1; i < 5; i++) {
     await a.locator('.order').first().click();
@@ -42,6 +60,7 @@ try {
   await fresh.close();
   await a.getByRole('button', { name: 'Close', exact: true }).click();
   await a.getByRole('button', { name: 'Start another night' }).click();
+  await a.waitForURL(url=>url.searchParams.get('night')?.startsWith('D2-'));
   await a.getByRole('button', { name: 'Logbook', exact: true }).click();
   await a.getByRole('button', { name: /Open night 0000VSN, Dawn handover/ }).click();
   await a.getByRole('heading', { name: 'Dawn handover' }).waitFor();

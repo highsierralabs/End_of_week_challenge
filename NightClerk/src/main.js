@@ -43,7 +43,7 @@ const hasProgress = (shift) =>
   shift && (shift.calls.length > 0 || shift.opened.some((ids) => ids.length) || shift.margins?.some(m=>m.note || m.cited.length));
 const askBeforeSwitch =
   requested && saved && !sameNight(saved,requested) &&
-  hasProgress(saved) &&
+  (hasProgress(saved) || recovery.read(saved)) &&
   saved.calls.length < 5;
 let state =
   requested && !askBeforeSwitch
@@ -56,13 +56,18 @@ const coordinator=createCoordinator({
     const active=readShift(storage);
     return sameNight(active,{seed,edition})?active:null;
   },
-  write:shift=>{
+  write:(shift,activate)=>{
     const archived=shelf.keep(shift);
-    const active=!sameNight(shift,state) || writeShift(storage,shift);
-    return archived && active;
+    const selected=readShift(storage);
+    // A pending write from another posting may update its shelf entry, but
+    // changing the active identity belongs to the explicit desk switch.
+    const saveActive=activate || !selected || sameNight(shift,selected);
+    return archived && (!saveActive || writeShift(storage,shift));
   }
 });
-state=coordinator.peek(state);
+const initialSelection=!saved || (requested && !askBeforeSwitch && !sameNight(saved,state))
+  ? await coordinator.activate(state) : null;
+state=initialSelection?.shift ?? coordinator.peek(state);
 const unfinished=recovery.read(state);
 if(unfinished && state.calls.length<5) {
   const slot=state.calls.length;
@@ -343,12 +348,23 @@ function freshNight(edition) {
   while(shelf.find(next,edition)) next=(next+1)>>>0;
   switchNight(next,edition);
 }
-function switchNight(seed,edition='duty') {
-  if (modal.open) modal.close();
-  state = coordinator.peek(shelf.find(seed,edition) || blankShift(seed,edition));
+function displayActive(result) {
+  if(!result.durable) shelf.keep(result.shift,{memoryOnly:true});
+  state=result.shift;
+  if(modal.open) modal.close();
   slips = drawSlips(state);
+  render(true,false);
+  saveStatus(result.durable);
   replaceNightUrl();
-  render(true);
+}
+async function preserveDesk(prior) {
+  const saved=await coordinator.draft(prior,prior.calls.length);
+  if(!saved.durable) shelf.keep(saved.shift,{memoryOnly:true});
+}
+async function switchNight(seed,edition='duty') {
+  await preserveDesk(state);
+  const target=shelf.find(seed,edition) || blankShift(seed,edition);
+  displayActive(await coordinator.activate(target));
 }
 function showShelf() {
   showModal(shelfMarkup(shelf.list(), state));
@@ -370,17 +386,11 @@ function showShelf() {
 }
 async function openTransfer(incoming) {
   const prior=state;
-  const archived=await coordinator.draft(prior,prior.calls.length);
-  if(!archived.durable) shelf.keep(archived.shift,{memoryOnly:true});
+  await preserveDesk(prior);
   const target=sameNight(prior,incoming)?prior:blankShift(incoming.seed,incoming.edition);
-  const result=await coordinator.importShift(target,incoming);
+  const result=await coordinator.importShift(target,incoming,{activate:true});
   if(result.status==='conflict') return false;
-  if(!result.durable) shelf.keep(result.shift,{memoryOnly:true});
-  if(modal.open) modal.close();
-  state=result.shift;
-  slips=drawSlips(state);
-  replaceNightUrl();
-  render(true);
+  displayActive(result);
   return true;
 }
 function showManual() {
@@ -417,7 +427,8 @@ function review(index) {
   if(dawn && !slip.comparison) mountLightTable(modal.querySelector('#light-table'),slip);
   // The screen can display fresh readings here. The signed slip preserves what was read before the call.
 }
-render(false,!unfinished);
+render(false,!unfinished && !initialSelection);
+if(initialSelection) saveStatus(initialSelection.durable);
 if(unfinished) {
   await store(Boolean(unfinished.marginEdited),false);
   if(ORDERS.some(o=>o.id===unfinished.call) && state.calls.length===unfinished.shift.calls.length) await signCall(state.calls.length,unfinished.call);

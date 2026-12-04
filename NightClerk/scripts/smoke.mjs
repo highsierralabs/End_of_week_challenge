@@ -53,6 +53,7 @@ async function exercise(viewport,mobile) {
   await page.reload();
   await page.getByRole('heading',{name:'Dawn handover'}).waitFor();
   await page.getByRole('button',{name:'Start another night'}).click();
+  await page.waitForURL(url=>url.searchParams.get('night')?.startsWith('D2-'));
   assert.notEqual(await page.locator('.status-id').textContent(),'Night '+(41207).toString(36).toUpperCase().padStart(7,'0'));
   assert.equal(await page.locator('.docket .count').textContent(),'0 / 5 signed');
   await context.close();

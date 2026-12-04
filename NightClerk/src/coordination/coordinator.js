@@ -43,7 +43,7 @@ function sameDutyPrefix(a,b) {
  * A false write or inaccessible storage keeps that night in private memory.
  * Explicit locks:null with no database option requests isolated mode.
  * @param {{readLatest:(seed:number,edition:import('../types.js').Edition)=>Shift|null,
- *          write:(shift:Shift)=>boolean, locks?:Pick<LockManager,'request'>|null,
+ *          write:(shift:Shift,activate?:boolean)=>boolean, locks?:Pick<LockManager,'request'>|null,
  *          database?:IDBFactory|null}} io
  */
 export function createCoordinator(io) {
@@ -85,11 +85,11 @@ export function createCoordinator(io) {
     return remember(clone(read(local).shift));
   }
 
-  function save(result) {
+  function save(result,activate=false) {
     const key=keyOf(result);
     let durable=false;
     if (!isolated.has(key)) {
-      try { durable=write(clone(result))===true; }
+      try { durable=write(clone(result),activate)===true; }
       catch { /* A visit can continue after storage becomes read-only. */ }
     }
     if (!durable) isolated.set(key,clone(result));
@@ -165,8 +165,17 @@ export function createCoordinator(io) {
 
   return {
     peek,
+    /** Select the authoritative saved version under its normal signature guard. */
+    activate(local) {
+      if(!validShift(local)) throw new TypeError('Invalid local shift');
+      const requested=clone(local);
+      return guarded(requested,()=>{
+        const shift=clone(read(requested).shift);
+        return {status:'saved',shift:remember(shift),durable:save(shift,true)};
+      });
+    },
     /** @param {Shift} local @param {Shift} incoming */
-    importShift(local,incoming) {
+    importShift(local,incoming,{activate=false}={}) {
       const current=clone(local), file=clone(incoming);
       return guarded(current,()=>{
         const latest=read(current);
@@ -175,9 +184,9 @@ export function createCoordinator(io) {
         }
         // Mutual compatibility means the same complete history and current draft.
         if(acceptsTransfer(file,latest.shift)) {
-          return {status:'saved',shift:remember(clone(latest.shift)),durable:latest.durable};
+          return {status:'saved',shift:remember(clone(latest.shift)),durable:activate?save(latest.shift,true):latest.durable};
         }
-        return {status:'saved',shift:remember(file),durable:save(file)};
+        return {status:'saved',shift:remember(file),durable:save(file,activate)};
       });
     },
     /** @param {Shift} shift @param {number} index @param {{marginEdited?:boolean}} options */
