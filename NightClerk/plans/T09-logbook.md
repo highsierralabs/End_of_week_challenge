@@ -27,3 +27,7 @@ Planned before implementation. Update this section at the unit boundary.
 Follow the shared foundation contract. Record changes of direction here.
 
 The local shelf restores interrupted nights and retains twelve handovers or shifts. Seed-only links prompt before switching away from an active signed shift. Standalone handovers download as offline HTML with the two recorded traces and evidence history. Checked on a fresh browser and on a browser with an existing shift.
+
+## Revision 2 · Shared tabs and edition-aware storage
+
+Status: planned. Give distinct editions independent shelf keys. Preserve old saves. Test a second open tab signing the same night; recover the newer or already-sealed state before a stale signature can replace it. Keep drafts viable during quota or storage failure.

@@ -225,3 +225,4 @@
 | EOWC-CHG-20261204-035 | Deliver fifty-four distinct day crew responses keyed to the incident and actual signed call; keep them sealed until dawn and include them in exports. |
 | EOWC-CHG-20261204-036 | Add fifty-four clock, service and health exhibits with actual comparison values and separate disclosure of earlier drawer receipts. |
 | EOWC-CHG-20261204-037 | Map the actual two-channel samples to optional tones with independent channel selection, gesture-based playback and teardown. |
+| EOWC-DOC-20261204-038 | Plan matched-strip comparison at dawn and explicit compatibility for annotated, multi-edition and concurrent saves. |
