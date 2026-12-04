@@ -12,14 +12,18 @@
 // Each must accept `{ app }` (the two overlays also `open` and `onClose`); see views.ts.
 
 import { ClipEditor } from '../ui/editors';
+import { ExportDialog } from '../ui/export';
 import { FxPanel, InstrumentPanel, MixerPanel } from '../ui/panels';
-import { PLACEHOLDERS } from './placeholders';
+import { PlayMode, SceneDock, SceneView } from '../ui/scene';
 import { type Views } from './views';
 
 export const VIEWS: Views = {
-  ...PLACEHOLDERS,
   ClipEditor,
   InstrumentPanel,
   MixerPanel,
   FxPanel,
+  SceneDock,
+  SceneView,
+  ExportDialog,
+  PlayMode,
 };
