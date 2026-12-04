@@ -1,6 +1,6 @@
 # T00 · Foundation
 
-Status: planned
+Status: complete
 
 Owns: package*.json, tsconfig.json, eslint.config.js, scripts/build.mjs, scripts/serve.mjs, src/core.js, src/types.d.ts, tests/core.test.js
 
@@ -25,3 +25,5 @@ Planned before implementation. Update this section at the unit boundary.
 ## Decisions
 
 Browser-native ES modules keep the signal generator and the checks on the same implementation.
+
+The deterministic stream, five-slot save validation and graceful storage fallback passed the foundation checks. The production prefix returned the actual core module.

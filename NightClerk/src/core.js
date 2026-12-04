@@ -1,0 +1,55 @@
+/** @typedef {import('./types.js').Call} Call */
+/** @typedef {import('./types.js').Shift} Shift */
+export const SHIFT_SIZE = 5;
+export const SAVE_KEY = 'sable-ridge.night-clerk.v1';
+export const ORDERS = Object.freeze([
+  {id:'file', label:'File event', short:'File', rule:'A routine or local cause accounts for the signal. Enter it in the station log.'},
+  {id:'watch', label:'Dawn watchlist', short:'Watchlist', rule:'Something remains unexplained, but independent support is missing. Leave it for the day crew.'},
+  {id:'wake', label:'Wake scientist', short:'Wake', rule:'An unexplained event has independent support, or a verified ongoing fault threatens the rest of the night. Call the duty scientist.'}
+]);
+export function randomSource(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = Math.imul(state ^ state >>> 15, state | 1);
+    value ^= value + Math.imul(value ^ value >>> 7, value | 61);
+    return ((value ^ value >>> 14) >>> 0) / 4294967296;
+  };
+}
+export function newSeed() {
+  const value = new Uint32Array(1);
+  crypto.getRandomValues(value);
+  return value[0];
+}
+/** @returns {Shift} */
+export function blankShift(seed) {
+  return {version:1, seed:seed >>> 0, calls:[], opened:Array.from({length:SHIFT_SIZE}, () => [])};
+}
+export function validSeed(value) {
+  return Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
+}
+export function validShift(value) {
+  return value?.version === 1 && validSeed(value.seed)
+    && Array.isArray(value.calls) && value.calls.length <= SHIFT_SIZE
+    && value.calls.every(call => ORDERS.some(order => order.id === call))
+    && Array.isArray(value.opened) && value.opened.length === SHIFT_SIZE
+    && value.opened.every(ids => Array.isArray(ids) && ids.length <= 32
+      && ids.every(id => typeof id === 'string' && /^[a-z0-9-]{1,64}$/.test(id)));
+}
+/** @returns {Shift | null} */
+export function readShift(storage) {
+  try {
+    const candidate = JSON.parse(storage.getItem(SAVE_KEY));
+    return validShift(candidate) ? candidate : null;
+  } catch { return null; }
+}
+export function writeShift(storage, shift) {
+  try {
+    if (!validShift(shift)) return false;
+    storage.setItem(SAVE_KEY, JSON.stringify(shift));
+    return true;
+  } catch { return false; }
+}
+export function nightCode(seed) {
+  return seed.toString(36).toUpperCase().padStart(7,'0');
+}

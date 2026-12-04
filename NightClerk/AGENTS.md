@@ -18,3 +18,15 @@ Each task records status, owned paths, dependencies, acceptance checks, progress
 
 - Observed in the repository: the shared gate only runs challenge-level scripts for manifest entries. Run this build's own checks independently before its entry is added.
 - Assumed until tested: a visitor may return with an unfinished shift or use a browser that refuses persistent storage.
+
+## Verified foundation commands
+
+Run `npm install --prefer-offline --no-audit --no-fund` in this folder to install the pinned build tools. `npm run check` checks JavaScript types, lint and Node tests. `npm run build` copies local source into dist. The installed development versions are TypeScript 6.0.3, ESLint 10.16.0, Playwright 1.64.1 and axe-core 4.14.1.
+
+## Module contract
+
+- src/types.d.ts defines Slip, Reading, Channel and Shift. Channel samples are normalized 0 through 1. All traces cover the same duration starting at zero.
+- cases.js exports makeNight(seed), returning five Slips in clock order. core.js exports ORDERS, blankShift, newSeed, nightCode, randomSource, readShift, writeShift and validShift.
+- recorder.js exports mountRecorder(container, slip). It builds and manages the trace view inside the supplied element. Import recorder.css from the document.
+- station.js exports mountStation(container, {dawn, time, seed}). It builds a decorative responsive station view with an accessible description. The desk supplies the only game title, location name and clock header. Import station.css from the document.
+- Keep every new build dependency inside NightClerk. Do not read or ship files from a sibling project as assets.
