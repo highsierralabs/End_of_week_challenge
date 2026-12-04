@@ -100,8 +100,15 @@ async function printed(file) {
     assert.equal(await page.locator('article table:visible').count()>=20,true);
     assert.equal(await page.locator('input:checked').count(),0);
     await page.emulateMedia({media:'print'});
+    const seals=await page.locator('.signing-paper').evaluateAll(groups=>groups.map(group=>({
+        id:group.querySelector('.print-id')?.textContent, paper:group.querySelector('.paper')!==null,
+        keep:getComputedStyle(group).breakInside
+      })));
+    assert.equal(seals.length,5);
+    assert.ok(seals.every(s=>s.paper && s.keep==='avoid' && /[0-9A-Z]{7} · \d\d:\d\d local/.test(s.id)));
     assert.equal(await page.locator('.print-box:visible').count(),15);
-    assert.ok(await page.locator('.paper-receipt').isVisible());
+    assert.equal(await page.locator('.paper-receipt:visible').count(),1);
+    assert.ok(await page.locator('.cover-receipt').isVisible());
     assert.equal(await page.locator('a[download]:visible').count(),0);
     for(const format of ['A4','Letter']) assert.ok((await page.pdf({format})).length>30000);
     assert.deepEqual(requests,[url]);
