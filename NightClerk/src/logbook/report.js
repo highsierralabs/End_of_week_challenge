@@ -4,7 +4,7 @@ import {replyFor} from '../roster/dispatch.js';
 import {routeBook} from '../switchboard/book.js';
 import { html, number } from '../desk/format.js';
 import {receiptFor} from '../second-reader/second-reader.js';
-import {traceFigure} from './trace-figure.js';
+import {portableTraceStyle,traceFigure} from './trace-figure.js';
 import {printEventIdentity} from './print-identity.js';
 import {evidencePaper} from './packet.js';
 import {marginSummary} from '../margins/margin.js';
@@ -27,6 +27,7 @@ function printRules(code,slips) {
     @media print {main > article:nth-of-type(${i+1}) {page:${pageName(i)}}}`).join('');
   const lastPage=slips.every(slip=>slip.changeover)?'handover-change-log':pageName(slips.length-1);
   return `
+    ${portableTraceStyle}
     @page {
       margin:16mm 13mm 15mm;
       @top-left {content:"DAWN HANDOVER · NIGHT ${html(code)}";font:8pt monospace;color:#374c47}
@@ -58,9 +59,6 @@ function printRules(code,slips) {
       figure {margin:3mm 0}
       figure,caption,tr,blockquote,.switchboard-stop {break-inside:avoid}
       thead {display:table-header-group}
-      figure svg rect {fill:#f2f4f2}
-      figure svg polyline {stroke:#214d50}
-      figure svg polyline:nth-of-type(2) {stroke:#734720}
       a[download] {display:none!important}
       a {color:inherit}
     }`;
