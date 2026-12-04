@@ -31,3 +31,5 @@ The nested-prefix production smoke completed the opening night on desktop and to
 ## Revision 2 · Regression coverage
 
 Status: planned. Reproduce the pre-sign record mutation, compare signed and unsigned review, and measure mobile indicators and modal contrast. Keep the existing full-shift smoke.
+
+Revision 2 complete. The staged production candidate passed the build, full shift smoke and a 320-pixel axe run on the desk, signed slip, handbook, dawn and opened handover. A one-reading signature stayed at one after a later check was opened.

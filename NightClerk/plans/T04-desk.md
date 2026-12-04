@@ -31,3 +31,5 @@ Implemented the responsive two-column desk, unrestricted follow-up checks, seale
 ## Revision 2 · Review integrity and accessibility
 
 Status: planned. Freeze the evidence record at signing, distinguish later review, improve contrast and headings, preserve a visible phone read indicator, group landmarks and name each dawn slip action. Exercise desktop and 320-pixel review with axe and a browser.
+
+Revision 2 complete. Reviewing a slip leaves its signing-time evidence count intact. Phone reading labels are visible, button names distinguish the five dawn slips, and the landmarks, dialog text and docket contrast passed the automated browser audit.
