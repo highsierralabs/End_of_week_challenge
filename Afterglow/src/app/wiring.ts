@@ -1,15 +1,11 @@
-// Which component fills each slot of the shell. This is the one file the orchestrator edits to
-// plug in the real views as they land; today every slot holds its placeholder.
+// Which component fills each slot of the shell: the one place where the shell meets the views.
+// The shell knows the views only through the types in views.ts, and the views do not import the
+// shell or each other, so this file is the only thing that changes when a view is replaced.
 //
-// Before changing it: replace a placeholder by importing the real view and naming it here, e.g.
-//
-//   import { ClipEditor } from '../ui/editors';
-//   import { InstrumentPanel, MixerPanel, FxPanel } from '../ui/panels';
-//   import { SceneDock, SceneView, PlayMode } from '../ui/scene';
-//   import { ExportDialog } from '../ui/export';
-//   export const VIEWS: Views = { ClipEditor, InstrumentPanel, MixerPanel, FxPanel, SceneDock, SceneView, ExportDialog, PlayMode };
-//
-// Each must accept `{ app }` (the two overlays also `open` and `onClose`); see views.ts.
+// Before changing it: each view must accept the props views.ts gives its slot (`{ app }`, and
+// for the dock, the scene view and the two overlays the callbacks and `open`/`onClose` listed
+// there). The shell owns the one play mode and the one export dialog and hands the dock and the
+// scene view the callbacks that open them.
 
 import { ClipEditor } from '../ui/editors';
 import { ExportDialog } from '../ui/export';

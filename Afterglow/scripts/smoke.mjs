@@ -169,7 +169,10 @@ async function visitor(browser, label, opts, phone) {
     const p0 = await params();
     const v0 = await knob.getAttribute('aria-valuenow');
     await knob.focus();
-    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
+    // One press is one gesture and so one undo step. (Several presses are several steps: the
+    // first version of this check pressed three times and passed only while separate gestures
+    // were being merged, which a review found to be a defect.)
+    await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Tab');
     await sleep(page, 500);
     const v1 = await knob.getAttribute('aria-valuenow');
