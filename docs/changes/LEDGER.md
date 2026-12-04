@@ -314,3 +314,4 @@
 | EOWC-DOC-20261204-124 | Document native Android and Firefox print observations, and check the hosted and disconnected commissioning paths alongside the game and worksheet. |
 | EOWC-CHG-20261204-125 | Exercise a blank worksheet with Android keys and source selection, verify the five-call receipt and record the observed TalkBack focus. |
 | EOWC-DOC-20261204-126 | Record the independent lockfile install, full browser suite, historical station upgrade, reproducible build and five gallery captures. |
+| EOWC-REL-20261204-127 | Publish the Sable Ridge night desk, its receipts, five shift editions, illustrated gallery and recorded build cost. |

@@ -71,3 +71,38 @@ The production smoke plays all five events on desktop and phone-sized Chromium. 
 Native Firefox printed a signed handover and blank worksheet for each edition on A4 and US Letter. Across the 225 PDF pages, event sheets retained their night and event identity, and the 100 figures retained their elapsed-time and amplitude scales. Chromium’s numbered sheets and Firefox’s repeated event stamps were checked in PDF output. [Print verification](plans/T91-integrated-print.md)
 
 To regenerate the gallery media from your build, run `node scripts/media/capture.mjs` with FFmpeg, FFprobe and Playwright Chromium installed.
+
+## Build cost
+
+The run began December 4, 2026 at 07:12:35 Pacific. The records below end at 11:40:48 Pacific that day, before the final repository gate, tag, push, Pages deployment and live checks. [Repository accounting tool](../tools/build-cost-codex.mjs)
+
+| Measure | Recorded value |
+| --- | --- |
+| Elapsed wall clock through cutoff | 4 h 28 min |
+| Model and reasoning effort | GPT-6.2-Astra (`gpt-6.2-astra`), high |
+| API responses | 3,280 |
+| Input tokens, uncached / cached | 3,836,616 / 445,254,656 |
+| Output tokens, including reasoning | 1,351,907 total, 420,082 reasoning |
+| Dollar cost | Not metered |
+| Weekly account meter | 25% at start, 92% at the last logged reading before cutoff |
+| Plan and reset | prolite, Thursday, December 10, 2026 at 06:31:14 Pacific |
+| Authorized allowance | All 75 remaining percentage points, including release |
+
+| Contribution | Model | Responses | Uncached input | Cached input | Output (reasoning portion) | First to last response |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Design, integration and release | GPT-6.2-Astra | 1,035 | 1,301,478 | 150,593,920 | 387,979 (132,341) | 268 min |
+| Case writing, Android and TalkBack | GPT-6.2-Astra | 648 | 607,601 | 87,667,584 | 241,597 (77,752) | 256 min |
+| Recorder, replay and saved shifts | GPT-6.2-Astra | 424 | 408,550 | 61,656,192 | 226,053 (68,737) | 176 min |
+| Station art, bench and document printing | GPT-6.2-Astra | 571 | 824,836 | 75,569,408 | 281,450 (77,798) | 241 min |
+| Visitor QA and evidence overlays | GPT-6.2-Astra | 345 | 311,602 | 42,465,920 | 119,610 (33,266) | 107 min |
+| Independent Juniper reader | GPT-6.2-Astra | 14 | 30,490 | 499,072 | 4,648 (109) | 5 min |
+| Quantitative paper reader | GPT-6.2-Astra | 10 | 24,782 | 377,600 | 4,815 (72) | 5 min |
+| Independent offline worksheet reader | GPT-6.2-Astra | 9 | 19,164 | 261,760 | 2,773 (16) | 1 min |
+| Saved-state and portable reader review | GPT-6.2-Astra | 181 | 229,922 | 22,717,312 | 69,291 (26,535) | 56 min |
+| Measurement precision review | GPT-6.2-Astra | 43 | 78,191 | 3,445,888 | 13,691 (3,456) | 8 min |
+
+### How to read these figures
+
+The weekly meter reports whole percentages across the account. Short tasks can leave its reading unchanged. If other sessions were active, the increase bounds this run's share from above. Output totals include reasoning. The accounting tool includes approval-review activity when present. This cutoff contained no separately recorded approval-review thread.
+
+The totals cover the recorded Codex responses. They exclude artwork generation by external services, local builds and rendering, browser and emulator work, and the Pages deployment. Model execution time and dollar charges are unavailable in these session records.
