@@ -2,6 +2,7 @@ import { blankShift, nightCode, newSeed, ORDERS, readShift, writeShift } from '.
 import { makeNight } from './cases.js';
 import { mountRecorder } from './recorder.js';
 import { mountStation } from './station.js';
+import { mountFieldGuide } from './field-guide/guide.js';
 import { html, number } from './desk/format.js';
 import { icon } from './desk/icons.js';
 import { choices, decisionSummary, docket, evidence, slipHead } from './desk/desk-view.js';
@@ -197,13 +198,8 @@ modal.addEventListener('click', (ev) => {
   }
 });
 function showManual() {
-  showModal(
-    '<span class="topline">Sable Ridge Observatory</span><h2 id="book-title">Field manual</h2><p class="manual-lead">Your job is to decide who needs to know before dawn.</p><h3>Standing orders</h3><div class="manual-orders">' +
-      ORDERS.map(
-        (o) => '<div>' + icon(o.id, 21) + '<p><strong>' + o.label + '</strong>' + o.rule + '</p></div>',
-      ).join('') +
-      '</div><h3>Work a slip</h3><p>Read the station entry and compare the two detector traces on their common clock. Open as many follow-up checks as you like. A second trace only counts as independent if its clock and source can be trusted.</p><p>Sign a call to seal the slip. Use the docket to read it again. At dawn, the day crew opens all five findings. Another night brings a new set of cases.</p><p class="manual-note">Training fiction. All station logs, pulses, clocks and instrument readings are synthetic.</p>',
-  );
+  showModal('<div id="field-guide"></div>');
+  mountFieldGuide(modal.querySelector('#field-guide'));
 }
 function review(index) {
   const slip = slips[index],

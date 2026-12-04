@@ -218,3 +218,4 @@
 | EOWC-FIX-20261204-028 | Fix signed review integrity, mobile reading state, contrast, landmarks and dawn review names; add responsive accessibility regression coverage. |
 | EOWC-FIX-20261204-029 | Correct clock and service evidence, explain recording continuity and derive printed pulse gaps from the actual sampled traces. |
 | EOWC-CHG-20261204-030 | Add simultaneous channel overlay and a persistent sample reference for measuring elapsed time under magnification. |
+| EOWC-CHG-20261204-031 | Add a pocket field manual with source-path diagrams and an interactive, credited NIST WWV clock comparison. |
