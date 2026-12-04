@@ -3,6 +3,7 @@ import { makeNight } from './cases.js';
 import { mountRecorder } from './recorder.js';
 import { mountStation } from './station.js';
 import { mountWitness } from './witness/witness.js';
+import {getExhibit,mountExhibit} from './exhibits/exhibit.js';
 import { crewReply } from './day-crew/reply.js';
 import { mountFieldGuide } from './field-guide/guide.js';
 import { html, number } from './desk/format.js';
@@ -150,15 +151,25 @@ function render(focus = false) {
 }
 
 function mountEvidence(root, slip) {
-  const outpost = root.querySelector('details[data-id="outpost"]');
-  if(!outpost) return;
-  outpost.addEventListener('toggle',()=>{
-    if(!outpost.open || outpost.querySelector('.exhibit-slot')) return;
-    const slot=document.createElement('div');
-    slot.className='exhibit-slot';
-    outpost.querySelector('.reading-body').append(slot);
-    mountWitness(slot,slip);
-  });
+  for (const item of root.querySelectorAll('details.reading')) {
+    item.addEventListener('toggle', () => {
+      if (!item.open || item.querySelector('.exhibit-slot')) return;
+      const slot = document.createElement('div');
+      slot.className = 'exhibit-slot';
+      const body = item.querySelector('.reading-body');
+      body.append(slot);
+      if (item.dataset.id === 'outpost') {
+        mountWitness(slot,slip);
+      } else {
+        const exhibit = getExhibit(slip,item.dataset.id);
+        const copy = body.querySelector(':scope > p');
+        if (exhibit?.handoff && copy.textContent.endsWith(exhibit.handoff)) {
+          copy.textContent = copy.textContent.slice(0,-exhibit.handoff.length).trimEnd();
+        }
+        mountExhibit(slot,slip,item.dataset.id);
+      }
+    });
+  }
 }
 function listenChecks(root, index) {
   root.querySelectorAll('details.reading').forEach((el) =>

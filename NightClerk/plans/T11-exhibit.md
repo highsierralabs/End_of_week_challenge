@@ -1,6 +1,6 @@
 # T11 · Clock and service records
 
-Status: planned
+Status: complete
 
 Owns: src/exhibits/**, tests/exhibits.test.js
 
@@ -22,8 +22,12 @@ Verify all source records, missing sections, captions, local-only operation and 
 
 ## Progress
 
-Planned before implementation. Update this section at the unit boundary.
+Added 54 structured cards for the 18 case keys. Each timing entry identifies the records being compared. Four entries include a qualitative before/after bracket and the copied feed has a branch diagram. Service receipts distinguish a work order, a verified movement and a missing attachment. Bench cards distinguish follow-up tests from the earlier drawer handoff. The handoff disclosure uses the exact note already present in the slip.
+
+The project check passed with 32 tests at this checkpoint. T11 verifies the library against actual generated slips, reads the seed-dependent delay from the issued clock reading, retains coverage gaps, and suppresses cards for missing or unfamiliar data.
+
+A Chromium probe of the built modules at the nested production route rendered all 54 cards at widths of 240, 320 and 700 CSS pixels with no horizontal overflow. It checked text alternatives, opened the earlier receipt by keyboard and by touch, and verified print visibility. Axe reported no WCAG A/AA violations in the exhibit set. A 360-pixel phone inspection showed the host's two-column grid could squeeze an open card to about 130 pixels. The release owner was asked to give the open reading the full grid width.
 
 ## Decisions
 
-Follow the shared foundation contract. Record changes of direction here.
+Use qualitative order and source labels unless the actual return supplies a numerical interval. The bench time on the delayed-pair card is relative and comes from the issued reading. The bracket diagrams show order only. Replayed displays share one incoming branch. No exhibit reads a ruling or dawn finding.
