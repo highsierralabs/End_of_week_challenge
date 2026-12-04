@@ -5,6 +5,9 @@
 // step or ramp residual spread over 32 samples either side of it, so the oscillator must look 32
 // samples ahead. `phase`, `wrapped` and `wrapFraction` describe the sample being computed, which
 // is output 32 calls later; a sync master and its slave share the delay, so they stay aligned.
+// Every block method (render, renderMod, renderPm, fill, fillPink) must give the same samples as
+// its per-sample method; tests/dsp/core/block.test.ts holds them to it, and its hot loop must call
+// nothing that takes or returns a number (plans/T01-dsp-core.md, Revision 2).
 
 import { TAU } from './math';
 import { type Rng } from './rng';
@@ -95,6 +98,12 @@ const SHAPE_PULSE = 1;
 const SHAPE_TRIANGLE = 2;
 const SHAPE_SINE = 3;
 
+/** A buffer a block method reads or writes, indexed with the same from..to as its output. */
+type Buf = Float32Array | Float64Array;
+
+/** Most residuals one sample can need: three edges either side of a sync reset, plus the reset. */
+const MAX_EVENTS = 8;
+
 /**
  * Band-limited saw, pulse, triangle and sine. The class keeps its plan name, but the residuals are
  * windowed-sinc BLEP and BLAMP tables rather than two-sample polynomials: the polynomial forms
@@ -104,6 +113,15 @@ const SHAPE_SINE = 3;
  * Hard sync: after `master.next()`, if `master.wrapped`, call `slave.syncTo(master.wrapFraction)`
  * before `slave.next()`. The slave restarts at phase 0 at the exact sub-sample instant; the jump
  * in value (and in slope, for triangle and sine) is band-limited like any other edge.
+ *
+ * Block forms: `render` and `renderMod` compute the same samples as `next`, through the same
+ * private loop (`run`), so the two paths cannot drift apart. That loop calls nothing that takes
+ * or returns a number: a call the optimizer does not inline boxes each such number (16 bytes of
+ * garbage), and the first version boxed three per sample here.
+ *
+ * Pulse width may move every sample. The falling edge then moves too, and it is corrected where the
+ * phase meets the moving width (the width is taken to move linearly between two samples), in
+ * either direction: a width that sweeps past the phase makes an edge just as the phase does.
  */
 export class PolyBlepOsc {
   private readonly sampleRate: number;
@@ -114,6 +132,8 @@ export class PolyBlepOsc {
   private dt = 0;
   private shapeId = SHAPE_SAW;
   private pw = 0.5;
+  /** Pulse width of the last computed sample. */
+  private pwPrev = 0.5;
   private readonly naiveRing = new Float64Array(SPAN);
   private readonly corrRing = new Float64Array(SPAN);
   private n = 0;
@@ -121,6 +141,12 @@ export class PolyBlepOsc {
   private wrapFrac = 0;
   private syncPending = false;
   private syncFrac = 0;
+  /** The residuals one sample needs: kind (0 step, 1 ramp), height, and distance in samples. */
+  private readonly evK = new Uint8Array(MAX_EVENTS);
+  private readonly evH = new Float64Array(MAX_EVENTS);
+  private readonly evD = new Float64Array(MAX_EVENTS);
+  /** `next` renders one sample into this. */
+  private readonly one = new Float64Array(1);
 
   constructor(sampleRate: number) {
     this.sampleRate = sampleRate;
@@ -129,6 +155,14 @@ export class PolyBlepOsc {
   setFreq(hz: number): void {
     const dt = hz / this.sampleRate;
     this.dt = dt > 0 ? (dt < 0.45 ? dt : 0.45) : 0;
+  }
+
+  /**
+   * The phase increment in cycles per sample, clamped like setFreq: setPhaseIncrement(hz / sr)
+   * is setFreq(hz). The per-sample form of renderMod's `inc` buffer.
+   */
+  setPhaseIncrement(inc: number): void {
+    this.dt = inc > 0 ? (inc < 0.45 ? inc : 0.45) : 0;
   }
 
   setShape(shape: OscShape): void {
@@ -144,6 +178,7 @@ export class PolyBlepOsc {
   reset(phase = 0): void {
     this.p = wrap01(phase);
     this.pPrev = this.p;
+    this.pwPrev = this.pw;
     this.naiveRing.fill(0);
     this.corrRing.fill(0);
     this.didWrap = false;
@@ -176,135 +211,288 @@ export class PolyBlepOsc {
     this.syncFrac = fraction > 0 ? (fraction < 1 ? fraction : 1) : 0;
   }
 
-  /** The waveform without band-limiting, at phase t in [0, 1). */
-  private naive(t: number): number {
-    switch (this.shapeId) {
-      case SHAPE_SAW:
-        return 2 * t - 1;
-      case SHAPE_PULSE:
-        return t < this.pw ? 1 : -1;
-      case SHAPE_TRIANGLE:
-        return t < 0.25 ? 4 * t : t < 0.75 ? 2 - 4 * t : 4 * t - 4;
-      default:
-        return Math.sin(TAU * t);
-    }
+  next(): number {
+    this.run(this.one, 0, 1, null, null, null, null);
+    return this.one[0]!;
   }
 
-  /** Slope of the naive waveform per cycle at phase t in [0, 1). */
-  private slope(t: number): number {
-    switch (this.shapeId) {
-      case SHAPE_SAW:
-        return 2;
-      case SHAPE_PULSE:
-        return 0;
-      case SHAPE_TRIANGLE:
-        return t < 0.25 || t >= 0.75 ? 4 : -4;
-      default:
-        return TAU * Math.cos(TAU * t);
-    }
-  }
-
-  /** Add a band-limited step of height h that happened d samples (0..1) before sample n. */
-  private addBlep(h: number, d: number): void {
-    const pos = d * PHASES;
-    let fi = Math.floor(pos);
-    if (fi >= PHASES) fi = PHASES - 1;
-    const fr = pos - fi;
-    const base = this.n - HALF;
-    const ring = this.corrRing;
-    for (let j = 0; j < SPAN; j++) {
-      const t = j * ROW + fi;
-      const a = BLEP[t]!;
-      const r = a + (BLEP[t + 1]! - a) * fr;
-      const k = (base + j) & RING_MASK;
-      ring[k] = ring[k]! + h * r;
-    }
-  }
-
-  /** Add a band-limited change of slope (per sample) s that happened d samples before sample n. */
-  private addBlamp(s: number, d: number): void {
-    const pos = d * PHASES;
-    let fi = Math.floor(pos);
-    if (fi >= PHASES) fi = PHASES - 1;
-    const fr = pos - fi;
-    const base = this.n - HALF;
-    const ring = this.corrRing;
-    for (let j = 0; j < SPAN; j++) {
-      const t = j * ROW + fi;
-      const a = BLAMP[t]!;
-      const r = a + (BLAMP[t + 1]! - a) * fr;
-      const k = (base + j) & RING_MASK;
-      ring[k] = ring[k]! + s * r;
-    }
+  /** Write samples into out[from, to): the same samples as that many calls to next(). */
+  render(out: Buf, from: number, to: number): void {
+    this.run(out, from, to, null, null, null, null);
   }
 
   /**
-   * Correct every edge the naive waveform has at unwrapped phases in (from, to]. `step` is the
-   * phase increment per sample; `to` lies `endDist` samples before the current sample.
+   * Write samples into out[from, to) with per-sample modulation. Each buffer may be null, and is
+   * read at the same index as the sample it applies to. Before sample i is computed:
+   * `inc[i]` is applied as setPhaseIncrement(inc[i]) (pitch modulation, in cycles per sample),
+   * `pw[i]` as setPulseWidth(pw[i]), and `sync[i]`, when it is 0 or more, as syncTo(sync[i]).
+   * After it, `wraps[i]` receives wrapFraction if the phase wrapped (or was synced) on that sample
+   * and -1 if not. A master's `wraps` is a slave's `sync`:
+   *   master.renderMod(a, from, to, null, null, null, wraps);
+   *   slave.renderMod(b, from, to, null, null, wraps, null);
+   * gives the same samples as the per-sample hard sync protocol in the class comment.
    */
-  private edges(from: number, to: number, step: number, endDist: number): void {
-    if (!(step > 0) || to <= from) return;
-    switch (this.shapeId) {
-      case SHAPE_SAW:
-        if (from < 1 && 1 <= to) this.addBlep(-2, (to - 1) / step + endDist);
-        break;
-      case SHAPE_PULSE: {
-        const w = this.pw;
-        if (from < w && w <= to) this.addBlep(-2, (to - w) / step + endDist);
-        if (from < 1 && 1 <= to) this.addBlep(2, (to - 1) / step + endDist);
-        if (from < 1 + w && 1 + w <= to) this.addBlep(-2, (to - 1 - w) / step + endDist);
-        break;
-      }
-      case SHAPE_TRIANGLE: {
-        const s = 8 * step;
-        if (from < 0.25 && 0.25 <= to) this.addBlamp(-s, (to - 0.25) / step + endDist);
-        if (from < 0.75 && 0.75 <= to) this.addBlamp(s, (to - 0.75) / step + endDist);
-        if (from < 1.25 && 1.25 <= to) this.addBlamp(-s, (to - 1.25) / step + endDist);
-        break;
-      }
-      default:
-        break;
-    }
+  renderMod(out: Buf, from: number, to: number, inc: Buf | null, pw: Buf | null, sync: Buf | null, wraps: Buf | null): void {
+    this.run(out, from, to, inc, pw, sync, wraps);
   }
 
-  next(): number {
-    const from = this.pPrev;
+  /**
+   * The oscillator, a block at a time. Per sample: find every edge (step) and corner (slope
+   * change) of the naive waveform since the last sample, add their band-limited residuals to the
+   * correction ring, write the naive sample to the delay ring, and output the sample OSC_LATENCY
+   * back. Everything is written out inline; see the class comment for why.
+   */
+  private run(out: Buf, from: number, to: number, incBuf: Buf | null, pwBuf: Buf | null, syncBuf: Buf | null, wrapsOut: Buf | null): void {
+    const naiveRing = this.naiveRing;
+    const corr = this.corrRing;
+    const evK = this.evK;
+    const evH = this.evH;
+    const evD = this.evD;
+    const shape = this.shapeId;
     let p = this.p;
-    const step = p - from >= 0 ? p - from : p - from + 1;
-    if (this.syncPending) {
-      this.syncPending = false;
-      const d = this.syncFrac;
-      // Where the slave was at the reset instant; edges before it still count.
-      const pb = p - d * step;
-      this.edges(from, pb, step, d);
-      const tb = wrap01(pb);
-      const h = this.naive(0) - this.naive(tb);
-      const newStep = this.dt;
-      const ds = this.slope(0) * newStep - this.slope(tb) * step;
-      if (h !== 0) this.addBlep(h, d);
-      if (ds !== 0) this.addBlamp(ds, d);
-      p = d * newStep;
-      this.edges(0, p, newStep, 0);
-      this.didWrap = true;
-      this.wrapFrac = d;
-    } else {
-      this.edges(from, p, step, 0);
-      if (p >= 1) {
+    let pPrev = this.pPrev;
+    let dt = this.dt;
+    let pw = this.pw;
+    let pwPrev = this.pwPrev;
+    let n = this.n;
+    let didWrap = this.didWrap;
+    let wrapFrac = this.wrapFrac;
+    let syncPending = this.syncPending;
+    let syncFrac = this.syncFrac;
+
+    for (let i = from; i < to; i++) {
+      if (pwBuf !== null) {
+        const w = pwBuf[i]!;
+        pw = w > 0.05 ? (w < 0.95 ? w : 0.95) : 0.05;
+      }
+      if (incBuf !== null) {
+        const v = incBuf[i]!;
+        dt = v > 0 ? (v < 0.45 ? v : 0.45) : 0;
+      }
+      if (syncBuf !== null) {
+        const f = syncBuf[i]!;
+        if (f >= 0) {
+          syncPending = true;
+          syncFrac = f > 0 ? (f < 1 ? f : 1) : 0;
+        }
+      }
+
+      const step = p - pPrev >= 0 ? p - pPrev : p - pPrev + 1;
+      let ne = 0;
+      // Segment 0 runs from the last sample to this one, or to the sync reset if there is one;
+      // segment 1 from the reset to this sample. Each has a start and end phase (sf, st), a phase
+      // step per sample (ss), the distance from its end to this sample (sd), its length in samples
+      // (dur) and the pulse width at its start and end (wa, wb).
+      let sf = pPrev;
+      let st = p;
+      let ss = step;
+      let sd = 0;
+      let dur = 1;
+      let wa = pwPrev;
+      let wb = pw;
+      let syncing = false;
+      let d = 0;
+      let wMid = pw;
+      if (syncPending) {
+        syncPending = false;
+        syncing = true;
+        d = syncFrac;
+        // Where the slave was at the reset instant; edges before it still count.
+        st = p - d * step;
+        sd = d;
+        dur = 1 - d;
+        wMid = pwPrev + (pw - pwPrev) * (1 - d);
+        wb = wMid;
+      }
+      for (let seg = 0; seg < 2; seg++) {
+        if (seg === 1) {
+          if (!syncing) break;
+          // The reset: the jump in value and in slope from phase tb to phase 0, d samples ago.
+          const tb = st - Math.floor(st);
+          let h: number;
+          let ds: number;
+          if (shape === SHAPE_SAW) {
+            h = -1 - (2 * tb - 1);
+            ds = 2 * dt - 2 * step;
+          } else if (shape === SHAPE_PULSE) {
+            h = 1 - (tb < wMid ? 1 : -1);
+            ds = 0;
+          } else if (shape === SHAPE_TRIANGLE) {
+            h = 0 - (tb < 0.25 ? 4 * tb : tb < 0.75 ? 2 - 4 * tb : 4 * tb - 4);
+            ds = 4 * dt - (tb < 0.25 || tb >= 0.75 ? 4 : -4) * step;
+          } else {
+            h = Math.sin(TAU * 0) - Math.sin(TAU * tb);
+            ds = TAU * Math.cos(TAU * 0) * dt - TAU * Math.cos(TAU * tb) * step;
+          }
+          if (h !== 0) {
+            evK[ne] = 0;
+            evH[ne] = h;
+            evD[ne] = d;
+            ne++;
+          }
+          if (ds !== 0) {
+            evK[ne] = 1;
+            evH[ne] = ds;
+            evD[ne] = d;
+            ne++;
+          }
+          sf = 0;
+          st = d * dt;
+          ss = dt;
+          sd = 0;
+          dur = d;
+          wa = wMid;
+          wb = pw;
+        }
+        const moves = ss > 0 && st > sf;
+        if (shape === SHAPE_SAW) {
+          if (moves && sf < 1 && 1 <= st) {
+            evK[ne] = 0;
+            evH[ne] = -2;
+            evD[ne] = (st - 1) / ss + sd;
+            ne++;
+          }
+        } else if (shape === SHAPE_PULSE) {
+          if (wa === wb) {
+            if (moves) {
+              const w = wb;
+              if (sf < w && w <= st) {
+                evK[ne] = 0;
+                evH[ne] = -2;
+                evD[ne] = (st - w) / ss + sd;
+                ne++;
+              }
+              if (sf < 1 && 1 <= st) {
+                evK[ne] = 0;
+                evH[ne] = 2;
+                evD[ne] = (st - 1) / ss + sd;
+                ne++;
+              }
+              if (sf < 1 + w && 1 + w <= st) {
+                evK[ne] = 0;
+                evH[ne] = -2;
+                evD[ne] = (st - 1 - w) / ss + sd;
+                ne++;
+              }
+            }
+          } else {
+            // The width moves from wa to wb while the phase moves from sf to st. r, the phase's
+            // distance past the falling edge, is linear across the segment and changes sign at
+            // most once: upward when the phase passes the edge (falling, -2), downward when the
+            // edge sweeps past the phase (rising, +2). It is placed where r crosses zero.
+            let r0 = sf - wa;
+            let r1 = st - wb;
+            if (r0 < 0 && r1 >= 0) {
+              evK[ne] = 0;
+              evH[ne] = -2;
+              evD[ne] = (r1 / (r1 - r0)) * dur + sd;
+              ne++;
+            } else if (r0 >= 0 && r1 < 0) {
+              evK[ne] = 0;
+              evH[ne] = 2;
+              evD[ne] = (r1 / (r1 - r0)) * dur + sd;
+              ne++;
+            }
+            if (moves && sf < 1 && 1 <= st) {
+              evK[ne] = 0;
+              evH[ne] = 2;
+              evD[ne] = (st - 1) / ss + sd;
+              ne++;
+            }
+            // The next cycle's falling edge, at 1 + width, for a phase that wraps in this segment.
+            r0 = sf - 1 - wa;
+            r1 = st - 1 - wb;
+            if (r0 < 0 && r1 >= 0) {
+              evK[ne] = 0;
+              evH[ne] = -2;
+              evD[ne] = (r1 / (r1 - r0)) * dur + sd;
+              ne++;
+            } else if (r0 >= 0 && r1 < 0) {
+              evK[ne] = 0;
+              evH[ne] = 2;
+              evD[ne] = (r1 / (r1 - r0)) * dur + sd;
+              ne++;
+            }
+          }
+        } else if (shape === SHAPE_TRIANGLE && moves) {
+          const s = 8 * ss;
+          if (sf < 0.25 && 0.25 <= st) {
+            evK[ne] = 1;
+            evH[ne] = -s;
+            evD[ne] = (st - 0.25) / ss + sd;
+            ne++;
+          }
+          if (sf < 0.75 && 0.75 <= st) {
+            evK[ne] = 1;
+            evH[ne] = s;
+            evD[ne] = (st - 0.75) / ss + sd;
+            ne++;
+          }
+          if (sf < 1.25 && 1.25 <= st) {
+            evK[ne] = 1;
+            evH[ne] = -s;
+            evD[ne] = (st - 1.25) / ss + sd;
+            ne++;
+          }
+        }
+      }
+
+      if (syncing) {
+        p = d * dt;
+        didWrap = true;
+        wrapFrac = d;
+      } else if (p >= 1) {
         p -= 1;
-        this.didWrap = true;
-        this.wrapFrac = step > 0 ? Math.min(1, p / step) : 0;
-      } else this.didWrap = false;
+        didWrap = true;
+        wrapFrac = step > 0 ? Math.min(1, p / step) : 0;
+      } else didWrap = false;
+
+      // Add each residual over the 64 samples around its instant, in the order found.
+      if (ne > 0) {
+        const base = n - HALF;
+        for (let e = 0; e < ne; e++) {
+          const tab = evK[e] === 0 ? BLEP : BLAMP;
+          const pos = evD[e]! * PHASES;
+          let fi = Math.floor(pos);
+          if (fi >= PHASES) fi = PHASES - 1;
+          const fr = pos - fi;
+          const h = evH[e]!;
+          for (let j = 0; j < SPAN; j++) {
+            const t = j * ROW + fi;
+            const a = tab[t]!;
+            const r = a + (tab[t + 1]! - a) * fr;
+            const k = (base + j) & RING_MASK;
+            corr[k] = corr[k]! + h * r;
+          }
+        }
+      }
+
+      let y: number;
+      if (shape === SHAPE_SAW) y = 2 * p - 1;
+      else if (shape === SHAPE_PULSE) y = p < pw ? 1 : -1;
+      else if (shape === SHAPE_TRIANGLE) y = p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4;
+      else y = Math.sin(TAU * p);
+      naiveRing[n & RING_MASK] = y;
+      const o = (n - HALF) & RING_MASK;
+      out[i] = naiveRing[o]! + corr[o]!;
+      corr[o] = 0;
+      n = (n + 1) & 0x3fffffff;
+      pPrev = p;
+      pwPrev = pw;
+      p = p + dt;
+      if (wrapsOut !== null) wrapsOut[i] = didWrap ? wrapFrac : -1;
     }
 
-    const n = this.n;
-    this.naiveRing[n & RING_MASK] = this.naive(p);
-    const o = (n - HALF) & RING_MASK;
-    const out = this.naiveRing[o]! + this.corrRing[o]!;
-    this.corrRing[o] = 0;
-    this.n = (n + 1) & 0x3fffffff;
-    this.pPrev = p;
-    this.p = p + this.dt;
-    return out;
+    this.p = p;
+    this.pPrev = pPrev;
+    this.dt = dt;
+    this.pw = pw;
+    this.pwPrev = pwPrev;
+    this.n = n;
+    this.didWrap = didWrap;
+    this.wrapFrac = wrapFrac;
+    this.syncPending = syncPending;
+    this.syncFrac = syncFrac;
   }
 }
 
@@ -346,6 +534,30 @@ export class SineOsc {
     this.p = p - Math.floor(p);
     return y;
   }
+
+  /** Write samples into out[from, to): the same samples as that many calls to next(). */
+  render(out: Buf, from: number, to: number): void {
+    const dt = this.dt;
+    let p = this.p;
+    for (let i = from; i < to; i++) {
+      out[i] = Math.sin(TAU * p);
+      const q = p + dt;
+      p = q - Math.floor(q);
+    }
+    this.p = p;
+  }
+
+  /** Write samples into out[from, to) with sample i offset by pm[i] cycles: nextPm(pm[i]) per sample. */
+  renderPm(out: Buf, from: number, to: number, pm: Buf): void {
+    const dt = this.dt;
+    let p = this.p;
+    for (let i = from; i < to; i++) {
+      out[i] = Math.sin(TAU * (p + pm[i]!));
+      const q = p + dt;
+      p = q - Math.floor(q);
+    }
+    this.p = p;
+  }
 }
 
 /**
@@ -362,12 +574,56 @@ export class Noise {
   private b5 = 0;
   private b6 = 0;
 
+  /** White noise for fillPink, drawn a chunk at a time. */
+  private readonly chunk = new Float64Array(64);
+
   constructor(rng: Rng) {
     this.rng = rng;
   }
 
   white(): number {
     return this.rng.bipolar();
+  }
+
+  /** White noise into out[from, to): the same values as that many calls to white(). */
+  fill(out: Buf, from: number, to: number): void {
+    this.rng.fillBipolar(out, from, to);
+  }
+
+  /** Pink noise into out[from, to): the same values as that many calls to pink(). */
+  fillPink(out: Buf, from: number, to: number): void {
+    const chunk = this.chunk;
+    let b0 = this.b0;
+    let b1 = this.b1;
+    let b2 = this.b2;
+    let b3 = this.b3;
+    let b4 = this.b4;
+    let b5 = this.b5;
+    let b6 = this.b6;
+    let i = from;
+    while (i < to) {
+      const m = to - i < 64 ? to - i : 64;
+      this.rng.fillBipolar(chunk, 0, m);
+      for (let j = 0; j < m; j++, i++) {
+        const w = chunk[j]!;
+        b0 = 0.99886 * b0 + w * 0.0555179;
+        b1 = 0.99332 * b1 + w * 0.0750759;
+        b2 = 0.969 * b2 + w * 0.153852;
+        b3 = 0.8665 * b3 + w * 0.3104856;
+        b4 = 0.55 * b4 + w * 0.5329522;
+        b5 = -0.7616 * b5 - w * 0.016898;
+        const y = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362;
+        b6 = w * 0.115926;
+        out[i] = y * 0.11;
+      }
+    }
+    this.b0 = b0;
+    this.b1 = b1;
+    this.b2 = b2;
+    this.b3 = b3;
+    this.b4 = b4;
+    this.b5 = b5;
+    this.b6 = b6;
   }
 
   pink(): number {

@@ -205,3 +205,41 @@ describe('Noise', () => {
     expect(Math.abs(ratio)).toBeLessThan(3);
   });
 });
+
+describe('PolyBlepOsc regressions from the 2026-12-03 review', () => {
+  it('a moving pulse-width edge receives the oscillator band limit', () => {
+    const osc = new PolyBlepOsc(48000);
+    osc.setFreq(20);
+    osc.setShape('pulse');
+    const samples: number[] = [];
+    for (let i = 0; i < 800; i++) {
+      osc.setPulseWidth(0.201 + 0.1 * Math.min(1, Math.max(0, (i - 560) / 40)));
+      samples.push(osc.next());
+    }
+    // A falling edge at a fixed width of 0.2 is band limited. During the smooth ramp the width
+    // sweeps back past the phase, an edge with no oscillator wrap in the window.
+    const jumps = samples.map((s, i) => (i > 0 ? Math.abs(s - samples[i - 1]!) : 0));
+    const fixed = Math.max(...jumps.slice(480, 550));
+    const moving = Math.max(...jumps.slice(580, 655));
+    expect(fixed).toBeLessThan(1.99);
+    expect(moving).toBeLessThan(1.99);
+  });
+
+  it('pulse-width modulation leaves no unfiltered edge (one second of a 6 Hz sweep)', () => {
+    // The first version tested a crossing against the new width only, so a falling edge was
+    // skipped whenever the width moved past the phase within one sample: this exact run had 9
+    // full-scale one-sample jumps (largest 2.41) before the fix and none after (largest 1.61).
+    const osc = new PolyBlepOsc(SR);
+    osc.setShape('pulse');
+    osc.setFreq(221);
+    let prev = 0;
+    let worst = 0;
+    for (let i = 0; i < SR; i++) {
+      osc.setPulseWidth(0.5 + 0.4 * Math.sin((2 * Math.PI * 6 * i) / SR));
+      const y = osc.next();
+      if (i > 100) worst = Math.max(worst, Math.abs(y - prev));
+      prev = y;
+    }
+    expect(worst).toBeLessThan(1.9);
+  });
+});

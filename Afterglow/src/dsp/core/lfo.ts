@@ -2,6 +2,7 @@
 // Before changing anything here, know that LFO shapes are deliberately naive (not band-limited):
 // they modulate parameters, they are not heard directly, and their phase alignment (every shape
 // starts at 0 or at the start of its cycle at phase 0) is what tempo-synced patches assume.
+// `render` is the block form of `next` and must give the same numbers.
 
 import { TAU } from './math';
 import { type Rng } from './rng';
@@ -21,6 +22,8 @@ export class Lfo {
   private dt = 0;
   private shapeId = SINE;
   private held = 0;
+  /** One draw at a time lands here, so a draw inside `render` boxes no number. */
+  private readonly draw = new Float64Array(1);
 
   constructor(sampleRate: number, rng: Rng) {
     this.sampleRate = sampleRate;
@@ -78,5 +81,31 @@ export class Lfo {
     }
     this.p = np;
     return y;
+  }
+
+  /** Write the next to - from values into out[from, to): the same numbers as next() would return. */
+  render(out: Float32Array | Float64Array, from: number, to: number): void {
+    const shape = this.shapeId;
+    const dt = this.dt;
+    let p = this.p;
+    let held = this.held;
+    for (let i = from; i < to; i++) {
+      let y: number;
+      if (shape === SINE) y = Math.sin(TAU * p);
+      else if (shape === TRIANGLE) y = p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4;
+      else if (shape === SAW) y = 2 * p - 1;
+      else if (shape === SQUARE) y = p < 0.5 ? 1 : -1;
+      else y = held;
+      out[i] = y;
+      let np = p + dt;
+      if (np >= 1) {
+        np -= 1;
+        this.rng.fillBipolar(this.draw, 0, 1);
+        held = this.draw[0]!;
+      }
+      p = np;
+    }
+    this.p = p;
+    this.held = held;
   }
 }

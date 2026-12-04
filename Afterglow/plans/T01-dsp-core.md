@@ -1,7 +1,7 @@
 ---
 id: T01
 title: DSP core primitives
-status: in-progress
+status: done
 owner: Opus
 owns:
   - src/dsp/core/
@@ -174,6 +174,70 @@ design and it is the cause. The fix is the one the FM synth and the rack already
 
 Progress:
 
-- [ ] the three allocations per sample inside `PolyBlepOsc` found and removed
-- [ ] block methods for every per-sample primitive, equal to the per-sample path
-- [ ] allocation rows at the floor
+- [x] the three allocations per sample inside `PolyBlepOsc` found and removed
+- [x] block methods for every per-sample primitive, equal to the per-sample path
+- [x] allocation rows at the floor
+- [x] two review defects fixed (orchestrator, 2026-12-03): pulse edges against a moving width, the
+  zero-sustain decay settling on a subnormal; regression tests in `osc.test.ts` and `env.test.ts`
+
+Decision log (Revision 2):
+
+- **What boxed in `PolyBlepOsc.next`:** `edges(from, to, step, endDist)` was too large to inline,
+  so its three double arguments were boxed every sample (48 B), and `addBlep`/`addBlamp` boxed
+  theirs on every edge. Now one private loop, `run(out, from, to, inc, pw, sync, wraps)`, holds
+  the whole oscillator with edge detection and residual insertion written out; edges found in a
+  sample go into three small typed arrays and are applied in the order found, so the output is
+  bit-identical to the first version (checked against it for every shape at 55 Hz to 9 kHz,
+  free-running and hard-synced). `next()` is `run` over a one-sample buffer, so the per-sample and
+  block paths cannot drift apart. Measured: `next` 48 B per call before, 0 after.
+- **`next` is slower in a bare loop:** 16.0 ms per million samples before, 19.6 after (saw
+  440 Hz, both in one process), the cost of entering `run` per sample. `render` is 7.3. Kept,
+  because duplicating the edge logic in a second per-sample copy is the drift the shared loop
+  prevents, and callers that care move to `render`. The orchestrator may rule otherwise.
+- **Uninitialised fields box every store.** `Smoother.target/current` and `Rng.s/seed` were
+  declared without a value; with ES2022 class fields they start as `undefined`, V8 gives the
+  field a tagged representation, and every number stored that is not a small integer allocates.
+  That, not boxed returns, was `Smoother.next`'s 7.3 B per sample and `Noise.white`'s 0 or 16 B.
+  Both now initialise to 0; measured 0 after. Keep every numeric field initialised.
+- **Block methods** (same samples as the per-sample method, `tests/dsp/core/block.test.ts`,
+  exact equality in blocks of 1 to 128 with parameter changes between them):
+  `PolyBlepOsc.render`, `renderMod` (per-sample phase increment, pulse width, sync input, wrap
+  output; plus `setPhaseIncrement`), `SineOsc.render`, `renderPm`, `Noise.fill`, `fillPink`,
+  `Rng.fill`, `fillBipolar`, `Adsr.render`, `DecayEnv.render`, `Lfo.render`, `Smoother.render`,
+  `OnePole.lpBlock`, `hpBlock`, `Svf.processBlock(buf, from, to, mode)`,
+  `Ladder.processBlock(buf, from, to, tap)`, `Ladder.rampTo`, `setResonance`, `setDrive`; types
+  `SvfMode`, `LadderTap`. Every block method takes `Float32Array | Float64Array`; filters work
+  in place. Rare draws inside a loop (the random LFO) go through `Rng.fillBipolar` into a
+  one-value array so they box nothing.
+- **Ladder cutoff ramp is ladder state:** `rampTo(hz, n)` moves the coefficient G = g / (1 + g)
+  linearly over the next n samples of `process` or `processBlock`, in any mix, and lands on the
+  exact value; `set()` cancels it. One tan per call instead of one per sample. A block split
+  anywhere renders the same samples, which the sub synth's block-size test needs.
+- **Ladder solve in one division:** with the Pade tanh, the secant gain is
+  T = (27 + y^2) / (27 + 9 y^2) (1 / |y| at |y| >= 3), and k T y4 reduces to
+  k (27 + y^2) num / ((27 + 9 y^2) + k G^4 (27 + y^2)). Same equation, one division where the
+  first version had four on the sample's critical path. Applied to `process` and `processBlock`
+  alike, so they stay exactly equal; against the first version the output moved at most
+  3.1e-15 (a 50,000-sample sweep) and 1.8e-15 (5 s self-oscillating at resonance 1, drive 1).
+  The sub synth's ladder cost fell by about a third.
+- **Moving pulse width (review defect 1):** edges were tested against the new width only, so a
+  falling edge was skipped, unfiltered, whenever the width moved past the phase within one sample
+  (8 to 12 such full-scale steps in 20 s of a 0.7 Hz PWM sweep, measured). The width is now taken
+  to move linearly from the last sample's to this one's, and the edge is placed where the phase
+  meets it, in either direction (a width sweeping back past the phase is a rising edge). With a
+  constant width the arithmetic is unchanged. Reviewer's test: largest one-sample change during
+  the moving ramp 2.0000 before, 1.6104 after (fixed edge 1.5917).
+- **Zero-sustain decay (review defect 2):** the decay recursion settled on 1.5e-323. It now snaps
+  to the sustain level once the remaining distance is below 1e-20 (-400 dB), in `next` and
+  `render`. `DecayEnv` and the release already go idle at 1e-4; no change there.
+- **Allocation rows** (`tests/integration/alloc-core.slow.test.ts`, B per 128-frame block,
+  floor 0.94): every block method 0.94, except `DecayEnv.render (retriggered)` 2.02, whose window
+  includes a `trigger()` every 75 blocks: the same render with no trigger in the window reads
+  0.94, so the 1.1 B is the trigger, rarely called and therefore not optimized. The block rows
+  assert under 64 B. Per-sample rows after: `PolyBlepOsc.next`, `Smoother.next`, `Noise.white`
+  0; `SineOsc.next`, `Adsr.next`, `Lfo.next` still 0 or 16 B per call depending on the window
+  (their callers' inlining, untouched here).
+- **Speeds** (ms per million samples, `tests/dsp/core/speed.slow.test.ts`, one run): `next` saw
+  440 Hz 19.7, 3520 Hz 26.2; `render` 7.5 and 14.2; `SineOsc.render` 23.6;
+  `Ladder.processBlock` fixed 20.6, `rampTo` every 16 samples 26.4 (per-sample `process` with
+  `set()` every sample: 114.1); `Svf.processBlock` 4.7.

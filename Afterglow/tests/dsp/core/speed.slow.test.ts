@@ -78,4 +78,79 @@ describe('speed', () => {
       return s;
     });
   });
+
+  // The block methods (Revision 2), in 128-frame blocks, on the same workloads where there is one.
+  it('prints ms per million samples for the block methods', () => {
+    const B = 128;
+    const buf = new Float64Array(B);
+    const square = (b: Float64Array, k: number): void => {
+      for (let i = 0; i < B; i++) b[i] = ((k * B + i) & 63) < 32 ? 0.5 : -0.5;
+    };
+    time('PolyBlepOsc.render saw 440 Hz', () => {
+      const o = new PolyBlepOsc(SR);
+      o.setFreq(440);
+      let s = 0;
+      for (let k = 0; k < N / B; k++) {
+        o.render(buf, 0, B);
+        s += buf[7]!;
+      }
+      return s;
+    });
+    time('PolyBlepOsc.render saw 3520 Hz', () => {
+      const o = new PolyBlepOsc(SR);
+      o.setFreq(3520);
+      let s = 0;
+      for (let k = 0; k < N / B; k++) {
+        o.render(buf, 0, B);
+        s += buf[7]!;
+      }
+      return s;
+    });
+    time('SineOsc.render', () => {
+      const o = new SineOsc(SR);
+      o.setFreq(440);
+      let s = 0;
+      for (let k = 0; k < N / B; k++) {
+        o.render(buf, 0, B);
+        s += buf[7]!;
+      }
+      return s;
+    });
+    time('Ladder.processBlock, rampTo every 16 samples', () => {
+      const l = new Ladder(SR);
+      l.set(500, 0.8, 0.5);
+      let s = 0;
+      for (let k = 0; k < N / B; k++) {
+        square(buf, k);
+        for (let j = 0; j < B; j += 16) {
+          l.rampTo(500 + 400 * Math.sin((k * B + j) * 0.001), 16);
+          l.processBlock(buf, j, j + 16);
+        }
+        s += buf[7]!;
+      }
+      return s;
+    });
+    time('Ladder.processBlock, fixed cutoff', () => {
+      const l = new Ladder(SR);
+      l.set(800, 0.8, 0.5);
+      let s = 0;
+      for (let k = 0; k < N / B; k++) {
+        square(buf, k);
+        l.processBlock(buf, 0, B);
+        s += buf[7]!;
+      }
+      return s;
+    });
+    time('Svf.processBlock, fixed cutoff', () => {
+      const f = new Svf(SR);
+      f.set(800, 2);
+      let s = 0;
+      for (let k = 0; k < N / B; k++) {
+        square(buf, k);
+        f.processBlock(buf, 0, B, 'lp');
+        s += buf[7]!;
+      }
+      return s;
+    });
+  });
 });

@@ -47,6 +47,45 @@ export class AdaaDrive {
     return this.a * m + this.d * sat(this.g * m);
   }
 
+  /**
+   * process(x) over buf[from, to), in place. The antiderivative and the saturator are written out
+   * (a call that is not inlined boxes each number it takes or returns), and the antiderivative of
+   * the previous sample is carried over instead of computed twice: it is the same number.
+   */
+  processBlock(buf: Float64Array, from: number, to: number): void {
+    const a = this.a;
+    const d = this.d;
+    const g = this.g;
+    let x1 = this.x1;
+    // big(x1), as big() computes it.
+    let u = g * x1;
+    let au = u < 0 ? -u : u;
+    let u2 = u * u;
+    let F1 = 0.5 * a * x1 * x1 + (d * (au >= KNEE ? F_KNEE + (au - KNEE) : 0.5 * u2 - (u2 * u2) / 27)) / g;
+    for (let i = from; i < to; i++) {
+      const x = buf[i]!;
+      u = g * x;
+      au = u < 0 ? -u : u;
+      u2 = u * u;
+      const F = 0.5 * a * x * x + (d * (au >= KNEE ? F_KNEE + (au - KNEE) : 0.5 * u2 - (u2 * u2) / 27)) / g;
+      const dx = x - x1;
+      if (dx > 1e-6 || dx < -1e-6) buf[i] = (F - F1) / dx;
+      else {
+        const m = 0.5 * (x + x1);
+        const v = g * m;
+        buf[i] = a * m + d * (v >= KNEE ? 1 : v <= -KNEE ? -1 : v - (4 / 27) * v * v * v);
+      }
+      x1 = x;
+      F1 = F;
+    }
+    this.x1 = x1;
+  }
+
+  /** track() over buf[from, to): the bypassed stage only remembers the last input. */
+  trackBlock(buf: Float64Array, from: number, to: number): void {
+    if (to > from) this.x1 = buf[to - 1]!;
+  }
+
   /** Antiderivative of the whole stage, a x + d S(g x). */
   private big(x: number): number {
     const g = this.g;

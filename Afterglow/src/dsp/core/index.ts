@@ -21,7 +21,7 @@ export {
 } from './math';
 export { Smoother } from './smooth';
 export { PolyBlepOsc, SineOsc, Noise, OSC_LATENCY, type OscShape } from './osc';
-export { OnePole, Svf, Ladder, Biquad, DcBlock } from './filter';
+export { OnePole, Svf, Ladder, Biquad, DcBlock, type SvfMode, type LadderTap } from './filter';
 export { Adsr, DecayEnv } from './env';
 export { Lfo, type LfoShape } from './lfo';
 export { DelayLine, Allpass, Comb } from './delay';

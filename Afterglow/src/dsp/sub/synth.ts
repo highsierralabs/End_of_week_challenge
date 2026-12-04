@@ -3,9 +3,11 @@
 // Before changing anything here, know that the control grid (one tick every CR samples) is
 // counted from reset, not from the start of each process call, and that note events compute a
 // voice's control values at once; both are what make the output independent of the block size.
+// `process` and `tick` call nothing that takes or returns a number (see voice.ts for why): the
+// smoothers and the LFO are read through their block methods, and the output clip is written out.
 
 import { type Instrument, MAX_BLOCK, clampParam } from '../../contracts';
-import { Lfo, type LfoShape, Rng, Smoother, dbToGain, fastTanh } from '../core';
+import { Lfo, type LfoShape, Rng, Smoother, dbToGain } from '../core';
 import { MODE_POLY, MODE_UNISON, P, SUB_PARAMS } from './params';
 import { CR, SHAPES, Shared, Voice } from './voice';
 
@@ -19,6 +21,7 @@ const OUT_SCALE = 0.62;
 /** The output is linear up to this level, then bends smoothly toward CLIP_CEIL. */
 const CLIP_KNEE = 0.75;
 const CLIP_CEIL = 1.5;
+const CLIP_SPAN = CLIP_CEIL - CLIP_KNEE;
 /** Smoothing of knob moves while notes sound, in ms. */
 const SMOOTH_MS = 25;
 
@@ -43,6 +46,10 @@ export class SubSynth implements Instrument {
   private readonly smOut: Smoother;
   private readonly mixL = new Float64Array(MAX_BLOCK);
   private readonly mixR = new Float64Array(MAX_BLOCK);
+  /** Output gain per sample while it is being smoothed. */
+  private readonly gain = new Float64Array(MAX_BLOCK);
+  /** The control-rate smoothers' and the LFO's values for one tick, in the order tick() reads them. */
+  private readonly ctl = new Float64Array(10);
   /** Samples since the last control tick, 0..CR-1. */
   private phase = 0;
   private order = 0;
@@ -77,6 +84,7 @@ export class SubSynth implements Instrument {
     SUB_PARAMS.forEach((p, i) => {
       this.sh.v[i] = p.def;
     });
+    this.sh.copyParams();
     for (let i = 0; i < SUB_PARAMS.length; i++) this.apply(i);
     this.snapSmoothers();
   }
@@ -88,6 +96,7 @@ export class SubSynth implements Instrument {
     const v = clampParam(spec, value);
     if (this.sh.v[i] === v) return;
     this.sh.v[i] = v;
+    this.sh.copyParams();
     this.apply(i);
     if (this.activeVoices() === 0) this.snapSmoothers();
   }
@@ -98,8 +107,8 @@ export class SubSynth implements Instrument {
 
   noteOn(pitch: number, velocity: number): void {
     if (!Number.isFinite(pitch)) return;
-    const p = Math.max(0, Math.min(127, Math.round(pitch)));
-    const vel = Number.isFinite(velocity) ? Math.max(0, Math.min(1, velocity)) : 1;
+    const p = clampPitch(pitch);
+    const vel = velocity > -Infinity && velocity < Infinity ? (velocity > 0 ? (velocity < 1 ? velocity : 1) : 0) : 1;
     this.order++;
     if (this.mode === MODE_POLY) this.polyOn(p, vel);
     else this.monoOn(p, vel);
@@ -108,10 +117,11 @@ export class SubSynth implements Instrument {
 
   noteOff(pitch: number): void {
     if (!Number.isFinite(pitch)) return;
-    const p = Math.max(0, Math.min(127, Math.round(pitch)));
+    const p = clampPitch(pitch);
     this.order++;
     if (this.mode === MODE_POLY) {
-      for (const v of this.voices) {
+      for (let i = 0; i < VOICES; i++) {
+        const v = this.voices[i]!;
         if (!v.active) continue;
         if (v.pending) {
           if (v.pendingPitch === p) v.release(this.order);
@@ -122,14 +132,17 @@ export class SubSynth implements Instrument {
 
   allNotesOff(): void {
     this.order++;
-    for (const v of this.voices) if (v.active) v.release(this.order);
+    for (let i = 0; i < VOICES; i++) {
+      const v = this.voices[i]!;
+      if (v.active) v.release(this.order);
+    }
     this.stackLen = 0;
     this.monoPitch = -1;
   }
 
   reset(): void {
     this.rng = new Rng(this.seed);
-    for (const v of this.voices) v.reset(this.rng);
+    for (let i = 0; i < VOICES; i++) this.voices[i]!.reset(this.rng);
     this.lfo = new Lfo(this.sampleRate / CR, this.rng.fork(1000));
     this.apply(P.lfoRate);
     this.apply(P.lfoShape);
@@ -146,7 +159,7 @@ export class SubSynth implements Instrument {
   /** Voices currently rendering (for tests and meters). */
   activeVoices(): number {
     let n = 0;
-    for (const v of this.voices) if (v.active) n++;
+    for (let i = 0; i < VOICES; i++) if (this.voices[i]!.active) n++;
     return n;
   }
 
@@ -165,34 +178,63 @@ export class SubSynth implements Instrument {
       const m = n - off < left ? n - off : left;
       for (let i = 0; i < VOICES; i++) {
         const v = voices[i]!;
-        if (v.active) v.render(mixL, mixR, off, m);
+        if (v.active) v.render(this.sh, mixL, mixR, off, m);
       }
       off += m;
       this.phase = (this.phase + m) % CR;
     }
     const sm = this.smOut;
     const settled = sm.isSettled();
+    const gain = this.gain;
     let g = sm.value * OUT_SCALE;
+    if (!settled) sm.render(gain, 0, n);
+    // Linear to the knee, then a smooth bend (fastTanh, written out) that never passes CLIP_CEIL;
+    // NaN becomes 0.
     for (let i = 0; i < n; i++) {
-      if (!settled) g = sm.next() * OUT_SCALE;
-      outL[from + i] = clip(mixL[i]! * g);
-      outR[from + i] = clip(mixR[i]! * g);
+      if (!settled) g = gain[i]! * OUT_SCALE;
+      for (let ch = 0; ch < 2; ch++) {
+        let x = (ch === 0 ? mixL[i]! : mixR[i]!) * g;
+        if (x <= CLIP_KNEE && x >= -CLIP_KNEE) {
+          // linear
+        } else if (x > CLIP_KNEE) {
+          const u = (x - CLIP_KNEE) / CLIP_SPAN;
+          const u2 = u * u;
+          x = CLIP_KNEE + CLIP_SPAN * (u >= 3 ? 1 : u <= -3 ? -1 : (u * (27 + u2)) / (27 + 9 * u2));
+        } else if (x < -CLIP_KNEE) {
+          const u = (-x - CLIP_KNEE) / CLIP_SPAN;
+          const u2 = u * u;
+          x = -CLIP_KNEE - CLIP_SPAN * (u >= 3 ? 1 : u <= -3 ? -1 : (u * (27 + u2)) / (27 + 9 * u2));
+        } else x = 0;
+        if (ch === 0) outL[from + i] = x;
+        else outR[from + i] = x;
+      }
     }
   }
 
   /** One control tick: smoothers and the LFO move, then every sounding voice updates. */
   private tick(): void {
     const sh = this.sh;
-    sh.cutLog2 = this.smCut.next();
-    sh.res = this.smRes.next();
-    sh.drive = this.smDrive.next();
-    sh.l1 = this.smL1.next();
-    sh.l2 = this.smL2.next();
-    sh.ls = this.smLs.next();
-    sh.ln = this.smLn.next();
-    sh.pw1 = this.smPw1.next();
-    sh.pw2 = this.smPw2.next();
-    sh.lfo = this.lfo.next();
+    const c = this.ctl;
+    this.smCut.render(c, 0, 1);
+    this.smRes.render(c, 1, 2);
+    this.smDrive.render(c, 2, 3);
+    this.smL1.render(c, 3, 4);
+    this.smL2.render(c, 4, 5);
+    this.smLs.render(c, 5, 6);
+    this.smLn.render(c, 6, 7);
+    this.smPw1.render(c, 7, 8);
+    this.smPw2.render(c, 8, 9);
+    this.lfo.render(c, 9, 10);
+    sh.cutLog2 = c[0]!;
+    sh.res = c[1]!;
+    sh.drive = c[2]!;
+    sh.l1 = c[3]!;
+    sh.l2 = c[4]!;
+    sh.ls = c[5]!;
+    sh.ln = c[6]!;
+    sh.pw1 = c[7]!;
+    sh.pw2 = c[8]!;
+    sh.lfo = c[9]!;
     for (let i = 0; i < VOICES; i++) {
       const v = this.voices[i]!;
       if (v.active) v.control(sh, true);
@@ -255,20 +297,20 @@ export class SubSynth implements Instrument {
         const s1 = SHAPES[v[P.osc1Shape]!] ?? 'saw';
         const s2 = SHAPES[v[P.osc2Shape]!] ?? 'saw';
         const subSine = v[P.subShape]! >= 0.5;
-        for (const voice of this.voices) voice.setShapes(s1, s2, subSine);
+        for (let k = 0; k < VOICES; k++) this.voices[k]!.setShapes(s1, s2, subSine);
         break;
       }
       case P.aenvA:
       case P.aenvD:
       case P.aenvS:
       case P.aenvR:
-        for (const voice of this.voices) voice.setAmpEnv(v[P.aenvA]!, v[P.aenvD]!, v[P.aenvS]!, v[P.aenvR]!);
+        for (let k = 0; k < VOICES; k++) this.voices[k]!.setAmpEnv(v[P.aenvA]!, v[P.aenvD]!, v[P.aenvS]!, v[P.aenvR]!);
         break;
       case P.fenvA:
       case P.fenvD:
       case P.fenvS:
       case P.fenvR:
-        for (const voice of this.voices) voice.setFilterEnv(v[P.fenvA]!, v[P.fenvD]!, v[P.fenvS]!, v[P.fenvR]!);
+        for (let k = 0; k < VOICES; k++) this.voices[k]!.setFilterEnv(v[P.fenvA]!, v[P.fenvD]!, v[P.fenvS]!, v[P.fenvR]!);
         break;
       case P.lfoRate:
         this.lfo.setRate(val);
@@ -294,7 +336,8 @@ export class SubSynth implements Instrument {
     const from = this.lastPitch;
     const voices = this.voices;
     // The same key again: play it on the voice that has it.
-    for (const v of voices) {
+    for (let i = 0; i < VOICES; i++) {
+      const v = voices[i]!;
       if (v.stealing && v.pendingPitch === p) {
         v.uniPos = 0;
         v.norm = 1;
@@ -321,19 +364,24 @@ export class SubSynth implements Instrument {
     }
     // Steal: the oldest released voice, else the oldest held one.
     let best: Voice | null = null;
-    for (const v of voices) {
+    for (let i = 0; i < VOICES; i++) {
+      const v = voices[i]!;
       if (!v.sounding || v.gated) continue;
       if (!best || v.releasedAt < best.releasedAt) best = v;
     }
     if (!best) {
-      for (const v of voices) {
+      for (let i = 0; i < VOICES; i++) {
+        const v = voices[i]!;
         if (!v.sounding) continue;
         if (!best || v.age < best.age) best = v;
       }
     }
     if (!best) {
       // Every voice is already fading to start another note: take over the oldest of those.
-      for (const v of voices) if (!best || v.age < best.age) best = v;
+      for (let i = 0; i < VOICES; i++) {
+        const v = voices[i]!;
+        if (!best || v.age < best.age) best = v;
+      }
     }
     // A voice left over from a unison stack plays the new note as a plain poly voice.
     best!.uniPos = 0;
@@ -397,7 +445,8 @@ export class SubSynth implements Instrument {
   private group(p: number, vel: number, retrig: boolean, glide: boolean): void {
     const sh = this.sh;
     sh.poly = false;
-    const n = this.mode === MODE_UNISON ? Math.max(2, Math.min(6, sh.v[P.unison]!)) : 1;
+    const u = sh.v[P.unison]!;
+    const n = this.mode === MODE_UNISON ? (u > 2 ? (u < 6 ? u : 6) : 2) : 1;
     const lead = this.voices[0]!;
     const from = glide ? (lead.sounding ? lead.currentPitch : this.lastPitch) : -1;
     // A stack shrunk since the last note lets its extra voices go.
@@ -420,12 +469,10 @@ export class SubSynth implements Instrument {
   }
 }
 
-/** Linear to the knee, then a smooth bend that never passes CLIP_CEIL; NaN becomes 0. */
-function clip(x: number): number {
-  if (x <= CLIP_KNEE && x >= -CLIP_KNEE) return x;
-  if (x > CLIP_KNEE) return CLIP_KNEE + (CLIP_CEIL - CLIP_KNEE) * fastTanh((x - CLIP_KNEE) / (CLIP_CEIL - CLIP_KNEE));
-  if (x < -CLIP_KNEE) return -CLIP_KNEE - (CLIP_CEIL - CLIP_KNEE) * fastTanh((-x - CLIP_KNEE) / (CLIP_CEIL - CLIP_KNEE));
-  return 0;
+/** A note number from any input: rounded, 0..127. NaN never reaches here (callers check). */
+function clampPitch(pitch: number): number {
+  const p = Math.round(pitch);
+  return p > 0 ? (p < 127 ? p : 127) : 0;
 }
 
 export function createSub(sampleRate: number, seed: number): SubSynth {

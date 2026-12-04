@@ -1,7 +1,7 @@
 ---
 id: T02
 title: Subtractive synth
-status: in-progress
+status: done
 owner: Opus
 owns:
   - src/dsp/sub/
@@ -187,7 +187,56 @@ cost: 16.8 of 25.9 percentage points of real time on the busy song, for four tra
 
 Progress:
 
-- [ ] voices rendered by block; no per-sample call returning a number
-- [ ] allocation at the floor held, small per note event
-- [ ] cost at or under 0.10 microseconds per voice-sample
-- [ ] speed assertion moved to a slow test
+- [x] voices rendered by block; no per-sample call returning a number
+- [x] allocation at the floor held, small per note event
+- [x] cost at or under 0.10 microseconds per voice-sample
+- [x] speed assertion moved to a slow test (`tests/dsp/sub/speed.slow.test.ts`)
+
+Decision log (Revision 2):
+
+- **Voice render by block:** per control-tick segment (at most CR = 16 samples) the voice calls
+  the core block methods into scratch buffers held once in `Shared` (voices render one after
+  another): `renderMod` for both oscillators (the first writes its wraps, the second reads them
+  as sync), `render` for the sub, `Rng.fillBipolar` for noise, a mixer loop with the per-sample
+  level ramps, `AdaaDrive.processBlock`, `Ladder.processBlock` (12 or 24 dB tap), `Adsr.render`,
+  and an output loop with the pan-gain ramps. No call in those loops takes or returns a number.
+  Rendering per segment instead of per 128-frame block measured about 1 ns per call more, not
+  worth a second structure.
+- **Pulse-width ramp** is a per-sample buffer handed to `renderMod`, so it ramps as before.
+- **Cutoff ramp** is `Ladder.rampTo(cutoff, CR)` once per tick, linear in the ladder coefficient
+  instead of linear in Hz with a tan per sample. A settled cutoff is set (`rampTo(cutoff, 0)`)
+  only when it changed. During the oscillator start delay the ladder takes silence so its ramp
+  keeps its place on the grid. Measured against the first version with everything else equal
+  (no pulse-width modulation): -158 to -160 dB RMS difference.
+- **Control rate without boxing:** the filter envelope, smoothers and LFO are read through their
+  block methods into small arrays; the amp and filter envelope levels are kept in voice fields
+  instead of read through `Adsr.value`; random draws go through `Rng.fill`/`fillBipolar`; the
+  ladder gets `setResonance` and `rampTo` only. The held case was 2 boxed numbers per voice per
+  tick until `ladder.set()` (with `prewarp` inside, apparently not inlined) left the tick path.
+- **Note events without garbage:** the event paths (`noteOn`, `noteOff`, allocation, parameter
+  fan-out) run rarely, so V8 keeps them in its baseline tier, where every `for (const v of
+  voices)` step allocates an iterator result and `Math.min`/`Math.max` box their results. The
+  sampling heap profiler put 324 B per `noteOff` and about 230 B per `noteOn` there. All are now
+  indexed loops and plain comparisons (same values, including NaN and infinite velocity giving 1).
+- **Control-rate cost:** `control()` was a quarter of the voice's time. It now reads the
+  parameters it needs from fields that `Shared.copyParams()` refreshes on every `setParam`
+  (identical values), computes the pan's cos and sin only when the pan changes, and puts each
+  oscillator's undrifted pitch through exp only when it changes; drift (under 0.06 semitone)
+  multiplies it as a 4th-order series of exp (truncation about 4e-15 relative).
+- **Output stage:** the soft clip is written out in `process` (it was a function per sample);
+  the output gain smoother is read through `Smoother.render` while it moves.
+- **Measured, before and after** (development machine, Node 24, one process per file):
+  allocation (`tests/integration/alloc-sub.slow.test.ts`) 50,884 B per block with six voices held
+  before, 0.98 after (the floor); 65,822 B per block playing before, 1.98 after, about 16 B per
+  note event (target 200). Cost (`tests/dsp/sub/speed.slow.test.ts`, ns per voice-sample):
+  default patch 156 before, 65 after; PWM pad 185 before, 77 after; every source with sync and
+  the LFO on the cutoff 227 before, 93 after. Assertions: held under 4 B per block, under 40 B per
+  note event, under 400 ns per voice-sample.
+- **Sound against the first version:** one fixed phrase of five parts (default chord and lead,
+  PWM pad chord, mono sync lead with glide and drive, unison with noise and sub, 20 fast plucks
+  stealing voices), rendered before any change and after: RMS of the difference -56.1 dB
+  relative to the old output (peak difference 0.10). Per part: -98.0, -55.0, -96.6, -79.7,
+  -65.2 dB. Nearly all of it is the PWM pad, and that is plan T01's moving-width fix: with the
+  width LFO off the same pad differs by -160 dB, and the old oscillator left 8 to 12 unfiltered
+  full-scale edges in 20 s of that PWM, the new one none. Every existing test in `tests/dsp/sub/`
+  and the 141 preset tests pass unchanged; no tolerance moved.

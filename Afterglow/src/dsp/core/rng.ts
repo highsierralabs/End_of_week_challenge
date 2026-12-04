@@ -28,8 +28,10 @@ export function hashUnit(a: number, b: number): number {
  * first, so seeds 0, 1, 2 start unrelated streams.
  */
 export class Rng {
-  private s: number;
-  private seed: number;
+  // Initialised here so the fields never hold undefined: V8 would then box every state stored
+  // that does not fit a small integer (about half of them), 16 bytes per draw.
+  private s = 0;
+  private seed = 0;
 
   constructor(seed: number) {
     this.seed = hash32(Number.isFinite(seed) ? Math.trunc(seed) : 0, 0x2545f491);
@@ -47,6 +49,33 @@ export class Rng {
   /** Uniform in [-1, 1). */
   bipolar(): number {
     return this.next() * 2 - 1;
+  }
+
+  /**
+   * Write next() values into out[from, to): the same numbers, in the same order, as that many
+   * calls to next(). The generator is written out here, not called, so nothing is boxed per value.
+   */
+  fill(out: Float32Array | Float64Array, from: number, to: number): void {
+    let s = this.s;
+    for (let i = from; i < to; i++) {
+      s = (s + 0x6d2b79f5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), s | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      out[i] = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }
+    this.s = s;
+  }
+
+  /** Write bipolar() values into out[from, to), the same numbers as that many calls to bipolar(). */
+  fillBipolar(out: Float32Array | Float64Array, from: number, to: number): void {
+    let s = this.s;
+    for (let i = from; i < to; i++) {
+      s = (s + 0x6d2b79f5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), s | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      out[i] = (((t ^ (t >>> 14)) >>> 0) / 4294967296) * 2 - 1;
+    }
+    this.s = s;
   }
 
   /** Uniform integer in 0..n-1; 0 when n < 1. */

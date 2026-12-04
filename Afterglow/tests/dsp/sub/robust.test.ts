@@ -1,5 +1,5 @@
-// Determinism, block-size independence, the from/to contract, a fuzz of random calls, and the
-// speed report (plan T02, Checks 9 to 13).
+// Determinism, block-size independence, the from/to contract and a fuzz of random calls (plan T02,
+// Checks 9 to 12). The speed report is in speed.slow.test.ts.
 // Before changing anything here, know that the block-size test expects identical samples: the
 // synth's control grid is counted from reset, so a difference here means some state moved on
 // process-call boundaries instead of on the grid.
@@ -167,36 +167,5 @@ describe('robustness', () => {
     const t = new Tape(5).run(s, 5);
     for (let i = 0; i < t.L.length; i++) if (!Number.isFinite(t.L[i]!) || !Number.isFinite(t.R[i]!)) throw new Error(`non-finite at ${i}`);
     expect(peakOf(t.L, t.R)).toBeLessThan(1.6);
-  });
-});
-
-describe('speed', () => {
-  it('prints the time to render 10 s of an 8-voice chord', () => {
-    const run = (patch: Record<string, number>, label: string): number => {
-      const s = make(patch);
-      const L = new Float32Array(128);
-      const R = new Float32Array(128);
-      const blocks = Math.round((10 * SR) / 128);
-      const chord = (): void => {
-        for (const p of [48, 52, 55, 59, 62, 64, 67, 71]) s.noteOn(p, 0.9);
-      };
-      chord();
-      for (let i = 0; i < blocks / 4; i++) s.process(L, R, 0, 128); // warm up the JIT
-      s.reset();
-      chord();
-      const t0 = performance.now();
-      for (let i = 0; i < blocks; i++) s.process(L, R, 0, 128);
-      const ms = performance.now() - t0;
-      const ns = (ms * 1e6) / (8 * blocks * 128);
-      console.log(`speed: ${label}: ${ms.toFixed(0)} ms for 10 s of 8 voices, ${ns.toFixed(0)} ns per voice-sample`);
-      expect(s.activeVoices()).toBe(8);
-      return ns;
-    };
-    // A pad with a slow filter sweep (cutoff moves every sample) and PWM, and the default patch.
-    const pad = run({ 'osc1.shape': 1, 'osc2.shape': 1, 'lfo.pw': 0.5, 'lfo.rate': 0.5, 'fenv.a': 3, 'fenv.d': 5, 'fenv.s': 0.5, 'aenv.a': 0.5 }, 'PWM pad, filter sweeping');
-    const def = run({}, 'default patch');
-    const full = run({ 'level.sub': 0.8, 'level.noise': 0.2, 'osc2.sync': 1, 'lfo.cutoff': 0.4 }, 'every source, sync, LFO on cutoff');
-    // The plan's budget is 1.2 us per voice-sample; assert a looser bound so a busy machine does not fail the gate.
-    for (const ns of [pad, def, full]) expect(ns).toBeLessThan(2400);
   });
 });

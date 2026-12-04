@@ -2,9 +2,12 @@
 // Before changing anything here, know that every stage continues from the current level (no
 // resets to zero), which is what makes retriggers click-free, and that times are defined as:
 // attack = time to reach 1 from 0, decay and release = time for the remaining distance to fall by
-// 60 dB. Presets are voiced against those definitions.
+// 60 dB. Presets are voiced against those definitions. Each `render` is the block form of `next`
+// and must give the same numbers (tests/dsp/core/block.test.ts).
 
 const LN_1000 = Math.log(1000);
+/** A decay this close to the sustain level has arrived (-400 dB); see Adsr.next. */
+const SNAP = 1e-20;
 /** Below this an envelope counts as silent and goes idle (-80 dB). */
 const IDLE_LEVEL = 1e-4;
 /** The attack aims past 1 so its curve is near-linear but still rounded, as analog attacks are. */
@@ -62,9 +65,13 @@ export class Adsr {
         } else this.level = l;
         break;
       }
-      case DECAY:
-        this.level = this.sustain + (this.level - this.sustain) * this.decayCoef;
+      case DECAY: {
+        // Snap once the remaining distance is negligible: with sustain 0 the plain recursion
+        // would settle on a subnormal number, and everything multiplied by it would run slowly.
+        const dl = this.level - this.sustain;
+        this.level = dl > SNAP || dl < -SNAP ? this.sustain + dl * this.decayCoef : this.sustain;
         break;
+      }
       case RELEASE:
         this.level *= this.releaseCoef;
         if (this.level < IDLE_LEVEL) {
@@ -76,6 +83,44 @@ export class Adsr {
         break;
     }
     return this.level;
+  }
+
+  /**
+   * Write the next to - from levels into out[from, to): the same numbers as that many calls to
+   * next(). The stage machine is written out here so nothing is boxed per sample.
+   */
+  render(out: Float32Array | Float64Array, from: number, to: number): void {
+    let stage = this.stage;
+    let level = this.level;
+    if (stage === IDLE) {
+      for (let i = from; i < to; i++) out[i] = level;
+      return;
+    }
+    const sustain = this.sustain;
+    const attackCoef = this.attackCoef;
+    const decayCoef = this.decayCoef;
+    const releaseCoef = this.releaseCoef;
+    for (let i = from; i < to; i++) {
+      if (stage === DECAY) {
+        const dl = level - sustain;
+        level = dl > SNAP || dl < -SNAP ? sustain + dl * decayCoef : sustain;
+      } else if (stage === ATTACK) {
+        const l = ATTACK_TARGET + (level - ATTACK_TARGET) * attackCoef;
+        if (l >= 1) {
+          level = 1;
+          stage = DECAY;
+        } else level = l;
+      } else if (stage === RELEASE) {
+        level *= releaseCoef;
+        if (level < IDLE_LEVEL) {
+          level = 0;
+          stage = IDLE;
+        }
+      }
+      out[i] = level;
+    }
+    this.stage = stage;
+    this.level = level;
   }
 
   /** The level last returned by next(). */
@@ -149,6 +194,33 @@ export class DecayEnv {
       }
     }
     return this.level;
+  }
+
+  /** Write the next to - from levels into out[from, to): the same numbers as next() would return. */
+  render(out: Float32Array | Float64Array, from: number, to: number): void {
+    let stage = this.stage;
+    let level = this.level;
+    const peak = this.peak;
+    const attackStep = this.attackStep;
+    const decayCoef = this.decayCoef;
+    for (let i = from; i < to; i++) {
+      if (stage === ATTACK) {
+        const l = level + attackStep;
+        if ((attackStep >= 0 && l >= peak) || (attackStep < 0 && l <= peak)) {
+          level = peak;
+          stage = DECAY;
+        } else level = l;
+      } else if (stage === DECAY) {
+        level *= decayCoef;
+        if (level < IDLE_LEVEL) {
+          level = 0;
+          stage = IDLE;
+        }
+      }
+      out[i] = level;
+    }
+    this.stage = stage;
+    this.level = level;
   }
 
   get value(): number {

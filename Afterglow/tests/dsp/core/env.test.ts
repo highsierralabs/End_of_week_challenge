@@ -157,3 +157,13 @@ describe('Lfo', () => {
     expect(seen.size).toBeGreaterThan(40);
   });
 });
+
+describe('Adsr regressions from the 2026-12-03 review', () => {
+  it('zero-sustain ADSR flushes its feedback state while held', () => {
+    const env = new Adsr(48000);
+    env.set(0.001, 0.001, 0, 0.1);
+    env.gate(true);
+    for (let i = 0; i < 48000; i++) env.next();
+    expect(env.value).toBe(0);
+  });
+});
