@@ -1,0 +1,14 @@
+# The Pluto row of table 1 of "Keplerian Elements for Approximate Positions of the Major
+# Planets" (E. M. Standish, Jet Propulsion Laboratory), from the file p_elem_t1.txt as the
+# Solar System Dynamics site served it before Pluto was removed from the page.
+# Original address: https://ssd.jpl.nasa.gov/txt/p_elem_t1.txt (no longer served: "Page not Found" on 2026-12-04)
+# Read from the Internet Archive: https://web.archive.org/web/20201231151151/https://ssd.jpl.nasa.gov/txt/p_elem_t1.txt
+# Snapshot of 2020-12-31; the archive reports the file as last modified 2018-07-17.
+# Retrieved: 2026-12-04. The other eight rows of that file are identical to
+# jpl-approx-pos-table1.txt. Same headings and units; valid 1800 AD - 2050 AD.
+
+               a              e               I                L            long.peri.      long.node.
+           AU, AU/Cy     rad, rad/Cy     deg, deg/Cy      deg, deg/Cy      deg, deg/Cy     deg, deg/Cy
+-----------------------------------------------------------------------------------------------------------
+Pluto    39.48211675      0.24882730     17.14001206      238.92903833    224.06891629    110.30393684
+         -0.00031596      0.00005170      0.00004818      145.20780515     -0.04062942     -0.01183482

@@ -1,9 +1,9 @@
 ---
 id: T09
 title: Data, known black holes, the solar system, star types
-status: planned
+status: done
 milestone: first-version
-owner: unassigned
+owner: T09 builder (Claude Code subagent)
 owns:
   - src/data/
   - tests/data/
@@ -90,14 +90,64 @@ source**. This is the part of the build a knowledgeable visitor will check first
 
 ## Progress
 
-- [ ] Types and the sources file format
-- [ ] Known black holes, each read from its paper
-- [ ] Solar system elements and physical data
-- [ ] S stars
-- [ ] Star and planet kinds
-- [ ] Notes
+- [x] Types and the sources file format (`src/data/types.ts`, `sources.ts`, `data-src/SOURCES.md`)
+- [x] Known black holes, each read from its paper (`blackholes.ts`: 11 entries)
+- [x] Solar system elements and physical data (`solarsystem.ts`, `data-src/solarsystem/`)
+- [x] S stars (`sstars.ts`: 8 stars)
+- [x] Star and planet kinds (`stars.ts`: 11 kinds; `PLANET_TYPES`: 3)
+- [x] Notes (`notes.ts`: 9 notes, feature `data`)
+- [x] Checks: `npm run check:task -- T09` PASS on 2026-12-04, 48 tests in 3 files; 198 measured
+  values, 0 unverified
 
 ## Decision log
 
 - 2026-12-04. Values live in TypeScript beside their source key, and the bibliography lives in
   one readable file in `data-src/`, so a reviewer can check a number without running anything.
+- 2026-12-04. Values are stored in the units their papers print (`DATA_UNITS`, a closed list)
+  and converted by `inSimUnits` when a scene is built, so a number can be held against its
+  source. This is the one place the "sim units everywhere" rule is bent, on purpose.
+- 2026-12-04. `SOURCES` is parsed at load from `data-src/SOURCES.md` through Vite's `?raw`
+  import: one copy of the bibliography. The ledger of values sits in the same file, as the
+  Approach asks, and so travels in the bundle too (about 30 kB of text). Move the ledger out if
+  that matters.
+- 2026-12-04. The check "every source has a DOI or arXiv id" holds for papers. JPL's pages,
+  the Horizons system and the gravitational-wave event portal have neither: sources of kind
+  `web` or `catalogue` must have a URL instead.
+- 2026-12-04. No value from memory also means: a journal volume or page not seen on the paper,
+  arXiv or in the DOI is left out and said so; other names (`aka`) are only those the sources
+  use; a quantity not found in the pages read is absent or null with a note, not `unverified`.
+  So the count of unverified values is 0 and the list of what was left out is in the ledger.
+- 2026-12-04. JPL has removed Pluto from "Approximate Positions of the Planets" (the page says
+  so; the file p_elem_t1.txt is gone). Pluto's row is from the 2018 file as the Internet
+  Archive kept it; its other eight rows are identical to the live page.
+- 2026-12-04. The table's "Earth" is the Earth-Moon barycentre; the entry says so.
+- 2026-12-04. Mass parameters: IAU 2015 nominal values for the Earth and Jupiter (from the
+  units contract, checked against Prsa et al. 2016), DE440 values from JPL's astrodynamic
+  parameters page for the rest. The DE440 values for Mars and outward include the moons.
+  Mean radii and sidereal periods are from JPL's physical parameters page, which credits
+  Archinal et al. 2018 and the Explanatory Supplement; those two were not read themselves.
+- 2026-12-04. `planetState(id, julianDate)` returns `{ pos, vel }` in sim units, relative to
+  the Sun, ecliptic of J2000. The velocity is the central difference of the formula's own
+  position (0.01 day either side), not a fixed ellipse's: the table's perihelia drift, which
+  is 0.15 percent of Neptune's rate. A local Kepler solver until T07's conversion exists.
+- 2026-12-04. Measured against DE441 (JPL Horizons, saved in `data-src/solarsystem/`): the
+  formulae meet JPL's stated errors about the Sun from Mercury to Saturn, but for Uranus,
+  Neptune and Pluto only about the solar system's barycentre (15 arcseconds, against up to 71
+  about the Sun). The tests assert both. A scene that needs better should use an ephemeris.
+- 2026-12-04. Star masses and radii are from E. Mamajek's online table (version 2022.04.16),
+  not from table 5 of Pecaut and Mamajek 2013, which the table's header says has neither. The
+  brown dwarf's mass (0.05) is assumed: the table has none for L dwarfs. The giant, supergiant
+  and white dwarf are Arcturus, Betelgeuse and Sirius B.
+- 2026-12-04. Polytropic index 3 for the red giant and supergiant follows this plan ("3 for
+  the others"); T21 may want 1.5 for their convective envelopes.
+- 2026-12-04. GW150914 uses GWTC-1's table III (it carries the remnant spin, radiated energy
+  and peak luminosity); GW190521 uses the discovery paper's table I. The GWTC-2.1 re-analyses
+  are quoted in notes. GW190521's radiated energy was not in the pages read and is absent.
+- 2026-12-04. S stars: S2, S29, S38 and S55 from GRAVITY Collaboration 2022 (newer than the
+  2020 paper the Approach names), S1, S8, S12 and S14 from Gillessen et al. 2017. The two
+  papers fitted different potentials; periods differ by a percent or two under one mass.
+- 2026-12-04. M87*: only paper VI of the 2019 series was read (mass, distance, the 17 degree
+  jet angle); paper I was not. V404 Cygni: no spin paper and no orbital period was read.
+  TON 618: the distance is computed here from the redshift and the paper's cosmology.
+- 2026-12-04. `KnownHole` gained `spinNote`, `redshift`, `merger` and `method` beyond the
+  Approach's sketch; `Companion.mass` is optional (GRS 1915+105's was not read).
