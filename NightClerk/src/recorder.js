@@ -1,6 +1,7 @@
 import {sampleLink} from './samples/csv.js';
 import {mountAlignment} from './alignment/alignment.js';
 import {mountThreshold} from './threshold/threshold.js';
+import {identify} from './roster/identity.js';
 /** @typedef {import('./types.js').Slip} Slip */
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -77,8 +78,20 @@ const channelMarkup = index => `
     </div>
   </div>`;
 
-/** @param {HTMLElement} container @param {Slip} slip @param {string} [nightCode] */
-export function mountRecorder(container, slip, nightCode='') {
+/** Only the fields printed on the figure cross the download boundary. */
+export function figureSnapshot(slip,nightCode,view,cursor,maximum,pin,overlaid,threshold,paper) {
+  const fraction=cursor/maximum;
+  return {
+    title:slip.title,stationTime:slip.time,nightCode,edition:identify(nightCode)?.edition,
+    durationMs:slip.durationMs,view:{...view},cursor:fraction,overlaid,threshold,
+    pin:pin===null?null:referenceInterval(pin,cursor,maximum,slip.durationMs,view),
+    channels:slip.channels.map(({label,samples})=>({label,path:tracePath(samples,view),reading:amplitudeAt(samples,fraction)})),
+    paper:paper?{name:paper.name,note:paper.note,marks:paper.marks.map(({kind,lo,hi,label})=>({kind,lo,hi,label}))}:null
+  };
+}
+
+/** @param {HTMLElement} container @param {Slip} slip @param {string} [nightCode] @param {Function} [saveFigure] */
+export function mountRecorder(container, slip, nightCode='',saveFigure) {
   const root = document.createElement('section');
   root.className = 'nc-rec';
   root.setAttribute('aria-label', 'Strip recorder');
@@ -109,7 +122,9 @@ export function mountRecorder(container, slip, nightCode='') {
         <button type="button" class="nc-rec-set-pin">Pin cursor</button>
         <button type="button" class="nc-rec-to-pin" hidden>Go to pin</button>
         <button type="button" class="nc-rec-clear-pin" hidden>Clear pin</button>
+        ${saveFigure?'<button type="button" class="nc-rec-save">Save figure (PNG)</button>':''}
       </div>
+      <span class="nc-rec-save-status" role="status"></span>
     </details>
     <details class="nc-rec-description"><summary>Read traces as text</summary><p></p><ul></ul></details>`;
   container.replaceChildren(root);
@@ -215,9 +230,25 @@ export function mountRecorder(container, slip, nightCode='') {
     inspected?.(cursor / maximum * slip.durationMs);
   }
 
-  mountThreshold(root.querySelector('.nc-rec-compare'),slip,plots,ms=>{
+  const visibleLevel=mountThreshold(root.querySelector('.nc-rec-compare'),slip,plots,ms=>{
     manualCursor(slip.durationMs ? ms/slip.durationMs*maximum : 0);
     plot.focus();
+  });
+  const save=/** @type {HTMLButtonElement} */(root.querySelector('.nc-rec-save'));
+  save?.addEventListener('click',async()=>{
+    if(save.getAttribute('aria-disabled')==='true') return;
+    const status=root.querySelector('.nc-rec-save-status');
+    const current=()=>root.isConnected && (root.closest('dialog')?.open ?? true);
+    save.setAttribute('aria-disabled','true');
+    status.textContent='Preparing PNG…';
+    try {
+      const snapshot=figureSnapshot(slip,nightCode,view,cursor,maximum,pin,plot.classList.contains('nc-rec-overlaid'),
+        visibleLevel(),alignment?.selectedPaper());
+      await saveFigure(snapshot,current);
+      if(current()) status.textContent='PNG download requested.';
+    } catch {
+      if(current()) status.textContent='Could not prepare the PNG. Try saving again.';
+    } finally {save.removeAttribute('aria-disabled');}
   });
 
   for (const button of factors) {

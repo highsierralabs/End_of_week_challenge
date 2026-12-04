@@ -46,6 +46,8 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method!=='GET') return;
   const url=new URL(event.request.url);
+  // Retry fragments identify a fresh ES module load of the same verified file.
+  url.hash='';
   if (event.request.mode==='navigate' && (url.origin+url.pathname===scope || url.origin+url.pathname===scope+'index.html')) {
     url.href=scope+'index.html';
   }

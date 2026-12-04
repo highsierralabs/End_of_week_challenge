@@ -31,8 +31,11 @@ function populate(panel,compare,slip,plots,jump) {
   line.setAttribute('x2','1000');
   let spans=[];
   let valid=true;
+  function visibleLevel() {
+    return valid && compare.open && panel.open && show.checked ? {channel:channel.selectedIndex,level:level.valueAsNumber} : null;
+  }
   function drawRule() {
-    if (!valid || !compare.open || !panel.open || !show.checked) {line.remove();return;}
+    if (!visibleLevel()) {line.remove();return;}
     const y=String((1-level.valueAsNumber)*100);
     line.setAttribute('y1',y);
     line.setAttribute('y2',y);
@@ -78,6 +81,7 @@ function populate(panel,compare,slip,plots,jump) {
   compare.addEventListener('toggle',drawRule);
   panel.addEventListener('toggle',drawRule);
   measure();
+  return visibleLevel;
 }
 
 /** Adds only the native disclosure until a visitor asks for a level measurement. */
@@ -88,12 +92,14 @@ export function mountThreshold(compare,slip,plots,jump) {
   summary.textContent='Measure threshold spans';
   panel.append(summary);
   compare.append(panel);
+  let visibleLevel=()=>null;
   function open() {
     if (!panel.open || !compare.open) return;
     panel.removeEventListener('toggle',open);
     compare.removeEventListener('toggle',open);
-    populate(panel,compare,slip,plots,jump);
+    visibleLevel=populate(panel,compare,slip,plots,jump);
   }
   panel.addEventListener('toggle',open);
   compare.addEventListener('toggle',open);
+  return ()=>visibleLevel();
 }

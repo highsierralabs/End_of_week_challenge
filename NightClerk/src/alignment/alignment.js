@@ -55,6 +55,7 @@ export function mountAlignment(plot,plots,durationMs) {
   }
 
   return {
+    selectedPaper() {return active?.paper ?? null;},
     setView(next) {view=next;draw();},
     offerPaper(slot,paper) {
       const button=element('button','nc-paper-offer','Lay '+paper.name+' on recorder');

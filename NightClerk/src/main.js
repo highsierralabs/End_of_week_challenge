@@ -298,7 +298,7 @@ async function signCall(index,call) {
   return result.durable;
 }
 function mountStrip(container,slip) {
-  const recorder=mountRecorder(container,slip,codeOf(state));
+  const recorder=mountRecorder(container,slip,codeOf(state),(view,current)=>loadDeskTools().then(tools=>tools.saveFigure(view,current)));
   return {readProbe:recorder.readProbe,offerPaper:recorder.offerPaper,release:mountListening(recorder.transportSlot,slip,recorder)};
 }
 function mountEvidence(root, slip, recorder) {
