@@ -72,7 +72,7 @@ export function handoverDocument(shift, slips) {
     const checks = s.checks
       .map(
         (c) =>
-          '<section class="receipt"><h4>' +
+          '<section class="receipt"><div class="paper-lead"><h4>' +
           html(c.label) +
           ' · ' +
           (shift.opened[i].includes(c.id) ? 'Read before signing' : 'Unread at signing') +
@@ -80,7 +80,7 @@ export function handoverDocument(shift, slips) {
           html(c.value) +
           ' — ' +
           html(c.result) +
-          '</p>' + evidencePaper(s,c) + '</section>',
+          '</p></div>' + evidencePaper(s,c) + '</section>',
       )
       .join('');
     return (

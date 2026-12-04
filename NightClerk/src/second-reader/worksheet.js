@@ -37,7 +37,7 @@ function publicReading(slip,reading) {
   let text=reading.result;
   const earlier=reading.id==='health' && getExhibit(slip,reading.id)?.handoff;
   if(earlier && text.endsWith(earlier)) text=text.slice(0,-earlier.length).trimEnd();
-  return '<section class="paper"><h4>'+html(reading.label)+'</h4><p class="instrument">'+html(reading.instrument)+'</p>'+
+  return '<section class="paper"><div class="paper-lead"><h4>'+html(reading.label)+'</h4><p class="instrument">'+html(reading.instrument)+'</p></div>'+
     '<p><strong>'+html(reading.value)+'</strong></p><p>'+html(text)+'</p>'+evidencePaper(slip,reading)+'</section>';
 }
 
