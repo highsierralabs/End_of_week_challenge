@@ -9,7 +9,7 @@ import {identify,codeOf,sameNight} from './roster/identity.js';
 import {practiceFor,practiceFragment,readPractice,signedPracticeIndex} from './desk/practice.js';
 import { mountRecorder } from './recorder.js';
 import {mountListening} from './listen/listen.js';
-import {mountMargin,marginSummary} from './margins/margin.js';
+import {bindSignedCitations,mountMargin,marginSummary} from './margins/margin.js';
 import {createCoordinator} from './coordination/coordinator.js';
 import {openRecovery} from './desk/recovery.js';
 import { mountStation } from './station.js';
@@ -547,12 +547,13 @@ function review(index) {
       (fixture?'<p><a class="text-button" data-practice href="./commission/index.html'+html(fragment)+'"'+
         (besideDesk?' target="_blank" rel="opener"':'')+'>Practice on the bench · '+html(fixture.title)+
         (besideDesk?' (opens in another tab)':'')+'</a></p>':'') +
-      marginSummary(state,index,slip) + '<div id="review-recorder"></div>' +
+      marginSummary(state,index,slip,{review:true}) + '<div id="review-recorder"></div>' +
       evidence(slip, state.opened[index], true) + (dawn && !slip.changeover?'<div id="light-table"></div>':''),
     ()=>recorder?.release(),
   );
   recorder = mountStrip(modal.querySelector('#review-recorder'), slip);
   mountEvidence(modal.querySelector('.follow'),slip,recorder);
+  bindSignedCitations(modal);
   if(fixture) {
     // Restore the same sealed slip on browser Back, including a cold reload.
     history.replaceState(history.state,'',fragment);

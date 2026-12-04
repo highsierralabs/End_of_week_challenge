@@ -51,16 +51,40 @@ function hasSlot(shift,index) {
 }
 
 /** @param {AnnotatedShift} shift @param {number} index @param {import('../types.js').Slip} slip */
-export function marginSummary(shift,index,slip) {
+export function marginSummary(shift,index,slip,{review=false}={}) {
   if (!hasSlot(shift,index) || index>=shift.calls.length || !shift.margins) return '';
   if (!isValidMargins(shift.margins,shift.opened)) return '';
   const {note,cited} = shift.margins[index];
   const attached = slip.checks.filter(reading=>cited.includes(reading.id));
   if (!note.trim() && !attached.length) return '';
   const noteMarkup = note.trim() ? '<p class="nc-margin-quote" style="white-space:pre-wrap;overflow-wrap:anywhere">'+html(note)+'</p>' : '';
-  const sources = attached.map(r=>'<li><strong>'+html(r.label)+'</strong> · '+html(r.value)+'</li>').join('');
+  const sources = attached.map(r=>review
+    ? '<li><button type="button" class="text-button nc-citation" data-paper="'+html(r.id)+'">Open '+html(r.label)+'</button><span>'+html(r.value)+'</span></li>'
+    : '<li><strong>'+html(r.label)+'</strong> · '+html(r.value)+'</li>').join('');
   return '<section class="nc-margin-signed" aria-label="Signed clerk’s margin"><h3 class="finding-head">Clerk’s margin</h3>'
     +noteMarkup+(sources?'<ul class="nc-margin-cites" aria-label="Cited readings">'+sources+'</ul>':'')+'</section>';
+}
+
+/** Follow a citation inside this signed review. The archived drawers only
+ * render original evidence, and never subscribe to the active desk's saves. */
+export function bindSignedCitations(dialog) {
+  const back=document.createElement('button');
+  back.type='button';
+  back.className='text-button nc-citation-return';
+  back.textContent='Return to citation';
+  let origin;
+  back.addEventListener('click',()=>origin.focus());
+  for(const citation of dialog.querySelectorAll('button.nc-citation')) {
+    const paper=dialog.querySelector('.follow details.reading[data-id="'+CSS.escape(citation.dataset.paper)+'"]');
+    citation.addEventListener('click',()=>{
+      origin=citation;
+      paper.open=true;
+      paper.append(back);
+      const heading=paper.querySelector('summary');
+      heading.focus({preventScroll:true});
+      heading.scrollIntoView({block:'start'});
+    });
+  }
 }
 
 function node(tag,className,text = '') {

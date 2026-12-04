@@ -298,3 +298,4 @@
 | EOWC-CHG-20261204-108 | Let a reader type the public code from a worksheet or handover, open the matching five events and resume locally signed progress. |
 | EOWC-CHG-20261204-109 | Let a clerk request a complete newer offline copy and see when to close open desks for activation while preserving signed work. |
 | EOWC-CHG-20261204-110 | Give printed signed handovers physical margins, clear clerk and crew decisions, running event identity and page position for long receipts. |
+| EOWC-CHG-20261204-111 | Link a sealed citation in live review to its original source reading and return focus without changing the active or signed evidence. |

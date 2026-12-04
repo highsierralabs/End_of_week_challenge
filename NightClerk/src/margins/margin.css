@@ -68,5 +68,9 @@
 .nc-margin-signed h3 { margin: 0; font: 650 14px/1.4 var(--sans,system-ui,sans-serif); }
 .nc-margin-signed .nc-margin-quote { margin: 6px 0 0; color: #304a3e; }
 .nc-margin-cites { margin: 6px 0 0; padding-left: 1.25em; font-size: 12px; }
+.nc-citation, .nc-citation-return { min-height: 44px; text-align: start; }
+.nc-citation { max-width: 100%; font-weight: 650; overflow-wrap: anywhere; }
+.nc-citation + span { display: block; margin: -4px 0 6px; overflow-wrap: anywhere; }
+.nc-citation-return { margin: 0 13px 6px; }
 @media (max-width:660px) { .nc-margin-text { font-size: 16px; } }
 @media print { .nc-margin-signed { background: white; break-inside: avoid; } }
