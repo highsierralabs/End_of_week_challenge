@@ -21,6 +21,7 @@ owns:
   - CLAUDE.md
   - README.md
   - plans/BACKLOG.md
+  - docs/reviews/
 depends: []
 updated: 2026-12-03
 ---
@@ -65,6 +66,13 @@ build releasable.
 Each request is recorded here with who asked, what changed and why.
 
 - 2026-12-03, orchestrator, before T07 started: `AudioHostApi` gained `play(..., once)`, `onEnded`, `positionNow` and an `AbortSignal` on `renderWav`. The video export has to play a song exactly once and know when it ended; the playheads need a position between engine frames; a long render must be cancellable.
+
+- 2026-12-03, orchestrator, after the independent review (`docs/reviews/engine-review-20261203.md`),
+  comments only, no type changed. `ArpSettings` now says what "down" and "upDown" mean (the
+  first engine's reading, which the review's finding 29 showed the old wording did not say) and
+  that the gate is 0..1 with a 1 ms floor (finding 13). The header of `engine.ts` no longer says
+  that what is exported is what was heard: an export is the same engine and song from a fresh
+  start (finding 6).
 
 ## Decision log
 

@@ -48,7 +48,10 @@ export const ARP_RATES = [3, 4, 6, 8, 12, 24] as const;
  * `rate` ticks from the section start the engine looks at the clip notes sounding then, orders
  * them (by pitch, or by start for asPlayed), repeats them over `octaves` octaves upward, and
  * plays entry k, where k counts steps since the earliest of those notes began (so a new chord
- * restarts the run). Each arpeggio note lasts gate * rate ticks. Swing applies to the result.
+ * restarts the run). That expanded list, low to high, is the "up" run. "down" is the up run
+ * reversed (highest octave first, down to the lowest note); "upDown" goes up then back down
+ * without repeating the top and bottom notes. Each arpeggio note lasts gate * rate ticks (gate
+ * is 0..1), and never less than the engine's 1 ms minimum. Swing applies to the result.
  */
 export interface ArpSettings {
   on: boolean;

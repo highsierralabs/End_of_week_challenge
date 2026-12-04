@@ -1,7 +1,7 @@
 ---
 id: T07
 title: Audio host: worklet, analyser, WAV, export worker, recorder
-status: done
+status: in-progress
 owner: Opus
 owns:
   - src/audio/
@@ -108,3 +108,41 @@ named above), `encodeWav`, `recordVideo`, `canRecordVideo`, `saveBlob`, `advance
 - 2026-12-03 WAV: encoded in the export worker (only the finished file crosses back), 16-bit with TPDF dither of +-1 LSB from a fixed-seed xorshift generator, so one song always exports to the same bytes. Scale is 32767 both ways (`decodeWav` divides by 32767). Exports are always 48 kHz; tail is the engine's default 4 s unless given.
 - 2026-12-03 Video: the first supported of mp4 avc1/mp4a, webm vp9/opus, webm vp8/opus, webm, then plain mp4 (added for Safari builds that accept only the bare type). Data is collected in 1 s slices. Only the canvas track made here is stopped at the end; the audio track is the host's and shared. MediaRecorder WebM carries no duration in its header (the check seeks to the end to read it); fixing the header is left to the export task if wanted.
 - 2026-12-03 The dev page imports its song from `tests/audio/fixtures.ts` (one source for the tests and the page) and exposes its checks on `window.__audio`; scratch scripts in `shots/` (t07-check.mjs, t07-prod.mjs, t07-quirks.mjs, vite-t07.config.mjs) drive it.
+
+## Revision 2 (2026-12-03): review findings
+
+An independent review by the other model (Codex Astra) is in `docs/reviews/engine-review-20261203.md`:
+29 findings, each with a failing demonstration in `shots/review/` (`host.test.ts`,
+`hidden.test.ts`) that the orchestrator re-ran (31 failing, 6 passing, as reported). The numbers
+below are that document's. For every host finding: fix it and move its demonstration into
+`tests/audio/` as a regression test, or decline it here with the reason and the evidence. A
+demonstration is never dropped because it fails.
+
+In the orchestrator's order of what a visitor would notice:
+
+1. **#1 A failed video recording can be returned as a success, and a final chunk can be lost.**
+   `recorder.ts` installs its error and stop handlers only when asked to stop. This is the
+   take-away a visitor shows someone: it must be whole or it must say it failed.
+2. **#21 A recorder that fails to start leaves capture and the progress timer running.**
+3. **#4 Restart after a processor fault** loses the song, keeps the old context and stream, and
+   still reports playing.
+4. **#15 A start listener can send Play before the song arrives**; **#16 Panic drops a pending
+   knob value**; **#17 hiding the tab strands queued controls**.
+5. **#18 Stop is shown before its sound is heard; #19 an old drum flash replays on returning to
+   the visualizer; #20 a queued frame is read against a reordered track list.**
+6. **#22 A render dispatch error leaks its worker and abort listener.**
+
+Also from the scene and export builder: `host.outputStream()` runs about 52 ms ahead of what
+`vizFrame()` shows, so a recording of it against the picture is out of step; that builder now
+takes the sound from `host.node` through a delay of its own. Offer this from the host instead:
+an output stream aligned with the picture (document which one `outputStream()` is), so the next
+caller does not have to rediscover it.
+
+Progress:
+
+- [ ] recorder: failure is reported, final chunk kept, failed start cleaned up (#1, #21)
+- [ ] fault restart (#4)
+- [ ] message ordering and pending controls (#15, #16, #17)
+- [ ] visual timing (#18, #19, #20)
+- [ ] render dispatch cleanup (#22)
+- [ ] picture-aligned output stream offered and documented

@@ -72,7 +72,10 @@ Rules, enforced by `eslint.config.js` where they can be:
 **One engine, three homes.** `src/dsp/engine` implements `EngineCore`: `handle(message)`,
 `process(left, right)`, `drain()`. The AudioWorklet processor wraps one for playback; the export
 worker wraps one and runs it faster than real time; vitest wraps one in Node. A WAV is therefore
-the same samples the visitor heard, and timing, tuning and levels are tested without a browser.
+made by the same engine from the same song as what the visitor heard, rendered from a fresh
+start, and timing, tuning and levels are tested without a browser. It is not sample-identical to
+a live playing: modulation runs free while the transport is stopped, as on hardware, so a live
+LFO is wherever it had got to when Play was pressed (review finding 6, `docs/reviews/`).
 
 **Time.** 6 ticks to a 16th step, 96 to a bar (`contracts/music.ts`). The engine converts ticks to
 samples with the tempo and the one swing function `swingTick`, and splits its 128-frame block at

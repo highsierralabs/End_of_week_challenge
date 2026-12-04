@@ -1,7 +1,9 @@
 // Contract: the engine and the audio host. The engine (src/dsp/engine) is the whole studio as a
 // pure function of messages in and samples out: sequencer, instruments, mixer, effects. It runs
-// inside an AudioWorklet for playback and inside a Worker for export, so what is exported is what
-// was heard. The host (src/audio) is its main-thread owner. Frozen (see music.ts).
+// inside an AudioWorklet for playback and inside a Worker for export, so an export is the same
+// engine playing the same song from a fresh start (not the same samples as a live playing:
+// modulation runs free while stopped). The host (src/audio) is its main-thread owner. Frozen
+// (see music.ts).
 
 import { type Song, type TrackRole } from './song';
 

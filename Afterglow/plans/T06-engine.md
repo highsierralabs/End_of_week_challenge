@@ -1,7 +1,7 @@
 ---
 id: T06
 title: Engine: sequencer, mixer, offline render
-status: done
+status: in-progress
 owner: Opus
 owns:
   - src/dsp/engine/
@@ -128,7 +128,7 @@ Use a test instrument that writes an impulse on the sample of each note-on, and 
 - 2026-12-03 Allocation: V8 boxes a float passed to a call it does not inline. The strips therefore read the per-block numbers from a shared MixBus object and the pump its rise length from a field, which took the engine from about 16 bytes per strip per block to none while stopped. What remains while playing (about 2.4 bytes per block on average for a busy song) is the velocity passed to Instrument.noteOn, once per note-on; the contract signature makes that unavoidable in V8, and engines that NaN-box numbers do not allocate there.
 - 2026-12-03 Nothing here imports src/dsp/core (being written in parallel): the low cut, the smoothers and the hashes are inline in this folder.
 
-## Revision 2 (2026-12-03): pending, not started
+## Revision 2 (2026-12-03)
 
 Recorded by the orchestrator at integration. To be handed to an engine builder in one follow-up
 once the effects rack's allocation fix (plans/T05-fx-rack.md, Revision 2) has landed, so the
@@ -166,3 +166,43 @@ Progress:
 - [ ] drain() on an empty queue allocates nothing
 - [ ] label corrected
 - [ ] review findings addressed
+
+### Review findings for this revision (added 2026-12-03 20:35)
+
+An independent review by the other model (Codex Astra) is in `docs/reviews/engine-review-20261203.md`:
+29 findings, each with a failing demonstration in `shots/review/` that the orchestrator re-ran
+(31 failing, 6 passing, as reported). The numbers below are that document's. For every engine
+finding: fix it and move its demonstration into `tests/dsp/engine/` as a regression test, or
+decline it here with the reason and the evidence. A demonstration is never dropped because it fails.
+
+In the orchestrator's order of what a visitor would notice:
+
+1. **#2 Pump.** Shortening `duck.release` while the pump recovers takes the envelope out of
+   range: -17.4 measured on a unit signal. A knob drag must never do that.
+2. **#3 Every song message recompiles everything, in the audio thread.** Measured by the
+   orchestrator for ordinary songs: 0.75 ms for the 14-bar test song and 2.9 ms (up to 3.8) for
+   the same parts over 8 sections and 64 bars, more than one 128-frame block, whether a note, a
+   knob or only the title changed; the reviewer's 2,048-note arpeggio took 227 ms. Compile only
+   what changed: detect unchanged music per section and track by content (the message is a
+   structured clone, so identity is gone), skip compilation entirely for edits that touch no
+   notes, clip assignment, arpeggiator, swing or bars, and replace the arpeggiator's repeated
+   scan with a table. Targets on the 64-bar song: under 0.3 ms when no music changed, under
+   1 ms when one clip changed; report what the 2,048-note case takes afterwards.
+3. **#7 Swing and tempo edits.** A swing change while playing can replay a hit; a tempo change
+   while stopped moves the stopped position.
+4. **#10 Play once against a section loop.** `once` must end and post `ended` even when a
+   section loop was selected; keep the counted loops the section export uses.
+5. **#5 A new song inherits the old song's instrument seed** when a track id and kind match.
+6. **#8 An edit elsewhere on a track cuts a note that is sounding.** The first version's plan
+   asked for exactly this (the orchestrator's specification); reconcile held pitches one by one
+   instead, which falls out of item 2's per-track change detection.
+7. **#9, #11, #13, #14, #24, #26, #27, #28** and **#23** (the empty drain, already listed above).
+
+Decided by the orchestrator, not to be implemented:
+
+- **#6 Live playback and export differ after an idle wait.** Modulation runs free while the
+  transport is stopped, as on hardware. The architecture's sentence that a WAV is "the same
+  samples the visitor heard" claimed too much and is corrected: an export is the same engine and
+  the same song rendered from a fresh start. No reset on Play.
+- **#29 Arpeggio "down" order.** The first version's reading (the "up" run reversed across the
+  octaves) stands; the contract's comment is clarified to say so.
