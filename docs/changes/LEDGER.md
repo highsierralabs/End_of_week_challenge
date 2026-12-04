@@ -280,3 +280,4 @@
 | EOWC-CHG-20261204-090 | Pair four issued worksheets with relevant known inputs and return to the original signed evidence on the same desk. |
 | EOWC-CHG-20261204-091 | Download the five public events with readable papers, native samples and a clean independent receipt sheet. |
 | EOWC-CHG-20261204-092 | Find matching call pairs on a local shelf with each completed slip and its deciding evidence. |
+| EOWC-FIX-20261204-093 | Refresh failed shared modules on demand and restore the exact work address and its saved duty record. |

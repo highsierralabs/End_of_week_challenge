@@ -14,9 +14,10 @@
   <main class="cb-frame" id="cb-bench">
     <h1>Commissioning bench</h1>
     <p class="cb-lead">Feed the same instruments used on duty a known synthetic signal. Change one setting and compare the readback with the reference.</p>
-    <div id="cb-panels"></div>
-    <noscript>This interactive bench needs JavaScript to calculate the reference checks.</noscript>
+    <div id="cb-panels"><div id="startup-retry" hidden><p>The instruments haven’t opened yet. You can wait or retry.</p><button type="button">Retry instruments</button></div></div>
+    <noscript><p>This interactive bench needs JavaScript to calculate the reference checks.</p></noscript>
   </main>
   <footer class="cb-frame cb-footer"><span>Night Clerk · Synthetic instrument checks</span><button type="button" id="cb-save" hidden>Save offline bench</button></footer>
   <script type="module" src="./page.js"></script>
+  <script data-startup src="../desk/startup.js"></script>
 </body></html>

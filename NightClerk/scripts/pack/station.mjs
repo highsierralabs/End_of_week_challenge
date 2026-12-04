@@ -58,7 +58,12 @@ async function packPage(sourceRoot, distRoot, path) {
     document=document.replace('</head>',preload+'\n  </head>')
       .replace(scripts[0][0],scripts[0][0].replace('<script ','<script data-tools="'+url(optional.path)+'" '));
   }
-  return {products, path: resolve(distRoot, path), document};
+  const startup=/<script data-startup src="([^"]+)"><\/script>/.exec(document);
+  if(!startup) throw Error('Missing startup recovery script in '+path);
+  const startupPath=resolve(documentDir,startup[1]);
+  const recovery=await readFile(startupPath,'utf8');
+  document=document.replace(startup[0],()=>'<script data-startup>'+recovery+'</script>');
+  return {products, path: resolve(distRoot, path), document, startupPath};
 }
 
 /** Pack a freshly copied station before the offline asset catalogue is computed. */
@@ -69,7 +74,8 @@ export async function packStation(sourceURL, distURL) {
   const documents = await Promise.all(pages.map(path => packPage(sourceRoot, distRoot, path)));
   const inputs = new Set();
   const outputs = new Map();
-  for (const {products, path, document} of documents) {
+  for (const {products, path, document, startupPath} of documents) {
+    inputs.add(resolve(distRoot,relative(sourceRoot,startupPath)));
     outputs.set(path, document);
     for (const product of products) {
       for (const file of product.outputFiles) outputs.set(file.path, file.contents);

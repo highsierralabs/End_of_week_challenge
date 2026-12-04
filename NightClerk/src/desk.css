@@ -899,3 +899,4 @@ dialog::backdrop {
 .crew-byline { display:block; margin-top:5px; color:#4b6059; font:500 11px/1.5 var(--mono); }
 .crew-letter { margin:14px 0; padding:2px 14px 12px; background:#ebece1; border-left:3px solid #678476; }
 
+.startup-paper{max-width:34rem;margin:10vh auto;padding:1.25rem 1.5rem;color:var(--ink);border-top:3px solid #46665d;background:var(--paper)}.startup-paper h1{font:2.5rem Georgia,serif}.startup-paper p{line-height:1.55}

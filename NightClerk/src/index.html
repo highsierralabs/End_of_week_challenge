@@ -30,9 +30,16 @@
   </head>
   <body>
     <a class="skip" href="#work">Skip to duty desk</a>
-    <div id="app"></div>
+    <div id="app">
+      <main id="startup-retry" class="startup-paper" hidden>
+        <h1>Night Clerk</h1><p>The duty desk hasn’t opened yet. You can wait or retry this night.</p>
+        <button class="log-button" type="button">Retry duty desk</button>
+      </main>
+      <noscript><main class="startup-paper"><h1>Night Clerk</h1><p>Turn on JavaScript to inspect traces and sign your five calls. Downloaded handovers and blank worksheets can be read with JavaScript off.</p></main></noscript>
+    </div>
     <div id="announcer" class="sr" role="status" aria-live="polite"></div>
     <dialog id="book" aria-labelledby="book-title"></dialog>
     <script type="module" src="./main.js"></script>
+    <script data-startup src="./desk/startup.js"></script>
   </body>
 </html>
