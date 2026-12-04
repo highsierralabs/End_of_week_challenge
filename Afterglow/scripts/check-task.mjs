@@ -6,8 +6,10 @@
 // OUTPUT:  ASCII lines and "check:task <id>: PASS" or "FAIL"; exit 0 / 1.
 // VERSION HISTORY:
 //   1.0  2026-12-03  Initial release.
+//   1.1  2026-12-03  Child output through files and vitest on threads with the native config
+//                    loader, so the script also runs inside a sandbox that refuses pipes.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
@@ -58,7 +60,17 @@ function checkPlans(plans) {
   return ok;
 }
 
-const run = (cmd, args) => spawnSync(cmd, args, { cwd: root, encoding: 'utf8', shell: true });
+// Child output goes to a file, not a pipe: a sandboxed agent's shell may refuse pipes (spawn EPERM).
+let runs = 0;
+function run(cmd, args) {
+  mkdirSync(join(root, 'shots'), { recursive: true });
+  const file = join(root, 'shots', `.check-${process.pid}-${runs++}.txt`);
+  const fd = openSync(file, 'w');
+  const r = spawnSync(cmd, args, { cwd: root, shell: true, stdio: ['ignore', fd, fd] });
+  closeSync(fd);
+  const out = readFileSync(file, 'utf8');
+  return { status: r.status, stdout: out, stderr: '' };
+}
 const norm = (s) => s.replace(/\\/g, '/');
 
 const arg = process.argv[2];
@@ -95,7 +107,7 @@ if (lintable.length) {
 // 3. Run the owned tests.
 const tests = owned.filter((o) => o.startsWith('tests/') && existsSync(join(root, o)));
 if (tests.length) {
-  const vt = run('npx', ['vitest', 'run', ...tests]);
+  const vt = run('npx', ['vitest', 'run', '--pool=threads', '--configLoader', 'native', '--no-color', ...tests]);
   const tail = (vt.stdout + vt.stderr).split('\n').filter((l) => /Test Files|Tests|FAIL|✗|×|Error/.test(l)).slice(0, 40);
   console.log(`tests: ${vt.status === 0 ? 'passed' : 'FAILED'}`);
   for (const l of tail) console.log(`  ${l.replace(/[^\x20-\x7e]/g, '?')}`);

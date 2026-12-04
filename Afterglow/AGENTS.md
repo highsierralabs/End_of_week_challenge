@@ -103,6 +103,14 @@ Mark each entry observed or assumed, with the date.
   `jsxImportSource: preact`); no Vite plugin is installed or needed.
 - *Observed 2026-12-03.* `vite.config.ts` serves every `dev/*.html` page in the dev server and
   builds only `index.html`, so a dev page can never reach the published site.
+- *Observed 2026-12-03.* Inside the Codex workspace-write sandbox on Windows a Node child
+  process cannot be given pipes (`spawn EPERM`). Plain `npx vitest run` fails there while loading
+  its config; `npx vitest run --pool=threads --configLoader native <paths>` works, and so do
+  `npx eslint` and `npx tsc`. `npm run check:task` was changed to run that way (child output
+  goes through files in `shots/`). A sandboxed agent cannot start a dev server or a browser, so
+  tasks that need one go to an agent outside the sandbox.
+- *Observed 2026-12-03.* Instrument parameter ids must not start with `mix.`: the engine routes
+  that prefix to the track's mixer strip.
 - *Assumed 2026-12-03.* An AudioWorklet module must be one self-contained script. Load it with
   `new URL('./worklet.ts', import.meta.url)` through Vite's worker bundling (`?worker&url`), as
   `../Drumhead` and `../Endpaper` do; check theirs before inventing another way.

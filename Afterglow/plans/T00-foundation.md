@@ -60,7 +60,9 @@ build releasable.
 
 ## Contract change requests
 
-None yet. Each request is recorded here with who asked, what changed and why.
+Each request is recorded here with who asked, what changed and why.
+
+- 2026-12-03, orchestrator, before T07 started: `AudioHostApi` gained `play(..., once)`, `onEnded`, `positionNow` and an `AbortSignal` on `renderWav`. The video export has to play a song exactly once and know when it ended; the playheads need a position between engine frames; a long render must be cancellable.
 
 ## Decision log
 

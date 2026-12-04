@@ -2,10 +2,12 @@
 id: T16
 title: Instrument, mixer and effects panels
 status: planned
-owner: Astra
+owner: Opus
 owns:
   - src/ui/panels/
   - tests/ui/panels/
+  - dev/panels.html
+  - dev/panels.tsx
 depends: [T00, T08, T10, T12]
 updated: 2026-12-03
 ---
@@ -14,21 +16,88 @@ updated: 2026-12-03
 
 ## Goal
 
-Where sound is shaped (architecture section 7): the instrument panel drawn from the selected track's ParamSpec table with a preset browser and the arpeggiator's settings; the mixer with a strip per track (level with meter, pan, mute, solo, sends, pump) and the master meter; and the effects rack panel.
+Where sound is shaped (architecture §7). Three components, each taking `{ app }` where `app` is
+`{ store: Store; host: AudioHost }` (`src/app/app.ts`, written by T14 in parallel: import the
+type only, and build your dev page with your own store and a fake host):
+
+- `InstrumentPanel`: the selected track's instrument, drawn from its `ParamSpec` table.
+- `MixerPanel`: a strip per track and the master.
+- `FxPanel`: the effects rack.
 
 ## Approach
 
-To be written in full by the orchestrator before this task starts, from what the tasks it depends
-on actually exported (their final reports and plan Interfaces sections).
+Everything is drawn from data: the instrument's table comes from
+`REGISTRY.instruments[track.kind].params` (`src/dsp/registry.ts`), the rack's from
+`REGISTRY.fx.params` plus `ENGINE_FX_PARAMS`, the strip's from `MIX_PARAMS`. Controls are the kit's
+(`ParamGroup`, `Knob`, `Fader`, `Meter`, `Toggle`, `Segmented`, `Select`; read
+`src/ui/kit/index.ts` and its gallery `dev/kit.tsx` for how they are used). While a control
+moves call `store.nudgeParam(target, id, value)` (sound only); when it is released call
+`store.edit(label, song => op(song, ...), { coalesce })` once, so a drag is one undo step.
+
+### InstrumentPanel
+
+- Header in the track's role colour: track name, instrument kind (`Segmented` or `Select`:
+  drum machine, analog synth, FM synth; changing it asks first when parameters would be lost),
+  and the **preset browser**: the current preset's name with previous and next buttons, and a
+  list (a `Menu` or `Sheet`) of `presetsFor(track.kind, track.role)` grouped by role tag with
+  each preset's blurb; picking one applies `setTrackParams(id, preset.params, preset.name)` (and
+  the preset's `arp` when it has one) and auditions a note or a short phrase. A "changed" mark
+  when parameters differ from the preset.
+- Body: one `ParamGroup` per `group` of the table, in table order, wrapping responsively. The
+  subtractive synth has about 45 parameters in 8 groups, the FM synth about 40 in 7, the drum
+  machine about 60 in 14: on a phone and for the drum machine show groups as an accordion or
+  tabs (for drums: one lane at a time, chosen by a row of lane pads that also audition the drum),
+  so no panel is a wall of knobs. For the FM synth draw the chosen algorithm as a small diagram
+  from `FM_ALGORITHMS` (`src/dsp/fm`), if that export exists.
+- Small live displays where they explain the sound, drawn on a canvas from the parameter values
+  alone (no audio needed): the envelope shapes (ADSR curves), the filter's response curve
+  (cutoff and resonance), the oscillator waveform. Keep them cheap and optional per group.
+- **Arpeggiator** group for non-drum tracks: on/off, mode, rate (names: 1/32, 1/16T, 1/16, 1/8T,
+  1/8, 1/4), octaves, gate; edits `setArp`.
+- An on-screen way to hear the sound: a one-octave-and-a-half keyboard strip (in key when key
+  lock is on) or, for drums, the lane pads; pointer down auditions, up releases; computer keys
+  A W S E D F T G Y H U J K play notes while the panel has focus.
+
+### MixerPanel
+
+- One vertical strip per track in the role colour: name, level `Fader` with a `Meter` beside it
+  (peaks from `host.onFrame`, written to the meter without re-rendering the tree), pan `Knob`,
+  mute and solo `Toggle`s, send knobs (chorus, delay, reverb), pump, low cut. A master strip:
+  stereo meter, gain-reduction meter, `master.gain`.
+- On a phone: strips scroll horizontally with faders tall enough to use, or a compact list with
+  horizontal faders; choose what works at 390 px and say which in the Decision log.
+- Double-click or double-tap a control to reset it.
+
+### FxPanel
+
+- `ParamGroup`s for chorus, delay, reverb, compressor, tape, master and pump, with a preset
+  `Select` from `FX_PRESETS` (applies with `setFx` for each id in one edit).
+
+### Presets before T12 lands
+
+`src/presets/index.ts` may not exist when you start, or may be empty. Its interface is fixed in
+`plans/T12-presets.md`. Import it; if it is missing, make no file there: tell the orchestrator,
+and build against a local fake of the same shape in your dev page until it appears.
+
+## Interfaces
+
+`src/ui/panels/index.ts` exports `InstrumentPanel`, `MixerPanel`, `FxPanel`.
 
 ## Checks
 
-To be written with the approach. Always: `npm run check:task -- T16` passes.
+- `tests/ui/panels/` (Node): pure helpers (grouping a table by `group`, envelope and filter curve geometry, preset "changed" detection, key-to-note mapping for the keyboard strip in and out of key lock).
+- In Chromium by a script of your own in `shots/` (dev server on port 5246, page `dev/panels.html` with a store holding a song with all three instrument kinds and a fake host that records calls), at 1440x900 and at 390x844 with touch: every parameter of every instrument and of the rack has a working control; dragging one calls `nudgeParam` many times and `edit` once, and undo restores the value; choosing a preset changes the parameters and the name, and "changed" appears after a tweak; the kind switch asks first; mute and solo and faders change `store.song`; meters move with fake frames; the keyboard strip sends note on and off; no horizontal page overflow on the phone and no control smaller than 40 px to the touch; accessible names on everything; no console errors.
+- Screenshots of the three panels for each instrument kind at both sizes, looked at and improved at least twice.
+
+`npm run check:task -- T16` passes.
 
 ## Progress
 
-- [ ] plan detailed
-- [ ] built
-- [ ] checked
+- [ ] helpers and tests
+- [ ] instrument panel, preset browser, arpeggiator, keyboard strip
+- [ ] live displays
+- [ ] mixer
+- [ ] effects
+- [ ] browser checks at both sizes; screenshots reviewed twice
 
 ## Decision log

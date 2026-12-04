@@ -135,7 +135,8 @@ export interface AudioHostApi {
   start(): Promise<void>;
   setSong(song: Song): void;
   setParam(target: string, id: string, value: number): void;
-  play(section?: number, tick?: number): void;
+  /** Start from the top of a section. With `once` the transport stops at the end of the song and onEnded fires. */
+  play(section?: number, tick?: number, once?: boolean): void;
   stop(): void;
   setLoop(section: number | null): void;
   noteOn(trackId: string, pitch: number, velocity: number): void;
@@ -143,12 +144,16 @@ export interface AudioHostApi {
   panic(): void;
   /** Called for every engine frame (about 45 times a second). Returns the unsubscribe function. */
   onFrame(cb: (frame: Extract<FromEngine, { type: 'frame' }>) => void): () => void;
+  /** Called when a song started with `once` reaches its end. Returns the unsubscribe function. */
+  onEnded(cb: () => void): () => void;
   /** The latest transport position, usable before the first frame. */
   position(): Position;
+  /** The position now, carried forward from the last frame by the audio clock, for a playhead drawn at 60 fps. */
+  positionNow(): Position;
   /** Fill and return the visualizer frame for now. The same object is reused between calls. */
   vizFrame(): VizFrame;
   /** The master output as a MediaStream, for the video recorder. */
   outputStream(): MediaStream;
   /** Render the song off line in a worker and return a 16-bit stereo WAV. */
-  renderWav(song: Song, opts?: { section?: number; loops?: number; onProgress?: (fraction: number) => void }): Promise<Blob>;
+  renderWav(song: Song, opts?: { section?: number; loops?: number; onProgress?: (fraction: number) => void; signal?: AbortSignal }): Promise<Blob>;
 }

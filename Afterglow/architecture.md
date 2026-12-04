@@ -180,12 +180,12 @@ as plans and listed in `plans/BACKLOG.md`.
 | T09 composer | `src/composer/` | Astra |
 | T10 ui kit | `src/ui/kit/`, `dev/kit.*` | Opus |
 | T11 visualizer | `src/viz/`, `dev/viz.*` | Opus |
-| T12 presets | `src/presets/` | Opus |
-| T13 demos | `src/demos/` | Opus |
+| T12 presets | `src/presets/` | Astra |
+| T13 demos | `src/demos/` | Astra |
 | T14 app shell and song view | `src/app/`, `index.html`, `src/ui/shell/`, `src/ui/song/` | Opus |
 | T15 clip editors | `src/ui/editors/` | Opus |
-| T16 instrument and mixer panels | `src/ui/panels/` | Astra |
-| T17 export, share, video, play mode | `src/ui/export/` | Astra |
+| T16 instrument and mixer panels | `src/ui/panels/` | Opus |
+| T17 export, share, video, play mode | `src/ui/export/`, `src/ui/scene/` | Opus |
 | T18 smoke test and capture scripts | `scripts/smoke.mjs`, `scripts/shot.mjs`, `scripts/serve.mjs` | orchestrator |
 
 Order: T00; then T01, T06, T08, T09, T10, T11 together; T02 to T05 when T01 is in; T07 when T06
