@@ -265,3 +265,4 @@
 | EOWC-CHG-20261204-075 | Provide one release verification command with behavior and diagnostics groups, explicit browser and dependency checks, separate masked reviews and preserved child exit codes. |
 | EOWC-CHG-20261204-076 | Use one optional module for the manual, transfer and dawn tools. Preload the shared static module, retry failed loads and discard late mounts into departed views. |
 | EOWC-FIX-20261204-077 | Keep durable signatures authoritative during a partial storage refusal. Retry compatible private work under the guard and retire an old archive only after its replacement saves. |
+| EOWC-CHG-20261204-078 | Generate five chronological slips from one crew log with sealed transfers, retained or missing paper, explicit clock limits and current archive trials. Check 1920 rulings from public records. |
