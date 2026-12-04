@@ -27,3 +27,7 @@ Planned before implementation. Update this section at the unit boundary.
 Follow the shared foundation contract. Record changes of direction here.
 
 Implemented the responsive two-column desk, unrestricted follow-up checks, sealed file review, visible standing orders, persistent state and dawn handover. Completed the five-scenario opening docket in Chromium at 1440 and 390 CSS pixels. Inspected the rendered desktop and phone views.
+
+## Revision 2 · Review integrity and accessibility
+
+Status: planned. Freeze the evidence record at signing, distinguish later review, improve contrast and headings, preserve a visible phone read indicator, group landmarks and name each dawn slip action. Exercise desktop and 320-pixel review with axe and a browser.

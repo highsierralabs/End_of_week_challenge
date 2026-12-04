@@ -1,0 +1,27 @@
+# T09 · Keep and exchange nights
+
+Status: planned
+
+Owns: src/logbook/**, tests/logbook.test.js
+
+Depends on: T00, T04
+
+## Goal
+
+Keep completed handovers and let people try the same night as someone else without revealing their decisions.
+
+## Approach
+
+Store a bounded archive of sealed nights locally, allow revisiting a past handover, sharing a seed-only URL and exporting the completed report. A link must respect an existing unfinished night; provide a visible switch/resume flow and handle failed writes. Integrate through the desk owner.
+
+## Acceptance
+
+Verify multiple nights, replay identity, seeded links across fresh and existing storage, archive limits, blocked storage, and a readable offline export.
+
+## Progress
+
+Planned before implementation. Update this section at the unit boundary.
+
+## Decisions
+
+Follow the shared foundation contract. Record changes of direction here.

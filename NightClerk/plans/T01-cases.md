@@ -27,3 +27,7 @@ Four case tests passed, along with case-scoped TypeScript and ESLint checks. Acr
 ## Decisions
 
 The four instrument names stay fixed across calls. Only their readings and provenance change. Two local channels can share an input path, so visual coincidence alone cannot resolve a slip. Dawn findings describe evidence regardless of the visitor’s actual call.
+
+## Revision 2 · Evidence audit
+
+Status: planned. Correct timing copy, persistent-fault continuity and the delayed return module. Expose the incident record key for internal instrument exhibits. Acceptance includes measured peak-spacing agreement, the transition to a verified usable path after fault cases and a coherent trace/service account.

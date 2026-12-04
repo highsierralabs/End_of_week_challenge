@@ -27,3 +27,7 @@ Planned before implementation. Update this section at the unit boundary.
 Follow the shared foundation contract. Record changes of direction here.
 
 The nested-prefix production smoke completed the opening night on desktop and touch viewports. It read every follow-up, inspected the recorder and field manual, reloaded an active and a completed shift, checked sealed findings and started another night without a runtime or HTTP error.
+
+## Revision 2 · Regression coverage
+
+Status: planned. Reproduce the pre-sign record mutation, compare signed and unsigned review, and measure mobile indicators and modal contrast. Keep the existing full-shift smoke.

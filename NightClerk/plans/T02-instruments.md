@@ -27,3 +27,7 @@ Four Node tests exercise interpolation, sampling endpoints, unequal channel leng
 ## Decisions
 
 Both channels keep the same 0–1 vertical scale at every zoom level so a weak channel stays weak and a raised quiet level remains visible. Straight segments join recorded samples. Cursor values and the cropped edges at higher magnification use the same linear interpolation. Arrow keys move one recording sample, Shift with an arrow or Page Up/Down jumps a tenth of the visible range, and Home/End reach the recording endpoints.
+
+## Revision 2 · Comparing features
+
+Status: planned. Provide an optional reference cursor to measure sample-to-sample elapsed time, and an aligned comparison view with distinct stroke patterns. Preserve full keyboard, text and touch access, initial quiet layout, and correct values under zoom. Use real strips for boundary tests.

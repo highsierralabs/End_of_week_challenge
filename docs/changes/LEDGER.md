@@ -213,3 +213,4 @@
 | EOWC-CHG-20261204-023 | Generate five-slip nights from six trace families and eighteen instrument-supported case reconstructions. |
 | EOWC-CHG-20261204-024 | Deliver the responsive duty desk, unrestricted follow-ups, sealed calls and evidence-backed dawn handover. |
 | EOWC-CHG-20261204-025 | Drive the nested production site in Chromium across two complete shifts, case review, persistence and restart. |
+| EOWC-DOC-20261204-026 | Record the first full gate and browser audits, then plan richer evidence, clock training, shift archives and day crew responses. |
