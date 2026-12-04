@@ -114,7 +114,7 @@ async function play(browser,site,touch) {
     if(touch) await open.tap(); else await open.press('Enter');
     await page.getByRole('dialog').getByText('Deciding evidence',{exact:true}).waitFor();
     await fits(page,'dawn detail');
-    if(touch) assert.deepEqual([...blockedImages].sort(),['station-dawn.webp','station-night.webp']);
+    if(touch) assert.deepEqual([...blockedImages].sort(),['station-dawn-small.webp','station-night-small.webp']);
     assert.deepEqual(problems,[]);
     console.log('PASS',engine,browser.version(),touch?'320×640 touch, blocked station images and Web Audio':'1280×800 keyboard'+(engine==='chromium'?', forced colors':''),
       '· deep link, five calls, two-tab recovery, dawn reload and detail');
