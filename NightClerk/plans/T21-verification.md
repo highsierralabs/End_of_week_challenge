@@ -1,6 +1,6 @@
 # T21 · Release verification matrix
 
-Status: planned
+Status: complete
 
 Owns: scripts/qa/compatibility.mjs, scripts/qa/performance.mjs
 
@@ -25,3 +25,5 @@ Planned before implementation. Update this section at the unit boundary.
 ## Decisions
 
 Follow the shared foundation contract. Record changes of direction here.
+
+Six full shifts passed in Chromium 156.0.8078.4, Firefox 157.0 and WebKit 27.2 at 1280 and 320 CSS pixels. All three recovered a stale tab and reloaded dawn. Chromium exercised forced colors and 200% text. Before packing: three cold, 4× CPU, 1.6 Mbps, 80 ms localhost trials transferred 333,388 body bytes in 52 responses. Median desk frame 2,249 ms; next-slip frame 64 ms. These are emulated measurements.
