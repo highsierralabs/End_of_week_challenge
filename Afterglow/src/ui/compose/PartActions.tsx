@@ -17,8 +17,9 @@ import { type Store } from '../../state';
 import { Button, Icon, IconButton, Menu, Segmented, Select, Sheet, focusables, toast, type MenuItem } from '../kit';
 import {
   DEFAULT_ENERGY, ENERGIES, ENERGY_PREF, STYLE_IDS, defaultStyle, ideaKey, isEnergy, isStyle, listWords, partName,
-  previewWrite, stylePrefKey, varyNotes, writePart, type Energy, type VaryAmount, type WritePreview,
+  previewWrite, styleHint, stylePrefKey, varyNotes, writePart, type Energy, type VaryAmount, type WritePreview,
 } from './logic';
+import { playFromPanel } from './play';
 import { type AppLike } from './types';
 import './PartActions.css';
 
@@ -164,7 +165,7 @@ export function PartActions({ app }: PartActionsProps) {
   };
 
   const close = () => setOpen(false);
-  const keys = spaceRule(store, spaceState.current);
+  const keys = spaceRule(app, spaceState.current);
   const canUndo = after !== null && song === after;
   const wroteOnce = after !== null || (said !== null && said.tone === 'ok');
 
@@ -267,7 +268,7 @@ export function PartActions({ app }: PartActionsProps) {
  * pointer press in the panel does not. Both halves of the key are stopped, because a button
  * presses itself on Space's keyup in Chromium's mobile mode.
  */
-function spaceRule(store: Store, state: { keyboard: boolean; swallowUp: boolean }) {
+function spaceRule(app: AppLike, state: { keyboard: boolean; swallowUp: boolean }) {
   const isSpace = (e: KeyboardEvent) => e.key === ' ' || e.key === 'Spacebar';
   return {
     onPointerDown: () => { state.keyboard = false; },
@@ -278,7 +279,8 @@ function spaceRule(store: Store, state: { keyboard: boolean; swallowUp: boolean 
       if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       e.preventDefault();
       state.swallowUp = true;
-      if (!e.repeat) store.togglePlay();
+      // As the studio's play button: start the sound first when an engine fault stopped it.
+      if (!e.repeat) playFromPanel(app, (m) => say(m, 'warn'));
     },
     onKeyUp: (e: KeyboardEvent) => {
       if (state.swallowUp && isSpace(e)) {
@@ -322,7 +324,7 @@ function WriteBody(props: {
           value={style}
           onChange={props.onStyle}
         />
-        <p class="ag-pa__blurb">{STYLES[style].blurb}</p>
+        <p class="ag-pa__blurb">{styleHint(p.role, style)}</p>
       </div>
       <Segmented
         label="How busy"

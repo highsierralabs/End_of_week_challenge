@@ -13,7 +13,7 @@ import {
   CHORD_SUFFIX, CLIP_BARS, NOTE_NAMES, STEPS_PER_BAR,
   type ChordEvent, type Clip, type Note, type Section, type Song, type Track, type TrackRole,
 } from '../../contracts';
-import { STYLES, composeArp, composePart, composeProgression, varyPart, type PartContext, type StyleId } from '../../composer';
+import { STYLES, composeArp, composePart, composeProgression, varyPart, type PartContext, type StyleId, type StyleInfo } from '../../composer';
 import {
   MAX_CLIP_NOTES, findClip, findSection, findTrack, setArp, setChords, setClipBars, setClipNotes, type Selection,
 } from '../../state';
@@ -151,6 +151,52 @@ const PART_NAMES: Record<TrackRole, string> = {
 export function partName(role: TrackRole): string {
   return PART_NAMES[role];
 }
+const BASS_FEEL: Record<StyleInfo['bass'], string> = {
+  octaves: 'A bass that jumps between octaves on the beat.',
+  sustain: 'Long, held bass notes under each chord.',
+  pedal: 'Short, low bass notes that hammer one pitch.',
+  syncopated: 'A loping bass that plays off the beat.',
+  eighths: 'A bass line in steady eighth notes.',
+};
+const CHORD_FEEL: Record<StyleInfo['comp'], string> = {
+  pulse: 'Short chords that pulse off the beat.',
+  hold: 'Slow, long chords with space between them.',
+  stab: 'Short, clipped chord stabs.',
+};
+const ARP_MODE: Record<string, string> = { up: 'climbs', down: 'falls', upDown: 'climbs and falls' };
+
+/**
+ * One sentence on what Write gives this role in this style, for the panel under the style choice.
+ * The composer's own blurb describes a whole song (bass and kick for Outrun), which misleads on any
+ * other track; this reads the same style fields the composer plays from (src/composer/styles.ts:
+ * backbeat, bass, comp, arp, leadDensity), so it stays true when a style's settings change.
+ */
+export function styleHint(role: TrackRole, styleId: StyleId): string {
+  const style = STYLES[styleId];
+  switch (role) {
+    case 'drums':
+      return `Kick, ${style.backbeat === 'snare' ? 'snare' : 'claps'} and hats in the ${style.label.toLowerCase()} style.`;
+    case 'bass':
+      return BASS_FEEL[style.bass];
+    case 'chords':
+    case 'keys':
+      return CHORD_FEEL[style.comp];
+    case 'pad':
+      return 'Wide chords, each held until the next.';
+    case 'arp': {
+      const speed = style.arp.rate <= 6 ? 'A quick' : 'An easy';
+      const span = style.arp.octaves > 1 ? `over ${style.arp.octaves} octaves` : 'within an octave';
+      return `${speed} arpeggio that ${ARP_MODE[style.arp.mode] ?? 'moves'} ${span}.`;
+    }
+    case 'lead':
+      return style.leadDensity >= 0.6 ? 'A busy melody full of notes.'
+        : style.leadDensity < 0.3 ? 'A sparse melody with room between phrases.'
+          : 'A melody with short phrases and rests.';
+    case 'fx':
+      return 'A single note at the end of every second bar.';
+  }
+}
+
 function withArticle(words: string): string {
   return (/^[aeiou]/i.test(words) ? 'an ' : 'a ') + words;
 }

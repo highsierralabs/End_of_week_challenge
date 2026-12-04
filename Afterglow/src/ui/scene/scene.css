@@ -112,11 +112,17 @@
   width: 100%;
   height: 100%;
 }
+/* The controls sit in a panel at every width, with the same inner padding as the kit's panels, so
+   on a phone their labels keep the side space the other views have (QA: they touched the edge). */
 .ag-sv__controls {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
   min-width: 0;
+  padding: var(--sp-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-3);
+  background: var(--s1);
 }
 .ag-sv__row {
   display: flex;
@@ -149,12 +155,6 @@
 @container (min-width: 880px) {
   .ag-sv__layout { grid-template-columns: minmax(0, 1fr) 280px; align-items: start; gap: var(--sp-5); }
   .ag-sv__stage { max-height: none; }
-  .ag-sv__controls {
-    padding: var(--sp-4);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-3);
-    background: var(--s1);
-  }
   .ag-sv__row .ag-swatches { display: grid; grid-template-columns: repeat(4, var(--ctl-h-lg)); }
   .ag-sv__row .ag-swatch { width: var(--ctl-h-lg); height: var(--ctl-h-lg); }
   .ag-sv__row { flex-direction: column; align-items: flex-start; }

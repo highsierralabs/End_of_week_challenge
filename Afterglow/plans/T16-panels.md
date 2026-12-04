@@ -9,7 +9,7 @@ owns:
   - dev/panels.html
   - dev/panels.tsx
 depends: [T00, T08, T10, T12]
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # T16 Instrument, mixer and effects panels
@@ -157,6 +157,13 @@ and build against a local fake of the same shape in your dev page until it appea
   Chromium on the dev page at 1440x900 and 390x844 with touch: 83 checks passed, covering every
   parameter of the three instruments and the rack, drag and undo, presets, the kind dialog, arp,
   keys, pads, mixer and meters, 40 px targets, names, overflow and console errors.
+- 2026-12-04. The master strip sits outside the mixer's sideways scroller (`agp-mixer__desk` >
+  `agp-mixer__scroll` > `agp-mixer__tracks`, then the master), because visitor QA found it cut off
+  at the drawer's right edge at 1440x900 (six strips and the master are 828 px in a 790 px
+  drawer). Only the track strips scroll; the desk is never wider than the panel. On a phone the
+  list layout is unchanged. Checked in Chromium (`shots/fix-polish/probe.mjs`): master whole at
+  1440x900 (1298 to 1430 in a drawer ending at 1431) and 1280x720, and the master row inside
+  390 px on a phone.
 
 ## Revision 2 (2026-12-03): review findings
 

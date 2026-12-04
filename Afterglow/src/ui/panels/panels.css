@@ -462,15 +462,19 @@
 /* ---------------------------------------------------------------------------------------------
  * Mixer: wide, a console of strips; narrow, a list of rows. */
 
-.agp-mixer__scroll { overflow-x: auto; padding-bottom: var(--sp-2); }
+/* The desk is as wide as its strips, never wider than the panel; when the tracks do not fit, only
+   they scroll and the master strip stays whole at the right. */
 .agp-mixer__desk {
   display: flex;
   width: max-content;
-  max-width: none;
+  max-width: 100%;
+  min-width: 0;
   background: var(--s1);
   border: 1px solid var(--rule);
   border-radius: var(--r-2);
 }
+.agp-mixer__scroll { flex: 0 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+.agp-mixer__tracks { display: flex; width: max-content; }
 .agp-strip {
   position: relative;
   display: flex;
@@ -516,7 +520,7 @@
 .agp-strip__ms { display: flex; gap: var(--sp-2); }
 .agp-strip__ms .ag-toggle { min-width: 36px; }
 .agp-strip__ms--spacer { height: var(--ctl-h-sm); }
-.agp-strip--master { width: 132px; flex: none; background: var(--s2); border-radius: 0 var(--r-2) var(--r-2) 0; }
+.agp-strip--master { width: 132px; flex: none; background: var(--s2); border-left: 1px solid var(--rule); border-radius: 0 var(--r-2) var(--r-2) 0; }
 .agp-strip--master::before { background: var(--accent); box-shadow: 0 0 6px var(--accent-glow); }
 .agp-strip--master .agp-strip__name { color: var(--accent); }
 .agp-master__main { display: flex; align-items: flex-start; gap: var(--sp-2); margin-top: auto; }
@@ -556,6 +560,8 @@
 
 .agp-mixer--list .agp-mixer__scroll { overflow: visible; padding: 0; }
 .agp-mixer--list .agp-mixer__desk { flex-direction: column; width: 100%; min-width: 0; }
+.agp-mixer--list .agp-mixer__tracks { flex-direction: column; width: 100%; }
+.agp-mixer--list .agp-row--master { border-top: 1px solid var(--rule); }
 .agp-row {
   position: relative;
   display: flex;

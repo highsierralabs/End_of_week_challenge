@@ -9,7 +9,7 @@ owns:
   - dev/compose.html
   - dev/compose.tsx
 depends: [T00, T08, T09, T10, T15]
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # T19 The composer in the studio
@@ -169,3 +169,16 @@ undo step per action.
 - Browser checks ran first against a frozen build of `dev/compose.html` served on port 5250
   (`vite build` and `vite preview` with a scratch config in `shots/t19/`), because other builders'
   edits reloaded the dev page every few seconds; the final run was on the live dev server.
+- 2026-12-04. The line under the style choice is `styleHint(role, style)` (logic.ts), not the
+  composer's `blurb`, which describes a whole song ("Octave bass under a driving four-beat kick.")
+  and read as bass-specific on Drums (QA, `shots/qa/d16-write-drums.png`). It is built from the
+  same style fields the composer plays from (backbeat, bass, comp, arp, leadDensity), so it
+  follows a style change without an edit here; tests check no role but bass mentions bass and
+  none but drums the kick.
+- 2026-12-04. Space in the panel goes through `playFromPanel` (play.ts), the shell's
+  ensureSound rule: `host.start()` inside the key press when the host is neither running nor
+  starting, then `store.togglePlay()`; a failed start says the host's error. Before, it called
+  `store.togglePlay()` alone, which after an engine fault left the host 'failed' and nothing
+  played (control run in Chromium: host stayed 'failed'). With the fix, a raised processorerror
+  then Space in the panel gave host 'running' and the transport playing
+  (`shots/fix-polish/probe.mjs`).

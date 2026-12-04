@@ -7,6 +7,8 @@
 // Before changing it: meters are Signals written from host.onFrame and applied by the kit's
 // Meter (or the bars here) straight to transforms, so 47 frames a second never re-render a
 // strip. Strip values use the "mix.*" fast path while moving and one setMix edit on release.
+// Wide, only the track strips scroll sideways; the master strip stays outside that scroller so it
+// is never cut off at the panel's right edge.
 
 import { type Signal, batch, signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -61,22 +63,26 @@ export function MixerPanel({ app }: PanelProps) {
 
   return (
     <section ref={root} class={`agp-mixer ${narrow ? 'agp-mixer--list' : ''}`} aria-label="Mixer">
-      <div class="agp-mixer__scroll">
-        <div class="agp-mixer__desk">
-          {song.tracks.map((t, i) => (
-            <Strip
-              key={t.id}
-              app={app}
-              track={t}
-              meter={meters.peaks[i]!}
-              narrow={narrow}
-              width={width}
-              expanded={expanded === t.id}
-              onExpand={() => setExpanded((e) => (e === t.id ? null : t.id))}
-            />
-          ))}
-          <Master app={app} song={song} meters={meters} narrow={narrow} width={width} />
+      {/* The master strip sits outside the scrolling track strips, so it is always whole at the
+          right edge however many tracks there are (QA, 1440x900: it was cut off past the scroll). */}
+      <div class="agp-mixer__desk">
+        <div class="agp-mixer__scroll">
+          <div class="agp-mixer__tracks">
+            {song.tracks.map((t, i) => (
+              <Strip
+                key={t.id}
+                app={app}
+                track={t}
+                meter={meters.peaks[i]!}
+                narrow={narrow}
+                width={width}
+                expanded={expanded === t.id}
+                onExpand={() => setExpanded((e) => (e === t.id ? null : t.id))}
+              />
+            ))}
+          </div>
         </div>
+        <Master app={app} song={song} meters={meters} narrow={narrow} width={width} />
       </div>
     </section>
   );

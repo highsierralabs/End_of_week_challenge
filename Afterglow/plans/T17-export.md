@@ -11,7 +11,7 @@ owns:
   - dev/scene.html
   - dev/scene.tsx
 depends: [T00, T07, T08, T10, T11]
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # T17 Scene view, play mode, export and share
@@ -183,3 +183,4 @@ a finding by reading got a test of its steps on the real handlers and a check in
 - 2026-12-03 The recorded sound is now `host.alignedOutputStream()` (the host's master output through its measured output delay), replacing this plan's own DelayNode from `host.node` (orchestrator's direction: one implementation, in the host). The host owns the stream and the recorder never stops its track, so nothing is disposed per recording. A host without it falls back to `outputStream()`.
 - 2026-12-03 Picture-to-sound offset measured both ways (positive: the picture is late; 30 fps, so one frame is 33 ms). In the browser (`dev/scene.tsx` syncCheck: `decodeAudioData` and `<video>` seeks, brightness rises against sound onsets, three windows) and on the files' own timestamps (`shots/t17/sync-ffmpeg.mjs`: the timestamp handling of `shots/t07r2-align-ffmpeg.mjs`, audio padded onto the timeline with `aresample=async=1:first_pts=0`, frames at their pts, the same cross-correlation; the T07 script itself found 0 white flashes in a scene video, so its flash pairing does not apply here). This plan's own delay: 720p +5 / -15 ms, vertical -15 / -40 ms (browser / timestamps). `alignedOutputStream()`: 720p +15 / -10 ms and a second take -15 / -30 ms, vertical -15 / -30 to -35 ms. The files' audio tracks start 30 to 39 ms in, which the browser method ignores; the two methods differ by 15 to 25 ms, every reading lies within 40 ms of zero and inside the orchestrator's bounds (45 ms sound-first to 125 ms picture-first), so the host's stream stays and no constant was tuned. The earlier "52 ms" lag and "+-15 ms after the fix" (first version, above) were browser-method numbers. Other agents' slow tests were running on the machine during these takes.
 
+- 2026-12-04 The scene view's controls sit in a panel at every width (padding `--sp-4`, `--rule` border, `--r-3`, `--s1`), not only in the wide container layout, because on a 390 px phone the Scene and Colours labels and the palette name touched the screen's left edge (QA, `shots/t20/phone-step6.png`). That matches the kit panels' inner padding the other phone views have. Checked in Chromium at 390x844 (`shots/fix-polish/probe.mjs`): labels and palette name 17 px from the left, no sideways page scroll.
