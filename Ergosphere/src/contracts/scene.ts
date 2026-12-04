@@ -176,9 +176,14 @@ function vec3(x: unknown, limit: number): Vec3 | null {
   return [a, b, c];
 }
 
+// A vector within a relative 1e-9 of the limit passes unchanged, and a capped vector is scaled to
+// just under the limit, so validating a validated scene never reports the same repair again
+// (contract change request from T13, 2026-12-04).
 function capped(v: Vec3, max: number): Vec3 {
   const n = Math.hypot(v[0], v[1], v[2]);
-  return n > max ? [(v[0] * max) / n, (v[1] * max) / n, (v[2] * max) / n] : v;
+  if (n <= max * (1 + 1e-9)) return v;
+  const s = (max * (1 - 1e-14)) / n;
+  return [v[0] * s, v[1] * s, v[2] * s];
 }
 
 const sameVec = (a: Vec3, b: Vec3): boolean => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];

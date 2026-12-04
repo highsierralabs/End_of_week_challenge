@@ -1,9 +1,9 @@
 ---
 id: T13
 title: State, the store, undo, persistence, share links
-status: planned
+status: done
 milestone: first-version
-owner: unassigned
+owner: builder agent (Claude Fable 5.2)
 owns:
   - src/state/
   - tests/state/
@@ -65,16 +65,87 @@ contract; T14 adds the camera, notes and captions to make `AppServices`) and add
 - Automatic unit choice over a table of magnitudes.
 - `npm run check:task -- T13` passes.
 
+## As built (2026-12-04)
+
+Files in `src/state/`: `index.ts` (`createStore`, the names other plans import), `store.ts`
+(`buildStore`, the `Store` type), `history.ts`, `time.ts`, `units.ts`, `share.ts`, `persist.ts`,
+`files.ts`, `types.ts`. Where this differs from the Approach above, this section is right.
+
+- `createStore(client, options?)` takes anything shaped like `SimClientLike` (`types.ts`):
+  `send`, `snapshot`, `onEvent`, `exportScene`. T08's client must satisfy it, and its
+  `exportScene` must answer with the world as it was when called, before any command sent later.
+- `Store` is `StoreServices` plus: signals `loaded`, `scenario`, `history` (labels and counts for
+  the undo and redo buttons), `tier`, `sound`; `setTier`, `setSound`, `setGw`; `play`, `pause`,
+  `nudgeWarp(1 | -1)`, `targetTime(frameDt)`; `unitFor`, `parse`; `open(scenarioDef)`,
+  `load(scene, reason)` (returns the validator's answer), `renameScene`; `onLoad(fn)` and
+  `setCameraSource(fn)`; `shareLink()`, `loadFromLocation()`, `saveSceneFile()`,
+  `openSceneFile(file)`; `lastSession()`, `loadLastSession()`, `saveSession()`; `settled()`,
+  `dispose()`.
+- **The camera.** The store has none. The shell calls `onLoad((scene, reason) => ...)` and applies
+  `scene.camera` for every reason but `'undo'` and `'redo'`, and calls `setCameraSource` so that
+  exported scenes (links, files, the session) carry the pose and the focus.
+- **Each frame** the shell calls `targetTime(frameDt)` once and uses the answer as `until`.
+- **Boot order** for the shell: `await loadFromLocation()` (null means no link in the address;
+  `ok: false` means a bad one, with a reason to show); else `loadLastSession()`; else
+  `openScenario(default)`. Call `saveSession()` when the page is hidden.
+- `format` reads the unit preference as a signal, so a component that shows a formatted number
+  redraws when the preference changes. `parse` is not in the contract: a panel that needs it
+  must be handed the `Store`, or ask for a contract change.
+
 ## Progress
 
-- [ ] Signals and `AppServices`
-- [ ] Edits with undo and redo
-- [ ] Time controls
-- [ ] Units formatting
-- [ ] Persistence, scene files, share links
-- [ ] Scenario open and reset
+- [x] Signals and `StoreServices`
+- [x] Edits with undo and redo
+- [x] Time controls
+- [x] Units formatting
+- [x] Persistence, scene files, share links
+- [x] Scenario open and reset
+- [x] Checks: 155 tests in `tests/state/`; `npm run check:task -- T13` passes (2026-12-04)
+- [x] Browser-only parts tried once in Chromium on the dev server (link, storage, download)
 
 ## Decision log
 
 - 2026-12-04. Undo stores whole exported scenes: a scene is a few kilobytes, and restoring one
   cannot leave the worker and the store disagreeing.
+- 2026-12-04. The client type is written in `src/state/types.ts`, not imported from the worker's
+  folder: T08 is a later wave, and the store must build and be tested without it.
+- 2026-12-04. `edit` asks for the export and then sends the edit, both at once; the entry is
+  filled in when the answer comes. An undo that finds its entry still empty waits, and edits and
+  loads asked for meanwhile wait behind it in one queue, or a late undo would overwrite them.
+- 2026-12-04. A drag is: `editBody` commands for the same body under the same label, each within
+  800 ms of the one before, with no undo, redo or load between. Adding and removing never
+  coalesce: two quick "add" clicks must be two undo steps. History keeps 100 entries.
+- 2026-12-04. The frame clock counts by itself and uses the snapshot's time only as a ceiling
+  (the floor is the time of the scene last loaded). A snapshot that left the worker before an
+  undo carries a later time; raising the target to it would undo the undo's return in time.
+- 2026-12-04. The target never leads the newest snapshot by more than a tenth of a wall second
+  of warp, so a worker that cannot keep up builds no debt and pause or a lower warp acts at once.
+- 2026-12-04. `stepOnce` pauses and asks for 1/60 s of wall time at the current warp. The warp
+  ladder is 1, 2, 5 per decade (45 steps from 1e-6 to 1e9); a scenario's own warp may sit
+  between rungs and the next nudge moves it to one.
+- 2026-12-04. Automatic units: length m, km (from 1 km), au (from 0.01 au), light years (from
+  0.1); time ms to years by "at least 1 of the unit"; mass kg, Earth (from 0.01), Jupiter (from
+  0.5), solar (from 0.01); speed m/s, km/s (from 1), c (from 0.01). A length between 0.01 and
+  1000 gravitational radii of the reference hole (`GEODESIC_RANGE_M`, the range in which the
+  dynamics treat it as near the hole) reads in "rg". The reference hole is `rgHole`, else the
+  heaviest.
+- 2026-12-04. The store has its own `formatNumber` and `parseNumber` rather than the kit's: T12
+  is being written in parallel and T13 depends only on T00. `createStore` takes a
+  `formatNumber` option so the shell can pass the kit's and have one formatter on screen.
+- 2026-12-04. Link format: short keys, one letter per body kind (not an index into the
+  contract's list), the on-off view settings as one bitmask in a fixed order that may only be
+  appended to, everything equal to its default left out, numbers at full precision so a link is
+  exact. Measured: an 11-body solar-system stand-in is 1,488 characters, 41 bodies 4,010, the
+  64 massive bodies a scene may hold 6,194; only a swarm of probes passes 8,000.
+- 2026-12-04. A link's text is refused above 200,000 characters and its inflated JSON above
+  2 MB; a scene file above 2 MB. The 8,000-character warning is `ShareLink.tooLong`.
+- 2026-12-04. Storage key `ergosphere.v1` holds units, tier, sound, warp, the last scene and its
+  scenario id, written 500 ms after the last change. The scene is exported from the worker at
+  write time; preferences changed before any scene is loaded do not overwrite the stored scene.
+- 2026-12-04. `exportScene` passes the worker's bodies on untouched and adds the name, view,
+  observer and camera. It does not run the validator over them: the validator slows anything
+  at or above 0.999 c, and an export must be the world as it is.
+- 2026-12-04. Only `index.ts` imports the scenario registry; `store.ts` takes scenarios as an
+  argument, so the store's tests do not load every scenario file in the tree.
+- 2026-12-04. A `load` passed to `send` is routed through `loadScene`, so the store's record of
+  what is loaded cannot be bypassed.

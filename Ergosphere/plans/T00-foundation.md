@@ -227,7 +227,13 @@ ask for them by change request when they start).
 
 Each request is recorded here with who asked, what changed and why.
 
-(none yet)
+- **CCR-1, 2026-12-04, from T13. Accepted.** `scene.ts` `capped()` could return a vector one
+  rounding step above its limit, so `validateScene` on its own output reported the same repair
+  again (T13 measured 10,797 of 40,000 random vectors). Now a vector within a relative 1e-9 of
+  the limit passes, and a capped one is scaled to `max * (1 - 1e-14)`. Test added in
+  `tests/contracts/scene.test.ts`. The 0.999 c speed cap itself is kept: a body saved while
+  moving faster in coordinate terms (deep in a horizon's fall) is slowed on reload, which is
+  recorded here as a known limit, not fixed.
 
 ## Decision log
 

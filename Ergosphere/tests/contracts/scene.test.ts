@@ -54,6 +54,15 @@ describe('validateScene', () => {
     expect(r.repairs.length).toBe(2);
   });
 
+  it('accepts its own capped output without repairing it again', () => {
+    // Contract change request from T13 (2026-12-04): [5, 5, 5] used to re-trip the cap.
+    for (const v of [[5, 5, 5], [0.7, 0.7, 0.7], [1e5, -3, 2], [0, 0, 0.9995]] as const) {
+      const once = validateScene({ ...good, bodies: [{ ...good.bodies[0], chi: v, vel: v }] });
+      const twice = validateScene(once.scene);
+      expect(twice.repairs).toEqual([]);
+    }
+  });
+
   it('drops bodies it cannot place or weigh, and never lets a NaN through', () => {
     const bodies = [
       { ...good.bodies[2], id: 'a', mass: Number.NaN },

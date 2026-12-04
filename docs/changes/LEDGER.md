@@ -318,3 +318,4 @@
 | EOWC-DOC-20261204-128 | Have the Claude Code skill give the design to a designer subagent on the building model, fall back to the model that lasts when that one reaches its limit, and label each build by the model that wrote its `architecture.md`. |
 | EOWC-DOC-20261204-129 | Add the Ergosphere design: architecture, working rules, 32 plans and a backlog, with a scaffold that checks, builds and boots. |
 | EOWC-CHG-20261204-130 | Freeze the Ergosphere contracts (units, math, scene, sim, render, camera, waves, fluid, interface) and the plug-in registry, with tests. |
+| EOWC-CHG-20261204-131 | Add the Ergosphere state store: scene edits with undo, time warp, display units, share links, files and session restore; fix the contract speed and spin cap so validation is idempotent (CCR-1). |
