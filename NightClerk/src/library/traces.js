@@ -47,6 +47,29 @@ const descriptions = {
 
 export const shapeNames = Object.keys(descriptions);
 
+// Pulse families have a quiet floor below 0.14 and distinct peaks above 0.29.
+// Keep the highest recorded sample in each excursion above the discriminator.
+export function pulseIndices(samples) {
+  const peaks = [];
+  let highest = -1;
+  for (let i=0;i<samples.length;i++) {
+    if (samples[i]>=0.29) {
+      if (highest<0 || samples[i]>samples[highest]) highest=i;
+    } else if (highest>=0) {
+      peaks.push(highest);
+      highest=-1;
+    }
+  }
+  if (highest>=0) peaks.push(highest);
+  return peaks;
+}
+
+export function peakGapsMs(channel, durationMs) {
+  const indices = pulseIndices(channel.samples);
+  const sampleMs = durationMs/(channel.samples.length-1);
+  return indices.slice(1).map((next,i)=>Math.round((next-indices[i])*sampleMs));
+}
+
 /** Construct one trace and derive its displayed dimensions from the actual samples. */
 export function makeTrace(shape, random) {
   const durationMs = oneOf(random,[800,1000,1200,1600,2000]);
@@ -67,7 +90,6 @@ export function makeTrace(shape, random) {
   let base = 0.105;
   switch (shape) {
     case 'knocks':
-      narrative = 'Three peaks with unequal gaps rise from each strip.';
       signalAt = t => pulse(t,first,0.70,width) + pulse(t,mid,0.47,width*0.8)
         + pulse(t,third,0.77,width*1.2);
       break;
@@ -97,7 +119,6 @@ export function makeTrace(shape, random) {
           + 0.07*Math.sin(651*t+slowPhase) + 0.05*Math.sin(1023*t));
       break;
     case 'echo':
-      narrative = 'A high peak is followed about ' + Math.round(beat*durationMs) + ' ms later by a smaller one.';
       signalAt = t => pulse(t,mid-0.05,0.77,width) + pulse(t,mid-0.05+beat,0.77*ratio,width*0.85);
       break;
     default:
@@ -117,6 +138,12 @@ export function makeTrace(shape, random) {
     {id:'north',label:'North head',samples:sample(1,0)},
     {id:'south',label:'South head',samples:sample(gain,lag)}
   ];
+  if (shape === 'knocks' || shape === 'echo') {
+    const gaps = peakGapsMs(channels[0],durationMs);
+    narrative = shape === 'knocks'
+      ? 'Three peaks rise from each strip. North peak gaps measure '+gaps[0]+' ms and '+gaps[1]+' ms.'
+      : 'On the North strip a smaller peak follows the high one by '+gaps[0]+' ms.';
+  }
   const percent = value => Math.round(value*100) + '%';
   const ranges = channels.map(({label,samples}) =>
     label + ' spans ' + percent(Math.min(...samples)) + '–' + percent(Math.max(...samples)));

@@ -12,7 +12,7 @@ export const ledger = {
       checks:[
         remote('Quiet strip','Juniper’s battery recorder ran through the whole window. Its paper carries only the usual reference marks.'),
         clock('Clocks aligned','The hut clock and Juniper’s portable clock agreed on the comparison marks bracketing the event.'),
-        work('Key strip attached','A technician keyed three pulses into the shared test socket. Her punched ticket has the same short and long gaps as the drawer strip, at the same time.'),
+        work('Key strip attached','A technician keyed three pulses into the shared test socket. Her punched ticket records all three at the same times as the drawer strip.'),
         health('Live response','Both heads drew their own calibration marks when the bench switched the shared socket out of circuit.')
       ],
       finding:'The technician returned the brass test key with a three-hole ticket tucked into its envelope. The holes line up with the three marks on the strip.',
@@ -32,12 +32,12 @@ export const ledger = {
     {
       key:'saddle-triple', expected:'wake',
       checks:[
-        remote('Three ink marks','Juniper’s wind-up paper drive caught the same three peaks in the same unequal spacing. A local tick straddles each outer peak.'),
+        remote('Three ink marks','Juniper’s wind-up paper drive caught three peaks. The gaps match those on the hut strip, and the outpost’s own timing marks bracket the group.'),
         clock('Separate clocks','Juniper stamped its own reel. Calibration marks on both sides of the event align its time window with the main hut.'),
         work('Test key sealed','The test socket was sealed throughout the window. No station service ran on either side of the saddle.'),
         health('Two live paths','With the radio link open, a test at Juniper marks only its paper. A test in the hut marks only the local recorder. Both paths respond.')
       ],
-      finding:'Juniper sent its original strip over the saddle at first light. Beside the hut roll, the three uneven intervals agree.',
+      finding:'Juniper sent its original strip over the saddle at first light. Beside the hut roll, both gaps between the three arrivals agree.',
       decisive:'The local Juniper reel, the clock brackets and the separate signal paths support an unexplained event at two stations. The source is still unknown.'
     }
   ],
@@ -56,13 +56,13 @@ export const ledger = {
     {
       key:'shut-shutters', expected:'watch',
       checks:[
-        remote('Shutter closed','Juniper’s shutter was closed for a reference exposure during this window. Its flat strip contains no view of the field.'),
-        clock('Separate timing','Both clocks stayed in step through the exposure. The outpost’s shutter flag belongs to this exact interval.'),
-        work('Local bench idle','There was no hold command or recorded service at the main hut. Juniper’s shutter is local to the outpost.'),
+        remote('Reference selected','Juniper’s input selector connected the recorder to a steady test reference during this window. The outpost field pickup was disconnected.'),
+        clock('Separate timing','Both clocks stayed in step through the check. The outpost selector’s reference flag covers this entire interval.'),
+        work('Local bench idle','There was no hold command or recorded service at the main hut. Juniper’s input selector affects only the outpost.'),
         health('Running again','Both local heads respond now and have drawn an ordinary baseline since the shelf fell.')
       ],
-      finding:'The main hut has a complete unexplained shelf. Juniper’s quiet line was drawn behind a closed shutter.',
-      decisive:'A shuttered reference exposure cannot confirm or contradict a field event. The hut recovered, leaving a case for the day crew.'
+      finding:'The main hut has a complete unexplained shelf. Juniper’s quiet line came from its test reference.',
+      decisive:'A recorder connected to a test reference provides no observation of the field. The hut recovered, leaving a case for the day crew.'
     },
     {
       key:'stalled-spool', expected:'wake',
@@ -72,7 +72,7 @@ export const ledger = {
         work('No hold ordered','The reference switch is released. The bench book has no command to repeat or hold a frame.'),
         health('No new samples','Technician’s check pulses reach the independent test jack. Three fresh readbacks from the main store still return the old frame.')
       ],
-      finding:'The drawer had been handing out time-stamped copies of its last good frame. On the morning test, the spare recorder captured fresh marks while the main drawer still repeated itself.',
+      finding:'The drawer had been handing out time-stamped copies of its last good frame. Bench tests on the withdrawn drawer confirmed its frozen frame counter.',
       decisive:'A frozen source counter and test pulses missing from new readbacks establish an ongoing loss of data. A working outpost cannot restore the main hut’s missing samples.'
     }
   ],
@@ -102,7 +102,7 @@ export const ledger = {
     {
       key:'two-combs', expected:'wake',
       checks:[
-        remote('Matching tooth train','Juniper’s original reel has the same tooth count, spacing, start and stop. Its field pickup was open for the whole run.'),
+        remote('Matching tooth train','Juniper’s original reel has the same tooth count, spacing, start and stop. Its field input stayed connected for the whole run.'),
         clock('Independent reels','The outpost’s own clock marks bracket its train. Comparison marks place both trains in the same window. Neither recorder was in relay mode.'),
         work('Drives parked','Both drive counters stayed still. No reference injection, common test or scheduled switching appears in either hut book.'),
         health('Separate inputs','Each test switch draws a tooth only on its own recorder. The other station stays quiet.')
@@ -177,7 +177,7 @@ export const ledger = {
         work('Bench at rest','The winder was locked out before dusk. The common reference should be steady until morning.'),
         health('Reference obscured','On the main recorder, fresh test loads still show broad noise that hides each known input mark. A separate meter at the input sees the marks clearly.')
       ],
-      finding:'The hut input was readable at the spare meter, while the stored stream kept burying the check marks. The day crew marked the main path out of service.',
+      finding:'The hut input was readable at the spare meter, while the stored stream kept burying the check marks. The day crew traced the noise to the withdrawn recording module.',
       decisive:'A clean independent meter and repeated failed reference reads show an ongoing inability to record the main heads.'
     }
   ],
@@ -186,19 +186,19 @@ export const ledger = {
       key:'delay-line', expected:'file',
       checks:[
         remote('One mark apiece','Juniper’s local service strip carries its ordinary single calibration ticks throughout this interval.'),
-        clock('Pair delay matches','The gap between the large and small peaks equals the measured delay of the spare return lead within one recorder sample.'),
-        work('Return lead fitted','A spare delay lead was patched into the hut’s shared calibration return. The installation ticket falls just before the pair.'),
-        health('Pair reproduced','One known input through the spare lead makes a large mark and a small echo. With the original lead restored, one input makes just one mark.')
+        clock('Pair delay matches','The two arrivals fall one delay setting apart on the bench’s clocked return unit.'),
+        work('Single test input','The bench ticket records one test pulse at the first peak. The shared return unit was set to add an attenuated copy after a programmed wait.'),
+        health('Pair reproduced','One test pulse through the clocked return unit makes the pair again. In bypass the same input makes one mark.')
       ],
-      finding:'The technician saved both bench strips with the spare lead. A single input produced the pair only while that lead was in circuit.',
-      decisive:'A matching delay and a controlled cable swap explain the apparent second arrival.'
+      finding:'The bench ticket accounted for the first pulse. The return unit made the second one on both the hut strip and the technician’s repeat test.',
+      decisive:'A recorded test pulse, a matching delay setting and the bypass check account for both arrivals.'
     },
     {
       key:'offset-pair', expected:'watch',
       checks:[
         remote('Pair on local paper','Juniper’s paper also has a large and a small mark, but its date block is loose. Only one clock comparison survives on that roll.'),
         clock('Window unresolved','The outpost roll could fall anywhere in a ten-minute span. Several pairs appear on it. No clock mark pins one pair to this short hut window.'),
-        work('Spare lead shelved','The spare delay lead remained on its hook. No work order placed it in the shared return.'),
+        work('Return unit bypassed','The timed return unit stayed in bypass. No work order enabled its echo function.'),
         health('Normal readback','Both stations draw single checks on demand again. The tests cannot supply the missing time bracket for the stored paper.')
       ],
       finding:'The outpost had pairs to spare and no way to date one to the hut’s strip. The morning crew kept both rolls for comparison.',
@@ -207,7 +207,7 @@ export const ledger = {
     {
       key:'paired-field', expected:'wake',
       checks:[
-        remote('Pair on original reel','Juniper’s paper has a high mark followed by a smaller one at the same spacing. The field shutter was open.'),
+        remote('Pair on original reel','Juniper’s paper has a high mark followed by a smaller one at the same spacing. The selector stayed on the field input.'),
         clock('Time bracket holds','Independent marks before and after the pair bound Juniper’s time to the main hut window. The two reels carry distinct serial marks from their separate drives.'),
         work('Separate field inputs','The radio only carried the time comparison. The test socket at each station was sealed; no common signal was fed to the heads.'),
         health('Single test marks','A single check at either recorder makes one clean mark locally. Neither check produces a delayed echo or a mark on the other reel.')

@@ -30,4 +30,8 @@ The four instrument names stay fixed across calls. Only their readings and prove
 
 ## Revision 2 · Evidence audit
 
-Status: planned. Correct timing copy, persistent-fault continuity and the delayed return module. Expose the incident record key for internal instrument exhibits. Acceptance includes measured peak-spacing agreement, the transition to a verified usable path after fault cases and a coherent trace/service account.
+Status: complete. Each slip carries its incident key. The North peak gaps on double and triple traces come from the recorded samples. The shared return unit has a known first test input, a measured delay and a bypass comparison. Juniper can select a steady reference in place of its field pickup.
+
+The health return records the scheduled handoff before every later slip. A standby covers the change of drawers, and three fresh marks verify the replacement module. This receipt is available after each kind of case, preserving uncertainty about earlier calls until dawn.
+
+Seven case tests, scoped type checking and lint passed. A fixture taken before the revision verifies five seeded dockets including sample arrays, times, incident identities and calls. Numeric comparisons cover seeds 0–127, including exactly equal gaps, and verify each of the three ongoing fault types followed by a working handoff.

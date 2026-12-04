@@ -1,6 +1,6 @@
 import {randomSource, SHIFT_SIZE, validSeed} from './core.js';
 import {ledger} from './library/ledger.js';
-import {makeTrace, shapeNames} from './library/traces.js';
+import {makeTrace, peakGapsMs, shapeNames} from './library/traces.js';
 
 const firstNight = 41207;
 const openingShapes = ['knocks','notch','shelf','echo','comb'];
@@ -20,6 +20,26 @@ function timeOfSlip(slot,random) {
   const minutes = (20*60 + 120*slot + Math.floor(89*random())) % (24*60);
   const pad = value => String(value).padStart(2,'0');
   return pad(Math.floor(minutes/60))+':'+pad(minutes%60);
+}
+
+function instrumentReturns(record,trace,slot) {
+  const checks=record.checks.map(check=>({...check}));
+  if (record.key==='delay-line') {
+    const [gap]=peakGapsMs(trace.channels[0],trace.durationMs);
+    const timing=checks.find(check=>check.id==='clock');
+    timing.value=gap+' ms return';
+    timing.result='Bench setting: '+gap+' ms. The hut recorder and the return unit were compared on the same time base.';
+  }
+  // The routine changeover occurs for every slip, irrespective of the last ruling.
+  // A rotating, tested recorder can capture the next incident while the old module
+  // remains on the bench. The standby buffers only the handoff.
+  const health=checks.find(check=>check.id==='health');
+  const drawer=slot%2===0 ? 'A' : 'B';
+  const receipt=slot===0
+    ? 'At start of duty, drawer A stored and replayed three fresh test marks.'
+    : 'Before this slip the standby covered the scheduled changeover. Drawer '+drawer+' took duty with a tested module and replayed three fresh input marks.';
+  health.result+=' '+receipt;
+  return checks;
 }
 
 /** Generate the entire shift locally. Only the dawn handover reads the last three fields.
@@ -44,9 +64,9 @@ export function makeNight(seed) {
     const time=timeOfSlip(i,random);
     const trace=makeTrace(shape,random);
     return {
-      id:'slip-'+(i+1), family:shape, ...trace,
+      id:'slip-'+(i+1), family:shape, storyKey:record.key, ...trace,
       title:seed===firstNight && i===0 ? 'Three knocks' : trace.title,
-      time, checks:record.checks.map(check=>({...check})),
+      time, checks:instrumentReturns(record,trace,i),
       expected:record.expected, finding:record.finding, decisive:record.decisive
     };
   });

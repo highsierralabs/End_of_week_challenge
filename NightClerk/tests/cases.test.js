@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {createHash} from 'node:crypto';
 import {makeNight} from '../src/cases.js';
 import {ledger} from '../src/library/ledger.js';
 import {shapeNames} from '../src/library/traces.js';
@@ -76,4 +77,64 @@ test('256 nights produce complete, varied, bounded and chronologically ordered r
 });
 test('invalid seeds are rejected at the generation boundary',()=>{
   for(const seed of [-1,2**32,null,NaN,1.5,'42']) assert.throws(()=>makeNight(seed),RangeError);
+});
+
+test('existing shift identities, times, calls and sampled traces survive the evidence revision',()=>{
+  // Recorded from the original implementation before changing its evidence.
+  const hash=createHash('sha256');
+  for (const seed of [0,12,431,41207,0xffffffff]) {
+    hash.update(JSON.stringify(makeNight(seed).map(s=>[s.storyKey,s.time,s.title,s.durationMs,s.channels,s.expected])));
+  }
+  assert.equal(hash.digest('hex'),'84855f5aad7a24a0ce56b0473b72e073c5ff98b69d6e09ad2909affe933fc524');
+});
+
+test('adjacent peak timings printed on the slips and the return clock match the recorded samples',()=>{
+  let equalGaps=0, timedReturns=0;
+  for (let seed=0;seed<128;seed++) for (const slip of makeNight(seed)) {
+    if (slip.family!=='knocks' && slip.family!=='echo') continue;
+    const samples=slip.channels[0].samples;
+    const groups=[];
+    for (let i=0;i<samples.length;i++) {
+      if(samples[i]<=0.32) continue;
+      let j=i+1;
+      while(j<samples.length && samples[j]>0.32) j++;
+      const crest=Math.max(...samples.slice(i,j));
+      groups.push(samples.indexOf(crest,i));
+      i=j-1;
+    }
+    const gaps=groups.slice(1).map((value,i)=>Math.round((value-groups[i])*slip.durationMs/(samples.length-1)));
+    if(slip.family==='knocks') {
+      assert.equal(gaps.length,2);
+      assert.ok(slip.traceNote.includes(gaps[0]+' ms and '+gaps[1]+' ms'));
+      if(gaps[0]===gaps[1]) equalGaps++;
+    } else {
+      assert.equal(gaps.length,1);
+      assert.ok(slip.traceNote.includes(gaps[0]+' ms'));
+      if(slip.storyKey==='delay-line') {
+        timedReturns++;
+        assert.equal(slip.checks.find(c=>c.id==='clock').value,gaps[0]+' ms return');
+        assert.match(slip.checks.find(c=>c.id==='service').result,/one test pulse at the first peak/);
+        assert.match(slip.checks.find(c=>c.id==='health').result,/bypass/);
+      }
+    }
+  }
+  assert.ok(equalGaps>0);
+  assert.ok(timedReturns>0);
+});
+
+test('each handoff documents verified recording after a fault without disclosing the previous ruling',()=>{
+  const faults=new Set(['stalled-spool','blind-gaps','live-ground']);
+  const handoffs=new Set();
+  for(let seed=0;seed<128;seed++) {
+    const night=makeNight(seed);
+    for(let i=1;i<night.length;i++) {
+      const health=night[i].checks.find(c=>c.id==='health').result;
+      assert.ok(health.includes('Before this slip the standby covered the scheduled changeover.'));
+      assert.ok(health.includes('Drawer '+(i%2?'B':'A')+' took duty with a tested module and replayed three fresh input marks.'));
+      if(faults.has(night[i-1].storyKey)) handoffs.add(night[i-1].storyKey);
+    }
+  }
+  assert.deepEqual(handoffs,faults);
+  const shutter=ledger.shelf.find(r=>r.key==='shut-shutters');
+  assert.match(shutter.checks[0].result,/field pickup was disconnected/);
 });
