@@ -1,8 +1,28 @@
 // What every drum voice offers the machine, and the small helpers they share: decay coefficients,
-// the velocity curve and the accent.
+// the accent threshold and the scratch buffers voices render through. The velocity curve is in
+// machine.ts, written out where a hit starts.
 // Before changing anything here, know that the machine never calls a voice's `render` with
 // anything but whole-sample indices into its own scratch buffer, and that a voice must report
-// `active = false` as soon as it is silent, because idle lanes are skipped entirely.
+// `active = false` as soon as it is silent, because idle lanes are skipped entirely. A voice's
+// render loop must call nothing per sample that takes or returns a number (plan T04, Revision 2):
+// such a call, when the optimizer does not inline it, boxes each number, 16 bytes of garbage.
+
+import { MAX_BLOCK } from '../../contracts';
+
+/**
+ * Scratch buffers for one voice's render, indexed like the machine's mono buffer. Voices render
+ * one after another, so one set (owned by the machine) serves every voice. `bank` belongs to the
+ * metal oscillator bank alone, so a voice may hold its sum in a, b, c or d while the bank renders.
+ * Float64 on purpose: the voices keep every intermediate value in double precision, as their
+ * per-sample form did, so the block form gives exactly the same samples.
+ */
+export class Scratch {
+  readonly a = new Float64Array(MAX_BLOCK);
+  readonly b = new Float64Array(MAX_BLOCK);
+  readonly c = new Float64Array(MAX_BLOCK);
+  readonly d = new Float64Array(MAX_BLOCK);
+  readonly bank = new Float64Array(MAX_BLOCK);
+}
 
 /** Natural log of 1000: an exponential decay falls 60 dB when its exponent reaches this. */
 export const LN_1000 = Math.log(1000);
@@ -19,16 +39,6 @@ export function decayCoef(seconds: number, sampleRate: number): number {
   return Math.exp(-LN_1000 / (s * sampleRate));
 }
 
-/**
- * Loudness of a hit from its velocity: a gentle power curve, with accented hits a further 1.4 dB
- * up, so velocity 0.5 sits about 9 dB under a full accented hit.
- */
-export function velocityGain(velocity: number): number {
-  const v = velocity > 0 ? (velocity < 1 ? velocity : 1) : 0;
-  const g = Math.pow(v, 1.25);
-  return v >= ACCENT_VELOCITY ? g : g * 0.85;
-}
-
 /** dB to gain, with the bottom of a level range meaning silence. */
 export function levelGain(db: number, minDb: number): number {
   return db <= minDb ? 0 : Math.pow(10, db / 20);
@@ -37,7 +47,8 @@ export function levelGain(db: number, minDb: number): number {
 /**
  * One drum sound. The machine calls `arm` when a hit is scheduled (the pre-roll starts), `start`
  * when the pre-roll ends, and `render` for every stretch of samples while `active` or pre-rolling.
- * `render` overwrites out[start..end) with the voice's mono signal at unity level and pan.
+ * `render` overwrites out[start..end) with the voice's mono signal at unity level and pan; it may
+ * use the shared Scratch buffers, which hold nothing between calls.
  */
 export interface DrumVoice {
   readonly active: boolean;

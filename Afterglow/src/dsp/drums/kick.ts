@@ -5,9 +5,15 @@
 // defaults peaks near -4 dBFS (tests/dsp/drums assert the -14..-2 dBFS window), and that the
 // sweep starts at phase 0 so the hit begins on a zero crossing: the click layer, not a step in the
 // sine, makes the front of the sound.
+// It renders a block at a time (plan T04, Revision 2): one local loop for the swept sine and the
+// envelopes, which also finds the sample where the voice falls silent, then the click's noise and
+// band-pass through the core's block methods over exactly the samples where the click sounds, so
+// the noise draws the same values whatever the block size. The sweep keeps its own phase
+// accumulator rather than PolyBlepOsc.renderMod: that oscillator is 32 samples late and its sine
+// is not this one, and SineOsc has no per-sample frequency input.
 
 import { Noise, type Rng, Svf, TAU, fastTanh } from '../core';
-import { type DrumVoice, SILENT, decayCoef } from './voice';
+import { type DrumVoice, type Scratch, SILENT, decayCoef } from './voice';
 
 /** Output scale for unity level (measured: peak near -4 dBFS at the defaults). */
 const KICK_GAIN = 0.52;
@@ -19,6 +25,7 @@ export class Kick implements DrumVoice {
   private readonly invSr: number;
   private readonly noise: Noise;
   private readonly clickBp: Svf;
+  private readonly scratch: Scratch;
 
   private tune = 50;
   private punch = 0.55;
@@ -42,9 +49,10 @@ export class Kick implements DrumVoice {
   private gain = 0;
   private on = false;
 
-  constructor(sampleRate: number, rng: Rng) {
+  constructor(sampleRate: number, rng: Rng, scratch: Scratch) {
     this.sr = sampleRate;
     this.invSr = 1 / sampleRate;
+    this.scratch = scratch;
     this.noise = new Noise(rng);
     this.clickBp = new Svf(sampleRate);
     this.clickBp.set(3200, 0.9);
@@ -124,35 +132,59 @@ export class Kick implements DrumVoice {
     const norm = this.driveNorm;
     const gain = this.gain;
     const clickAmt = this.clickAmt;
-    const bp = this.clickBp;
+    const ceBuf = this.scratch.a;
+    const nz = this.scratch.b;
     let phase = this.phase;
     let se = this.sweepEnv;
     let env = this.env;
     let ce = this.clickEnv;
+    // The body, and where the voice stops and the click ends. The click envelope only falls, so
+    // the samples where it sounds are a run from `start` to `clickEnd`.
+    let stop = end;
+    let clickEnd = start;
     for (let i = start; i < end; i++) {
       // Checked per sample, not per block, so the output does not depend on the block size.
       if (env < SILENT && ce < SILENT) {
-        for (let j = i; j < end; j++) out[j] = 0;
-        this.on = false;
+        stop = i;
         break;
       }
       const f = tune * (1 + depth * se);
       se *= sweepCoef;
       phase += f * invSr;
       if (phase >= 1) phase -= 1;
-      let x = Math.sin(TAU * phase) * env;
+      out[i] = Math.sin(TAU * phase) * env;
       env *= ampCoef;
       if (ce > SILENT) {
-        bp.process(this.noise.white());
-        x += bp.bpNorm * ce * clickAmt;
+        ceBuf[i] = ce;
         ce *= clickCoef;
+        clickEnd = i + 1;
       }
-      if (drive > 0) x += drive * (fastTanh(g * x) * norm - x);
-      out[i] = x * gain;
     }
     this.phase = phase;
     this.sweepEnv = se;
     this.env = env;
     this.clickEnv = ce;
+
+    if (clickEnd > start) {
+      this.noise.fill(nz, start, clickEnd);
+      this.clickBp.processBlock(nz, start, clickEnd, 'bpNorm');
+      for (let i = start; i < clickEnd; i++) out[i] = out[i]! + nz[i]! * ceBuf[i]! * clickAmt;
+    }
+    if (drive > 0) {
+      // fastTanh written out: a call per sample would box its argument and result.
+      for (let i = start; i < stop; i++) {
+        const x = out[i]!;
+        const y = g * x;
+        const y2 = y * y;
+        const t = y >= 3 ? 1 : y <= -3 ? -1 : (y * (27 + y2)) / (27 + 9 * y2);
+        out[i] = (x + drive * (t * norm - x)) * gain;
+      }
+    } else {
+      for (let i = start; i < stop; i++) out[i] = out[i]! * gain;
+    }
+    if (stop < end) {
+      out.fill(0, stop, end);
+      this.on = false;
+    }
   }
 }

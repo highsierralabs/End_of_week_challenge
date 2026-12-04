@@ -6,9 +6,14 @@
 // Before changing anything here, know that the *_GAIN constants set each voice's level at the
 // defaults (the tests hold every lane between -14 and -2 dBFS), and that every envelope ends
 // with a per-sample silence check so the output does not depend on the block size.
+// Each voice renders a block at a time (plan T04, Revision 2): one local loop computes the sines
+// and envelopes and finds the sample where the voice falls silent; the noise and its filters then
+// run through the core's block methods over exactly the samples that sound, so they advance by
+// the same count whatever the block size. Every expression keeps the order of operations of the
+// per-sample form, so the samples are the same as before.
 
-import { Noise, type Rng, Svf, TAU, softClip } from '../core';
-import { type DrumVoice, SILENT, decayCoef } from './voice';
+import { Noise, type Rng, Svf, TAU } from '../core';
+import { type DrumVoice, type Scratch, SILENT, decayCoef } from './voice';
 
 const SNARE_GAIN = 0.28;
 /** Ratio of the upper body tone to the lower, as in the two-oscillator snare circuits. */
@@ -20,6 +25,7 @@ export class Snare implements DrumVoice {
   private readonly noise: Noise;
   private readonly hp: Svf;
   private readonly bp: Svf;
+  private readonly scratch: Scratch;
 
   private tune = 185;
   private tone = 0.5;
@@ -45,9 +51,10 @@ export class Snare implements DrumVoice {
   private gain = 0;
   private on = false;
 
-  constructor(sampleRate: number, rng: Rng) {
+  constructor(sampleRate: number, rng: Rng, scratch: Scratch) {
     this.sr = sampleRate;
     this.invSr = 1 / sampleRate;
+    this.scratch = scratch;
     this.noise = new Noise(rng);
     this.hp = new Svf(sampleRate);
     this.bp = new Svf(sampleRate);
@@ -129,8 +136,10 @@ export class Snare implements DrumVoice {
     const noiseGain = this.noiseGain;
     const snapAmt = this.snapAmt;
     const gain = this.gain;
-    const hp = this.hp;
-    const bp = this.bp;
+    const neBuf = this.scratch.a;
+    const seBuf = this.scratch.b;
+    const hpBuf = this.scratch.c;
+    const bpBuf = this.scratch.d;
     let p1 = this.p1;
     let p2 = this.p2;
     let drop = this.drop;
@@ -138,10 +147,10 @@ export class Snare implements DrumVoice {
     let e2 = this.e2;
     let ne = this.ne;
     let se = this.se;
+    let stop = end;
     for (let i = start; i < end; i++) {
       if (e1 < SILENT && ne < SILENT) {
-        for (let j = i; j < end; j++) out[j] = 0;
-        this.on = false;
+        stop = i;
         break;
       }
       const bend = 1 + 0.5 * drop;
@@ -150,16 +159,13 @@ export class Snare implements DrumVoice {
       if (p1 >= 1) p1 -= 1;
       p2 += f1 * SNARE_UPPER * bend;
       if (p2 >= 1) p2 -= 1;
-      const body = 0.62 * Math.sin(TAU * p1) * e1 + 0.38 * Math.sin(TAU * p2) * e2;
+      out[i] = 0.62 * Math.sin(TAU * p1) * e1 + 0.38 * Math.sin(TAU * p2) * e2;
       e1 *= bodyCoef;
       e2 *= upperCoef;
-      const n = this.noise.white();
-      hp.process(n);
-      bp.process(n);
-      const wires = (0.5 * hp.hp + 0.85 * bp.bpNorm) * ne + snapAmt * hp.hp * se;
+      neBuf[i] = ne;
+      seBuf[i] = se;
       ne *= noiseCoef;
       se *= snapCoef;
-      out[i] = (bodyGain * body + noiseGain * wires) * gain;
     }
     this.p1 = p1;
     this.p2 = p2;
@@ -168,18 +174,39 @@ export class Snare implements DrumVoice {
     this.e2 = e2;
     this.ne = ne;
     this.se = se;
+
+    if (stop > start) {
+      // One noise draw per sample feeds both filters.
+      this.noise.fill(hpBuf, start, stop);
+      for (let i = start; i < stop; i++) bpBuf[i] = hpBuf[i]!;
+      this.hp.processBlock(hpBuf, start, stop, 'hp');
+      this.bp.processBlock(bpBuf, start, stop, 'bpNorm');
+      for (let i = start; i < stop; i++) {
+        const h = hpBuf[i]!;
+        const wires = (0.5 * h + 0.85 * bpBuf[i]!) * neBuf[i]! + snapAmt * h * seBuf[i]!;
+        out[i] = (bodyGain * out[i]! + noiseGain * wires) * gain;
+      }
+    }
+    if (stop < end) {
+      out.fill(0, stop, end);
+      this.on = false;
+    }
   }
 }
 
 const CLAP_GAIN = 1.35;
 /** Burst levels: the hands do not all land equally hard. */
-const BURSTS = [1, 0.8, 0.9] as const;
+const BURST_1 = 1;
+const BURST_2 = 0.8;
+const BURST_3 = 0.9;
+const BURSTS = 3;
 
 export class Clap implements DrumVoice {
   private readonly sr: number;
   private readonly noise: Noise;
   private readonly bp: Svf;
   private readonly hp: Svf;
+  private readonly scratch: Scratch;
 
   private toneHz = 1100;
   private spreadS = 0.01;
@@ -198,8 +225,9 @@ export class Clap implements DrumVoice {
   private gain = 0;
   private on = false;
 
-  constructor(sampleRate: number, rng: Rng) {
+  constructor(sampleRate: number, rng: Rng, scratch: Scratch) {
     this.sr = sampleRate;
+    this.scratch = scratch;
     this.noise = new Noise(rng);
     this.bp = new Svf(sampleRate);
     this.hp = new Svf(sampleRate);
@@ -263,34 +291,56 @@ export class Clap implements DrumVoice {
   render(out: Float64Array, start: number, end: number): void {
     const burstCoef = this.burstCoef;
     const tailCoef = this.tailCoef;
+    const spacing = this.spacing;
     const gain = this.gain;
-    const bp = this.bp;
-    const hp = this.hp;
+    const envBuf = this.scratch.a;
+    const hpBuf = this.scratch.b;
+    let t = this.t;
+    let nextBurst = this.nextBurst;
+    let burst = this.burst;
+    let burstIndex = this.burstIndex;
+    let tail = this.tail;
+    let tailStarted = this.tailStarted;
+    let stop = end;
     for (let i = start; i < end; i++) {
       // >= rather than ===: a spread change in the middle of a hit must not skip the tail.
-      if (this.t >= this.nextBurst && !this.tailStarted) {
-        if (this.burstIndex < BURSTS.length) {
-          this.burst = BURSTS[this.burstIndex]!;
-          this.burstIndex++;
-          this.nextBurst += this.spacing;
-        } else if (!this.tailStarted) {
-          this.tail = 0.85;
-          this.tailStarted = true;
+      if (t >= nextBurst && !tailStarted) {
+        if (burstIndex < BURSTS) {
+          burst = burstIndex === 0 ? BURST_1 : burstIndex === 1 ? BURST_2 : BURST_3;
+          burstIndex++;
+          nextBurst += spacing;
+        } else {
+          tail = 0.85;
+          tailStarted = true;
         }
       }
-      if (this.tailStarted && this.tail < SILENT && this.burst < SILENT) {
-        for (let j = i; j < end; j++) out[j] = 0;
-        this.on = false;
+      if (tailStarted && tail < SILENT && burst < SILENT) {
+        stop = i;
         break;
       }
-      this.t++;
-      const n = this.noise.white();
-      bp.process(n);
-      hp.process(n);
-      const env = this.burst + this.tail;
-      this.burst *= burstCoef;
-      this.tail *= tailCoef;
-      out[i] = (bp.bpNorm + 0.2 * hp.hp) * env * gain;
+      t++;
+      envBuf[i] = burst + tail;
+      burst *= burstCoef;
+      tail *= tailCoef;
+    }
+    this.t = t;
+    this.nextBurst = nextBurst;
+    this.burst = burst;
+    this.burstIndex = burstIndex;
+    this.tail = tail;
+    this.tailStarted = tailStarted;
+
+    if (stop > start) {
+      // One noise draw per sample feeds both filters.
+      this.noise.fill(out, start, stop);
+      for (let i = start; i < stop; i++) hpBuf[i] = out[i]!;
+      this.bp.processBlock(out, start, stop, 'bpNorm');
+      this.hp.processBlock(hpBuf, start, stop, 'hp');
+      for (let i = start; i < stop; i++) out[i] = (out[i]! + 0.2 * hpBuf[i]!) * envBuf[i]! * gain;
+    }
+    if (stop < end) {
+      out.fill(0, stop, end);
+      this.on = false;
     }
   }
 }
@@ -304,6 +354,7 @@ export class Rim implements DrumVoice {
   private readonly invSr: number;
   private readonly noise: Noise;
   private readonly hp: Svf;
+  private readonly scratch: Scratch;
 
   private tune = 1700;
   private decayS = 0.05;
@@ -322,9 +373,10 @@ export class Rim implements DrumVoice {
   private clickAmt = 0;
   private on = false;
 
-  constructor(sampleRate: number, rng: Rng) {
+  constructor(sampleRate: number, rng: Rng, scratch: Scratch) {
     this.sr = sampleRate;
     this.invSr = 1 / sampleRate;
+    this.scratch = scratch;
     this.noise = new Noise(rng);
     this.hp = new Svf(sampleRate);
     this.hp.set(2500, 0.7);
@@ -386,36 +438,53 @@ export class Rim implements DrumVoice {
     const cc = this.clickCoef;
     const gain = this.gain;
     const clickAmt = this.clickAmt;
-    const hp = this.hp;
+    const ceBuf = this.scratch.a;
+    const nz = this.scratch.b;
     let p1 = this.p1;
     let p2 = this.p2;
     let e1 = this.e1;
     let e2 = this.e2;
     let ce = this.ce;
+    // The click envelope only falls, so the samples with a click run from `start` to `clickEnd`.
+    let stop = end;
+    let clickEnd = start;
     for (let i = start; i < end; i++) {
       if (e1 < SILENT && ce < SILENT) {
-        for (let j = i; j < end; j++) out[j] = 0;
-        this.on = false;
+        stop = i;
         break;
       }
       p1 += d1;
       if (p1 >= 1) p1 -= 1;
       p2 += d2;
       if (p2 >= 1) p2 -= 1;
-      let x = 0.65 * Math.sin(TAU * p1) * e1 + 0.5 * Math.sin(TAU * p2) * e2;
+      out[i] = 0.65 * Math.sin(TAU * p1) * e1 + 0.5 * Math.sin(TAU * p2) * e2;
       e1 *= c1;
       e2 *= c2;
       if (ce > SILENT) {
-        hp.process(this.noise.white());
-        x += hp.hp * ce * clickAmt;
+        ceBuf[i] = ce;
         ce *= cc;
+        clickEnd = i + 1;
       }
-      out[i] = softClip(1.4 * x) * gain;
     }
     this.p1 = p1;
     this.p2 = p2;
     this.e1 = e1;
     this.e2 = e2;
     this.ce = ce;
+
+    if (clickEnd > start) {
+      this.noise.fill(nz, start, clickEnd);
+      this.hp.processBlock(nz, start, clickEnd, 'hp');
+      for (let i = start; i < clickEnd; i++) out[i] = out[i]! + nz[i]! * ceBuf[i]! * clickAmt;
+    }
+    // softClip(1.4 x) written out: a call per sample would box its argument and result.
+    for (let i = start; i < stop; i++) {
+      const x = 1.4 * out[i]!;
+      out[i] = (x >= 1.5 ? 1 : x <= -1.5 ? -1 : x - (4 / 27) * x * x * x) * gain;
+    }
+    if (stop < end) {
+      out.fill(0, stop, end);
+      this.on = false;
+    }
   }
 }

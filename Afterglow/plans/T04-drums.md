@@ -1,7 +1,7 @@
 ---
 id: T04
 title: Drum machine
-status: in-progress
+status: done
 owner: Opus
 owns:
   - src/dsp/drums/
@@ -139,5 +139,64 @@ boxed, above all the band-limited oscillator at 48 bytes a call, six of them per
 
 Progress:
 
-- [ ] lanes and room rendered by block; no per-sample call returning a number
-- [ ] allocation at the floor silent, small per hit
+- [x] lanes and room rendered by block; no per-sample call returning a number
+- [x] allocation at the floor silent, small per hit
+
+Decision log (Revision 2):
+
+- 2026-12-03 **Shape of every voice's render:** one local loop over the envelopes (and the sines
+  of kick, snare, rim, toms and the ride's ping) that writes them into scratch buffers and finds
+  the sample where the voice falls silent, by the same per-sample check as before; then the
+  noise (`Noise.fill`), squares (`PolyBlepOsc.render`) and filters (`Svf.processBlock`,
+  `OnePole.lpBlock`) over exactly the samples that sound, and the mix. Noise, oscillators and
+  filters therefore advance by the same count as in the per-sample form whatever the block size,
+  and block-size independence stays exact without any other change. Where a noise layer sounds
+  only while its own envelope is above -80 dB (kick click, tom stick, rim click), that envelope
+  only falls, so those samples are a run from the start of the call and get one fill.
+- 2026-12-03 **Pitch envelopes (kick, toms, snare body) keep their own phase accumulators** in the
+  local loop, with `Math.sin`, rather than `PolyBlepOsc.renderMod` with a phase-increment
+  buffer: that oscillator is 32 samples late (the onset rule would break and the sine would be
+  another sine) and `SineOsc` has no per-sample frequency input. The loop calls nothing but the
+  `Math.sin` intrinsic, so nothing is boxed, and the samples are the same as before.
+- 2026-12-03 **Same samples as the first version, bit for bit.** Every expression keeps its order
+  of operations and stays in double precision (scratch buffers are Float64Array, shared by all
+  voices through `Scratch` in voice.ts; the metal bank has its own). The six squares are summed in
+  order o0 + o1 + ... + o5. `fastTanh` and `softClip` are written out where they ran per sample.
+  Checked against renders of the first version saved before any change (scratch, not committed):
+  the busy pattern at the defaults, with an open room, with odd settings, at 44.1 kHz and in
+  7-frame blocks, and each lane alone over 8.5 s: identical, every sample.
+- 2026-12-03 **The room's combs and allpasses are block loops in room.ts** (`BlockComb`,
+  `BlockAllpass`), with the arithmetic of the core's `Comb` and `Allpass`, since those work per
+  sample and return a number; no core change was needed. The room runs in stretches between gate
+  openings: a local loop runs the gate and level glide and finds where the gate shuts, the combs
+  and allpasses run over that stretch, and the output loop does the open room's quiet check. When
+  the quiet check stops the room early in a stretch, the combs have run past that sample, but they
+  are cleared there, and an all-zero line sounds the same wherever its write position is. The
+  comb feedback lives in each comb (`setFeedback`), not in `run`'s arguments: passing it boxed it
+  on every call the optimizer did not inline (about 140 B per hit, found with the sampling heap
+  profiler). Checked against the first version's room, both fed the same random sends with
+  openings at frame 0, at the last frame and two in one block, level and size changes, six
+  settings at 48 and 44.1 kHz (413 gated closes, 52 quiet stops of an open room): identical, every
+  sample and every idle flag.
+- 2026-12-03 **Hit path:** the velocity curve is written out in `renderLane` (it was a call
+  returning a number, with `Math.pow` in a cold frame: about 30 B per hit); `Math.min` and
+  `for...of` are gone from the block and event paths, and the pan pair from `setParam`. What a hit
+  still costs, by the sampling heap profiler, is the two numbers boxed at the `voice.start` call
+  (one call site for twelve voice classes, about 33 B per hit), the `start` bodies, which run
+  rarely and stay in V8's baseline tier (about 50 B), and the seeded restart of the metal
+  squares in `arm` (about 16 B). Moving that work into the hot render would remove some of it,
+  but the filter `set` calls it makes would still be cold; not done, at 155 B per hit.
+- 2026-12-03 **Onset now tested exactly:** every lane's first non-zero sample is the 48th at
+  48 kHz and the 44th at 44.1 kHz, loud and soft (`lanes.test.ts`). It was measured in the first
+  version and tested only as "within 2 ms".
+- 2026-12-03 **Measured before and after** (development machine, Node 24, vitest, one process
+  per file; other agents' jobs were running, so timings are approximate):
+  - Allocation (`tests/integration/alloc-drums.slow.test.ts`): silent 0.98 B per block before
+    and after; playing 52,013 B per block before (the formula gives 416 kB per hit), 20.29 after,
+    about 155 B per hit, the same in three runs. Assertions: silent under 4 B per block, under
+    320 B per hit.
+  - Cost (`tests/dsp/drums/speed.slow.test.ts`, 10 s of the busy pattern): 638 and 653 ms with
+    the room, 537 and 524 without, before; 299 and 305 with, 282 and 285 without, after: 3.0% of
+    real time, from 6.4%.
+  - Sound: RMS difference against the first version -inf dB (identical) on every render above;
+    no test or tolerance changed.

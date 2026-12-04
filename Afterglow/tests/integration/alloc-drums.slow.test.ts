@@ -1,6 +1,6 @@
 // Does the drum machine allocate while it plays? Alone, in its own process (see alloc.ts for
 // why). Two cases: silent, and a hit on a different lane every eight blocks (about 47 a second).
-// Prints; asserts nothing yet.
+// The difference is what a hit costs. Prints both, and asserts each against a threshold.
 import { expect, it } from 'vitest';
 import { DRUM_LANES, MAX_BLOCK } from '../../src/contracts';
 import { REGISTRY } from '../../src/dsp/registry';
@@ -35,4 +35,9 @@ it('prints the drum machine heap growth per block, silent and playing', async ()
   // Each reading must stand on windows of its own: a sum would pass with one of them empty.
   expect(silentReading.clean).toBeGreaterThan(0);
   expect(playingReading.clean).toBeGreaterThan(0);
+  // Thresholds, with a margin over what plan T04's second revision reached (0.98 B per block
+  // silent, about 155 B per hit, from 52,013 B per block playing before it): the floor when
+  // silent, and no return of the boxed numbers per sample in the voices and the room.
+  expect(silentReading.median).toBeLessThan(4);
+  expect(perHit).toBeLessThan(320);
 });

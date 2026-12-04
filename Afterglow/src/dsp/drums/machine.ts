@@ -5,16 +5,20 @@
 // lane. During that pre-roll a still-ringing voice fades to zero, so a retrigger never clicks,
 // and the metal voices start their oscillators so the squares are already sounding when the
 // envelope opens. Lanes therefore stay aligned with each other to the sample.
+// Nothing that runs per sample or per block here may call a function that takes or returns a
+// number, and the event paths (noteOn, setParam) use indexed loops and plain comparisons, not
+// for...of or Math.min/max: V8 keeps rarely run code in its baseline tier, where those allocate
+// (plan T04, Revision 2).
 
 import { DRUM_LANES, type Instrument, MAX_BLOCK, type ParamSpec, clampParam } from '../../contracts';
-import { OSC_LATENCY, Rng, fastTanh, panLeft, panRight } from '../core';
+import { OSC_LATENCY, Rng, panLeft, panRight } from '../core';
 import { Kick } from './kick';
 import { Cowbell, Crash, Hat, Ride } from './metal';
 import { DRUM_PARAMS, LEVEL_MIN_DB } from './params';
 import { GatedRoom } from './room';
 import { Clap, Rim, Snare } from './snare';
 import { Tom } from './tom';
-import { type DrumVoice, ACCENT_VELOCITY, levelGain, velocityGain } from './voice';
+import { type DrumVoice, ACCENT_VELOCITY, Scratch, levelGain } from './voice';
 
 const LANES = DRUM_LANES.length;
 const L_SNARE = 1;
@@ -74,10 +78,16 @@ class Lane {
 /**
  * Pan law for drums: centre is unity in both channels, hard left is unity left and silent right,
  * and in between the louder side holds at unity while the other falls along a sine. A centred
- * drum is therefore exactly as loud as its level says.
+ * drum is therefore exactly as loud as its level says. One side at a time, so no pair is built.
  */
-function panGains(pan: number): [number, number] {
-  return [Math.min(1, Math.SQRT2 * panLeft(pan)), Math.min(1, Math.SQRT2 * panRight(pan))];
+function panGainLeft(pan: number): number {
+  const g = Math.SQRT2 * panLeft(pan);
+  return g < 1 ? g : 1;
+}
+
+function panGainRight(pan: number): number {
+  const g = Math.SQRT2 * panRight(pan);
+  return g < 1 ? g : 1;
 }
 
 export class DrumMachine implements Instrument {
@@ -111,19 +121,20 @@ export class DrumMachine implements Instrument {
     const sr = sampleRate > 0 && Number.isFinite(sampleRate) ? sampleRate : 48000;
     this.preRoll = Math.max(OSC_LATENCY, Math.round(0.001 * sr));
     const rng = new Rng(seed);
+    const scratch = new Scratch();
     const voices: DrumVoice[] = [
-      new Kick(sr, rng.fork(0)),
-      new Snare(sr, rng.fork(1)),
-      new Clap(sr, rng.fork(2)),
-      new Rim(sr, rng.fork(3)),
-      new Hat(sr, rng.fork(4), false),
-      new Hat(sr, rng.fork(5), true),
-      new Tom(sr, rng.fork(6), 82, 0.7),
-      new Tom(sr, rng.fork(7), 120, 0.6),
-      new Tom(sr, rng.fork(8), 170, 0.5),
-      new Cowbell(sr, rng.fork(9)),
-      new Crash(sr, rng.fork(10)),
-      new Ride(sr, rng.fork(11)),
+      new Kick(sr, rng.fork(0), scratch),
+      new Snare(sr, rng.fork(1), scratch),
+      new Clap(sr, rng.fork(2), scratch),
+      new Rim(sr, rng.fork(3), scratch),
+      new Hat(sr, rng.fork(4), scratch, false),
+      new Hat(sr, rng.fork(5), scratch, true),
+      new Tom(sr, rng.fork(6), scratch, 82, 0.7),
+      new Tom(sr, rng.fork(7), scratch, 120, 0.6),
+      new Tom(sr, rng.fork(8), scratch, 170, 0.5),
+      new Cowbell(sr, rng.fork(9), scratch),
+      new Crash(sr, rng.fork(10), scratch),
+      new Ride(sr, rng.fork(11), scratch),
     ];
     for (const v of voices) this.lanes.push(new Lane(v));
     this.room = new GatedRoom(sr);
@@ -159,7 +170,8 @@ export class DrumMachine implements Instrument {
 
   /** Jump every glide to its target (at construction and reset, so nothing fades in). */
   private settle(): void {
-    for (const l of this.lanes) {
+    for (let k = 0; k < LANES; k++) {
+      const l = this.lanes[k]!;
       l.gainL = l.level * l.panL;
       l.gainR = l.level * l.panR;
     }
@@ -182,10 +194,9 @@ export class DrumMachine implements Instrument {
         break;
       }
       case TARGET_PAN: {
-        const [l, r] = panGains(v);
         const lane = this.lanes[laneIndex]!;
-        lane.panL = l;
-        lane.panR = r;
+        lane.panL = panGainLeft(v);
+        lane.panR = panGainRight(v);
         break;
       }
       case TARGET_ROOM:
@@ -277,7 +288,8 @@ export class DrumMachine implements Instrument {
   allNotesOff(): void {}
 
   reset(): void {
-    for (const l of this.lanes) {
+    for (let k = 0; k < LANES; k++) {
+      const l = this.lanes[k]!;
       l.voice.stop();
       l.pending = 0;
       l.due = false;
@@ -290,14 +302,14 @@ export class DrumMachine implements Instrument {
 
   /** True when no lane is sounding or pending and the room is silent. */
   get idle(): boolean {
-    for (const l of this.lanes) if (l.running) return false;
+    for (let k = 0; k < LANES; k++) if (this.lanes[k]!.running) return false;
     return this.room.idle;
   }
 
   process(outL: Float32Array, outR: Float32Array, from: number, to: number): void {
     let start = from;
     while (start < to) {
-      const end = Math.min(to, start + MAX_BLOCK);
+      const end = to < start + MAX_BLOCK ? to : start + MAX_BLOCK;
       this.block(outL, outR, start, end - start);
       start = end;
     }
@@ -332,10 +344,12 @@ export class DrumMachine implements Instrument {
     let g = this.kitGainNow;
     for (let i = 0; i < n; i++) {
       g = target + (g - target) * coef;
-      outL[offset + i] = outputStage(sumL[i]! * g, drive);
-      outR[offset + i] = outputStage(sumR[i]! * g, drive);
+      sumL[i] = sumL[i]! * g;
+      sumR[i] = sumR[i]! * g;
     }
     this.kitGainNow = g;
+    outputStage(sumL, outL, offset, n, drive);
+    outputStage(sumR, outR, offset, n, drive);
   }
 
   private renderLane(lane: Lane, k: number, n: number): void {
@@ -347,7 +361,12 @@ export class DrumMachine implements Instrument {
       if (lane.due) {
         lane.due = false;
         const v = lane.pendingVelocity;
-        voice.start(velocityGain(v), v, v >= ACCENT_VELOCITY);
+        // Loudness from velocity: a gentle power curve, with accented hits a further 1.4 dB up,
+        // so velocity 0.5 sits about 9 dB under a full accented hit. Written out here rather than
+        // called: a call returning a number from this hot path boxed it on every hit.
+        const vc = v > 0 ? (v < 1 ? v : 1) : 0;
+        const curve = Math.pow(vc, 1.25);
+        voice.start(vc >= ACCENT_VELOCITY ? curve : curve * 0.85, v, v >= ACCENT_VELOCITY);
         lane.choke = 1;
         lane.choking = false;
         const s = sendOf(k);
@@ -357,7 +376,7 @@ export class DrumMachine implements Instrument {
         }
       }
       if (lane.pending > 0) {
-        const m = Math.min(lane.pending, n - i);
+        const m = lane.pending < n - i ? lane.pending : n - i;
         if (voice.active) {
           voice.render(mono, i, i + m);
           // Fade whatever is still ringing to zero by the end of the pre-roll.
@@ -373,7 +392,7 @@ export class DrumMachine implements Instrument {
       } else if (lane.choking) {
         // Render only up to the end of the choke, so the voice's noise and oscillators advance
         // by the same number of samples whatever the block size.
-        const end = Math.min(n, i + lane.chokeLeft);
+        const end = n < i + lane.chokeLeft ? n : i + lane.chokeLeft;
         if (voice.active) voice.render(mono, i, end);
         else mono.fill(0, i, end);
         const cc = this.chokeCoef;
@@ -426,12 +445,29 @@ export class DrumMachine implements Instrument {
   }
 }
 
-function outputStage(x: number, drive: number): number {
-  let y = x;
-  if (drive > 0) y += drive * (0.8 * fastTanh(2 * y) - y);
-  if (!(y > -8 && y < 8)) y = y > 0 ? 8 : y < 0 ? -8 : 0;
-  const a = y < 0 ? -y : y;
-  if (a <= 1) return y;
-  const s = 1 + 0.5 * fastTanh((a - 1) * 2);
-  return y < 0 ? -s : s;
+/**
+ * The output stage over a block: drive (a crossfade to 0.8 tanh(2x)), non-finite values to 0,
+ * then a knee that is the identity up to 1 and approaches 1.5 above it. fastTanh is written out
+ * twice, because a call per sample would box its argument and result.
+ */
+function outputStage(sum: Float64Array, out: Float32Array, offset: number, n: number, drive: number): void {
+  for (let i = 0; i < n; i++) {
+    let y = sum[i]!;
+    if (drive > 0) {
+      const u = 2 * y;
+      const u2 = u * u;
+      const t = u >= 3 ? 1 : u <= -3 ? -1 : (u * (27 + u2)) / (27 + 9 * u2);
+      y += drive * (0.8 * t - y);
+    }
+    if (!(y > -8 && y < 8)) y = y > 0 ? 8 : y < 0 ? -8 : 0;
+    const a = y < 0 ? -y : y;
+    if (a <= 1) {
+      out[offset + i] = y;
+      continue;
+    }
+    const v = (a - 1) * 2;
+    const v2 = v * v;
+    const s = 1 + 0.5 * (v >= 3 ? 1 : (v * (27 + v2)) / (27 + 9 * v2));
+    out[offset + i] = y < 0 ? -s : s;
+  }
 }

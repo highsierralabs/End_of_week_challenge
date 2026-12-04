@@ -53,6 +53,21 @@ describe('every lane at its defaults', () => {
       expect(peakAbs(m, Math.round(limit * SR))).toBe(0);
     });
   }
+
+  it('every lane sounds exactly 1 ms after its noteOn (48 samples at 48 kHz, 44 at 44.1 kHz), soft or loud', () => {
+    // The pre-roll rule in machine.ts: silence before it, sound on its first sample.
+    for (const sr of [48000, 44100]) {
+      const pre = Math.round(0.001 * sr);
+      for (let k = 0; k < DRUM_LANES.length; k++) {
+        for (const velocity of [1, 0.3]) {
+          const s = play(machine({}, 1, sr), 0.01, [{ at: 0, lane: k, velocity }], 128, sr);
+          let first = -1;
+          for (let i = 0; i < s.l.length && first < 0; i++) if (s.l[i] !== 0 || s.r[i] !== 0) first = i;
+          expect(first, `${DRUM_LANES[k]} at ${sr} Hz, velocity ${velocity}`).toBe(pre);
+        }
+      }
+    }
+  });
 });
 
 describe('character by spectrum', () => {
