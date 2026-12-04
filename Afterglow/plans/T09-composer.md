@@ -7,7 +7,7 @@ owns:
   - src/composer/
   - tests/composer/
 depends: [T00]
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # T09 Composer
@@ -202,3 +202,29 @@ The variety test reads emitted notes for seeds 0 through 49. A layout is the ord
 | Arcade | 45 | 3 | 3 | 3 | 3 | 50/50 |
 
 The T09 gate passed 278 tests in three files with clean lint and zero TypeScript diagnostics. The unchanged caller suite passed 120 of 126. Five archived scores differed at `tests/demos/scores.test.ts:72`, which compares an editorial rebuild from the current composer with a historical master. For Kiln steps, `tests/demos/arrangements.ts:35` copies all eight verse downbeats into a four-bar intro, so the builder rejects the overhanging notes before comparison. A separate check opened, repaired, encoded and decoded all six stored masters with exact equality. Reproducing their historical editorial inputs needs a versioned source score or the original generator in T13. No contract change is required.
+
+## Revision 3 (2026-12-04): intros that build
+
+### Progress
+
+- [x] Reproduce the Arcade mastering failure and identify the sounding entrance.
+- [x] Arrange the intro and check the rendered contrast over ten seeds per style.
+- [x] Run the composer gate, its callers and the original mastering suite.
+
+### Decision log
+
+- Arcade seed 7 chose the eight-bar drums-and-bass pulse. Its intro already had only five drum hits and two bass attacks per bar, but both players started together and kept chorus-strength accents. The opening kick was velocity 119 and the bass was 110. The master measured −19.38 dBFS in the intro and −18.01 dBFS in the final chorus.
+- Stage the pulse after the parts are written. Kick and closed hat establish the beat, then bass and backbeat enter halfway through. Both parts grow from 65% toward 90% of their written velocities, preserving the original accents. This applies wherever a style draws the pulse entrance.
+- Use continuous 48 kHz stereo renders of full new songs. The seed-7 failure showed why counting onsets misses the weight of the bass and kit. Seeds 1 through 10 include the default and all three available entrances in every style.
+
+The original mastering suite went from 10/11 to 11/11. Arcade's intro fell to −23.24 dBFS against the same −18.01 dBFS final chorus. The ordinary T09 gate passed 278/278 with zero TypeScript diagnostics and clean lint. The demo, compose UI and app suites passed 128/128.
+
+The slow T09 gate passed all 50 full-song renders in 523.73 seconds. The table gives the smallest difference between intro and loudest section in each style.
+
+| Style | Passed | Minimum contrast | Seed |
+|---|---:|---:|---:|
+| Outrun | 10/10 | 7.23 dB | 10 |
+| Dreamwave | 10/10 | 11.54 dB | 2 |
+| Darksynth | 10/10 | 5.77 dB | 1 |
+| Nightdrive | 10/10 | 7.70 dB | 2 |
+| Arcade | 10/10 | 4.28 dB | 4 |

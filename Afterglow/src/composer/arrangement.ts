@@ -68,6 +68,12 @@ export function stage(notes: Note[], name: SectionName, role: TrackRole, bars: n
     const landing = { p: DRUM_LANES.indexOf('crash'), t: 0, d: 6, v: 113 };
     return [...notes, landing].sort((a, b) => a.t - b.t || a.p - b.p);
   }
+  if (name === 'Intro' && (role === 'drums' || role === 'bass')) {
+    // Establish the pulse with kick and closed hat. The bass and backbeat answer halfway through.
+    return notes.filter(n => n.t >= length / 2 || (role === 'drums' &&
+      (DRUM_LANES[n.p] === 'kick' || DRUM_LANES[n.p] === 'hatClosed')))
+      .map(n => ({ ...n, v: Math.round(n.v * (0.65 + 0.25 * n.t / length)) }));
+  }
   if (role === 'pad' && name === 'Intro') {
     // Fan the opening chord from the bottom up, then let the following chords arrive together.
     return notes.map((n, i) => {
