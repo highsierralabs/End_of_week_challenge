@@ -1,6 +1,6 @@
 # Night Clerk
 
-![The clerk measures three peaks, checks Juniper’s relay, signs the watchlist and reads the day crew’s reply at dawn.](docs/screenshots/night-clerk.gif)
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/card.jpg"><img src="docs/screenshots/night-clerk.gif" alt="The Night Clerk desk at Sable Ridge, where two detector traces and a return from Juniper inform the clerk’s call."></picture>
 
 At 20:12, three marks reach the recorder at Sable Ridge. Juniper shows them too. Before you wake the duty scientist, find out whose recorder supplied that second screen.
 
