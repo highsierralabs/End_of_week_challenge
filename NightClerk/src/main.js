@@ -3,6 +3,7 @@ import { makeNight } from './cases.js';
 import { mountRecorder } from './recorder.js';
 import { mountStation } from './station.js';
 import { mountWitness } from './witness/witness.js';
+import { crewReply } from './day-crew/reply.js';
 import { mountFieldGuide } from './field-guide/guide.js';
 import { html, number } from './desk/format.js';
 import { icon } from './desk/icons.js';
@@ -185,6 +186,7 @@ function dawnView() {
     slips
       .map((s, i) => {
         const agreed = s.expected === state.calls[i];
+        const reply=crewReply(s,state.calls[i]);
         return (
           '<article><div class="paper-id">' +
           number(i) +
@@ -193,8 +195,8 @@ function dawnView() {
           ' local</span><h3>' +
           html(s.title) +
           '</h3><p>' +
-          html(s.finding) +
-          '</p></div><div class="review-action"><span class="verdict ' +
+          html(reply.note) +
+          '</p><span class="crew-byline">— ' + html(reply.author) + '</span></div><div class="review-action"><span class="verdict ' +
           (agreed ? 'agree' : 'differ') +
           '">' +
           (agreed ? 'Calls agree' : 'Review call') +
@@ -267,6 +269,10 @@ function showManual() {
   showModal('<div id="field-guide"></div>');
   mountFieldGuide(modal.querySelector('#field-guide'));
 }
+function crewCorrespondence(slip,call) {
+  const reply=crewReply(slip,call);
+  return '<section class="crew-letter"><h3 class="finding-head">From the day crew</h3><p>'+html(reply.note)+'</p><span class="crew-byline">— '+html(reply.author)+'</span></section>';
+}
 function review(index) {
   const slip = slips[index],
     dawn = state.calls.length === slips.length;
@@ -281,7 +287,7 @@ function review(index) {
       html(slip.entry) +
       '</p>' +
       (dawn
-        ? decisionSummary(slip, state.calls[index])
+        ? decisionSummary(slip, state.calls[index]) + crewCorrespondence(slip,state.calls[index])
         : '<p class="signed-note">Signed · ' +
           ORDERS.find((o) => o.id === state.calls[index]).label +
           '. The day crew reviews this at dawn.</p>') +

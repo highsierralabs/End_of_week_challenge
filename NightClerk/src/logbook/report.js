@@ -1,5 +1,6 @@
 import { ORDERS, nightCode } from '../core.js';
 import { html, number } from '../desk/format.js';
+import {crewReply} from '../day-crew/reply.js';
 const label = (id) => ORDERS.find((o) => o.id === id).label;
 function traceFigure(slip) {
   const lines = slip.channels.map((c, i) => {
@@ -37,6 +38,7 @@ export function handoverDocument(shift, slips) {
   if (shift.calls.length !== 5 || slips.length !== 5) throw new Error('Five sealed calls are required.');
   const code = nightCode(shift.seed);
   const entries = slips.map((s, i) => {
+    const reply=crewReply(s,shift.calls[i]);
     const checks = s.checks
       .map(
         (c) =>
@@ -70,7 +72,7 @@ export function handoverDocument(shift, slips) {
       html(s.finding) +
       '</p><p><b>Deciding evidence.</b> ' +
       html(s.decisive) +
-      '</p>' +
+      '</p><blockquote>'+html(reply.note)+'<br>— '+html(reply.author)+'</blockquote>' +
       checks +
       '</article>'
     );
