@@ -127,3 +127,31 @@ Use a test instrument that writes an impulse on the sample of each note-on, and 
 - 2026-12-03 `renderSong` length is the sum of the engine's own section lengths in samples (ceil per section) plus round(tail * sampleRate); a section render is loops times that section. It renders through `process` in 4096-frame chunks and reports progress at most about 50 times, ending with exactly 1.
 - 2026-12-03 Allocation: V8 boxes a float passed to a call it does not inline. The strips therefore read the per-block numbers from a shared MixBus object and the pump its rise length from a field, which took the engine from about 16 bytes per strip per block to none while stopped. What remains while playing (about 2.4 bytes per block on average for a busy song) is the velocity passed to Instrument.noteOn, once per note-on; the contract signature makes that unavoidable in V8, and engines that NaN-box numbers do not allocate there.
 - 2026-12-03 Nothing here imports src/dsp/core (being written in parallel): the low cut, the smoothers and the hashes are inline in this folder.
+
+## Revision 2 (2026-12-03): pending, not started
+
+Recorded by the orchestrator at integration. To be handed to an engine builder in one follow-up
+once the effects rack's allocation fix (plans/T05-fx-rack.md, Revision 2) has landed, so the
+follow-up starts from a green gate.
+
+- **drain() allocates on every call.** Reported by the audio host's builder and confirmed by the
+  orchestrator in the source: `src/dsp/engine/frames.ts` creates `const out: FromEngine[] = []`
+  before it looks at the queue, and `src/audio/worklet.ts` calls `drain()` after every 128-frame
+  block. Frames are queued every 1024 samples, so about seven calls in eight allocate an array
+  that is thrown away: roughly 330 a second at 48 kHz, in the audio thread. Fix: return one
+  shared, frozen empty array when the queue is empty, with a test that an empty drain returns
+  the same object and that many empty drains do not grow the heap.
+- **A stale label.** `tests/dsp/engine/perf.test.ts` prints "placeholder registry" for the cost
+  and allocation lines; the registry has held the real instruments and rack since
+  EOWC-CHG-20261203-088.
+- **The allocation test is red for a reason outside the engine.** With the real rack registered
+  it measures about 60 bytes per block (stopped and playing alike); the rack is the cause and
+  its owner is fixing it. Do not loosen this test.
+- Findings of the independent review of the engine, when it has run, are added here.
+
+Progress:
+
+- [ ] rack allocation fix landed; engine gate green again
+- [ ] drain() on an empty queue allocates nothing
+- [ ] label corrected
+- [ ] review findings addressed
