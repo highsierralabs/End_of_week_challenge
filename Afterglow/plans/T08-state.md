@@ -1,7 +1,7 @@
 ---
 id: T08
 title: State: song edits, undo, store, storage, share links
-status: in-progress
+status: done
 owner: Astra
 owns:
   - src/state/
@@ -89,13 +89,24 @@ Files and exports (keep the names; add what you need):
 
 ## Progress
 
-- [ ] ids, factory
-- [ ] validate
-- [ ] ops and selectors
-- [ ] history
-- [ ] codec
-- [ ] storage
-- [ ] store
-- [ ] tests green
+- [x] ids, factory
+- [x] validate
+- [x] ops and selectors
+- [x] history
+- [x] codec
+- [x] storage
+- [x] store
+- [x] tests green
 
 ## Decision log
+
+- Use instrument kind to distinguish drum lanes from MIDI pitches so changing a track's role leaves playback intact.
+- Keep the first duplicate clip ID within a track and resolve section assignments against each original track's own clip IDs. Regenerate collisions across the entire song.
+- Normalize notes on import and after edits. Keep the first 2048 distinct valid notes, then sort by time and pitch. Moving a selection preserves its durations and spacing at clip edges.
+- Add blank sections and unassigned tracks so creating a part leaves the arrangement silent until the editor assigns a clip. Duplicating a section keeps its assignments.
+- Keep the first pre-drag snapshot and renew its grouping window on each matching push. Undo, redo, a different gesture, or an idle gap starts a new group.
+- Version 1 share fragments use raw DEFLATE and compact field names. Omitted fields take the version 1 defaults. Enforce decimal byte limits on the ASCII fragment and streaming UTF-8 output before parsing.
+- Keep library songs under separate keys. On a quota error, store subsequent changes in memory and continue reading previously saved songs while the backend allows reads.
+- Selecting a different cell follows its assigned clip, with the track's first clip available for silent cells. Explicit clip selection is independent of the assignment.
+- Expose the same storage instance on the store for shell preferences and library actions. Reattaching a host removes the previous subscriptions. Disposing the store flushes a pending save.
+- Verified on 2026-12-03 with `npm run check:task -- T08`. All 40 tests across five files passed, including 500 seeded edits. The eight-track, 16-section fixture contains 2048 notes and produced a 5858-character share URL.
