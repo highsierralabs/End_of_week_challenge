@@ -1,9 +1,9 @@
 ---
 id: T08
 title: Simulation worker
-status: planned
+status: done
 milestone: first-version
-owner: unassigned
+owner: Claude Code (T08 builder)
 owns:
   - src/sim/core/
   - tests/sim/core/
@@ -62,6 +62,69 @@ class that also runs in Node, so scenarios can be tested headless.
 snapshot: ReadonlySignal<SimSnapshot | null>; onEvent(fn); exportScene(): Promise<Scene>;
 dispose() }`.
 
+## As built (2026-12-04)
+
+Files in `src/sim/core/`: `core.ts` (`SimCore`), `world.ts`, `absorb.ts` (the rules for bodies
+that meet), `trails.ts`, `shell.ts` (commands in, answers out), `worker.ts`, `client.ts`,
+`index.ts`, `notes.ts`. Where this differs from the Approach above, this section is right.
+
+- **For the app shell (T14).** `createSimClient({ cell: signal })`, with `signal` from
+  `@preact/signals`. `src/sim` may not import the signal library (eslint), so the client holds
+  `snapshot` and `mode` in whatever "cell" it is handed; without one they are plain values with
+  `subscribe`, which no component redraws on. The client satisfies T13's `SimClientLike`.
+  `mode` is `'starting' | 'worker' | 'main-thread' | 'failed'`.
+- **Order.** Commands leave in the order sent. At most one `advance` is unanswered; a second
+  waits in the client, with everything sent after it; a newer `advance` straight behind a waiting
+  one replaces it. `exportScene()` therefore answers with the world after every command sent
+  before the call and none sent after.
+- **`advance`** always takes at least one step, checks the clock between steps only, and with
+  `budgetMs: Infinity` (or a core without a clock) reads no clock at all. `limiter` is `'paused'`
+  when no time was asked for, `'cpu'` when the budget ended it, else `'none'`; the app sets
+  `'fluid'`. `warpAchieved` is simulation seconds per wall second since the previous answer,
+  which confirms T13's reading of `warp`.
+- **`load` also answers with a snapshot**, so a scene shows before the first frame. Edits answer
+  with nothing; their effect is in the next snapshot.
+- **`rev`** follows the contract, not the Approach above: it is bumped when a body is added or
+  removed or its meta changes (a name, colour, disk, temperature, model, type, ghost flag), and
+  not by an edit of mass, position, velocity, spin or radius. The worker sends `meta` only with
+  the first snapshot of a revision; the client puts the last one back.
+- **Events** reach `onEvent` listeners when their snapshot arrives. Refused commands, a worker
+  that could not start, and a simulation that cannot go on are all `refused` events with a
+  sentence to show.
+- **`extras`**: `trails` (`TrailsExtra`: `epoch`, `restart`, `ids`, `counts`, `points` as x, y,
+  z, t per point, absolute Float64) and `disabled` (ids of systems switched off after an error).
+  For T16: `createTrailStore()` puts the payloads back together: `apply(snapshot)` for every
+  snapshot, `get(id)` gives a ring of up to 256 points, `version` changes when anything did.
+  `setOption { key: 'trails', value: false | true | 'resend' }`.
+- **For systems (T19, T22, T25).** Hooks run in `order`: `afterStep` first, then `claims` is
+  asked for every body, then the core's own rules. A claimed body gets no acceleration from the
+  three laws (other bodies still feel it) and is skipped by capture, collision and escape; what
+  a system adds in `accel` moves it. `onCommand` hears every command but `advance`, `report`
+  and `exportScene`. Systems are created afresh at every `load`. A body a system adds with
+  `world.addBody` is removed once it has escaped; bodies from a scene or `addBody` never are.
+  A system that replaces `world.meta[i]` bumps `rev` by doing so. While a system with the id
+  `merger` is running, the core combines two unclaimed comparable holes only when their
+  horizons touch.
+- **When bodies meet.** A body on a hole's geodesics (lighter than a thousandth of it, by the
+  contract's rule) is swallowed inside the horizon and gives the hole `E dm` and `L dm`. A
+  heavier body, or a second hole, is taken at the pair's last stable orbit: 6 total masses when
+  bound, 4 when not (see the Decision log). Ordinary bodies merge on overlap, also when they
+  met and parted inside one step.
+
+Measured on 2026-12-04 (the tests print these):
+
+| Check | Result |
+|---|---|
+| 1,000 uneven slices against one advance, 2.5 orbits at e = 0.5 | relative difference 6.2e-16 |
+| 200 orbits in 20,000 pieces against one advance (slow) | 2.1e-11; energy drift 6.5e-16; 33,532 steps against 23,901 |
+| Capture, light body, L = 3 M | mass gained 1.000016066 m (E = 1.000015065); spin as `L dm` to 5 digits |
+| A system disabled mid-orbit | state within 9e-15 of the undisturbed run |
+| Budget 1 ms, 64 bodies, a clock that moves 0.4 ms per reading | every advance 1 to 3 steps, `cpu`, time always forward |
+| 320 bodies (slow, real clock) | 15 ms per step in one run, 21 in another where T07's integrator alone took 19 (22 force evaluations of 0.86 ms each); an advance with a budget of 8 ms takes one step, 14 ms |
+| 320 bodies, paused | 0.21 ms per snapshot |
+| Trail of a circular orbit | a point every 3.5 degrees, read from inside 11 steps per quarter orbit |
+| Worker in Chromium, production build under `/ergosphere/` | ran; 124 snapshots in 123 frames, capture event, export before a later edit, no request outside the folder; the same page then ran the main-thread fallback |
+
 ## Checks (tests under `tests/sim/core/`, all on `SimCore` in Node)
 
 - Load a two-body scene, advance in 1,000 uneven slices: the result equals one long advance to
@@ -79,12 +142,19 @@ dispose() }`.
 
 ## Progress
 
-- [ ] `SimCore`: world, load, advance with budget
-- [ ] Events: capture, collision, hole pair, escape
-- [ ] Systems hooks
-- [ ] Edits and export
-- [ ] Trails
-- [ ] Worker shell and client, with the main-thread fallback
+- [x] `SimCore`: world, load, advance with budget
+- [x] Events: capture, collision, hole pair, escape
+- [x] Systems hooks
+- [x] Edits and export (with contract change CCR-2: a star's model and type)
+- [x] Trails
+- [x] Worker shell and client, with the main-thread fallback
+- [x] Notes (`notes.ts`: when bodies meet, bodies that leave, how fast time can run)
+- [x] Checks: 78 tests in `tests/sim/core/`, 3 slow; `npm run check:task -- T08` and `--slow`
+  pass (2026-12-04)
+- [x] The worker seen running in Chromium (Playwright, headless) from a production build served
+  by `scripts/serve.mjs` under `/ergosphere/`, through a scratch page in `shots/` that imports
+  `client.ts`. Not tried: Firefox, Safari, a phone.
+- [ ] Not done here: the solar-system integration check (T00's, needs T10's scenario).
 
 ## Decision log
 
@@ -92,3 +162,46 @@ dispose() }`.
   ahead by itself. The fluid (T22) steps on the GPU in the frame, and the two must agree on what
   time it is.
 - 2026-12-04. Snapshots are whole, not deltas: at most 320 bodies of a dozen numbers each.
+- 2026-12-04. The integrator is stepped straight to each `until`. A frame shorter than the
+  natural step therefore costs one short step (33,532 steps against 23,901 over 200 orbits in
+  20,000 frames). Stepping ahead and answering from the step's polynomial would save that; it
+  was left out because an edit would then have to rewind the world.
+- 2026-12-04. `rev` follows the contract (meta, additions, removals), not this plan's "edits
+  bump `rev`": a drag would otherwise resend the body list and redraw every list at pointer rate.
+- 2026-12-04. A light body gives the hole the conserved energy and angular momentum of its
+  geodesic (`E dm`, `L dm`, from T02's `momentumFromVelocity`), not its rest mass and `r x v`:
+  at the horizon `r x v` is short of the conserved value by the factor `u^t`, about 1.5 for a
+  fall from rest. Thorne (1974) is cited for `dM = E dm`, `dJ = L dm` from memory; not re-read.
+- 2026-12-04. Capture and merging conserve the Newtonian momentum and centre of mass, because
+  that is what T07's laws conserve. For a light body at a horizon this is off by a few tenths of
+  `m c` (its coordinate speed there is about c whatever it had far away). In the notes.
+- 2026-12-04. Comparable bodies are not combined at "the sum of their horizon radii" as the
+  Approach says: they never get there. Under T07's first-order post-Newtonian law two holes
+  falling together from rest turn round at 2.9 total masses, and a circular pair spirals in to
+  3.8 and then flies apart (measured). They are combined at the innermost stable orbit of the
+  pair when bound, 6 total masses, and at the marginally bound orbit when not, 4 (Bardeen, Press
+  and Teukolsky 1972, through T02's functions, no spin). The same holds for a hole and a body too
+  heavy for the geodesic law. With a `merger` system running the horizon rule stands, as T25's
+  plan expects.
+- 2026-12-04. `claims` is asked once per step, after `afterStep`, not inside the force
+  evaluation; the acceleration the three laws gave a claimed body is cleared and the systems'
+  `accel` hooks run after that.
+- 2026-12-04. Collisions are looked for with T07's measures (`gap`, `approachRate`, `locate`)
+  in the core's own loop, not with `overlapDuring` and `horizonCrossing`: those return the first
+  pair found, and a claimed pair that stays overlapping (a ship held inside a horizon) would
+  hide every other. A bound of twice speed times step skips most pairs.
+- 2026-12-04. Escape is checked once per advance, not per step. "Far" is 20 times the largest
+  distance of a placed body from the centre of mass at load or at an edit, and at least 1e4
+  total masses. Only bodies a system made are removed.
+- 2026-12-04. Trails keep a point when the direction of travel has turned 2.5 degrees, reading
+  inside a step at half that; 256 points per body in the worker and in the store. A body's
+  reflex wobble makes points too: the rule knows no length scale.
+- 2026-12-04. The worker posts `ready` first. Until it has, the client keeps every command it
+  posted, and sends them again to a core on the main thread if the worker fails or stays silent
+  for 15 s. That core is loaded with a dynamic import and cuts every advance to 4 ms.
+- 2026-12-04. There is no event for "a notice", so the fall-back to the main thread and a stuck
+  simulation are told as `refused` events.
+- 2026-12-04. An advance gives up, with one `refused` event, after 64 steps in a row from which
+  the integrator wants a next step below 16 spacings of the clock. Without this an unlimited
+  advance never returns when T07's step control collapses (reported; see `core.test.ts`,
+  "always comes back").
