@@ -1,7 +1,7 @@
 ---
 id: T03
 title: FM synth
-status: planned
+status: done
 owner: Astra
 owns:
   - src/dsp/fm/
@@ -75,10 +75,21 @@ attack. Labels 12 characters or fewer; every spec has a `hint`.
 
 ## Progress
 
-- [ ] parameter table and algorithms
-- [ ] operators and envelopes
-- [ ] voice allocation
-- [ ] LFO, tone, stereo, alias control
-- [ ] tests green, speed noted
+- [x] parameter table and algorithms
+- [x] operators and envelopes
+- [x] voice allocation
+- [x] LFO, tone, stereo, alias control
+- [x] tests green, speed noted (17 tests in three files, `npm run check:task -- T03` PASS on 2026-12-03)
 
 ## Decision log
+
+- The 49 controls include `opN.hz` for fixed-frequency mode. Ratio index 0 means 0.5×, indices 1 through 16 give the corresponding multiple, and index 17 selects fixed Hz. Fine tuning applies in both modes.
+- Algorithm indices 0 through 7 follow the plan order. Graph endpoints use the panel's one-based operator numbers. The DSP derives its six possible edge weights and four carrier weights from those graphs and interpolates routing changes over 5 ms.
+- Each fully open edge gives four radians of peak deviation at low frequencies. Two-sample feedback on operator 4 reaches 1.6 radians at full operator level. The 1:1 test recovers the index from the second-to-first harmonic ratio to within 0.01 radian at levels 0.1, 0.2 and 0.3.
+- The default piano uses two pairs. Operators 1 and 2 supply the sustained body. The quicker third-harmonic carrier and its seventh-harmonic modulator supply the strike. All operators start at zero phase, so each key strike is repeatable without a random draw.
+- Key scaling above C4 reduces level by up to 3 dB per octave and halves decay and release times per octave at full scaling. Envelope times use the core ADSR's seconds. A held zero-sustain carrier retires at −100 dB after its attack, because the core ADSR only idles automatically on release.
+- An edge's index tapers at both endpoints above 0.065 times the sample rate. An operator's level fades from 0.38 to 0.46 times the sample rate to leave room for vibrato. Native-rate rendering met the alias target. Across four 2,048-sample windows of default C7 at 44.1 and 48 kHz, the worst inharmonic bin was −94.2 dB relative to the fundamental.
+- Carrier weights use the inverse square root of the carrier count. Stereo placement follows key position with equal-power gains. The output knee starts at 0.85 and approaches 1.5. At 48 kHz, full-velocity default A4 peaked at −6.02 dBFS on the louder channel and the eight-note test chord peaked at 1.322.
+- Each slot saves 2 ms of the outgoing waveform, including any unconsumed earlier fade, and crossfades it into the replacement. Release age counts from note-off. Reset clears the slots, fades, filters and LFO phase and retains the selected patch for transport restarts.
+- One shared sine LFO runs in Hz. Each note fades in its own modulation depth, preserving the attack of a new note in a held chord. Pitch, operator levels, panning and output controls slew through live edits.
+- On 2026-12-03 the warmed Node timing test rendered ten seconds at 48 kHz with eight sustained voices, four active operators per voice, vibrato and tremolo in 1,627.1 ms (0.424 µs per voice-sample). The event-stream test produced byte-identical stereo output at block sizes 1, 7 and 128.
