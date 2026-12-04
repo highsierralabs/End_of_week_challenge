@@ -27,3 +27,7 @@ Planned before implementation. Update this section at the unit boundary.
 Browser-native ES modules keep the signal generator and the checks on the same implementation.
 
 The deterministic stream, five-slot save validation and graceful storage fallback passed the foundation checks. The production prefix returned the actual core module.
+
+## Revision 2 · Case provenance
+
+The optional internal storyKey connects a slip with its authored instrument records. Keep this key out of visitor-facing HTML and shared links. The seed remains the public night identifier.

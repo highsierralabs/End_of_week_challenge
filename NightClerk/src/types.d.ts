@@ -4,6 +4,7 @@ export type Reading = {id: string, label: string, instrument: string, result: st
 export interface Slip {
   id: string;
   family: string;
+  storyKey?: string;
   title: string;
   time: string;
   entry: string;
