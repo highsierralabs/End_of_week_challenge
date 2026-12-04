@@ -246,3 +246,4 @@
 | EOWC-CHG-20261204-056 | Add paper-feed and addressed frame-storage incidents to the returning comparison desk while preserving prior editions and archives. |
 | EOWC-CHG-20261204-057 | Issue original sample data beside the recorder and retain identical offline attachments in every signed handover. |
 | EOWC-FIX-20261204-058 | Audit all eighteen duty incidents from masked papers and correct two overstatements about Juniper coverage and source selection. |
+| EOWC-CHG-20261204-059 | Verify atomic offline updates, recovery after a failed integrity check and activation only after prior desks have closed. |
