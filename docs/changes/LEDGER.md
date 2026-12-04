@@ -320,3 +320,4 @@
 | EOWC-CHG-20261204-130 | Freeze the Ergosphere contracts (units, math, scene, sim, render, camera, waves, fluid, interface) and the plug-in registry, with tests. |
 | EOWC-CHG-20261204-131 | Add the Ergosphere state store: scene edits with undo, time warp, display units, share links, files and session restore; fix the contract speed and spin cap so validation is idempotent (CCR-1). |
 | EOWC-CHG-20261204-132 | Add the Ergosphere data: eleven known black holes, eight S-stars, the planets and star types, each value with its source and status. |
+| EOWC-CHG-20261204-133 | Add the Ergosphere WebGL2 kit: context and capabilities, chunked shader programs, float targets, tiled draws, async readback, GPU self-tests and quality tiers. |
