@@ -1,0 +1,249 @@
+/*
+ * The export and share dialog: four cards in a grid (two columns on a wide screen, the video card
+ * across both), each with an icon, a format line, one main action and a status line.
+ *
+ * Before changing it: every colour, space and font is a theme token. The video card's preview
+ * frame is sized in VideoCard.tsx (the video's shape fitted into a box), not here.
+ */
+
+.ag-export {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4);
+}
+@media (min-width: 700px) {
+  .ag-export { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ag-xcard--video, .ag-xcard--file { grid-column: 1 / -1; }
+  /* The song file card is one row: its words on the left, its two buttons on the right. */
+  .ag-xcard.ag-xcard--file { flex-flow: row wrap; align-items: center; column-gap: var(--sp-6); }
+  .ag-xcard--file .ag-xcard__head, .ag-xcard--file .ag-xcard__status { flex: 1 0 100%; }
+  .ag-xcard--file .ag-xcard__lead { flex: 1 1 260px; }
+  .ag-xcard--file .ag-xcard__body { flex: none; }
+}
+
+/* Card. */
+.ag-xcard {
+  --hue: var(--accent);
+  --hue-dim: var(--accent-dim);
+  --hue-glow: var(--accent-glow);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-4) var(--sp-5) var(--sp-5);
+  background: var(--s1);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-3);
+}
+.ag-xcard::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: -1px;
+  height: 1px;
+  border-radius: var(--r-3) var(--r-3) 0 0;
+  background: linear-gradient(90deg, var(--hue) 0, var(--hue) 28px, var(--hue-dim) 45%, transparent 85%);
+  box-shadow: 0 0 6px var(--hue-glow);
+  pointer-events: none;
+}
+.ag-xcard__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.ag-xcard__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--ctl-h-sm);
+  height: var(--ctl-h-sm);
+  border-radius: var(--r-2);
+  background: var(--hue-dim);
+  color: var(--hue);
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+.ag-xcard__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--text);
+}
+.ag-xcard__spec {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+.ag-xcard__lead {
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  line-height: var(--lh);
+}
+.ag-xcard__em { color: var(--text); font-weight: 600; }
+.ag-xcard__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.ag-xcard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: auto;
+}
+.ag-xcard__note {
+  font-size: var(--fs-xs);
+  color: var(--warn);
+}
+.ag-xcard__status {
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.ag-xcard__status:empty { margin-top: calc(var(--sp-3) * -1); }
+.ag-xcard__status--tone { color: var(--hue); }
+
+/* Sound and link cards keep their buttons on the card's bottom edge, level across a row. */
+.ag-xcard:not(.ag-xcard--video):not(.ag-xcard--file) .ag-xcard__body { flex: 1 1 auto; }
+
+/* Range picker: whole song or a section, and how many times. */
+.ag-xrange {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-4);
+}
+
+/* Work in progress: a bar, a line of text, the buttons that stop it. */
+.ag-xwork {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-2);
+  background: var(--s2);
+}
+.ag-xwork__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.ag-xwork__text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.ag-xwork__buttons { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
+.ag-xrec-dot {
+  width: var(--sp-3);
+  height: var(--sp-3);
+  flex: none;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 8px var(--danger-glow);
+  animation: ag-xrec 1.2s var(--ease) infinite alternate;
+}
+@keyframes ag-xrec { to { opacity: 0.35; } }
+
+/* Link field. */
+.ag-xlink { display: block; min-width: 0; }
+.ag-xlink__field {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+}
+
+/* Video card: options on the left, the preview on the right; stacked on a phone. */
+.ag-xvideo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+}
+@media (min-width: 700px) {
+  .ag-xvideo { grid-template-columns: minmax(0, 1fr) 240px; }
+}
+.ag-xvideo__options {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.ag-xvideo__options .ag-seg { max-width: 100%; }
+.ag-xvideo__frame-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  min-height: 180px;
+}
+.ag-xvideo__frame {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--r-2);
+  background-color: var(--s2);
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: var(--sp-5) var(--sp-5);
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.ag-xvideo__frame--live {
+  border-style: solid;
+  border-color: var(--rule-bright);
+  box-shadow: 0 0 16px var(--accent-glow);
+}
+.ag-xvideo__mount { position: absolute; inset: 0; }
+.ag-xvideo__mount canvas { display: block; width: 100%; height: 100%; }
+.ag-xvideo__dims {
+  position: relative;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+.ag-xvideo__caption {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  text-align: center;
+}
+
+/* The scene canvas a recording draws on: laid out at the video's size, never seen. */
+.ag-rec-source {
+  position: fixed;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
+@media (pointer: coarse) {
+  .ag-xcard__actions .ag-btn { min-height: var(--touch-min); }
+}
+@media (max-width: 480px) {
+  .ag-xcard { padding: var(--sp-4); }
+  .ag-xcard__actions .ag-btn--lg { flex: 1 1 auto; }
+}

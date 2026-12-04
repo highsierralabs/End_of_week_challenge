@@ -1,7 +1,7 @@
 ---
 id: T17
 title: Scene view, play mode, export and share
-status: planned
+status: done
 owner: Opus
 owns:
   - src/ui/export/
@@ -83,11 +83,29 @@ exports `ExportDialog`.
 
 ## Progress
 
-- [ ] helpers and tests
-- [ ] scene dock and view
-- [ ] play mode
-- [ ] export: WAV, link, file
-- [ ] export: video
-- [ ] browser checks at both sizes; screenshots reviewed twice
+- [x] helpers and tests
+- [x] scene dock and view
+- [x] play mode
+- [x] export: WAV, link, file
+- [x] export: video
+- [x] browser checks at both sizes; screenshots reviewed twice
 
 ## Decision log
+
+- 2026-12-03 The views take `{ app: AppLike }` (`src/ui/scene/app.ts`: `{ store: Store; host: AudioHost }`), not the shell's `App` type, so nothing here imports `src/app` (orchestrator's correction). The shell's App fits structurally.
+- 2026-12-03 One stage at a time is decided by an arbiter (`src/ui/scene/arbiter.ts`, pure, tested): every stage holds a claim ranked dock < view < play < record; the highest-ranked visible claim animates (newest wins a tie) and the rest hold their last frame. Visibility comes from an IntersectionObserver on each canvas, so a dock in a hidden tab or a collapsed panel stops by itself. The arbiter turns the old stage off before the new one on.
+- 2026-12-03 The dock and the scene view are self-sufficient: without `onOpen` / `onPlayMode` / `onRecord` they open their own scene view (in a Dialog), play mode and export dialog. The shell may pass the callbacks to use its own single instances instead.
+- 2026-12-03 Scene and palette changes go through `store.edit` with `setViz` (labels "Change scene", "Change scene colours"); one click is one undo step. A song whose `viz.scene` this build lacks shows the first scene (`resolveScene`), as the stage does.
+- 2026-12-03 Palette swatches draw the palettes' own colours (from `PALETTES`, passed as custom properties); they are the visualizer's data, not theme colours, so a swatch shows what the scene will look like. Everything else uses tokens.
+- 2026-12-03 Play mode's play button plays the whole song from the top (`host.play(0)`), since play mode shows the song's title and a progress line over the whole song; stop goes through the store. The progress line and time are written to the DOM from one animation-frame loop, never through signals.
+- 2026-12-03 Play mode goes full screen with the Fullscreen API where allowed (it was, in headless Chromium) and is a fixed layer otherwise; leaving full screen by the browser's own Escape closes play mode, because that key never reaches the page. The back gesture works through one `history.pushState` entry, taken off again on any other close. A screen wake lock is held while open and taken again when the tab returns. The page behind is made inert, as the kit Dialog does.
+- 2026-12-03 Video frames are composed on a 2D canvas: each animation frame the recording's own stage (on a hidden canvas laid out at exactly the video size, `pixelRatio: 1`, `maxPixels: W*H`, checked against `stage.width/height`) draws the scene, the frame is copied with `drawImage` in the same task (the only time a WebGL buffer without `preserveDrawingBuffer` is readable), and the title card is drawn on top. The recorder captures the 2D canvas, which is also the live preview in the dialog, so the title card was possible cleanly and is in (first 4 s, fades in and out, fonts and colours read from the theme tokens).
+- 2026-12-03 Picture and sound sync: the host applies engine frames to the VizFrame at the audible time (speaker time), which is 52 ms behind what the engine renders (measured: `currentTime` minus the `getOutputTimestamp` audible time). Recording `host.outputStream()` directly gave video whose picture lagged its sound by 60 ms (cross-correlation of frame brightness rises against sound onsets, three windows, all 60 ms). The recorder now takes the master through a DelayNode set to that measured lag (`outputLag`, from `host.node` into a MediaStreamDestination of our own); after it the lag measured +15 ms or -15 ms, within half a frame at 30 fps.
+- 2026-12-03 A recording owns the transport: it stops and panics whatever plays, sets the loop (none for the whole song, the section for a looped range), waits three frames so the first video frame is a picture, starts the recorder, then plays (`once` for the whole song). The end is `onEnded` (whole song) or the audio clock passing the range's length (a looped section, then `stop`), with a 2 s tail; a clock check at length + 3 s is the safety net. Afterwards the studio's loop setting is restored.
+- 2026-12-03 Video is 30 fps at 6 to 10 Mbps by size (720p, 1080p, square 1080x1080, vertical 1080x1920); Chromium recorded WebM (VP9 and Opus) here. The file extension comes from the recorder's MIME type.
+- 2026-12-03 WebM Duration is patched in (`src/ui/export/webm.ts`, a small EBML reader and writer, tested): the Duration element is added to the Segment Info in the file's TimecodeScale and Info's size is rewritten (grown from one to eight bytes when needed); a known Segment size is rewritten; a file with a SeekHead before its first Cluster, or anything unexpected, is left as it was. Only the first 64 KB is read and rewritten. The value is the wall-clock time between recorder start and stop. The recorded files then report 18.01 s on load, without seeking.
+- 2026-12-03 Closing the export dialog cancels a video recording (it plays aloud and holds the transport) and says so in a toast, but a WAV render goes on and is saved with a toast: the jobs live in `ExportDialog`, not in the Dialog box. A recording that has reached "saving" is allowed to finish.
+- 2026-12-03 When the pressed button is replaced by the work it started (Download becomes Cancel, Record becomes Stop and save), focus would fall to the page and Escape would stop reaching the kit Dialog; `useKeepFocus` puts focus on the card's first button after each phase change.
+- 2026-12-03 Opening a song file uses `store.load(song, { keepHistory: true })`, so it is one undoable step; files over 4 MB are refused unread.
+- 2026-12-03 The link card says the length in characters and warns about links over 2000 characters; copying falls back to selecting the field with a sentence saying how to copy by hand; Share appears only where `navigator.share` exists.
+- 2026-12-03 Browser checks: `shots/t17/check.mjs` (58 checks at both sizes), `shots/t17/extra.mjs` (touch sizes and names, the dock's own dialogs, looped ranges, cancel, stop early, close during recording), `shots/t17/sync.mjs` (picture to sound lag), `shots/t17/look.mjs` and `shots/t17/frame.mjs` (screenshots and video frames). Untracked scratch; dev server on 5248.
