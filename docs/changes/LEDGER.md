@@ -238,3 +238,4 @@
 | EOWC-CHG-20261204-048 | Keep signed source tables and independent reel readings in self-contained, printable handovers for both editions. |
 | EOWC-CHG-20261204-049 | Add an independent known-input instrument bench for timing, gain and source-path conditions, including a standalone offline copy. |
 | EOWC-CHG-20261204-050 | Synchronize silent and optional audible replay with the recorder sample cursor and verify signed docket labels on a narrow screen. |
+| EOWC-CHG-20261204-051 | Add an opt-in content-versioned offline station scoped to this challenge, with verified resources and a network-independent duty flow. |

@@ -18,7 +18,7 @@ import { icon } from './desk/icons.js';
 import { choices, decisionSummary, docket, evidence, slipHead, deskJumps } from './desk/desk-view.js';
 
 import { openShelf } from './logbook/shelf.js';
-import { shelfMarkup, showShare, switchMarkup } from './logbook/view.js';
+import { prepareShelf, shelfMarkup, showShare, switchMarkup } from './logbook/view.js';
 import { downloadHandover } from './logbook/report.js';
 
 const app = document.querySelector('#app');
@@ -345,6 +345,7 @@ function switchNight(seed,edition='duty') {
 }
 function showShelf() {
   showModal(shelfMarkup(shelf.list(), state));
+  prepareShelf(modal);
   modal.querySelectorAll('[data-posting]').forEach(button=>button.addEventListener('click',()=>{
     const posting=button.getAttribute('data-posting');
     if(posting==='daily') {const daily=dailyPosting();switchNight(daily.seed,daily.edition);} else freshNight(posting);

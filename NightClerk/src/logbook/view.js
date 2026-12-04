@@ -1,3 +1,4 @@
+import {mountOffline} from '../offline/prepare.js';
 import { html } from '../desk/format.js';
 import {codeOf,sameNight} from '../roster/identity.js';
 import {rosterMarkup} from '../roster/roster.js';
@@ -25,8 +26,9 @@ export function shelfMarkup(records, current) {
   return `<span class="topline">Sable Ridge Observatory</span><h2 id="book-title">Station logbook</h2>
     <p>The twelve most recent nights stay on this device. Open a shift to resume duty or revisit its handover.</p>
     <ul class="shelf-list">${rows.join('')}</ul>
-    <button id="share-night" class="log-button">Get a link to this night</button><div id="share-field"></div>${rosterMarkup()}`;
+    <button id="share-night" class="log-button">Get a link to this night</button><div id="share-field"></div>${rosterMarkup()}<div class="offline-slot"></div>`;
 }
+export function prepareShelf(root) { mountOffline(root.querySelector('.offline-slot')); }
 export function showShare(root, shift) {
   const url = linkForNight(location.href, shift.seed,shift.edition);
   root.innerHTML = `<div class="share-box"><label for="night-url">Share night ${codeOf(shift)}</label>
