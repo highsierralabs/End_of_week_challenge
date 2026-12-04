@@ -1,12 +1,14 @@
 import {ORDERS, SHIFT_SIZE, validShift} from '../core.js';
 import {codeOf, identify, sameNight} from '../roster/identity.js';
+import {formatReceipt} from './format.js';
+import {saveWorksheet} from './worksheet.js';
 
 const labels=new Map(ORDERS.map(order=>[order.id,order.label]));
 const maxReceiptLength=160;
 
 export function receiptFor(shift) {
   if(!validShift(shift) || shift.calls.length!==SHIFT_SIZE || !Array.from(shift.calls).every(call=>labels.has(call))) return null;
-  return codeOf(shift)+' / '+shift.calls.join(' ').toUpperCase();
+  return formatReceipt(codeOf(shift),shift.calls);
 }
 
 export function compareReceipt(shift,text) {
@@ -61,7 +63,8 @@ export function mountSecondReader(container,shift,slips) {
   const panel=document.createElement('details');
   panel.className='second-reader';
   panel.innerHTML=`<summary>Compare two desks</summary><div class="reader-sheet">
-    <p>When both desks have finished the same night, exchange receipts to compare your calls in event order.</p>
+    <p>Give a second reader the five original events. They can work offline or on paper and send back their own five calls.</p>
+    <button class="reader-worksheet log-button" type="button">Save blank worksheet</button>
     <label>Your receipt<textarea class="reader-own" rows="2" readonly spellcheck="false"></textarea></label>
     <button class="reader-copy log-button" type="button">Copy your receipt</button>
     <span class="reader-copy-state" role="status"></span>
@@ -73,6 +76,7 @@ export function mountSecondReader(container,shift,slips) {
   const results=panel.querySelector('.reader-results');
   own.value=receipt;
   input.maxLength=maxReceiptLength;
+  panel.querySelector('.reader-worksheet').addEventListener('click',()=>saveWorksheet(codeOf(shift),slips));
   panel.querySelector('.reader-copy').addEventListener('click',async()=>{
     const status=panel.querySelector('.reader-copy-state');
     try {

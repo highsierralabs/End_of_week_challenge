@@ -4,42 +4,11 @@ import {replyFor} from '../roster/dispatch.js';
 import {routeBook} from '../switchboard/book.js';
 import { html, number } from '../desk/format.js';
 import {receiptFor} from '../second-reader/second-reader.js';
+import {traceFigure} from './trace-figure.js';
 import {evidencePaper} from './packet.js';
 import {marginSummary} from '../margins/margin.js';
 import {sampleLink} from '../samples/csv.js';
 const label = (id) => ORDERS.find((o) => o.id === id).label;
-function traceFigure(slip) {
-  const lines = slip.channels.map((c, i) => {
-    const points = c.samples
-      .map(
-        (s, n) =>
-          ((n * 600) / Math.max(1,c.samples.length - 1)).toFixed(1) + ',' + (i * 61 + 54 - s * 49).toFixed(1),
-      )
-      .join(' ');
-    return (
-      '<polyline points="' +
-      points +
-      '" fill="none" stroke="' +
-      (i ? '#dcad6e' : '#86dbcf') +
-      '" stroke-width="1.5"/>'
-    );
-  });
-  return (
-    '<figure><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 120" role="img" aria-label="' +
-    html(slip.traceNote) +
-    '"><rect width="600" height="120" fill="#132837"/>' +
-    lines.join('') +
-    '</svg><figcaption>' +
-    html(slip.channels[0].label) +
-    ' (upper) · ' +
-    html(slip.channels[1].label) +
-    ' (lower) · ' +
-    slip.durationMs +
-    ' ms. ' +
-    html(slip.traceNote) +
-    '</figcaption></figure>'
-  );
-}
 function cover(shift,slips) {
   const agreed=slips.filter((s,i)=>s.expected===shift.calls[i]).length;
   const rows=slips.map((slip,i)=>'<tr><th scope="row"><a href="#event-'+number(i)+'"><time>'+html(slip.time)+'</time> '+html(slip.title)+'</a></th><td>'+label(shift.calls[i])+'</td><td>'+label(slip.expected)+'</td></tr>').join('');
