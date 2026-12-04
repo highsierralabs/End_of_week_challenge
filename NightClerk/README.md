@@ -18,6 +18,8 @@ Work five events at a fictional mountain observatory. File a slip when the stati
 
 ## Coming back
 
+Have a code on paper? In the logbook, choose **Open a night by code** and enter it with its prefix. You’ll see the same five events, with any progress you saved in that browser.
+
 The logbook keeps twelve nights in this browser. Search a signed note by instrument, night code or title. After two completed nights, you can find decisions such as every event you filed that the day crew put on watch. If browser storage is unavailable, the desk keeps working for the life of the tab.
 
 | Posting | What arrives at the desk |

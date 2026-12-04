@@ -3,6 +3,7 @@ import { blankShift, newSeed, ORDERS, readShift } from './core.js';
 import {routeBook} from './switchboard/book.js';
 import {drawSlips,replyFor} from './roster/dispatch.js';
 import {mountComparisonExhibit} from './comparison/comparison.js';
+import {bindCodeEntry} from './roster/code-entry.js';
 import {pickFreshDuty} from './roster/fresh.js';
 import {identify,codeOf,sameNight} from './roster/identity.js';
 import {practiceFor,practiceFragment,readPractice,signedPracticeIndex} from './desk/practice.js';
@@ -478,6 +479,7 @@ function showShelf() {
   const records=shelf.list();
   showModal(shelfMarkup(records,state));
   prepareShelf(modal,records,drawSlips);
+  bindCodeEntry(modal,switchNight);
   const transfer=modal.querySelector('.transfer-slot');
   withDeskTools(transfer,tools=>tools.mountTransfer(transfer,state,openTransfer,shelf.list,
     ()=>({base:deskBase,shared:shelf.stored(state.seed,state.edition),pendingFor:recovery.read})));

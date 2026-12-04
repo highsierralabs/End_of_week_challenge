@@ -295,3 +295,4 @@
 | EOWC-FIX-20261204-105 | Restore the selected shelf identity when a full active record exceeds actual storage quota and distinguish explicit shelf recovery when all pointer writes fail. |
 | EOWC-FIX-20261204-106 | Protect competing journal branches, refresh the editor and reconcile pending signatures and notes across selection, quota recovery and private export. |
 | EOWC-CHG-20261204-107 | Exercise the actual earliest service worker and current package at one mount, including a waiting update, signatures, cited private paper and a disconnected restart in three engines. |
+| EOWC-CHG-20261204-108 | Let a reader type the public code from a worksheet or handover, open the matching five events and resume locally signed progress. |

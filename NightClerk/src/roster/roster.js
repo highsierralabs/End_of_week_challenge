@@ -14,5 +14,11 @@ export function rosterMarkup() {
   </details>
   <button type="button" data-posting="comparison"><span>${icon('signal')}<strong>Comparison desk</strong></span><small>Work five new measurement problems with timing marks, gate records and bench returns.</small></button>
   <button type="button" data-posting="duty"><span>${icon('list')}<strong>Fresh duty night</strong></span><small>Draw another five incidents from the night ledger.</small></button>
-  <button type="button" data-posting="changeover"><span>${icon('list')}<strong>Juniper changeover</strong></span><small>Follow one crew through five events as they change the recorder feed.</small></button></section>`;
+  <button type="button" data-posting="changeover"><span>${icon('list')}<strong>Juniper changeover</strong></span><small>Follow one crew through five events as they change the recorder feed.</small></button>
+  <details class="dated-register night-entry"><summary>Open a night by code</summary>
+    <form><label for="posted-code">Night code</label>
+      <input id="posted-code" type="text" spellcheck="false" autocomplete="off" autocapitalize="characters" aria-describedby="code-help code-error">
+      <p id="code-help">Copy the code from a worksheet or handover, including its prefix.</p>
+      <button type="submit">Open this night</button><p id="code-error" role="status"></p>
+    </form></details></section>`;
 }
