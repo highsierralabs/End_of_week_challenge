@@ -24,6 +24,13 @@ function validRecord(value) {
 }
 export function openShelf(storage,onEvict=(_shift)=>{}) {
   const transient = new Map();
+  function stored(seed,edition='duty') {
+    const code=nightCode(seed,edition);
+    try {
+      const record=JSON.parse(storage.getItem(PREFIX+code));
+      return validRecord(record) && codeOf(record.shift)===code ? record.shift : null;
+    } catch {return null;}
+  }
   function scan() {
     const combined = new Map(transient);
     try {
@@ -50,7 +57,7 @@ export function openShelf(storage,onEvict=(_shift)=>{}) {
     const prior = list.find((r) => sameNight(r.shift,shift));
     if (prior && JSON.stringify(prior.shift) === JSON.stringify(shift)) {
       if (memoryOnly) return false;
-      try {return storage?.getItem(PREFIX+codeOf(shift))!=null;} catch {return false;}
+      if(JSON.stringify(stored(shift.seed,shift.edition))===JSON.stringify(shift)) return true;
     }
     const nextTime = Math.max(Date.now(), list.length ? Date.parse(list[0].updated) + 1 : 0);
     const record = { shift: structuredClone(shift), updated: new Date(nextTime).toISOString() };
@@ -65,7 +72,7 @@ export function openShelf(storage,onEvict=(_shift)=>{}) {
     for (const old of retained.slice(MAX_ENTRIES)) {
       transient.delete(codeOf(old.shift));
       try {
-        if(!memoryOnly) storage.removeItem(PREFIX + codeOf(old.shift));
+        if(durable) storage.removeItem(PREFIX + codeOf(old.shift));
       } catch {
         /* Storage can be read-only. */
       }
@@ -75,6 +82,7 @@ export function openShelf(storage,onEvict=(_shift)=>{}) {
   }
   return {
     keep,
+    stored,
     list: () => scan().slice(0, MAX_ENTRIES),
     find: (seed,edition='duty') => scan().find((r) => codeOf(r.shift) === nightCode(seed,edition))?.shift ?? null,
   };

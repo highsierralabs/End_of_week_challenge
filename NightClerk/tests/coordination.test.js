@@ -107,7 +107,9 @@ test('blocked locks, missing Web Locks and unavailable storage stay playable in 
     assert.equal(saved.size,0);
     const next=await tab.sign(signed.shift,1,'file');
     assert.deepEqual(next.shift.calls,['watch','file']);
-    assert.equal(writes,failure==='write-denied'?1:0);
+    // A guarded failure retries on the next change. Missing coordination
+    // or an unreadable authority keeps the desk entirely private.
+    assert.equal(writes,failure==='write-denied'?2:0);
   }
 });
 

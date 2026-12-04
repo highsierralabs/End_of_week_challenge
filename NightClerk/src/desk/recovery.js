@@ -8,15 +8,16 @@ export function openRecovery(session) {
     try {
       const pending=JSON.parse(session.getItem(key(shift)));
       if(!validShift(pending?.shift) || key(pending.shift)!==key(shift)) return null;
-      if(pending.shift.calls.length!==shift.calls.length || !shift.calls.every((v,i)=>v===pending.shift.calls[i])) return null;
+      if(!shift.calls.every((v,i)=>v===pending.shift.calls[i])) return null;
       return pending;
     } catch {return null;}
   }
-  function preserve(shift,marginEdited,call=null) {
+  function preserve(shift,marginEdited,call=null,base=null) {
     const stamp=Date.now().toString(36)+'-'+(++serial);
     try {
-      const previous=read(shift);
-      session.setItem(key(shift),JSON.stringify({shift,stamp,marginEdited:marginEdited || previous?.marginEdited || false,call:call ?? previous?.call ?? null}));
+      const candidate=read(shift);
+      const previous=candidate?.shift.calls.length===shift.calls.length?candidate:null;
+      session.setItem(key(shift),JSON.stringify({shift,stamp,base,marginEdited:marginEdited || previous?.marginEdited || false,call:call ?? previous?.call ?? null}));
     } catch { /* A browser can also deny session storage. */ }
     return stamp;
   }

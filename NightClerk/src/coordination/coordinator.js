@@ -1,4 +1,4 @@
-import {nightCode, ORDERS, SHIFT_SIZE, validShift} from '../core.js';
+import {blankShift,nightCode, ORDERS, SHIFT_SIZE, validShift} from '../core.js';
 import {withDatabaseGuard} from './idb-guard.js';
 import {acceptsTransfer} from '../transfer/file.js';
 
@@ -52,6 +52,9 @@ export function createCoordinator(io) {
     ? (io.locks===null ? null : browserDatabase()) : io.database;
   /** @type {Map<string, Shift>} */
   const isolated = new Map();
+  // A guarded write that hit quota may be retried only after comparing with
+  // the exact shared shift from which the private branch started.
+  const retryBases=new Map();
   const pendingByNight = new Map();
   // No tab IDs, revision timestamps or lock leases need to survive on disk.
   const localMargins = new WeakMap();
@@ -59,11 +62,32 @@ export function createCoordinator(io) {
   function validLatest(local, latest) {
     return validShift(latest) && keyOf(latest)===keyOf(local);
   }
+  function shared(local) {
+    const latest=readLatest(local.seed,local.edition || 'duty');
+    return validLatest(local,latest)?latest:blankShift(local.seed,local.edition);
+  }
+  function recoveryBase(local) {
+    try {return retryBases.get(keyOf(local)) ?? JSON.stringify(shared(local));}
+    catch {return null;}
+  }
 
   function read(local) {
     const key=keyOf(local);
     const privateShift=isolated.get(key);
-    if (privateShift) return {shift:privateShift,durable:false};
+    if (privateShift) {
+      if(retryBases.has(key)) {
+        try {
+          const latest=readLatest(local.seed,local.edition || 'duty');
+          if(!validLatest(local,latest)) return {shift:privateShift,durable:false};
+          if(JSON.stringify(latest)!==retryBases.get(key)){
+            isolated.delete(key);
+            retryBases.delete(key);
+            return {shift:latest,durable:true,superseded:true};
+          }
+        } catch { /* Keep the private desk while its base cannot be checked. */ }
+      }
+      return {shift:privateShift,durable:false};
+    }
     try {
       const latest=readLatest(local.seed, local.edition || 'duty');
       if (validLatest(local, latest)) return {shift:latest,durable:true};
@@ -88,11 +112,18 @@ export function createCoordinator(io) {
   function save(result,activate=false) {
     const key=keyOf(result);
     let durable=false;
-    if (!isolated.has(key)) {
-      try { durable=write(clone(result),activate)===true; }
+    if (!isolated.has(key) || retryBases.has(key)) {
+      try {
+        const before=JSON.stringify(shared(result));
+        if(!retryBases.has(key) || retryBases.get(key)===before){
+          durable=write(clone(result),activate)===true;
+          if(!durable) retryBases.set(key,before);
+        }
+      }
       catch { /* A visit can continue after storage becomes read-only. */ }
     }
     if (!durable) isolated.set(key,clone(result));
+    else {isolated.delete(key);retryBases.delete(key);}
     return durable;
   }
 
@@ -112,7 +143,7 @@ export function createCoordinator(io) {
       const atIndex=index===submitted.calls.length && index===result.calls.length;
       const currentNote=result.margins?.[index]?.note??'';
       const competingNotes=edited && before && edited.note!==before.note && currentNote!==before.note && edited.note!==currentNote;
-      if (!atIndex || !sameDutyPrefix(submitted,result) || competingNotes || (call && index===SHIFT_SIZE)) {
+      if (latest.superseded || !atIndex || !sameDutyPrefix(submitted,result) || competingNotes || (call && index===SHIFT_SIZE)) {
         return {status:'adopted',shift:remember(result),durable:latest.durable && !isolated.has(key)};
       }
       if (index < SHIFT_SIZE) {
@@ -141,10 +172,11 @@ export function createCoordinator(io) {
       }
       if (nativeLockHeld) return underLock();
       if (!isolated.has(key)) isolated.set(key,clone(read(submitted).shift));
+      retryBases.delete(key); // No cross-tab guard: keep this desk private.
       return underLock();
     }
     async function acquire() {
-      if (isolated.has(key)) return underLock();
+      if (isolated.has(key) && !retryBases.has(key)) return underLock();
       if (locks) {
         try {
           // Use the same database guard as an IndexedDB-only sibling when both
@@ -165,13 +197,37 @@ export function createCoordinator(io) {
 
   return {
     peek,
+    recoveryBase,
+    /** Recover completed private signatures from this tab's journal, without
+     * replacing any sealed evidence or a sibling's competing draft. */
+    restorePrefix(local,incoming,base) {
+      return guarded(local,()=>{
+        const latest=read(local);
+        const prefix=clone(latest.shift);
+        let starting=null;
+        try {starting=JSON.parse(base);} catch { /* Older journals have no shared base. */ }
+        const slot=prefix.calls.length;
+        const note=shift=>shift.margins?.[slot]?.note??'';
+        if(validLatest(local,starting) && sameDutyPrefix(prefix,starting)
+          && note(prefix)!==note(starting) && note(prefix)!==note(incoming)) {
+          return {shift:remember(latest.shift),status:'adopted',durable:latest.durable};
+        }
+        if(base===JSON.stringify(prefix) && prefix.calls.length<SHIFT_SIZE) {
+          prefix.opened[slot]=[];
+          if(prefix.margins) prefix.margins[slot]=emptyMargin();
+        }
+        if(!acceptsTransfer(prefix,incoming)) return {shift:remember(latest.shift),status:'adopted',durable:latest.durable};
+        const restored=clone(incoming);
+        return {shift:remember(restored),status:'saved',durable:save(restored)};
+      });
+    },
     /** Release an evicted private shift after any already submitted writes finish. */
     forget(shift,stillEvicted) {
       const key=keyOf(shift);
       function whenIdle() {
         const pending=pendingByNight.get(key);
         if(pending) {pending.then(whenIdle,whenIdle);return;}
-        if(stillEvicted()) isolated.delete(key);
+        if(stillEvicted()) {isolated.delete(key);retryBases.delete(key);}
       }
       queueMicrotask(whenIdle);
     },

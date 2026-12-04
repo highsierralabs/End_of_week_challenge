@@ -98,7 +98,7 @@ let state =
     : saved || blankShift(41207);
 const coordinator=createCoordinator({
   readLatest:(seed,edition)=>{
-    const archived=shelf.find(seed,edition);
+    const archived=shelf.stored(seed,edition);
     if(archived) return archived;
     const active=readShift(storage);
     return sameNight(active,{seed,edition})?active:null;
@@ -109,13 +109,23 @@ const coordinator=createCoordinator({
     // A pending write from another posting may update its shelf entry, but
     // changing the active identity belongs to the explicit desk switch.
     const saveActive=activate || !selected || sameNight(shift,selected);
-    return archived && (!saveActive || writeShift(storage,shift));
+    if(archived && saveActive) writeShift(storage,shift);
+    return archived;
   }
 });
 const initialSelection=!saved || (requested && !askBeforeSwitch && !sameNight(saved,state))
   ? await coordinator.activate(state) : null;
 state=initialSelection?.shift ?? coordinator.peek(state);
-const unfinished=recovery.read(state);
+let unfinished=recovery.read(state);
+if(unfinished && (unfinished.shift.calls.length>state.calls.length ||
+    (unfinished.marginEdited && unfinished.base && unfinished.base!==JSON.stringify(state)))) {
+  const restored=await coordinator.restorePrefix(state,unfinished.shift,unfinished.base);
+  state=restored.shift;
+  if(restored.status==='adopted') {
+    if(restored.durable) recovery.acknowledge(state,unfinished.stamp);
+    unfinished=null;
+  }
+}
 if(unfinished && state.calls.length<5) {
   const slot=state.calls.length;
   state.opened[slot]=[...new Set([...state.opened[slot],...unfinished.shift.opened[slot]])];
@@ -139,7 +149,7 @@ async function store(marginEdited=false,userEdit=false) {
   const local=state;
   const index=local.calls.length;
   const request=++lastDraft;
-  const stamp=userEdit?recovery.preserve(local,marginEdited):null;
+  const stamp=userEdit?recovery.preserve(local,marginEdited,null,coordinator.recoveryBase(local)):null;
   if(userEdit && document.querySelector('#save-state')) document.querySelector('#save-state').textContent='Saving…';
   const result=await coordinator.draft(local,index,{marginEdited});
   if(!result.durable) shelf.keep(result.shift,{memoryOnly:true});
@@ -167,6 +177,7 @@ async function store(marginEdited=false,userEdit=false) {
     }
     saveStatus(result.durable);
   }
+  return result.durable;
 }
 function render(focus = false, save=true) {
   activeRecorder?.release();
@@ -271,7 +282,7 @@ function render(focus = false, save=true) {
 async function signCall(index,call) {
   const local=state;
   document.querySelector('#sign')?.setAttribute('disabled','');
-  const stamp=recovery.preserve(local,false,call);
+  const stamp=recovery.preserve(local,false,call,coordinator.recoveryBase(local));
   const result=await coordinator.sign(local,index,call);
   if(!result.durable) shelf.keep(result.shift,{memoryOnly:true});
   if(result.durable) recovery.acknowledge(local,stamp);
@@ -281,6 +292,7 @@ async function signCall(index,call) {
   saveStatus(result.durable);
   announce.textContent = result.status==='adopted'?'Another desk already signed this slip. The latest shift is open.':
     'Event '+number(index)+' signed. '+(state.calls.length===5?'Dawn handover ready.':'Next event on desk.');
+  return result.durable;
 }
 function mountStrip(container,slip) {
   const recorder=mountRecorder(container,slip,codeOf(state));
@@ -494,9 +506,9 @@ function review(index) {
 render(false,!unfinished && !initialSelection);
 if(initialSelection) saveStatus(initialSelection.durable);
 if(unfinished) {
-  await store(Boolean(unfinished.marginEdited),false);
-  if(ORDERS.some(o=>o.id===unfinished.call) && state.calls.length===unfinished.shift.calls.length) await signCall(state.calls.length,unfinished.call);
-  recovery.acknowledge(unfinished.shift,unfinished.stamp);
+  let durable=await store(Boolean(unfinished.marginEdited),false);
+  if(ORDERS.some(o=>o.id===unfinished.call) && state.calls.length===unfinished.shift.calls.length) durable=await signCall(state.calls.length,unfinished.call);
+  if(durable) recovery.acknowledge(unfinished.shift,unfinished.stamp);
 }
 if (askBeforeSwitch) {
   showModal(switchMarkup(requested, state));
