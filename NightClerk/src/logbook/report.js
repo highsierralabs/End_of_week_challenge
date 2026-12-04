@@ -39,6 +39,16 @@ function traceFigure(slip) {
     '</figcaption></figure>'
   );
 }
+function cover(shift,slips) {
+  const agreed=slips.filter((s,i)=>s.expected===shift.calls[i]).length;
+  const rows=slips.map((slip,i)=>'<tr><th scope="row"><a href="#event-'+number(i)+'"><time>'+html(slip.time)+'</time> '+html(slip.title)+'</a></th><td>'+label(shift.calls[i])+'</td><td>'+label(slip.expected)+'</td></tr>').join('');
+  return '<header><small>SABLE RIDGE OBSERVATORY · NIGHT '+html(codeOf(shift))+'</small><h1>Dawn handover</h1>'
+    +'<p>Five events signed. '+agreed+' of your calls matched the station’s standing orders.</p>'
+    +'<nav aria-label="Event index"><table class="index"><caption>Signed duty log</caption><thead><tr><th scope="col">Event · Local time</th><th scope="col">Your call</th><th scope="col">Day crew</th></tr></thead><tbody>'+rows+'</tbody></table></nav>'
+    +'<p class="reader-code"><b>Second reader receipt</b><br>'+html(receiptFor(shift))+'</p>'
+    +'<p>Each event sheet includes the original strip, your signed margin, the crew’s reply and the four instrument returns. All station records are synthetic.</p></header>';
+}
+
 export function handoverDocument(shift, slips) {
   if (shift.calls.length !== 5 || slips.length !== 5) throw new Error('Five sealed calls are required.');
   const code = codeOf(shift);
@@ -86,11 +96,9 @@ export function handoverDocument(shift, slips) {
   return (
     '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Night ' +
     code +
-    ' · Dawn handover</title><style>*{box-sizing:border-box}body{background:#f7f5ed;color:#162e38;font:16px/1.5 system-ui,sans-serif;max-width:52rem;padding:1.5rem;margin:auto}h1,h2{font-family:Georgia,serif;line-height:1.15}h1{font-size:3rem;margin:.4rem 0}article{margin:2rem 0;border-top:2px solid #59756c;padding-top:1rem}figure{margin:1rem 0}svg{display:block;width:100%;height:auto}figcaption,small{font:12px/1.45 monospace}dl{display:grid;grid-template-columns:auto 1fr;gap:.2rem 1rem}dd{font-weight:bold;margin:0}nav ol{padding-left:1.4rem}a{color:#234e53}h4{margin:1rem 0 .3rem}.receipt{border-top:1px solid #a1ada1;margin-block:1rem}table{border-collapse:collapse;font-size:.9rem;max-width:100%;overflow-wrap:anywhere}caption{text-align:left;font-weight:bold}td,th{text-align:left;vertical-align:top;border-bottom:1px solid #bac6c0;padding:.25rem .5rem}footer{border-top:1px solid #a1ada1;padding:1rem 0}@media print{body{background:white;max-width:none;font-size:10pt;padding:0}article{break-before:page;margin:0}figure,table,blockquote{break-inside:avoid}h2,h3,h4,caption{break-after:avoid}a{color:inherit}}</style><header><small>SABLE RIDGE OBSERVATORY · NIGHT ' +
-    code +
-    '</small><h1>Dawn handover</h1><p>Five signed events from Night Clerk. Kept from a fictional station shift.</p><nav aria-label="Event index"><ol>' + slips.map((s,i)=>'<li><a href="#event-'+number(i)+'">'+html(s.time)+' · '+html(s.title)+'</a></li>').join('') + '</ol></nav></header><main>' +
+    ' · Dawn handover</title><style>*{box-sizing:border-box}body{background:#f7f5ed;color:#162e38;font:16px/1.5 system-ui,sans-serif;max-width:52rem;padding:1.5rem;margin:auto}h1,h2{font-family:Georgia,serif;line-height:1.15}h1{font-size:3rem;margin:.4rem 0}article{margin:2rem 0;border-top:2px solid #59756c;padding-top:1rem}figure{margin:1rem 0}svg{display:block;width:100%;height:auto}figcaption,small{font:12px/1.45 monospace}dl{display:grid;grid-template-columns:auto 1fr;gap:.2rem 1rem}dd{font-weight:bold;margin:0}header{padding:1rem 0 2rem}.index{width:100%;margin-block:1.5rem}.index caption{font:1.35rem Georgia,serif;padding-bottom:.55rem}.index time{font:90% monospace}.index tr>*{padding:.6rem .45rem}.reader-code{overflow-wrap:anywhere;font-family:monospace}.reader-code b{font:600 .9rem system-ui}a{color:#234e53}h4{margin:1rem 0 .3rem}.receipt{border-top:1px solid #a1ada1;margin-block:1rem}table{border-collapse:collapse;font-size:.9rem;max-width:100%;overflow-wrap:anywhere}caption{text-align:left;font-weight:bold}.receipt table:has(thead th:nth-child(2):last-child) tbody th{width:30%}td,th{text-align:left;vertical-align:top;border-bottom:1px solid #bac6c0;padding:.25rem .5rem}footer{border-top:1px solid #a1ada1;padding:1rem 0}@media print{figure svg rect{fill:#f2f4f2}figure svg polyline{stroke:#214d50}figure svg polyline:nth-of-type(2){stroke:#734720}a[download]{display:none!important}.receipt{break-inside:avoid}body{background:white;max-width:none;font-size:10pt;padding:0}article{break-before:page;margin:0}figure,table,blockquote{break-inside:avoid}h2,h3,h4,caption{break-after:avoid}a{color:inherit}}</style>' + cover(shift,slips) + '<main>' +
     entries.join('') +
-    '</main><footer><p><b>Second reader receipt</b> · '+html(receiptFor(shift))+'</p>All measurements and records are synthetic. This standalone copy can be read offline.</footer></html>'
+    '</main><footer>End of night '+html(code)+'. This standalone copy can be read offline.</footer></html>'
   );
 }
 export function downloadHandover(shift, slips) {

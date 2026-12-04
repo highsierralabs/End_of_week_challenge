@@ -253,3 +253,4 @@
 | EOWC-CHG-20261204-063 | Add nine original histories to mixed duty postings, with distinct crew replies and alternative evidence for every new trace. |
 | EOWC-FIX-20261204-064 | Protect pending signatures and the active night across an immediate link switch, transfer or reload and verify all nine masked cases. |
 | EOWC-CHG-20261204-065 | Let a clerk change a single receipt in paired hypothetical measurement cases while keeping the signed waveform and handover intact. |
+| EOWC-CHG-20261204-066 | Add a one-page decision summary and ink-friendly traces to offline handovers and verify eight A4 and Letter browser prints. |
