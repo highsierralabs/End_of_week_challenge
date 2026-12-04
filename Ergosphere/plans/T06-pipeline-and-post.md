@@ -1,9 +1,9 @@
 ---
 id: T06
 title: Frame pipeline and post-processing
-status: planned
+status: done
 milestone: first-version
-owner: unassigned
+owner: T06 builder (Claude Code subagent)
 owns:
   - src/render/pipeline/
   - src/render/post/
@@ -72,6 +72,59 @@ into a picture.
 `src/render/pipeline/index.ts`: `createPipeline`, `Pipeline { render, resize, capture, stats,
 dispose }`. `src/render/post/layer.ts` exports the post layers as one list. `TONEMAP_CHUNK`.
 
+As built (2026-12-04). Import from the two `index.ts` files.
+
+- **`createPipeline(gfx, layers, { tier, onLayerError?, now?, timeSource? })`** returns a
+  `Pipeline`: `render(snapshot, camera, view, dtSeconds)`, `resize(cssWidth, cssHeight,
+  devicePixelRatio)`, `capture(width, height)`, `stats()`, `compile(onProgress)`, `setTier`,
+  `setSky`, `setFluid`, `setGw`, `setSelection`, `setFocus`, `setLensScale`,
+  `setAccumulation`, `dispose`.
+  - `render` calls `gfx.timers.frame` itself; the app shell must not call it as well.
+  - `resize` sets the canvas's drawing buffer (pixel ratio capped by the tier) and redraws
+    the last frame in the same task. Call it from the resize observer and nowhere else set
+    `canvas.width`.
+  - `capture` gives a `CapturedFrame` of the contracts (`hook.ts`: RGBA, top row first, with
+    `badTexels`), not an `ImageData` as this plan first said: the hook needs the count, and
+    `new ImageData(frame.data, frame.width, frame.height)` is one line for whoever wants one.
+    It draws the last frame given to `render` again, so it rejects before the first frame.
+  - `compile` is `gfx.compile` that never rejects for a shader: it returns the failures. A
+    layer whose shader failed is switched off when it first draws.
+  - The pipeline keeps the last snapshot for `resize` and `capture`. If the app hands a
+    snapshot's buffer back to the worker, `resize` skips its redraw and `capture` rejects
+    until the next `render`.
+- **For a layer.** Its stage's target is bound, viewport set, blending, depth test and culling
+  off, when `draw(ctx)` is called; the context object is reused every frame, so keep nothing
+  from it.
+  - *Lens stage*: two outputs, colour at location 0 and the coordinate distance of the first
+    opaque hit at location 1, already cleared to black and to `LENS_SKY_DISTANCE` (1e30).
+    `lensJitter(ctx)` is the sub-pixel shift, in lens texels, to add to `gl_FragCoord.xy`:
+    zero unless the pipeline is averaging still frames. The step cap is
+    `ctx.budget.maxSteps`, which changes from frame to frame: make it a uniform.
+  - *Scene stage*: the HDR target already holds the lens picture, and its depth buffer the
+    hit distance. Draw with `gfx.state({ depthTest: true, depthWrite: true })` and write
+    `gl_FragDepth = sceneDepth(d)` (chunk `scenedepth`, `SCENE_DEPTH_CHUNK`), `d` being the
+    fragment's coordinate distance from the camera in render units.
+  - *Post and overlay stages*: the finished 8-bit picture, the canvas or a capture's target.
+- **Chunks**: `tonemap` (`TONEMAP_CHUNK`: `tonemap(vec3, int curve)`, `tonemapCurve`,
+  `linearToSrgb`, `ditherTriangle`, `ditherAmplitude`), `scenedepth` (`sceneDepth`,
+  `lensDistanceSafe`, the constants), `hdrsafe` (`hdrSafe` for a float and a vec3: NaN,
+  minus infinity and negatives to 0, anything above 65000 to 65000). The pipeline registers
+  the last two when it is created; a dev page without a pipeline registers them itself.
+- **`postControls(gfx)`** (`src/render/post/index.ts`): `lockExposure(stops?)`,
+  `unlockExposure()`, `resetExposure()` (call it when a new scene is loaded, so the first
+  frame is measured at once instead of eased to), `exposureStops`, `meteredStops`,
+  `settings` (bloom weight and spread, dither, curve: for dev pages), `bloomLevels`.
+- **Self-tests** for the hook's `selfTest`: `runPipelineSelfTest(gfx)` and
+  `runPostSelfTest(gfx)`, each giving `SelfTestResult[]`.
+- **Pure helpers**, also exported: `chooseFrame`, `chooseLensSpheres`, `holeInView`,
+  `canvasSize`, `sceneDepth`, `hdrSafe`, `tonemap`, `linearToSrgb`, `meterLuminance`,
+  `easeExposure`, the controller (`createAdaptive`, `updateAdaptive`, `restScale`).
+- **Notes**: `src/render/post/notes.ts`, four notes under the feature `picture`
+  (`post-exposure`, `post-tone`, `post-bloom`, `post-refine`).
+- **Dev page** `dev/post.html`: `window.postDev` with `runChecks()`, `adaptive(w, h, tier,
+  overload)`, `timings(w, h, frames)`, `loseAndRestore()`, `picture(w, h, look)`,
+  `ramp(trim)`, `stats()`. `?clock=wall` makes the controller use the time between frames.
+
 ## Checks
 
 - Node: the controller on recorded frame-time traces settles without oscillating and respects
@@ -88,12 +141,67 @@ dispose }`. `src/render/post/layer.ts` exports the post layers as one list. `TON
 
 ## Progress
 
-- [ ] Pipeline, targets, stages, frame-of-reference choice
-- [ ] Lens upsample and depth hand-over to the scene stage
-- [ ] Adaptive controller and still-frame accumulation
-- [ ] Bloom, exposure, tone curve, output
-- [ ] Capture
-- [ ] Dev page and measurements
+- [x] Pipeline, targets, stages, frame-of-reference choice
+- [x] Lens upsample and depth hand-over to the scene stage
+- [x] Adaptive controller and still-frame accumulation
+- [x] Bloom, exposure, tone curve, output
+- [x] Capture
+- [x] Dev page and measurements
+- [ ] The check "with T04 and T05 in: 60 fps at the desktop tier at 1440p". NOT RUN: the lens
+  layer (T04) does not exist yet. Whoever lands T04 runs `window.postDev`'s counterpart on the
+  real picture, or `pipeline.stats()` in the app, and prints the scale the controller settles
+  at. What could be measured without it is below.
+
+## Measured (2026-12-04)
+
+In headless Chromium driven by Playwright, on the development machine: a discrete desktop GPU
+through ANGLE on Direct3D 11, with GPU timer queries, on a 165 Hz display; and the same checks
+on the software renderer (SwiftShader). The picture was the synthetic test card of
+`src/render/post/testcard.glsl.ts`, not a black hole.
+
+- `npm run check:task -- T06`: PASS (typecheck 0 errors, lint clean, 3 shader files with 0
+  findings, 7 test files, 121 tests).
+- `dev/post.html`, 15 checks: all pass on Direct3D 11 and on SwiftShader, and again after a
+  simulated context loss and restore (Direct3D 11).
+  - GLSL against TypeScript: `tonemap` worst error 2.0e-7, `linearToSrgb` 1.2e-7, the dither
+    hash exact, `sceneDepth` 4.6e-8, `hdrSafe` exact including NaN and both infinities.
+  - Dark ramp: column means are 0.058 code values from the ideal with dither, 0.253 without;
+    longest run of equal pixels along a row 16 with, 51 without.
+  - Bloom: the bloom image holds 0.41 to 0.49 percent less light than the scene at 1280x720,
+    1279x719 and 824x1830 (the plan asks for 2 percent). The smallest level, which the
+    exposure meter reads, is about 3 percent low: its edge texels reach past the frame.
+  - Bad texels: a patch of NaN, minus infinity and negative texels in the lens target changes
+    0 pixels of the picture and leaves 0 bad numbers in any bloom level, at lens scale 1 and
+    0.5; with plus infinity added the bloom levels still hold 0 bad numbers. `capture` counted
+    300 bad texels with the patch and 0 without.
+  - Depth: a bar nearer than the test ring shows over it, a farther one is hidden behind it
+    and shows beside it, at lens scale 1 and 0.5. An overlay square of colour 64,128,191 reads
+    back as exactly that with the exposure three stops up.
+  - Resize: after each of five resizes the picture was already in place at the new size when
+    read back before any new `render` call. 400x300 CSS pixels at device ratio 3 became
+    800x600 at the desktop tier (cap 2).
+  - Capture: 640x360 from a 1280x720 canvas, byte-identical whether the on-screen lens scale
+    was 0.3 or 1.
+  - Still frames: 32 frames averaged, then the lens stage stopped being drawn; a change
+    restarted it.
+  - Exposure: the first frame was exposed at -4.310 stops, which is what metering the same
+    texels on the CPU gives; unchanged forty frames later.
+  - A layer throwing in `draw` was switched off and reported once; all five frames were drawn.
+- Cost of the pipeline and the post stage by themselves at 2560x1440, GPU time: 2.0 to 2.8 ms
+  in three runs (bloom 1.2 to 1.6, the lens-to-scene passes 0.2 to 0.8, exposure 0.2 to 0.4,
+  output 0.1 to 0.2). At 1280x720: 0.4 ms in two runs, 2.2 ms in one. Not measured on an
+  integrated or a phone GPU.
+- The controller, with a lens stage made artificially heavy (cost in proportion to lens
+  pixels and to the step cap), 2560x1440:
+  - GPU clock, desktop tier, 36 ms at full scale: scale 0.574, load 0.75 of the budget, no
+    change in the last 300 frames; back at 1.0 about 200 frames after the load was removed.
+    (The Node model of the same load settles at 0.565.)
+  - GPU clock, desktop tier, 53 ms at full scale: scale 0.5 (the tier's minimum), load 0.84.
+  - GPU clock, laptop tier, 239 ms at full scale: scale 0.35 and step cap 100 (both floors),
+    load 0.84 of the 30 fps budget; back at 0.75 about 400 frames after.
+  - Wall clock (`?clock=wall`), desktop tier, 53 ms at full scale: scale 0.5 after one probe
+    to 0.52 was undone; back at 1.0 about 270 frames after the load was removed.
+  - Wall clock, laptop tier, 240 ms at full scale: scale 0.35, step cap 108.
 
 ## Decision log
 
@@ -101,3 +209,73 @@ dispose }`. `src/render/post/layer.ts` exports the post layers as one list. `TON
   gives it at any exposure.
 - 2026-12-04. The lens stage alone runs at reduced scale; rasterized layers are cheap at full
   size and keep small bodies crisp.
+- 2026-12-04. Scene depth is logarithmic in coordinate distance from the camera:
+  `sceneDepth(d) = log2(d / 1e-9) / 100`, clamped. Distances here span a centimetre to a
+  parsec and no near and far plane fits that; a logarithm gives about four parts in a million
+  everywhere in 24 bits. Every scene-stage layer writes `gl_FragDepth` with it.
+- 2026-12-04. The hit distance goes to full size in a pass of its own (nearest texel, into an
+  R32F target that is also `targets.lensDistance`), and the depth buffer is filled from that.
+  A kit target owns its textures, so colour and distance cannot be one target the scene layers
+  draw into.
+- 2026-12-04. `FrameContext` has no field for the sub-pixel shift, so the lens layer asks
+  `lensJitter(ctx)`. A contract change (a `jitter` field) would be cleaner; requested in the
+  report, not needed to build.
+- 2026-12-04. Still frames: the first frame of an average is not shifted and its hit
+  distances are kept for the whole average, so the edges the scene stage tests against do not
+  shimmer. The average is a blend in place (weight 1/n) in one RGBA16F target, capped at 32
+  frames, after which the lens stage is not drawn until something changes. "Still" is exact
+  equality of everything the lens stage reads; a scene with gas in it is never still.
+- 2026-12-04. At rest the lens scale goes to the tier's maximum unless the controller's
+  numbers predict more than four frame budgets per frame there; then to the largest scale
+  that stays under four. A weak GPU must still answer the next touch.
+- 2026-12-04. The controller: thresholds on a slowly smoothed load (GPU clock: lower above
+  0.85 of the budget, raise below 0.6, aim 0.72; wall clock: lower above 1.12, probe upward
+  after 90 frames under 1.04), twelve frames of cooldown after any change, lens scale first
+  and then the step cap, raised in the reverse order. A raise followed by a miss within 150
+  frames is undone exactly and its level is a ceiling for 30 seconds, doubling to 4 minutes.
+  One long frame never moves it (a sample counts as two budgets at most, weight 0.1); three
+  frames over 250 ms in a row do.
+- 2026-12-04. The wall-clock controller treats a load under 0.52 as visible headroom (a
+  display faster than the target shows it): the ceiling is lifted and raises do not wait.
+  0.8 was tried first and made a 165 Hz display, whose loads are 0.36, 0.73 and 1.09, retry
+  the same failing raise every two seconds; 0.52 is under half of 1.04, so a raise from there
+  cannot land over the budget.
+- 2026-12-04. The step cap goes no lower than half the tier's, and the `ultra` tier (range
+  1.0 to 1.0) does not adapt at all: the visitor chose it for its quality.
+- 2026-12-04. Tone curve: the **neutral** one, the compression and desaturation of the
+  Khronos PBR Neutral tone mapper (K_s = 0.76, K_d = 0.15) applied to the peak channel,
+  without that specification's first step (an offset for a surface's 4 percent mirror
+  reflection, which emitted light does not have). Compared with Narkowicz's ACES fit on the
+  test card's ring and ramps at -3, 0 and +3 stops (`shots/t06-card-*.png`): highlights are
+  alike (at 1, 2 and 4 times white the neutral curve stores 241, 251, 253 and the fit 232,
+  245, 252), but the fit's toe takes the faintest patches to black (8 stops under white: 13
+  against 4) and it brightens mid-greys, and here faint stars matter and the disk's colours
+  are computed, not graded. **Judged on a synthetic ring, not on the real disk**: look again
+  when T04 is in. The fit stays in the chunk (`curve = 1`) so that the comparison can be
+  repeated from the dev page.
+- 2026-12-04. The curve works on the largest channel, not on luminance: the scaled colour
+  then cannot leave the gamut, which a luminance curve allows for saturated blue.
+- 2026-12-04. Exposure is metered on the CPU from an asynchronous readback of the smallest
+  bloom level (about 50 texels, every sixth frame): the metering rule is then plain
+  TypeScript with tests. The very first frame is read back synchronously so that it is not
+  shown at a wrong exposure. A readback that was started before `resetExposure` is dropped
+  (seen: a stale one moved the exposure by 0.07 stops).
+- 2026-12-04. The meter is the log-average of Reinhard et al. 2002 with one change: texels
+  more than 4 stops under the brightest count as 4 stops under it. A plain log-average of a
+  bright disk on a black sky is far below the disk and burns it out. The test card (16 stops
+  of range) is exposed at -4.3 stops by it. To be looked at again on the real picture.
+- 2026-12-04. Bloom: each level is mixed into the one above it in place by alpha blending
+  (share 0.65), not added, so the bloom image has the frame's total light; mixed into the
+  picture at 0.05. The down chain runs even with bloom off, because the meter reads it.
+- 2026-12-04. `hdrSafe` maps plus infinity to 65000, not to 0: in a half-float target an
+  infinity is usually a value that was too bright to store, not garbage.
+- 2026-12-04. Dither: triangular, one code value, a new pattern each frame, the same pattern
+  for frames with no time in them (captures). Its strength falls to nothing within half a
+  code value of black and of white, or one pixel in eight of a black sky would be stored as 1.
+- 2026-12-04. If no post layer is working, the pipeline copies the scene to the screen with a
+  square-root transfer: wrong in exposure and colour, but not a black page.
+- 2026-12-04. A source could not be re-read: the equation numbers of Reinhard et al. 2002 and
+  the citation for triangular dither (Lipshitz et al. 1992) are from memory and marked so in
+  the code. The Khronos constants and formulas, Narkowicz's coefficients and the bloom
+  filter's weights were read on 2026-12-04; the hash constants are from memory and only their
+  statistics matter (tested).

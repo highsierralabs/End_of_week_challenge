@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Ergosphere pipeline and post (dev)</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; background: #05060a; color: #e8e6df; font: 14px/1.45 ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 72rem; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.25rem; margin: 0 0 0.25rem; }
+  h2 { font-size: 1rem; margin: 1.5rem 0 0.5rem; }
+  p { margin: 0.25rem 0 0.75rem; max-width: 50rem; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border: 1px solid #2a2d3a; }
+  .bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; margin: 0.75rem 0; }
+  button, select { min-height: 40px; padding: 0 0.9rem; border: 1px solid #4a4f63; border-radius: 6px; background: #12141d; color: inherit; font: inherit; cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #8fc7ff; outline-offset: 2px; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  label { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 40px; }
+  input[type="checkbox"] { width: 20px; height: 20px; }
+  input[type="range"] { width: 10rem; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; vertical-align: top; padding: 0.25rem 0.75rem 0.25rem 0; border-bottom: 1px solid #1c1f2a; }
+  th { font-weight: 600; white-space: nowrap; }
+  td.pass { color: #8fe3a2; white-space: nowrap; }
+  td.fail { color: #ff9a8a; white-space: nowrap; font-weight: 600; }
+  pre { margin: 0; padding: 0.6rem; background: #0c0e15; border: 1px solid #1c1f2a; overflow-x: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+  #status { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Frame pipeline and post-processing</h1>
+  <p>A synthetic test card drawn through the real pipeline: a dark ramp, exposure ramps one stop per patch, a lopsided bright ring, dots for the bloom, and two bars that test the depth hand-over. The checks measure the picture; the controls are for looking.</p>
+  <canvas id="view" aria-label="High dynamic range test card after bloom, exposure and tone mapping"></canvas>
+  <div class="bar">
+    <label>Tone curve
+      <select id="curve"><option value="0">Neutral</option><option value="1">Filmic</option></select>
+    </label>
+    <label>Exposure trim, stops <input id="trim" type="range" min="-6" max="6" step="0.5" value="0"> <output id="trimOut" for="trim">0</output></label>
+    <label><input id="auto" type="checkbox"> Automatic exposure</label>
+    <label><input id="bloom" type="checkbox" checked> Bloom</label>
+    <label><input id="dither" type="checkbox" checked> Dither</label>
+    <label><input id="moving" type="checkbox"> Scene changing</label>
+    <label>Lens cost <input id="cost" type="range" min="0" max="65536" step="512" value="0"></label>
+    <label>Bad texels
+      <select id="bad"><option value="0">None</option><option value="1">NaN, minus infinity, negative</option><option value="2">Those and plus infinity</option></select>
+    </label>
+  </div>
+  <div class="bar">
+    <button id="run" type="button">Run the checks</button>
+    <span id="status" role="status" aria-live="polite">Starting.</span>
+  </div>
+
+  <h2>What the pipeline is doing</h2>
+  <pre id="stats" aria-label="Pipeline statistics"></pre>
+
+  <h2>Checks</h2>
+  <table id="checks" aria-label="Checks"></table>
+</main>
+<script type="module" src="./post.ts"></script>
+</body>
+</html>
