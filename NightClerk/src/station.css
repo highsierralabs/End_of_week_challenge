@@ -1,0 +1,46 @@
+.nc-station {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  background: #0a1522;
+  pointer-events: none;
+}
+
+.nc-station--dawn {
+  background: #192234;
+}
+
+.nc-station__panorama {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: block;
+  width: min(100%, max(76%, 58rem));
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+  object-position: 87% 60%;
+  mask-image: linear-gradient(to right, transparent, #000 23%);
+}
+
+.nc-station::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(90deg, #08131d82 2%, #09131c38 33%, transparent 62%);
+}
+
+@media (max-width: 640px) {
+  .nc-station__panorama {
+    width: 100%;
+    object-position: 82% 58%;
+    mask-image: none;
+  }
+
+  .nc-station::after {
+    background:
+      linear-gradient(76deg, #09131fdb, #09131f8c 29%, transparent 66%),
+      linear-gradient(0deg, #09131f78, transparent 48%);
+  }
+}
