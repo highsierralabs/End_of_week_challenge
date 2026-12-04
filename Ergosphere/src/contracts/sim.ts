@@ -60,7 +60,9 @@ export interface BodyPatch {
 export type EditCommand =
   | { readonly type: 'addBody'; readonly body: Body }
   | { readonly type: 'removeBody'; readonly id: string }
-  | { readonly type: 'editBody'; readonly id: string; readonly patch: BodyPatch };
+  | { readonly type: 'editBody'; readonly id: string; readonly patch: BodyPatch }
+  /** Several edits applied in order as one step: one undo entry, one snapshot revision (CCR-7, from T20). */
+  | { readonly type: 'batch'; readonly edits: readonly EditCommand[] };
 
 export type SimCommand =
   | EditCommand

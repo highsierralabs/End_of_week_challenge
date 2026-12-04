@@ -255,6 +255,9 @@ Each request is recorded here with who asked, what changed and why.
   must force law 3; T10's "Sun as a black hole" scene now differs from the star case by 3.4e-5
   in ten years and is being checked (T07 Rev 3); T22's GLSL mirrors the old blend and must
   follow.
+- **CCR-7, 2026-12-04, from T20. Accepted.** `EditCommand` gains `batch` (several edits in
+  order as one step: one undo entry, one snapshot revision), so a shower of thrown bodies undoes
+  in one press. T08 applies each in order and settles once; T13 records one history entry.
 
 ## Decision log
 

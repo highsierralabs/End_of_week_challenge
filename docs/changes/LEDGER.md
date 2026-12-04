@@ -345,3 +345,4 @@
 | EOWC-FIX-20261204-155 | Hand Ergosphere black-hole pairs to the merger model at 12 M and match its chirp to the new post-Newtonian inspiral. |
 | EOWC-FIX-20261204-156 | Place Ergosphere planets and S-stars round a hole in its own coordinates, so the Sun as a hole leaves the planets as they were. |
 | EOWC-CHG-20261204-157 | Add the Ergosphere app shell: boot with progress, frame loop, docked panels, time bar, keys, first view, test hook and the phone layout. |
+| EOWC-CHG-20261204-158 | Let an Ergosphere edit carry a batch of edits as one undo step (CCR-7). |
