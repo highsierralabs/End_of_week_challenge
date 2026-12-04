@@ -291,3 +291,4 @@
 | EOWC-DOC-20261204-101 | Record the clean dependency install, full package digest comparison and nested desktop and touch smoke. |
 | EOWC-DOC-20261204-102 | Add the playable gallery entry, production captures, credits, operator guidance and verification instructions. |
 | EOWC-FIX-20261204-103 | Distinguish measured and rounded amplitudes in the recorder and portable outputs and retain exact native sample values. |
+| EOWC-CHG-20261204-104 | Give printed signatures physical checkboxes and a ruled space for the deciding clue. |

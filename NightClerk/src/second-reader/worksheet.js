@@ -55,7 +55,8 @@ function eventSheet(slip,index,code) {
     '<ul class="peaks">'+peaks+'</ul><div class="samples">'+sampleLink(slip,code)+'</div>'+
     '<h3>Source records</h3>'+papers.slice(0,-1).join('')+
     '<div class="signing-paper">'+papers.at(-1)+'<fieldset><legend>Your call · Event '+slot+
-    '<span class="print-id"> · '+html(code)+' · '+html(slip.time)+' local</span></legend>'+options+'</fieldset></div>'+
+    '<span class="print-id"> · '+html(code)+' · '+html(slip.time)+' local</span></legend>'+options+'</fieldset>'+
+    '<div class="pencil-copy"><strong>Deciding clue (optional)</strong><div></div><div></div></div></div>'+
     '<a class="back" href="#event-index">Event index</a></article>';
 }
 

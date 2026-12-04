@@ -99,7 +99,11 @@ async function printed(file) {
     await page.goto(url);
     assert.equal(await page.locator('article table:visible').count()>=20,true);
     assert.equal(await page.locator('input:checked').count(),0);
+    assert.equal(await page.locator('.pencil-copy:visible').count(),0);
     await page.emulateMedia({media:'print'});
+    assert.equal(await page.locator('.signing-paper .pencil-copy:visible').count(),5);
+    const box=await page.locator('.print-box').first().boundingBox();
+    assert.ok(box.width>=13 && box.height>=13);
     const seals=await page.locator('.signing-paper').evaluateAll(groups=>groups.map(group=>({
         id:group.querySelector('.print-id')?.textContent, paper:group.querySelector('.paper')!==null,
         keep:getComputedStyle(group).breakInside

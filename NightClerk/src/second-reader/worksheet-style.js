@@ -11,10 +11,10 @@ figure svg{width:100%;display:block;height:auto}figcaption,.peaks{font-size:.88r
 table{border-collapse:collapse;width:100%;font-size:.88rem;overflow-wrap:anywhere;margin:.6rem 0}caption{font-weight:650;text-align:left}td,th{padding:.35rem;text-align:left;vertical-align:top;border-bottom:1px solid #bcc6bb}
 thead th{background:#e6ebe1}fieldset{border:1px solid #879d8a;margin:1.4rem 0 .5rem;padding:.5rem .8rem}legend{font-weight:700;padding:0 .35rem}
 fieldset label{min-height:44px;display:inline-flex;gap:.45rem;align-items:center;margin-right:1rem;cursor:pointer}input{accent-color:#315950}
-.print-box,.print-id,.cover-receipt{display:none}.paper-receipt{line-height:2}.paper-receipt b{white-space:nowrap}textarea{display:block;width:100%;font:1rem/1.5 ui-monospace,monospace;padding:.5rem}
+.print-box,.print-id,.cover-receipt,.pencil-copy{display:none}.paper-receipt{line-height:2}.paper-receipt b{white-space:nowrap}textarea{display:block;width:100%;font:1rem/1.5 ui-monospace,monospace;padding:.5rem}
 [hidden]{display:none!important}
 @page{margin:12mm}
 @media print{body{background:white;color:black;font-size:10pt;max-width:none;padding:0}article{break-before:page;margin:0}article header,figure,fieldset,tr{break-inside:avoid}h2,h3,h4,caption,legend{break-after:avoid}thead{display:table-header-group}
-.samples,.back,nav>a,#receipt label,#receipt [role=status],fieldset input{display:none!important}fieldset label{min-height:0;color:black}.print-box{display:inline}
+.samples,.back,nav>a,#receipt label,#receipt [role=status],fieldset input{display:none!important}fieldset label{min-height:0;color:black}.print-box{display:inline-block;width:3.5mm;height:3.5mm;border:.3mm solid currentColor;font-size:0}.pencil-copy{display:block;margin-top:3mm;font:9pt Georgia,serif}.pencil-copy div{height:6mm;border-bottom:.2mm solid #789087}
 figure svg rect{fill:white}figure svg polyline{stroke:#1e4848}figure svg polyline:nth-of-type(2){stroke:#784c22}a{color:inherit}#receipt{break-inside:avoid}article{padding-top:3mm}table{font-size:9pt;margin:.3rem 0}td,th{padding:2pt 4pt}.paper{padding:.38rem 0;margin-bottom:.6rem}.signing-paper{break-inside:avoid}.cover-receipt{display:block}#receipt{display:none}.print-id{display:inline;font:normal 9pt ui-monospace,monospace}.signing-paper fieldset{margin:.55rem 0 0}.instrument{margin:.15rem 0 .3rem}}
 `;
