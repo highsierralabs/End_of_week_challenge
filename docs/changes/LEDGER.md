@@ -301,3 +301,4 @@
 | EOWC-CHG-20261204-111 | Link a sealed citation in live review to its original source reading and return focus without changing the active or signed evidence. |
 | EOWC-CHG-20261204-112 | Verify native keyboard and rotation, offline Chrome restart and a five-call shift imported from Android Downloads on an isolated Android 16 emulator. |
 | EOWC-CHG-20261204-113 | Give a second reader a code-only address, with offline support and independent calls, that opens directly in mobile or desktop browsers. |
+| EOWC-FIX-20261204-114 | Repeat the night, event and time on Firefox continuation sheets without altering the Chromium paper layout. |

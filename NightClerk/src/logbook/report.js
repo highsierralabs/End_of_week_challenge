@@ -5,6 +5,7 @@ import {routeBook} from '../switchboard/book.js';
 import { html, number } from '../desk/format.js';
 import {receiptFor} from '../second-reader/second-reader.js';
 import {traceFigure} from './trace-figure.js';
+import {printEventIdentity} from './print-identity.js';
 import {evidencePaper} from './packet.js';
 import {marginSummary} from '../margins/margin.js';
 import {sampleLink} from '../samples/csv.js';
@@ -33,6 +34,7 @@ function printRules(code,slips) {
       @bottom-right {content:"Page " counter(page) " of " counter(pages);font:8pt monospace;color:#374c47}
     }
     ${eventPages}
+    ${printEventIdentity('Dawn handover',code)}
     @page handover-change-log {@top-right {content:"Juniper change log"}}
     @media print {
       body {background:white;color:#152f32;max-width:none;font:10pt/1.32 system-ui,sans-serif;padding:0}

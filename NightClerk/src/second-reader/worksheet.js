@@ -9,6 +9,7 @@ import {peakLevel} from '../samples/levels.js';
 import {getExhibit} from '../exhibits/exhibit.js';
 import {formatReceipt} from './format.js';
 import {worksheetStyle} from './worksheet-style.js';
+import {printEventIdentity} from '../logbook/print-identity.js';
 
 // This is the only script embedded in the portable file, alongside the shared
 // receipt formatter. Read only the five radio groups in the recipient's copy.
@@ -69,7 +70,7 @@ export function worksheetDocument(code,slips) {
   const paperReceipt='<p class="paper-receipt"><b>'+html(code)+' /</b> _____ &nbsp; _____ &nbsp; _____ &nbsp; _____ &nbsp; _____</p>';
   const orders=ORDERS.map(o=>'<dt>'+html(o.label)+' <small>'+html(o.id.toUpperCase())+'</small></dt><dd>'+html(o.rule)+'</dd>').join('');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
-    '<title>Second-reader worksheet · '+html(code)+'</title><style>'+worksheetStyle+'</style></head><body>'+
+    '<title>Second-reader worksheet · '+html(code)+'</title><style>'+worksheetStyle+printEventIdentity('Second-reader worksheet',code)+'</style></head><body>'+
     '<header class="cover"><p class="stamp">Sable Ridge Observatory · <span>Night '+html(code)+'</span></p><h1>Second-reader worksheet</h1>'+
     '<p>Read the hut entry, strip and four source records for each event. Choose one call per event. All records are synthetic and times are station local.</p>'+
     '<h2>Standing orders</h2><dl>'+orders+'</dl><nav id="event-index" aria-label="Event index"><h2>Event index</h2><ol>'+index+'</ol>'+
