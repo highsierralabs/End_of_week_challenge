@@ -155,3 +155,8 @@ Mark each entry observed or assumed, with the date.
   `../Drumhead` and `../Endpaper` do; check theirs before inventing another way.
 - *Assumed 2026-12-03.* `AudioWorkletGlobalScope` has no `performance`, `setTimeout` or
   `TextDecoder` in every browser. The engine uses none of them.
+- *Observed 2026-12-04.* Firefox and Chromium disagree on a box with `aspect-ratio` whose `max-height` clips it inside
+  a column flex container: Firefox shrinks the auto width to keep the ratio (the scene dock drew at half its width),
+  Chromium keeps the stretched width. Give such a box an explicit `width: 100%`.
+- *Observed 2026-12-04.* Playwright's WebKit on Windows has no Web Audio (`Sound could not start: this browser has no
+  Web Audio`), so it cannot stand in for Safari here. Playwright's Firefox starts, plays and draws the studio.
