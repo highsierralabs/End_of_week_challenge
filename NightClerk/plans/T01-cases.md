@@ -1,6 +1,6 @@
 # T01 · Night ledger
 
-Status: planned
+Status: complete
 
 Owns: src/cases.js, src/library/**, tests/cases.test.js
 
@@ -20,8 +20,10 @@ Check many seeds for deterministic, complete and varied shifts, sample validity,
 
 ## Progress
 
-Planned before implementation. Update this section at the unit boundary.
+Implemented six trace families and 18 authored reconstructions. Each waveform has file, watch and wake counterparts. Every slip contains two 384-sample records and four instrument returns. Seed 41207 opens on three unequal peaks at 20:12.
+
+Four case tests passed, along with case-scoped TypeScript and ESLint checks. Across seeds 0–255, the generator produced 208 distinct family orders and 163 distinct call sequences. The broader boundary-seed test also checked sample bounds, chronology and coverage of all 18 reconstructions.
 
 ## Decisions
 
-Follow the shared foundation contract. Record changes of direction here.
+The four instrument names stay fixed across calls. Only their readings and provenance change. Two local channels can share an input path, so visual coincidence alone cannot resolve a slip. Dawn findings describe evidence regardless of the visitor’s actual call.
