@@ -59,6 +59,33 @@ $ARGUMENTS
 - Note the start time and the usage figures before the first question. The README's build cost
   (section 6) and the closeout report start from them.
 
+### Models with limits of their own
+
+The weekly meter is not the only limit. An account can also have a limit on one model, and it
+can arrive first: "You've hit your Fable limit" was observed with the weekly meter at 72%.
+Claude Code does not move to another model when that happens, and a session cannot change its
+own model. If the main session's model reaches its limit, every turn after that fails, and the
+run stops until the operator comes back, with the allowance unspent. So:
+
+- **The model the operator started the session on is the one they want building**, unless
+  their notes say otherwise. Call it the building model. The local notes say which models on
+  this account have a limit of their own and which model lasts the week; with no such note,
+  take the account's default model as the one that lasts.
+- **The main session runs on the model that lasts.** If you are running on a model with its
+  own limit, say so before the first question and ask the operator to switch the main session
+  with `/model` (this is not one of the seven questions). Their notes for this run can tell you
+  to stay on it instead; then keep the plans and a short state note current at every unit
+  boundary, so that `/model` and "Continue" can pick the run up where it stopped.
+- **The building model goes to the subagents.** Give it with `model` on the Agent tool to the
+  designer (section 5, "Design before code") and to every planning, building, review and QA
+  subagent while it lasts.
+- **When a subagent hits its model's limit, change models and carry on.** Its run ends with an
+  error that names the limit. Note the time. Start that task again as a new subagent on the
+  model that lasts, with a brief that says what the first attempt left in the tree. Send every
+  later task to that model as well, and do not try the limited model again before its reset.
+  Neither the limit nor the switch is a reason to stop: the run still ends at the allowance or
+  the reset, whichever comes first.
+
 ## 2. The seven questions
 
 You ask the operator **four initial questions, then three follow-up questions**, with
@@ -142,8 +169,29 @@ answers opened up that you cannot settle from sensible defaults.
 
 ### Design before code
 
-After the seventh answer and before any code, write the build's design in its folder and
-commit it as the first unit:
+After the seventh answer and before any code, have the build's design written in its folder
+and commit it as the first unit. **Hand the design to one subagent, the designer, on the
+building model** (section 1). The building model's planning then shapes everything after it,
+and the main session keeps its turns for directing the build. The agent that writes
+`architecture.md` is the one the build is labeled with (section 6), so do not rewrite the
+design yourself. If your main session already runs on the building model, write the design
+yourself instead.
+
+- **The brief.** Only the main session can ask the operator anything, so the brief carries
+  what the designer cannot ask: the seven answers word for word, with the options they were
+  chosen from; what you found on the machine (the GPU, the MCP servers, what is off limits);
+  the build's name, folder and slug; the repository files to read (section 3) and the earlier
+  builds' designs worth learning from; and that everything it writes is public. The designer
+  writes only inside the new folder, may install the build's dependencies and run its commands
+  there, and runs no git command that writes. Where the answers leave a choice open, it decides
+  and gives the reason in `architecture.md` rather than stopping to ask.
+- **Review it, then commit it.** Read all of it against the seven answers, the contract in
+  `docs/CHALLENGES.md` and the budget. Send what needs changing back to the same designer
+  (SendMessage) rather than editing it yourself. When it passes, commit it.
+- **If the building model reaches its limit during the design**, start a new designer on the
+  model that lasts, with a brief that says what is already in the folder. That designer
+  finishes `architecture.md`, so the build is labeled with its model.
+- Later changes to `architecture.md`, by whoever makes them, do not change the label.
 
 - **`architecture.md`**: what the app does and how it is put together, the language, the tech
   stack and the main libraries and frameworks, with the reason for each choice. A few pages, in
@@ -158,7 +206,8 @@ commit it as the first unit:
   is owned by two plans) and the tasks it depends on, then its goal, approach, the checks that
   prove it done, progress and a decision log. Shared types and interfaces belong to a first
   foundation task, finished before the tasks that use them start. Keep each plan up to date as
-  the work goes; each unit of build-out after the first version gets a plan too.
+  the work goes; each unit of build-out after the first version gets a plan too, written by a
+  planning subagent on the building model while it lasts and by you after that.
 
 ### Use the whole allowance
 
@@ -209,9 +258,10 @@ cost (below), third-party notices,
 manifest entry with a card image, a one-sentence `caption` saying what a visitor can do,
 the README's lead GIF as its `clip` (a 16:9 crop of it if it is another shape; see the `clip`
 row in `docs/CHALLENGES.md`), and `madeBy`, the model that made the build:
-`{ "agent": "Claude Code", "model": "<display name>", "id": "<model id>" }` for the model your
-main session ran on (the build cost's model row gives both; hand-off subagents and outside
-reviews are not named here), `node tools/build-readme.mjs` to put the build in the root
+`{ "agent": "Claude Code", "model": "<display name>", "id": "<model id>" }` for the model of
+the agent that wrote the build's `architecture.md`, the one that designed the build (normally
+the designer, section 5; the build cost's per-agent rows give its model id; you as orchestrator
+and the other agents that built, reviewed or tested it are not named here), `node tools/build-readme.mjs` to put the build in the root
 README's gallery, `node tools/gate.mjs` passing, the gate tuple in the last commit's body, an annotated tag `<slug>-v1.0.0`, then
 `git push --follow-tags`. Running this skill is the operator's standing approval for that one
 push. Watch the Pages run, then open the index page and your challenge on the live site and
@@ -228,7 +278,8 @@ say when that was and which release steps were still to come.
   subagents' in `<session id>/subagents/`. It reads only counts and timestamps. Run it
   where it is rather than copying it into your folder.
 - First table: start date and time, elapsed wall clock, model time summed over the agents, the
-  model or models with their ids, API responses, output tokens, input tokens (uncached / written to
+  model or models with their ids (and, if a model reached its own limit, when, and which model
+  took over), API responses, output tokens, input tokens (uncached / written to
   cache / read from cache), the cost at API prices as Claude Code metered it, the weekly meter
   at the start and when you wrote the section, and the allowance the run was given. Take the
   metered cost from the source the local notes name. If there is none, write "not metered" and do not price the tokens yourself.
@@ -252,6 +303,7 @@ Two cases where you hold the push and ask instead:
 
 End with a short report: what you built and why you chose it, the live URL, what you verified
 and how, what is unfinished or uncertain, the usage figures at start and finish, the allowance and
-how much of it the run used (and, if it stopped early, why), and the build cost's headline figures. If the
+how much of it the run used (and, if it stopped early, why), any model that reached its own
+limit and when, and the build cost's headline figures. If the
 operator keeps a memory note for this series, update it with the new build's name, tag and
 date.

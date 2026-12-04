@@ -315,3 +315,4 @@
 | EOWC-CHG-20261204-125 | Exercise a blank worksheet with Android keys and source selection, verify the five-call receipt and record the observed TalkBack focus. |
 | EOWC-DOC-20261204-126 | Record the independent lockfile install, full browser suite, historical station upgrade, reproducible build and five gallery captures. |
 | EOWC-REL-20261204-127 | Publish the Sable Ridge night desk, its receipts, five shift editions, illustrated gallery and recorded build cost. |
+| EOWC-DOC-20261204-128 | Have the Claude Code skill give the design to a designer subagent on the building model, fall back to the model that lasts when that one reaches its limit, and label each build by the model that wrote its `architecture.md`. |
