@@ -164,7 +164,10 @@ describe('engine: song replaced while playing', () => {
     expect(frames(messages)[0]!.pos.tick).toBeCloseTo(100.48, 6);
   });
 
-  it('releases a track whose notes changed and carries on from the playhead without retriggering', () => {
+  // Changed in Revision 2 (review finding 8): the first version released every held note of a track
+  // whose events changed, so the pad's 60 was cut at 100096. Now a note the new events still hold
+  // at the playhead keeps sounding, and the edit adds the new note without retriggering the old one.
+  it('keeps a sounding note through an edit elsewhere on its track and carries on without retriggering', () => {
     const kit = testKit();
     const e = new Engine(SR, kit.registry);
     const s = base();
@@ -178,7 +181,6 @@ describe('engine: song replaced while playing', () => {
     const ev = kit.instruments[0]!.events.filter((x) => x.kind === 'on' || x.kind === 'off').map((x) => [x.kind, x.pitch, x.at]);
     expect(ev).toEqual([
       ['on', 60, 0],
-      ['off', 60, 100096],
       ['on', 67, 150000],
       ['off', 67, 160000],
     ]);

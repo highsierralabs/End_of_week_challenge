@@ -1,10 +1,10 @@
 // Offline render: a song (or one section looped) to two Float32Arrays, by running a fresh engine
-// faster than real time. The export worker calls this, so a WAV holds exactly the samples a
-// visitor heard: same engine, same messages, same block grid.
+// faster than real time. The export worker calls this, so a WAV is the same engine playing the
+// same song from a fresh start (architecture section 4): same messages, same block grid.
 //
-// Before changing: the length is computed from the engine's own section lengths in samples
-// (Engine.sectionSamples), not from seconds, so the last bar ends on the sample where the engine
-// posts 'ended'. The tail starts there.
+// Before changing: the length is the engine's own count (Engine.playLength: section lengths in
+// samples, each section's fractional end carried into the next), not seconds, so the last bar
+// ends on the sample where the engine posts 'ended'. The tail starts there.
 
 import { type DspRegistry, type RenderOptions, type RenderResult, type Song } from '../../contracts';
 import { Engine } from './engine';
@@ -24,10 +24,10 @@ export function renderSong(song: Song, registry: DspRegistry, opts: RenderOption
   if (opts.section !== undefined && count > 0) {
     const section = Math.min(count - 1, Math.max(0, Math.floor(opts.section)));
     const loops = Math.max(1, Math.floor(opts.loops ?? 1));
-    body = loops * engine.sectionSamples(section);
+    body = engine.playLength(section, loops);
     if (body > 0) engine.playLoops(section, loops);
   } else {
-    for (let i = 0; i < count; i++) body += engine.sectionSamples(i);
+    body = engine.playLength(null);
     if (body > 0) engine.handle({ type: 'play', once: true });
   }
 

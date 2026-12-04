@@ -1,7 +1,7 @@
 ---
 id: T06
 title: Engine: sequencer, mixer, offline render
-status: in-progress
+status: done
 owner: Opus
 owns:
   - src/dsp/engine/
@@ -163,9 +163,9 @@ follow-up starts from a green gate.
 Progress:
 
 - [x] rack allocation fix landed; engine gate green again (2026-12-03 20:03, `npm run test:slow`)
-- [ ] drain() on an empty queue allocates nothing
-- [ ] label corrected
-- [ ] review findings addressed
+- [x] drain() on an empty queue allocates nothing
+- [x] label corrected
+- [x] review findings addressed (each one below, fixed or declined)
 
 ### Review findings for this revision (added 2026-12-03 20:35)
 
@@ -206,3 +206,31 @@ Decided by the orchestrator, not to be implemented:
   the same song rendered from a fresh start. No reset on Play.
 - **#29 Arpeggio "down" order.** The first version's reading (the "up" run reversed across the
   octaves) stands; the contract's comment is clarified to say so.
+
+### Decision log (Revision 2, 2026-12-03)
+
+One line per review finding (numbers are the review's), then the choices made on the way. The
+reviewer's demonstrations were moved into `tests/dsp/engine/` with the suite's helpers and their
+assertions unchanged; the test name starts with "finding n".
+
+- #2 Fixed. The pump tracks rise progress 0..1 (`base + t / rise`); a new rise length folds the progress reached into `base`, so the rest of the rise runs at the new speed, continuous and never past 1. With the length unchanged `base` is 0 and the arithmetic is the first version's, bit for bit. Tests: review-notes "finding 2: shortening pump release keeps the dry signal in range" (-17.4 before), and "finding 2: a release change mid-rise continues the rise ... with no jump".
+- #3 Fixed. `CompileCache` (compile.ts) compiles per track and section, keyed by content: track id, kind, section length, the clip's bars and notes (compared note by note on a hash hit, so a hash collision cannot reuse wrong events), arpeggiator settings as read, swing, and the seed and track index only for a random arpeggio. Identical keys in one song (sections sharing a clip) compile once. The tempo is not in the key: it only enters through the 1 ms minimum, so each entry records its shortest swung note and is reused at another tempo while every note exceeds both minimums by 1e-6 ticks. Only the entries the current song uses are kept. The arpeggiator now sweeps notes in and out by start and end and rebuilds the run through a per-pitch table only when the held set changes (it was a scan of every note per step plus a quadratic duplicate check). Proved bit-identical to the first version's compiler on 400 random songs and through 1,500 random edits (scratch probe, not committed). Tests: compile.slow "dense arpeggios leave room for the next audio quantum on a title edit (review finding 3, as written)" (227 ms before, 0.06 ms after) and "meets the targets on the 64-bar song"; compile.test.ts checks what is and is not compiled. Not done: moving compilation off the audio thread (the reviewer's third suggestion) needs a new message carrying compiled events, a contract change; with the cache the measured costs are below the targets, see the report.
+- #5 Fixed. A strip records its instrument seed; a song whose seed gives a track a different one replaces the instrument (the old one fades out like a removed track). Test: review-notes "finding 5: a different song with the same track ID uses the export seed" (live registry).
+- #6 Declined by the orchestrator (above). Its demonstration stays in `shots/review/` and still fails, by that decision.
+- #7 Fixed. On a tempo or swing change the engine takes the swung tick under the playhead, and sets a new origin there, playing or stopped; for a swing change it goes through the straight tick (unswing under the old swing, swing under the new). A tempo change alone keeps the swung tick unchanged, so the first version's tempo test is bit-identical. Tests: review-transport "finding 7: retiming swing does not repeat a played hit" (hits at 6000 and 9000 before), "finding 7: stop holds musical position through a tempo edit" (32 to 16 before), and a check of the position and the next hit after a swing edit.
+- #8 Fixed. When a track's events change under the playhead, the cursor is re-seeked and each pitch the sequencer holds is kept if the new events hold it at the playhead, released if not; nothing is started (no retrigger). This replaces the first version's "release its sounding notes" (Approach, "Song replaced while playing"), so the first version's transport test now expects the pad note to keep sounding; it is renamed and says why. Tests: review-notes "finding 8: editing a later note preserves the unchanged sounding gate" and "finding 8: an edit that ends the sounding note releases it at once".
+- #9 Fixed. A strip keeps two hold tables, the sequencer's (`held`) and the keys played by hand (`live`); the instrument hears noteOff for a pitch only when neither holds it. Stop, panic and a retired strip clear both (allNotesOff has released everything). Test: review-notes "finding 9: a live key remains held past the sequenced release of its pitch".
+- #10 Fixed. `play` with `once` plays the song through to its end and posts 'ended' whatever section loop is selected; the loop setting is kept and applies to the next ordinary play. The section export's counted loops are a separate mode (`counted`) that repeats its own section and no longer writes the loop setting. Tests: review-transport "finding 10: once ends with a previously selected section loop" and "finding 10: the loop still holds for ordinary playing, and a counted section export still repeats".
+- #11 Fixed. A `play` from inside a section starts the melodic notes whose span contains the playhead (chase), at the first sample, with their compiled velocity, and leaves their offs where they are; a note ending exactly on the playhead is not chased, and drum hits never are. Chased notes appear in the next frame's note-ons. Edits to the song do not chase (see #8). Tests: review-transport "finding 11: a seek into a held chord sounds the remainder" and "finding 11: a seek exactly to a note end does not chase it, and drum hits are not chased".
+- #13 Fixed. The arpeggio gate is read in its stored range 0..1; the 1 ms minimum applied later is the only floor. Test: review-notes "finding 13: a 1 percent arpeggio gate lasts gate times rate" (1200 samples before, 240 now).
+- #14 Fixed. For target "fx", the engine's own ids and the rack's known ids go where they did; any other id goes to a track called "fx" when there is one, else to the rack as before. Tests: review-notes "finding 14: a repaired track named fx accepts its mixer fast path" and "finding 14: with a track named fx, effects ids still reach the rack and the engine".
+- #23 Fixed. `FrameQueue.drain` returns one shared frozen empty array when nothing is queued. Tests: review-notes "finding 23: empty worklet drains reuse a result" (375 arrays before), and perf.slow "an empty drain allocates nothing (review finding 23)" (0.015 B per call over 200,000 calls).
+- #24 Fixed. Panic zeroes the samples of the current block not yet handed to the caller. Test: review-transport "finding 24: panic silences the next caller sample even after a short read".
+- #26 Fixed. A section boundary carries its fractional sample (`phase`) into the next section, so the transport runs on the absolute tempo grid; `renderSong` takes the same cumulative count (`Engine.playLength`). With a whole number of samples per tick (48 kHz at 120 bpm) nothing changes. This changes one first-version expectation: the busy song at 44.1 kHz lasts 1255729 samples plus the tail, not 1255730; that test now computes the length the new way and says why. Tests: grid.test.ts "finding 26: loop downbeats stay on an absolute fractional-sample tempo grid" (618048 before, 618044 now) and "finding 26: an export lasts the song on that same grid". The reviewer's demonstration renders 14 s at 44.1 kHz, over the suite's "about ten seconds" per file; it takes tens of milliseconds with logging instruments, and is kept whole in a file of its own rather than weakened or moved out of CI.
+- #27 Fixed. A section boundary on the last edge of a block is handled in that block: the song ends, and 'ended' is posted, with the block that holds its last sample. A kick on the next section's first sample is carried to the next block's first sample (`kickNext`, which live kicks already used). Tests: review-transport "finding 27: once reports ended after the exact last block" and "finding 27: a kick on a section start that falls on a block edge still pumps".
+- #28 Fixed. Each recorded note-on keeps its frame offset, and the note-ons of a block are put in sample order (stable insertion sort, in place) before a frame is posted. Test: review-notes "finding 28: frame notes follow musical time across tracks" ([62, 61] before).
+- #29 Declined by the orchestrator (above). Its demonstration stays in `shots/review/` and still fails, by that decision.
+- Also moved from the review, as regression cover for the hold tables: "a swung arpeggio releases every pitch across wraps, mute and track removal" (passed before and after).
+- The two first-version tests changed (#8 and #26 above) are the only changes to existing tests; every other first-version test passes unchanged, including the slow ones.
+- `perf.slow.test.ts` now says "registry instruments and rack" where it said "placeholder registry"; contents otherwise unchanged except the new empty-drain test.
+- `Engine` gains `playLength(section | null, loops)`, `compiled(index)` and `lastCompileCount` (for render, tests and the validation page). `sectionSamples` is kept and still means one section from its top.

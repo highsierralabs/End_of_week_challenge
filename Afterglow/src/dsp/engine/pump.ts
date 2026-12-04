@@ -5,6 +5,9 @@
 //
 // Before changing: the engine multiplies each track by 1 - mix.duck * duck.depth * (1 - env), so
 // env must stay within 0..1 and must be continuous: a jump here is a click on every ducked track.
+// The rise is tracked as progress 0..1, not as samples elapsed: a knob drag that shortens
+// duck.release mid-rise makes the rest of the rise faster, and never pushes progress past 1
+// (review finding 2, where elapsed / new length took the envelope to -17).
 
 /** Seconds the pump takes to fall to 0 after a kick. */
 export const PUMP_FALL_SECONDS = 0.005;
@@ -17,6 +20,9 @@ export class Pump {
   private stage = 0; // 0 idle at 1, 1 falling, 2 rising
   private t = 0;
   private from = 1;
+  /** Rise progress reached before the last change of rise length, and that length. */
+  private base = 0;
+  private riseAt = 0;
   private readonly fallSamples: number;
 
   constructor(sampleRate: number) {
@@ -27,6 +33,7 @@ export class Pump {
     this.env = 1;
     this.stage = 0;
     this.t = 0;
+    this.base = 0;
   }
 
   /**
@@ -37,6 +44,15 @@ export class Pump {
     let k = 0;
     const fall = this.fallSamples;
     const rise = Math.max(1, this.riseSamples);
+    // Progress is base + t / rise. With the length unchanged base stays 0 and this is the
+    // first version's t / rise, bit for bit; a new length folds what was reached into base.
+    if (rise !== this.riseAt) {
+      if (this.stage === 2) {
+        this.base += this.t / this.riseAt;
+        this.t = 0;
+      }
+      this.riseAt = rise;
+    }
     for (let i = 0; i < n; i++) {
       while (k < kickCount && kicks[k]! <= i) {
         this.from = this.env;
@@ -49,14 +65,16 @@ export class Pump {
         if (++this.t >= fall) {
           this.stage = 2;
           this.t = 0;
+          this.base = 0;
         }
       } else if (this.stage === 2) {
-        const x = this.t / rise;
-        const y = 1 - x;
+        const x = this.base + this.t / rise;
+        const y = x < 1 ? 1 - x : 0;
         this.env = 1 - y * y;
-        if (++this.t >= rise) {
+        if (++this.t >= rise || this.base + this.t / rise >= 1) {
           this.stage = 0;
           this.t = 0;
+          this.base = 0;
         }
       } else {
         this.env = 1;

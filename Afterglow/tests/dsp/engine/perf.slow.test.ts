@@ -1,5 +1,5 @@
-// Cost and allocation of `process` for a busy eight-track song.
-// The cost (with the registry's instruments) is printed, not held to a budget: it depends on the
+// Cost and allocation of `process` for a busy eight-track song, and of an empty `drain`.
+// The cost (with the registry's real instruments and rack) is printed, not held to a budget: it depends on the
 // machine and on what else runs. Allocation is measured as growth of V8's young generation across
 // many blocks after a forced collection, with instruments that allocate nothing themselves, so
 // the number belongs to the engine alone.
@@ -82,7 +82,7 @@ describe('engine: cost', () => {
     const second = half(times.subarray(BLOCKS / 2));
     const budget = (MAX_BLOCK / 48000) * 1000;
     console.log(
-      `engine process, busy 8-track song, placeholder registry, 128 frames at 48 kHz: mean ${mean.toFixed(4)} ms, ` +
+      `engine process, busy 8-track song, registry instruments and rack, 128 frames at 48 kHz: mean ${mean.toFixed(4)} ms, ` +
         `median ${sorted[BLOCKS >> 1]!.toFixed(4)} ms, p99 ${sorted[Math.floor(BLOCKS * 0.99)]!.toFixed(4)} ms ` +
         `(${((mean / budget) * 100).toFixed(1)}% of ${budget.toFixed(2)} ms); halves ${first.toFixed(4)} / ${second.toFixed(4)} ms`,
     );
@@ -96,14 +96,33 @@ describe('engine: cost', () => {
     bytesPerBlock(QUIET, true, 20000);
     const stopped = bytesPerBlock(QUIET, false, 20000);
     const playing = bytesPerBlock(QUIET, true, 20000);
-    const placeholder = bytesPerBlock(REGISTRY, true, 20000);
+    const real = bytesPerBlock(REGISTRY, true, 20000);
     console.log(
       `engine young-generation growth per 128-frame block: stopped ${stopped.toFixed(2)} B, playing ${playing.toFixed(2)} B ` +
-        `(quiet instruments); playing with the placeholder registry ${placeholder.toFixed(2)} B`,
+        `(quiet instruments); playing with the registry's instruments and rack ${real.toFixed(2)} B`,
     );
     // Nothing per block. While playing, V8 may box a velocity handed to Instrument.noteOn (about one
     // 16-byte number per note-on, fewer than one per block here); anything per block would show as more.
     expect(stopped).toBeLessThan(1);
     expect(playing).toBeLessThan(8);
+  });
+
+  it('an empty drain allocates nothing (review finding 23)', () => {
+    // The worklet drains after every block; with nothing queued that must not make garbage.
+    const e = new Engine(48000, QUIET);
+    e.handle({ type: 'song', song: busySong() });
+    e.drain();
+    const DRAINS = 200000;
+    for (let i = 0; i < DRAINS; i++) e.drain();
+    gc();
+    const before = newSpace();
+    let same = 0;
+    const first = e.drain();
+    for (let i = 0; i < DRAINS; i++) if (e.drain() === first) same++;
+    const perDrain = (newSpace() - before) / DRAINS;
+    console.log(`engine empty drain: young-generation growth ${perDrain.toFixed(3)} B per call over ${DRAINS} calls`);
+    expect(same).toBe(DRAINS);
+    // An array per call would be at least 16 bytes each.
+    expect(perDrain).toBeLessThan(1);
   });
 });

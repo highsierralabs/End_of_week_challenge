@@ -5,7 +5,9 @@
 // Before changing: every gain here moves through a per-sample one-pole smoother (about 10 ms to
 // settle), mute and solo included, so nothing a visitor does on the mixer can click. A new strip
 // starts with its smoothers already at their targets (see `settle`), so the first note of a song
-// is not faded in.
+// is not faded in. A pitch on the instrument can be held by the sequencer and by a key played by
+// hand at once (`held` and `live`); the instrument hears its noteOff only when the last of the
+// two lets go (review finding 9).
 
 import { type Instrument, type InstrumentDef, MAX_BLOCK, type ParamSpec, type TrackMix } from '../../contracts';
 
@@ -57,6 +59,8 @@ export class Strip {
   readonly id: string;
   readonly def: InstrumentDef;
   readonly inst: Instrument;
+  /** The seed the instrument was created with; a different one means a new instrument. */
+  readonly seed: number;
   /** Spec index by parameter id, and the value last set on the instrument (NaN = never). */
   readonly paramIndex: ReadonlyMap<string, number>;
   readonly applied: Float64Array;
@@ -64,6 +68,8 @@ export class Strip {
   readonly bufR = new Float32Array(MAX_BLOCK);
   /** 1 for each pitch the sequencer started and has not yet released. */
   readonly held = new Uint8Array(128);
+  /** 1 for each pitch a key played by hand holds (live noteOn without its noteOff yet). */
+  readonly live = new Uint8Array(128);
   /** Next event in the current section's compiled list. */
   cursor = 0;
   /** How far into the current block the instrument has rendered. */
@@ -98,10 +104,11 @@ export class Strip {
   private ic1R = 0;
   private ic2R = 0;
 
-  constructor(id: string, def: InstrumentDef, inst: Instrument) {
+  constructor(id: string, def: InstrumentDef, inst: Instrument, seed: number) {
     this.id = id;
     this.def = def;
     this.inst = inst;
+    this.seed = seed;
     const index = new Map<string, number>();
     def.params.forEach((spec: ParamSpec, i) => index.set(spec.id, i));
     this.paramIndex = index;
@@ -131,15 +138,22 @@ export class Strip {
     }
   }
 
+  /** Release one pitch the sequencer holds; the instrument hears it unless a key still holds it. */
+  releaseSeq(p: number): void {
+    this.held[p] = 0;
+    if (!this.live[p]) this.inst.noteOff(p);
+  }
+
   /** Release every note the sequencer holds on this strip, one noteOff each. */
   releaseHeld(): void {
     const held = this.held;
-    for (let p = 0; p < 128; p++) {
-      if (held[p]) {
-        this.inst.noteOff(p);
-        held[p] = 0;
-      }
-    }
+    for (let p = 0; p < 128; p++) if (held[p]) this.releaseSeq(p);
+  }
+
+  /** Forget every hold (the instrument has been told allNotesOff or reset). */
+  forgetHolds(): void {
+    this.held.fill(0);
+    this.live.fill(0);
   }
 
   /** Jump every smoother to its target: for a strip that has just been created. */

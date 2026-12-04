@@ -123,7 +123,10 @@ describe('engine: renderSong', () => {
     const s = busySong();
     const out = renderSong(s, REGISTRY, { sampleRate: 44100, tail: 0.5 });
     const spt = (44100 * 60) / (s.bpm * 24);
-    const expected = s.sections.reduce((n, sec) => n + Math.ceil(sec.bars * 96 * spt - 1e-7), 0) + 22050;
+    // Changed in Revision 2 (review finding 26): each section's fractional end is carried into the
+    // next, so the song lasts the whole song's ticks in samples, rounded up once (1255729 here),
+    // not the sum of each section rounded up (1255730).
+    const expected = Math.ceil(songTicks(s) * spt - 1e-7) + 22050;
     expect(out.left.length).toBe(expected);
     let peak = 0;
     for (const v of out.left) peak = Math.max(peak, Math.abs(v));
