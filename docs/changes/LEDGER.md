@@ -250,3 +250,4 @@
 | EOWC-CHG-20261204-060 | Prefer recently unseen duty stories when a returning clerk draws a fresh shift without changing existing night codes or sample data. |
 | EOWC-CHG-20261204-061 | Add an explicit local-file transfer that preserves signed evidence, checks conflicts under the same guard as signing and keeps links seed-only. |
 | EOWC-CHG-20261204-062 | Credit and reproduce the NIST broadcast wheel with an optional offline minute reader showing long, ordinary and omitted markers. |
+| EOWC-CHG-20261204-063 | Add nine original histories to mixed duty postings, with distinct crew replies and alternative evidence for every new trace. |

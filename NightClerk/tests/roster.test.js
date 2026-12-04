@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {blankShift,validShift} from '../src/core.js';
 import {dailyPosting,identify,sameNight,codeOf} from '../src/roster/identity.js';
 test('postings and their legacy identities round trip independently',()=>{
-  for(const seed of [0,41207,0xffffffff])for(const edition of ['duty','comparison','relief']){
+  for(const seed of [0,41207,0xffffffff])for(const edition of ['duty','extended','comparison','relief']){
     const shift=blankShift(seed,edition);
     assert.deepEqual(identify(codeOf(shift)),{seed,edition});
     assert.deepEqual(identify(codeOf(shift).toLowerCase()),{seed,edition}); assert.ok(validShift(shift));

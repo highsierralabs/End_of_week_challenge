@@ -2,10 +2,10 @@ import {nightCode,validSeed} from '../core.js';
 
 export function identify(value) {
   if(typeof value!=='string') return null;
-  const match=/^(C2?-)?([0-9A-Z]{7})$/i.exec(value);
+  const match=/^(C2?-|D2-)?([0-9A-Z]{7})$/i.exec(value);
   if(!match) return null;
   const prefix=match[1]?.toUpperCase();
-  const edition=prefix==='C2-'?'relief':prefix==='C-'?'comparison':'duty';
+  const edition=({'D2-':'extended','C2-':'relief','C-':'comparison'})[prefix] ?? 'duty';
   const seed=parseInt(match[2],36);
   return validSeed(seed) && nightCode(seed,edition)===value.toUpperCase()?{seed,edition}:null;
 }

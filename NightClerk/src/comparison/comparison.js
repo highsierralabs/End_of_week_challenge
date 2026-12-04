@@ -57,7 +57,7 @@ function paperPlot(exhibit) {
 }
 
 export function mountComparisonExhibit(container,slip,readingId) {
-  const exhibit=slip?.comparison && slip.checks.find(reading=>reading.id===readingId)?.exhibit;
+  const exhibit=slip?.checks?.find(reading=>reading.id===readingId)?.exhibit;
   if(!exhibit) {container.replaceChildren();return;}
   const paper=element('figure','cp-ticket');
   const caption=element('figcaption','cp-caption',exhibit.title);

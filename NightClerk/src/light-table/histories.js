@@ -1,3 +1,4 @@
+import {extraAlternates,extraLead} from '../extra-duty/extra-duty.js';
 import {instrumentReturns} from '../cases.js';
 import {ledger} from '../library/ledger.js';
 
@@ -16,6 +17,7 @@ const leadReading = {
  * @returns {import('../types.js').Slip[]}
  */
 export function alternateHistories(slip) {
+  if(slip?.extraDuty) return extraAlternates(slip);
   const slot = /^slip-([1-5])$/.exec(slip?.id);
   if (!slot || !Object.hasOwn(ledger,slip.family)) return [];
   const family = ledger[slip.family];
@@ -32,5 +34,6 @@ export function alternateHistories(slip) {
 
 /** @param {import('../types.js').Slip} slip */
 export function decidingReading(slip) {
+  if(slip?.extraDuty) return extraLead(slip);
   return slip.checks.find(reading=>reading.id===leadReading[slip.storyKey]);
 }

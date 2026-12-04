@@ -135,7 +135,7 @@ function render(focus = false, save=true) {
     '<div class="banner ' +
     (dawn ? 'dawn' : '') +
     '"><div class="landscape" id="landscape"></div><div class="frame banner-inner"><div class="hero-copy"><div class="hero-kicker"><i></i>' +
-    (dawn ? 'Day crew · Handover' : (state.edition && state.edition!=='duty'?'Night operations · Comparison desk':'Night operations · Duty station')) +
+    (dawn ? 'Day crew · Handover' : (['comparison','relief'].includes(state.edition)?'Night operations · Comparison desk':'Night operations · Duty station')) +
     '</div><h1>Night Clerk</h1><p>' +
     (dawn
       ? 'First light at Sable Ridge. The day crew has your log.'
@@ -236,7 +236,7 @@ function mountEvidence(root, slip) {
       slot.className = 'exhibit-slot';
       const body = item.querySelector('.reading-body');
       body.append(slot);
-      if (slip.comparison) {
+      if (slip.comparison || slip.extraDuty) {
         mountComparisonExhibit(slot,slip,item.dataset.id);
       } else if (item.dataset.id === 'outpost') {
         mountWitness(slot,slip);
@@ -338,7 +338,8 @@ function replaceNightUrl() {
   history.replaceState(null, '', address);
 }
 function freshNight(edition) {
-  let next=edition==='duty'?pickFreshDuty(shelf.list(),newSeed):newSeed();
+  if(edition==='duty') edition='extended';
+  let next=edition==='extended'?pickFreshDuty(shelf.list(),newSeed,'extended'):newSeed();
   while(shelf.find(next,edition)) next=(next+1)>>>0;
   switchNight(next,edition);
 }
@@ -429,7 +430,7 @@ if (askBeforeSwitch) {
   modal.addEventListener('close', replaceNightUrl, { once: true });
 } else if (requestedCode !== null && requested === null) {
   showModal(
-    '<h2 id="book-title">Unrecognized night code</h2><p>A night link carries seven letters or digits. Comparison nights start with C- or C2-. Your duty desk is ready behind this message.</p>',
+    '<h2 id="book-title">Unrecognized night code</h2><p>A night link carries seven letters or digits. Fresh duty nights can start with D2-. Comparison nights start with C- or C2-. Your duty desk is ready behind this message.</p>',
   );
   modal.addEventListener('close', replaceNightUrl, { once: true });
 }

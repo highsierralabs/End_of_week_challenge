@@ -1,3 +1,4 @@
+import {mountComparisonExhibit} from '../comparison/comparison.js';
 import {ORDERS} from '../core.js';
 import {getExhibit, mountExhibit} from '../exhibits/exhibit.js';
 import {mountWitness} from '../witness/witness.js';
@@ -22,7 +23,8 @@ function recordCard(slip,id,label,alternate) {
   const summary = node('summary','',alternate?'Inspect alternate paper':'Inspect signed paper');
   const content = node('div','lt-source');
   paper.append(summary,content);
-  if (id === 'outpost') mountWitness(content,slip);
+  if (slip.extraDuty) mountComparisonExhibit(content,slip,id);
+  else if (id === 'outpost') mountWitness(content,slip);
   else mountExhibit(content,slip,id);
   if (content.childElementCount) card.append(paper);
   return card;
