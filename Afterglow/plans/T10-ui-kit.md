@@ -9,7 +9,7 @@ owns:
   - dev/kit.html
   - dev/kit.tsx
 depends: [T00]
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # T10 UI kit and theme
@@ -195,3 +195,11 @@ Decision log (revision 2):
   39.9). `shots/kit-check-r2.mjs` keeps the other 36 unchanged, asserts that one against the
   exact rounded value and text (39.9, "39.9 Hz"), and adds 25 checks: 62 of 62 pass at 1440x900
   and 390x844 with touch.
+
+## Visitor QA fixes (2026-12-04, second pass)
+
+Decision log:
+- 2026-12-04 Toast placement (QA2: on a phone the toast after "Write it" covered the drum grid's last lane; on a desktop the toast after shortening a clip covered the scene dock's play and settings buttons). Wide (900 px and up): bottom left, over the scene dock's picture, which has nothing to press, `max-width: min(400px, 44vw - 120px)` so it ends left of the dock's buttons at every wide size (the left column is at least 440 px). Bottom right over the drawer was tried first and covered the drawer's last row of knobs (Click, Drive, Level, Pan at 1440x900); top centre would sit on the editor's toolbar, which the visitor is using right after an edit. Phone (below 900 px): centred just above the tab bar (57 px tall at 390x844, measured), `max-width: min(320px, 100vw - 32px)`, compact padding: 320x42 instead of about 358x52. A toast never covers the top bar's transport.
+- 2026-12-04 Pointer events: the toast container lets clicks through (`pointer-events: none`); a toast itself takes its own click or tap (`pointer-events: auto`) and is dismissed by it (`dismissToast(id)`, exported from `Toast.tsx`). Before, a toast inherited `none`, so a click on it pressed whatever it hid, unseen. It holds nothing focusable, so it never blocks the keyboard; the live region is unchanged.
+- 2026-12-04 `TabPanel` takes an optional `tabIndex` (the shell passes -1 on the phone's view panels so its skip links can focus the panel; the panel's name comes from its tab through `aria-labelledby`).
+- Checked by `shots/fix-final/probe.mjs` (Chromium, 1440x900 and 960x720 mouse, 390x844 touch): no toast overlaps the top bar or any of the dock's buttons or Play; on the phone the toast ends above the tab bar; a tap on the toast removes it and the page just above it takes the pointer. Screenshots `shots/fix-final/*-toast.png`. `npm run check:task -- T10` passed.

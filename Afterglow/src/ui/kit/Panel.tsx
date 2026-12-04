@@ -131,12 +131,14 @@ export interface TabPanelProps {
   active: boolean;
   children?: ComponentChildren;
   class?: string;
+  /** -1 lets script focus the panel itself (the shell's skip links do on a phone); omitted, it is not focusable. */
+  tabIndex?: number;
 }
 
 /** The content of one tab; hidden (but kept mounted) when not active. */
-export function TabPanel({ tabsId, tab, active, children, class: cls }: TabPanelProps) {
+export function TabPanel({ tabsId, tab, active, children, class: cls, tabIndex }: TabPanelProps) {
   return (
-    <div role="tabpanel" id={`${tabsId}-panel-${tab}`} aria-labelledby={`${tabsId}-tab-${tab}`} hidden={!active} class={cls}>
+    <div role="tabpanel" id={`${tabsId}-panel-${tab}`} aria-labelledby={`${tabsId}-tab-${tab}`} hidden={!active} class={cls} tabIndex={tabIndex}>
       {children}
     </div>
   );

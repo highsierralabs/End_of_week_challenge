@@ -113,6 +113,20 @@ export function Shell({ app, views, onReady }: ShellProps) {
     });
   };
 
+  /**
+   * A skip link: bring the view forward and put focus on its region (wide: the editor pane or the
+   * drawer; phone: the view's tab panel), so the next Tab enters it. The region, not a control in
+   * it, because the views are other builders' and the shell never reaches inside them.
+   */
+  const skipTo = (v: 'clip' | 'sound') => (e: Event) => {
+    e.preventDefault();
+    revealView(v);
+    requestAnimationFrame(() => {
+      const sel = wideScreen().peek() ? `[data-pane="${v === 'sound' ? 'drawer' : v}"]` : `.sh-view--${v}`;
+      root.current?.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true });
+    });
+  };
+
   const command = (cmd: SongCommand) => {
     switch (cmd) {
       case 'new':
@@ -211,6 +225,14 @@ export function Shell({ app, views, onReady }: ShellProps) {
   return (
     <>
       <div ref={root} class={`sh ${wide ? 'sh--wide' : 'sh--narrow'}`} inert={!started} aria-hidden={!started || undefined}>
+        <div class="sh-skips">
+          <a class="sh-skip" href="#" onClick={skipTo('clip')}>
+            Skip to the editor
+          </a>
+          <a class="sh-skip" href="#" onClick={skipTo('sound')}>
+            Skip to the sound
+          </a>
+        </div>
         <TopBar app={app} narrow={!wide} started={started} onCommand={command} />
         {wide ? (
           <main class={`sh-main${drawerTall ? ' sh-main--tall' : ''}`} aria-label="Studio">
@@ -257,7 +279,7 @@ export function Shell({ app, views, onReady }: ShellProps) {
           <>
             <main class="sh-main" aria-label="Studio">
               {PHONE_TABS.map((t) => (
-                <TabPanel key={t.id} tabsId="view" tab={t.id} active={view === t.id} class={`sh-view sh-view--${t.id}`}>
+                <TabPanel key={t.id} tabsId="view" tab={t.id} active={view === t.id} class={`sh-view sh-view--${t.id}`} tabIndex={-1}>
                   {view === t.id && <PhoneView app={app} views={V} view={t.id} onEditNotes={() => showView('clip')} scene={sceneProps} />}
                 </TabPanel>
               ))}

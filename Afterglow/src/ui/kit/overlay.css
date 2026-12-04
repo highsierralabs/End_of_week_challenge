@@ -170,22 +170,31 @@
 .ag-menu__item--danger { color: var(--danger); }
 .ag-menu__item--danger .ag-menu__icon { color: var(--danger); }
 
-/* Toasts. */
+/*
+ * Toasts. Placed where they cover the least (visitor QA 2026-12-04: bottom centre covered the
+ * scene dock's buttons on a desktop, and on a phone the drum grid's last lane). Wide: bottom left,
+ * over the scene dock's picture, which has nothing to press, and narrow enough to stay left of the
+ * dock's buttons (they sit at its right end; the left column is at least 440 px, so 44vw - 120 px
+ * keeps clear of them at every wide size). Bottom right was tried first and covered the drawer's
+ * last row of knobs. Never the top bar's transport. Phone: centred just above the tab bar, narrow
+ * and compact. The container lets clicks through; a toast takes its own click (Toast.tsx dismisses it).
+ */
 .ag-toasts {
   position: fixed;
-  left: 50%;
-  bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
+  left: max(var(--sp-5), env(safe-area-inset-left, 0px));
+  bottom: calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--sp-2);
   width: max-content;
-  max-width: calc(100vw - 32px);
-  transform: translateX(-50%);
+  max-width: min(400px, calc(44vw - 120px));
   pointer-events: none;
 }
 .ag-toast {
+  pointer-events: auto;
+  cursor: default;
   display: flex;
   align-items: center;
   gap: var(--sp-3);
@@ -207,6 +216,13 @@
   flex: none;
 }
 @media (max-width: 899px) {
-  /* Above a phone's bottom tab bar. */
-  .ag-toasts { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+  /* Centred just above the phone's tab bar (57 px tall at 390x844, measured 2026-12-04), narrow and compact. */
+  .ag-toasts {
+    left: 50%;
+    bottom: calc(57px + var(--sp-3) + env(safe-area-inset-bottom, 0px));
+    align-items: center;
+    max-width: min(320px, calc(100vw - 32px));
+    transform: translateX(-50%);
+  }
+  .ag-toast { padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-3); line-height: 1.35; }
 }

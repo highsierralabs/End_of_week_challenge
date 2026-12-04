@@ -116,6 +116,8 @@ body { overflow: hidden; }
 }
 .sh-dock--open .sh-dock__bar { border-bottom: 1px solid var(--rule); }
 .sh-dock__body {
+  /* Firefox shrinks an auto width to keep the ratio when max-height clamps the box (320 px, not 621). */
+  width: 100%;
   aspect-ratio: 16 / 9;
   max-height: 20vh;
 }
@@ -247,4 +249,39 @@ kbd {
   color: var(--text);
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
+}
+
+/*
+ * Skip links (visitor QA 2026-12-04, finding 11: about 55 Tab presses reached the editor). First
+ * in the studio's tab order, shown only while focused. The wrapper is fixed, so it takes no cell
+ * in the page grid; an unfocused link is visually hidden but still reachable by Tab.
+ */
+.sh-skips {
+  position: fixed;
+  top: var(--sp-3);
+  left: var(--sp-3);
+  z-index: var(--z-menu);
+  display: flex;
+  gap: var(--sp-2);
+}
+.sh-skip:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sh-skip:focus {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  padding: 0 var(--sp-5);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-2);
+  background: var(--overlay);
+  color: var(--text);
+  font-size: var(--fs-md);
+  box-shadow: var(--shadow-pop);
+  text-decoration: none;
 }
