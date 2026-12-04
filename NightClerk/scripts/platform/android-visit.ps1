@@ -2,7 +2,7 @@
 # No Android downloads, APK installs, AVD listing or physical-device discovery.
 param(
     [string]$Sdk = (Join-Path $env:LOCALAPPDATA 'Android/Sdk'),
-    [ValidateSet('visit','talkback')][string]$Mode = 'visit'
+    [ValidateSet('visit','talkback','reader')][string]$Mode = 'visit'
 )
 $ErrorActionPreference='Stop'
 $project=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path

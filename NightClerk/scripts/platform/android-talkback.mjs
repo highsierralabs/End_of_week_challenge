@@ -56,7 +56,7 @@ async function nativeFrame(page,adb,shell,filename) {
   },data);
 }
 
-export async function runTalkback({adb,shell,key,tap,openChrome,attach,openAddress}) {
+export async function runTalkback({adb,shell,key,tap,openChrome,attach,openAddress},mode='talkback') {
   const services=shell('cmd','package','query-services','--components','--user','0','-a','android.accessibilityservice.AccessibilityService');
   if(!services.split(/\r?\n/).includes(component)) {
     console.log('The Android image did not list TalkBack. Native reader visit skipped.');
@@ -68,11 +68,13 @@ export async function runTalkback({adb,shell,key,tap,openChrome,attach,openAddre
   let browser;
   try {
     await mkdir(folder,{recursive:true});
-    await openChrome();
+    const reader=mode==='reader';
+    await openChrome(reader);
     browser=await attach();
-    const page=await openAddress(browser,'http://127.0.0.1:'+port+prefix);
+    const root='http://127.0.0.1:'+port+prefix;
+    const page=await openAddress(browser,reader?root+'reader.html?night=J-0000020':root,reader?'#event-index':'#work-title');
     page.setDefaultTimeout(12000);
-    await page.getByRole('heading',{name:'Three knocks'}).waitFor();
+    await page.getByRole('heading',{name:reader?'Second-reader worksheet':'Three knocks'}).waitFor();
     // Suppress only the new guest's optional TalkBack notification prompt.
     shell('pm','set-permission-flags','com.google.android.marvin.talkback','android.permission.POST_NOTIFICATIONS','user-set','user-fixed');
     shell('settings','put','secure','enabled_accessibility_services',component);
@@ -87,6 +89,11 @@ export async function runTalkback({adb,shell,key,tap,openChrome,attach,openAddre
     assert.match(binding,/Service\[label=TalkBack, feedbackType\[FEEDBACK_SPOKEN/);
     console.log('Android '+shell('getprop','ro.build.version.release')+', Chrome '+browser.version()+', bound TalkBack '+version);
     await wait(700);
+    if(reader) {
+      const {visitWorksheet}=await import('./android-worksheet.mjs');
+      await visitWorksheet(page,{key,shell,tabTo,frame:name=>nativeFrame(page,adb,shell,'reader-'+name+'.png')});
+      return;
+    }
     await tapElement(page.getByRole('link',{name:'Checks',exact:true}),tap);
     await tabTo(page,key,'.reading[data-id=service] > summary');
     key('KEYCODE_ENTER');

@@ -312,3 +312,4 @@
 | EOWC-FIX-20261204-122 | Give public paper links stable focus targets, expose their destinations and preserve trace contrast in system palettes. |
 | EOWC-FIX-20261204-123 | Keep Firefox source introductions with their first record, preserve table continuations and avoid an empty final handover sheet. |
 | EOWC-DOC-20261204-124 | Document native Android and Firefox print observations, and check the hosted and disconnected commissioning paths alongside the game and worksheet. |
+| EOWC-CHG-20261204-125 | Exercise a blank worksheet with Android keys and source selection, verify the five-call receipt and record the observed TalkBack focus. |

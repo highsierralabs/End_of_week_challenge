@@ -42,13 +42,15 @@ async function nativeItem(match,tries=4) {
     await delay(350);
   }
 }
-async function openChrome() {
+async function openChrome(allowPackageLaunch=false) {
   key('KEYCODE_HOME');
   let entered=false;
   for(let launch=0;launch<3 && !entered;launch++) {
     const app=await nativeItem(n=>label(n)==='Chrome');
-    assert.ok(app,'Temporary guest launcher has no Chrome icon');
-    hit(app);
+    if(app) hit(app);
+    else if(allowPackageLaunch) {
+      shell('am','start','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p','com.android.chrome');
+    } else assert.fail('Temporary guest launcher has no Chrome icon');
     for(let i=0;i<16;i++) {
       if(/topResumedActivity=.*com\.android\.chrome\//.test(shell('dumpsys','activity','activities'))) {entered=true;break;}
       await delay(400);
@@ -87,7 +89,7 @@ async function attach() {
   }
   throw Error('Temporary mobile Chrome exposed no debugging endpoint.');
 }
-async function openAddress(browser,url) {
+async function openAddress(browser,url,ready='#work-title') {
   // The Android first-run activity can replace its initial native New Tab
   // target. Enter the address through Chrome's own omnibox and then attach
   // assertions to the resulting tab.
@@ -100,7 +102,7 @@ async function openAddress(browser,url) {
     shell('input','text',url);key('KEYCODE_ENTER');
     for(let i=0;i<40;i++){
       const page=browser.contexts()[0].pages().find(p=>p.url()===url);
-      if(page && await page.locator('#work-title').count().catch(()=>0)) return page;
+      if(page && await page.locator(ready).count().catch(()=>0)) return page;
       await delay(250);
     }
   }
@@ -247,9 +249,9 @@ async function transferThroughFiles(page) {
   } finally {adb('reverse','--remove','tcp:'+port);await clean.close();}
 }
 
-if(process.argv[7]==='talkback') {
+if(['talkback','reader'].includes(process.argv[7])) {
   const {runTalkback}=await import('./android-talkback.mjs');
-  await runTalkback({adb,shell,key,tap,openChrome,attach,openAddress});
+  await runTalkback({adb,shell,key,tap,openChrome,attach,openAddress},process.argv[7]);
   await new Promise(resolve=>process.stdout.write('',resolve));
   process.exit(0);
 }
