@@ -276,3 +276,4 @@
 | EOWC-CHG-20261204-086 | Exercise all eighteen known-input settings on five instruments, including the disconnected practice copy. |
 | EOWC-FIX-20261204-087 | Retain the selected public duty date through a UTC midnight rollover and offer the six preceding postings. |
 | EOWC-FIX-20261204-088 | Verify case-sensitive Pages paths and normalize the two published commissioning entry URLs when disconnected. |
+| EOWC-CHG-20261204-089 | Compare five historical papers with the two original observing reports and count independent optical observations. |

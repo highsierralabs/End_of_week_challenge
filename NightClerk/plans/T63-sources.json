@@ -1,0 +1,38 @@
+{
+  "literature_grounding": {
+    "claim": "The papers distinguish two independent visual observations of the September 1 solar brightening from drawings derived from them, a prior-day optical photograph and a magnetic record.",
+    "mode": "correctness",
+    "date_utc": "2026-12-04",
+    "tools": [
+      "Web search and primary journal facsimiles",
+      "Poppler page rendering"
+    ],
+    "queries": [
+      "1859 Carrington description singular appearance seen in the sun September 1 Hodgson on a curious appearance seen in the sun time original MNRAS '11' Hodgson Carrington OUP NASA adsabs",
+      "\"Hodgson\" \"While observing\" 1859 '11' Hodgson chronometer 11h On a curious appearance seen in the sun 1859 PDF full page 16 telescope",
+      "1859 Hodgson MNRAS 20 15 H bibcode Hodgson articles.adsabs.harvard.edu pdf 1859MNRAS 15H 11.25",
+      "\"On a curious Appearance seen in the Sun\" \"mnras20\" article-pdf"
+    ],
+    "sources": [
+      {
+        "id": "10.1093/mnras/20.1.13",
+        "title": "Description of a Singular Appearance seen in the Sun on September 1, 1859",
+        "authors_year": "R. C. Carrington, 1859",
+        "venue": "Monthly Notices of the Royal Astronomical Society 20, 13–15",
+        "url": "https://doi.org/10.1093/mnras/20.1.13"
+      },
+      {
+        "id": "10.1093/mnras/20.1.15a",
+        "title": "On a curious Appearance seen in the Sun",
+        "authors_year": "R. Hodgson, 1859",
+        "venue": "Monthly Notices of the Royal Astronomical Society 20, 15–16",
+        "url": "https://doi.org/10.1093/mnras/20.1.15a"
+      }
+    ],
+    "compared": "Carrington pp. 13–15: two projected patches, onset within 15 seconds of 11:18 Greenwich mean time, disappearance at 11:23, engraving derived from his timings, no prior exchange with Hodgson, meeting report on Kew’s magnetic record. Hodgson pp. 15–16: independent telescope and eye sketch, six-inch aperture, about five minutes ending around 11:25 a.m., Kew photograph dated the previous day.",
+    "outcome": "confirmed",
+    "detail": "The source classification and the reported times, units and precision agree with the two published reports.",
+    "residual_gaps": "The exercise counts reports of the optical flash. No new clock alignment or causal estimate is derived from the Kew magnetic trace.",
+    "principle": "Compare scientific claims with the primary observing records."
+  }
+}

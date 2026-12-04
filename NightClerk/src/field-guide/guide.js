@@ -1,3 +1,4 @@
+import {mountWitnessHistory} from '../history/witnesses.js';
 import {mountHistory} from '../history/history.js';
 import {ORDERS} from '../core.js';
 import {icon} from '../desk/icons.js';
@@ -32,6 +33,7 @@ function signalPaths(panel) {
   }
   buttons.forEach(b=>b.addEventListener('click',()=>select(b.dataset.path)));
   select(routes[0].id);
+  mountWitnessHistory(panel);
   mountHistory(panel);
 }
 

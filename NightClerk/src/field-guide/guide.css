@@ -1,3 +1,4 @@
+@import url('../history/witnesses.css');
 @import url('./archive/archive.css');
 .fg-book {
   --fg-ink: #233d42;

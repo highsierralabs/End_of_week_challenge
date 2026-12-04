@@ -1,0 +1,7 @@
+.solar-papers fieldset{border:0;padding:0;margin:6px 0}
+.solar-papers legend{font-weight:650;padding:0}
+.solar-papers label{display:flex;align-items:flex-start;gap:.6rem;margin:.5rem 0;padding:.4rem .25rem;cursor:pointer}
+.solar-papers input{flex:none;width:1.15rem;height:1.15rem;margin:.1rem 0;accent-color:#365e50}
+.solar-papers strong,.solar-papers small{display:block}
+.solar-papers small{font-size:.86rem;line-height:1.45;margin-top:.14rem}
+.fg-book .solar-papers .solar-count{border-left:3px solid #477260;padding:.5rem .7rem;font-weight:650}
