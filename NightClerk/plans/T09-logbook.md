@@ -1,6 +1,6 @@
 # T09 · Keep and exchange nights
 
-Status: planned
+Status: complete
 
 Owns: src/logbook/**, tests/logbook.test.js
 
@@ -25,3 +25,5 @@ Planned before implementation. Update this section at the unit boundary.
 ## Decisions
 
 Follow the shared foundation contract. Record changes of direction here.
+
+The local shelf restores interrupted nights and retains twelve handovers or shifts. Seed-only links prompt before switching away from an active signed shift. Standalone handovers download as offline HTML with the two recorded traces and evidence history. Checked on a fresh browser and on a browser with an existing shift.

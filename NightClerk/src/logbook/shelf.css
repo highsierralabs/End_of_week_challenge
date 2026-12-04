@@ -1,0 +1,126 @@
+.mast-actions,
+.log-actions,
+.handover-tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.mast-actions .manual {
+  padding-inline-start: 4px;
+}
+.handover-tools {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+.log-button,
+.log-link {
+  min-height: 38px;
+  border: 1px solid #a8b9af;
+  border-radius: 3px;
+  background: #fafbf3;
+  color: #214b43;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 620;
+}
+.log-button:hover,
+.log-link:hover {
+  background: #e5ede2;
+}
+.shelf-list {
+  list-style: none;
+  padding: 0;
+  margin: 20px 0;
+  border-top: 2px solid #506e60;
+}
+.shelf-list li {
+  display: grid;
+  grid-template-columns: 1fr auto 54px;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  border-bottom: 1px solid #c1ccc0;
+}
+.log-code,
+.log-stage,
+.log-here {
+  font: 600 12px/1.4 var(--mono);
+}
+.log-stage {
+  font-size: 11px;
+  color: #4b6257;
+}
+.log-here {
+  font-size: 10px;
+  text-transform: uppercase;
+  color: #355943;
+  text-align: center;
+}
+.share-box {
+  border: 1px solid var(--line);
+  padding: 14px;
+  margin: 12px 0;
+  background: #f1f3e9;
+}
+.share-box label {
+  display: block;
+  font-weight: 650;
+}
+.share-box p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.share-box input {
+  display: block;
+  width: 100%;
+  margin: 9px 0;
+  font: 13px var(--mono);
+  padding: 9px;
+  color: var(--ink);
+  border: 1px solid #9faea3;
+  background: white;
+}
+.share-box [role='status'] {
+  margin-left: 8px;
+  font-size: 13px;
+}
+.log-actions {
+  margin-top: 18px;
+  align-items: stretch;
+}
+.log-actions button {
+  width: auto;
+  flex: 1;
+}
+@media (max-width: 660px) {
+  .mast-actions {
+    gap: 10px;
+  }
+  .mast-actions .manual {
+    gap: 5px;
+  }
+}
+@media (max-width: 420px) {
+  .brand b {
+    display: none;
+  }
+  .mast-actions {
+    gap: 12px;
+  }
+  .shelf-list li {
+    gap: 6px;
+  }
+  .log-code {
+    font-size: 11px;
+  }
+  .log-stage {
+    font-size: 10px;
+  }
+  .log-actions {
+    display: grid;
+  }
+  .log-actions button {
+    min-height: 44px;
+  }
+}

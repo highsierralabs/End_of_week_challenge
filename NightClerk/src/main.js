@@ -7,6 +7,10 @@ import { html, number } from './desk/format.js';
 import { icon } from './desk/icons.js';
 import { choices, decisionSummary, docket, evidence, slipHead } from './desk/desk-view.js';
 
+import { openShelf, readCode } from './logbook/shelf.js';
+import { shelfMarkup, showShare, switchMarkup } from './logbook/view.js';
+import { downloadHandover } from './logbook/report.js';
+
 const app = document.querySelector('#app');
 const modal = /** @type {HTMLDialogElement} */ (document.querySelector('#book'));
 const announce = document.querySelector('#announcer');
@@ -16,13 +20,29 @@ try {
 } catch {
   /* The desk can operate in memory. */
 }
-let state = readShift(storage) || blankShift(41207);
+const shelf = openShelf(storage);
+const requestedCode = new URL(location.href).searchParams.get('night');
+const requestedSeed = readCode(requestedCode);
+const saved = readShift(storage);
+const hasProgress = (shift) =>
+  shift && (shift.calls.length > 0 || shift.opened.some((ids) => ids.length));
+const askBeforeSwitch =
+  requestedSeed !== null &&
+  saved &&
+  saved.seed !== requestedSeed &&
+  hasProgress(saved) &&
+  saved.calls.length < 5;
+let state =
+  requestedSeed !== null && !askBeforeSwitch
+    ? shelf.find(requestedSeed) || (saved?.seed === requestedSeed && saved) || blankShift(requestedSeed)
+    : saved || blankShift(41207);
 let slips = makeNight(state.seed);
 let lastFocus = null;
 let modalRecorder = null;
 let activeRecorder = null;
 
 function store() {
+  shelf.keep(state);
   const persisted = writeShift(storage, state);
   const status = document.querySelector('#save-state');
   if (status) status.textContent = persisted ? 'Saved on this device' : 'This visit only';
@@ -36,9 +56,11 @@ function render(focus = false) {
   app.innerHTML =
     '<header><div class="mast"><div class="frame mast-inner"><div class="brand"><span class="brand-mark">' +
     icon('ridge', 28) +
-    '</span><span>Sable Ridge <b>Observatory</b></span></div><button id="manual" class="manual">' +
+    '</span><span>Sable Ridge <b>Observatory</b></span></div><nav class="mast-actions" aria-label="Station"><button id="shelf" class="manual">' +
+    icon('list', 17) +
+    'Logbook</button><button id="manual" class="manual">' +
     icon('book', 17) +
-    'Field manual</button></div></div>' +
+    'Field manual</button></nav></div></div>' +
     '<div class="banner ' +
     (dawn ? 'dawn' : '') +
     '"><div class="landscape" id="landscape"></div><div class="frame banner-inner"><div class="hero-copy"><div class="hero-kicker"><i></i>' +
@@ -73,6 +95,7 @@ function render(focus = false) {
     ' Sable Ridge · Fictional station</span><span id="save-state"></span></div></footer>';
   mountStation(document.querySelector('#landscape'), { dawn, time, seed: state.seed });
   document.querySelector('#manual').addEventListener('click', showManual);
+  document.querySelector('#shelf').addEventListener('click', showShelf);
   if (!dawn) {
     const cleanup = /** @type {unknown} */ (
       mountRecorder(document.querySelector('#recorder'), slips[i])
@@ -103,10 +126,15 @@ function render(focus = false) {
         el.addEventListener('click', () => review(Number(el.getAttribute('data-review')))),
       );
   } else {
+    document.querySelector('#export').addEventListener('click', () => downloadHandover(state, slips));
+    document.querySelector('#share').addEventListener('click', () => {
+      showModal('<h2 id="book-title">Share this night</h2><div id="share-field"></div>');
+      showShare(modal.querySelector('#share-field'), state.seed);
+    });
     document.querySelector('#next').addEventListener('click', () => {
-      state = blankShift(newSeed());
-      slips = makeNight(state.seed);
-      render(true);
+      let next = newSeed();
+      while (shelf.find(next)) next = (next + 1) >>> 0;
+      switchNight(next);
     });
     document
       .querySelectorAll('[data-review]')
@@ -140,7 +168,7 @@ function dawnView() {
     matches +
     ' of your calls matched the standing orders. Open a slip to compare the evidence with the day crew’s finding.</p></div><button id="next" class="sign">Start another night ' +
     icon('arrow') +
-    '</button></div><div class="dawn-list">' +
+    '</button></div><div class="handover-tools"><button class="log-button" id="export">Save handover</button><button class="log-button" id="share">Share this night</button></div><div class="dawn-list">' +
     slips
       .map((s, i) => {
         const agreed = s.expected === state.calls[i];
@@ -197,6 +225,31 @@ modal.addEventListener('click', (ev) => {
       modal.close();
   }
 });
+function replaceNightUrl() {
+  const address = new URL(location.href);
+  address.searchParams.set('night', nightCode(state.seed));
+  history.replaceState(null, '', address);
+}
+function switchNight(seed) {
+  shelf.keep(state);
+  if (modal.open) modal.close();
+  state = shelf.find(seed) || blankShift(seed);
+  slips = makeNight(seed);
+  replaceNightUrl();
+  render(true);
+}
+function showShelf() {
+  showModal(shelfMarkup(shelf.list(), state.seed));
+  modal
+    .querySelector('#share-night')
+    .addEventListener('click', () => showShare(modal.querySelector('#share-field'), state.seed));
+  modal.querySelectorAll('[data-night]').forEach((button) =>
+    button.addEventListener('click', () => {
+      const seed = readCode(button.getAttribute('data-night'));
+      if (seed !== null) switchNight(seed);
+    }),
+  );
+}
 function showManual() {
   showModal('<div id="field-guide"></div>');
   mountFieldGuide(modal.querySelector('#field-guide'));
@@ -227,3 +280,14 @@ function review(index) {
   // The screen can display fresh readings here. The signed slip preserves what was read before the call.
 }
 render();
+if (askBeforeSwitch) {
+  showModal(switchMarkup(requestedSeed, state));
+  modal.querySelector('#open-linked').addEventListener('click', () => switchNight(requestedSeed));
+  modal.querySelector('#stay').addEventListener('click', () => modal.close());
+  modal.addEventListener('close', replaceNightUrl, { once: true });
+} else if (requestedCode !== null && requestedSeed === null) {
+  showModal(
+    '<h2 id="book-title">Unrecognized night code</h2><p>A night link carries seven letters or digits. Your duty desk is ready behind this message.</p>',
+  );
+  modal.addEventListener('close', replaceNightUrl, { once: true });
+}

@@ -1,0 +1,98 @@
+import { ORDERS, nightCode } from '../core.js';
+import { html, number } from '../desk/format.js';
+const label = (id) => ORDERS.find((o) => o.id === id).label;
+function traceFigure(slip) {
+  const lines = slip.channels.map((c, i) => {
+    const points = c.samples
+      .map(
+        (s, n) =>
+          ((n * 600) / (c.samples.length - 1)).toFixed(1) + ',' + (i * 61 + 54 - s * 49).toFixed(1),
+      )
+      .join(' ');
+    return (
+      '<polyline points="' +
+      points +
+      '" fill="none" stroke="' +
+      (i ? '#dcad6e' : '#86dbcf') +
+      '" stroke-width="1.5"/>'
+    );
+  });
+  return (
+    '<figure><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 120" role="img" aria-label="' +
+    html(slip.traceNote) +
+    '"><rect width="600" height="120" fill="#132837"/>' +
+    lines.join('') +
+    '</svg><figcaption>' +
+    html(slip.channels[0].label) +
+    ' (upper) · ' +
+    html(slip.channels[1].label) +
+    ' (lower) · ' +
+    slip.durationMs +
+    ' ms. ' +
+    html(slip.traceNote) +
+    '</figcaption></figure>'
+  );
+}
+export function handoverDocument(shift, slips) {
+  if (shift.calls.length !== 5 || slips.length !== 5) throw new Error('Five sealed calls are required.');
+  const code = nightCode(shift.seed);
+  const entries = slips.map((s, i) => {
+    const checks = s.checks
+      .map(
+        (c) =>
+          '<details><summary>' +
+          html(c.label) +
+          ' · ' +
+          (shift.opened[i].includes(c.id) ? 'Read before signing' : 'Unread at signing') +
+          '</summary><p>' +
+          html(c.value) +
+          ' — ' +
+          html(c.result) +
+          '</p></details>',
+      )
+      .join('');
+    return (
+      '<article><small>EVENT ' +
+      number(i) +
+      ' · ' +
+      html(s.time) +
+      ' LOCAL</small><h2>' +
+      html(s.title) +
+      '</h2><p>' +
+      html(s.entry) +
+      '</p>' +
+      traceFigure(s) +
+      '<dl><dt>Your call</dt><dd>' +
+      label(shift.calls[i]) +
+      '</dd><dt>Day crew</dt><dd>' +
+      label(s.expected) +
+      '</dd></dl><p>' +
+      html(s.finding) +
+      '</p><p><b>Deciding evidence.</b> ' +
+      html(s.decisive) +
+      '</p>' +
+      checks +
+      '</article>'
+    );
+  });
+  return (
+    '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Night ' +
+    code +
+    ' · Dawn handover</title><style>*{box-sizing:border-box}body{background:#f7f5ed;color:#162e38;font:16px/1.5 system-ui,sans-serif;max-width:52rem;padding:1.5rem;margin:auto}h1,h2{font-family:Georgia,serif;line-height:1.15}h1{font-size:3rem;margin:.4rem 0}article{margin:2rem 0;border-top:2px solid #59756c;padding-top:1rem}figure{margin:1rem 0}svg{display:block;width:100%;height:auto}figcaption,small{font:12px/1.45 monospace}dl{display:grid;grid-template-columns:auto 1fr;gap:.2rem 1rem}dd{font-weight:bold;margin:0}summary{cursor:pointer;padding:.4rem 0}footer{border-top:1px solid #a1ada1;padding:1rem 0}@media print{article{break-before:page}details{display:block}}</style><header><small>SABLE RIDGE OBSERVATORY · NIGHT ' +
+    code +
+    '</small><h1>Dawn handover</h1><p>Five signed events from Night Clerk. Kept from a fictional station shift.</p></header><main>' +
+    entries.join('') +
+    '</main><footer>All measurements and records are synthetic. This standalone copy can be read offline.</footer></html>'
+  );
+}
+export function downloadHandover(shift, slips) {
+  const data = new Blob([handoverDocument(shift, slips)], { type: 'text/html;charset=utf-8' });
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(data);
+  link.href = url;
+  link.download = 'sable-ridge-' + nightCode(shift.seed).toLowerCase() + '.html';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
