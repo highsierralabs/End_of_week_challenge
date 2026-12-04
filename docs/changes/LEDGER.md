@@ -332,3 +332,4 @@
 | EOWC-FIX-20261204-142 | Let Ergosphere disclosure titles wrap and carry their own names, add a shared search field, and write singular units at one. |
 | EOWC-CHG-20261204-143 | Add the Ergosphere render pipeline and post: staged frame, adaptive lens resolution, NaN containment, bloom, auto exposure, tone curve and dither. |
 | EOWC-CHG-20261204-144 | Add the Ergosphere scenarios: eleven known black holes, build your own, the solar system with a hole in or passing through it, and the S-stars around Sgr A*. |
+| EOWC-CHG-20261204-145 | Add the Ergosphere stellar and tidal physics: Lane-Emden polytropes, tidal radius and Hills mass, fallback rates and a Float64 SPH reference with its GPU chunk. |
