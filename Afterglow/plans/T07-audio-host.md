@@ -1,7 +1,7 @@
 ---
 id: T07
 title: Audio host: worklet, analyser, WAV, export worker, recorder
-status: planned
+status: done
 owner: Opus
 owns:
   - src/audio/
@@ -88,11 +88,23 @@ named above), `encodeWav`, `recordVideo`, `canRecordVideo`, `saveBlob`, `advance
 
 ## Progress
 
-- [ ] worklet and bundling verified in a production build
-- [ ] host (start, queueing, resume, frames, position)
-- [ ] vizFrame
-- [ ] wav, render worker
-- [ ] recorder, download
-- [ ] dev page, browser checks
+- [x] worklet and bundling verified in a production build
+- [x] host (start, queueing, resume, frames, position)
+- [x] vizFrame
+- [x] wav, render worker
+- [x] recorder, download
+- [x] dev page, browser checks
 
 ## Decision log
+
+- 2026-12-03 Worklet bundling as Drumhead does it: `import workletUrl from './worklet.ts?worker&url'` (browser.ts) with the existing `worker: { format: 'es' }`. The production build emits `assets/worklet-<hash>.js` with no import statements, referenced as `new URL('worklet-<hash>.js', import.meta.url)`, so it resolves next to the bundle under any subfolder. The export worker uses `new Worker(new URL('./renderWorker.ts', import.meta.url), { type: 'module' })`, also emitted self-contained. Only browser.ts imports these URLs, so Node tests never meet them; `createHost(env)` in host.ts takes every browser object through `HostEnv`.
+- 2026-12-03 Worklet to host: one `{ at, msgs }` post per process call, only when `drain()` returned something; `at` is `currentFrame + 128`, the audio frame at the end of the block that produced the frame. With it the host knows exactly which audio time each position belongs to, so positions carried from any frame agree, and frame cadence can be measured on the audio clock. If the engine throws, the processor posts `{ fault }` once and plays silence; the host shows `failed` with the message.
+- 2026-12-03 `positionNow` follows what is heard, not what is rendered: the audible context time is `getOutputTimestamp().contextTime` carried forward by `performance.now()` (else `currentTime - outputLatency - baseLatency`), never going back. It carries the newest stamped frame not ahead of that time (`carryPosition` in position.ts, which mirrors the engine's swing, section order, loop section, wrap and `once` end, and is tested against the real engine to within one sample), at most 0.25 s past the last frame. A small step back inside a section (clock jitter) holds the playhead; a play or a frame that disagrees with the prediction by more than 2 ticks re-anchors.
+- 2026-12-03 Engine frames reach the visualizer when their sound is heard: `vizFrame()` applies queued frames whose stamp is at or before the audible time, so a kick flashes with its sound rather than an output latency early. `onFrame` subscribers still get each frame on arrival.
+- 2026-12-03 Calls before the worklet is ready: the latest song, the coalesced parameters, the loop setting and the last play (cleared by stop or panic) are replayed in that order; live noteOn/noteOff are dropped, being stale by then. `setSong` clears queued parameters (the song carries every value). Every message flushes the parameter queue first, so the engine sees calls in order; parameters otherwise go out once per animation frame per (target, id), on a 16 ms timer when the tab is hidden.
+- 2026-12-03 `start()` resolves rather than rejects on failure: state becomes `failed` and `host.error` holds a readable sentence. A failed host can be started again (a new context). The context is made and `resume()` is called synchronously inside the gesture; Safari is asked for the `playback` audio session first, as Drumhead does. The host resumes a suspended context on any later pointerdown or keydown (capture phase), on `pageshow` and when the tab becomes visible.
+- 2026-12-03 `sampleRate` reads 48000 before start. `outputStream()` throws before start (there is no context to make it from); the MediaStreamAudioDestinationNode is made on first call and reused.
+- 2026-12-03 VizFrame mapping: impulses are set to 1 on a hit and decay with time constant T/5 (kick 300 ms, snare and clap 220 ms, hats 150 ms), snapping to 0 below 0.01. Track levels and the engine-driven fallback level are peaks on a 48 dB scale, eased up in 20 ms and down in 200 ms, and fall to 0 when no frame has come for 250 ms. Spectrum: 64 log bands 30 Hz to 16 kHz from an AnalyserNode (fftSize 2048, its own smoothing off), mean power over wide bands and interpolation in narrow ones, +3 dB per octave tilt around 1 kHz, -80..-20 dB mapped to 0..1, eased 30 ms up and 150 ms down. `level` is the analyser's RMS (times sqrt 2) on the 48 dB scale; `low` is the mean untilted band energy below 150 Hz. The wave starts at a rising zero crossing. Notes older than 8 s leave the list; note objects are pooled.
+- 2026-12-03 WAV: encoded in the export worker (only the finished file crosses back), 16-bit with TPDF dither of +-1 LSB from a fixed-seed xorshift generator, so one song always exports to the same bytes. Scale is 32767 both ways (`decodeWav` divides by 32767). Exports are always 48 kHz; tail is the engine's default 4 s unless given.
+- 2026-12-03 Video: the first supported of mp4 avc1/mp4a, webm vp9/opus, webm vp8/opus, webm, then plain mp4 (added for Safari builds that accept only the bare type). Data is collected in 1 s slices. Only the canvas track made here is stopped at the end; the audio track is the host's and shared. MediaRecorder WebM carries no duration in its header (the check seeks to the end to read it); fixing the header is left to the export task if wanted.
+- 2026-12-03 The dev page imports its song from `tests/audio/fixtures.ts` (one source for the tests and the page) and exposes its checks on `window.__audio`; scratch scripts in `shots/` (t07-check.mjs, t07-prod.mjs, t07-quirks.mjs, vite-t07.config.mjs) drive it.

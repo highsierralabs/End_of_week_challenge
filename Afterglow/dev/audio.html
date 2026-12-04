@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Afterglow audio host (dev)</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; background: #07050d; color: #e8e4f0; font: 14px/1.4 system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button { min-height: 40px; min-width: 40px; padding: 0 14px; border: 1px solid #ffffff40; border-radius: 6px; background: #120d1f; color: inherit; font: inherit; cursor: pointer; }
+  button[aria-pressed="true"] { background: #2b1d4a; border-color: #b58cff; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button:focus-visible { outline: 2px solid #7fd8ff; }
+  #meter { position: relative; width: 200px; height: 12px; border: 1px solid #ffffff40; border-radius: 3px; overflow: hidden; }
+  #meter > div { position: absolute; inset: 0 auto 0 0; width: 0; background: #ff5fc8; }
+  #pos, #state, #out { font-variant-numeric: tabular-nums; }
+  canvas { width: 100%; height: 220px; display: block; background: #05030a; border: 1px solid #ffffff20; border-radius: 6px; }
+  #out { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 12px; opacity: 0.85; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row">
+    <button id="start" type="button">Start</button>
+    <button id="play" type="button" disabled>Play</button>
+    <button id="loop" type="button" aria-pressed="false" disabled>Loop section</button>
+    <span id="state" aria-live="polite">idle</span>
+  </div>
+  <div class="row">
+    <div id="meter" role="meter" aria-label="Output level" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div></div></div>
+    <span id="pos">section 1, bar 1.1</span>
+  </div>
+  <canvas id="scope" aria-label="Spectrum and waveform"></canvas>
+  <div class="row">
+    <button id="wav" type="button">Render WAV</button>
+    <button id="video" type="button" disabled>Record 5 s video</button>
+  </div>
+  <div id="out" aria-live="polite"></div>
+</main>
+<script type="module" src="./audio.ts"></script>
+</body>
+</html>
