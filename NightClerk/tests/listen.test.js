@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeNight} from '../src/cases.js';
-import {amplitudeAt} from '../src/recorder.js';
+import {amplitudeAt,measuredInterval} from '../src/recorder.js';
 import {captureTime, channelWeights, pitches, renderVoices, voiceLevel} from '../src/listen/signal.js';
 
 const strip = (a,b,durationMs=1000) => ({durationMs, channels:[{samples:a},{samples:b}]});
@@ -63,4 +63,37 @@ test('quarter speed keeps tone identity while the actual strip envelopes take fo
     }
   }
   assert.throws(()=>renderVoices(slip,sampleRate,0),RangeError);
+});
+
+test('pinned bounds retain native fractional times and sort a backwards measurement',()=>{
+  assert.equal(measuredInterval(null,12,383,1200),null);
+  assert.equal(measuredInterval(12,12,383,1200),null);
+  assert.equal(measuredInterval(1,2,383,0),null);
+  const span=measuredInterval(149,150,383,1200);
+  assert.deepEqual(span,{startMs:149/383*1200,endMs:150/383*1200});
+  assert.deepEqual(measuredInterval(150,149,383,1200),span);
+  assert.deepEqual(measuredInterval(383,0,383,1200),{startMs:0,endMs:1200});
+});
+
+test('segment PCM follows absolute capture positions on unequal channel grids at both rates',()=>{
+  const slip=strip([.96,.23,.58],[.20,.89,.07,.68,.32],1200),sampleRate=44100;
+  for(const rate of [1,.25]) for(const [first,last] of [[3,4],[39,243],[0,383]]) {
+    const span=measuredInterval(last,first,383,slip.durationMs);
+    const voices=renderVoices(slip,sampleRate,rate,span);
+    for(const [i,voice] of voices.entries()) {
+      const frames=Math.round((span.endMs-span.startMs)*sampleRate/(1000*rate));
+      const fade=Math.min(Math.round(.004*sampleRate),Math.floor(frames/2));
+      assert.equal(voice.length,frames);
+      for(const frame of [0,Math.floor(frames/3),Math.floor(frames/2),frames-2,frames-1]) {
+        const t=span.startMs+frame/(frames-1)*(span.endMs-span.startMs);
+        const amp=amplitudeAt(slip.channels[i].samples,t/slip.durationMs);
+        const taper=Math.min(1,frame/fade,(frames-1-frame)/fade);
+        const expected=amp*voiceLevel*taper*Math.sin(2*Math.PI*pitches[i]*frame/sampleRate);
+        assert.ok(Math.abs(voice[frame]-expected)<1e-7);
+      }
+    }
+  }
+  for(const [startMs,endMs] of [[5,5],[-1,4],[0,1201],[NaN,1]]) {
+    assert.throws(()=>renderVoices(slip,sampleRate,1,{startMs,endMs}),RangeError);
+  }
 });

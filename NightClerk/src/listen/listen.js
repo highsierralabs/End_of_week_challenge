@@ -17,6 +17,7 @@ export function mountListening(container, slip, recorder) {
   root.innerHTML = `<div class="nc-replay-controls" role="group" aria-label="Capture replay">
     <button class="nc-replay-play" type="button"></button>
     <button class="nc-replay-restart" type="button" title="Restart capture" aria-label="Restart capture">${icon('restart')}</button>
+    <button class="nc-replay-interval" type="button" title="Play the measured interval from its earlier endpoint" hidden>Replay interval</button>
     <label><span>Speed</span><select class="nc-replay-speed" aria-label="Replay speed"><option value="1">1×</option><option value=".25">¼×</option></select></label>
     <label><span>Sound</span><select class="nc-replay-sound" aria-label="Replay sound"><option value="silent">Silent</option><option value="both">A + B</option><option value="a">A only</option><option value="b">B only</option></select></label>
   </div>
@@ -25,6 +26,7 @@ export function mountListening(container, slip, recorder) {
   container.replaceChildren(root);
   const play = root.querySelector('.nc-replay-play');
   const restart = root.querySelector('.nc-replay-restart');
+  const interval=/** @type {HTMLButtonElement} */(root.querySelector('.nc-replay-interval'));
   const speed = /** @type {HTMLSelectElement} */ (root.querySelector('.nc-replay-speed'));
   const sound = /** @type {HTMLSelectElement} */ (root.querySelector('.nc-replay-sound'));
   const mapping = /** @type {HTMLElement} */ (root.querySelector('.nc-replay-mapping'));
@@ -35,11 +37,25 @@ export function mountListening(container, slip, recorder) {
   let playing = false, played = false, frame = 0;
   let rate = 1, offset = 0, epoch = 0, lastDraw = 0;
   let audio = null;
+  // A backwards measurement finishes on its pin. Retain the explicitly
+  // requested pair for repeat until the clerk edits it or starts a full run.
+  let frozen=null,intervalRun=false;
+
+  function endTime() {return intervalRun?frozen.endMs:slip.durationMs;}
+  function drawInterval() {
+    const hide=!frozen && !recorder.measuredInterval();
+    if(interval.hidden!==hide) interval.hidden=hide;
+  }
+  function rangeText() {
+    return Number(frozen.startMs.toFixed(3))+'–'+Number(frozen.endMs.toFixed(3))+' ms';
+  }
+  function show(at) {recorder.showTime(at);drawInterval();}
 
   function timeMs() {
     if (!playing) return offset;
     if (audio?.output) return audio.output.timeMs();
-    return captureTime(offset,epoch,performance.now(),rate,slip.durationMs);
+    if (audio?.hold) return offset;
+    return captureTime(offset,epoch,performance.now(),rate,endTime());
   }
   function closeAudio() {
     const old = audio;
@@ -55,9 +71,9 @@ export function mountListening(container, slip, recorder) {
     closeAudio();
   }
   function drawButton() {
-    const word = playing ? 'Pause' : offset >= slip.durationMs ? 'Replay' : played && offset > 0 ? 'Resume' : 'Play';
+    const word = playing ? 'Pause' : intervalRun ? 'Resume' : offset >= slip.durationMs ? 'Replay' : played && offset > 0 ? 'Resume' : 'Play';
     play.innerHTML = icon(playing?'pause':'play')+'<span>'+word+'</span>';
-    play.setAttribute('aria-label', word+' capture');
+    play.setAttribute('aria-label', word+(intervalRun?' interval':' capture'));
     recorder.setPlaying(playing);
   }
   function pause(at=timeMs(), message='') {
@@ -65,9 +81,9 @@ export function mountListening(container, slip, recorder) {
     cancelAnimationFrame(frame);
     visualClock(at);
     if(pauseOther===pause) pauseOther=null;
-    recorder.showTime(offset);
+    show(offset);
     drawButton();
-    status.textContent=message;
+    status.textContent=message || (intervalRun?'Interval paused · '+rangeText()+'.':'');
   }
   function fallback(request) {
     if (audio !== request) return;
@@ -76,20 +92,23 @@ export function mountListening(container, slip, recorder) {
     mapping.hidden=true;
     status.textContent='Sound is unavailable. The strip continues silently.';
   }
-  async function useSound() {
-    visualClock(timeMs());
-    if (!playing || sound.value==='silent') return;
+  async function useSound(heldStart=null) {
+    visualClock(heldStart??timeMs());
+    if (!playing || sound.value==='silent' || offset>=endTime()) return;
     let request;
     try {
       const context = new AudioContext();
-      request={context,output:null,deadline:0};
+      // A short interval can finish while the device wakes. Keep its first
+      // sample until the graph starts or the bounded silent fallback takes over.
+      request={context,output:null,deadline:0,hold:intervalRun};
       audio=request;
       request.deadline=window.setTimeout(()=>fallback(request),1200);
       if(context.state!=='running') await context.resume();
       if(audio!==request) return;
       if(context.state!=='running') {fallback(request);return;}
       clearTimeout(request.deadline);
-      request.output=startVoices(context,slip,rate,sound.value,timeMs);
+      const segment=intervalRun?{startMs:offset,endMs:endTime()}:null;
+      request.output=startVoices(context,slip,rate,sound.value,timeMs,segment);
     } catch {
       if(request) fallback(request);
       else {
@@ -103,41 +122,51 @@ export function mountListening(container, slip, recorder) {
     if (!playing) return;
     if(audio?.output && audio.context.state!=='running') fallback(audio);
     const now=performance.now(), at=timeMs();
-    if(at>=slip.durationMs) {
+    if(at>=endTime()) {
       const pending=audio&&!audio.output;
       if(pending) {sound.value='silent';mapping.hidden=true;}
-      pause(slip.durationMs,pending?'Capture complete. Sound could not start.':'Capture complete.');
+      const end=endTime();
+      const message=intervalRun?'Interval complete · '+rangeText()+'.':'Capture complete.';
+      intervalRun=false;
+      pause(end,message+(pending?' Sound could not start.':''));
       return;
     }
     if(!reduced.matches || now-lastDraw>=250) {
-      recorder.showTime(at);
+      show(at);
       lastDraw=now;
     }
     frame=requestAnimationFrame(tick);
   }
-  function start(at) {
+  function start(at,segment=null) {
     if (playing) pause(at);
     pauseOther?.();
+    frozen=segment;
+    intervalRun=Boolean(segment);
     playing=played=true;
     pauseOther=pause;
     visualClock(at);
-    recorder.showTime(at);
+    show(at);
     drawButton();
-    status.textContent='';
+    status.textContent=intervalRun?'Playing interval · '+rangeText()+'.':'';
     lastDraw=0;
-    useSound();
+    useSound(intervalRun?at:null);
     tick();
   }
   play.addEventListener('click',()=>{
     if(playing) pause();
+    else if(intervalRun) start(offset>=frozen.endMs?frozen.startMs:offset,frozen);
     else start(offset>=slip.durationMs?0:offset);
+  },options);
+  interval.addEventListener('click',()=>{
+    const segment=frozen??recorder.measuredInterval();
+    if(segment) start(segment.startMs,segment);
   },options);
   restart.addEventListener('click',()=>start(0),options);
   speed.addEventListener('change',()=>{
     const here=timeMs();
     visualClock(here);
     rate=Number(speed.value);
-    if(playing) useSound();
+    if(playing) useSound(intervalRun?here:null);
   },options);
   sound.addEventListener('change',()=>{
     mapping.hidden=sound.value==='silent';
@@ -146,7 +175,12 @@ export function mountListening(container, slip, recorder) {
     if(sound.value!=='silent' && audio?.output) audio.output.mix(sound.value);
     else useSound();
   },options);
-  const unsubscribe=recorder.onInspect(at=>{
+  const unsubscribe=recorder.onInspect((at,kind)=>{
+    const wasInterval=intervalRun;
+    if(frozen) status.textContent='';
+    frozen=null;
+    intervalRun=false;
+    if(kind==='pin' && !wasInterval) {drawInterval();return;}
     played=true;
     pause(at);
   });

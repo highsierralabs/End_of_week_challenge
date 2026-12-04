@@ -2,8 +2,8 @@ import {captureTime, channelWeights, renderVoices} from './signal.js';
 
 /** The buffer timeline is wall time. Its envelope is stretched for slow replay,
  * while the pitches that distinguish the channels stay fixed. */
-export function startVoices(context, slip, rate, mode, readOffsetMs) {
-  const voices = renderVoices(slip, context.sampleRate, rate);
+export function startVoices(context, slip, rate, mode, readOffsetMs,segment=null) {
+  const voices = renderVoices(slip, context.sampleRate, rate,segment);
   const buffer = context.createBuffer(2, voices[0].length, context.sampleRate);
   voices.forEach((voice,i)=>buffer.copyToChannel(voice,i));
   const source = context.createBufferSource();
@@ -21,9 +21,11 @@ export function startVoices(context, slip, rate, mode, readOffsetMs) {
   // and nodes exist, just before starting this exact segment of the waveform.
   const offset = readOffsetMs();
   const epoch = context.currentTime;
-  source.start(epoch, offset / (1000 * rate));
+  const end=segment?.endMs??slip.durationMs;
+  if(segment) source.start(epoch,(offset-segment.startMs)/(1000*rate),(end-offset)/(1000*rate));
+  else source.start(epoch,offset/(1000*rate));
   return {
-    timeMs:()=>captureTime(offset,epoch*1000,context.currentTime*1000,rate,slip.durationMs),
+    timeMs:()=>captureTime(offset,epoch*1000,context.currentTime*1000,rate,end),
     mix(nextMode) {
       const weights=channelWeights(nextMode), now=context.currentTime;
       gains.forEach((gain,i)=>{

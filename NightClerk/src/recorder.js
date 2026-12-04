@@ -60,6 +60,12 @@ export function referenceInterval(pin, cursor, maximum, durationMs, view) {
   };
 }
 
+/** Use native steps before rounding either printed millisecond label. */
+export function measuredInterval(pin,cursor,maximum,durationMs) {
+  if(pin===null || pin===cursor || durationMs<=0) return null;
+  return {startMs:Math.min(pin,cursor)/maximum*durationMs,endMs:Math.max(pin,cursor)/maximum*durationMs};
+}
+
 const channelMarkup = index => `
   <div class="nc-rec-channel nc-rec-ch${index}">
     <div class="nc-rec-lanehead">
@@ -269,6 +275,7 @@ export function mountRecorder(container, slip, nightCode='',saveFigure) {
     pinReadout.hidden = goToPin.hidden = clearPin.hidden = false;
     setPin.textContent = 'Move pin here';
     drawCursor();
+    inspected?.(cursor/maximum*slip.durationMs,'pin');
     plot.focus();
   });
   goToPin.addEventListener('click', () => {
@@ -281,6 +288,7 @@ export function mountRecorder(container, slip, nightCode='',saveFigure) {
     for (const marker of pinMarks) marker.hidden = true;
     setPin.textContent = 'Pin cursor';
     drawCursor();
+    inspected?.(cursor/maximum*slip.durationMs,'pin');
     plot.focus();
   });
   plot.addEventListener('keydown', event => {
@@ -313,6 +321,7 @@ export function mountRecorder(container, slip, nightCode='',saveFigure) {
   drawCursor();
   return {
     transportSlot: /** @type {HTMLElement} */ (root.querySelector('.nc-rec-transport')),
+    measuredInterval:()=>measuredInterval(pin,cursor,maximum,slip.durationMs),
     offerPaper(slot,paper) {
       if(!paper) return;
       if(!alignment) {

@@ -11,6 +11,8 @@
 }
 .nc-replay-controls button { display:inline-flex; align-items:center; justify-content:center; gap:.25rem; min-height:2.1rem; }
 .nc-replay-controls button:hover, .nc-replay-controls select:hover { background:#304957; }
+.nc-replay-controls .nc-replay-interval[hidden] { display:none; }
+.nc-replay-interval { padding:.35rem .55rem; }
 .nc-replay-controls .nc-replay-play { color:#b6efdf; border-color:#527e76; background:#24453e; min-width:4.8rem; padding:.35rem .55rem; }
 .nc-replay-controls .nc-replay-play:hover { background:#335d53; }
 .nc-replay-restart { padding:.35rem; width:2.1rem; }
