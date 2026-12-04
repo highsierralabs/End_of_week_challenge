@@ -10,6 +10,7 @@
 //          CLIP_COLOURS, CLIP_DENOISE) without starting a browser.
 // VERSION HISTORY:
 //   1.0  2026-12-03  Initial release.
+//   1.1  2026-12-04  Declines the tour offered on a first visit.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -50,6 +51,11 @@ if (REUSE) {
   await page.waitForFunction(() => window.afterglow && (window.afterglow.ready || window.afterglow.error), null, { timeout: 30000 });
   await page.getByRole('button', { name: /^start/i }).first().click();
   await page.waitForFunction(() => window.afterglow.state().audio === 'running', null, { timeout: 30000 });
+  // A first visit is offered the tour; the pictures show the studio, so decline it.
+  const notNow = page.getByRole('region', { name: /tour offer/i }).getByRole('button', { name: /not now/i });
+  if (await notNow.isVisible().catch(() => false)) await notNow.click();
+  // Park the pointer in a corner: left over a knob, it would show the knob's value.
+  await page.mouse.move(2, 2);
   await page.evaluate(() => {
     const { app, store } = window.afterglow;
     const demos = app.content.demos();

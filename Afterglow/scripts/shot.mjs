@@ -9,6 +9,7 @@
 //          One ASCII line per picture with its size.
 // VERSION HISTORY:
 //   1.0  2026-12-03  Initial release.
+//   1.1  2026-12-04  Declines the tour offered on a first visit.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -42,6 +43,11 @@ async function studio(opts) {
   await page.waitForFunction(() => window.afterglow && (window.afterglow.ready || window.afterglow.error), null, { timeout: 30000 });
   await page.getByRole('button', { name: /^start/i }).first().click();
   await page.waitForFunction(() => window.afterglow.state().audio === 'running', null, { timeout: 30000 });
+  // A first visit is offered the tour; the pictures show the studio, so decline it.
+  const notNow = page.getByRole('region', { name: /tour offer/i }).getByRole('button', { name: /not now/i });
+  if (await notNow.isVisible().catch(() => false)) await notNow.click();
+  // Park the pointer in a corner: left over a knob, it would show the knob's value.
+  await page.mouse.move(2, 2);
   // The first demo, from its busiest section, so every track is sounding.
   await page.evaluate(() => {
     const { app, store } = window.afterglow;
