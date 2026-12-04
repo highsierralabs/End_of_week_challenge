@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {boundedNote, isValidMargins, marginSummary, NOTE_LIMIT} from '../src/margins/margin.js';
+import {appendProbe, boundedNote, isValidMargins, marginSummary, NOTE_LIMIT} from '../src/margins/margin.js';
 import {blankShift, readShift, writeShift} from '../src/core.js';
 import {makeNight} from '../src/cases.js';
 import {linkForNight, openShelf} from '../src/logbook/shelf.js';
@@ -25,6 +25,18 @@ test('UTF-16 bound preserves whole supplementary characters at the boundary',()=
   assert.equal(boundedNote('a'.repeat(279)+'🖋'),'a'.repeat(279));
   assert.equal(boundedNote('a'.repeat(278)+'🖋x'),'a'.repeat(278)+'🖋');
   assert.equal(boundedNote('x'.repeat(300)).length,280);
+});
+
+test('a complete recorder transcription appends within the margin limit and preserves existing text',()=>{
+  const reading='Probe 0 ms · A 0.850 · B 0.211 · Pin 1200 ms · after window · Interval −1200 ms';
+  assert.equal(appendProbe('',reading),reading);
+  const existing='  Clerk’s observation 🖋  ';
+  assert.equal(appendProbe(existing,reading),existing+'\n'+reading);
+  assert.equal(appendProbe(existing+'\n',reading),existing+'\n'+reading);
+  const exact='x'.repeat(NOTE_LIMIT-reading.length-1);
+  assert.equal(appendProbe(exact,reading),exact+'\n'+reading);
+  assert.equal(appendProbe(exact+'x',reading),null);
+  assert.equal(appendProbe('x'.repeat(NOTE_LIMIT),reading),null);
 });
 
 test('signed notes escape user text and reading metadata, and leave drafts out',()=>{

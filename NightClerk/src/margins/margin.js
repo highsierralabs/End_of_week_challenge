@@ -37,6 +37,12 @@ export function boundedNote(text) {
   return text.slice(0,end);
 }
 
+export function appendProbe(note,reading) {
+  const separator=note && !note.endsWith('\n')?'\n':'';
+  const combined=note+separator+reading;
+  return combined.length<=NOTE_LIMIT ? combined : null;
+}
+
 /** @typedef {{ note: string, cited: string[] }} Margin */
 /** @typedef {import('../types.js').Shift & {margins?: Margin[]}} AnnotatedShift */
 
@@ -72,8 +78,9 @@ function node(tag,className,text = '') {
  * @param {AnnotatedShift} shift
  * @param {number} index
  * @param {() => void} onChange
+ * @param {() => string} [readProbe]
  */
-export function mountMargin(container,slip,shift,index,onChange) {
+export function mountMargin(container,slip,shift,index,onChange,readProbe) {
   if (!hasSlot(shift,index) || index!==shift.calls.length) {
     container.innerHTML = marginSummary(shift,index,slip);
     return () => {};
@@ -100,7 +107,28 @@ export function mountMargin(container,slip,shift,index,onChange) {
   const legend = node('legend','','Cite an opened reading');
   const list = node('div','nc-margin-options-list');
   group.append(legend,list);
-  form.append(label,count,group,node('p','nc-margin-footer','Your call seals this note and its citations.'));
+  form.append(label,count);
+  const feedback=node('span','nc-margin-feedback');
+  if(readProbe) {
+    const line=node('div','nc-margin-probe');
+    const add=/** @type {HTMLButtonElement} */ (node('button','log-button','Add probe reading'));
+    add.type='button';
+    feedback.setAttribute('role','status');
+    line.append(add,feedback);
+    form.append(line);
+    add.addEventListener('click',()=>{
+      if(!editable()) return;
+      const note=appendProbe(textarea.value,readProbe());
+      if(note===null) {
+        feedback.textContent='The full reading exceeds the character limit. Shorten the note to add it.';
+        return;
+      }
+      textarea.value=note;
+      update(note,current().cited);
+      feedback.textContent='Probe reading added.';
+    },options);
+  }
+  form.append(group,node('p','nc-margin-footer','Your call seals this note and its citations.'));
   detail.append(summary,form);
   container.replaceChildren(detail);
   detail.open=Boolean(current().note || current().cited.length);
@@ -122,6 +150,7 @@ export function mountMargin(container,slip,shift,index,onChange) {
   }
   textarea.addEventListener('input',()=>{
     if (!editable()) return;
+    feedback.textContent='';
     const text=boundedNote(textarea.value);
     if (text!==textarea.value) textarea.value=text;
     update(text,current().cited);

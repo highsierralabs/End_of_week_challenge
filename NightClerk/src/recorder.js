@@ -263,6 +263,11 @@ export function mountRecorder(container, slip) {
   drawCursor();
   return {
     transportSlot: /** @type {HTMLElement} */ (root.querySelector('.nc-rec-transport')),
+    readProbe() {
+      const fields=['Probe '+clock.textContent,'A '+outputs[0].textContent,'B '+outputs[1].textContent];
+      if(pin!==null) fields.push(pinTime.textContent,interval.textContent);
+      return fields.join(' · ');
+    },
     showTime(ms) {
       const next = clamp(Math.round(ms / slip.durationMs * maximum), 0, maximum);
       if (next !== cursor) moveCursor(next);

@@ -113,7 +113,7 @@ async function store(marginEdited=false,userEdit=false) {
   }
 }
 function render(focus = false, save=true) {
-  activeRecorder?.();
+  activeRecorder?.release();
   activeRecorder = null;
   releaseMargin?.();
   releaseMargin=null;
@@ -167,7 +167,7 @@ function render(focus = false, save=true) {
     activeRecorder = mountStrip(document.querySelector('#recorder'), slips[i]);
     mountEvidence(document.querySelector('.follow'), slips[i]);
     listenChecks(document.querySelector('.follow'), i);
-    releaseMargin=mountMargin(document.querySelector('#margin'),slips[i],state,i,()=>store(true,true));
+    releaseMargin=mountMargin(document.querySelector('#margin'),slips[i],state,i,()=>store(true,true),activeRecorder.readProbe);
     document.querySelectorAll('input[name="call"]').forEach((r) =>
       r.addEventListener('change', () => {
         document.querySelector('#sign').removeAttribute('disabled');
@@ -222,7 +222,7 @@ async function signCall(index,call) {
 }
 function mountStrip(container,slip) {
   const recorder=mountRecorder(container,slip);
-  return mountListening(recorder.transportSlot,slip,recorder);
+  return {readProbe:recorder.readProbe,release:mountListening(recorder.transportSlot,slip,recorder)};
 }
 function mountEvidence(root, slip) {
   for (const item of root.querySelectorAll('details.reading')) {
@@ -316,7 +316,7 @@ function showModal(markup) {
   modal.scrollTop = 0;
 }
 modal.addEventListener('close', () => {
-  modalRecorder?.();
+  modalRecorder?.release();
   modalRecorder = null;
   modal.innerHTML = '';
   lastFocus?.focus();
