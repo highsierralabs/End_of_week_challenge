@@ -1,0 +1,16 @@
+.nc-rehearing .rh-setup, .nc-rehearing .rh-changes {
+  color: #354c43;
+  font: 500 .81rem/1.45 system-ui,sans-serif;
+  margin: .3rem 0 .7rem;
+}
+.nc-rehearing .rh-setup { border-left: 2px solid #8c9f8c; padding-left: .6rem; }
+.nc-rehearing .rh-changes { font-weight: 600; }
+.nc-rehearing .rh-difference {
+  color: #633a16;
+  background: #f6e2bc;
+  font-weight: 700;
+  text-decoration: underline dotted;
+  text-underline-offset: .15em;
+}
+.nc-rehearing .cp-ticket { padding-inline: .45rem; }
+.nc-rehearing .cp-sheet { overflow-wrap: anywhere; }

@@ -11,6 +11,7 @@ import {openRecovery} from './desk/recovery.js';
 import { mountStation } from './station.js';
 import { mountWitness } from './witness/witness.js';
 import {getExhibit,mountExhibit} from './exhibits/exhibit.js';
+import {mountRehearing} from './rehearing/rehearing.js';
 import {mountLightTable} from './light-table/light-table.js';
 import { mountFieldGuide } from './field-guide/guide.js';
 import { html, number } from './desk/format.js';
@@ -420,11 +421,14 @@ function review(index) {
           ORDERS.find((o) => o.id === state.calls[index]).label +
           '. The day crew reviews this at dawn.</p>') +
       marginSummary(state,index,slip) + '<div id="review-recorder"></div>' +
-      evidence(slip, state.opened[index], true) + (dawn && !slip.comparison?'<div id="light-table"></div>':''),
+      evidence(slip, state.opened[index], true) + (dawn?'<div id="light-table"></div>':''),
   );
   modalRecorder = mountStrip(modal.querySelector('#review-recorder'), slip);
   mountEvidence(modal.querySelector('.follow'),slip);
-  if(dawn && !slip.comparison) mountLightTable(modal.querySelector('#light-table'),slip);
+  if(dawn) {
+    const openTable=slip.comparison?mountRehearing:mountLightTable;
+    openTable(modal.querySelector('#light-table'),slip);
+  }
   // The screen can display fresh readings here. The signed slip preserves what was read before the call.
 }
 render(false,!unfinished && !initialSelection);
