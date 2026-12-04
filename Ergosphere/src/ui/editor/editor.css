@@ -143,42 +143,7 @@
 .ed-back { display: none; }
 .ed-back .ek-icon { transform: rotate(90deg); }
 
-/* A text field in the kit's look: a well with a foot rule, the label in the shared column. */
-.ed-text {
-  display: grid;
-  grid-template-columns: var(--label-w) minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--sp-4);
-  min-width: 0;
-}
-.ed-text--bare { grid-template-columns: minmax(0, 1fr); }
-.ed-text__label {
-  color: var(--c-text-dim);
-  font-size: var(--fs-sm);
-  line-height: var(--lh-tight);
-}
-.ed-text__input {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  height: var(--ctl-h);
-  margin: 0;
-  padding: 0 var(--ctl-pad);
-  border: 0;
-  border-radius: var(--r-2) var(--r-2) 0 0;
-  background: var(--c-well);
-  box-shadow: inset 0 calc(-1 * var(--rule-w)) 0 var(--c-edge);
-  color: var(--c-text);
-  font: inherit;
-  font-size: var(--fs-md);
-  text-overflow: ellipsis;
-  transition: background-color var(--t-fast) var(--ease);
-}
-.ed-text__input:hover { background: var(--c-well-hover); }
-.ed-text__input:focus-visible {
-  outline: var(--focus-w) solid var(--c-focus);
-  outline-offset: var(--rule-w);
-}
+.ed-name { min-width: 0; }
 
 /* A titled group of read-outs, and a row that holds a list with a note link beside it. */
 .ed-group,
@@ -274,7 +239,33 @@
   padding-top: var(--sp-5);
   border-top: var(--rule-w) solid var(--c-rule);
 }
-.ed-scene__link { font-family: var(--font-mono); }
+.ed-scene__label {
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+}
+/* The share link to copy by hand: read-only, so it is not the kit's text field, but looks like one. */
+.ed-scene__link {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--ctl-h);
+  margin: 0;
+  padding: 0 var(--ctl-pad);
+  border: 0;
+  border-radius: var(--r-2) var(--r-2) 0 0;
+  background: var(--c-well);
+  box-shadow: inset 0 calc(-1 * var(--rule-w)) 0 var(--c-edge);
+  color: var(--c-text);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+}
+.ed-scene__link:focus-visible {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: var(--rule-w);
+}
 .ed-dialog__text {
   margin: 0;
   color: var(--c-text);

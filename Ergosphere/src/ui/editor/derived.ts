@@ -2,20 +2,19 @@
 // its light-crossing time, its Hawking temperature and the size of its shadow from where the
 // camera is; a disk's light and hottest ring; a star's tidal radius about a hole. No page here.
 //
-// The one thing to know before changing anything: the radii and the disk values are plan T02's
-// and plan T03's functions, called and nothing more, so a read-out can never disagree with the
-// picture. Two formulas live here, and each is marked. The Hawking temperature is this plan's
-// (the backlog gives it to T15). The tidal radius is one line that plan T21 also has, in
-// src/physics/tidal: it is repeated here, not imported, because T21 is a build-out plan and a
-// first-version plan may not depend on one (AGENTS.md, plan files). The editor's test compares
-// the two whenever T21's file is in the tree, so they cannot drift apart unseen. The
-// approximations are in notes.ts.
+// The one thing to know before changing anything: nothing here is a second copy of another
+// plan's physics. The radii are plan T02's functions, the disk values plan T03's and the tidal
+// radius plan T21's, called and nothing more, so a read-out can never disagree with the picture
+// or with what the simulation does to a star. "Swallowed whole" is the same test T21's `fate`
+// applies: the tidal radius no larger than the horizon. One formula is this plan's own, the
+// Hawking temperature, and it is marked. The approximations are in the notes.
 import { dot, norm, sub, type Vec3 } from '../../contracts/math';
 import { type DiskSpec, type HoleParams } from '../../contracts/physics';
 import { C_M_S, H_PLANCK_J_S, K_BOLTZMANN_J_K, L_SUN_W, SIM_LENGTH_M } from '../../contracts/units';
 import { SIM_POWER_W, diskLuminosity, eddingtonLuminosity, peakTemperature } from '../../physics/disk/flux';
 import { kerrHole } from '../../physics/kerr/field';
 import { ergosphereRadius, horizonRadius, iscoRadius, photonOrbitRadius, shadowCurve } from '../../physics/kerr/radii';
+import { tidalRadius } from '../../physics/tidal/tidal';
 
 /** A hole's spin as the single number the radii need: the size of the vector, at most 1. */
 export function spinSize(chi: Vec3): number {
@@ -82,17 +81,6 @@ export function hawkingTemperatureKelvin(mass: number, chi = 0): number {
   return (HBAR_J_S * C_M_S * kappa) / (2 * Math.PI * K_BOLTZMANN_J_K * SIM_LENGTH_M);
 }
 
-/**
- * The distance from a hole inside which its tide pulls a star apart: R (M / m)^(1/3), with R and
- * m the star's radius and mass and M the hole's mass (Hills 1975, Nature 254, 295; Rees 1988,
- * Nature 333, 523). An order-of-magnitude rule: the true distance depends on how the star's
- * mass is spread inside it. Sim units in and out.
- */
-export function tidalRadius(holeMass: number, starMass: number, starRadius: number): number {
-  if (!(holeMass > 0) || !(starMass > 0) || !(starRadius > 0)) return 0;
-  return starRadius * Math.cbrt(holeMass / starMass);
-}
-
 export interface TidalReadout {
   /** Sim length. */
   readonly radius: number;
@@ -105,7 +93,7 @@ export interface TidalReadout {
   readonly swallowedWhole: boolean;
 }
 
-/** The tidal radius of a star about a hole, and whether the star would be swallowed whole. */
+/** The tidal radius of a star about a hole (plan T21's `tidalRadius`), and whether the star would be swallowed whole. */
 export function tidalReadout(hole: { readonly mass: number; readonly chi: Vec3 }, star: { readonly mass: number; readonly radius: number }): TidalReadout {
   const radius = tidalRadius(hole.mass, star.mass, star.radius);
   const horizon = horizonRadius(kerrHole(hole.mass, spinSize(hole.chi)));

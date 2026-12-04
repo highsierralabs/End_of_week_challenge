@@ -13,6 +13,7 @@ import { KNOWN_HOLES } from '../../../src/data/blackholes';
 import { inSimUnits } from '../../../src/data/types';
 import { SIM_POWER_W, diskLuminosity, eddingtonLuminosity, peakTemperature } from '../../../src/physics/disk/flux';
 import { kerrHole } from '../../../src/physics/kerr/field';
+import { fate, hillsMass, tidalRadius } from '../../../src/physics/tidal/tidal';
 import { ergosphereRadius, horizonRadius, iscoRadius, photonOrbitRadius } from '../../../src/physics/kerr/radii';
 import {
   SHADOW_MIN_DISTANCE_RG,
@@ -22,7 +23,6 @@ import {
   holeReadouts,
   shadowAngle,
   spinSize,
-  tidalRadius,
   tidalReadout,
 } from '../../../src/ui/editor/derived';
 import { R_SUN, rel } from './fixtures';
@@ -115,7 +115,7 @@ describe('tidal radius', () => {
   const sgrMass = sgr ? inSimUnits(sgr.mass) : 4.3e6;
 
   it('of the Sun at Sagittarius A* is about three quarters of an astronomical unit', () => {
-    // r_t = R (M / m)^(1/3) (Hills 1975, Nature 254, 295; Rees 1988, Nature 333, 523). By hand
+    // r_t = R (M / m)^(1/3) (Hills 1975, Nature 254, 295; plan T21's `tidalRadius`). By hand
     // with R = 6.957e8 m and M = 4.297e6 solar masses: 6.957e8 * 162.6 = 1.131e11 m = 0.756 au.
     const rt = tidalRadius(sgrMass, 1, R_SUN);
     expect((rt * SIM_LENGTH_M) / AU_M).toBeCloseTo(0.756, 2);
@@ -138,20 +138,19 @@ describe('tidal radius', () => {
     expect(tidalReadout({ mass: 6.5e9, chi: [0, 0, 0] }, { mass: 1.08, radius: 25.4 * R_SUN }).swallowedWhole).toBe(false);
   });
 
-  it('is the same number as plan T21’s tidal radius, whenever that plan’s file is in the tree', () => {
-    // Found by pattern, not imported: T21 is a build-out plan and this one may not depend on it.
-    const found = Object.values(import.meta.glob('../../../src/physics/tidal/tidal.ts', { eager: true })) as { tidalRadius?: (M: number, m: number, R: number) => number }[];
-    const theirs = found[0]?.tidalRadius;
-    if (!theirs) return;
-    for (const [M, m, R] of [[4.3e6, 1, R_SUN], [10, 0.6, 0.012 * R_SUN], [6.5e9, 17.75, 764 * R_SUN], [0, 1, R_SUN], [1e6, 0, R_SUN]] as const) {
-      expect(tidalRadius(M, m, R)).toBe(theirs(M, m, R));
+  it('is plan T21’s tidal radius, and "swallowed whole" is T21’s own verdict for a star that plunges', () => {
+    for (const [M, m, R, chi] of [[4.3e6, 1, R_SUN, 0], [10, 0.6, 0.012 * R_SUN, 0.5], [6.5e9, 17.75, 764 * R_SUN, 0.9], [1.2e8, 1, R_SUN, 0], [1.2e8, 1, R_SUN, 0.998], [3e8, 1, R_SUN, 0.9]] as const) {
+      const out = tidalReadout({ mass: M, chi: [0, 0, chi] }, { mass: m, radius: R });
+      expect(out.radius).toBe(tidalRadius(M, m, R));
+      // A periapsis of zero is an orbit that plunges: T21 then says disrupted or swallowed whole.
+      expect(out.swallowedWhole).toBe(fate({ mass: m, radius: R, polytrope: 3 }, kerrHole(M, chi), 0) === 'swallowed-whole');
+      expect(out.swallowedWhole).toBe(M >= hillsMass(m, R, chi));
     }
   });
 
   it('is zero, not NaN, for a star or a hole with nothing to it', () => {
-    expect(tidalRadius(0, 1, R_SUN)).toBe(0);
-    expect(tidalRadius(1e6, 0, R_SUN)).toBe(0);
-    expect(tidalRadius(1e6, 1, 0)).toBe(0);
+    expect(tidalReadout({ mass: 1e6, chi: [0, 0, 0] }, { mass: 0, radius: R_SUN })).toEqual({ radius: 0, inRg: 0, swallowedWhole: false });
+    expect(tidalReadout({ mass: 1e6, chi: [0, 0, 0] }, { mass: 1, radius: 0 })).toEqual({ radius: 0, inRg: 0, swallowedWhole: false });
     expect(tidalReadout({ mass: 0, chi: [0, 0, 0] }, { mass: 1, radius: R_SUN })).toEqual({ radius: 0, inRg: 0, swallowedWhole: false });
   });
 });

@@ -12,7 +12,7 @@ import { type Readable } from '../../contracts/ui';
 import { openOwn } from '../catalog/open';
 import { Button, Dialog, toast, useReadable } from '../kit';
 import { type EditorContext } from './context';
-import { Fine, TextField } from './fields';
+import { Fine, NameField } from './fields';
 import { KIND_LABEL } from './Inspector';
 import { constant } from './live';
 import { canRename, cleanSceneName, openScene, openedMessage, saveScene, shareScene } from './scene-io';
@@ -91,8 +91,8 @@ export function SceneSection({ ctx }: { readonly ctx: EditorContext }) {
   return (
     <div class="ed-scene">
       {canRename(app)
-        ? <TextField label="Scene name" value={name} onCommit={(text) => { const next = cleanSceneName(text); if (next) app.renameScene?.(next); }} />
-        : <p class="ed-scene__name"><span class="ed-text__label">Scene name</span><span>{name || 'Untitled'}</span></p>}
+        ? <NameField label="Scene name" value={name} onCommit={(text) => { const next = cleanSceneName(text); if (next) app.renameScene?.(next); }} />
+        : <p class="ed-scene__name"><span class="ed-scene__label">Scene name</span><span>{name || 'Untitled'}</span></p>}
       <Fine>{summaryOf(items.map((i) => KIND_LABEL[i.kind]))}</Fine>
 
       <div class="ed-actions ed-actions--stack">
@@ -143,7 +143,7 @@ export function SceneSection({ ctx }: { readonly ctx: EditorContext }) {
       >
         <p class="ed-dialog__text">The link could not be put on the clipboard. Copy it from here:</p>
         <input
-          class="ed-text__input ed-scene__link"
+          class="ed-scene__link"
           type="text"
           readOnly
           aria-label="Share link"

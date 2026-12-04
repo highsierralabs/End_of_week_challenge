@@ -31,6 +31,7 @@ import {
   escapeVelocity,
   extentOf,
   fromRelative,
+  heldBodiesOf,
   holeSpec,
   mintId,
   newBody,
@@ -73,10 +74,16 @@ describe('reading the snapshot', () => {
     expect(bodiesOf(null)).toEqual([]);
   });
 
-  it('leaves out a body that is resolved into gas', () => {
+  it('leaves out a body that is resolved into gas, but still knows the worker holds it', () => {
     const s = snap(hole('h', 10), star('s', [100, 0, 0]));
     const ghosted = { ...s, meta: s.meta.map((m) => (m.id === 's' ? { ...m, ghost: true } : m)) };
     expect(bodiesOf(ghosted).map((b) => b.id)).toEqual(['h']);
+    expect(heldBodiesOf(ghosted).map((b) => b.id)).toEqual(['h', 's']);
+    expect(heldBodiesOf(null)).toEqual([]);
+    // Ids, names and the limits are worked out over what is held.
+    expect(newBody(starSpec(STAR_TYPES[0]!), heldBodiesOf(ghosted), null, null).id).not.toBe('s');
+    const held = heldBodiesOf({ ...snap(star('star-1', [100, 0, 0])), meta: snap(star('star-1', [100, 0, 0])).meta.map((m) => ({ ...m, ghost: true })) });
+    expect(newBody(starSpec(STAR_TYPES[0]!), held, null, null).id).toBe('star-2');
   });
 });
 

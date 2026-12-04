@@ -110,6 +110,23 @@ export function bodiesOf(snapshot: SimSnapshot | null): BodyView[] {
   return out;
 }
 
+/**
+ * Every body the worker holds, ghosts included. A star resolved into gas is not shown or edited,
+ * but it is still in the world: it keeps its id and its name, counts towards the scene's
+ * limits and still pulls. So this, not `bodiesOf`, is what a new body's id, its name, the
+ * limits and its place are worked out against (Rev 2: an id minted over the visible bodies
+ * alone could repeat a ghost's, and the worker refused the add).
+ */
+export function heldBodiesOf(snapshot: SimSnapshot | null): BodyView[] {
+  if (!snapshot) return [];
+  const out: BodyView[] = [];
+  for (let i = 0; i < snapshot.n; i++) {
+    const b = bodyAt(snapshot, i);
+    if (b) out.push(b);
+  }
+  return out;
+}
+
 /** The parameters the Kerr functions take, for a body that is a hole. */
 export function holeParamsOf(b: Pick<BodyView, 'mass' | 'chi' | 'pos' | 'vel'>): HoleParams {
   return { mass: b.mass, chi: b.chi, pos: b.pos, vel: b.vel };
@@ -429,7 +446,7 @@ export function uniqueName(base: string, taken: ReadonlySet<string>): string {
   return `${stem} ${n}`;
 }
 
-/** Why no more bodies of this kind can be added, in a visitor's words; null when one can. */
+/** Why no more bodies of this kind can be added, in a visitor's words; null when one can. `bodies` is every body the worker holds (`heldBodiesOf`): a ghost counts. */
 export function addRefusal(kind: BodyKind, bodies: readonly Pick<BodyView, 'kind'>[]): string | null {
   const probes = bodies.filter((b) => b.kind === 'probe').length;
   const massive = bodies.length - probes;
@@ -561,7 +578,7 @@ export function makeBody(spec: NewBodySpec, id: string, name: string, at: Kinema
   }
 }
 
-/** The new body the add menu makes: `spec` with a fresh id and name, placed by `placeNewBody`. */
+/** The new body the add menu makes: `spec` with a fresh id and name, placed by `placeNewBody`. `bodies` is every body the worker holds (`heldBodiesOf`), so the id and the name are free of a ghost's too. */
 export function newBody(spec: NewBodySpec, bodies: readonly BodyView[], focusId: string | null, camera: PlacementCamera | null): Body {
   const id = mintId(spec.kind, new Set(bodies.map((b) => b.id)));
   const name = uniqueName(spec.name, new Set(bodies.map((b) => b.name)));
@@ -575,6 +592,7 @@ export const COPY_LEAD = (20 * Math.PI) / 180;
  * A copy of `body` that does not sit on top of it. When the body goes round something, the copy
  * is the same orbit a little further on (turned about the orbit's axis, so it has the same
  * shape and speed). Otherwise it is set a few of its own sizes to one side, moving alike.
+ * `bodies` is every body the worker holds (`heldBodiesOf`).
  */
 export function copyOf(body: BodyView, bodies: readonly BodyView[]): Body {
   const id = mintId(body.kind, new Set(bodies.map((b) => b.id)));

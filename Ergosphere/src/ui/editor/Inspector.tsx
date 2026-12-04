@@ -35,7 +35,7 @@ import {
 import { LABELS } from './actions';
 import { type EditorContext, type HoleItem, type StarItem, type SteadyBody } from './context';
 import { SHADOW_MIN_DISTANCE_RG, diskReadouts, holeReadouts, shadowAngle, tidalReadout } from './derived';
-import { type EditorUnits, EDDINGTON, Fine, KELVIN, NoteLink, TextField, lengthFor, useUnits } from './fields';
+import { type EditorUnits, EDDINGTON, Fine, KELVIN, NameField, NoteLink, lengthFor, useUnits } from './fields';
 import { inGravitationalRadii, physicalLength, showAngle, showKelvin, showNumber, showPercent, showQuantity } from './format';
 import { derive } from './live';
 import { MASS_MAX, MASS_MIN, holeParamsOf, spinPolar, starTypeMatching } from './model';
@@ -104,7 +104,7 @@ export function Inspector({ ctx, id, onBack, onChanged }: InspectorProps) {
           <IconButton icon="trash" label={`Delete ${b.name}`} onClick={remove} />
         </span>
       </div>
-      <TextField label="Name" value={b.name} onCommit={(name) => ctx.run(actions.rename(id, name))} onEditing={ctx.onEditing} />
+      <NameField label="Name" value={b.name} onCommit={(name) => ctx.run(actions.rename(id, name))} onEditing={ctx.onEditing} />
 
       {b.kind === 'blackhole' && <HoleForm ctx={ctx} b={b} units={units} />}
       {b.kind === 'star' && <StarForm ctx={ctx} b={b} units={units} />}

@@ -43,13 +43,21 @@ export interface Recorder extends ActionServices {
   /** Replace the scene, as time passing in the worker would, and publish a snapshot of it. */
   setScene(scene: Scene): void;
   body(id: string): Body;
+  /** Mark a body as resolved into gas: the worker still holds it, and its meta says `ghost`. */
+  resolve(id: string): void;
 }
 
 /** A stand-in for the services that applies each edit at once and remembers every call. */
 export function recorder(...bodies: Body[]): Recorder {
   const client = new FakeClient();
   client.send({ type: 'load', scene: sceneOf(...bodies) });
-  const snapshot = signal<SimSnapshot | null>(snapshotOf(client.scene, client.rev));
+  const ghosts = new Set<string>();
+  // The world as a snapshot, with the bodies marked as resolved into gas shown as ghosts.
+  const shot = (): SimSnapshot => {
+    const s = snapshotOf(client.scene, client.rev);
+    return ghosts.size === 0 ? s : { ...s, meta: s.meta.map((m) => (ghosts.has(m.id) ? { ...m, ghost: true } : m)) };
+  };
+  const snapshot = signal<SimSnapshot | null>(shot());
   const calls: { label: string; command: EditCommand }[] = [];
   return {
     client,
@@ -58,17 +66,21 @@ export function recorder(...bodies: Body[]): Recorder {
     edit(label, command) {
       calls.push({ label, command });
       client.send(command);
-      snapshot.value = snapshotOf(client.scene, client.rev);
+      snapshot.value = shot();
     },
     scene: () => client.scene,
     setScene(scene) {
       client.scene = scene;
-      snapshot.value = snapshotOf(client.scene, client.rev);
+      snapshot.value = shot();
     },
     body(id) {
       const b = client.scene.bodies.find((x) => x.id === id);
       if (!b) throw new Error(`no body "${id}"`);
       return b;
+    },
+    resolve(id) {
+      ghosts.add(id);
+      snapshot.value = shot();
     },
   };
 }

@@ -348,3 +348,4 @@
 | EOWC-CHG-20261204-158 | Let an Ergosphere edit carry a batch of edits as one undo step (CCR-7). |
 | EOWC-CHG-20261204-159 | Apply Ergosphere batch edits in the worker as one step and load the main-thread fallback lazily. |
 | EOWC-CHG-20261204-160 | Record an Ergosphere batch of edits as one undo entry in the store. |
+| EOWC-FIX-20261204-161 | Keep new Ergosphere bodies clear of ids held by stars resolved into gas, and share the tidal radius and text field. |

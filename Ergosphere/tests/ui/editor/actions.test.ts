@@ -17,9 +17,9 @@ import { circularSpeed, propagateKepler } from '../../../src/physics/orbits/kepl
 import { buildStore } from '../../../src/state/store';
 import { type EditorActions, LABELS, createActions } from '../../../src/ui/editor/actions';
 import { DEFAULT_DISK } from '../../../src/ui/editor/derived';
-import { type ElementForm, SPEED_MAX, bodyOf, elementForm, holeSpec, probeSpec, starSpec } from '../../../src/ui/editor/model';
+import { type ElementForm, SPEED_MAX, bodiesOf, bodyOf, elementForm, holeSpec, probeSpec, starSpec } from '../../../src/ui/editor/model';
 import { FakeClient, tick } from '../../state/fake-client';
-import { AU, M_EARTH, hole, planet, probe, recorder, rel, sceneOf, star } from './fixtures';
+import { AU, M_EARTH, R_SUN, hole, planet, probe, recorder, rel, sceneOf, star } from './fixtures';
 
 const circular = (r: number, mu: number): Vec3 => [0, circularSpeed(r, mu), 0];
 const base = (): Body[] => [
@@ -264,6 +264,34 @@ describe('what the edits hold', () => {
     expect(app.body('planet-1').name).toBe('p copy');
     a.remove('p');
     expect(app.scene().bodies.some((b) => b.id === 'p')).toBe(false);
+  });
+
+  it('a star resolved into gas keeps its id, its name and its place in the count (Rev 2)', () => {
+    const sun = STAR_TYPES.find((t) => t.id === 'g-dwarf')!;
+    const app = recorder(hole('hole-1', 1e6), { ...star('star-1', [100 * AU, 0, 0], circular(100 * AU, 1e6)), name: sun.name });
+    app.resolve('star-1');
+    const a = createActions(app);
+    // The ghost is not in the list the visitor sees, but the worker still holds "star-1".
+    expect(bodiesOf(app.snapshot.peek()).map((b) => b.id)).toEqual(['hole-1']);
+    const added = a.add(starSpec(sun));
+    expect(added).toMatchObject({ ok: true, id: 'star-2' });
+    expect(app.body('star-2').name).toBe(`${sun.name} 2`);
+    expect(new Set(app.scene().bodies.map((b) => b.id)).size).toBe(3);
+    // And the new star is put clear of where the resolved one still is.
+    expect(norm(sub(app.body('star-2').pos, app.body('star-1').pos))).toBeGreaterThan(3 * 2 * R_SUN);
+    const copy = a.duplicate('star-2');
+    expect(copy).toMatchObject({ ok: true, id: 'star-3' });
+  });
+
+  it('ghosts count towards the most a scene holds (Rev 2)', () => {
+    const many = Array.from({ length: MAX_MASSIVE_BODIES }, (_, i) => star(`s${i}`, [i * AU, 0, 0]));
+    const app = recorder(...many);
+    for (let i = 0; i < 10; i++) app.resolve(`s${i}`);
+    expect(bodiesOf(app.snapshot.peek())).toHaveLength(MAX_MASSIVE_BODIES - 10);
+    const a = createActions(app);
+    expect(a.add(holeSpec())).toMatchObject({ ok: false });
+    expect(a.duplicate('s20')).toMatchObject({ ok: false });
+    expect(app.calls).toHaveLength(0);
   });
 
   it('add asks the camera where to put the body, and survives a camera that is not ready', () => {

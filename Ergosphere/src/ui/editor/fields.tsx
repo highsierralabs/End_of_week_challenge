@@ -1,66 +1,58 @@
-// Small pieces the editor's sections share (plan T15): a text field for names, the unit
-// wiring every Quantity gets, a link to a physics note, and a line of plain explanation.
+// Small pieces the editor's sections share (plan T15): a name field, the unit wiring every
+// Quantity gets, a link to a physics note, and a line of plain explanation.
 //
 // The one thing to know before changing anything: units are the visitor's, not a field's. Every
 // length field shows the one length unit chosen in the app's preferences and, when the visitor
 // picks another from any field's menu (or types "3 au"), changes that preference, so all
-// lengths and every read-out follow. The kit has no text field of its own, so the one here
-// keeps to the kit's tokens and its look of a well with a foot rule.
+// lengths and every read-out follow. A name is the kit's `TextField` (plan T12, Rev 2); what
+// this file adds to it is only when the typed text is applied.
 import { type ComponentChildren } from 'preact';
-import { useId, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { type UnitPrefs } from '../../contracts/ui';
 import { type Dimension } from '../../contracts/units';
-import { type QuantityUnit, type UnitReference, IconButton, cx, useReadable } from '../kit';
+import { type QuantityUnit, type UnitReference, IconButton, TextField, cx, useReadable } from '../kit';
 import { type EditorContext, referenceHole } from './context';
 
-export interface TextFieldProps {
+export interface NameFieldProps {
   label: string;
   value: string;
   /** Called with the trimmed text on Enter or on leaving the field, when it differs from `value`. */
   onCommit: (text: string) => void;
   maxLength?: number;
-  hideLabel?: boolean;
   onEditing?: (editing: boolean) => void;
   class?: string;
 }
 
-/** One line of text with a label. Enter applies it, Escape puts the old text back. */
-export function TextField({ label, value, onCommit, maxLength = 80, hideLabel, onEditing, class: cls }: TextFieldProps) {
-  const id = useId();
+/**
+ * A name: the kit's text field, holding what is typed until it is applied. Enter or leaving the
+ * field applies it, Escape puts the old text back. The kit's field reports every keystroke and
+ * has no notion of leaving, so the draft and the focus are kept by the box around it (focus
+ * events of the input bubble to it).
+ */
+export function NameField({ label, value, onCommit, maxLength = 80, onEditing, class: cls }: NameFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
-  const skipBlur = useRef(false);
   const commit = (text: string): void => {
     const next = text.trim();
     setDraft(null);
     if (next && next !== value) onCommit(next);
   };
   return (
-    <div class={cx('ed-text', hideLabel && 'ed-text--bare', cls)}>
-      <label for={id} class={hideLabel ? 'ek-sr' : 'ed-text__label'}>{label}</label>
-      <input
-        id={id}
-        class="ed-text__input"
-        type="text"
-        autocomplete="off"
-        spellcheck={false}
-        maxLength={maxLength}
-        value={draft ?? value}
-        onInput={(e) => setDraft(e.currentTarget.value)}
-        onFocus={() => onEditing?.(true)}
-        onBlur={(e) => {
-          onEditing?.(false);
-          if (skipBlur.current) { skipBlur.current = false; return; }
-          if (draft !== null) commit(e.currentTarget.value);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit(e.currentTarget.value);
-          else if (e.key === 'Escape' && draft !== null) {
-            // Escape first gives the typed text up; only a second press reaches whatever is around.
-            e.stopPropagation();
-            setDraft(null);
-          }
-        }}
-      />
+    <div
+      class={cx('ed-name', cls)}
+      onFocusIn={() => onEditing?.(true)}
+      onFocusOut={() => {
+        onEditing?.(false);
+        if (draft !== null) commit(draft);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && draft !== null) {
+          // Escape first gives the typed text up; only a second press reaches whatever is around.
+          e.stopPropagation();
+          setDraft(null);
+        }
+      }}
+    >
+      <TextField label={label} value={draft ?? value} maxLength={maxLength} onChange={setDraft} onCommit={commit} />
     </div>
   );
 }

@@ -107,6 +107,34 @@ Nothing else here is meant to be imported by another plan. For whoever reads the
   and a *path in the picture* change with velocity. On the harness the read-outs follow the
   spin and a flat map shows the new path; the picture itself was not there to look at.
 
+## Rev 2 (2026-12-04)
+
+Asked for by the orchestrator after T20 found the first item.
+
+- **Ids of ghosts.** A star resolved into gas is a ghost: `bodiesOf` leaves it out of what the
+  visitor sees, but the worker still holds its id. `add` and `duplicate` minted the new id and
+  name, and counted the scene's limits, over the visible bodies only, so the next star could
+  be given a ghost's id and the add was refused or repaired. `model.ts` now has
+  `heldBodiesOf` (every body of the snapshot, ghosts included) and the two actions work the
+  id, the name, the limits and the place out over that. The place matters too: a new body is
+  now kept clear of a resolved star, which is still there as gas and still pulls.
+- **Tidal radius.** `derived.ts` no longer has its own `tidalRadius`; it imports T21's from
+  `src/physics/tidal/tidal`. The tests check that "swallowed whole" here is T21's own verdict
+  (`fate` for an orbit that plunges, and `hillsMass`). `depends` in the frontmatter was not
+  given T21: the plan checker refuses a first-version plan that depends on a build-out one, so
+  this import stands on the orchestrator's instruction and is recorded here instead.
+- **Text field.** The editor's own text field is gone. A name is the kit's `TextField` (T12
+  Rev 2) inside `NameField` (`fields.tsx`), which adds only what the kit's field does not
+  have: the typed text is held until Enter or until the field is left, Escape puts the old
+  text back, and the field reports focus for "pause while I edit". The share link shown for
+  copying by hand stays a plain read-only input: the kit's field has no read-only form.
+- Checks: 128 tests in 6 files; `npm run check:task -- T15` passes. In Chromium on the harness
+  the 62 checks of the first version pass again, and nine more on the name field
+  (`shots/t15-name.mjs`): typing sends nothing, leaving applies one edit, Escape reverts,
+  Enter then leaving is one edit and not two, the field stops time and gives it back.
+- Left as it was: the note `editor-tidal-radius` now says what T21's `tidal-radius` says at
+  greater length. Links already go to T21's when the build has it.
+
 ## Decision log
 
 - 2026-12-04. Derived radii shown beside the mass and spin controls: the visitor learns what

@@ -23,7 +23,6 @@ import {
   MASS_MIN,
   SPEED_MAX,
   addRefusal,
-  bodiesOf,
   bodyOf,
   capSpeed,
   chiFromPolar,
@@ -32,6 +31,7 @@ import {
   elementForm,
   escapeVelocity,
   fromRelative,
+  heldBodiesOf,
   newBody,
   orbitAxisAbout,
   relativeTo,
@@ -290,7 +290,8 @@ export function createActions(app: ActionServices): EditorActions {
     },
 
     add(spec) {
-      const bodies = bodiesOf(app.snapshot.peek());
+      // Ghosts included: a star resolved into gas still holds its id and its place in the scene.
+      const bodies = heldBodiesOf(app.snapshot.peek());
       const refusal = addRefusal(spec.kind, bodies);
       if (refusal) return { ok: false, reason: refusal };
       const { focus, camera } = placement();
@@ -302,7 +303,7 @@ export function createActions(app: ActionServices): EditorActions {
     duplicate(id) {
       const b = body(id);
       if (!b) return GONE;
-      const bodies = bodiesOf(app.snapshot.peek());
+      const bodies = heldBodiesOf(app.snapshot.peek());
       const refusal = addRefusal(b.kind, bodies);
       if (refusal) return { ok: false, reason: refusal };
       const made = copyOf(b, bodies);
