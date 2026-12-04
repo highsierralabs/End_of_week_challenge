@@ -4,8 +4,9 @@
 // position, tempo and the menu; everything else is in the menu (and its Song settings sheet).
 //
 // Before changing it: controls hidden by width are hidden by CSS classes (tb-wide, tb-xl), so the
-// menu must offer what they do whenever they can be hidden. Tempo, swing and key edits coalesce
-// per control, so holding a stepper button is one undo step.
+// menu must offer what they do whenever they can be hidden. A finished gesture is its own undo
+// step: holding a stepper button, or one run of taps, coalesces into one; two presses or two
+// controls never do (gesture.ts).
 
 import { useComputed } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -14,6 +15,7 @@ import { setBpm, setKey, setKeyLock, setSwing, setTitle } from '../../state';
 import { Button, IconButton, Menu, type MenuItem, Select, Stepper, Toggle, toast } from '../kit';
 import { type App } from '../../app/app';
 import { KEY_ROOTS, SCALE_OPTIONS, formatBarBeat, pushTap, tapTempo } from '../../app/format';
+import { useGestureKey } from './gesture';
 import { NameInput } from './NameInput';
 import './TopBar.css';
 
@@ -53,6 +55,9 @@ export function TopBar({ app, narrow, started, onCommand }: TopBarProps) {
   const barBeat = useRef<HTMLSpanElement>(null);
   const sectionName = useRef<HTMLSpanElement>(null);
   const taps = useRef<number[]>([]);
+  const tempoGesture = useGestureKey('bpm-bar');
+  const swingGesture = useGestureKey('swing-bar');
+  const tapGesture = useGestureKey('tap-bar');
 
   // The position readout follows the playhead at screen rate without rendering.
   useEffect(() => {
@@ -68,8 +73,10 @@ export function TopBar({ app, narrow, started, onCommand }: TopBarProps) {
 
   const tap = () => {
     taps.current = pushTap(taps.current, performance.now());
+    // A new count is a new gesture; the taps of one count are one undo step.
+    if (taps.current.length === 1) tapGesture.begin();
     const bpm = tapTempo(taps.current);
-    if (bpm !== null) store.edit('Tap tempo', (s) => setBpm(s, bpm), { coalesce: 'bpm' });
+    if (bpm !== null) store.edit('Tap tempo', (s) => setBpm(s, bpm), { coalesce: tapGesture.key() });
   };
 
   const menuItems: MenuItem[] = [
@@ -131,31 +138,35 @@ export function TopBar({ app, narrow, started, onCommand }: TopBarProps) {
       </div>
 
       <div class="tb-group tb-tempo">
-        <Stepper
-          value={song.bpm}
-          min={BPM_MIN}
-          max={BPM_MAX}
-          label="Tempo"
-          hideLabel
-          unit="bpm"
-          onChange={(v) => store.edit('Tempo', (s) => setBpm(s, v), { coalesce: 'bpm' })}
-        />
+        <span class="tb-gesture" {...tempoGesture.bind}>
+          <Stepper
+            value={song.bpm}
+            min={BPM_MIN}
+            max={BPM_MAX}
+            label="Tempo"
+            hideLabel
+            unit="bpm"
+            onChange={(v) => store.edit('Tempo', (s) => setBpm(s, v), { coalesce: tempoGesture.key() })}
+          />
+        </span>
         <Button size="sm" variant="ghost" class="tb-xl tb-tap" onClick={tap} title="Tap the beat to set the tempo">
           Tap
         </Button>
         <span class="tb-xl tb-cap ag-caps" aria-hidden="true">
           Swing
         </span>
-        <Stepper
-          class="tb-xl tb-swing"
-          value={Math.round(song.swing * 100)}
-          min={0}
-          max={Math.round(SWING_MAX * 100)}
-          label="Swing"
-          hideLabel
-          unit="%"
-          onChange={(v) => store.edit('Swing', (s) => setSwing(s, v / 100), { coalesce: 'swing' })}
-        />
+        <span class="tb-gesture" {...swingGesture.bind}>
+          <Stepper
+            class="tb-xl tb-swing"
+            value={Math.round(song.swing * 100)}
+            min={0}
+            max={Math.round(SWING_MAX * 100)}
+            label="Swing"
+            hideLabel
+            unit="%"
+            onChange={(v) => store.edit('Swing', (s) => setSwing(s, v / 100), { coalesce: swingGesture.key() })}
+          />
+        </span>
       </div>
 
       <div class="tb-group tb-key tb-wide">

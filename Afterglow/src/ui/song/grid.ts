@@ -77,7 +77,7 @@ export function moveCell(at: Cell, key: string, rows: number, cols: number, ctrl
   }
 }
 
-/** Most rectangles a preview draws; a dense clip over a long section is still legible at this. */
+/** Most rectangles a preview draws, spread evenly over the section; a dense clip is still legible at this. */
 export const PREVIEW_MAX_RECTS = 640;
 
 export interface PreviewRect {
@@ -130,20 +130,29 @@ export function previewRects(
   const h = Math.min(rowH, Math.max(1, rowH * 0.8));
   const minW = Math.max(0.6, width / total);
 
-  for (let start = 0; start < total; start += loop) {
-    for (const n of notes) {
-      if (n.t >= loop) continue;
-      const t = start + n.t;
-      if (t >= total) continue;
-      const d = Math.min(n.d, loop - n.t, total - t);
-      out.push({
-        x: (t / total) * width,
-        y: rowOf(n.p) * rowH + (rowH - h) / 2,
-        w: Math.max(minW, (d / total) * width - 0.4),
-        h,
-      });
-      if (out.length >= PREVIEW_MAX_RECTS) return out;
-    }
+  // Every note start the cell plays, in time order: pass by pass, each pass the clip's notes by
+  // start. When there are more than the budget, every k-th is drawn, so the budget is spread
+  // over the whole section and its last bar is as visible as its first.
+  const inLoop = notes.filter((n) => n.t < loop).sort((a, b) => a.t - b.t);
+  const per = inLoop.length;
+  if (per === 0) return out;
+  const fullPasses = Math.floor(total / loop);
+  const rest = total - fullPasses * loop;
+  let partial = 0;
+  while (partial < per && inLoop[partial]!.t < rest) partial++;
+  const count = fullPasses * per + partial;
+  const stride = Math.max(1, Math.ceil(count / PREVIEW_MAX_RECTS));
+  for (let k = 0; k < count; k += stride) {
+    const pass = Math.floor(k / per);
+    const n = inLoop[k % per]!;
+    const t = pass * loop + n.t;
+    const d = Math.min(n.d, loop - n.t, total - t);
+    out.push({
+      x: (t / total) * width,
+      y: rowOf(n.p) * rowH + (rowH - h) / 2,
+      w: Math.max(minW, (d / total) * width - 0.4),
+      h,
+    });
   }
   return out;
 }

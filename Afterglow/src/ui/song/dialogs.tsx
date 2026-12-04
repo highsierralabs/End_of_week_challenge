@@ -3,7 +3,8 @@
 // for a new track or an existing one.
 //
 // Before changing it: every choice is one `store.edit`, so one undo step, and the dialog closes
-// after it. Both are kit Sheets: centred on a wide screen, rising from the bottom on a phone.
+// after it. "Edit notes" selects the clip the cell plays, never whichever clip was last edited.
+// A change of instrument that changes notes says so before Apply, as the Sound panel does. Both are kit Sheets: centred on a wide screen, rising from the bottom on a phone.
 
 import { useState } from 'preact/hooks';
 import { INSTRUMENT_KINDS, TRACK_ROLES, type InstrumentKind, type TrackRole } from '../../contracts';
@@ -13,7 +14,7 @@ import {
 import { Button, ROLE_LABELS, Segmented, Select, Sheet, roleStyle, toast } from '../kit';
 import { type App } from '../../app/app';
 import { applySound, soundFor } from '../../app/content';
-import { addedId } from './edits';
+import { addedId, kindChangeNotes, kindChangeWarning } from './edits';
 import { KIND_LABELS, newClipBars, suggestedKind } from './grid';
 import { ClipPreview } from './preview';
 
@@ -74,7 +75,8 @@ export function ClipChooser({ app, trackId, sectionId, onClose, onEditNotes }: C
             variant="lit"
             icon="piano"
             onClick={() => {
-              store.select({ trackId: track.id, sectionId: section.id });
+              // The cell's own clip; a silent cell falls back to the track's first clip.
+              store.select(current === undefined ? { trackId: track.id, sectionId: section.id } : { trackId: track.id, sectionId: section.id, clipId: current });
               onClose();
               onEditNotes();
             }}
@@ -128,6 +130,7 @@ export function TrackDialog({ app, trackId, onClose }: TrackDialogProps) {
   const [kind, setKind] = useState<InstrumentKind>(track?.kind ?? suggestedKind('lead'));
   const [kindChosen, setKindChosen] = useState(track !== undefined);
   const adding = !trackId;
+  const noteWarning = track ? kindChangeWarning(kindChangeNotes(store.song.peek(), track.id, kind)) : '';
 
   const apply = () => {
     if (adding) {
@@ -163,7 +166,7 @@ export function TrackDialog({ app, trackId, onClose }: TrackDialogProps) {
       actions={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="lit" tone={role} icon={adding ? 'plus' : 'check'} onClick={apply}>
+          <Button variant="lit" tone={noteWarning ? 'warn' : role} icon={adding ? 'plus' : 'check'} onClick={apply}>
             {adding ? 'Add track' : 'Apply'}
           </Button>
         </>
@@ -199,6 +202,11 @@ export function TrackDialog({ app, trackId, onClose }: TrackDialogProps) {
               ? 'A new instrument starts from the default sound for the role.'
               : 'The role sets the colour and what the composer writes for it.'}
         </p>
+        {noteWarning && (
+          <p class="sg-trackform__warn" role="status">
+            {noteWarning} Undo brings them back.
+          </p>
+        )}
       </div>
     </Sheet>
   );

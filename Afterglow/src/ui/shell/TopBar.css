@@ -143,3 +143,6 @@
   .tb-pos { height: 44px; }
   .tb-menu .ag-btn { height: 44px; width: 44px; }
 }
+
+/* A wrapper that only listens (gesture.ts): it must not change the layout. */
+.tb-gesture { display: contents; }

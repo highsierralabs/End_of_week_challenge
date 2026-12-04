@@ -19,6 +19,7 @@ import {
 import { Icon, Menu, type MenuItem, Meter, Panel, Stepper, Toggle, roleStyle, toast } from '../kit';
 import { type App } from '../../app/app';
 import { beatIndex } from '../../app/format';
+import { useGestureKey } from '../shell/gesture';
 import { NameInput } from '../shell/NameInput';
 import { ClipChooser, TrackDialog } from './dialogs';
 import { addedId, duplicateTrack } from './edits';
@@ -336,6 +337,7 @@ function ColumnHead({ app, song, section: s, index, selected, playing, renaming,
   const { store } = app;
   const count = song.sections.length;
   const chords = chordLine(s.chords);
+  const barsGesture = useGestureKey(`bars:${s.id}`);
   const items: MenuItem[] = [
     { id: 'rename', label: 'Rename' },
     { id: 'duplicate', label: 'Duplicate section', icon: 'copy', disabled: count >= MAX_SECTIONS },
@@ -410,15 +412,17 @@ function ColumnHead({ app, song, section: s, index, selected, playing, renaming,
       </div>
       <div class="sg-colhead__bars">
         {selected ? (
-          <Stepper
-            value={s.bars}
-            min={1}
-            max={MAX_SECTION_BARS}
-            label={`Bars in ${s.name}`}
-            hideLabel
-            unit={s.bars === 1 ? 'bar' : 'bars'}
-            onChange={(v) => store.edit('Section length', (x) => setSectionBars(x, s.id, v), { coalesce: `bars:${s.id}` })}
-          />
+          <span class="sg-gesture" {...barsGesture.bind}>
+            <Stepper
+              value={s.bars}
+              min={1}
+              max={MAX_SECTION_BARS}
+              label={`Bars in ${s.name}`}
+              hideLabel
+              unit={s.bars === 1 ? 'bar' : 'bars'}
+              onChange={(v) => store.edit('Section length', (x) => setSectionBars(x, s.id, v), { coalesce: barsGesture.key() })}
+            />
+          </span>
         ) : (
           <span class="sg-colhead__len ag-num">
             {s.bars} {s.bars === 1 ? 'bar' : 'bars'}

@@ -451,6 +451,13 @@
 .sg-trackform { display: flex; flex-direction: column; gap: var(--sp-5); }
 .sg-trackform .ag-field { width: 100%; }
 .sg-trackform__note { font-size: var(--fs-sm); color: var(--text-faint); }
+.sg-trackform__warn {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 2px solid var(--warn);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
 
 /* A first hint while the song has no notes at all. */
 .sg-hint {
@@ -466,3 +473,6 @@
   color: var(--text-dim);
 }
 .sg-hint b { color: var(--text); font-weight: 600; }
+
+/* A wrapper that only listens for the start of a gesture (shell/gesture.ts). */
+.sg-gesture { display: contents; }

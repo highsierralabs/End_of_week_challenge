@@ -3,15 +3,19 @@
 // `app.open`, which keeps one undo step back to the song that was there.
 //
 // Before changing it: demo songs and the new-song styles come from app.content only (see
-// src/app/content.ts), so these dialogs work, plainly, before T13's demos exist.
+// src/app/content.ts), so these dialogs work, plainly, before T13's demos exist. A library song
+// deleted in the dialog stays recoverable (Undo in its row) until the dialog closes; only then is
+// it removed from storage. The style choice is a group of native radios, so the arrow keys move
+// through it and Tab enters it once.
 
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BPM_MAX, BPM_MIN, SWING_MAX } from '../../contracts';
 import { setBpm, setKey, setKeyLock, setSwing, setTitle } from '../../state';
 import { Button, Dialog, IconButton, Select, Sheet, Stepper, TextField, Toggle, toast } from '../kit';
 import { type App } from '../../app/app';
 import { withDefaultSounds } from '../../app/content';
 import { KEY_ROOTS, SCALE_OPTIONS, pushTap, tapTempo } from '../../app/format';
+import { useGestureKey } from './gesture';
 
 interface DialogBaseProps {
   app: App;
@@ -44,18 +48,23 @@ export function NewSongDialog({ app, onClose }: DialogBaseProps) {
       }
     >
       {styles.length > 0 ? (
-        <div class="sh-styles" role="radiogroup" aria-label="Style">
-          {styles.map((s) => (
-            <button type="button" role="radio" aria-checked={style === s.id} key={s.id} class="sh-style" onClick={() => setStyle(s.id)}>
+        <fieldset class="sh-styles">
+          <legend class="ag-visually-hidden">Style</legend>
+          {[...styles, { id: null, label: 'Empty', blurb: 'Two tracks and one section, ready for your own notes.' }].map((s) => (
+            <label key={s.id ?? 'empty'} class="sh-style" data-checked={style === s.id ? '' : undefined}>
+              <input
+                type="radio"
+                name="ag-new-style"
+                class="sh-style__input"
+                value={s.id ?? ''}
+                checked={style === s.id}
+                onChange={() => setStyle(s.id)}
+              />
               <span class="sh-style__name">{s.label}</span>
               <span class="sh-style__blurb">{s.blurb}</span>
-            </button>
+            </label>
           ))}
-          <button type="button" role="radio" aria-checked={style === null} class="sh-style" onClick={() => setStyle(null)}>
-            <span class="sh-style__name">Empty</span>
-            <span class="sh-style__blurb">Two tracks and one section, ready for your own notes.</span>
-          </button>
-        </div>
+        </fieldset>
       ) : (
         <p>An empty song has a drum track, a bass track and one section, ready for your own notes.</p>
       )}
@@ -102,6 +111,20 @@ export function DemosDialog({ app, onClose }: DialogBaseProps) {
 export function LibraryDialog({ app, onClose }: DialogBaseProps) {
   const [version, setVersion] = useState(0);
   const entries = useMemo(() => app.storage.list(), [version]);
+  // Songs marked deleted in this dialog: removed from storage only when it closes.
+  const deleted = useRef<Set<string>>(new Set());
+  useEffect(
+    () => () => {
+      for (const id of deleted.current) app.storage.remove(id);
+      deleted.current.clear();
+    },
+    [],
+  );
+  const mark = (id: string, gone: boolean) => {
+    if (gone) deleted.current.add(id);
+    else deleted.current.delete(id);
+    setVersion((v) => v + 1);
+  };
   const when = (t: number) => (t > 0 ? new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
   return (
     <Sheet open onClose={onClose} title="Your library" size="md">
@@ -109,7 +132,18 @@ export function LibraryDialog({ app, onClose }: DialogBaseProps) {
         <p>Nothing saved yet. Choose "Save a copy to the library" in the song menu to keep a song here.</p>
       ) : (
         <ul class="sh-list">
-          {entries.map((e) => (
+          {entries.map((e) =>
+            deleted.current.has(e.id) ? (
+              <li key={e.id} class="sh-list__row sh-list__row--gone">
+                <div class="sh-list__text">
+                  <span class="sh-list__title">{e.title}</span>
+                  <span class="sh-list__sub">Deleted when you close the library</span>
+                </div>
+                <Button icon="undo" aria-label={`Undo deleting ${e.title}`} onClick={() => mark(e.id, false)}>
+                  Undo
+                </Button>
+              </li>
+            ) : (
             <li key={e.id} class="sh-list__row">
               <div class="sh-list__text">
                 <span class="sh-list__title">{e.title}</span>
@@ -136,14 +170,11 @@ export function LibraryDialog({ app, onClose }: DialogBaseProps) {
                 label={`Delete ${e.title} from the library`}
                 variant="ghost"
                 tone="danger"
-                onClick={() => {
-                  app.storage.remove(e.id);
-                  setVersion((v) => v + 1);
-                  toast(`Deleted ${e.title}`);
-                }}
+                onClick={() => mark(e.id, true)}
               />
             </li>
-          ))}
+            ),
+          )}
         </ul>
       )}
       {!app.storage.persistent && <p class="sh-note">This browser is not keeping saved songs: they last until the page closes.</p>}
@@ -156,6 +187,9 @@ export function SettingsDialog({ app, onClose }: DialogBaseProps) {
   const song = store.song.value;
   const [title, setTitleText] = useState(song.title);
   const [taps, setTaps] = useState<number[]>([]);
+  const tempoGesture = useGestureKey('bpm-settings');
+  const swingGesture = useGestureKey('swing-settings');
+  const tapGesture = useGestureKey('tap-settings');
   return (
     <Sheet open onClose={onClose} title="Song settings" size="sm" actions={<Button variant="lit" onClick={onClose}>Done</Button>}>
       <div class="sh-form">
@@ -167,34 +201,40 @@ export function SettingsDialog({ app, onClose }: DialogBaseProps) {
           onCommit={(v) => store.edit('Rename song', (s) => setTitle(s, v))}
         />
         <div class="sh-form__row">
-          <Stepper
-            label="Tempo"
-            unit="bpm"
-            value={song.bpm}
-            min={BPM_MIN}
-            max={BPM_MAX}
-            onChange={(v) => store.edit('Tempo', (s) => setBpm(s, v), { coalesce: 'bpm' })}
-          />
+          <span class="sh-gesture" {...tempoGesture.bind}>
+            <Stepper
+              label="Tempo"
+              unit="bpm"
+              value={song.bpm}
+              min={BPM_MIN}
+              max={BPM_MAX}
+              onChange={(v) => store.edit('Tempo', (s) => setBpm(s, v), { coalesce: tempoGesture.key() })}
+            />
+          </span>
           <Button
             class="sh-form__tap"
             onClick={() => {
               const next = pushTap(taps, performance.now());
               setTaps(next);
+              // A new count is a new gesture; the taps of one count are one undo step.
+              if (next.length === 1) tapGesture.begin();
               const bpm = tapTempo(next);
-              if (bpm !== null) store.edit('Tap tempo', (s) => setBpm(s, bpm), { coalesce: 'bpm' });
+              if (bpm !== null) store.edit('Tap tempo', (s) => setBpm(s, bpm), { coalesce: tapGesture.key() });
             }}
           >
             Tap tempo
           </Button>
         </div>
-        <Stepper
-          label="Swing"
-          unit="%"
-          value={Math.round(song.swing * 100)}
-          min={0}
-          max={Math.round(SWING_MAX * 100)}
-          onChange={(v) => store.edit('Swing', (s) => setSwing(s, v / 100), { coalesce: 'swing' })}
-        />
+        <span class="sh-gesture" {...swingGesture.bind}>
+          <Stepper
+            label="Swing"
+            unit="%"
+            value={Math.round(song.swing * 100)}
+            min={0}
+            max={Math.round(SWING_MAX * 100)}
+            onChange={(v) => store.edit('Swing', (s) => setSwing(s, v / 100), { coalesce: swingGesture.key() })}
+          />
+        </span>
         <div class="sh-form__row">
           <Select label="Key" options={KEY_ROOTS} value={song.key.root} onChange={(r) => store.edit('Key', (s) => setKey(s, r, s.key.scale))} />
           <Select label="Scale" options={SCALE_OPTIONS} value={song.key.scale} onChange={(sc) => store.edit('Scale', (s) => setKey(s, s.key.root, sc))} />

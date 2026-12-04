@@ -77,9 +77,25 @@ describe('preview geometry', () => {
       expect(x.x + x.w).toBeLessThanOrEqual(100.0001);
     }
   });
+  // The reviewer's demonstration (shots/review-ui-a/editors.test.ts, finding A21), kept as written.
+  it('a dense repeating preview shows that the last bar plays', () => {
+    const note = (t: number, p: number): Note => ({ t, d: 1, p, v: 100 });
+    const notes = Array.from({ length: 64 }, (_, i) => note(i, 60));
+    const rects = previewRects(notes, 'sub', 1, 16, 160, 32);
+    expect(rects.some(r => r.x >= 150)).toBe(true);
+  });
+  it('spreads a capped preview evenly: every bar of a long section is drawn', () => {
+    const notes: Note[] = Array.from({ length: 256 }, (_, i) => ({ t: i % TICKS_PER_BAR, d: 1, p: 40 + (i % 30), v: 90 }));
+    const rects = previewRects(notes, 'sub', 1, 16, 160, 32);
+    expect(rects.length).toBeLessThanOrEqual(PREVIEW_MAX_RECTS);
+    for (let bar = 0; bar < 16; bar++) expect(rects.some(r => r.x >= bar * 10 && r.x < (bar + 1) * 10)).toBe(true);
+  });
   it('caps the rectangles and draws nothing for no notes', () => {
     const dense: Note[] = Array.from({ length: 64 }, (_, i) => ({ t: (i % 16) * TICKS_PER_STEP, d: 3, p: 36 + (i % 24), v: 90 }));
-    expect(previewRects(dense, 'sub', 1, 16, 100, 32).length).toBe(PREVIEW_MAX_RECTS);
+    // 64 notes over 16 passes is 1,024 starts: every second one is drawn (revision 2, finding A21).
+    const capped = previewRects(dense, 'sub', 1, 16, 100, 32);
+    expect(capped.length).toBeLessThanOrEqual(PREVIEW_MAX_RECTS);
+    expect(capped.length).toBe(512);
     expect(previewPath([], 'sub', 1, 4, 100, 32)).toBe('');
     expect(previewPath([kick(0)], 'drums', 1, 1, 100, 24)).toMatch(/^M0 [\d.]+h[\d.]+v[\d.]+h-[\d.]+z$/);
   });

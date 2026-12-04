@@ -4,6 +4,10 @@
 // chosen by a bottom tab bar bound to store.view. The start overlay covers it until the visitor
 // starts the sound; the song menu's dialogs, export and play mode float above it.
 //
+// There is one export dialog and one play mode, both here, always mounted: the scene dock and the
+// scene view open them through callbacks rather than mounting their own, so a WAV rendering in the
+// background is not cancelled when the phone's Scene tab is left.
+//
 // Before changing it: the views other builders write arrive through `views` (src/app/wiring.ts)
 // and must each fill the box they are given; the shell never reaches inside them. UI
 // preferences (view, drawer tab and height, dock) are kept with storage.setPref.
@@ -12,10 +16,10 @@ import { useSignalEffect } from '@preact/signals';
 import { type ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { type View } from '../../state';
-import { Icon, IconButton, TabPanel, Tabs, ToastHost, toast, type TabItem } from '../kit';
-import { type App } from '../../app/app';
+import { Dialog, Icon, IconButton, TabPanel, Tabs, ToastHost, toast, type TabItem } from '../kit';
+import { type App, libraryCopy } from '../../app/app';
 import { type ShortcutAction, VIEW_ORDER, installShortcuts } from '../../app/shortcuts';
-import { type Views } from '../../app/views';
+import { type ExportCard, type Views } from '../../app/views';
 import { SongView } from '../song';
 import { DemosDialog, HelpDialog, LibraryDialog, NewSongDialog, SettingsDialog } from './dialogs';
 import { wideScreen } from './media';
@@ -56,6 +60,8 @@ export function Shell({ app, views, onReady }: ShellProps) {
   const [started, setStarted] = useState(app.host.state === 'running');
   const [dialog, setDialog] = useState<DialogId>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportFocus, setExportFocus] = useState<ExportCard>('sound');
+  const [sceneOpen, setSceneOpen] = useState(false);
   const [playOpen, setPlayOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>(() => {
     const t = storage.getPref<string>('drawerTab', 'sound');
@@ -79,7 +85,7 @@ export function Shell({ app, views, onReady }: ShellProps) {
 
   useEffect(() => {
     onReady?.();
-    if (app.notice) toast(app.notice, { tone: 'warn', ms: 6000 });
+    return app.onNotice((n) => toast(n.text, { tone: n.tone, ms: n.tone === 'ok' ? 3200 : 7000 }));
   }, []);
 
   /** Show a view: on a phone switch tabs; on a wide screen bring its pane forward and focus it. */
@@ -108,11 +114,12 @@ export function Shell({ app, views, onReady }: ShellProps) {
         setDialog(cmd);
         break;
       case 'save':
-        storage.save(store.song.peek());
-        toast(storage.persistent ? `Saved "${store.song.peek().title}" to the library` : 'Saved for this visit only: this browser is not keeping data');
+        // A copy under a new id, so a second copy never overwrites the first.
+        storage.save(libraryCopy(store.song.peek()));
+        toast(storage.persistent ? `Saved a copy of "${store.song.peek().title}" to the library` : 'Saved for this visit only: this browser is not keeping data');
         break;
       case 'export':
-        setExportOpen(true);
+        openExport('sound');
         break;
       case 'play':
         ensureSound(app);
@@ -158,6 +165,22 @@ export function Shell({ app, views, onReady }: ShellProps) {
     });
   }, [started]);
 
+  function openExport(card: ExportCard) {
+    setExportFocus(card);
+    setExportOpen(true);
+  }
+  /** The dock's and the scene view's way into the shell's own play mode and export dialog. */
+  const sceneProps = {
+    onPlayMode: () => {
+      setSceneOpen(false);
+      command('play');
+    },
+    onRecord: () => {
+      setSceneOpen(false);
+      openExport('video');
+    },
+  };
+
   const finishStart = (withSound: boolean) => {
     setStarted(true);
     if (!withSound) toast('Sound is off. Press play to try again.', { tone: 'warn', ms: 5000 });
@@ -186,7 +209,7 @@ export function Shell({ app, views, onReady }: ShellProps) {
                 </button>
                 {dockOpen && (
                   <div class="sh-dock__body" data-pane="scene" tabIndex={-1}>
-                    <V.SceneDock app={app} />
+                    <V.SceneDock app={app} onOpen={() => setSceneOpen(true)} onPlayMode={sceneProps.onPlayMode} />
                   </div>
                 )}
               </section>
@@ -217,7 +240,7 @@ export function Shell({ app, views, onReady }: ShellProps) {
             <main class="sh-main" aria-label="Studio">
               {PHONE_TABS.map((t) => (
                 <TabPanel key={t.id} tabsId="view" tab={t.id} active={view === t.id} class={`sh-view sh-view--${t.id}`}>
-                  {view === t.id && <PhoneView app={app} views={V} view={t.id} onEditNotes={() => showView('clip')} />}
+                  {view === t.id && <PhoneView app={app} views={V} view={t.id} onEditNotes={() => showView('clip')} scene={sceneProps} />}
                 </TabPanel>
               ))}
             </main>
@@ -235,7 +258,12 @@ export function Shell({ app, views, onReady }: ShellProps) {
       {dialog === 'open' && <LibraryDialog app={app} onClose={() => setDialog(null)} />}
       {dialog === 'settings' && <SettingsDialog app={app} onClose={() => setDialog(null)} />}
       {dialog === 'help' && <HelpDialog onClose={() => setDialog(null)} />}
-      <V.ExportDialog app={app} open={exportOpen} onClose={() => setExportOpen(false)} />
+      {wide && (
+        <Dialog open={sceneOpen} onClose={() => setSceneOpen(false)} title="Scene" size="lg" closeLabel="Close the scene view">
+          {sceneOpen && <V.SceneView app={app} {...sceneProps} />}
+        </Dialog>
+      )}
+      <V.ExportDialog app={app} open={exportOpen} focus={exportFocus} onClose={() => setExportOpen(false)} />
       <V.PlayMode app={app} open={playOpen} onClose={() => setPlayOpen(false)} />
       <ToastHost />
     </>
@@ -250,7 +278,15 @@ function Slot({ pane, label, class: cls, children }: { pane: string; label: stri
   );
 }
 
-function PhoneView({ app, views: V, view, onEditNotes }: { app: App; views: Views; view: View; onEditNotes: () => void }) {
+interface PhoneViewProps {
+  app: App;
+  views: Views;
+  view: View;
+  onEditNotes: () => void;
+  scene: { onPlayMode: () => void; onRecord: () => void };
+}
+
+function PhoneView({ app, views: V, view, onEditNotes, scene }: PhoneViewProps) {
   switch (view) {
     case 'song':
       return <SongView app={app} onEditNotes={onEditNotes} />;
@@ -266,6 +302,6 @@ function PhoneView({ app, views: V, view, onEditNotes }: { app: App; views: View
         </div>
       );
     case 'scene':
-      return <V.SceneView app={app} />;
+      return <V.SceneView app={app} onPlayMode={scene.onPlayMode} onRecord={scene.onRecord} />;
   }
 }
