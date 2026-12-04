@@ -45,11 +45,7 @@ export function instrumentReturns(record,trace,slot) {
   return checks;
 }
 
-/** Generate the entire shift locally. Only the dawn handover reads the last three fields.
- * @param {number} seed
- * @returns {import('./types.js').Slip[]}
- */
-export function makeNight(seed) {
+function selectDutyStories(seed) {
   if (!validSeed(seed)) throw new RangeError('Shift seeds must be unsigned 32-bit integers.');
   const random = randomSource(seed);
   const shapes = seed === firstNight ? openingShapes : shuffledShapes(random);
@@ -62,6 +58,20 @@ export function makeNight(seed) {
     const alternatives = ledger[shapes[slot]].map((story,i)=>({story,i})).filter(row=>row.story.expected!==outcomes[0]);
     rows[slot]=alternatives[Math.floor(random()*alternatives.length)].i;
   }
+  return {shapes,rows,random};
+}
+
+/** Public identifiers in issue order, without generating the times or recordings. */
+export function dutyStoryKeys(seed) {
+  const {shapes,rows}=selectDutyStories(seed);
+  return shapes.map((shape,i)=>ledger[shape][rows[i]].key);
+}
+
+/** @param {number} seed
+ * @returns {import('./types.js').Slip[]}
+ */
+export function makeNight(seed) {
+  const {shapes,rows,random}=selectDutyStories(seed);
   return shapes.map((shape,i)=>{
     const record=ledger[shape][rows[i]];
     const time=timeOfSlip(i,random);

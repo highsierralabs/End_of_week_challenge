@@ -1,6 +1,7 @@
 import { blankShift, newSeed, ORDERS, readShift, writeShift } from './core.js';
 import {drawSlips,replyFor} from './roster/dispatch.js';
 import {mountComparisonExhibit} from './comparison/comparison.js';
+import {pickFreshDuty} from './roster/fresh.js';
 import {identify,codeOf,sameNight,dailyPosting} from './roster/identity.js';
 import { mountRecorder } from './recorder.js';
 import {mountListening} from './listen/listen.js';
@@ -331,7 +332,7 @@ function replaceNightUrl() {
   history.replaceState(null, '', address);
 }
 function freshNight(edition) {
-  let next=newSeed();
+  let next=edition==='duty'?pickFreshDuty(shelf.list(),newSeed):newSeed();
   while(shelf.find(next,edition)) next=(next+1)>>>0;
   switchNight(next,edition);
 }
