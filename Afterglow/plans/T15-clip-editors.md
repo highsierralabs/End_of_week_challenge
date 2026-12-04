@@ -279,3 +279,11 @@ Decision log (Revision 2). Every finding was fixed; none declined. Regression te
   `shots/t15r2-check.mjs` 62 of 62 (22 new Space checks at both sizes); `shots/t15-check.mjs` 77 of 77
   after one check ("desk drums: Space toggles a step on") was changed to Tab into the grid instead of a
   programmatic focus after mouse clicks.
+- 2026-12-03. Space bar, second fix (defect found by the shell's builder): clicking INTO an editor from a
+  control with keyboard-visible focus made Space the editor's, because the editor focuses itself in script
+  from its pointer press and that focus inherits `:focus-visible`. Reproduced on the committed code with
+  `shots/t15r2-check.mjs` (the SPACE2 checks: 8 failures, both editors, both sizes: the grid had focus with
+  `:focus-visible` true, Space toggled or played and was prevented). Now `spaceOwner` takes
+  `{ focusVisible, byOwnPointer }`, and each editor marks its own `focus()` call from the pointer press
+  (the focus event fires inside it), so that focus is pointer focus. A 500 ms time window was tried first
+  and dropped: it also caught a Tab back into the grid soon after a click (4 browser checks failed).

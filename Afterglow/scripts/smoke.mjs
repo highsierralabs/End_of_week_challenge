@@ -170,6 +170,12 @@ async function visitor(browser, label, opts, phone) {
     const box = await grid.boundingBox();
     const at = { x: Math.round(box.width * 0.6), y: Math.round(box.height * 0.5) };
     const beforePointer = await notes();
+    // Come to the grid from another control that has keyboard focus, as a visitor does who has
+    // been pressing keys elsewhere. The grid focuses itself on a pointer press, and that focus
+    // must count as pointer focus whatever the control before it had (an earlier version of this
+    // check clicked a grid that already had focus and missed exactly that case).
+    await page.keyboard.press('Tab');
+    await sleep(page, 100);
     if (phone) await grid.tap({ position: at }); else await grid.click({ position: at });
     await sleep(page, 200);
     const afterPointer = await notes();

@@ -84,8 +84,10 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
   // The cursor as used: never past the clip's end, even right after the clip was shortened.
   const cursor = { t: clampCursorTick(cursorState.t, clipLen, snap), p: cursorState.p };
   const [focused, setFocused] = useState(false);
-  // Whether focus reached the roll by keyboard, read when it arrives (keys.ts says why).
+  // Whether Space is the roll's: decided when focus arrives, from keyboard focus and whether the
+  // roll's own pointer press caused it (keys.ts says why); a pointer press makes it the page's.
   const keyFocus = useRef(false);
+  const focusingByPointer = useRef(false);
   const [touchUi, setTouchUi] = useState(false);
   const [said, setSaid] = useState('');
 
@@ -581,7 +583,13 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
     const where = region(x, y);
     if (where === 'head') return;
     e.preventDefault();
-    gridEl.current?.focus({ preventScroll: true });
+    // The focus event fires inside focus(): marked, it counts as pointer focus (keys.ts).
+    focusingByPointer.current = true;
+    try {
+      gridEl.current?.focus({ preventScroll: true });
+    } finally {
+      focusingByPointer.current = false;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     const v = view.current;
     const s = st.current;
@@ -956,7 +964,7 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
             moveCursor(cursor.t + len, p);
           }
         }
-      } else if (k === ' ' && spaceOwner(keyFocus.current) === 'editor') {
+      } else if (k === ' ' && keyFocus.current) {
         // Space plays the row only with keyboard focus; after a click it plays the song (keys.ts).
         audition.blip(rows.pitchAt(r), lastVel.current, 300);
       } else if ((k === 'Delete' || k === 'Backspace') && at >= 0) {
@@ -995,7 +1003,10 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
         aria-multiselectable="true"
         onKeyDown={onKey}
         onFocus={(e) => {
-          keyFocus.current = isKeyboardFocus(e.currentTarget);
+          keyFocus.current = spaceOwner({
+            focusVisible: isKeyboardFocus(e.currentTarget),
+            byOwnPointer: focusingByPointer.current,
+          }) === 'editor';
           setFocused(true);
         }}
         onBlur={() => {

@@ -96,8 +96,10 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
   const blockH = RULER + lanes.length * rowH;
   const [cursor, setCursor] = useState({ lane: 0, step: 0 });
   const [focused, setFocused] = useState(false);
-  // Whether focus reached the grid by keyboard, read when it arrives (keys.ts says why).
+  // Whether Space is the grid's: decided when focus arrives, from keyboard focus and whether the
+  // grid's own pointer press caused it (keys.ts says why); a pointer press makes it the page's.
   const keyFocus = useRef(false);
+  const focusingByPointer = useRef(false);
   const [said, setSaid] = useState('');
 
   // Keep the cursor on a visible lane and inside the clip.
@@ -355,7 +357,13 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
     const cell = cellAt(e, false);
     if (!cell) return;
     e.preventDefault();
-    gridEl.current?.focus({ preventScroll: true });
+    // The focus event fires inside focus(): marked, it counts as pointer focus (keys.ts).
+    focusingByPointer.current = true;
+    try {
+      gridEl.current?.focus({ preventScroll: true });
+    } finally {
+      focusingByPointer.current = false;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     const base = clip.notes;
     const lit = cellVelocity(base, cell.lane, cell.step) !== null;
@@ -483,7 +491,7 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
         case 'PageUp': moveCursor(cursorLane, cursorStep - perPage); return true;
         case ' ':
           // Space is the grid's only with keyboard focus; after a click it plays the song (keys.ts).
-          if (spaceOwner(keyFocus.current) === 'page') return false;
+          if (!keyFocus.current) return false;
           setAt(v === null ? VELOCITY.normal : null);
           return true;
         case 'Enter': setAt(v === null ? VELOCITY.normal : null); return true;
@@ -580,7 +588,10 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
           aria-activedescendant={cellId}
           onKeyDown={onKey}
           onFocus={(e) => {
-            keyFocus.current = isKeyboardFocus(e.currentTarget);
+            keyFocus.current = spaceOwner({
+              focusVisible: isKeyboardFocus(e.currentTarget),
+              byOwnPointer: focusingByPointer.current,
+            }) === 'editor';
             setFocused(true);
           }}
           onBlur={() => {
