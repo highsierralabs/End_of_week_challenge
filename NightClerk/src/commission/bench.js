@@ -1,6 +1,7 @@
 import {amplitudeAt, peakOf, referenceInterval, tracePath} from '../recorder.js';
 import {assess, channelsFor, durationMs} from '../comparison/model.js';
 import {machineInstruments,measurePaper,measureRing} from './machines.js';
+import {comparisonInstruments,offsetTest,gateTest,counterTest} from './comparison-fixtures.js';
 
 export const instruments=[
   {id:'time',name:'Time base',title:'Two pulses, one clock',
@@ -12,7 +13,7 @@ export const instruments=[
   {id:'source',name:'Source path',title:'Two marks across the saddle',
     fixture:'Hut marks at 288 and 720 ms each need a local Juniper observation covering the entire ±8 ms timing bracket. A relay can reproduce the pattern while adding no independent evidence.',
     settings:[['nominal','Local reel connected'],['relay','Select the hut replay'],['clip','Shorten the second gate by 1 ms'],['missing','Remove the outpost reel']]},
-  ...machineInstruments
+  ...machineInstruments,...comparisonInstruments
 ];
 
 function testRow(label,target,observed,format,tolerance=0) {
@@ -111,7 +112,7 @@ function sourceTest(setting) {
   };
 }
 
-const fixtures={time:timeTest,gain:gainTest,source:sourceTest,paper:measurePaper,ring:measureRing};
+const fixtures={time:timeTest,gain:gainTest,source:sourceTest,paper:measurePaper,ring:measureRing,offset:offsetTest,gate:gateTest,counter:counterTest};
 export function measure(id,setting) {
   const instrument=instruments.find(item=>item.id===id);
   if(!instrument?.settings.some(([key])=>key===setting)) throw new RangeError('Unknown commissioning setting.');

@@ -287,3 +287,4 @@
 | EOWC-FIX-20261204-097 | Print each signature with its night, station time and final instrument receipt and collect the return receipt on the cover. |
 | EOWC-FIX-20261204-098 | Associate cleanup and keyboard focus with each native dialog so a late close cannot remove the next review. |
 | EOWC-CHG-20261204-099 | Play one measured interval forward at either transport rate while retaining the original pin and signed work. |
+| EOWC-CHG-20261204-100 | Add fourteen known-input settings for clock transfer, gate edges and missing beats with matched signed-paper return trips. |

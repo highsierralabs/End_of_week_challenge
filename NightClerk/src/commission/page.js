@@ -1,5 +1,6 @@
 import {instruments,measure} from './bench.js';
 import {machinePlate} from './plates.js';
+import {comparisonPlate} from './comparison-plates.js';
 import {practiceFragment,readPractice} from '../desk/practice.js';
 
 function paperPlot(result) {
@@ -14,9 +15,10 @@ function paperPlot(result) {
 function settingPaper(instrument,setting,i) {
   const result=measure(instrument.id,setting);
   const missed=result.rows.filter(row=>!row.match).length;
-  const outcome=missed ? missed+' of '+result.rows.length+' checks outside reference' : 'All '+result.rows.length+' checks within limits';
-  return `<div class="cb-result" data-condition="${setting}" ${i?'hidden':''} data-outcome="${outcome}">
-    ${'machine' in result?machinePlate(result):paperPlot(result)}
+  const outcome='outcome' in result?result.outcome:missed ? missed+' of '+result.rows.length+' checks outside reference' : 'All '+result.rows.length+' checks within limits';
+  const plot='plate' in result?comparisonPlate(result):'machine' in result?machinePlate(result):paperPlot(result);
+  return `<div class="cb-result" data-condition="${setting}" ${i?'hidden':''} data-outcome="${outcome}" data-flag="${'flag' in result?result.flag:Boolean(missed)}">
+    ${plot}
     <div class="cb-results"><div class="cb-checks">
     <table><caption>Commissioning sheet</caption><thead><tr><th scope="col">Quantity</th><th scope="col">Reference</th><th scope="col">Readback</th></tr></thead>
       <tbody>${result.rows.map(row=>`<tr class="${row.match?'cb-ok':'cb-off'}"><th scope="row">${row.label}</th><td>${row.target}</td>
@@ -66,7 +68,7 @@ function wireBench(root) {
         condition.hidden=!active;
         if(active) {
           display.textContent=condition.dataset.outcome;
-          display.classList.toggle('cb-flag',Boolean(condition.querySelector('.cb-off')));
+          display.classList.toggle('cb-flag',condition.getAttribute('data-flag')==='true');
         }
       }
     }

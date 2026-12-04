@@ -3,6 +3,9 @@ import {codeOf,identify} from '../roster/identity.js';
 // Pair a specific issued paper with a fixture that exercises its operation.
 // Clock offsets, for example, are a different adjustment from clock rate.
 const matches=[
+  {family:'clock',paper:'Transfer worksheet',id:'offset',title:'Clock offset'},
+  {family:'gate',paper:'Edge ledger',id:'gate',title:'Gate edges'},
+  {family:'counter',paper:'Contact receipt',id:'counter',title:'Beat counter'},
   {family:'gain',paper:'Range card',id:'gain',title:'Gain stage'},
   {family:'coverage',paper:'Coverage register',id:'source',title:'Source path'},
   {family:'paper',paper:'Wheel ruler',id:'paper',title:'Paper transport'},

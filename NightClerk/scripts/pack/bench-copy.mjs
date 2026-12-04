@@ -33,7 +33,7 @@ try {
   assert.equal(await copy.getByRole('tab', {name:'Gain stage'}).getAttribute('aria-selected'), 'true');
   assert.equal(await copy.getByRole('combobox').inputValue(), 'loss');
   assert.equal(await copy.getByRole('status').textContent(), expected);
-  assert.equal(await copy.getByRole('tab').count(),5);
+  assert.equal(await copy.getByRole('tab').count(),8);
   let checked=0;
   for (const tab of await copy.getByRole('tab').all()) {
     await tab.click();
@@ -45,19 +45,18 @@ try {
       const visible = panel.locator('[data-condition]:visible');
       assert.equal(await visible.getAttribute('data-condition'), value);
       assert.equal(await panel.getByRole('status').textContent(), await visible.getAttribute('data-outcome'));
-      const machine=visible.locator('.cb-machine');
-      if(await machine.count()) {
-        assert.equal(await machine.locator('svg').count(),1);
-        assert.ok((await machine.locator('p').allTextContents()).every(line=>/\d/.test(line)));
-      }
+      const sectionId=await panel.getAttribute('id');
+      const original=page.locator('#'+sectionId+' [data-condition="'+value+'"]');
+      assert.equal(await visible.innerHTML(),await original.innerHTML());
+      assert.equal(await visible.getAttribute('data-outcome'),await original.getAttribute('data-outcome'));
       checked++;
     }
   }
-  assert.equal(checked,18);
+  assert.equal(checked,32);
   assert.match(await copy.locator('footer').textContent(),new RegExp('All '+checked+' readbacks'));
   assert.deepEqual(errors, []);
   assert.deepEqual(requests,[pathToFileURL(path).href]);
-  console.log('PASS downloaded file:// bench preserved the selected gain fault and switched all 18 conditions on five instruments with zero requests beyond the local HTML document.');
+  console.log('PASS downloaded file:// bench preserved the selected gain fault. All 32 conditions on eight instruments matched the live plates and sheets with zero requests beyond the local HTML document.');
 } finally {
   await browser?.close();
   await site.close();

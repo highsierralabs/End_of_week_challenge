@@ -15,10 +15,10 @@ test('only directly matched issued papers link to existing known-input fixtures'
         assert.equal(instruments.find(i=>i.id===match.id)?.name,match.title);
         found.set(slip.family,match.id);
         assert.equal(practiceFor({...slip,checks:[]}),null);
-      } else assert.ok(!['coverage','gain','paper','ring'].includes(slip.family));
+      } else assert.ok(!['clock','gate','counter','coverage','gain','paper','ring'].includes(slip.family) || !slip.comparison && !slip.relief);
     }
   }
-  assert.deepEqual(Object.fromEntries(found),{gain:'gain',coverage:'source',paper:'paper',ring:'ring'});
+  assert.deepEqual(Object.fromEntries(found),{clock:'offset',gate:'gate',counter:'counter',gain:'gain',coverage:'source',paper:'paper',ring:'ring'});
 });
 
 test('practice fragment admits one recognized identity, fixture and one-based slot',()=>{

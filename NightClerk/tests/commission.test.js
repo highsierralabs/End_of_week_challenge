@@ -39,7 +39,7 @@ test('every bench condition has a bounded plot and explicitly labeled quantities
   for(const instrument of instruments) {
     for(const [key] of instrument.settings) {
       const result=measure(instrument.id,key);
-      assert.equal(result.rows.length,instrument.id==='ring'?5:4);
+      assert.equal(result.rows.length,({ring:5,offset:2,counter:3})[instrument.id]??4);
       if('lanes' in result) {
         for(const lane of result.lanes){
           assert.ok(lane.span>0 && lane.span<=result.maxMs);
@@ -50,7 +50,7 @@ test('every bench condition has a bounded plot and explicitly labeled quantities
       settings++;
     }
   }
-  assert.equal(settings,18);
+  assert.equal(settings,32);
   assert.throws(()=>measure('time','unknown'));
   assert.throws(()=>measure('constructor','nominal'));
 });

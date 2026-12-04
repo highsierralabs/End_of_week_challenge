@@ -189,5 +189,5 @@ try {
   } finally {await memory.close();}
   assert.deepEqual(outbound,[]);
   assert.deepEqual(errors,[]);
-  console.log('PASS four matched fixtures and an unmapped case, five signed notes/calls/reading counts, keyboard return focus, cross-document and fragment history, standalone bench privacy, invalid/fresh links, unrelated active identity with three switch outcomes, fully blocked storage and installed offline return at 320 px.');
+  console.log('PASS five matched relief fixtures, five signed notes/calls/reading counts, keyboard return focus, cross-document and fragment history, standalone bench privacy, invalid/fresh links, unrelated active identity with three switch outcomes, fully blocked storage and installed offline return at 320 px.');
 } finally {await browser.close();await site.close();}
