@@ -241,6 +241,12 @@ Each request is recorded here with who asked, what changed and why.
 - **CCR-3, 2026-12-04, from T15. Declined for now.** Scene name, rename, save, open and share in
   `AppServices`: the shell (T14) spreads the store into the services, so the editor
   feature-detects them; recorded in the backlog if a second consumer appears.
+- **CCR-4, 2026-12-04, from T19. Accepted.** `SimSystem` gains optional `rates` (extra
+  first-order state integrated on the integrator's own substeps), so the probe's proper time is
+  integrated to the integrator's order instead of by quadrature in `afterStep`. Additive. T08
+  Rev 2 concatenates the live systems' `rates` into the integrator's `extra`.
+- **CCR-5, 2026-12-04, from T08. Accepted.** `SimEvent` gains `notice` for fallbacks and stuck
+  steps, which went out as `refused`. Additive; T08 Rev 2 uses it.
 
 ## Decision log
 

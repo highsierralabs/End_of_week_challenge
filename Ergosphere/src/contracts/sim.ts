@@ -88,7 +88,9 @@ export type SimEvent =
   | { readonly type: 'escape'; readonly t: number; readonly bodyId: string }
   | { readonly type: 'probe-lost'; readonly t: number; readonly bodyId: string }
   | { readonly type: 'system-disabled'; readonly t: number; readonly system: string; readonly reason: string }
-  | { readonly type: 'refused'; readonly t: number; readonly reason: string };
+  | { readonly type: 'refused'; readonly t: number; readonly reason: string }
+  /** Something the visitor should know that is not a refusal: a fallback taken, a step stuck (CCR-5, from T08). */
+  | { readonly type: 'notice'; readonly t: number; readonly reason: string };
 
 /** What is holding the simulation below the time warp that was asked for. */
 export type Limiter = 'none' | 'cpu' | 'fluid' | 'paused';
@@ -201,6 +203,18 @@ export interface SimSystem {
    * probe system for a piloted probe inside a horizon).
    */
   claims?(world: World, index: number): boolean;
+  /**
+   * Extra first-order state this system wants integrated with the bodies, on the same substeps:
+   * d(state[k])/dt = what `rate` writes to out[k]. Only the first `size(world)` entries are live.
+   * `rate` runs inside every force evaluation and must not allocate. (CCR-4, from T19, 2026-12-04;
+   * the same shape as the integrator's `RateSet`, restated because contracts may not import
+   * physics.)
+   */
+  rates?: {
+    readonly state: Float64Array;
+    size(world: World): number;
+    rate(world: World, out: Float64Array): void;
+  };
 }
 
 export interface SimSystemDef {
