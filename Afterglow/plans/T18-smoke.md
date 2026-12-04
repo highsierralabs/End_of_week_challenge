@@ -74,3 +74,12 @@ The orchestrator writes this one itself: it is the test that judges what the bui
   `aria-label` and inner text wrongly suggested an unnamed text field.
 - 2026-12-03. While other agents edit the working tree, the build under test is made from
   `git archive HEAD` in a scratch folder, with a junction to the installed `node_modules`.
+- 2026-12-03. Since the engine's second revision each revision is tested as a candidate commit
+  before it is committed: `HEAD` exported, that revision's files copied over it, then
+  `npm run check`, the build and this smoke test. A unit's own gate had passed while a demo
+  render test elsewhere had gone stale.
+- 2026-12-03. The knob check presses one key, not three: three presses passed only while
+  separate gestures were merged into one undo step, which a review found to be a defect.
+- 2026-12-03. The space-bar rule is checked as a visitor meets it: after a click or a tap on the
+  step grid Space plays and changes no step; with the grid reached by keyboard it toggles a
+  step and does not play. The check undoes exactly the edits it made.

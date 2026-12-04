@@ -88,6 +88,12 @@ reviews' findings; the others are not yet assigned.
 - **Drums (T04).** `room.size` moved while the room rings shifts the comb delays at once (a
   short glitch).
 
+- **Audio host (T07).** After an engine fault the visitor is shown the raw exception ("The sound
+  engine stopped: TypeError: song.tracks.slice is not a function"): say it in plain words and
+  keep the detail for the console.
+- **State (T08), song files.** `songToFile` writes indented JSON, which makes a song file
+  several times larger than it need be.
+
 ## Cannot be verified here
 
 - **By ear.** Nobody building this has heard it. The instruments, presets, mixes and songs were

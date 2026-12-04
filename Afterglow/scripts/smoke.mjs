@@ -161,6 +161,43 @@ async function visitor(browser, label, opts, phone) {
     check((await notes()) === before, `${label}: one undo puts it back`);
   }
 
+  // The space bar. The studio's rule: Space plays or stops the song, except in a text field and
+  // except on a control that focus reached by keyboard, where it belongs to the control. So after
+  // a click or a tap on the step grid Space plays and changes no step; after reaching the grid
+  // with Tab it toggles a step and does not play.
+  if (sel !== null) {
+    const grid = page.getByRole('grid', { name: /^steps of/i });
+    const box = await grid.boundingBox();
+    const at = { x: Math.round(box.width * 0.6), y: Math.round(box.height * 0.5) };
+    const beforePointer = await notes();
+    if (phone) await grid.tap({ position: at }); else await grid.click({ position: at });
+    await sleep(page, 200);
+    const afterPointer = await notes();
+    await page.keyboard.press('Space');
+    await sleep(page, 500);
+    const heard = await S(page);
+    check(heard.playing && (await notes()) === afterPointer, `${label}: after a ${phone ? 'tap' : 'click'} on the step grid, Space plays and changes no step (${afterPointer} notes)`);
+    await page.keyboard.press('Space');
+    await sleep(page, 300);
+    check(!(await S(page)).playing, `${label}: and Space stops it again`);
+    // Leave the grid and come back by keyboard.
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    const focused = await page.evaluate(() => document.activeElement?.getAttribute('role'));
+    await page.keyboard.press('Space');
+    await sleep(page, 300);
+    const afterKey = await notes();
+    check(focused === 'grid' && Math.abs(afterKey - afterPointer) === 1 && !(await S(page)).playing, `${label}: reached by keyboard, Space toggles a step and does not play (${afterPointer} -> ${afterKey} notes, focus on ${focused})`);
+    // Put the clip back: undo exactly the edits made here (the pointer press, if it landed on a
+    // step, and the keyboard toggle), no more, or the undo would reach back past them.
+    const made = (afterPointer !== beforePointer ? 1 : 0) + (afterKey !== afterPointer ? 1 : 0);
+    for (let i = 0; i < made; i++) {
+      await page.keyboard.press('Control+z');
+      await sleep(page, 120);
+    }
+    check((await notes()) === beforePointer, `${label}: ${made} undo${made === 1 ? '' : 's'} put the clip back (${beforePointer} notes)`);
+  }
+
   // Turn a knob by keyboard: the song changes, and one undo restores it.
   if (phone) await page.getByRole('tab', { name: /sound/i }).click();
   const knob = page.getByRole('slider').first();
