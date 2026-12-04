@@ -306,3 +306,57 @@ of view (on a phone, bass notes below the visible E2 to G2 rows).
   1440x900 with a mouse: a fill of an empty clip and a replacement out of view both brought the
   notes into view; a hand tap, and the first hand note in an empty clip, left the view unchanged;
   no console errors. `npm run check:task -- T15` PASS (77 tests).
+
+## Revision 4 (2026-12-04): visitor-QA findings
+
+A visitor-QA pass on the production build (`shots/qa/`, d06, d12, d48, d54) found four defects in
+the editors. Regression tests for the logic are in `tests/ui/editors/qa.test.ts`; the browser
+check is `shots/fix-ed/check.mjs` (dev server on port 5266, the studio itself, not the dev page).
+
+Progress:
+
+- [x] 1. The drum grid follows playback; its page bar is above the lanes
+- [x] 2. Short notes move from their middle; a drop on an identical place replaces
+- [x] 3. Shortening a clip says how many notes it removed
+- [x] 4. With key lock off the roll names every row that fits a name
+
+Decision log (Revision 4):
+
+- 2026-12-04. The drum grid turns its page with the playhead while the song plays this clip
+  (`followPage` in `drum.ts`, run from the frame loop). A page turned by hand (a page button, the
+  arrows, a two-finger swipe, the keyboard cursor crossing a page) is held: the grid leaves it
+  until the playhead enters the page shown, then follows again from there, or until playback
+  stops. Chosen over "until the playhead enters the next page" because a visitor editing bar 7
+  while bar 3 plays should keep bar 7 until the music gets there. The grid never turns under a
+  stroke in progress. A page turned while stopped is not held: on Play the grid goes to the
+  playhead, as a sequencer does.
+- 2026-12-04. The page bar moved from under the lanes to a sticky strip above them (`ag-sg__top`),
+  so it is in view without scrolling and stays in view while the lanes scroll. On a desk the hint
+  shares that strip; on a narrow editor the page buttons keep to one row that scrolls sideways
+  (the current page kept in view) and the hint and "All lanes" stay at the foot, so the strip takes
+  one line of the phone's height, not three (first try wrapped to two lines plus the toggle).
+- 2026-12-04. Roll resize grip (`gripInside` in `roll.ts`): never more than the right third of a
+  note, and none inside a note narrower than 14 px (`SHORT_NOTE_PX`): a drag anywhere inside a
+  short note moves it, and it is resized from the grip past its end (4 px mouse, 14 px finger),
+  which is unchanged. The touch grip inside a long note dropped from 45% to a third as well.
+- 2026-12-04. A drag that drops a note exactly on an unmoved note of the same pitch and start
+  replaces it (`moveBy(..., replace)`, set by `dragMove`); one Undo brings it back. Replace was
+  chosen over refuse because the visitor put the note there on purpose. The arrow keys keep the old
+  behaviour (the two stack) so a note can be nudged through a neighbour without deleting it.
+- 2026-12-04. A change of length that removes notes says so with the kit's toast, from the
+  toolbar (`shortenNotice` in `time.ts`): "Shortened to 1 bar: 60 notes past the end were removed.
+  Undo brings them back." Drum clips say "hits". The count is the clip's notes before minus after,
+  read from the store after the edit.
+- 2026-12-04. Row names (`showRowName` in `rows.ts`): every row is named when it is at least
+  12 px tall, key lock on or off (the 10 px label fits); shorter rows name only C and the key's
+  root; under 10 px none. Unlocked rows needed 18 px before, which the desk's 16 px rows never
+  reached.
+- 2026-12-04. Verified: `npm run check:task -- T15` PASS (91 tests). `shots/fix-ed/check.mjs`
+  all pass: at 1440x900 and 1280x720 with a mouse the page bar is inside the grid's box at
+  scroll 0; after Play from Verse the grid showed "Bars 3 to 4" with the playhead line at bar 3
+  (phone 390x844 touch: "Bar 3"); a hand turn to bars 7-8 held while bar 4 played; Space after
+  a click stopped the song; a 9 px note dragged from its middle moved 3 steps keeping its length
+  (desk and phone); a drop on an identical place left one note; the grip 2 px past a short note's
+  end resized it; Bass/Verse A to 1 bar left 8 notes and showed the toast with 60; no console
+  errors. The earlier checks, run against port 5266: `shots/t15-check.mjs` 77 pass, 0 fail;
+  `shots/t15r2-check.mjs` 82 pass, 0 fail. Screenshots in `shots/fix-ed/`, looked at.

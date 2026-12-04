@@ -17,7 +17,7 @@ import { Button, Dialog, IconButton, Menu, ROLE_LABELS, Segmented, Select, TextF
 import { PianoRoll, type RollTool } from './PianoRoll';
 import { StepGrid, useWidth } from './StepGrid';
 import { transposeAll } from './roll';
-import { DEFAULT_SNAP, SNAP_OPTIONS, isSnap, type SnapTicks } from './time';
+import { DEFAULT_SNAP, SNAP_OPTIONS, isSnap, shortenNotice, type SnapTicks } from './time';
 import { type AppLike } from './types';
 import './editors.css';
 
@@ -92,6 +92,12 @@ export function ClipEditor({ app, toolbarExtra }: ClipEditorProps) {
     },
     bars(b: number) {
       store.edit('Clip length', (s) => setClipBars(s, t.id, c.id, b));
+      // A shorter clip drops the notes past its new end: say so, or they vanish without a sign.
+      const after = findTrack(store.song.peek(), t.id)?.clips.find((x) => x.id === c.id);
+      if (after && after.bars < c.bars) {
+        const msg = shortenNotice(after.bars, c.notes.length - after.notes.length, drums);
+        if (msg) toast(msg);
+      }
     },
     transpose(steps: number, octave: boolean) {
       // Octaves are 12 semitones; a step is a scale degree of the song's key, locked or not.

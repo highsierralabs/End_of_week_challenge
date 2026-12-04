@@ -34,7 +34,7 @@ import {
   noteAtCell, noteKey, pinchView, removeAt, resizeBy, rowToY, selectedIndices, tickToX, velocityTo, xToTick, yToRow, zoomTime,
   type Edit, type Pinch, type RollView,
 } from './roll';
-import { buildRows, centrePitch, chordClasses, clampShift, pitchClass, pitchSteps, rowsPerOctave, shiftPitch, topRowFor, type RowModel } from './rows';
+import { buildRows, centrePitch, chordClasses, clampShift, pitchClass, pitchSteps, rowsPerOctave, shiftPitch, showRowName, topRowFor, type RowModel } from './rows';
 import { shouldRefit, visiblePitches } from './refit';
 import { roundRect, useCoarse, useFrameLoop, usePalette, useSurface, withAlpha } from './surface';
 import { DEFAULT_SNAP, clipPlayhead, clipTicks, lengthLabel, positionLabel, snapFloor, type SnapTicks } from './time';
@@ -390,8 +390,7 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
         ctx.fillStyle = p.hue;
         ctx.fillRect(0, y + 1, 3, v.rowH - 2);
       }
-      const showName = s.keyLock || row.tonic || pitchClass(row.pitch) === 0 || v.rowH >= 18;
-      if (showName && v.rowH >= 10) {
+      if (showRowName(v.rowH, row.tonic, row.pitch)) {
         ctx.fillStyle = pressed ? p.textOnHue : row.inKey ? (row.tonic ? p.text : p.textDim) : p.textFaint;
         ctx.fillText(pitchName(row.pitch), 7, y + v.rowH / 2 + 0.5);
       }

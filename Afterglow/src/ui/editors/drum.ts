@@ -212,3 +212,22 @@ export function stepOnPage(step: number, page: number, perPage: number, total: n
 export function setCell(base: readonly Note[], lane: number, step: number, v: number | null): Note[] {
   return applyChanges(base, new Map([[cellKey(lane, step), v]]));
 }
+
+/** Which page the grid shows, and whether the visitor turned to it by hand. */
+export interface PageFollow {
+  page: number;
+  held: boolean;
+}
+
+/**
+ * The page to show while the song plays this clip: the page the playhead is on, as a sequencer
+ * turns its pages. A page turned by hand (`held`) stays until the playhead enters the page shown
+ * (then following resumes from there) or playback stops (`playStep` null), so a visitor can look
+ * at or edit another page while the music goes on without the grid taking it away.
+ */
+export function followPage(cur: PageFollow, playStep: number | null, perPage: number, pages: number): PageFollow {
+  if (playStep === null || perPage <= 0) return cur.held ? { page: cur.page, held: false } : cur;
+  const at = Math.max(0, Math.min(pages - 1, Math.floor(playStep / perPage)));
+  if (cur.held) return at === cur.page ? { page: cur.page, held: false } : cur;
+  return at === cur.page ? cur : { page: at, held: false };
+}

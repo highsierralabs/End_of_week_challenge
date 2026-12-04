@@ -188,6 +188,25 @@
 .ag-sg__grid { position: relative; min-width: 0; outline: none; border-radius: var(--r-1); }
 .ag-sg__grid:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .ag-sg__canvas { display: block; width: 100%; }
+/* The page bar sits above the lanes and stays in view while they scroll, so bars past the first
+   page are always one click away (visitor QA: below the lanes it was under the fold). */
+.ag-sg__top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--s1);
+  border-bottom: 1px solid var(--rule);
+}
+/* On a phone the page buttons keep to one row and scroll sideways, so they take one line of the
+   grid's height, not three. */
+.ag-sg__top--narrow { padding: var(--sp-2); }
+.ag-sg__top--narrow .ag-sg__pages { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+.ag-sg__top--narrow .ag-sg__pages > * { flex: none; }
 .ag-sg__foot {
   display: flex;
   align-items: center;

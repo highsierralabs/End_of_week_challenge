@@ -79,6 +79,20 @@ export function clampView(v: RollView, width: number, height: number, clipLen: n
 // ---------------------------------------------------------------------------------------------
 // Hit-testing.
 
+/** Notes narrower than this (px) have no grip inside them: a drag anywhere inside moves them. */
+export const SHORT_NOTE_PX = 14;
+
+/**
+ * How far the resize grip reaches inside a note `width` px wide, from its right edge: never more
+ * than the right third, and nothing at all for a short note, which is resized only from the grip
+ * past its end (4 px with a mouse, 14 with a finger). Otherwise a 1/16 note (9 px at the desk's
+ * zoom) could only be resized when grabbed in the middle, never moved.
+ */
+export function gripInside(width: number, touch: boolean): number {
+  if (!(width >= SHORT_NOTE_PX)) return 0;
+  return Math.min(touch ? 14 : 7, width / 3);
+}
+
 export interface Hit {
   index: number;
   /** 'end' is the resize handle at the right edge. */
@@ -109,9 +123,7 @@ export function hitNote(notes: readonly Note[], rows: RowModel, v: RollView, x: 
     const dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
     const dist = dx + dy;
     if (dist > bestDist) continue;
-    const width = x1 - x0;
-    const handleIn = Math.min(touch ? 14 : 7, width * (touch ? 0.45 : 0.35));
-    const part = x >= x1 - handleIn ? 'end' : 'body';
+    const part = x >= x1 - gripInside(x1 - x0, touch) ? 'end' : 'body';
     best = { index: i, part };
     bestDist = dist;
   }
@@ -155,8 +167,12 @@ export function drawLength(start: number, pointerTick: number, grid: number, cli
   return Math.max(1, Math.min(clipLen - start, end - start));
 }
 
-/** Move the chosen notes by ticks and by pitch steps (scale degrees when locked), clamped as a group. */
-export function moveBy(notes: readonly Note[], chosen: readonly number[], dTicks: number, dSteps: number, clipLen: number, key: SongKey, keyLock: boolean): Edit {
+/**
+ * Move the chosen notes by ticks and by pitch steps (scale degrees when locked), clamped as a group.
+ * With `replace`, a moved note that lands on an unmoved note of the same pitch and start takes its
+ * place (a drop); without it (the arrow keys) the two stack, so arrows can pass through a note.
+ */
+export function moveBy(notes: readonly Note[], chosen: readonly number[], dTicks: number, dSteps: number, clipLen: number, key: SongKey, keyLock: boolean, replace = false): Edit {
   const set = new Set(chosen);
   let dt = Math.round(dTicks);
   for (const i of set) {
@@ -172,7 +188,11 @@ export function moveBy(notes: readonly Note[], chosen: readonly number[], dTicks
     moved.push(m);
     return m;
   });
-  return result(all, moved);
+  // A drop onto an unmoved note of the same pitch and start replaces it, so a drag never leaves two
+  // notes stacked where one is heard and seen (one undo brings it back).
+  const landed = new Set(moved.map((m) => m.t * 128 + m.p));
+  const kept = replace ? all.filter((n, i) => set.has(i) || !landed.has(n.t * 128 + n.p)) : all;
+  return result(kept, moved);
 }
 
 /**
@@ -185,7 +205,7 @@ export function dragMove(base: readonly Note[], chosen: readonly number[], ancho
   if (!a) return result(base.slice(), []);
   const dt = snapRound(a.t + dTicksRaw, grid) - a.t;
   const steps = pitchSteps(a.p, targetPitch, key, keyLock);
-  return moveBy(base, chosen, dt, steps, clipLen, key, keyLock);
+  return moveBy(base, chosen, dt, steps, clipLen, key, keyLock, true);
 }
 
 /**

@@ -13,7 +13,9 @@
 // (sideways) or scroll the page (up and down), handled here. A stroke whose clip changed under
 // it (an Undo by keyboard mid-drag) is dropped, not committed, and its hold timer dies with the
 // stroke, a change of clip, or the editor (commit.ts and timers.ts say why). Every page change
-// takes the keyboard cursor onto the page shown.
+// takes the keyboard cursor onto the page shown. While the song plays this clip the frame loop
+// turns the page with the playhead (drum.ts followPage), except after a page turned by hand; the
+// page bar sits above the lanes, sticky, so it is never under the fold.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type TargetedKeyboardEvent, type TargetedPointerEvent } from 'preact';
@@ -24,7 +26,7 @@ import { REFUSED, commitNotes, roomFor, sameNotes } from './commit';
 import { isKeyboardFocus, spaceOwner } from './keys';
 import {
   VELOCITY, VELOCITY_LABELS, applyChanges, canFold, cellVelocity, cycleStroke, endStroke, extendStroke, setCell,
-  startStroke, stepOnPage, stepsPerPage, velocityLevel, visibleLanes, type Stroke,
+  followPage, startStroke, stepOnPage, stepsPerPage, velocityLevel, visibleLanes, type Stroke,
 } from './drum';
 import { createHoldTimers } from './timers';
 import { roundRect, scrollAncestor, useCoarse, useFrameLoop, usePalette, useSurface, withAlpha } from './surface';
@@ -89,6 +91,9 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
   const pages = Math.max(1, Math.ceil(total / perPage));
   const [page, setPage] = useState(0);
   const pageNow = Math.min(page, pages - 1);
+  // True after the visitor turned the page by hand while the song plays: the grid stops following
+  // the playhead until it reaches the page shown or playback stops (drum.ts followPage).
+  const held = useRef(false);
   const first = pageNow * perPage;
   const cellW = gridW > 0 ? gridW / perBlock : 0;
   // Rows grow with wide cells on a large screen, so a one-bar clip has pads, not slivers.
@@ -113,8 +118,8 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
   const touches = useRef(new Map<number, { x: number; y: number }>());
   const twoFinger = useRef<{ x: number; y: number; paged: boolean } | null>(null);
 
-  const st = useRef({ clip, lanes, first, perPage, perBlock, blocks, blockH, cellW, rowH, cursorLane, cursorStep, focused, palette, total, coarse });
-  st.current = { clip, lanes, first, perPage, perBlock, blocks, blockH, cellW, rowH, cursorLane, cursorStep, focused, palette, total, coarse };
+  const st = useRef({ clip, lanes, first, perPage, perBlock, blocks, blockH, cellW, rowH, cursorLane, cursorStep, focused, palette, total, coarse, pageNow, pages });
+  st.current = { clip, lanes, first, perPage, perBlock, blocks, blockH, cellW, rowH, cursorLane, cursorStep, focused, palette, total, coarse, pageNow, pages };
 
   const surface = useSurface((ctx, w, h) => {
     const s = st.current;
@@ -244,6 +249,15 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
       playing.current = step;
       surface.request();
     }
+    // Turn the page with the playhead, as a sequencer does; never under a stroke in progress.
+    if (!stroke.current) {
+      const f = followPage({ page: s.pageNow, held: held.current }, step, s.perPage, s.pages);
+      held.current = f.held;
+      if (f.page !== s.pageNow) {
+        setPage(f.page);
+        return;
+      }
+    }
     const el = line.current;
     if (!el) return;
     const rel = tick === null ? -1 : tick / TICKS_PER_STEP - s.first;
@@ -263,6 +277,7 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
     // A different clip: start at its first page; drop any half-done stroke and its hold.
     holds.clear();
     setPage(0);
+    held.current = false;
     draft.current = null;
     stroke.current = null;
   }, [clip.id]);
@@ -292,6 +307,19 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
     setCursor((c) => ({ lane: c.lane, step: stepOnPage(cursorStep, pageNow, perPage, total) }));
   }, [first, perPage, total]);
 
+  // On a phone the page buttons scroll sideways in one row: keep the current one in view as the
+  // page turns (with the playhead or by hand).
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    const btn = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !btn || nav.scrollWidth <= nav.clientWidth) return;
+    const left = btn.offsetLeft - nav.offsetLeft;
+    if (left < nav.scrollLeft || left + btn.offsetWidth > nav.scrollLeft + nav.clientWidth) {
+      nav.scrollLeft = Math.max(0, left - (nav.clientWidth - btn.offsetWidth) / 2);
+    }
+  }, [pageNow, pages, narrow]);
+
   const say = (text: string) => setSaid(text);
 
   /** One undo step, if the clip still holds `base` and the result fits; else say why not. */
@@ -303,9 +331,10 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
     return false;
   }
 
-  /** Show page `p`, and take the keyboard cursor to the same place on it. */
+  /** Show page `p` (turned by hand), and take the keyboard cursor to the same place on it. */
   function goPage(p: number) {
     const to = Math.max(0, Math.min(pages - 1, p));
+    held.current = true;
     setPage(to);
     setCursor({ lane: cursorLane, step: stepOnPage(cursorStep, to, perPage, total) });
   }
@@ -466,7 +495,10 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
     const s = Math.max(0, Math.min(total - 1, step));
     setCursor({ lane, step: s });
     const p = Math.floor(s / perPage);
-    if (p !== pageNow) setPage(p);
+    if (p !== pageNow) {
+      held.current = true;
+      setPage(p);
+    }
   }
 
   function setAt(v: number | null) {
@@ -542,6 +574,39 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
 
   return (
     <div class="ag-sg" ref={root} data-role={track.role} data-section={sectionId}>
+      {(pages > 1 || !narrow) && (
+        <div class={narrow ? 'ag-sg__top ag-sg__top--narrow' : 'ag-sg__top'}>
+          {pages > 1 && (
+            <nav class="ag-sg__pages" ref={navRef} aria-label="Pages of the clip">
+              <IconButton icon="chevronLeft" label="Previous page" size="sm" variant="ghost" disabled={pageNow === 0} onClick={() => goPage(pageNow - 1)} />
+              {Array.from({ length: pages }, (_, i) => {
+                const l = pageLabel(i);
+                return (
+                  <button
+                    type="button"
+                    key={i}
+                    class="ag-sg__page"
+                    aria-label={l.long}
+                    aria-current={i === pageNow ? 'page' : undefined}
+                    data-notes={pageHasNotes(i) ? '' : undefined}
+                    onClick={() => goPage(i)}
+                  >
+                    {l.short}
+                  </button>
+                );
+              })}
+              <IconButton icon="chevronRight" label="Next page" size="sm" variant="ghost" disabled={pageNow >= pages - 1} onClick={() => goPage(pageNow + 1)} />
+            </nav>
+          )}
+          {!narrow && (
+            <p class="ag-ed__hint">
+              {coarse
+                ? 'Tap: hit, accent, clear. Hold: soft, normal, accent. Drag to paint. Two fingers: page.'
+                : 'Click: hit, accent, clear. Shift-click or hold: soft, normal, accent. Drag to paint, right-drag to erase.'}
+            </p>
+          )}
+        </div>
+      )}
       <div class="ag-sg__body" style={{ gridTemplateColumns: `${labelW}px minmax(0, 1fr)` }}>
         <div class="ag-sg__labels" ref={labelsRef} onKeyDown={onLabelKey}>
           {Array.from({ length: blocks }, (_, b) => (
@@ -625,38 +690,18 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
           </div>
         </div>
       </div>
-      <div class="ag-sg__foot">
-        {pages > 1 && (
-          <nav class="ag-sg__pages" aria-label="Pages of the clip">
-            <IconButton icon="chevronLeft" label="Previous page" size="sm" variant="ghost" disabled={pageNow === 0} onClick={() => goPage(pageNow - 1)} />
-            {Array.from({ length: pages }, (_, i) => {
-              const l = pageLabel(i);
-              return (
-                <button
-                  type="button"
-                  key={i}
-                  class="ag-sg__page"
-                  aria-label={l.long}
-                  aria-current={i === pageNow ? 'page' : undefined}
-                  data-notes={pageHasNotes(i) ? '' : undefined}
-                  onClick={() => goPage(i)}
-                >
-                  {l.short}
-                </button>
-              );
-            })}
-            <IconButton icon="chevronRight" label="Next page" size="sm" variant="ghost" disabled={pageNow >= pages - 1} onClick={() => goPage(pageNow + 1)} />
-          </nav>
-        )}
-        {foldable && (
-          <Toggle size="sm" checked={showAll} onChange={setShowAll} label="All lanes" title="Show the lanes no clip of this track uses" />
-        )}
-        <p class="ag-ed__hint">
-          {coarse
-            ? 'Tap: hit, accent, clear. Hold: soft, normal, accent. Drag to paint. Two fingers: page.'
-            : 'Click: hit, accent, clear. Shift-click or hold: soft, normal, accent. Drag to paint, right-drag to erase.'}
-        </p>
-      </div>
+      {narrow && (
+        <div class="ag-sg__foot">
+          {foldable && (
+            <Toggle size="sm" checked={showAll} onChange={setShowAll} label="All lanes" title="Show the lanes no clip of this track uses" />
+          )}
+          <p class="ag-ed__hint">
+            {coarse
+              ? 'Tap: hit, accent, clear. Hold: soft, normal, accent. Drag to paint. Two fingers: page.'
+              : 'Click: hit, accent, clear. Shift-click or hold: soft, normal, accent. Drag to paint, right-drag to erase.'}
+          </p>
+        </div>
+      )}
       <div class="ag-visually-hidden" aria-live="polite">{said}</div>
     </div>
   );

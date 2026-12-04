@@ -70,3 +70,15 @@ export function clipPlayhead(pos: Position, song: Song, trackId: string, clipId:
   const t = pos.tick % length;
   return t < 0 ? t + length : t;
 }
+
+/**
+ * What to tell the visitor when a change of length removed notes past the clip's new end, or
+ * null when it removed none (a longer clip, or nothing past the end). Undo brings them back, and
+ * the toast says so, because the notes are gone from view with no other sign.
+ */
+export function shortenNotice(bars: number, removed: number, drums: boolean): string | null {
+  if (!(removed > 0)) return null;
+  const what = drums ? (removed === 1 ? 'hit' : 'hits') : removed === 1 ? 'note' : 'notes';
+  const them = removed === 1 ? 'it' : 'them';
+  return `Shortened to ${bars} ${bars === 1 ? 'bar' : 'bars'}: ${removed} ${what} past the end ${removed === 1 ? 'was' : 'were'} removed. Undo brings ${them} back.`;
+}

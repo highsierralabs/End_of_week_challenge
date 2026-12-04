@@ -186,3 +186,19 @@ export function clampTopRow(model: RowModel, top: number, visibleRows: number): 
 export function chordClasses(chord: Pick<ChordEvent, 'root' | 'quality'>): Set<number> {
   return new Set((CHORDS[chord.quality] as readonly number[]).map((o) => pitchClass(chord.root + o)));
 }
+
+/** Rows shorter than this (px) are too short for any name; a 10 px label needs about 10. */
+export const ROW_NAME_MIN_PX = 10;
+/** Rows at least this tall (px) name every pitch, key lock on or off: the 10 px label fits. */
+export const ROW_NAME_ALL_PX = 12;
+
+/**
+ * Whether the keyboard strip names a row. Every row is named when the label fits, locked or not;
+ * on rows too short for every name, only C and the key's root keep theirs, so the octave can be
+ * read. (Key lock rows were always named; unlocked rows used to need 18 px, which a desk's 16 px
+ * rows never reached, so only C and the root were named.)
+ */
+export function showRowName(rowH: number, tonic: boolean, pitch: number): boolean {
+  if (rowH < ROW_NAME_MIN_PX) return false;
+  return rowH >= ROW_NAME_ALL_PX || tonic || ((pitch % 12) + 12) % 12 === 0;
+}
