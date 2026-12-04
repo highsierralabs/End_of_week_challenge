@@ -285,8 +285,32 @@ Mark each entry observed, reported or assumed, with the date. Add yours.
   fragment compiles in reasonable time and runs within the frame on ANGLE's D3D11 back end
   when tiled. Nobody has measured it in this build; T22's first act is to measure, and
   `BACKLOG.md` B3 is the answer if it does not hold.
-- *Assumed 2026-12-04.* The Yale Bright Star Catalogue may be redistributed in a public MIT
-  repository. T05 reads the archive's terms before shipping it (its plan says what to do
-  otherwise).
+- *Observed 2026-12-04 (T05).* The Yale Bright Star Catalogue may NOT be redistributed: NASA
+  HEASARC says it is provided for research only and that Yale or the authors may hold the
+  copyright. The sky ships the Hipparcos catalogue instead, under CC BY-NC 3.0 IGO with
+  "Credit: ESA", as a data carve-out recorded in the repository's THIRD-PARTY-NOTICES.
 - *Assumed 2026-12-04.* RGBA32F render targets are available on the operator's Android
   devices. If not, the fluid is unavailable there and the star stays a point (T22, T31).
+- *Observed 2026-12-04 (T09).* vitest hides `console.log` from passing tests. To see what a
+  test measured, run it with `--silent=false` (for example
+  `npx vitest run tests/data --silent=false`).
+- *Observed 2026-12-04 (T13).* `localStorage` is undefined in Node 24 under vitest here; stub it.
+  Importing one test file from another registers its tests twice: put shared helpers in a
+  file not named `*.test.ts`.
+- *Observed 2026-12-04 (T12).* Two files in one folder whose names differ only in case
+  (`Quantity.tsx`, `quantity.ts`) fail `tsc` on Windows (TS1149). Python heredocs halve
+  backslashes too, as shell heredocs do.
+- *Observed 2026-12-04 (T03).* A formula such as `2 a*/x^3` inside a `/* */` comment closes the
+  comment and breaks everyone's typecheck. Use `//` comments for formulas.
+- *Observed 2026-12-04 (T01).* Reading back an RGBA16F or R32F target as RGBA/FLOAT stalls on
+  ANGLE's Vulkan back end; the kit reads the native format and converts on the CPU. Headless
+  Firefox reports a 911x512 screen behind a 1280x900 window, and logs console warnings for a
+  failed shader and a lost context.
+- *Observed 2026-12-04 (T02).* GPU `asin`, `acos` and `sin` were good to only about 1e-4 on both
+  D3D11 and SwiftShader. Keep trigonometry out of precision-critical shader paths.
+- *Observed 2026-12-04 (T02).* The superposed Kerr-Schild metric stops being Lorentzian between
+  close holes (equal masses, midpoint, below about 8 M separation). `metricIsLorentzian`
+  detects it; observer frames there fall back to the dominant hole.
+- *Observed 2026-12-04 (T09).* JPL's "Approximate Positions of the Planets" no longer lists
+  Pluto (its row comes from the archived 2018 file), and the element rows of the outer planets
+  track the system barycentre, not the planet about the Sun.

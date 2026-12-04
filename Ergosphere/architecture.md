@@ -201,7 +201,8 @@ from the disk falling back on itself is ignored. The "disk accretion rate" in th
 around a quasar near a hundred thousand: to the eye both are the same blue-white, with brightness
 the only gradient. The default view therefore maps the disk's peak temperature to a chosen
 display temperature and keeps every ratio (including `g`) exact; a "true colour" switch removes
-the mapping. The notes panel explains this, as James et al. (2015) do for their film.
+the mapping. The notes panel explains this. (James et al. 2015 went further for their film: an
+artists' disk at about 4,500 K with the Doppler shifts left out. This build keeps the shifts.)
 
 ### 5.4 Several black holes at once
 
@@ -213,7 +214,10 @@ orbits, where the true spacetime is known from numerical relativity alone (compa
 superposed metrics of Combi et al. 2021, and Bohn et al. 2015 for what a real merger looks
 like). During the merger itself the two terms move together and hand over to one Kerr term with
 the remnant's mass and spin (§5.6). The shader's uniform arrays hold up to four holes. The
-visitor is told all of this where the pair is shown.
+visitor is told all of this where the pair is shown. The sum also stops being a Lorentzian
+metric between close holes (for equal masses, at the midpoint, below about 8 M apart; T02
+measured it): there `metricIsLorentzian` fails and observer frames fall back to the dominant
+hole.
 
 ### 5.5 Motion
 

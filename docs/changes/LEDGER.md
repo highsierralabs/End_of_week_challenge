@@ -325,3 +325,4 @@
 | EOWC-CHG-20261204-135 | Add the Ergosphere UI kit: quantity fields with unit menus, vectors, sliders, tabs, dialogs, toasts, panels, icons and the theme, keyboard and touch accessible. |
 | EOWC-CHG-20261204-136 | Add the Ergosphere Kerr spacetime: Kerr-Schild metric, geodesics, radii, observer frames, lens map and the kerr GLSL chunk, checked on the GPU against Float64. |
 | EOWC-CHG-20261204-137 | Add the Ergosphere dynamics: IAS15 integrator, Newtonian, Kerr-geodesic and post-Newtonian forces, Kepler orbits and Peters decay, checked against DE441, Mercury and Hulse-Taylor. |
+| EOWC-DOC-20261204-138 | Record what the Ergosphere builders observed: catalogue terms, toolchain and GPU gotchas, the superposed metric limit and the James et al. disk note. |
