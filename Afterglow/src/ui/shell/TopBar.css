@@ -134,6 +134,8 @@
   .tb-group + .tb-group { padding-left: 0; border-left: 0; }
   .tb-tempo { margin-left: auto; }
   .tb-pos { min-width: 0; flex: 1 1 auto; max-width: 112px; }
+  /* The tempo steps keep a full 40 px target; the phone's Undo had squeezed them to 39. */
+  .tb-tempo .ag-stepper__btn { flex: none; min-width: 40px; }
 }
 @media (max-width: 380px) {
   .tb-tempo .ag-stepper__unit { display: none; }
