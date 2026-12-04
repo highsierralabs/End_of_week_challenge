@@ -1,7 +1,7 @@
 ---
 id: T15
 title: Clip editors: drum grid and piano roll
-status: in-progress
+status: done
 owner: Opus
 owns:
   - src/ui/editors/
@@ -207,7 +207,64 @@ In the orchestrator's order of what a visitor would notice:
 
 Progress:
 
-- [ ] A10, A3, A13
-- [ ] A11, A12
-- [ ] A1, A15, A16
-- [ ] the first version's browser checks (`shots/t15-check.mjs`) still pass at both sizes
+- [x] A10, A3, A13
+- [x] A11, A12
+- [x] A1, A15, A16
+- [x] the first version's browser checks (`shots/t15-check.mjs`) still pass at both sizes
+
+Decision log (Revision 2). Every finding was fixed; none declined. Regression tests are in
+`tests/ui/editors/review.test.ts`, one `describe` per finding; browser checks in
+`shots/t15r2-check.mjs` (40 checks) beside the first version's 77.
+
+- 2026-12-03. A10 fixed. A stroke carries the lanes on screen (`startStroke(..., { lanes })`) and
+  `extendStroke` draws its line over row positions, mapping each crossed row back to its lane; with no
+  lanes given it assumes every lane (the desk). The reviewer's call was adapted to pass the visible lanes,
+  since the stroke cannot otherwise know them; the assertion (`[2, 4]`) is as written. Browser: a finger
+  drag on the phone from clap to open hat at one step lit clap, closed hat, open hat and not the rim.
+- 2026-12-03. A3 fixed. Every commit goes through `commitNotes` (`src/ui/editors/commit.ts`), which reads
+  the clip from the store at that moment and refuses (as stale, said in the live region and a toast) when
+  its notes differ by value from the notes the gesture began with. Both editors also drop a gesture as
+  soon as the clip's notes change under it. Compared by value, not identity, so an edit elsewhere in the
+  song does not refuse a gesture. Browser: Ctrl+Z mid-drag on both editors left the Undo and the redo path.
+- 2026-12-03. A13 fixed. Hold timers live in `createHoldTimers` (`timers.ts`): cleared with the gesture
+  and on a change of clip, disposed on unmount (after which nothing can be scheduled). The step grid's
+  repeating hold checks it is still the same stroke. Browser (phone): leaving the editor mid-hold stopped
+  the drum audition (4 noteOn before, 4 after 2.2 s) and a long press on a note did not delete it; a long
+  press with the editor still there still deletes.
+- 2026-12-03. A11 fixed, as the orchestrator decided: `shiftPitch` with zero steps returns the pitch
+  unchanged, even an out-of-key one under key lock (the first version's test that pinned the old snap,
+  rows.test.ts, now expects the pitch kept). `pitchSteps` counts from an out-of-key pitch as `shiftPitch`
+  does (the walk to the key note in the direction of travel is the first step), so a dragged accidental
+  lands on any key row it is dropped on (checked for every key pitch 40..80). Both reviewer tests pass
+  unchanged.
+- 2026-12-03. A12 fixed. `RowModel.canWrite(row)` is false under key lock for a row kept only for an
+  out-of-key note; the roll's tap or drag on such a row and Enter there add nothing and play nothing, and
+  say why (toast and live region); the note on it stays selectable, movable and deletable. Moving the
+  keyboard cursor onto such a row plays no preview; Space and the keyboard strip still play the row (they
+  play what is there, they offer no new note). The reviewer's call (`addAt` with that row's pitch) was
+  adapted to `addOnRow`, which asks the row model; the assertion that every added note is in key is kept,
+  over every row. Ctrl+D still copies a selected accidental (the visitor chose it); say if that should be
+  refused too.
+- 2026-12-03. A1 fixed. The editors ask the state layer's cap first (`MAX_CLIP_NOTES`, `roomForNotes` from
+  `src/state`, which landed during this revision; `commit.ts` holds the only reference) and refuse an
+  addition that would pass 2,048: a tap or drag on the roll or the grid (refused at the press), Enter,
+  Ctrl+D, a paint stroke, a keyboard step. The visitor is told with the kit's toast ("This clip is full...")
+  and the live region. Edits that do not grow the clip (move, delete, velocity) go through at the cap.
+  Line 28 of the reviewer's demonstration (the new note is saved into a clip already holding 2,048) is
+  declined by the orchestrator: it contradicts the fix the same finding recommends. The regression test
+  asserts the refusal instead: still 2,048 notes, all of the original present (line 29 as written), the
+  new note absent, nothing to undo.
+- 2026-12-03. A15 fixed. The roll uses `clampCursorTick(t, clipLen, grid)`: on a grid line, no later than
+  the last whole grid step, so the cursor is right in the very render after the clip shrinks; an effect
+  also writes it back and re-clamps the view. Browser: End in an empty two-bar clip, shorten to one bar,
+  Enter: a 1-step note at tick 90 announced as bar 1, beat 4, step 4 (was tick 95, 1 tick, "bar 2").
+- 2026-12-03. A16 fixed. Page buttons, previous and next, and the two-finger swipe go through `goPage`,
+  which takes the cursor to the same place on the new page (`stepOnPage`); an effect does the same for any
+  other page change (a narrower editor, a shorter clip). Browser (phone, four bars): page 2 then Enter
+  toggled the kick of bar 2, bar 1 untouched.
+- 2026-12-03. Dev page: a "Show the editor" toggle and `window.__editors.setShown` unmount the editor, so
+  the browser checks can leave it mid-gesture as a tab change does.
+- 2026-12-03. Verified: `npm run check:task -- T15` PASS (66 tests); `shots/t15-check.mjs` 77 of 77 and
+  `shots/t15r2-check.mjs` 40 of 40, no console errors, no horizontal overflow on the phone. Of the
+  reviewer's editor demonstrations, run unchanged, the two A11 tests now pass; A1 (line 28, declined), A10
+  and A12 (calls adapted as above) still fail as written.

@@ -129,6 +129,24 @@ export function addAt(notes: readonly Note[], t: number, p: number, len: number,
 }
 
 /**
+ * A new note on a row, or null when the row takes no new notes (under key lock, a row kept only
+ * to show an out-of-key note the clip already holds).
+ */
+export function addOnRow(notes: readonly Note[], rows: RowModel, t: number, row: number, len: number, v: number, clipLen: number): Edit | null {
+  if (!rows.canWrite(row)) return null;
+  return addAt(notes, t, rows.pitchAt(row), len, v, clipLen);
+}
+
+/**
+ * The keyboard cursor kept inside the clip: on a grid line, no later than the last whole grid
+ * step. A clip that was shortened, or a grid that changed, must not leave it past the end.
+ */
+export function clampCursorTick(t: number, clipLen: number, grid: number): number {
+  const last = Math.max(0, Math.floor((clipLen - 1) / grid) * grid);
+  return Math.max(0, Math.min(last, Math.floor(t / grid + 1e-9) * grid));
+}
+
+/**
  * Drawing out a new note: its length follows the pointer, at least one grid step, and before the
  * pointer moves it keeps the last-used length.
  */

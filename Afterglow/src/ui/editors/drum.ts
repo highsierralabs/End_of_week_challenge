@@ -128,10 +128,21 @@ export interface Stroke {
   /** A hold or Shift-click already changed the first cell's velocity; the release does no tap. */
   cycled: boolean;
   changes: Map<number, number | null>;
+  /**
+   * The lanes on screen, top to bottom. A drag between two rows paints only the rows it crosses
+   * on screen, so a lane folded away between them is never touched.
+   */
+  lanes: readonly number[];
 }
 
+/** Every lane, in screen order: what a stroke assumes when it is not told which are shown. */
+const ALL_LANES: readonly number[] = DRUM_LANES.map((_, i) => i);
+
 /** Begin a stroke on a cell. An empty cell is lit at once (the visitor sees it under the finger). */
-export function startStroke(base: readonly Note[], lane: number, step: number, opts: { erase?: boolean; velocity?: number } = {}): Stroke {
+export function startStroke(
+  base: readonly Note[], lane: number, step: number,
+  opts: { erase?: boolean; velocity?: number; lanes?: readonly number[] } = {},
+): Stroke {
   const v = cellVelocity(base, lane, step);
   const startLit = v !== null;
   const forced = !!opts.erase;
@@ -139,15 +150,25 @@ export function startStroke(base: readonly Note[], lane: number, step: number, o
   const changes = new Map<number, number | null>();
   if (mode === 'paint') changes.set(cellKey(lane, step), opts.velocity ?? VELOCITY.normal);
   else if (forced && startLit) changes.set(cellKey(lane, step), null);
-  return { mode, start: { lane, step }, last: { lane, step }, startLit, forced, moved: false, cycled: false, changes };
+  const lanes = opts.lanes?.length ? opts.lanes.slice() : ALL_LANES;
+  return { mode, start: { lane, step }, last: { lane, step }, startLit, forced, moved: false, cycled: false, changes, lanes };
 }
 
-/** Carry the stroke to another cell, through every cell in between. */
+/**
+ * Carry the stroke to another cell, through every cell in between on screen: the line is drawn
+ * over row positions in `stroke.lanes` and each row it crosses is mapped back to its lane.
+ */
 export function extendStroke(stroke: Stroke, base: readonly Note[], lane: number, step: number): Stroke {
   if (lane === stroke.last.lane && step === stroke.last.step) return stroke;
   const changes = new Map(stroke.changes);
   const paintV = stroke.changes.get(cellKey(stroke.start.lane, stroke.start.step)) ?? VELOCITY.normal;
-  const cells = cellsBetween(stroke.last, { lane, step });
+  const rowOf = (l: number) => stroke.lanes.indexOf(l);
+  const from = rowOf(stroke.last.lane);
+  const to = rowOf(lane);
+  // A lane that is not on screen (it cannot come from the pointer) is reached directly.
+  const cells = from < 0 || to < 0
+    ? [{ lane, step }]
+    : cellsBetween({ lane: from, step: stroke.last.step }, { lane: to, step }).map((c) => ({ lane: stroke.lanes[c.lane]!, step: c.step }));
   if (!stroke.moved && stroke.mode === 'erase') cells.unshift(stroke.start);
   for (const c of cells) {
     const key = cellKey(c.lane, c.step);
@@ -173,6 +194,18 @@ export function endStroke(stroke: Stroke, base: readonly Note[]): Map<number, nu
   if (stroke.moved || stroke.cycled || stroke.forced || !stroke.startLit) return stroke.changes;
   const v = cellVelocity(base, stroke.start.lane, stroke.start.step)!;
   return new Map([[cellKey(stroke.start.lane, stroke.start.step), tapVelocity(v)]]);
+}
+
+/**
+ * The cursor's step after the grid shows another page: the same place within the page, so a key
+ * pressed next always acts on a cell the visitor can see.
+ */
+export function stepOnPage(step: number, page: number, perPage: number, total: number): number {
+  if (perPage <= 0 || total <= 0) return 0;
+  const first = page * perPage;
+  if (step >= first && step < first + perPage) return Math.min(step, total - 1);
+  const offset = ((step % perPage) + perPage) % perPage;
+  return Math.max(0, Math.min(total - 1, first + offset));
 }
 
 /** Keyboard: set a cell to a velocity (adding it), or clear it with null. */

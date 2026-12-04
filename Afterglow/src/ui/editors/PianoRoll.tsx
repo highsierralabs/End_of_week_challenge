@@ -13,23 +13,28 @@
 // selection is a set of note keys (roll.ts says why). The view (scroll and zoom) lives in a ref
 // and is drawn by request(), not by signals, so scrolling never re-renders Preact; the playhead
 // is a DOM line moved by transform. `touch-action: none` on the canvas: one finger edits, two
-// fingers pan and zoom the roll, handled here.
+// fingers pan and zoom the roll, handled here. A gesture whose clip changed under it (an Undo by
+// keyboard mid-drag) is dropped, not committed; a long press dies with its gesture, a change of
+// clip, or the editor; a clip at its note cap takes no addition (commit.ts, timers.ts). Under key
+// lock a row kept only to show an out-of-key note takes no new note (rows.ts canWrite).
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type TargetedKeyboardEvent, type TargetedPointerEvent, type TargetedWheelEvent } from 'preact';
 import { CHORD_SUFFIX, NOTE_NAMES, TICKS_PER_BAR, TICKS_PER_BEAT, TICKS_PER_STEP, pitchName, type Note } from '../../contracts';
-import { findSection, setClipNotes } from '../../state';
-import { Button } from '../kit';
+import { findSection } from '../../state';
+import { Button, toast } from '../kit';
 import { useAudition } from './audition';
+import { REFUSED, commitNotes, roomFor, sameNotes } from './commit';
 import { VELOCITY } from './drum';
 import {
-  addAt, clampVelocity, clampView, dragMove, dragResize, drawLength, duplicate, hitNote, marquee, moveBy, noteAtCell, noteKey,
-  pinchView, removeAt, resizeBy, rowToY, selectedIndices, tickToX, velocityTo, xToTick, yToRow, zoomTime,
+  addAt, addOnRow, clampCursorTick, clampVelocity, clampView, dragMove, dragResize, drawLength, duplicate, hitNote, marquee, moveBy,
+  noteAtCell, noteKey, pinchView, removeAt, resizeBy, rowToY, selectedIndices, tickToX, velocityTo, xToTick, yToRow, zoomTime,
   type Edit, type Pinch, type RollView,
 } from './roll';
 import { buildRows, centrePitch, chordClasses, clampShift, pitchClass, pitchSteps, rowsPerOctave, shiftPitch, topRowFor, type RowModel } from './rows';
 import { roundRect, useCoarse, useFrameLoop, usePalette, useSurface, withAlpha } from './surface';
 import { DEFAULT_SNAP, clipPlayhead, clipTicks, lengthLabel, positionLabel, snapFloor, type SnapTicks } from './time';
+import { createHoldTimers } from './timers';
 import { type GridProps } from './types';
 import './editors.css';
 
@@ -44,10 +49,12 @@ export interface PianoRollProps extends GridProps {
 
 const RULER_H = 18;
 const CHORD_H = 20;
+/** Said when key lock refuses a new note on a row kept only to show an out-of-key note. */
+const LOCKED_ROW = 'Key lock is on: this row only shows a note that is out of key. New notes go on the key rows.';
 
 type Gesture =
   | { kind: 'create'; pointer: number; base: readonly Note[]; t: number; p: number; v: number; len: number; moved: boolean; x: number; y: number }
-  | { kind: 'move'; pointer: number; base: readonly Note[]; chosen: number[]; anchor: number; tick: number; row: number; wasSelected: boolean; moved: boolean; x: number; y: number; pitch: number; hold: ReturnType<typeof setTimeout> | null }
+  | { kind: 'move'; pointer: number; base: readonly Note[]; chosen: number[]; anchor: number; tick: number; row: number; wasSelected: boolean; moved: boolean; x: number; y: number; pitch: number }
   | { kind: 'resize'; pointer: number; base: readonly Note[]; chosen: number[]; anchor: number; tick: number; moved: boolean }
   | { kind: 'marquee'; pointer: number; base: readonly Note[]; t0: number; r0: number; t1: number; r1: number; add: ReadonlySet<string>; moved: boolean; x: number; y: number }
   | { kind: 'vel'; pointer: number; base: readonly Note[]; rel: number[] | null; y: number; painted: Map<number, number> }
@@ -72,7 +79,9 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
   const rows = useMemo(() => buildRows(song.key, song.keyLock, outOfKey), [song.key, song.keyLock, outOfKey]);
 
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
-  const [cursor, setCursor] = useState({ t: 0, p: centrePitch(clip.notes, track.role) });
+  const [cursorState, setCursor] = useState({ t: 0, p: centrePitch(clip.notes, track.role) });
+  // The cursor as used: never past the clip's end, even right after the clip was shortened.
+  const cursor = { t: clampCursorTick(cursorState.t, clipLen, snap), p: cursorState.p };
   const [focused, setFocused] = useState(false);
   const [touchUi, setTouchUi] = useState(false);
   const [said, setSaid] = useState('');
@@ -89,6 +98,7 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
   const pressedKey = useRef<number | null>(null);
   const lastLen = useRef(TICKS_PER_STEP);
   const lastVel = useRef(VELOCITY.normal as number);
+  const holds = useMemo(createHoldTimers, []);
 
   const st = useRef({ clip, rows, selection, cursor, focused, palette, chords, snap, keysW, head, velH, clipLen, coarse, touchUi, role: track.role, keyLock: song.keyLock });
   st.current = { clip, rows, selection, cursor, focused, palette, chords, snap, keysW, head, velH, clipLen, coarse, touchUi, role: track.role, keyLock: song.keyLock };
@@ -143,13 +153,18 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
     } else setView(view.current);
   });
 
-  // A new clip: fit the view, drop the selection and any half-done gesture.
+  // A new clip: fit the view, drop the selection and any half-done gesture and its hold.
+  const shownClip = useRef(clip.id);
   useEffect(() => {
+    if (shownClip.current !== clip.id) {
+      shownClip.current = clip.id;
+      holds.clear();
+      draft.current = null;
+      gesture.current = null;
+      setSelection(new Set());
+      setCursor({ t: 0, p: centrePitch(clip.notes, track.role) });
+    }
     if (viewFor.current === clip.id) return;
-    setSelection(new Set());
-    draft.current = null;
-    gesture.current = null;
-    setCursor({ t: 0, p: centrePitch(clip.notes, track.role) });
     if (surface.size.current.w > 0) {
       viewFor.current = clip.id;
       resetView();
@@ -166,7 +181,30 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
     resetView(old.pitchAt(v.row0 + a.h / v.rowH / 2));
   }, [song.keyLock]);
 
-  useEffect(surface.request, [clip, rows, selection, cursor, focused, palette, chords, snap, keysW, head, velH, touchUi, surface.request]);
+  // Leaving the editor: nothing a gesture started may fire afterwards (a delayed delete).
+  useEffect(() => () => {
+    holds.dispose();
+    gesture.current = null;
+    draft.current = null;
+  }, [holds]);
+
+  // The clip's notes changed under a gesture (an Undo by keyboard, another view): drop it, because
+  // committing it would write back the notes it started from.
+  useEffect(() => {
+    const g = gesture.current;
+    if (!g || !(g.kind === 'create' || g.kind === 'move' || g.kind === 'resize' || g.kind === 'vel')) return;
+    if (sameNotes(g.base, clip.notes)) return;
+    cancelGesture();
+    setSaid(REFUSED.stale);
+  }, [clip.notes]);
+
+  // A shorter clip (or another grid): keep the cursor state and the view inside it.
+  useEffect(() => {
+    if (cursorState.t !== cursor.t) setCursor(cursor);
+    if (surface.size.current.w > 0) setView(view.current);
+  }, [clipLen, snap]);
+
+  useEffect(surface.request, [clip, rows, selection, cursor.t, cursor.p, focused, palette, chords, snap, keysW, head, velH, touchUi, surface.request]);
 
   // -------------------------------------------------------------------------------------------
   // Drawing.
@@ -434,10 +472,30 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
   // -------------------------------------------------------------------------------------------
   // Edits.
 
-  function commit(edit: Edit, label: string, text?: string) {
-    store.edit(label, (sg) => setClipNotes(sg, track.id, clip.id, edit.notes));
+  /**
+   * One undo step, if the clip still holds `base` (the notes the edit was computed from) and the
+   * result fits under the note cap; otherwise nothing changes and the visitor is told why.
+   */
+  function commit(base: readonly Note[], edit: Edit, label: string, text?: string): boolean {
+    const r = commitNotes(store, track.id, clip.id, base, edit.notes, label);
+    if (r !== 'done') {
+      setSaid(REFUSED[r]);
+      toast(REFUSED[r], { tone: 'warn' });
+      return false;
+    }
     setSelection(edit.selection);
     if (text) setSaid(text);
+    return true;
+  }
+
+  function refuseFull(): void {
+    setSaid(REFUSED.full);
+    toast(REFUSED.full, { tone: 'warn' });
+  }
+
+  function refuseLockedRow(): void {
+    setSaid(LOCKED_ROW);
+    toast(LOCKED_ROW, { tone: 'warn' });
   }
 
   const chosenNow = () => selectedIndices(clip.notes, selection);
@@ -494,7 +552,7 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
 
   function cancelGesture() {
     const g = gesture.current;
-    if (g?.kind === 'move' && g.hold) clearTimeout(g.hold);
+    holds.clear();
     if (g?.kind === 'keys') {
       audition.release(g.pitch);
       pressedKey.current = null;
@@ -549,7 +607,7 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
     const rowF = yToRow(v, ry);
     const hit = hitNote(base, rows, v, rx, ry, touch);
     if (e.button === 2) {
-      if (hit) commit(removeAt(base, [hit.index]), 'Delete note', `Deleted ${noteText(base[hit.index]!, rows)}`);
+      if (hit) commit(base, removeAt(base, [hit.index]), 'Delete note', `Deleted ${noteText(base[hit.index]!, rows)}`);
       return;
     }
     if (hit) {
@@ -570,16 +628,16 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
         gesture.current = { kind: 'resize', pointer: e.pointerId, base, chosen, anchor: hit.index, tick, moved: false };
         return;
       }
-      const g: Gesture = { kind: 'move', pointer: e.pointerId, base, chosen, anchor: hit.index, tick, row: rows.indexOf(n.p), wasSelected, moved: false, x, y, pitch: n.p, hold: null };
+      const g: Gesture = { kind: 'move', pointer: e.pointerId, base, chosen, anchor: hit.index, tick, row: rows.indexOf(n.p), wasSelected, moved: false, x, y, pitch: n.p };
       if (touch) {
         // A long press removes the note (or the selection it belongs to).
-        g.hold = setTimeout(() => {
+        holds.set(() => {
           if (gesture.current !== g || g.moved) return;
           gesture.current = null;
           const gone = wasSelected ? chosen : [hit.index];
           show(null);
-          commit(removeAt(base, gone), 'Delete notes', gone.length === 1 ? `Deleted ${noteText(n, rows)}` : `Deleted ${gone.length} notes`);
-          if (typeof navigator.vibrate === 'function') navigator.vibrate(12);
+          if (commit(base, removeAt(base, gone), 'Delete notes', gone.length === 1 ? `Deleted ${noteText(n, rows)}` : `Deleted ${gone.length} notes`)
+            && typeof navigator.vibrate === 'function') navigator.vibrate(12);
         }, 550);
       }
       gesture.current = g;
@@ -591,7 +649,16 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
       return;
     }
     const t = Math.max(0, Math.min(clipLen - 1, snapFloor(tick, snap)));
-    const pitch = rows.pitchAt(Math.floor(rowF));
+    const row = Math.floor(rowF);
+    if (!rows.canWrite(row)) {
+      refuseLockedRow();
+      return;
+    }
+    if (!roomFor(clip, base.length + 1)) {
+      refuseFull();
+      return;
+    }
+    const pitch = rows.pitchAt(row);
     const len = Math.min(lastLen.current, clipLen - t);
     const g: Gesture = { kind: 'create', pointer: e.pointerId, base, t, p: pitch, v: lastVel.current, len, moved: false, x, y };
     gesture.current = g;
@@ -655,8 +722,7 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
       }
       case 'move': {
         if (!g.moved && Math.hypot(x - g.x, y - g.y) < slop) return;
-        if (g.hold) clearTimeout(g.hold);
-        g.hold = null;
+        holds.clear();
         g.moved = true;
         const rowNow = Math.floor(yToRow(v, ry));
         const rowStart = Math.floor(yToRow(v, g.y - s.head));
@@ -711,36 +777,36 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
       case 'vel': {
         if (d) {
           const changed = d.notes.filter((n) => d.selection.has(noteKey(n)));
-          commit({ notes: d.notes, selection: g.rel ? d.selection : selection.size ? d.selection : new Set() }, 'Note velocity', changed.length ? `Velocity ${changed[0]!.v}` : undefined);
-          if (changed[0]) lastVel.current = changed[0].v;
+          const done = commit(g.base, { notes: d.notes, selection: g.rel ? d.selection : selection.size ? d.selection : new Set() }, 'Note velocity', changed.length ? `Velocity ${changed[0]!.v}` : undefined);
+          if (done && changed[0]) lastVel.current = changed[0].v;
         }
         surface.request();
         return;
       }
       case 'create': {
         const edit = addAt(g.base, g.t, g.p, g.len, g.v, clipLen);
-        lastLen.current = g.len;
-        commit({ notes: edit.notes, selection: new Set() }, 'Add note', `Added ${pitchName(g.p)} at ${positionLabel(g.t)}, ${lengthLabel(g.len)}`);
+        if (commit(g.base, { notes: edit.notes, selection: new Set() }, 'Add note', `Added ${pitchName(g.p)} at ${positionLabel(g.t)}, ${lengthLabel(g.len)}`)) lastLen.current = g.len;
+        else surface.request();
         return;
       }
       case 'move': {
-        if (g.hold) clearTimeout(g.hold);
+        holds.clear();
         if (!g.moved) {
           surface.request();
           if (g.wasSelected) {
             const n = g.base[g.anchor]!;
-            commit(removeAt(g.base, [g.anchor]), 'Delete note', `Deleted ${noteText(n, rows)}`);
+            commit(g.base, removeAt(g.base, [g.anchor]), 'Delete note', `Deleted ${noteText(n, rows)}`);
           } else setSaid(`Selected ${noteText(g.base[g.anchor]!, rows)}`);
           return;
         }
-        if (d) commit(d, 'Move notes', `Moved ${d.selection.size} ${d.selection.size === 1 ? 'note' : 'notes'}`);
+        if (d && !commit(g.base, d, 'Move notes', `Moved ${d.selection.size} ${d.selection.size === 1 ? 'note' : 'notes'}`)) surface.request();
         return;
       }
       case 'resize': {
         if (d && g.moved) {
           const a = d.notes.find((n) => d.selection.has(noteKey(n)));
-          if (a) lastLen.current = a.d;
-          commit(d, 'Resize notes', a ? `Length ${lengthLabel(a.d)}` : undefined);
+          if (commit(g.base, d, 'Resize notes', a ? `Length ${lengthLabel(a.d)}` : undefined) && a) lastLen.current = a.d;
+          else surface.request();
         } else surface.request();
         return;
       }
@@ -820,32 +886,34 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
       setSaid(`${clip.notes.length} notes selected`);
     } else if (mod && (k === 'd' || k === 'D')) {
       const edit = chosen.length ? duplicate(clip.notes, chosen, clipLen) : null;
-      if (edit) commit(edit, 'Duplicate notes', `Duplicated ${chosen.length} ${chosen.length === 1 ? 'note' : 'notes'}`);
+      if (edit) commit(clip.notes, edit, 'Duplicate notes', `Duplicated ${chosen.length} ${chosen.length === 1 ? 'note' : 'notes'}`);
       else setSaid(chosen.length ? 'No room after the selection' : 'Nothing selected');
     } else if (chosen.length) {
       if (k === 'ArrowLeft' || k === 'ArrowRight') {
         const dir = k === 'ArrowLeft' ? -1 : 1;
         const edit = e.altKey ? resizeBy(clip.notes, chosen, dir * snap, snap, clipLen) : moveBy(clip.notes, chosen, dir * (e.shiftKey ? TICKS_PER_BAR : snap), 0, clipLen, song.key, song.keyLock);
-        commit(edit, e.altKey ? 'Resize notes' : 'Move notes', e.altKey ? 'Resized' : `Moved ${e.shiftKey ? 'a bar' : 'a step'} ${dir < 0 ? 'earlier' : 'later'}`);
+        if (!commit(clip.notes, edit, e.altKey ? 'Resize notes' : 'Move notes', e.altKey ? 'Resized' : `Moved ${e.shiftKey ? 'a bar' : 'a step'} ${dir < 0 ? 'earlier' : 'later'}`)) {
+          e.preventDefault();
+          return;
+        }
         const first = edit.notes.find((n) => edit.selection.has(noteKey(n)));
         if (first) ensureVisible(first.t, first.p);
       } else if (k === 'ArrowUp' || k === 'ArrowDown') {
         const dir = k === 'ArrowDown' ? -1 : 1;
         const edit = moveBy(clip.notes, chosen, 0, dir * (e.shiftKey ? oct : 1), clipLen, song.key, song.keyLock);
         const first = edit.notes.find((n) => edit.selection.has(noteKey(n)));
-        commit(edit, 'Move notes', first ? `Now ${pitchName(first.p)}` : undefined);
-        if (first) {
+        if (commit(clip.notes, edit, 'Move notes', first ? `Now ${pitchName(first.p)}` : undefined) && first) {
           ensureVisible(first.t, first.p);
           if (preview) audition.blip(first.p, first.v);
         }
       } else if (k === 'Delete' || k === 'Backspace') {
-        commit(removeAt(clip.notes, chosen), 'Delete notes', `Deleted ${chosen.length} ${chosen.length === 1 ? 'note' : 'notes'}`);
+        commit(clip.notes, removeAt(clip.notes, chosen), 'Delete notes', `Deleted ${chosen.length} ${chosen.length === 1 ? 'note' : 'notes'}`);
       } else if (k === 'Escape') {
         setSelection(new Set());
         setSaid('Selection cleared');
       } else if (k === '1' || k === '2' || k === '3') {
         const value = k === '1' ? VELOCITY.soft : k === '2' ? VELOCITY.normal : VELOCITY.accent;
-        commit(velocityTo(clip.notes, chosen, value), 'Note velocity', `Velocity ${value}`);
+        commit(clip.notes, velocityTo(clip.notes, chosen, value), 'Note velocity', `Velocity ${value}`);
       } else if (k === 'Enter') {
         setSelection(new Set());
         setSaid('Selection cleared');
@@ -863,9 +931,11 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
         moveCursor(snapFloor(cursor.t, snap) + dir * (e.shiftKey ? TICKS_PER_BAR : snap), cursor.p);
       } else if (k === 'ArrowUp' || k === 'ArrowDown') {
         const dir = k === 'ArrowUp' ? -1 : 1;
-        const p = rows.pitchAt(r + dir * (e.shiftKey ? oct : 1));
+        const to = r + dir * (e.shiftKey ? oct : 1);
+        const p = rows.pitchAt(to);
         moveCursor(cursor.t, p);
-        if (preview) audition.blip(p, lastVel.current);
+        // A preview offers the note Enter would add, so a row that takes none stays silent.
+        if (preview && rows.canWrite(to)) audition.blip(p, lastVel.current);
       } else if (k === 'Home') moveCursor(0, cursor.p);
       else if (k === 'End') moveCursor(clipLen - snap, cursor.p);
       else if (k === 'Enter') {
@@ -875,15 +945,17 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
         } else {
           const p = rows.pitchAt(r);
           const len = Math.min(lastLen.current, clipLen - cursor.t);
-          const edit = addAt(clip.notes, cursor.t, p, len, lastVel.current, clipLen);
-          commit({ notes: edit.notes, selection: new Set() }, 'Add note', `Added ${pitchName(p)} at ${positionLabel(cursor.t)}`);
-          if (preview) audition.blip(p, lastVel.current);
-          moveCursor(cursor.t + len, p);
+          const edit = addOnRow(clip.notes, rows, cursor.t, r, len, lastVel.current, clipLen);
+          if (!edit) refuseLockedRow();
+          else if (commit(clip.notes, { notes: edit.notes, selection: new Set() }, 'Add note', `Added ${pitchName(p)} at ${positionLabel(cursor.t)}`)) {
+            if (preview) audition.blip(p, lastVel.current);
+            moveCursor(cursor.t + len, p);
+          }
         }
       } else if (k === ' ') {
         audition.blip(rows.pitchAt(r), lastVel.current, 300);
       } else if ((k === 'Delete' || k === 'Backspace') && at >= 0) {
-        commit(removeAt(clip.notes, [at]), 'Delete note', `Deleted ${noteText(clip.notes[at]!, rows)}`);
+        commit(clip.notes, removeAt(clip.notes, [at]), 'Delete note', `Deleted ${noteText(clip.notes[at]!, rows)}`);
       } else handled = false;
     }
     if (handled) e.preventDefault();
@@ -953,7 +1025,7 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
               variant="solid"
               tone="danger"
               icon="trash"
-              onClick={() => commit(removeAt(clip.notes, chosen), 'Delete notes', `Deleted ${chosen.length} ${chosen.length === 1 ? 'note' : 'notes'}`)}
+              onClick={() => commit(clip.notes, removeAt(clip.notes, chosen), 'Delete notes', `Deleted ${chosen.length} ${chosen.length === 1 ? 'note' : 'notes'}`)}
             >
               Delete
             </Button>

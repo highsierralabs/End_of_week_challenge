@@ -73,7 +73,8 @@ describe('moving pitches', () => {
   it('an out-of-key pitch moves first onto the key note in the direction of travel', () => {
     expect(shiftPitch(70, 1, aMinor, true)).toBe(71);
     expect(shiftPitch(70, -1, aMinor, true)).toBe(69);
-    expect(shiftPitch(70, 0, aMinor, true)).toBe(69);
+    // No steps is no change (review A11, 2026-12-03): a move only in time keeps an accidental.
+    expect(shiftPitch(70, 0, aMinor, true)).toBe(70);
   });
 
   it('pitchSteps inverts shiftPitch in key', () => {

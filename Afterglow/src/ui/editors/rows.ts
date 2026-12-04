@@ -27,6 +27,12 @@ export interface RowModel {
   nearest(pitch: number): number;
   /** The pitch of a row, clamped to the ends. */
   pitchAt(row: number): number;
+  /**
+   * Whether a new note may be written on a row: always with key lock off; with it on, only on
+   * the key's rows. A row kept only to show an out-of-key note the clip holds takes no new notes
+   * (its existing notes stay editable).
+   */
+  canWrite(row: number): boolean;
 }
 
 const BLACK = new Set([1, 3, 6, 8, 10]);
@@ -62,6 +68,10 @@ export function buildRows(key: SongKey, keyLock: boolean, extra: Iterable<number
       return 0;
     },
     pitchAt: (row) => rows[Math.max(0, Math.min(rows.length - 1, Math.round(row)))]!.pitch,
+    canWrite(row) {
+      const r = rows[Math.max(0, Math.min(rows.length - 1, Math.round(row)))];
+      return !!r && (!keyLock || r.inKey);
+    },
   };
 }
 
@@ -82,11 +92,11 @@ function pitchOfDegree(index: number, key: SongKey): number {
 
 /**
  * Move a pitch by `steps`: semitones when key lock is off, scale degrees when it is on. An
- * out-of-key pitch moved up lands first on the key note above it (and down, below it).
+ * out-of-key pitch moved up lands first on the key note above it (and down, below it). No steps
+ * is no change, even for an out-of-key pitch under key lock: a move only in time keeps its pitch.
  */
 export function shiftPitch(pitch: number, steps: number, key: SongKey, keyLock: boolean): number {
-  if (!keyLock) return pitch + steps;
-  if (steps === 0) return snapToScale(pitch, key.root, key.scale);
+  if (!keyLock || steps === 0) return pitch + steps;
   let base = pitch;
   if (!inScale(base, key.root, key.scale)) {
     // Walk to the key note in the direction of travel; that move is the first step.
@@ -97,12 +107,23 @@ export function shiftPitch(pitch: number, steps: number, key: SongKey, keyLock: 
   return pitchOfDegree(degreeIndex(base, key) + steps, key);
 }
 
-/** Steps between two pitches as shiftPitch counts them (scale degrees when locked). */
+/**
+ * Steps between two pitches as shiftPitch counts them (scale degrees when locked), so that
+ * shiftPitch(from, pitchSteps(from, to)) is `to` whenever `to` is a key note. From an out-of-key
+ * pitch the first step is the walk to the key note in the direction of travel, as in shiftPitch.
+ * An out-of-key `to` is snapped to the key first; the same pitch is zero steps.
+ */
 export function pitchSteps(from: number, to: number, key: SongKey, keyLock: boolean): number {
   if (!keyLock) return to - from;
-  const a = snapToScale(from, key.root, key.scale);
-  const b = snapToScale(to, key.root, key.scale);
-  return degreeIndex(b, key) - degreeIndex(a, key);
+  if (to === from) return 0;
+  const b = degreeIndex(snapToScale(to, key.root, key.scale), key);
+  if (inScale(from, key.root, key.scale)) return b - degreeIndex(from, key);
+  const dir = to > from ? 1 : -1;
+  let base = from;
+  while (!inScale(base, key.root, key.scale)) base += dir;
+  const steps = dir + b - degreeIndex(base, key);
+  // A target that snaps back past the start would reverse the move: stay put instead.
+  return Math.sign(steps) === -dir ? 0 : steps;
 }
 
 /**

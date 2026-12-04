@@ -9,18 +9,22 @@
 // request(); the playhead is a DOM line moved by transform from the frame loop, which also asks
 // for a redraw only when the playing step changes (lit pads under it glow). `touch-action: none`
 // on the canvas keeps a one-finger drag from scrolling the page; two fingers page the grid
-// (sideways) or scroll the page (up and down), handled here.
+// (sideways) or scroll the page (up and down), handled here. A stroke whose clip changed under
+// it (an Undo by keyboard mid-drag) is dropped, not committed, and its hold timer dies with the
+// stroke, a change of clip, or the editor (commit.ts and timers.ts say why). Every page change
+// takes the keyboard cursor onto the page shown.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type TargetedKeyboardEvent, type TargetedPointerEvent } from 'preact';
 import { DRUM_LANES, DRUM_LANE_LABELS, STEPS_PER_BAR, STEPS_PER_BEAT, TICKS_PER_STEP, type Note } from '../../contracts';
-import { setClipNotes } from '../../state';
-import { IconButton, Toggle } from '../kit';
+import { IconButton, Toggle, toast } from '../kit';
 import { useAudition } from './audition';
+import { REFUSED, commitNotes, roomFor, sameNotes } from './commit';
 import {
   VELOCITY, VELOCITY_LABELS, applyChanges, canFold, cellVelocity, cycleStroke, endStroke, extendStroke, setCell,
-  startStroke, stepsPerPage, velocityLevel, visibleLanes, type Stroke,
+  startStroke, stepOnPage, stepsPerPage, velocityLevel, visibleLanes, type Stroke,
 } from './drum';
+import { createHoldTimers } from './timers';
 import { roundRect, scrollAncestor, useCoarse, useFrameLoop, usePalette, useSurface, withAlpha } from './surface';
 import { clipPlayhead, clipTicks } from './time';
 import { type GridProps } from './types';
@@ -96,7 +100,8 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
   const cursorLane = lanes.includes(cursor.lane) ? cursor.lane : lanes[0] ?? 0;
   const cursorStep = Math.min(cursor.step, total - 1);
 
-  const stroke = useRef<{ s: Stroke; base: readonly Note[]; pointer: number; hold: ReturnType<typeof setTimeout> | null } | null>(null);
+  const stroke = useRef<{ s: Stroke; base: readonly Note[]; pointer: number } | null>(null);
+  const holds = useMemo(createHoldTimers, []);
   const draft = useRef<Note[] | null>(null);
   const playing = useRef<number | null>(null);
   const touches = useRef(new Map<number, { x: number; y: number }>());
@@ -249,16 +254,54 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
   } : null);
 
   useEffect(() => {
-    // A different clip: start at its first page; drop any half-done stroke.
+    // A different clip: start at its first page; drop any half-done stroke and its hold.
+    holds.clear();
     setPage(0);
     draft.current = null;
     stroke.current = null;
   }, [clip.id]);
 
+  // Leaving the editor: nothing a gesture started may fire afterwards (a repeating audition).
+  useEffect(() => () => {
+    holds.dispose();
+    stroke.current = null;
+    draft.current = null;
+  }, [holds]);
+
+  // The clip's notes changed under a stroke (an Undo by keyboard, another view): drop the stroke,
+  // because committing it would write back the notes it started from.
+  useEffect(() => {
+    const cur = stroke.current;
+    if (!cur || sameNotes(cur.base, clip.notes)) return;
+    holds.clear();
+    stroke.current = null;
+    show(null);
+    say(REFUSED.stale);
+  }, [clip.notes]);
+
+  // Whatever moved the page (a page button, a swipe, a narrower editor, a shorter clip), the
+  // keyboard cursor stays on the page shown.
+  useEffect(() => {
+    if (cursorStep >= first && cursorStep < first + perPage) return;
+    setCursor((c) => ({ lane: c.lane, step: stepOnPage(cursorStep, pageNow, perPage, total) }));
+  }, [first, perPage, total]);
+
   const say = (text: string) => setSaid(text);
 
-  function commit(notes: Note[], label: string) {
-    store.edit(label, (s) => setClipNotes(s, track.id, clip.id, notes));
+  /** One undo step, if the clip still holds `base` and the result fits; else say why not. */
+  function commit(base: readonly Note[], notes: Note[], label: string): boolean {
+    const r = commitNotes(store, track.id, clip.id, base, notes, label);
+    if (r === 'done') return true;
+    say(REFUSED[r]);
+    toast(REFUSED[r], { tone: 'warn' });
+    return false;
+  }
+
+  /** Show page `p`, and take the keyboard cursor to the same place on it. */
+  function goPage(p: number) {
+    const to = Math.max(0, Math.min(pages - 1, p));
+    setPage(to);
+    setCursor({ lane: cursorLane, step: stepOnPage(cursorStep, to, perPage, total) });
   }
 
   function cellAt(e: { clientX: number; clientY: number }, clamp: boolean): { lane: number; step: number } | null {
@@ -282,9 +325,7 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
   }
 
   function clearHold() {
-    const cur = stroke.current;
-    if (cur?.hold) clearTimeout(cur.hold);
-    if (cur) cur.hold = null;
+    holds.clear();
   }
 
   function show(notes: Note[] | null) {
@@ -313,16 +354,23 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
     e.currentTarget.setPointerCapture(e.pointerId);
     const base = clip.notes;
     const lit = cellVelocity(base, cell.lane, cell.step) !== null;
-    let s = startStroke(base, cell.lane, cell.step, { erase: e.button === 2 });
+    if (!lit && e.button === 0 && !roomFor(clip, base.length + 1)) {
+      // A full clip takes no new hit: say so now rather than after the drag.
+      say(REFUSED.full);
+      toast(REFUSED.full, { tone: 'warn' });
+      return;
+    }
+    let s = startStroke(base, cell.lane, cell.step, { erase: e.button === 2, lanes });
     if (e.shiftKey && e.button === 0 && lit) s = cycleStroke(s, base);
-    stroke.current = { s, base, pointer: e.pointerId, hold: null };
+    const mine = { s, base, pointer: e.pointerId };
+    stroke.current = mine;
     setCursor(cell);
     show(applyChanges(base, s.changes));
     if (preview && s.mode === 'paint') audition.blip(cell.lane, VELOCITY.normal);
     if (e.button === 0 && !e.shiftKey) {
       const holdTick = () => {
         const cur = stroke.current;
-        if (!cur || cur.s.moved) return;
+        if (cur !== mine || cur.s.moved) return;
         cur.s = cycleStroke(cur.s, cur.base);
         const notes = applyChanges(cur.base, cur.s.changes);
         show(notes);
@@ -331,9 +379,9 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
           say(cellText(cell.lane, cell.step, v));
           if (preview) audition.blip(cell.lane, v);
         }
-        cur.hold = setTimeout(holdTick, HOLD_MS + 120);
+        holds.set(holdTick, HOLD_MS + 120);
       };
-      stroke.current.hold = setTimeout(holdTick, HOLD_MS);
+      holds.set(holdTick, HOLD_MS);
     }
   }
 
@@ -349,7 +397,7 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
         const dy = my - tf.y;
         if (!tf.paged && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5 && pages > 1) {
           tf.paged = true;
-          setPage(Math.max(0, Math.min(pages - 1, pageNow + (dx < 0 ? 1 : -1))));
+          goPage(pageNow + (dx < 0 ? 1 : -1));
         } else if (!tf.paged && Math.abs(dy) > 2) {
           scrollAncestor(gridEl.current ?? e.currentTarget, 0, -dy);
           tf.y = my;
@@ -380,7 +428,7 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
     const notes = applyChanges(cur.base, changes);
     show(null);
     const label = cur.s.moved ? (cur.s.mode === 'paint' ? 'Paint steps' : 'Erase steps') : 'Change step';
-    commit(notes, label);
+    if (!commit(cur.base, notes, label)) return;
     const { lane, step } = cur.s.start;
     if (!cur.s.moved) {
       const v = cellVelocity(notes, lane, step);
@@ -410,7 +458,7 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
 
   function setAt(v: number | null) {
     const notes = setCell(clip.notes, cursorLane, cursorStep, v);
-    commit(notes, v === null ? 'Clear step' : 'Change step');
+    if (!commit(clip.notes, notes, v === null ? 'Clear step' : 'Change step')) return;
     say(cellText(cursorLane, cursorStep, v));
     if (preview && v !== null) audition.blip(cursorLane, v);
   }
@@ -554,7 +602,7 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
       <div class="ag-sg__foot">
         {pages > 1 && (
           <nav class="ag-sg__pages" aria-label="Pages of the clip">
-            <IconButton icon="chevronLeft" label="Previous page" size="sm" variant="ghost" disabled={pageNow === 0} onClick={() => setPage(pageNow - 1)} />
+            <IconButton icon="chevronLeft" label="Previous page" size="sm" variant="ghost" disabled={pageNow === 0} onClick={() => goPage(pageNow - 1)} />
             {Array.from({ length: pages }, (_, i) => {
               const l = pageLabel(i);
               return (
@@ -565,13 +613,13 @@ export function StepGrid({ store, song, track, clip, sectionId, preview, positio
                   aria-label={l.long}
                   aria-current={i === pageNow ? 'page' : undefined}
                   data-notes={pageHasNotes(i) ? '' : undefined}
-                  onClick={() => setPage(i)}
+                  onClick={() => goPage(i)}
                 >
                   {l.short}
                 </button>
               );
             })}
-            <IconButton icon="chevronRight" label="Next page" size="sm" variant="ghost" disabled={pageNow >= pages - 1} onClick={() => setPage(pageNow + 1)} />
+            <IconButton icon="chevronRight" label="Next page" size="sm" variant="ghost" disabled={pageNow >= pages - 1} onClick={() => goPage(pageNow + 1)} />
           </nav>
         )}
         {foldable && (

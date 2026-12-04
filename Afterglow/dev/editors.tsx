@@ -117,13 +117,15 @@ store.attachHost(fake.host);
 store.view.value = 'clip';
 const playing = signal(false);
 const extra = signal(false);
+// Unmounting the editor stands in for leaving the Notes tab (the hold-timer checks use it).
+const shown = signal(true);
 
 declare global {
   interface Window {
-    __editors: { store: Store; calls: Call[]; host: AudioHost; fake: typeof fake };
+    __editors: { store: Store; calls: Call[]; host: AudioHost; fake: typeof fake; setShown(v: boolean): void };
   }
 }
-window.__editors = { store, calls: fake.calls, host: fake.host, fake };
+window.__editors = { store, calls: fake.calls, host: fake.host, fake, setShown: (v: boolean) => (shown.value = v) };
 
 window.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
@@ -175,13 +177,16 @@ function Page() {
           <Button size="sm" icon="undo" aria-label="Undo" disabled={!store.canUndo.value} onClick={() => store.undo()} />
           <Button size="sm" icon="redo" aria-label="Redo" disabled={!store.canRedo.value} onClick={() => store.redo()} />
           <Toggle size="sm" checked={extra.value} onChange={(v) => (extra.value = v)} label="Extra slot" />
+          <Toggle size="sm" checked={shown.value} onChange={(v) => (shown.value = v)} label="Editor" ariaLabel="Show the editor" />
         </div>
       </header>
       <main class="ed-main">
-        <ClipEditor
-          app={{ store, host: fake.host }}
-          toolbarExtra={extra.value ? <Button size="sm" variant="solid" icon="sparkle">Write this part</Button> : undefined}
-        />
+        {shown.value && (
+          <ClipEditor
+            app={{ store, host: fake.host }}
+            toolbarExtra={extra.value ? <Button size="sm" variant="solid" icon="sparkle">Write this part</Button> : undefined}
+          />
+        )}
       </main>
       <ToastHost />
     </>
