@@ -285,3 +285,4 @@
 | EOWC-CHG-20261204-095 | Preview up to twelve stored nights and restore one selected shift at a time through the existing guarded transfer. |
 | EOWC-CHG-20261204-096 | Provide local home screen icons and scoped launch identity while preserving saved night selection offline. |
 | EOWC-FIX-20261204-097 | Print each signature with its night, station time and final instrument receipt and collect the return receipt on the cover. |
+| EOWC-FIX-20261204-098 | Associate cleanup and keyboard focus with each native dialog so a late close cannot remove the next review. |

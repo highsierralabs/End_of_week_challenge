@@ -22,7 +22,7 @@ import { openShelf } from './logbook/shelf.js';
 import { prepareShelf, shelfMarkup, showShare, switchMarkup } from './logbook/view.js';
 
 const app = document.querySelector('#app');
-const modal = /** @type {HTMLDialogElement} */ (document.querySelector('#book'));
+let modal = /** @type {HTMLDialogElement} */ (document.querySelector('#book'));
 const announce = document.querySelector('#announcer');
 let deskTools, toolsRequest, toolsAttempts=0;
 
@@ -138,8 +138,6 @@ if(unfinished && state.calls.length<5) {
   }
 }
 let slips = drawSlips(state);
-let lastFocus = null;
-let modalRecorder = null;
 let activeRecorder = null;
 let releaseMargin = null;
 
@@ -383,31 +381,37 @@ function dawnView() {
     '</div></section>'
   );
 }
-function showModal(markup) {
-  lastFocus = document.activeElement;
-  modal.innerHTML =
-    '<div class="dialog-inner"><button class="close" aria-label="Close">' +
-    icon('close') +
-    '</button>' +
-    markup +
-    '</div>';
-  modal.querySelector('.close').addEventListener('click', () => modal.close());
-  modal.showModal();
-  modal.scrollTop = 0;
+function showModal(markup,release=()=>{}) {
+  // A native close event can arrive after the next sheet has opened.
+  // Give each sheet its own dialog, cleanup and keyboard return target.
+  const prior=modal;
+  if(prior.open) prior.close();
+  const priorPractice=prior.querySelector('a[data-practice]');
+  if(priorPractice && new URL(priorPractice.getAttribute('href'),document.baseURI).hash===location.hash) clearPractice();
+  const opener=/** @type {HTMLElement} */ (document.activeElement);
+  const sheet=/** @type {HTMLDialogElement} */ (prior.cloneNode(false));
+  prior.replaceWith(sheet);
+  modal=sheet;
+  sheet.innerHTML='<div class="dialog-inner"><button class="close" aria-label="Close">'+
+    icon('close')+'</button>'+markup+'</div>';
+  sheet.querySelector('.close').addEventListener('click',()=>sheet.close());
+  sheet.addEventListener('click',event=>{
+    if(event.target!==sheet) return;
+    const r=sheet.getBoundingClientRect();
+    if(event.clientX<r.left || event.clientX>r.right || event.clientY<r.top || event.clientY>r.bottom) sheet.close();
+  });
+  sheet.addEventListener('close',()=>{
+    release();
+    sheet.replaceChildren();
+    if(modal===sheet && opener?.isConnected) opener.focus();
+  },{once:true});
+  sheet.showModal();
+  sheet.scrollTop=0;
 }
-modal.addEventListener('close', () => {
-  modalRecorder?.release();
-  modalRecorder = null;
-  modal.innerHTML = '';
-  lastFocus?.focus();
-});
-modal.addEventListener('click', (ev) => {
-  if (ev.target === modal) {
-    const r = modal.getBoundingClientRect();
-    if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom)
-      modal.close();
-  }
-});
+function afterCurrentClose(action) {
+  const sheet=modal;
+  sheet.addEventListener('close',()=>{if(modal===sheet) action();},{once:true});
+}
 function replaceNightUrl() {
   const address = new URL(location.href);
   address.searchParams.set('night', codeOf(state));
@@ -489,6 +493,7 @@ function review(index) {
   const fixture=dawn?practiceFor(slip):null;
   const fragment=fixture?practiceFragment(codeOf(state),index,fixture.id):'';
   // Keep a completed, memory-only desk alive while its fixture is open.
+  let recorder;
   const besideDesk=fixture && shelf.stored(state.seed,state.edition)?.calls.length!==5;
   showModal(
     '<span class="topline">Sealed event ' +
@@ -510,13 +515,14 @@ function review(index) {
         (besideDesk?' (opens in another tab)':'')+'</a></p>':'') +
       marginSummary(state,index,slip) + '<div id="review-recorder"></div>' +
       evidence(slip, state.opened[index], true) + (dawn && !slip.changeover?'<div id="light-table"></div>':''),
+    ()=>recorder?.release(),
   );
-  modalRecorder = mountStrip(modal.querySelector('#review-recorder'), slip);
-  mountEvidence(modal.querySelector('.follow'),slip,modalRecorder);
+  recorder = mountStrip(modal.querySelector('#review-recorder'), slip);
+  mountEvidence(modal.querySelector('.follow'),slip,recorder);
   if(fixture) {
     // Restore the same sealed slip on browser Back, including a cold reload.
     history.replaceState(history.state,'',fragment);
-    modal.addEventListener('close',()=>{if(location.hash===fragment) clearPractice();},{once:true});
+    afterCurrentClose(()=>{if(location.hash===fragment) clearPractice();});
   }
   if(dawn && !slip.changeover) {
     const table=modal.querySelector('#light-table');
@@ -546,7 +552,7 @@ function askToSwitch(target,context) {
   showModal(switchMarkup(target,state));
   modal.querySelector('#open-linked').addEventListener('click',()=>switchNight(target.seed,target.edition));
   modal.querySelector('#stay').addEventListener('click',()=>modal.close());
-  modal.addEventListener('close',()=>{replaceNightUrl();restorePractice(context,target);},{once:true});
+  afterCurrentClose(()=>{replaceNightUrl();restorePractice(context,target);});
 }
 render(false,!unfinished && !initialSelection);
 if(initialSelection) saveStatus(initialSelection.durable);
@@ -561,7 +567,7 @@ if (askBeforeSwitch) {
   showModal(
     '<h2 id="book-title">Unrecognized night code</h2><p>A night link carries seven letters or digits. Fresh duty nights can start with D2-. Comparison nights start with C- or C2-. Juniper changeovers start with J-. Your duty desk is ready behind this message.</p>',
   );
-  modal.addEventListener('close', replaceNightUrl, { once: true });
+  afterCurrentClose(replaceNightUrl);
 } else restorePractice(practiceRequest,requested);
 
 // Pasting a desk link or traversing existing hash history can be a
@@ -578,6 +584,6 @@ window.addEventListener('hashchange',()=>{
     }
     restorePractice(context,target);
   }
-  if(modal.open) {modal.addEventListener('close',arrive,{once:true});modal.close();}
+  if(modal.open) {afterCurrentClose(arrive);modal.close();}
   else arrive();
 });
