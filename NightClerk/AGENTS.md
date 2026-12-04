@@ -30,3 +30,6 @@ Run `npm install --prefer-offline --no-audit --no-fund` in this folder to instal
 - recorder.js exports mountRecorder(container, slip). It builds and manages the trace view inside the supplied element. Import recorder.css from the document.
 - station.js exports mountStation(container, {dawn, time, seed}). It builds a decorative responsive station view with an accessible description. The desk supplies the only game title, location name and clock header. Import station.css from the document.
 - Keep every new build dependency inside NightClerk. Do not read or ship files from a sibling project as assets.
+
+Run `npm run smoke` after the production build. It launches Playwright Chromium against a local server at the Pages path, plays through a desktop and a mobile shift and exits after closing the browser and server.
+- Observed: CSS text transforms affect Chromium's innerText. Use textContent for stored reading-count checks.

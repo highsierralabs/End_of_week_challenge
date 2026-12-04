@@ -1,6 +1,6 @@
 # T05 · Visitor verification
 
-Status: planned
+Status: complete
 
 Owns: scripts/smoke.mjs, scripts/qa/**, tests/qa/**
 
@@ -25,3 +25,5 @@ Planned before implementation. Update this section at the unit boundary.
 ## Decisions
 
 Follow the shared foundation contract. Record changes of direction here.
+
+The nested-prefix production smoke completed the opening night on desktop and touch viewports. It read every follow-up, inspected the recorder and field manual, reloaded an active and a completed shift, checked sealed findings and started another night without a runtime or HTTP error.
