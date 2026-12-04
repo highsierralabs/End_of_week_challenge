@@ -6,3 +6,25 @@
 .filing-drawer li { border-top: 1px solid #bcc8bc; }
 .filing-drawer li small { display: block; margin: 3px 0 0 15px; font-family: var(--mono,monospace); font-weight: 500; }
 .filing-drawer blockquote { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 2px solid #668271; padding-left: 10px; margin: 6px 0; }
+.filing-debrief {
+  border-block:1px solid #aebeb0;
+  margin:0 0 12px;
+  background:#f0f4e9;
+  padding-inline:10px;
+}
+.filing-debrief table { width:100%; border-collapse:collapse; margin:4px 0 8px; }
+.filing-debrief caption { text-align:left; color:#3e5548; padding-block:5px 9px; }
+.filing-debrief th,.filing-debrief td { padding:3px 1px; text-align:center; border-bottom:1px solid #bac8b9; font:600 .76rem/1.35 var(--mono,monospace); }
+.filing-debrief th { font-family:system-ui,sans-serif; }
+.filing-debrief th:first-child[scope=row],.filing-debrief th[rowspan] { text-align:left; }
+.filing-debrief button { width:100%; min-width:32px; min-height:44px; border:1px solid #829486; border-radius:3px; background:#fffef6; color:#23443b; font:inherit; cursor:pointer; }
+.filing-debrief button[aria-pressed=true] { color:white; background:#244b3c; border:2px solid currentColor; }
+.filing-debrief button:focus-visible { outline:2px solid #204637; outline-offset:1px; }
+.filing-debrief li { padding:12px 0; overflow-wrap:anywhere; }
+.filing-debrief li h4 { margin:0 0 4px; font-size:1rem; }
+.filing-debrief li p { margin:5px 0; }
+.filing-debrief li small { margin:3px 0 8px; }
+.filing-debrief li cite { font:600 .8rem/1.4 var(--mono,monospace); }
+@media (forced-colors:active) {
+  .filing-debrief button[aria-pressed=true] { border:3px double Highlight; }
+}
