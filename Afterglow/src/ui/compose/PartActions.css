@@ -1,0 +1,138 @@
+/*
+ * The composer's buttons in the clip editor's toolbar, and the Write panel: a popover on a wide
+ * screen, the kit's sheet on a phone. The panel takes the hue of the track's role (data-role).
+ *
+ * Before changing it: colours, spacing and type come from the theme tokens only; the popover
+ * copies the kit dialog's surface (overlay, strong rule, lit top edge) so the two read as one.
+ */
+
+.ag-pa {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.ag-pa .ag-btn .ag-icon { color: var(--hue); }
+
+/* Vary on an empty clip: it looks off but stays focusable, and a press says why. */
+.ag-pa__off { opacity: 0.45; cursor: default; }
+
+/* The popover: the kit dialog's surface, placed by script under or above the button. */
+.ag-pa-pop {
+  position: fixed;
+  z-index: var(--z-menu);
+  display: flex;
+  flex-direction: column;
+  width: min(360px, calc(100vw - 2 * var(--sp-3)));
+  background: var(--overlay);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-3);
+  box-shadow: var(--shadow-pop), 0 0 0 1px var(--ground-deep);
+  animation: ag-pa-rise var(--dur) var(--ease-out);
+}
+.ag-pa-pop::before {
+  content: "";
+  position: absolute;
+  left: var(--sp-5);
+  right: var(--sp-5);
+  top: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--hue), transparent);
+  box-shadow: 0 0 8px var(--hue-glow);
+}
+@keyframes ag-pa-rise { from { opacity: 0; transform: translateY(-4px); } }
+
+.ag-pa-pop__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--rule);
+}
+.ag-pa-pop__icon { color: var(--hue); flex: none; }
+.ag-pa-pop__title {
+  flex: 1 1 auto;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+.ag-pa-pop__body {
+  padding: var(--sp-4);
+  overflow: auto;
+  min-height: 0;
+}
+.ag-pa-pop__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--rule);
+}
+
+/* The panel's content, shared by the popover and the sheet. */
+.ag-pa__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+.ag-pa__lede { color: var(--text-dim); }
+.ag-pa__lede b { color: var(--text); font-weight: 600; }
+.ag-pa__row { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ag-pa__row .ag-field { width: 100%; }
+.ag-pa__row .ag-select { width: 100%; }
+.ag-pa__row .ag-select select { width: 100%; }
+.ag-pa__blurb { color: var(--text-faint); font-size: var(--fs-xs); }
+.ag-pa__body .ag-field { width: 100%; }
+
+.ag-pa__facts {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-5);
+  border-left: 2px solid var(--hue-dim);
+  background: var(--s2);
+  border-radius: 0 var(--r-2) var(--r-2) 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+.ag-pa__facts li { position: relative; }
+.ag-pa__facts li::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--sp-3) * -1);
+  top: 0.55em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--hue);
+}
+
+/* What the last press did. Kept in the layout while empty so the live region exists. */
+.ag-pa__said {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.ag-pa__said--empty { display: block; min-height: 0; }
+.ag-pa__said[data-tone="ok"] { --hue: var(--ok); --hue-glow: var(--ok-glow); }
+.ag-pa__said[data-tone="warn"] { --hue: var(--warn); --hue-glow: var(--warn-glow); }
+.ag-pa__led {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: 0.5em;
+  border-radius: 50%;
+  background: var(--hue);
+  box-shadow: 0 0 6px var(--hue-glow);
+}
+
+/* The sheet: its body and its foot take the track's hue; the foot's one button spans the width. */
+.ag-pa__sheet { display: contents; }
+.ag-pa__acts { display: flex; flex: 1 1 auto; }
+.ag-pa__acts .ag-btn { flex: 1 1 auto; }

@@ -204,6 +204,23 @@ async function visitor(browser, label, opts, phone) {
     check((await notes()) === beforePointer, `${label}: ${made} undo${made === 1 ? '' : 's'} put the clip back (${beforePointer} notes)`);
   }
 
+  // The composer in the editor: "Write this part" writes a new part into the selected clip, and
+  // one undo takes all of it back.
+  if (sel !== null) {
+    const songText = () => page.evaluate(() => JSON.stringify(window.afterglow.store.song.value));
+    const before = await songText();
+    await page.getByRole('button', { name: /^write this part$/i }).first().click();
+    await page.getByRole('button', { name: /^write it$/i }).click({ timeout: 5000 });
+    await sleep(page, 400);
+    const written = await songText();
+    check(written !== before, `${label}: Write this part writes a new part into the selected clip`);
+    if (await page.getByRole('button', { name: /^write another$/i }).isVisible()) await page.keyboard.press('Escape');
+    await sleep(page, 300);
+    await page.keyboard.press('Control+z');
+    await sleep(page, 300);
+    check((await songText()) === before, `${label}: one undo takes the whole written part back`);
+  }
+
   // Turn a knob by keyboard: the song changes, and one undo restores it.
   if (phone) await page.getByRole('tab', { name: /sound/i }).click();
   const knob = page.getByRole('slider').first();

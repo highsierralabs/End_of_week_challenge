@@ -1,7 +1,7 @@
 ---
 id: T19
 title: The composer in the studio
-status: planned
+status: done
 owner: Opus
 owns:
   - src/ui/compose/
@@ -119,9 +119,53 @@ undo step per action.
 
 ## Progress
 
-- [ ] logic and its tests
-- [ ] the two actions, popover and sheet
-- [ ] dev page; browser checks at both sizes
-- [ ] screenshots reviewed twice
+- [x] logic and its tests
+- [x] the two actions, popover and sheet
+- [x] dev page; browser checks at both sizes
+- [x] screenshots reviewed twice
 
 ## Decision log
+
+- The section written against is the selected one when the clip plays there, else the first
+  section the clip plays in, else (a clip no section uses) the selected one: a clip that does not
+  play in the selected section would otherwise give that section chords it never needed.
+- The composer gets the section's chords over the written span from step 0, each lasting to the
+  next, the last cut at the span's end (`chordsForSpan`); a gap in hand-written chords keeps the
+  chord before it. Only the composer's context is changed; the stored chords never are.
+- A progression is written only for a section with no chords, over the whole section, in the same
+  edit, from its own seed (`ideaSeed(song seed, section id, counter, 'chords')`).
+- Clip length: before lengthening, the clip is emptied in the same edit, because `setClipBars`
+  repeats the old notes and refuses when that passes the cap (2,048).
+- Seeds: `ideaSeed` is FNV-1a over "song seed|clip id|counter|purpose" with a final mix. Counters
+  are per clip for the visit, kept in the module so a remount of the editor's toolbar keeps them.
+- A press must give a new idea. Write compares ideas by `ideaKey` (pitches, times and lengths,
+  the clip length, and on an arpeggio track the arpeggiator settings; not velocity), skips ideas
+  equal to the clip's or to the last eight written for that clip, tries up to 12 seeds, and when
+  none is new says so plainly ("It is one of the earlier ideas again: these chords leave a chord
+  part few choices."). Measured on the dev song over 30 seeds, 5 styles, 6 roles and 4 presses
+  each: 141 of 3,600 presses ended there, all held parts (arp, dreamwave chords) but one bass.
+- Vary: when a seed changes nothing, up to 24 seeds are tried. The composer (Revision 2) edits
+  whole positions of a two-bar cell and always one "featured" position, so a part with few
+  positions can change every note at 0.25; "a little" takes the first variation changing at most
+  half the notes, else the one changing fewest. "A lot" takes the first change.
+- A synth track whose role says drums gets a bass line (it cannot play drum lanes); a drum-machine
+  track always gets drums, whatever its role says.
+- Messages: Write's says what was written, in which style, the chords added (named with
+  `NOTE_NAMES` and `CHORD_SUFFIX`, sharps only as the contracts print them), a changed length,
+  the other sections it plays in ("the other Chorus" when names repeat), and what Undo does.
+  Vary's says how many of the notes changed. "Another" from the second idea on.
+- Wide screens (900 px and up, the studio's own breakpoint) get a non-modal popover in a portal
+  that keeps the panel open for "Write another" and offers Undo while nothing else changed the
+  song since. Phones get the kit's Sheet, which hides the editor behind its scrim, so a
+  successful write closes it and says what happened in a toast; Undo is then the studio's.
+- Space follows the studio's rule inside the panel too, because `src/app/shortcuts.ts` leaves
+  every dialog's keys alone: Space plays unless the panel was reached by keyboard (the opening
+  click had `detail` 0, or Tab or an arrow was used in it). Both halves of the key are stopped.
+- Vary on an empty clip stays focusable (`aria-disabled`, a described reason) and says why when
+  pressed, so the reason reaches touch and keyboard users too.
+- Style default: the style whose tempo range holds the song's tempo (nearest range centre when
+  several do), else the nearest range. Five of the six demo tempos fall inside a range; "Tin
+  procession" (94) gets dreamwave although the demo was built as nightdrive (96 to 110).
+- Browser checks ran first against a frozen build of `dev/compose.html` served on port 5250
+  (`vite build` and `vite preview` with a scratch config in `shots/t19/`), because other builders'
+  edits reloaded the dev page every few seconds; the final run was on the live dev server.

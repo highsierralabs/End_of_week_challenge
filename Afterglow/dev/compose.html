@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Afterglow composer in the studio</title>
+    <!--
+      The composer's dev page (plan T19): a real store holding a song with a track of each main
+      role, a section with chords and one without, the clip editor with "Write this part" and
+      "Vary this part" in its toolbar slot, and a dump of the selected clip's notes as names per
+      bar so a reader can see what was written. Dev only; never built.
+    -->
+    <style>
+      html, body { height: 100%; }
+      body { display: flex; flex-direction: column; overflow: hidden; }
+      .cp-top {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--sp-2) var(--sp-4);
+        padding: var(--sp-3) var(--sp-4);
+        background: var(--s1);
+        border-bottom: 1px solid var(--rule);
+      }
+      .cp-top h1 {
+        font-family: var(--font-display);
+        font-size: var(--fs-sm);
+        letter-spacing: 0.3em;
+        text-transform: uppercase;
+        color: var(--text);
+        margin-right: auto;
+      }
+      .cp-group { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+      .cp-main { flex: 1 1 auto; min-height: 0; padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); }
+      .cp-editor { flex: 1 1 60%; min-height: 0; display: flex; flex-direction: column; }
+      .cp-dump {
+        flex: 0 1 34%;
+        min-height: 0;
+        overflow: auto;
+        margin: 0;
+        padding: var(--sp-3);
+        background: var(--s1);
+        border: 1px solid var(--rule);
+        border-radius: var(--r-2);
+        color: var(--text-dim);
+        font-family: var(--font-mono);
+        font-size: var(--fs-xs);
+        white-space: pre;
+      }
+      @media (max-width: 640px) {
+        .cp-editor { flex-basis: 72%; }
+        .cp-dump { flex-basis: 22%; }
+        .cp-top { padding: var(--sp-2); }
+        .cp-top h1 { display: none; }
+        .cp-main { padding: var(--sp-2) 0 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="compose" style="display: contents"></div>
+    <script type="module" src="./compose.tsx"></script>
+  </body>
+</html>
