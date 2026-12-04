@@ -1,0 +1,38 @@
+/* Keep the zoom keys and both readings in view at enlarged text sizes. */
+.nc-rec-toolbar, .nc-rec-readout, .nc-rec-zoom { flex-wrap: wrap; }
+.nc-rec-zoom { max-width: 100%; }
+
+/* Keep chart ink and paper in the same system palette even when a browser
+   honors the forced-colors query without repainting the authored glass. */
+@media (forced-colors: active) {
+  .nc-rec-glass {
+    --rec-glass: Canvas;
+    --rec-text: CanvasText;
+    --rec-muted: CanvasText;
+    --rec-cyan: CanvasText;
+    --rec-amber: CanvasText;
+    color: CanvasText;
+    background: Canvas;
+  }
+  .nc-rec-glass .nc-rec-tracebox {
+    background-image: none;
+    border-color: CanvasText;
+  }
+  .nc-rec-overlaid .nc-rec-ch1 .nc-rec-tracebox { border-color: transparent; }
+  .nc-rec-glass :is(.nc-rec-channel-name, .nc-rec-reading, .nc-rec-clock, .nc-rec-pin-readout) {
+    color: CanvasText;
+  }
+  .nc-rec-glass .nc-paper-layer { color: CanvasText; }
+  .nc-rec-glass .nc-paper-band {
+    background: repeating-linear-gradient(135deg, CanvasText 0 1px, transparent 1px 5px);
+  }
+  .nc-rec-glass .nc-paper-window { background: Canvas; }
+  .nc-rec-glass .nc-rec-crosshair, .nc-rec-glass .nc-rec-crosshair i,
+  .nc-rec-glass .nc-rec-pinmark { border-color: CanvasText; }
+  .nc-rec-glass .nc-rec-pinmark::before {
+    border-color: transparent;
+    border-top-color: CanvasText;
+  }
+  .nc-rec-overlaid .nc-rec-ch1 .nc-rec-ink { stroke-width: 3; }
+  .nc-rec-overlaid .nc-rec-ch1 .nc-rec-crosshair { border-left-color: transparent; }
+}

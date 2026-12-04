@@ -261,3 +261,4 @@
 | EOWC-CHG-20261204-071 | Add a sourced historical exercise using the proposed Explorer I flight response, the orbit tape and the bench result. Verify both published examples on a disconnected phone desk. |
 | EOWC-CHG-20261204-072 | Serve original full-frame night and dawn at a smaller resolution for eligible mobile displays. Verify actual cold requests, framing and disconnected decoding. |
 | EOWC-CHG-20261204-073 | Make signed slips searchable by night, title, call, opened instrument or note on the local shelf. Keep drafts and crew findings outside the search index. |
+| EOWC-FIX-20261204-074 | Pair system ink and canvas colors and wrap zoom and probe readings under magnification. Verify changed plot pixels across three engines and twelve display configurations. |
