@@ -32,6 +32,8 @@ export interface PadProps {
   shape?: 'step' | 'slot';
   disabled?: boolean;
   class?: string;
+  /** Tab order, as on any button. A grid passes -1 to all cells but one (a roving tab stop). */
+  tabIndex?: number;
 }
 
 export function Pad(props: PadProps) {
@@ -48,6 +50,7 @@ export function Pad(props: PadProps) {
       data-playing={playing || undefined}
       data-beat={beat || undefined}
       disabled={disabled}
+      tabIndex={props.tabIndex}
       onClick={() => {
         onToggle?.(!on);
         props.onClick?.();

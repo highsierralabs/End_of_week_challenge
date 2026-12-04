@@ -129,7 +129,7 @@ export function wheelValue(spec: ParamSpec, value: number, px: number, fine: boo
   return { value: fromNorm(spec, n), rest: 0 };
 }
 
-/** The ARIA attributes of a slider bound to a parameter. */
+/** The ARIA attributes of a slider bound to a parameter: the value as shown, and its text. */
 export interface SliderAria {
   role: 'slider';
   'aria-valuemin': number;
@@ -138,13 +138,28 @@ export interface SliderAria {
   'aria-valuetext': string;
 }
 
+/**
+ * The value rounded to the digits the control shows for it (formatParam's rule: whole steps for
+ * int, enum and bool; none from 100 up, one from 10 up, two below), kept inside the range. A
+ * screen reader reads aria-valuenow when there is no text, and 52.123288042056075 says nothing
+ * the control can show.
+ */
+export function shownValue(spec: ParamSpec, value: number): number {
+  const v = clampParam(spec, value);
+  const abs = Math.abs(v);
+  const digits = isStepped(spec) ? 0 : abs >= 100 ? 0 : abs >= 10 ? 1 : 2;
+  const r = Number(v.toFixed(digits));
+  // Adding zero turns -0 into 0; the clamp keeps a rounded end inside a range like 0.001..1.
+  return Math.min(spec.max, Math.max(spec.min, r)) + 0;
+}
+
 export function sliderAria(spec: ParamSpec, value: number): SliderAria {
   const v = clampParam(spec, value);
   return {
     role: 'slider',
     'aria-valuemin': spec.min,
     'aria-valuemax': spec.max,
-    'aria-valuenow': v,
+    'aria-valuenow': shownValue(spec, v),
     'aria-valuetext': formatParam(spec, v),
   };
 }

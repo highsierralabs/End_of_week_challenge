@@ -4,6 +4,10 @@
 // Before changing it: views rely on the commit rule. onInput fires on every change (the host's
 // fast path); onCommit fires once when a gesture ends and only if the value changed (pointer up,
 // key up, or a pause after the wheel), because each commit becomes one undo step in the store.
+// A gesture keeps the onCommit it began with and ends early, committing once, when the control
+// unmounts or its parameter (spec.id) changes under it: the host has already heard the value, so
+// dropping the commit would lose it from the song. Every way a gesture ends clears its record
+// before committing, so no gesture can commit twice.
 
 import { type TargetedKeyboardEvent, type TargetedPointerEvent, type TargetedWheelEvent } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -23,13 +27,27 @@ export interface ValueGestureOptions {
   disabled?: boolean;
 }
 
-interface DragState {
+/** One gesture in progress: where it started, and what it commits to. */
+interface Gesture {
+  from: number;
+  /** The onCommit prop when the gesture began: its target, even if the props move on. */
+  onCommit: ((value: number) => void) | undefined;
+  /** The parameter the gesture began on. */
+  param: string;
+}
+
+interface DragState extends Gesture {
   id: number;
   x: number;
   y: number;
   norm: number;
   fine: boolean;
-  startValue: number;
+}
+
+interface WheelState {
+  gesture: Gesture | null;
+  rest: number;
+  timer: ReturnType<typeof setTimeout> | null;
 }
 
 const DOUBLE_TAP_MS = 320;
@@ -42,12 +60,12 @@ export function useValueGesture(opts: ValueGestureOptions) {
   const [active, setActive] = useState(false);
   const drag = useRef<DragState | null>(null);
   const last = useRef(opts.value);
-  const keyStart = useRef<number | null>(null);
-  const wheel = useRef<{ start: number; rest: number; timer: ReturnType<typeof setTimeout> | null }>({ start: 0, rest: 0, timer: null });
+  const key = useRef<Gesture | null>(null);
+  const wheel = useRef<WheelState>({ gesture: null, rest: 0, timer: null });
   const tap = useRef({ t: 0, x: 0, y: 0 });
 
   // Outside a gesture the latest value is the prop.
-  if (!drag.current && keyStart.current === null && wheel.current.timer === null) last.current = opts.value;
+  if (!drag.current && key.current === null && wheel.current.gesture === null) last.current = opts.value;
 
   const set = (v: number) => {
     const c = clampParam(o.current.spec, v);
@@ -55,19 +73,50 @@ export function useValueGesture(opts: ValueGestureOptions) {
     last.current = c;
     o.current.onInput(c);
   };
-  const commit = (from: number) => {
-    if (last.current !== from) o.current.onCommit?.(last.current);
+  const begin = (): Gesture => ({ from: last.current, onCommit: o.current.onCommit, param: o.current.spec.id });
+  /** End a gesture whose record the caller has already cleared. */
+  const finish = (g: Gesture) => {
+    if (last.current !== g.from) g.onCommit?.(last.current);
   };
 
-  useEffect(() => () => {
+  /** End every gesture in progress now, each committing at most once. */
+  const flush = () => {
+    const d = drag.current;
+    const k = key.current;
     const w = wheel.current;
+    const g = w.gesture;
+    if (!d && !k && !g) return;
+    drag.current = null;
+    key.current = null;
+    w.gesture = null;
+    w.rest = 0;
     if (w.timer !== null) {
       clearTimeout(w.timer);
       w.timer = null;
     }
-  }, []);
+    if (d) {
+      setActive(false);
+      finish(d);
+    }
+    if (k) finish(k);
+    if (g) finish(g);
+    // The gestures are over: from here the prop is the value again.
+    last.current = o.current.value;
+  };
+  /** A gesture that began on another parameter ends before the next event starts a new one. */
+  const settle = () => {
+    const p = o.current.spec.id;
+    const d = drag.current;
+    const g = wheel.current.gesture;
+    if ((d && d.param !== p) || (key.current && key.current.param !== p) || (g && g.param !== p)) flush();
+  };
+
+  // Unmount, or a new parameter under the same control: finish what is in progress against the
+  // target it began with. The effect returns its cleanup on every path (some tests mock hooks).
+  useEffect(() => flush, [opts.spec.id]);
 
   const onPointerDown = (e: TargetedPointerEvent<HTMLElement>) => {
+    settle();
     if (o.current.disabled || e.button !== 0 || drag.current) return;
     const el = e.currentTarget;
     e.preventDefault();
@@ -77,18 +126,19 @@ export function useValueGesture(opts: ValueGestureOptions) {
     const t = tap.current;
     if (now - t.t < DOUBLE_TAP_MS && Math.hypot(e.clientX - t.x, e.clientY - t.y) < DOUBLE_TAP_PX) {
       tap.current = { t: 0, x: 0, y: 0 };
-      const from = last.current;
+      const g = begin();
       set(o.current.spec.def);
-      commit(from);
+      finish(g);
       return;
     }
     tap.current = { t: now, x: e.clientX, y: e.clientY };
     el.setPointerCapture(e.pointerId);
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, norm: toNorm(o.current.spec, last.current), fine: e.shiftKey, startValue: last.current };
+    drag.current = { ...begin(), id: e.pointerId, x: e.clientX, y: e.clientY, norm: toNorm(o.current.spec, last.current), fine: e.shiftKey };
     setActive(true);
   };
 
   const onPointerMove = (e: TargetedPointerEvent<HTMLElement>) => {
+    settle();
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     const { spec, axis } = o.current;
@@ -112,38 +162,43 @@ export function useValueGesture(opts: ValueGestureOptions) {
     drag.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     setActive(false);
-    commit(d.startValue);
+    finish(d);
   };
 
   const onKeyDown = (e: TargetedKeyboardEvent<HTMLElement>) => {
+    settle();
     if (o.current.disabled) return;
     const v = keyValue(o.current.spec, last.current, e.key, e.shiftKey);
     if (v === null) return;
     e.preventDefault();
-    if (keyStart.current === null) keyStart.current = last.current;
+    if (key.current === null) key.current = begin();
     set(v);
   };
   const keyEnd = () => {
-    if (keyStart.current === null) return;
-    const from = keyStart.current;
-    keyStart.current = null;
-    commit(from);
+    const k = key.current;
+    if (k === null) return;
+    key.current = null;
+    finish(k);
   };
 
   const onWheel = (e: TargetedWheelEvent<HTMLElement>) => {
+    settle();
     if (o.current.disabled) return;
     e.preventDefault();
     const w = wheel.current;
-    if (w.timer === null) {
-      w.start = last.current;
+    if (w.gesture === null) {
+      w.gesture = begin();
       w.rest = 0;
-    } else clearTimeout(w.timer);
+    }
+    if (w.timer !== null) clearTimeout(w.timer);
     const r = wheelValue(o.current.spec, last.current, wheelPixels(e.deltaY, e.deltaMode), e.shiftKey, w.rest);
     w.rest = r.rest;
     set(r.value);
     w.timer = setTimeout(() => {
       w.timer = null;
-      commit(w.start);
+      const g = w.gesture;
+      w.gesture = null;
+      if (g) finish(g);
     }, WHEEL_COMMIT_MS);
   };
 

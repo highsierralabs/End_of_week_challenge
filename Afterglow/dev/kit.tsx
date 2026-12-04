@@ -153,6 +153,18 @@ const arpOn = signal(false);
 const grid = signal<'16' | '8' | '32'>('16');
 const progress = signal(0.42);
 
+// Revision 2 demos: a dialog with controls nobody can reach, a button replaced by a progress bar,
+// a knob that can be taken away mid-gesture, and a row of pads with one tab stop.
+const fileOpen = signal(false);
+const fileBusy = signal(false);
+const goneShown = signal(true);
+const goneValue = signal(0.5);
+const goneInputs = signal(0);
+const goneCommits = signal(0);
+const goneLast = signal<number | null>(null);
+const rovingAt = signal(0);
+const rovingOn = signal([true, false, false, true]);
+
 // ---------------------------------------------------------------------------------------------
 // Fake meters and playhead at about 45 frames a second.
 
@@ -615,6 +627,71 @@ function Overlays() {
   );
 }
 
+/** The revision 2 fixes, each in a form the browser check in shots/ can drive. */
+function Revision2() {
+  const amount: ParamSpec = { id: 'demo.amount', label: 'Amount', group: 'Demo', min: 0, max: 1, def: 0.5, curve: 'lin' };
+  return (
+    <Panel title="Focus and gestures" lit={false}>
+      <div class="kg-row">
+        <Button onClick={() => { fileBusy.value = false; fileOpen.value = true; }}>Open file dialog</Button>
+        <Button variant="ghost" onClick={() => (goneShown.value = !goneShown.value)}>{goneShown.value ? 'Hide knob' : 'Show knob'}</Button>
+        {goneShown.value && (
+          <Knob
+            spec={amount}
+            size="md"
+            ariaLabel="Demo amount"
+            value={goneValue.value}
+            onInput={(v) => { goneValue.value = v; goneInputs.value++; }}
+            onCommit={(v) => { goneCommits.value++; goneLast.value = v; }}
+          />
+        )}
+      </div>
+      <p class="kg-counts" data-testid="gone-counts">
+        Inputs <b data-testid="gone-inputs">{goneInputs}</b> · commits <b data-testid="gone-commits">{goneCommits}</b> · last <b data-testid="gone-last">{goneLast.value === null ? 'none' : String(goneLast.value)}</b>
+      </p>
+      <div class="kg-row" role="group" aria-label="Pads with one tab stop">
+        {rovingOn.value.map((on, i) => (
+          <Pad
+            key={i}
+            on={on}
+            label={`Roving step ${i + 1}`}
+            tone="arp"
+            tabIndex={i === rovingAt.value ? 0 : -1}
+            onToggle={(v) => { rovingOn.value = rovingOn.value.map((x, j) => (j === i ? v : x)); rovingAt.value = i; }}
+          />
+        ))}
+      </div>
+      <Dialog
+        open={fileOpen.value}
+        onClose={() => (fileOpen.value = false)}
+        title="Song file"
+        actions={<Button variant="lit" onClick={() => (fileOpen.value = false)}>Done</Button>}
+      >
+        <div class="kg-stack">
+          <p>Out of reach here: a file input with a negative tab index, a hidden button, a closed details, a disabled and an inert one.</p>
+          <div class="kg-row">
+            {fileBusy.value ? (
+              <div style={{ flex: '1 1 220px' }}><Progress label="Saving" value={null} showLabel /></div>
+            ) : (
+              <Button icon="download" onClick={() => (fileBusy.value = true)}>Start saving</Button>
+            )}
+            <Button disabled>Disabled</Button>
+          </div>
+          <button type="button" hidden>Hidden by attribute</button>
+          <button type="button" style={{ display: 'none' }}>Hidden by display</button>
+          <button type="button" style={{ visibility: 'hidden' }}>Hidden by visibility</button>
+          <div inert><button type="button">Inert</button></div>
+          <details>
+            <summary>More</summary>
+            <button type="button">Inside closed details</button>
+          </details>
+          <input class="ag-visually-hidden" type="file" tabIndex={-1} aria-label="Choose a song file to open" />
+        </div>
+      </Dialog>
+    </Panel>
+  );
+}
+
 function Icons() {
   return (
     <div class="kg-icons">
@@ -669,6 +746,7 @@ function Gallery() {
             <div class="kg-stack">
               <Navigation />
               <Overlays />
+              <Revision2 />
             </div>
           </div>
         </Section>

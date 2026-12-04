@@ -1,7 +1,7 @@
 ---
 id: T10
 title: UI kit and theme
-status: in-progress
+status: done
 owner: Opus
 owns:
   - src/ui/kit/
@@ -144,7 +144,54 @@ Also, reported by the scene and export builder and seen by the orchestrator:
 
 Progress:
 
-- [ ] wheel commit flushed on unmount (A4, B5)
-- [ ] focus trap and Escape (A22, B17, item 3)
-- [ ] aria-valuenow, Pad tabIndex
-- [ ] the gallery's browser checks (`shots/kit-check.mjs`) still pass at both sizes
+- [x] wheel commit flushed on unmount (A4, B5)
+- [x] focus trap and Escape (A22, B17, item 3)
+- [x] aria-valuenow, Pad tabIndex
+- [x] the gallery's browser checks (`shots/kit-check.mjs`) still pass at both sizes
+
+Decision log (revision 2):
+
+- 2026-12-03. **Item 1 (A4, B5) fixed.** A gesture (drag, keys, wheel) records the `onCommit` it
+  began with and the parameter id; it commits once to that `onCommit`, never to a later prop.
+  An effect keyed on `spec.id` ends every gesture in progress in its cleanup, so unmounting the
+  control, or giving it another parameter, commits the gesture's value once and cancels the
+  wheel timer; each path clears the gesture's record before committing, so nothing commits
+  twice. A target is the parameter id because the kit cannot see tracks: every view keys its
+  knobs by track (InstrumentPanel by track, MixerPanel strips by track id), so a change of
+  track is an unmount. An event that arrives between that render and the effect ends the old
+  gesture first. After an early end the next gesture starts from the new prop value.
+  Regression tests: `tests/ui/kit/gesture.test.ts` (both reviewers' demonstrations, kept with
+  their assertions, plus drag, key, target and no-double-commit cases; 8 of its 11 fail against
+  the committed hook, the 3 that pin the unchanged commit rule pass on both).
+- 2026-12-03. The hook still uses only `useRef`, `useState` and `useEffect`, and its effect
+  always returns its cleanup: the reviewers' demonstrations mock exactly those hooks, and call
+  every effect's return value.
+- 2026-12-03. **Item 2 (A22, B17) fixed.** `focusables()` lists candidates and keeps those
+  `isTabbable()` accepts: tab index 0 or more (an editable region without a tabindex counts),
+  not `:disabled`, not inside `[inert]` or `[hidden]`, rendered (`getClientRects`), computed
+  `visibility: visible`, not in the closed part of a `details`, and `checkVisibility()` where the
+  browser has it. A visually hidden element that keeps tab index 0 (a skip link) still counts.
+  `trapStep()` decides Tab and Shift+Tab: wrap at both ends, wrap from a control outside the
+  list (the box, a tabindex -1 control, the page) when nothing lies further that way, otherwise
+  leave the move to the browser as before. Regression tests: `tests/ui/kit/focus.test.ts`.
+- 2026-12-03. **Item 3 fixed.** While open, a dialog also listens for keys on `document`, for
+  key events whose target is outside its root (focus fell to `<body>`), and only while no dialog
+  opened from it has made it inert: Escape closes, Tab and Shift+Tab come back in, any other key
+  puts focus on the box. A MutationObserver on the box notices focus lost to `<body>` and puts it
+  on the box, after the views' own effects (next frame, then a timeout; 100 ms fallback), so a
+  view that focuses the replacement itself (the export cards' `useKeepFocus`) still wins.
+  Checked in the browser (both the gallery and the studio's export dialog); `trapStep(..., null,
+  ...)` covers the Tab part in Node.
+- 2026-12-03. **Item 4 fixed.** `sliderAria` puts `shownValue(spec, v)` in `aria-valuenow`: the
+  value rounded to the digits `formatParam` shows (whole steps for int, enum, bool; 0 digits from
+  100, 1 from 10, else 2), clamped to the range, never -0. `aria-valuetext` is unchanged.
+  Regression tests: `tests/ui/kit/drag.test.ts`, "aria-valuenow as shown".
+- 2026-12-03. **Item 5 fixed.** `Pad` takes `tabIndex?: number`, passed to its button; without it
+  no attribute is set, as before. Regression test: `tests/ui/kit/pad.test.ts`.
+- 2026-12-03. Gallery: a "Focus and gestures" panel (a dialog with unreachable controls and a
+  button that turns into a progress bar, a knob that can be hidden, a roving row of pads).
+  `shots/kit-check.mjs` passed 36 of 37 after the change: its PageUp check compared
+  `aria-valuenow` with the raw value to 1e-6, which item 4 rounds on purpose (39.905 is now
+  39.9). `shots/kit-check-r2.mjs` keeps the other 36 unchanged, asserts that one against the
+  exact rounded value and text (39.9, "39.9 Hz"), and adds 25 checks: 62 of 62 pass at 1440x900
+  and 390x844 with touch.

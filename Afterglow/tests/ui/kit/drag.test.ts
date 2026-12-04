@@ -17,6 +17,7 @@ import {
   isStepped,
   keyValue,
   originNorm,
+  shownValue,
   sliderAria,
   stepValue,
   wheelPixels,
@@ -180,5 +181,43 @@ describe('sliderAria', () => {
     expect(sliderAria(gain, 99)['aria-valuenow']).toBe(6);
     expect(sliderAria(gain, Number.NaN)['aria-valuenow']).toBe(gain.def);
     expect(sliderAria(gain, -6)['aria-valuetext']).toBe('-6.00 dB');
+  });
+});
+
+// Revision 2, item 4: aria-valuenow carried the raw value (52.123288042056075 was seen for a knob
+// turned by keyboard). It is rounded to the digits formatParam shows; aria-valuetext is unchanged.
+describe('aria-valuenow as shown', () => {
+  const pct: ParamSpec = { id: 'x.pct', label: 'Amount', group: 'X', min: 0, max: 100, def: 50, curve: 'lin', unit: '%' };
+  it('rounds the value a knob turned by keyboard reported', () => {
+    const a = sliderAria(pct, 52.123288042056075);
+    expect(a['aria-valuenow']).toBe(52.1);
+    expect(a['aria-valuetext']).toBe(formatParam(pct, 52.123288042056075));
+    expect(a['aria-valuetext']).toBe('52.1 %');
+  });
+  it('uses the digits formatParam shows at each size of value', () => {
+    expect(shownValue(cutoff, 1743.0252528631593)).toBe(1743);
+    expect(shownValue(cutoff, 39.90524184914287)).toBe(39.9);
+    expect(shownValue(lin, 0.123456)).toBe(0.12);
+    expect(shownValue(gain, -6.004)).toBe(-6);
+    expect(shownValue(gain, -12.3456)).toBe(-12.3);
+    expect(shownValue(semis, 3.4)).toBe(3);
+    expect(shownValue(wave, 2)).toBe(2);
+    expect(shownValue(sync, 1)).toBe(1);
+  });
+  it('agrees with aria-valuetext for every value along a range', () => {
+    for (const spec of [lin, cutoff, gain, pan, semis]) {
+      for (let i = 0; i <= 200; i++) {
+        const v = spec.min + ((spec.max - spec.min) * i) / 200 + 0.0123456789;
+        const a = sliderAria(spec, v);
+        const shown = Number(a['aria-valuetext'].split(' ')[0]);
+        if (a['aria-valuenow'] === spec.max || a['aria-valuenow'] === spec.min) continue;
+        expect(a['aria-valuenow']).toBe(shown);
+      }
+    }
+  });
+  it('stays inside the range, and never reads minus zero', () => {
+    const tiny: ParamSpec = { id: 'x.t', label: 'T', group: 'X', min: 0.001, max: 1, def: 0.5, curve: 'lin' };
+    expect(shownValue(tiny, 0.001)).toBe(0.001);
+    expect(Object.is(shownValue(pan, -0.001), 0)).toBe(true);
   });
 });
