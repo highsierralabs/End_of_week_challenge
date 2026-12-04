@@ -22,14 +22,17 @@ export function newSeed() {
   return value[0];
 }
 /** @returns {Shift} */
-export function blankShift(seed) {
-  return {version:1, seed:seed >>> 0, calls:[], opened:Array.from({length:SHIFT_SIZE}, () => [])};
+export function blankShift(seed, edition = 'duty') {
+  const shift = /** @type {Shift} */ ({version:1, seed:seed >>> 0, calls:[], opened:Array.from({length:SHIFT_SIZE}, () => [])});
+  if (edition === 'comparison') shift.edition = 'comparison';
+  return shift;
 }
 export function validSeed(value) {
   return Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 }
 export function validShift(value) {
   return value?.version === 1 && validSeed(value.seed)
+    && (value.edition === undefined || value.edition === 'duty' || value.edition === 'comparison')
     && Array.isArray(value.calls) && value.calls.length <= SHIFT_SIZE
     && value.calls.every(call => ORDERS.some(order => order.id === call))
     && Array.isArray(value.opened) && value.opened.length === SHIFT_SIZE
@@ -50,6 +53,7 @@ export function writeShift(storage, shift) {
     return true;
   } catch { return false; }
 }
-export function nightCode(seed) {
-  return seed.toString(36).toUpperCase().padStart(7,'0');
+export function nightCode(seed, edition = 'duty') {
+  const code = seed.toString(36).toUpperCase().padStart(7,'0');
+  return edition === 'comparison' ? 'C-' + code : code;
 }

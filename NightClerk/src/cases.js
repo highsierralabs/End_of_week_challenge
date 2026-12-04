@@ -22,7 +22,7 @@ function timeOfSlip(slot,random) {
   return pad(Math.floor(minutes/60))+':'+pad(minutes%60);
 }
 
-function instrumentReturns(record,trace,slot) {
+export function instrumentReturns(record,trace,slot) {
   const checks=record.checks.map(check=>({...check}));
   if (record.key==='delay-line') {
     const [gap]=peakGapsMs(trace.channels[0],trace.durationMs);

@@ -35,3 +35,5 @@ Status: complete. Each slip carries its incident key. The North peak gaps on dou
 The health return records the scheduled handoff before every later slip. A standby covers the change of drawers, and three fresh marks verify the replacement module. This receipt is available after each kind of case, preserving uncertainty about earlier calls until dawn.
 
 Seven case tests, scoped type checking and lint passed. A fixture taken before the revision verifies five seeded dockets including sample arrays, times, incident identities and calls. Numeric comparisons cover seeds 0–127, including exactly equal gaps, and verify each of the three ongoing fault types followed by a working handoff.
+
+The dawn light table reuses the same instrumentReturns routine as a live shift when it draws an alternative reconstruction on the identical local trace.
