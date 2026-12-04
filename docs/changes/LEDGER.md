@@ -209,3 +209,4 @@
 | EOWC-DOC-20261204-019 | Design Night Clerk and its independently owned build plans. |
 | EOWC-CHG-20261204-020 | Build the Night Clerk shared contracts, save validation, seeded random stream and local build tools. |
 | EOWC-CHG-20261204-021 | Paint paired Sable Ridge panoramas and verify their desktop and phone crops at the production prefix. |
+| EOWC-CHG-20261204-022 | Implement the accessible two-channel recorder with sample inspection, time magnification and a textual equivalent. |

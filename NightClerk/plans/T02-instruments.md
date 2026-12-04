@@ -1,6 +1,6 @@
 # T02 · Strip recorder
 
-Status: planned
+Status: complete
 
 Owns: src/recorder.js, src/recorder.css, tests/recorder.test.js
 
@@ -20,8 +20,10 @@ Verify sample-to-coordinate transforms, extremes, two distinguishable channels, 
 
 ## Progress
 
-Planned before implementation. Update this section at the unit boundary.
+Implemented the two-channel recorder, common clock, fixed normalized amplitude axes, 1×/2×/4× time magnification, shared pointer and keyboard cursor, numeric readouts, trace description and peak readings.
+
+Four Node tests exercise interpolation, sampling endpoints, unequal channel lengths, fixed magnification and preservation of visible extrema. The recorder passes its TypeScript and ESLint checks. In an isolated Chromium component fixture, the 960 px desktop and 320 px touch layouts both passed keyboard and pointer inspection, zoom, textual descriptions and horizontal overflow checks. An axe-core WCAG A/AA scan of the mounted recorder found zero violations in both layouts.
 
 ## Decisions
 
-Follow the shared foundation contract. Record changes of direction here.
+Both channels keep the same 0–1 vertical scale at every zoom level so a weak channel stays weak and a raised quiet level remains visible. Straight segments join recorded samples. Cursor values and the cropped edges at higher magnification use the same linear interpolation. Arrow keys move one recording sample, Shift with an arrow or Page Up/Down jumps a tenth of the visible range, and Home/End reach the recording endpoints.
