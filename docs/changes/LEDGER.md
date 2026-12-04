@@ -268,3 +268,4 @@
 | EOWC-CHG-20261204-078 | Generate five chronological slips from one crew log with sealed transfers, retained or missing paper, explicit clock limits and current archive trials. Check 1920 rulings from public records. |
 | EOWC-CHG-20261204-079 | Let clerks follow the Juniper crew from opening to relief, move a J- shift between devices, and read the chronological change log in the online or printed dawn handover. |
 | EOWC-FIX-20261204-080 | Publish the actual ordered change history with each courier slip, clarify isolated service contacts, and keep the printed log together. A masked reader assessed all 25 cases before seeing the key. |
+| EOWC-FIX-20261204-081 | Restore the focused margin to the visible area when typing resumes after a viewport change. Exercise desk rotation, back-forward navigation, audio teardown and signed recovery. |

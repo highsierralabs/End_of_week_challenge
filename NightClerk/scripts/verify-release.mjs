@@ -9,7 +9,7 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 const qa=new URL('./qa/',import.meta.url);
 const require=createRequire(import.meta.url);
 const manual=new Set(['incident-audit.mjs','changeover-audit.mjs']);
-const diagnostics=new Set(['compatibility.mjs','load-boundaries.mjs','offline-restart.mjs','panorama.mjs','performance.mjs','sustained-play.mjs','trace-accessibility.mjs']);
+const diagnostics=new Set(['compatibility.mjs','handheld-return.mjs','load-boundaries.mjs','offline-restart.mjs','panorama.mjs','performance.mjs','sustained-play.mjs','trace-accessibility.mjs']);
 const usage=`npm run verify:release [-- browser|diagnostics|all|--list|--help]
 
 browser (default)  Run automated Chromium behavior checks against one fresh build.

@@ -150,6 +150,13 @@ export function mountMargin(container,slip,shift,index,onChange,readProbe) {
   }
   textarea.addEventListener('input',()=>{
     if (!editable()) return;
+    // A rotation can leave an active WebKit editor outside the visible area.
+    // Allow free scrolling and recover only when the clerk actually types.
+    if (document.activeElement===textarea) {
+      const box=textarea.getBoundingClientRect(),view=window.visualViewport;
+      const top=view?.offsetTop??0, bottom=top+(view?.height??window.innerHeight);
+      if (box.bottom<=top || box.top>=bottom) textarea.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
     feedback.textContent='';
     const text=boundedNote(textarea.value);
     if (text!==textarea.value) textarea.value=text;
