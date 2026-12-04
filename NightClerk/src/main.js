@@ -1,4 +1,5 @@
-import { blankShift, newSeed, ORDERS, readShift, writeShift } from './core.js';
+import {selectArchived,selectedShift} from './logbook/selection.js';
+import { blankShift, newSeed, ORDERS, readShift } from './core.js';
 import {routeBook} from './switchboard/book.js';
 import {drawSlips,replyFor} from './roster/dispatch.js';
 import {mountComparisonExhibit} from './comparison/comparison.js';
@@ -88,7 +89,8 @@ function retireFromShelf(shift) {
 const practiceRequest=readPractice(location.hash);
 const requestedCode = new URL(location.href).searchParams.get('night') ?? practiceRequest?.code ?? null;
 const requested = identify(requestedCode);
-const saved = readShift(storage);
+const saved = selectedShift(storage,shelf);
+let selectionMiss=null;
 const hasProgress = (shift) =>
   shift && (shift.calls.length > 0 || shift.opened.some((ids) => ids.length) || shift.margins?.some(m=>m.note || m.cited.length));
 const askBeforeSwitch =
@@ -112,7 +114,10 @@ const coordinator=createCoordinator({
     // A pending write from another posting may update its shelf entry, but
     // changing the active identity belongs to the explicit desk switch.
     const saveActive=activate || !selected || sameNight(shift,selected);
-    if(archived && saveActive) writeShift(storage,shift);
+    if(archived && saveActive) {
+      const marked=selectArchived(storage,shift,selected);
+      selectionMiss=marked?null:codeOf(shift);
+    }
     return archived;
   }
 });
@@ -143,7 +148,10 @@ let releaseMargin = null;
 
 function saveStatus(durable) {
   const status=document.querySelector('#save-state');
-  if(status) status.textContent=durable?'Saved on this device':'This visit only';
+  if(status) {
+    const missing=selectionMiss===codeOf(state) && !sameNight(state,readShift(storage));
+    status.textContent=durable?(missing?'Saved in logbook · reopen this night there':'Saved on this device'):'This visit only';
+  }
 }
 let lastDraft=0;
 async function store(marginEdited=false,userEdit=false) {

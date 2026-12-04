@@ -292,3 +292,4 @@
 | EOWC-DOC-20261204-102 | Add the playable gallery entry, production captures, credits, operator guidance and verification instructions. |
 | EOWC-FIX-20261204-103 | Distinguish measured and rounded amplitudes in the recorder and portable outputs and retain exact native sample values. |
 | EOWC-CHG-20261204-104 | Give printed signatures physical checkboxes and a ruled space for the deciding clue. |
+| EOWC-FIX-20261204-105 | Restore the selected shelf identity when a full active record exceeds actual storage quota and distinguish explicit shelf recovery when all pointer writes fail. |
