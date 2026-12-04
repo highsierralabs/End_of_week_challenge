@@ -1,29 +1,30 @@
 // These tests exercise the voice pool and controls through scheduled note and parameter events.
 // A separate single-voice check observes retirement directly, since a silent occupied slot and a free slot sound alike.
 
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { type Instrument } from '../../../src/contracts/dsp';
 import { midiToHz } from '../../../src/contracts/music';
 import { magnitudes, peak, peakHz, rms } from '../../../src/dsp/core';
 import { FM_DEF } from '../../../src/dsp/fm';
 import { ROUTES } from '../../../src/dsp/fm/algorithms';
 import { operatorDefaults } from '../../../src/dsp/fm/params';
-import { Voice } from '../../../src/dsp/fm/voice';
+import { ModulationBlock, Voice } from '../../../src/dsp/fm/voice';
 import { harmonic, RATE, render, steady } from './render';
 
 it('retires decayed carriers even with a held modulator and shortens high keys', () => {
   const patches = [0, 1, 2, 3].map(operatorDefaults);
   Object.assign(patches[0]!, { a: 0.001, d: 0.3, s: 0, key: 1 });
   patches[1]!.s = 1;
-  const mod = { wave: 0, feedback: 0, fadeSamples: 0, tremolo: 0, vibrato: 0 };
+  const mod = new ModulationBlock();
+  mod.prepare(1);
   const times: number[] = [];
   for (const key of [60, 84]) {
     const v = new Voice(RATE);
     v.start(key, 1, 0, patches, 0);
     let frames = 0, last = 0;
     while (v.pitch >= 0 && frames < RATE) {
-      v.next(ROUTES[0]!, mod);
-      last = v.left;
+      v.render(ROUTES[0]!, mod, 1);
+      last = v.bufferL[0]!;
       frames++;
     }
     expect(v.pitch).toBe(-1);
@@ -67,6 +68,26 @@ it('keeps release tails on transport stop, and reset clears tails and restores t
   const after = render(s, 8192);
   expect(Buffer.from(after.left.buffer).equals(Buffer.from(first.left.buffer))).toBe(true);
   expect(Buffer.from(after.right.buffer).equals(Buffer.from(first.right.buffer))).toBe(true);
+});
+
+it('skips idle voice slots and stops rendering a held note once its carriers finish', () => {
+  const s = steady();
+  s.setParam('op1.s', 0);
+  s.setParam('op1.d', 0.01);
+  const visit = vi.spyOn(Voice.prototype, 'render');
+  try {
+    render(s, 128);
+    expect(visit).toHaveBeenCalledTimes(0);
+    s.noteOn(60, 1);
+    render(s, 128);
+    expect(visit).toHaveBeenCalledTimes(1);
+    render(s, 4096);
+    visit.mockClear();
+    render(s, 1024);
+    expect(visit).toHaveBeenCalledTimes(0);
+  } finally {
+    visit.mockRestore();
+  }
 });
 
 const chord = [40, 45, 50, 55, 60, 65, 70, 75];

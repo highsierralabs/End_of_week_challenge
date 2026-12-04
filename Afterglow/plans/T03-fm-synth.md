@@ -93,3 +93,65 @@ attack. Labels 12 characters or fewer; every spec has a `hint`.
 - Each slot saves 2 ms of the outgoing waveform, including any unconsumed earlier fade, and crossfades it into the replacement. Release age counts from note-off. Reset clears the slots, fades, filters and LFO phase and retains the selected patch for transport restarts.
 - One shared sine LFO runs in Hz. Each note fades in its own modulation depth, preserving the attack of a new note in a held chord. Pitch, operator levels, panning and output controls slew through live edits.
 - On 2026-12-03 the warmed Node timing test rendered ten seconds at 48 kHz with eight sustained voices, four active operators per voice, vibrato and tremolo in 1,627.1 ms (0.424 µs per voice-sample). The event-stream test produced byte-identical stereo output at block sizes 1, 7 and 128.
+
+- Revision 2 uses a shared 2,048-interval linearly interpolated sine table for the operators. The core ADSR and shared sine LFO still advance on every sample. The spectral checks passed at native rate.
+- Render one operator across the event-bounded span before rendering its carriers. Walk the slots and routing graph once per span, reuse preallocated buffers, and keep sample-specific weights during a routing crossfade. Ignore a finished modulator's old buffer, including when its envelope ends partway through a span.
+- Cache operator frequency step, gain and bandwidth on note-on and advance their smoothers only during a live edit. Keep the cached values on the operator. Hoisting mutable copies of gain and bandwidth into the sample loop caused V8 to box numbers after the fuzz workload.
+- Share the full-depth vibrato ratio and tremolo gain once a note's fade-in ends. A fourth-order exponential over the one-semitone vibrato range avoids a power call for each voice. The two-sample feedback and filter still run at audio rate.
+- The retirement test now steps the block renderer one frame at a time. Its assertions and every existing sound tolerance are unchanged. A separate test counts voice-render calls with idle slots and after carrier retirement.
+
+## Revision 2 (2026-12-03): cost
+
+Found at integration by the orchestrator, with all four real modules registered: the engine's
+busy 8-track song takes 50.7% of real time on one desktop core in Node, and its three FM tracks
+are 22.8 points of that. The first version measured 0.42 microseconds per voice-sample; a phone
+core is several times slower, so FM alone would use most of a phone's audio budget.
+
+- Target: **0.15 microseconds per voice-sample or less** for eight sustained voices of the
+  default patch at 48 kHz (10 s in 580 ms or less in the existing speed test), and a voice that
+  is idle or whose carriers have faded costs nothing.
+- Measure first: where does the time go (sine evaluation, envelopes, oversampling and its
+  filter, key-scaling maths, the LFO, per-sample parameter smoothing)? Likely cuts: a sine
+  lookup table with linear interpolation in place of `Math.sin`; envelopes and LFO at control
+  rate (every 16 samples) with linear interpolation; skipping operators whose level or envelope
+  is zero; oversampling only when the measured alias level of the patch needs it; no per-sample
+  `Math.pow` or `Math.exp`.
+- The sound may change only within the existing tests' tolerances (tuning, alias level at C7,
+  levels, determinism, block-size independence). Every test in `tests/dsp/fm/` still passes.
+- Also check that `process` does not allocate (the engine's allocation test method).
+
+Progress:
+
+- [x] cost profiled by part
+- [x] at or under 0.15 microseconds per voice-sample
+- [x] allocation checked
+
+### Measurements
+
+The part profile sampled four ten-second renders of the existing eight-voice timing patch in Node at a requested 250 µs interval. TurboFan inlining was disabled for both profiles so the smaller functions appear separately. The table counts samples whose top frame belongs to each part. Key scaling ran during setup. Both renderers ran at native rate.
+
+| Part | Before, samples | After, samples |
+|---|---:|---:|
+| Sine evaluation and oscillator phase/frequency, including the LFO sine | 4,301 | 1,259 |
+| Remaining operator work | 2,844 | 1,527 |
+| Envelopes and idle checks | 1,162 | 627 |
+| Parameter smoothers | 1,557 | 86 |
+| Vibrato conversion and shared modulation preparation | 936 | 64 |
+| Voice routing, panning and retirement | 1,546 | 318 |
+| Slot mixing, output, filtering and denormal flushing | 1,006 | 312 |
+| Runtime and harness | 459 | 320 |
+| **Total** | **13,811** | **4,513** |
+
+Normal JIT wall timings below are medians of three direct Node runs. Each timed ten seconds at 48 kHz in 128-frame blocks after 512 warm-up blocks. The default piano's two percussive operators decay during the hold. The timing-test patch keeps all four operators sounding and enables vibrato and tremolo.
+
+| Workload | Before, ms | After, ms | Before, µs/voice-sample | After, µs/voice-sample |
+|---|---:|---:|---:|---:|
+| Eight default voices | 913.3 | 140.0 | 0.238 | 0.036 |
+| Eight voices, four sustained operators | 996.3 | 235.0 | 0.259 | 0.061 |
+| Idle instrument, including output and LFO | 36.2 | 20.2 | — | — |
+
+The original Vitest speed case measured 1,511.1 ms (0.394 µs/voice-sample) before this revision and 451.7 ms (0.118) in the final FM suite. The added default case measured 205.1 ms (0.053). C7's worst inharmonic bin was −94.2 dB relative to its fundamental, the A4 peak was −6.02 dBFS and the chord peak was 1.322.
+
+The engine's busy-song fixture ran with the same registered engine, instruments and effects in a direct Node comparison, substituting only the committed or revised FM renderer. Over 2,000 blocks after 3,000 warm-up blocks, the three FM tracks made 6,046 timed instrument process calls per run. Their median share of real time fell from 11.55% to 2.62% across three runs per renderer. Whole-engine medians were 25.73% and 16.23%. These figures describe this harness and desktop.
+
+After warm-up and forced collection, 20,000 blocks gave 0.15 bytes/block of measured young-generation growth both idle and playing eight voices, below the one-byte assertion including measurement overhead. The idle-slot test observed zero voice renders after the held percussion carriers finished. The scoped gate passed all 19 tests in three files.
