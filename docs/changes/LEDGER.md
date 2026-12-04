@@ -231,3 +231,4 @@
 | EOWC-CHG-20261204-041 | Offer computed timing, gate, count, gain and exposure investigations, daily duty postings and distinct shareable archives for both editions. |
 | EOWC-CHG-20261204-042 | Offer thirty-six alternative incident reconstructions after handover, keeping the original detector samples and signed history intact. |
 | EOWC-DOC-20261204-043 | Record verified first-visit issues with call criteria, receipt context and long phone investigations. |
+| EOWC-FIX-20261204-044 | Serialize signatures and draft updates across tabs, merge evidence, preserve signed margins and recover edits pending at reload. |

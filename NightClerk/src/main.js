@@ -5,6 +5,8 @@ import {identify,codeOf,sameNight,dailyPosting} from './roster/identity.js';
 import { mountRecorder } from './recorder.js';
 import {mountListening} from './listen/listen.js';
 import {mountMargin,marginSummary} from './margins/margin.js';
+import {createCoordinator} from './coordination/coordinator.js';
+import {openRecovery} from './desk/recovery.js';
 import { mountStation } from './station.js';
 import { mountWitness } from './witness/witness.js';
 import {getExhibit,mountExhibit} from './exhibits/exhibit.js';
@@ -28,6 +30,9 @@ try {
 } catch {
   /* The desk can operate in memory. */
 }
+let session=null;
+try {session=window.sessionStorage;} catch { /* Durable writes still run when the tab journal is unavailable. */ }
+const recovery=openRecovery(session);
 const shelf = openShelf(storage);
 const requestedCode = new URL(location.href).searchParams.get('night');
 const requested = identify(requestedCode);
@@ -42,6 +47,24 @@ let state =
   requested && !askBeforeSwitch
     ? shelf.find(requested.seed,requested.edition) || (sameNight(saved,requested) && saved) || blankShift(requested.seed,requested.edition)
     : saved || blankShift(41207);
+const coordinator=createCoordinator({
+  readLatest:(seed,edition)=>shelf.find(seed,edition),
+  write:shift=>{
+    const archived=shelf.keep(shift);
+    const active=!sameNight(shift,state) || writeShift(storage,shift);
+    return archived && active;
+  }
+});
+state=coordinator.peek(state);
+const unfinished=recovery.read(state);
+if(unfinished && state.calls.length<5) {
+  const slot=state.calls.length;
+  state.opened[slot]=[...new Set([...state.opened[slot],...unfinished.shift.opened[slot]])];
+  if(unfinished.marginEdited && unfinished.shift.margins?.[slot]) {
+    state.margins??=Array.from({length:5},()=>({note:'',cited:[]}));
+    state.margins[slot]=unfinished.shift.margins[slot];
+  }
+}
 const drawSlips = shift => shift.edition==='comparison'?makeComparisonNight(shift.seed):makeNight(shift.seed);
 const replyFor = (slip,call) => slip.comparison?comparisonReply(slip,call):crewReply(slip,call);
 let slips = drawSlips(state);
@@ -50,13 +73,45 @@ let modalRecorder = null;
 let activeRecorder = null;
 let releaseMargin = null;
 
-function store() {
-  shelf.keep(state);
-  const persisted = writeShift(storage, state);
-  const status = document.querySelector('#save-state');
-  if (status) status.textContent = persisted ? 'Saved on this device' : 'This visit only';
+function saveStatus(durable) {
+  const status=document.querySelector('#save-state');
+  if(status) status.textContent=durable?'Saved on this device':'This visit only';
 }
-function render(focus = false) {
+let lastDraft=0;
+async function store(marginEdited=false,userEdit=false) {
+  const local=state;
+  const index=local.calls.length;
+  const request=++lastDraft;
+  const stamp=userEdit?recovery.preserve(local,marginEdited):null;
+  if(userEdit && document.querySelector('#save-state')) document.querySelector('#save-state').textContent='Saving…';
+  const result=await coordinator.draft(local,index,{marginEdited});
+  if(!result.durable) shelf.keep(result.shift,{memoryOnly:true});
+  if(stamp && result.durable) recovery.acknowledge(local,stamp);
+  if(state!==local) return;
+  if(result.status==='adopted') {
+    state=result.shift;
+    if(modal.open) modal.close();
+    render(true);
+    announce.textContent='Another desk already signed this slip. The latest shift is open.';
+  } else if(request===lastDraft) {
+    if(index<5) {
+      const before=local.opened[index].length;
+      local.opened[index]=result.shift.opened[index];
+      if(result.shift.margins) local.margins=result.shift.margins;
+      if(local.opened[index].length!==before) {
+        const root=document.querySelector('.left-col .follow');
+        for(const el of root?.querySelectorAll('details.reading')??[]) {
+          if(!local.opened[index].includes(el.getAttribute('data-id'))) continue;
+          el.setAttribute('data-seen','true');el.querySelector('.reading-state').textContent='Read';
+        }
+        if(root) root.querySelector('.count').textContent=local.opened[index].length+' / '+slips[index].checks.length+' read';
+        document.dispatchEvent(new CustomEvent('nc:reading'));
+      }
+    }
+    saveStatus(result.durable);
+  }
+}
+function render(focus = false, save=true) {
   activeRecorder?.();
   activeRecorder = null;
   releaseMargin?.();
@@ -111,24 +166,18 @@ function render(focus = false) {
     activeRecorder = mountStrip(document.querySelector('#recorder'), slips[i]);
     mountEvidence(document.querySelector('.follow'), slips[i]);
     listenChecks(document.querySelector('.follow'), i);
-    releaseMargin=mountMargin(document.querySelector('#margin'),slips[i],state,i,store);
+    releaseMargin=mountMargin(document.querySelector('#margin'),slips[i],state,i,()=>store(true,true));
     document.querySelectorAll('input[name="call"]').forEach((r) =>
       r.addEventListener('change', () => {
         document.querySelector('#sign').removeAttribute('disabled');
       }),
     );
-    document.querySelector('#sign').addEventListener('click', () => {
+    document.querySelector('#sign').addEventListener('click', async () => {
       const selected = /** @type {HTMLInputElement} */ (
         document.querySelector('input[name="call"]:checked')
       );
       if (!selected || !ORDERS.some((o) => o.id === selected.value)) return;
-      state.calls.push(/** @type {import('./types.js').Call} */ (selected.value));
-      render(true);
-      announce.textContent =
-        'Event ' +
-        number(i) +
-        ' signed. ' +
-        (state.calls.length === 5 ? 'Dawn handover ready.' : 'Next event on desk.');
+      await signCall(i,selected.value);
     });
     document
       .querySelectorAll('[data-review]')
@@ -151,10 +200,24 @@ function render(focus = false) {
         el.addEventListener('click', () => review(Number(el.getAttribute('data-review')))),
       );
   }
-  store();
+  if(save) store();
   if (focus) /** @type {HTMLElement} */ (document.querySelector('#work-title'))?.focus();
 }
 
+async function signCall(index,call) {
+  const local=state;
+  document.querySelector('#sign')?.setAttribute('disabled','');
+  const stamp=recovery.preserve(local,false,call);
+  const result=await coordinator.sign(local,index,call);
+  if(!result.durable) shelf.keep(result.shift,{memoryOnly:true});
+  if(result.durable) recovery.acknowledge(local,stamp);
+  if(state!==local) return;
+  state=result.shift;
+  render(true,false);
+  saveStatus(result.durable);
+  announce.textContent = result.status==='adopted'?'Another desk already signed this slip. The latest shift is open.':
+    'Event '+number(index)+' signed. '+(state.calls.length===5?'Dawn handover ready.':'Next event on desk.');
+}
 function mountStrip(container,slip) {
   const plot=document.createElement('div');
   const audio=document.createElement('div');
@@ -195,7 +258,7 @@ function listenChecks(root, index) {
       el.querySelector('.reading-state').textContent = 'Read';
       root.querySelector('.count').textContent =
         state.opened[index].length + ' / ' + slips[index].checks.length + ' read';
-      store();
+      store(false,true);
     }),
   );
 }
@@ -277,9 +340,8 @@ function freshNight(edition) {
   switchNight(next,edition);
 }
 function switchNight(seed,edition='duty') {
-  shelf.keep(state);
   if (modal.open) modal.close();
-  state = shelf.find(seed,edition) || blankShift(seed,edition);
+  state = coordinator.peek(shelf.find(seed,edition) || blankShift(seed,edition));
   slips = drawSlips(state);
   replaceNightUrl();
   render(true);
@@ -334,7 +396,12 @@ function review(index) {
   if(dawn && !slip.comparison) mountLightTable(modal.querySelector('#light-table'),slip);
   // The screen can display fresh readings here. The signed slip preserves what was read before the call.
 }
-render();
+render(false,!unfinished);
+if(unfinished) {
+  await store(Boolean(unfinished.marginEdited),false);
+  if(ORDERS.some(o=>o.id===unfinished.call) && state.calls.length===unfinished.shift.calls.length) await signCall(state.calls.length,unfinished.call);
+  recovery.acknowledge(unfinished.shift,unfinished.stamp);
+}
 if (askBeforeSwitch) {
   showModal(switchMarkup(requested, state));
   modal.querySelector('#open-linked').addEventListener('click', () => switchNight(requested.seed,requested.edition));

@@ -44,18 +44,20 @@ export function openShelf(storage) {
     }
     return [...combined.values()].sort((a, b) => b.updated.localeCompare(a.updated));
   }
-  function keep(shift) {
+  function keep(shift, {memoryOnly=false}={}) {
     if (!validShift(shift)) return false;
     const list = scan();
     const prior = list.find((r) => sameNight(r.shift,shift));
-    if (prior && JSON.stringify(prior.shift) === JSON.stringify(shift)) return true;
+    if (prior && JSON.stringify(prior.shift) === JSON.stringify(shift)) {
+      if (memoryOnly) return false;
+      try {return storage?.getItem(PREFIX+codeOf(shift))!=null;} catch {return false;}
+    }
     const nextTime = Math.max(Date.now(), list.length ? Date.parse(list[0].updated) + 1 : 0);
     const record = { shift: structuredClone(shift), updated: new Date(nextTime).toISOString() };
     transient.set(codeOf(shift), record);
     let durable = false;
     try {
-      storage.setItem(PREFIX + codeOf(shift), JSON.stringify(record));
-      durable = true;
+      if (!memoryOnly) {storage.setItem(PREFIX + codeOf(shift), JSON.stringify(record)); durable = true;}
     } catch {
       /* Still present until the tab closes. */
     }
@@ -63,7 +65,7 @@ export function openShelf(storage) {
     for (const old of retained.slice(MAX_ENTRIES)) {
       transient.delete(codeOf(old.shift));
       try {
-        storage.removeItem(PREFIX + codeOf(old.shift));
+        if(!memoryOnly) storage.removeItem(PREFIX + codeOf(old.shift));
       } catch {
         /* Storage can be read-only. */
       }

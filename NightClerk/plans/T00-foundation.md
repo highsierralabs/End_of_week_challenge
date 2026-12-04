@@ -34,4 +34,6 @@ The optional internal storyKey connects a slip with its authored instrument reco
 
 ## Revision 3 · Optional margin and edition
 
-Status: planned. Accept valid bounded annotations that cite evidence already opened, and an optional comparison edition. Keep existing saves with no optional fields usable. Check invalid and legacy shapes before rendering.
+Status: complete
+
+Revision 3 complete. Edition-aware keys and validated optional margins preserve legacy shifts, distinguish comparison postings and reject citations to unopened evidence.
