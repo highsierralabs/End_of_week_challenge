@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {chromium} from 'playwright';
+import {makeNight} from '../../src/cases.js';
+import {SAVE_KEY} from '../../src/core.js';
+import {thresholdSpans} from '../../src/threshold/spans.js';
+import {serve} from '../serve.mjs';
+
+const site=await serve(),browser=await chromium.launch();
+try {
+  const page=await browser.newPage({viewport:{width:320,height:740},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(8000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(site.url+'?night=0000VSN');
+  const slip=makeNight(41207)[0];
+  const rec=page.locator('#recorder');
+  const inspector=rec.locator('.nc-threshold');
+  const compare=rec.locator('.nc-rec-compare > summary');
+  const summary=inspector.locator('summary');
+  const plot=rec.getByRole('slider',{name:'Inspect recording time'});
+  const line=rec.locator('.nt-rule');
+  const note='The readback is from the signed strip.';
+  await page.locator('.reading').first().locator('summary').first().click();
+  await page.locator('.nc-margin > summary').click();
+  await page.getByRole('textbox',{name:'Reason for this call'}).fill(note);
+  await page.locator('.nc-margin-options input[type=checkbox]').first().check();
+  await page.waitForFunction(({key,note})=>{
+    const shift=JSON.parse(localStorage.getItem(key));
+    return shift?.margins?.[0]?.note===note && shift.margins[0].cited.length===1;
+  },{key:SAVE_KEY,note});
+  const archive=()=>page.evaluate(key=>localStorage.getItem(key),SAVE_KEY);
+  const signed=await archive();
+  const count=await page.locator('#read-count').textContent();
+  assert.equal(await inspector.locator('.nt-body').count(),0);
+  await compare.tap();
+  await plot.press('Home');
+  await rec.getByRole('button',{name:'Pin cursor'}).click();
+  await rec.getByRole('button',{name:'Zoom 4 times'}).click();
+  await rec.getByRole('combobox',{name:'Replay speed'}).selectOption('.25');
+  await rec.locator('.nc-replay-play').click();
+  await page.waitForFunction(()=>Number(document.querySelector('#recorder [role=slider]').getAttribute('aria-valuenow'))>10);
+  assert.equal(await inspector.locator('.nt-body').count(),0);
+  await rec.getByRole('button',{name:'Pause capture'}).click();
+  await summary.press('Enter');
+  const level=inspector.getByRole('spinbutton',{name:'Level (0–1)'});
+  const span=inspector.getByRole('slider',{name:'Choose span'});
+  const inspect=inspector.getByRole('button',{name:'Inspect midpoint'});
+  const show=inspector.getByRole('checkbox',{name:'Show level on the plot'});
+  const status=inspector.getByRole('status');
+  await inspector.getByRole('combobox',{name:'Measured channel'}).selectOption('1');
+  await level.fill('.4');
+  const spans=thresholdSpans(slip.channels[1].samples,slip.durationMs,.4);
+  assert.ok(spans.length>1);
+  assert.equal(await span.getAttribute('max'),String(spans.length));
+  await span.press('End');
+  const last=spans.at(-1);
+  const actual=(await status.locator('dd').allTextContents()).map(parseFloat);
+  for (const [i,want] of [last.entry,last.exit,last.exit-last.entry].entries()) assert.ok(Math.abs(actual[i]-want)<=.000501);
+  async function checkRule() {
+    const ratio=await line.evaluate(el=>{
+      const box=el.ownerSVGElement.getBoundingClientRect();
+      return (el.getBoundingClientRect().top-box.top)/box.height;
+    });
+    assert.ok(Math.abs(ratio-.6)<.01);
+    assert.equal(await rec.locator('.nc-rec-ch1 .nt-rule').count(),1);
+  }
+  await checkRule();
+  await rec.getByRole('button',{name:'Overlay traces'}).tap();
+  await checkRule();
+  await show.uncheck();
+  assert.equal(await line.count(),0);
+  await show.check();
+  await rec.locator('.nc-replay-play').click();
+  await inspect.tap();
+  const maximum=Number(await plot.getAttribute('aria-valuemax'));
+  assert.equal(Number(await plot.getAttribute('aria-valuenow')),Math.round((last.entry+last.exit)/2/slip.durationMs*maximum));
+  assert.ok(await plot.evaluate(el=>el===document.activeElement));
+  assert.equal(await rec.locator('.nc-rec-playing').count(),0);
+  assert.match(await rec.locator('.nc-rec-ref-time').textContent(),/Pin 0 ms/);
+  await level.fill('1.1');
+  assert.equal(await level.getAttribute('aria-invalid'),'true');
+  assert.equal(await line.count(),0);
+  assert.ok(await inspect.isDisabled());
+  await level.fill('1');
+  assert.match(await status.textContent(),/No spans/);
+  await level.fill('0');
+  assert.deepEqual(await status.locator('dd').allTextContents(),['0 ms',slip.durationMs+' ms',slip.durationMs+' ms']);
+  await level.fill('.4');
+  await page.addScriptTag({path:createRequire(import.meta.url).resolve('axe-core/axe.min.js')});
+  const violations=await page.evaluate(async()=> (await window.axe.run('.nc-threshold',{runOnly:{type:'tag',
+    values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(v=>v.id));
+  assert.deepEqual(violations,[]);
+  assert.ok(await inspector.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
+  await compare.tap();
+  await line.waitFor({state:'detached'});
+  // After an inspection, ordinary replay has no per-frame threshold write.
+  await inspector.locator('.nt-result').evaluate(el=>{
+    window.qaThresholdWrites=0;
+    new MutationObserver(records=>window.qaThresholdWrites+=records.length).observe(el,{subtree:true,childList:true,characterData:true,attributes:true});
+  });
+  await rec.getByRole('combobox',{name:'Replay speed'}).selectOption('1');
+  await rec.getByRole('button',{name:'Restart capture'}).click();
+  if (!await rec.locator('.nc-rec-playing').count()) await rec.locator('.nc-replay-play').click();
+  await rec.getByRole('button',{name:'Replay capture',exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.qaThresholdWrites),0);
+  await compare.tap();
+  await line.waitFor({state:'attached'});
+  await summary.tap();
+  await line.waitFor({state:'detached'});
+  assert.equal(await archive(),signed);
+  assert.equal(await page.locator('#read-count').textContent(),count);
+  assert.deepEqual(errors,[]);
+  console.log('PASS 320 px threshold flow, printed spans, matched rule in both layouts, keyboard and touch, pause-and-seek with zoom and pin, unopened and closed playback, scoped axe and intact stored slip.');
+} finally {await browser.close();await site.close();}

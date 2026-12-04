@@ -1,4 +1,5 @@
 import {sampleLink} from './samples/csv.js';
+import {mountThreshold} from './threshold/threshold.js';
 /** @typedef {import('./types.js').Slip} Slip */
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -207,6 +208,11 @@ export function mountRecorder(container, slip, nightCode='') {
     moveCursor(next);
     inspected?.(cursor / maximum * slip.durationMs);
   }
+
+  mountThreshold(root.querySelector('.nc-rec-compare'),slip,plots,ms=>{
+    manualCursor(slip.durationMs ? ms/slip.durationMs*maximum : 0);
+    plot.focus();
+  });
 
   for (const button of factors) {
     button.addEventListener('click', () => {

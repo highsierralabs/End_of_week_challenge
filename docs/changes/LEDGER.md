@@ -255,3 +255,4 @@
 | EOWC-CHG-20261204-065 | Let a clerk change a single receipt in paired hypothetical measurement cases while keeping the signed waveform and handover intact. |
 | EOWC-CHG-20261204-066 | Add a one-page decision summary and ink-friendly traces to offline handovers and verify eight A4 and Letter browser prints. |
 | EOWC-FIX-20261204-067 | Retire a shelved journal only after queued writes have settled and the shift has actually left the desk. Exercise 200 signed events including blocked persistence. |
+| EOWC-CHG-20261204-068 | Compare either recorded channel to a chosen level and inspect the span on the original trace. Analytical checks cover interpolation, equality and endpoint behavior. |

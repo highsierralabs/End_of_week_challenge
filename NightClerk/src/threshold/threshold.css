@@ -1,0 +1,65 @@
+.nc-threshold {
+  margin: 0 0 .5rem;
+  border-top: 1px solid var(--rec-edge);
+}
+.nc-threshold > summary { min-height: 40px; }
+.nt-body { padding: 0 0 .5rem; }
+.nt-settings, .nt-navigation {
+  display: flex;
+  gap: .55rem .8rem;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.nt-settings label, .nt-navigation label {
+  display: grid;
+  gap: .25rem;
+  color: var(--rec-text);
+  font: 600 .76rem/1.35 system-ui,sans-serif;
+}
+.nt-settings label:first-child { flex: 1 1 9rem; min-width: 0; }
+.nt-settings label:last-child { flex: 0 1 7rem; }
+.nt-settings :is(select,input), .nt-navigation button {
+  min-height: 40px;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid #627987;
+  border-radius: 4px;
+  padding: .35rem .5rem;
+  background: #1c2e3c;
+  color: #edf4f2;
+  font: 500 .81rem/1.35 system-ui,sans-serif;
+}
+.nt-settings input[aria-invalid="true"] { border-color: #eeb77d; }
+.nt-show {
+  display: inline-flex;
+  gap: .35rem;
+  align-items: center;
+  min-height: 40px;
+  color: #d7e5e6;
+  font: 500 .78rem/1.35 system-ui,sans-serif;
+}
+.nt-body input { accent-color: var(--rec-cyan); }
+.nt-result { padding: .55rem .65rem; background: #142530; border-left: 2px solid #76929a; }
+.nt-result strong { font: 600 .84rem/1.4 system-ui,sans-serif; }
+.nt-result dl {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: .35rem;
+  margin: .45rem 0 .1rem;
+}
+.nt-result dt { color: #bbcbce; font: 500 .71rem/1.3 system-ui,sans-serif; }
+.nt-result dd { margin: .12rem 0 0; color: #f0f7ef; font: 500 .77rem/1.4 var(--rec-mono); overflow-wrap: anywhere; }
+.nt-navigation { margin: .5rem 0 .3rem; }
+.nt-navigation label { flex: 1 1 6rem; }
+.nt-span { margin: 0; width: 100%; min-height: 29px; }
+.nt-navigation button { cursor: pointer; }
+.nt-navigation button:disabled { color: #a9b8c0; cursor: default; }
+.nc-rec .nc-rec-compare p.nt-note { color: #acbec5; font-size: .73rem; }
+.nc-threshold :is(input,select):focus-visible { outline: 2px solid var(--rec-cyan); outline-offset: 1px; }
+.nt-rule { stroke: var(--rec-channel); stroke-width: 1.25; stroke-dasharray: 2 4; opacity: .92; vector-effect: non-scaling-stroke; pointer-events: none; }
+@media (pointer:coarse) {
+  .nt-settings :is(select,input), .nt-navigation button, .nt-show, .nc-threshold > summary { min-height: 44px; }
+}
+@media (forced-colors:active) {
+  .nt-rule { stroke: CanvasText; }
+}
