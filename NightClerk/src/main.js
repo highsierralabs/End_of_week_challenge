@@ -15,7 +15,7 @@ import {mountLightTable} from './light-table/light-table.js';
 import { mountFieldGuide } from './field-guide/guide.js';
 import { html, number } from './desk/format.js';
 import { icon } from './desk/icons.js';
-import { choices, decisionSummary, docket, evidence, slipHead } from './desk/desk-view.js';
+import { choices, decisionSummary, docket, evidence, slipHead, deskJumps } from './desk/desk-view.js';
 
 import { openShelf } from './logbook/shelf.js';
 import { shelfMarkup, showShare, switchMarkup } from './logbook/view.js';
@@ -147,7 +147,7 @@ function render(focus = false, save=true) {
     '<main id="work" class="frame work" tabindex="-1">' +
     (dawn
       ? dawnView()
-      : '<div class="left-col">' +
+      : deskJumps() + '<div class="left-col">' +
         slipHead(slips[i], i) +
         '<div id="recorder"></div>' +
         evidence(slips[i], state.opened[i]) +

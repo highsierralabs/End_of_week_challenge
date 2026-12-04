@@ -27,9 +27,17 @@ function clockForm(r,reason) {
       : ' The clock uncertainty allows a match, but also allows a separation beyond the limit. The comparison remains open.')
       :compared+(r.source==='relay'?' The relay can agree perfectly while repeating the same source.':' The empty carrier supplies no second observation.')
   };
+  const handoverObservation=reason==='bench'
+    ? 'The key was on the hut input. Its punches at '+marks(r.punch)+' fit the 4 ms allowance.'
+    :corrected.length
+      ? 'On Juniper’s own reel, the two worst-case timing differences were '+marks(bounds)+' against a '+ms(r.limit)+' limit.'
+      :r.source==='relay'
+        ? 'Juniper’s screen copied the hut stamps at '+marks(r.raw)+'. Both came from the same recorder.'
+        : 'Juniper had no paper for the hut marks at '+marks(r.hut)+'.';
   return {
     title:'Two clocks at the saddle',
-    entry:'Juniper sent a packet with its own time tags. Compare both arrivals after correcting its clock, then check where the two records came from.',
+    entry:'The hut recorded two arrivals. Check which source Juniper kept, then use the clock transfer to compare any local stamps.',
+    handoverObservation,
     traceNote:'The two heads share the hut clock. Their peak positions are '+marks(r.hut)+' from strip start.',
     checks:[
       receipt('outpost','Outpost packet','Juniper return',sourceName,
@@ -41,10 +49,10 @@ function clockForm(r,reason) {
         [dots('Hut',r.hut),dots('Local reel',corrected)]),
       receipt('service','Punch ticket','Service desk',pathName(r.serviceRoute),
         'The key can account for both hut marks when its output reached the shared input and both punches fall within 4 ms. Negative times precede the strip.',
-        'Stamped punch card',['Mark','Hut','Key'],r.hut.map((t,i)=>[String(i+1),ms(t),ms(r.punch[i])])),
-      receipt('health','Route check','Patch bay','Two isolated test taps',
-        'The hut key couples to both hut heads. A Juniper field check leaves a mark only on its local reel. The console can also display a hut replay.',
-        'Transfer paths',['Source','Receiving instrument'],[['Hut key','Hut heads'],['Juniper pickup','Local Juniper reel'],['Replay link','Juniper screen']])
+        'Punch times · '+pathName(r.serviceRoute),['Mark','Hut','Key'],r.hut.map((t,i)=>[String(i+1),ms(t),ms(r.punch[i])])),
+      receipt('health','Route check','Patch bay','Possible connections',
+        'The punch ticket names the key route selected during this event. The patch bay shows where each connection can lead.',
+        'Patch bay · possible routes',['Source and route','Destination'],[['Key on shared hut input','Both hut heads'],['Key on isolated load','Test load only'],['Juniper pickup','Local Juniper reel'],['Replay link','Juniper screen']])
     ],
     finding:reason==='bench'?'The desk matched the punch ticket to both detector marks.':reason==='field'?'Both stations retained the pair within the clock allowance.':'The transfer sheet leaves one unexplained hut packet.',
     decisive:facts[reason]
@@ -62,6 +70,10 @@ function gateForm(r,reason) {
   };
   return {
     title:'The held contact',
+    handoverObservation:reason==='field'
+      ? 'Juniper’s field edges landed '+marks(farDiff)+' from the hut edges, within '+ms(r.fieldLimit)+' at both ends.'
+      : 'The switch went to the '+pathName(r.serviceRoute).toLowerCase()+'. Its edge differences were '+marks(localDiff)+' against an '+ms(r.limit)+' allowance.'+
+        (reason==='open'?(farDiff.length?' Juniper’s edge differences were '+marks(farDiff)+' against '+ms(r.fieldLimit)+'.':' Juniper supplied no timed field record.'):''),
     entry:'A common latch rose, held and released. A bench contact and a field input can each hold it high. Compare the release as carefully as the rise.',
     traceNote:'The hut latch rises at '+ms(r.hut[0])+' and returns low at '+ms(r.hut[1])+'. Both heads read the same latch.',
     checks:[
@@ -96,6 +108,7 @@ function counterForm(r,reason) {
     :' Both live trials passed, but the gate ticket leaves at least one earlier gap unexplained.';
   return {
     title:'The absent beats',
+    handoverObservation:'The archive missed '+beatList(r.missing).toLowerCase()+'. The gate ticket lists '+beatList(r.permit).toLowerCase()+'. The two live trials stored '+r.rounds.map(v=>v.stored+' of '+v.input+' received ('+v.sent+' sent)').join(' and ')+'.',
     entry:'A reference wheel drove a short train through the hut. The input tap and archive stored different counts. Find which losses have a gate ticket and whether the path is still dropping marks.',
     traceNote:'The input tap sees '+r.beats.length+' beats. The archive sees '+retained.length+'. Count beats from one at the left edge.',
     checks:[
@@ -123,7 +136,8 @@ function gainForm(r,reason) {
   const residuals=r.checks.map(row=>row.stored-row.meter*r.south);
   return {
     title:'The range card',
-    entry:'A known two-level reference was applied to both heads. The pens use different ranges. Convert the full-height mark into recorder divisions before deciding whether a channel is misreading.',
+    entry:'A known two-level reference was applied to both heads. Use each pen’s range setting to convert the full input voltage into recorder divisions, then compare it with the second mark.',
+    handoverObservation:'At '+r.signal+' mV, South should read '+expect+' div, within ±'+r.limit+' div. It recorded '+r.peak+' div on the slip and '+r.checks.map(v=>v.stored+' div').join(' and ')+' on the repeats.',
     traceNote:'The first mark is the half-height reference. The second is full height. One recorder division is 1% of full scale. Read the second peak against the range card.',
     checks:[
       receipt('outpost','Tap meter','Independent meter',r.signal+' mV full input',
@@ -154,6 +168,10 @@ function coverageForm(r,reason) {
     :' At least one mark could lie beyond the accepted timing limit.';
   return {
     title:'Between the apertures',
+    handoverObservation:reason==='bench'
+      ? 'The key was on the shared hut input. Its punches at '+marks(r.punch)+' matched both recorded peaks within 4 ms.'
+      :source+' retained '+r.retained.length+(r.retained.length===1?' mark. ':' marks. ')+covered.filter(Boolean).length+' of the two timing intervals had full field exposure.'+
+        (r.wire==='relay'?' The copied stamps came from the hut.':bound.length?' Worst-case differences were '+marks(bound)+' against '+ms(r.limit)+'.':''),
     entry:'The outpost sampled the field through two short time windows. Check whether it could see the entire timing interval around each of the hut’s two marks.',
     traceNote:'The hut peaks are at '+marks(r.hut)+'. Each needs its own comparison window.',
     checks:[

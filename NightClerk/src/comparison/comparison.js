@@ -85,27 +85,26 @@ export function mountComparisonExhibit(container,slip,readingId) {
   container.replaceChildren(paper);
 }
 
-const annexNames={clock:'clock-transfer sheet',gate:'contact card',counter:'beat ledger',gain:'range card',coverage:'aperture register'};
 const replies={
   bench:{
-    file:'I found your envelope under routine work. I checked the instrument return and entered the packet with its service record.',
-    watch:'I took your envelope off the watch shelf at dawn. The recorded bench work accounted for the strip, so I returned it to the service book.',
-    wake:'I answered your page and took the instrument return down over the telephone. We could close the slip against the service book that night.'
+    file:'I filed your strip with the service record.',
+    watch:'I moved your watch slip to the service book at dawn.',
+    wake:'After your page, we closed the slip against the service record during the shift.'
   },
   field:{
-    file:'I found the independent return during morning filing and called the scientist with the two original records.',
-    watch:'I opened your envelope at first light. The independent return held up, so the scientist received the comparison on my morning call.',
-    wake:'I took your page while both operators were still on duty. They kept their original records together with the clock comparison for the morning desk.'
+    file:'I found the originals in routine filing at dawn and asked both stations to preserve them.',
+    watch:'I collected both originals when your watch slip reached me at dawn.',
+    wake:'Your page reached me in time to secure both originals during the shift.'
   },
   fault:{
-    file:'I opened the routine envelope at dawn and found the two failed live checks. I marked the recording interval for review.',
-    watch:'I started the morning with your watch slip. The two failed live checks sent me straight to the bench to trace the affected interval.',
-    wake:'Your page reached the bench during the shift. I could mark the last verified input and compare both failed readbacks while the crew was there.'
+    file:'I found your slip in routine filing at dawn and marked the affected interval.',
+    watch:'I took your slip from the watch shelf at dawn and traced the fault.',
+    wake:'Your page got the bench crew to the fault during the shift.'
   },
   open:{
-    file:'I lifted the packet from routine filing during the morning comparison. The evidence still left a question, so I opened a daylight work slip.',
-    watch:'Your envelope was waiting on the watch shelf at first light. I kept the original readings and recorded exactly which comparison remained open.',
-    wake:'I took your page and checked the returns with the night desk. The evidence left a question for daylight, and I entered it on the morning worklist.'
+    file:'I moved your routine slip to the daylight worklist.',
+    watch:'I kept your watch slip open for the day crew.',
+    wake:'I picked up the still-open comparison at dawn after your overnight page.'
   }
 };
 
@@ -113,5 +112,6 @@ export function comparisonReply(slip,call) {
   if(!slip?.comparison || !['file','watch','wake'].includes(call)) return null;
   const reason=assess(slip.comparison);
   const author=reason==='field'?'Ren · Duty scientist':reason==='open'?'Ari · Day operator':'Len · Instrument technician';
-  return {author,note:replies[reason][call]+' The '+annexNames[slip.comparison.kind]+' stays attached.'};
+  const observation=slip.handoverObservation ?? formFor(slip.comparison,reason).handoverObservation;
+  return {author,note:observation+' '+replies[reason][call]};
 }

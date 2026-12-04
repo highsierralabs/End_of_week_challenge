@@ -1,5 +1,5 @@
 import {ORDERS} from '../core.js';
-import {mountExhibit} from '../exhibits/exhibit.js';
+import {getExhibit, mountExhibit} from '../exhibits/exhibit.js';
 import {mountWitness} from '../witness/witness.js';
 import {alternateHistories, decidingReading} from './histories.js';
 
@@ -13,7 +13,10 @@ function node(tag,css,text) {
 function recordCard(slip,id,label,alternate) {
   const reading = slip.checks.find(check=>check.id===id);
   const card = node('div','lt-card'+(alternate?' lt-alternate':''));
-  card.append(node('span','lt-tag',label),node('strong','lt-value',reading.value),node('p','lt-return',reading.result));
+  const receipt = id === 'health' ? getExhibit(slip,id)?.handoff : null;
+  const text = receipt && reading.result.endsWith(receipt)
+    ? reading.result.slice(0,-receipt.length).trimEnd() : reading.result;
+  card.append(node('span','lt-tag',label),node('strong','lt-value',reading.value),node('p','lt-return',text));
   const paper = document.createElement('details');
   paper.className = 'lt-paper';
   const summary = node('summary','',alternate?'Inspect alternate paper':'Inspect signed paper');

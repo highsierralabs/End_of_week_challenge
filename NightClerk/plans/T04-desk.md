@@ -37,3 +37,9 @@ Revision 2 complete. Reviewing a slip leaves its signing-time evidence count int
 ## Additional desk integrations
 
 Integrate planned instrument exhibits, day-crew correspondence, pencil notes, and the relief roster through their owned modules. Preserve the original first shift and the dawn-only reveal.
+
+## Revision 3 · First-visit phone desk
+
+Status: complete. T18’s phone findings apply to the active duty and comparison desks. Put standing-order criteria beside the three dispositions, give every closed evidence drawer an outcome-neutral purpose or instrument label, and provide a compact phone-only navigation row across the full desk. Anchor its destinations to focusable section headings. Keep signing controls in document flow. Use the light table’s archived health exhibit to display the earlier drawer receipt once.
+
+The radio labels now reference the actual station rules as descriptions. The three links use native fragment navigation, transferring focus to the destination heading for keyboard visitors. The light-table comparison keeps the earlier check receipt inside its source paper once on each side. The project check passed. A freshly built candidate with the phone row wired at the main landmark passed desktop (1366 px), 320 px keyboard and 390 px touch checks, both editions’ drawer labels, signing, review IDs, scoped WCAG A/AA and horizontal overflow. The opening views and phone decision card were also inspected visually. Chromium’s safe-area override placed the bar at 23 px with the target below it. Earlier drawer receipts occurred exactly once in both original and alternate cards for first-duty and later handoffs.

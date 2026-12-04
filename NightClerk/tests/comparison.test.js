@@ -194,3 +194,31 @@ test('boundary seeds reproduce, records stay isolated, and the actual signed cal
   assert.equal(comparisonReply({storyKey:'duty-only'},'wake'),null);
   for(const s of [-1,2**32,2.5,'123',NaN]) assert.throws(()=>makeComparisonNight(s),RangeError);
 });
+
+test('C-00SABLE separates selected routes from possible routes and reports its measured outcomes at dawn',()=>{
+  const slips=makeComparisonNight(parseInt('00SABLE',36));
+  const [gate,counter,gain,clock,coverage]=slips;
+  assert.deepEqual(slips.map(s=>s.family),['gate','counter','gain','clock','coverage']);
+  assert.deepEqual(gain.checks[1].exhibit.rows.map(row=>row[1]),[3,3]);
+  assert.doesNotMatch(gain.entry,/different ranges/i);
+  assert.equal(clock.checks[2].value,'Isolated test load');
+  assert.match(clock.checks[2].exhibit.title,/Isolated test load/);
+  assert.match(clock.checks[3].exhibit.title,/possible routes/);
+  assert.ok(clock.checks[3].exhibit.rows.some(([route,end])=>route==='Key on isolated load' && end==='Test load only'));
+  const cases=[
+    [gate,/1800 ms \/ 1800 ms.*8 ms.*no timed field/, 'Ari'],
+    [counter,/missed beat 3.*no beats.*8 of 8 received.*8 of 8 received/, 'Ari'],
+    [gain,/16 mV.*48 div.*±2 div.*40 div.*40 div and 40 div/, 'Len'],
+    [clock,/32 ms \/ 32 ms.*16 ms/, 'Ari'],
+    [coverage,/Hut replay link retained 2 marks.*0 of the two timing intervals/, 'Ari']
+  ];
+  for(const [slip,measurement,author] of cases) {
+    for(const call of ['file','watch','wake']) {
+      const reply=comparisonReply(slip,call);
+      assert.match(reply.note,measurement);
+      assert.match(reply.author,new RegExp('^'+author));
+    }
+  }
+  assert.equal(comparisonReply(clock,'unsigned'),null);
+  assert.deepEqual(comparisonReply({comparison:clock.comparison},'watch'),comparisonReply(clock,'watch'));
+});

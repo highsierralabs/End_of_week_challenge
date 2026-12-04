@@ -233,3 +233,4 @@
 | EOWC-DOC-20261204-043 | Record verified first-visit issues with call criteria, receipt context and long phone investigations. |
 | EOWC-FIX-20261204-044 | Serialize signatures and draft updates across tabs, merge evidence, preserve signed margins and recover edits pending at reload. |
 | EOWC-FIX-20261204-045 | Give earlier health receipts their drawer and slip context, with an explicit distinction between successful acceptance and the later live test. |
+| EOWC-FIX-20261204-046 | Act on two blind five-event playthroughs: put standing orders at the decision, give phones direct slip navigation and make comparison replies and routes specific. |

@@ -2,9 +2,27 @@ import { ORDERS } from '../core.js';
 import { html, number } from './format.js';
 import { icon } from './icons.js';
 const checkIcons = ['signal', 'clock', 'list', 'watch'];
+const checkPurpose = {
+  outpost: 'Second station',
+  clock: 'Time and source',
+  service: 'Work at the station',
+  health: 'Instrument response',
+};
+
+export function deskJumps() {
+  return (
+    '<nav class="desk-jumps" aria-label="On this slip">' +
+    '<a href="#work-title">' + icon('signal', 15) + 'Trace</a>' +
+    '<a href="#checks-title">' + icon('list', 15) + 'Checks</a>' +
+    '<a href="#decision-title">' + icon('file', 15) + 'Decision</a></nav>'
+  );
+}
+
 export function evidence(slip, opened, archived = false) {
   return (
-    '<section class="follow" aria-label="Follow-up checks"><div class="section-line"><h3>Follow-up checks</h3><span class="count" ' +
+    '<section class="follow" aria-label="Follow-up checks"><div class="section-line"><h3' +
+    (archived ? '' : ' id="checks-title" tabindex="-1"') +
+    '>Follow-up checks</h3><span class="count" ' +
     (archived ? '' : 'id="read-count"') +
     '>' +
     opened.length +
@@ -26,9 +44,11 @@ export function evidence(slip, opened, archived = false) {
           (seen ? 'data-seen="true"' : '') +
           '><summary><span class="check-icon">' +
           icon(checkIcons[i % 4], 17) +
-          '</span><span class="check-name">' +
+          '</span><span class="check-name"><strong>' +
           html(r.label) +
-          '</span><span class="reading-state">' +
+          '</strong><small class="check-purpose">' +
+          html(slip.comparison ? r.instrument : (checkPurpose[r.id] ?? r.instrument)) +
+          '</small></span><span class="reading-state">' +
           (seen ? 'Read' : archived ? 'Unopened' : 'Request') +
           '</span>' +
           icon('expand', 14) +
@@ -44,21 +64,20 @@ export function evidence(slip, opened, archived = false) {
   );
 }
 export function choices() {
-  const lines = ['Record a routine event.', 'Leave it for the day crew.', 'Call the scientist on duty.'];
   return (
-    '<section class="call-card"><div class="rule-heading"><span class="topline">Duty desk</span>' +
+    '<section class="call-card"><div class="rule-heading"><span class="topline">Standing orders</span>' +
     icon('list', 21) +
-    '</div><h3>Make the call</h3><p class="section-deck">Sign one disposition for this event.</p><fieldset><legend class="sr">Event disposition</legend>' +
+    '</div><h3 id="decision-title" tabindex="-1">Make the call</h3><p class="section-deck">Sign one disposition for this event.</p><fieldset><legend class="sr">Event disposition</legend>' +
     ORDERS.map(
-      (o, i) =>
-        '<label class="order"><input type="radio" name="call" value="' +
-        o.id +
+      (o) =>
+        '<label class="order"><input type="radio" name="call" aria-labelledby="call-name-' +
+        o.id + '" aria-describedby="call-rule-' + o.id + '" value="' + o.id +
         '"><span class="order-icon">' +
         icon(o.id, 19) +
-        '</span><span><strong>' +
+        '</span><span><strong id="call-name-' + o.id + '">' +
         o.label +
-        '</strong><small>' +
-        lines[i] +
+        '</strong><small id="call-rule-' + o.id + '">' +
+        html(o.rule) +
         '</small></span><span class="radio-mark"></span></label>',
     ).join('') +
     '</fieldset><button class="sign" id="sign" disabled>Sign &amp; continue ' +

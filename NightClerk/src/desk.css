@@ -242,6 +242,7 @@ summary svg {
 .right-col {
   min-width: 0;
 }
+.desk-jumps { display: none; }
 .event-kicker {
   display: flex;
   align-items: center;
@@ -347,6 +348,8 @@ summary svg {
   font-weight: 600;
   flex: 1;
 }
+.check-name strong { display:block; font-weight:650; line-height:1.25; }
+.check-purpose { display:block; margin-top:2px; font-size:11px; font-weight:450; line-height:1.3; color:#52645c; }
 .reading-state {
   font-size: 9px;
   color: #536866;
@@ -729,6 +732,32 @@ dialog::backdrop {
   }
 }
 @media (max-width: 660px) {
+  .desk-jumps {
+    display: flex;
+    position: sticky;
+    top: env(safe-area-inset-top, 0px);
+    z-index: 4;
+    padding: 0 max(3px, env(safe-area-inset-right, 0px)) 0 max(3px, env(safe-area-inset-left, 0px));
+    margin: 0 0 14px;
+    border: 1px solid #bcc8bc;
+    border-radius: 4px;
+    background: #f3f4eb;
+    box-shadow: 0 2px 3px #20362c10;
+  }
+  .desk-jumps a {
+    display: flex; flex: 1; align-items: center; justify-content: center;
+    gap: 5px; min-height: 44px; color: #294f46;
+    font: 620 12px/1.3 var(--sans); text-decoration: none;
+  }
+  .desk-jumps a + a { border-left:1px solid #ccd5c9; }
+  .desk-jumps a:hover { background:#e1eade; }
+  .desk-jumps a:focus-visible { outline-offset:-3px; }
+  .work :is(#work-title,#checks-title,#decision-title,button,summary,input,select,textarea,[tabindex]) {
+    scroll-margin-top: calc(57px + env(safe-area-inset-top, 0px));
+  }
+  .work :is(#work-title,#checks-title,#decision-title):target:focus-visible {
+    outline:2px solid #a64b28; outline-offset:3px;
+  }
   .frame {
     width: calc(100% - 32px);
   }
@@ -792,7 +821,7 @@ dialog::backdrop {
     font-size: 14px;
   }
   .checks {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
   }
   .reading > summary {
     padding: 8px;

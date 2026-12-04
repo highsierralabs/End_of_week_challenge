@@ -1,6 +1,6 @@
 # T18 · First-visit corrections
 
-Status: planned
+Status: complete
 
 Owns: this plan. Integrate findings through the T01, T04, T11 and T12 path owners.
 
@@ -25,3 +25,5 @@ Planned before implementation. Update this section at the unit boundary.
 ## Decisions
 
 Follow the shared foundation contract. Record changes of direction here.
+
+Duty desk playthrough: an independent first-time visitor recorded all five calls before seeing dawn. The reviewer asked for the wake criteria at the desk, clearer source labels and dated drawer checks. A second blind run on a 390-pixel comparison desk also matched all five calls. Its drawer labels, equal-gain premise and generic dawn replies led to corrections. At that viewport the decision had begun about three screen heights down after reading all four checks. The phone navigation now jumps directly to Trace, Checks or Decision. Automated accessibility and keyboard/touch verification supplement these two visitor runs.
