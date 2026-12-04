@@ -383,8 +383,9 @@ async function switchNight(seed,edition='duty') {
   displayActive(await coordinator.activate(target));
 }
 function showShelf() {
-  showModal(shelfMarkup(shelf.list(), state));
-  prepareShelf(modal);
+  const records=shelf.list();
+  showModal(shelfMarkup(records,state));
+  prepareShelf(modal,records,drawSlips);
   mountTransfer(modal.querySelector('.transfer-slot'),state,openTransfer);
   modal.querySelectorAll('[data-posting]').forEach(button=>button.addEventListener('click',()=>{
     const posting=button.getAttribute('data-posting');

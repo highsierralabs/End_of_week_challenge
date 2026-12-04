@@ -260,3 +260,4 @@
 | EOWC-CHG-20261204-070 | Place eligible issued evidence on the original hut time base, carrying documented uncertainty, copy provenance and zoom clipping through both recorder mounts. |
 | EOWC-CHG-20261204-071 | Add a sourced historical exercise using the proposed Explorer I flight response, the orbit tape and the bench result. Verify both published examples on a disconnected phone desk. |
 | EOWC-CHG-20261204-072 | Serve original full-frame night and dawn at a smaller resolution for eligible mobile displays. Verify actual cold requests, framing and disconnected decoding. |
+| EOWC-CHG-20261204-073 | Make signed slips searchable by night, title, call, opened instrument or note on the local shelf. Keep drafts and crew findings outside the search index. |

@@ -1,0 +1,8 @@
+.filing-drawer { border-bottom: 1px solid #b5c2b6; margin: -6px 0 16px; }
+.filing-drawer summary { cursor: pointer; padding: 11px 0; font-weight: 650; }
+.filing-drawer label, .filing-drawer input { display: block; margin: 6px 0; }
+.filing-drawer input { width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid #768b81; border-radius: 3px; font: inherit; }
+.filing-drawer ul { list-style: none; padding: 0; }
+.filing-drawer li { border-top: 1px solid #bcc8bc; }
+.filing-drawer li small { display: block; margin: 3px 0 0 15px; font-family: var(--mono,monospace); font-weight: 500; }
+.filing-drawer blockquote { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 2px solid #668271; padding-left: 10px; margin: 6px 0; }
