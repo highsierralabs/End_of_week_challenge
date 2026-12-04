@@ -83,7 +83,7 @@ function node(tag,className,text = '') {
 export function mountMargin(container,slip,shift,index,onChange,readProbe) {
   if (!hasSlot(shift,index) || index!==shift.calls.length) {
     container.innerHTML = marginSummary(shift,index,slip);
-    return () => {};
+    return {release() {}, refresh() {}};
   }
   const events = new AbortController();
   const options = {signal:events.signal};
@@ -200,5 +200,12 @@ export function mountMargin(container,slip,shift,index,onChange,readProbe) {
   refreshStatus();
   refreshReadings();
   document.addEventListener('nc:reading',refreshReadings,options);
-  return () => events.abort();
+  function refresh() {
+    const {note,cited}=current();
+    if(textarea.value!==note) textarea.value=note;
+    refreshStatus();
+    refreshReadings();
+    for(const box of list.querySelectorAll('input')) box.checked=cited.includes(box.value);
+  }
+  return {release:()=>events.abort(),refresh};
 }

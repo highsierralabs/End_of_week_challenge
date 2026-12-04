@@ -127,7 +127,7 @@ export function createCoordinator(io) {
     return durable;
   }
 
-  async function transact(local,index,marginEdited,call) {
+  async function transact(local,index,marginEdited,call,onSaved=null) {
     if (!validShift(local)) throw new TypeError('Invalid local shift');
     if (!Number.isInteger(index) || index<0 || index>SHIFT_SIZE) throw new RangeError('Invalid slip index');
     const key=keyOf(local);
@@ -156,6 +156,7 @@ export function createCoordinator(io) {
         if (call) result.calls.push(call);
       }
       const durable=save(result);
+      if(durable) onSaved?.(result,submitted);
       return {status:call?'signed':'saved',shift:remember(result),durable};
     });
   }
@@ -198,6 +199,7 @@ export function createCoordinator(io) {
   return {
     peek,
     recoveryBase,
+    rememberDraft:remember,
     /** Recover completed private signatures from this tab's journal, without
      * replacing any sealed evidence or a sibling's competing draft. */
     restorePrefix(local,incoming,base) {
@@ -255,8 +257,8 @@ export function createCoordinator(io) {
         return {status:'saved',shift:remember(file),durable:save(file,activate)};
       });
     },
-    /** @param {Shift} shift @param {number} index @param {{marginEdited?:boolean}} options */
-    draft(shift,index,options={}) { return transact(shift,index,options.marginEdited===true,null); },
+    /** @param {Shift} shift @param {number} index @param {{marginEdited?:boolean,onSaved?:(result:Shift,submitted:Shift)=>void}} options */
+    draft(shift,index,options={}) { return transact(shift,index,options.marginEdited===true,null,options.onSaved); },
     /** @param {Shift} shift @param {number} index @param {import('../types.js').Call} call */
     sign(shift,index,call) {
       if (!ORDERS.some(order=>order.id===call)) throw new RangeError('Unknown duty call');

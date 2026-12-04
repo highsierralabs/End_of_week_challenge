@@ -124,27 +124,41 @@ const coordinator=createCoordinator({
 const initialSelection=!saved || (requested && !askBeforeSwitch && !sameNight(saved,state))
   ? await coordinator.activate(state) : null;
 state=initialSelection?.shift ?? coordinator.peek(state);
-let unfinished=recovery.read(state);
-if(unfinished && (unfinished.shift.calls.length>state.calls.length ||
-    (unfinished.marginEdited && unfinished.base && unfinished.base!==JSON.stringify(state)))) {
-  const restored=await coordinator.restorePrefix(state,unfinished.shift,unfinished.base);
-  state=restored.shift;
-  if(restored.status==='adopted') {
-    if(restored.durable) recovery.acknowledge(state,unfinished.stamp);
-    unfinished=null;
+// The shared revision this desk actually saw. A sibling may have written a
+// different margin by the time an input, download or reload is handled.
+let deskBase=JSON.parse(coordinator.recoveryBase(state));
+// The tab journal belongs to a night. Reconcile it on every entry, including
+// an archived night opened after the browser reloaded onto a different desk.
+async function recoverDesk(local,pending=recovery.read(local)) {
+  if(!pending) return null;
+  function finish(result) {
+    if(result.durable) recovery.acknowledge(result.shift,pending.stamp);
+    else shelf.keep(result.shift,{memoryOnly:true});
+    return result;
   }
-}
-if(unfinished && state.calls.length<5) {
-  const slot=state.calls.length;
-  state.opened[slot]=[...new Set([...state.opened[slot],...unfinished.shift.opened[slot]])];
-  if(unfinished.marginEdited && unfinished.shift.margins?.[slot]) {
-    state.margins??=Array.from({length:5},()=>({note:'',cited:[]}));
-    state.margins[slot]=unfinished.shift.margins[slot];
+  if(pending.shift.calls.length>local.calls.length ||
+      (pending.marginEdited && pending.base && pending.base!==JSON.stringify(local))) {
+    const restored=await coordinator.restorePrefix(local,pending.shift,pending.base);
+    if(restored.status==='adopted') return finish(restored);
+    local=restored.shift;
   }
+  const slot=local.calls.length;
+  if(slot<5) {
+    local.opened[slot]=[...new Set([...local.opened[slot],...pending.shift.opened[slot]])];
+    if(pending.marginEdited && pending.shift.margins?.[slot]) {
+      local.margins??=Array.from({length:5},()=>({note:'',cited:[]}));
+      local.margins[slot]=pending.shift.margins[slot];
+    }
+  }
+  let result=await coordinator.draft(local,slot,{marginEdited:Boolean(pending.marginEdited)});
+  if(result.status!=='adopted' && slot===pending.shift.calls.length && slot<5 && ORDERS.some(o=>o.id===pending.call)) {
+    result=await coordinator.sign(result.shift,slot,pending.call);
+  }
+  return finish(result);
 }
 let slips = drawSlips(state);
 let activeRecorder = null;
-let releaseMargin = null;
+let marginEditor = null;
 
 function saveStatus(durable) {
   const status=document.querySelector('#save-state');
@@ -158,12 +172,14 @@ async function store(marginEdited=false,userEdit=false) {
   const local=state;
   const index=local.calls.length;
   const request=++lastDraft;
-  const stamp=userEdit?recovery.preserve(local,marginEdited,null,coordinator.recoveryBase(local)):null;
+  const stamp=userEdit?recovery.preserve(local,marginEdited,null,JSON.stringify(deskBase)):null;
   if(userEdit && document.querySelector('#save-state')) document.querySelector('#save-state').textContent='Saving…';
-  const result=await coordinator.draft(local,index,{marginEdited});
+  const result=await coordinator.draft(local,index,{marginEdited,
+    onSaved:stamp?(saved,submitted)=>recovery.acknowledge(saved,stamp,submitted):null});
   if(!result.durable) shelf.keep(result.shift,{memoryOnly:true});
-  if(stamp && result.durable) recovery.acknowledge(local,stamp);
+  if(stamp && result.durable && result.status==='adopted') recovery.acknowledge(local,stamp);
   if(state!==local) return;
+  if(result.durable && (result.status==='adopted' || request===lastDraft)) deskBase=structuredClone(result.shift);
   if(result.status==='adopted') {
     state=result.shift;
     if(modal.open) modal.close();
@@ -174,6 +190,8 @@ async function store(marginEdited=false,userEdit=false) {
       const before=local.opened[index].length;
       local.opened[index]=result.shift.opened[index];
       if(result.shift.margins) local.margins=result.shift.margins;
+      coordinator.rememberDraft(local);
+      marginEditor?.refresh();
       if(local.opened[index].length!==before) {
         const root=document.querySelector('.left-col .follow');
         for(const el of root?.querySelectorAll('details.reading')??[]) {
@@ -191,8 +209,8 @@ async function store(marginEdited=false,userEdit=false) {
 function render(focus = false, save=true) {
   activeRecorder?.release();
   activeRecorder = null;
-  releaseMargin?.();
-  releaseMargin=null;
+  marginEditor?.release();
+  marginEditor=null;
   const i = state.calls.length;
   const dawn = i === slips.length;
   const time = dawn ? '06:10' : slips[i].time;
@@ -245,7 +263,7 @@ function render(focus = false, save=true) {
     activeRecorder = mountStrip(document.querySelector('#recorder'), slips[i]);
     mountEvidence(document.querySelector('.follow'), slips[i], activeRecorder);
     listenChecks(document.querySelector('.follow'), i);
-    releaseMargin=mountMargin(document.querySelector('#margin'),slips[i],state,i,()=>store(true,true),activeRecorder.readProbe);
+    marginEditor=mountMargin(document.querySelector('#margin'),slips[i],state,i,()=>store(true,true),activeRecorder.readProbe);
     document.querySelectorAll('input[name="call"]').forEach((r) =>
       r.addEventListener('change', () => {
         document.querySelector('#sign').removeAttribute('disabled');
@@ -293,12 +311,13 @@ function render(focus = false, save=true) {
 async function signCall(index,call) {
   const local=state;
   document.querySelector('#sign')?.setAttribute('disabled','');
-  const stamp=recovery.preserve(local,false,call,coordinator.recoveryBase(local));
+  const stamp=recovery.preserve(local,false,call,JSON.stringify(deskBase));
   const result=await coordinator.sign(local,index,call);
   if(!result.durable) shelf.keep(result.shift,{memoryOnly:true});
   if(result.durable) recovery.acknowledge(local,stamp);
   if(state!==local) return;
   state=result.shift;
+  if(result.durable) deskBase=structuredClone(state);
   render(true,false);
   saveStatus(result.durable);
   announce.textContent = result.status==='adopted'?'Another desk already signed this slip. The latest shift is open.':
@@ -434,6 +453,7 @@ function freshNight(edition) {
 function displayActive(result) {
   if(!result.durable) shelf.keep(result.shift,{memoryOnly:true});
   state=result.shift;
+  deskBase=result.durable?structuredClone(state):JSON.parse(coordinator.recoveryBase(state));
   if(evictedActive && !sameNight(evictedActive,state)) {
     retireFromShelf(evictedActive);
     evictedActive=null;
@@ -451,14 +471,16 @@ async function preserveDesk(prior) {
 async function switchNight(seed,edition='duty') {
   await preserveDesk(state);
   const target=shelf.find(seed,edition) || blankShift(seed,edition);
-  displayActive(await coordinator.activate(target));
+  const selected=await coordinator.activate(target);
+  displayActive(await recoverDesk(selected.shift) || selected);
 }
 function showShelf() {
   const records=shelf.list();
   showModal(shelfMarkup(records,state));
   prepareShelf(modal,records,drawSlips);
   const transfer=modal.querySelector('.transfer-slot');
-  withDeskTools(transfer,tools=>tools.mountTransfer(transfer,state,openTransfer,shelf.list));
+  withDeskTools(transfer,tools=>tools.mountTransfer(transfer,state,openTransfer,shelf.list,
+    ()=>({base:deskBase,shared:shelf.stored(state.seed,state.edition),pendingFor:recovery.read})));
   modal.querySelectorAll('[data-posting]').forEach(button=>button.addEventListener('click',()=>{
     const posting=button.getAttribute('data-posting');
     if(posting==='daily' || posting==='dated') {
@@ -480,8 +502,10 @@ function showShelf() {
 async function openTransfer(incoming) {
   const prior=state;
   await preserveDesk(prior);
-  const target=sameNight(prior,incoming)?prior:blankShift(incoming.seed,incoming.edition);
-  const result=await coordinator.importShift(target,incoming,{activate:true});
+  const onDesk=sameNight(prior,incoming);
+  const target=onDesk?prior:blankShift(incoming.seed,incoming.edition);
+  const restored=await recoverDesk(coordinator.peek(target));
+  const result=await coordinator.importShift(onDesk?prior:(restored?.shift ?? target),incoming,{activate:true});
   if(result.status==='conflict') return false;
   displayActive(result);
   return true;
@@ -562,13 +586,20 @@ function askToSwitch(target,context) {
   modal.querySelector('#stay').addEventListener('click',()=>modal.close());
   afterCurrentClose(()=>{replaceNightUrl();restorePractice(context,target);});
 }
-render(false,!unfinished && !initialSelection);
-if(initialSelection) saveStatus(initialSelection.durable);
-if(unfinished) {
-  let durable=await store(Boolean(unfinished.marginEdited),false);
-  if(ORDERS.some(o=>o.id===unfinished.call) && state.calls.length===unfinished.shift.calls.length) durable=await signCall(state.calls.length,unfinished.call);
-  if(durable) recovery.acknowledge(unfinished.shift,unfinished.stamp);
-}
+const pendingOnLoad=recovery.read(state);
+render(false,!pendingOnLoad && !initialSelection);
+if(pendingOnLoad) {
+  const desk=/** @type {HTMLElement} */ (app);
+  desk.inert=true;
+  document.querySelector('#save-state').textContent='Recovering pending work…';
+  try {
+    const recovered=await recoverDesk(state,pendingOnLoad);
+    state=recovered.shift;
+    if(recovered.durable) deskBase=structuredClone(state);
+    render(false,false);
+    saveStatus(recovered.durable);
+  } finally {desk.inert=false;}
+} else if(initialSelection) saveStatus(initialSelection.durable);
 if (askBeforeSwitch) {
   askToSwitch(requested,practiceRequest);
 } else if (requestedCode !== null && requested === null) {

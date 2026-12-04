@@ -2,7 +2,7 @@ import {codeOf} from '../roster/identity.js';
 import {transferText} from './file.js';
 import {LOGBOOK_BYTES,logbookText,readTransferFile} from './logbook.js';
 
-export function mountTransfer(root,shift,onOpen,listRecords=()=>[]) {
+export function mountTransfer(root,shift,onOpen,listRecords=()=>[],exportContext=()=>({})) {
   const panel=document.createElement('details');
   panel.style.marginBlock='1rem';
   panel.innerHTML=`<summary style="cursor:pointer;padding:.7rem 0">Move your shift to another device</summary>
@@ -56,7 +56,7 @@ export function mountTransfer(root,shift,onOpen,listRecords=()=>[]) {
     download(transferText(shift),'night-clerk-'+codeOf(shift).toLowerCase()+'.shift.json');
   });
   book.querySelector('button').addEventListener('click',()=>{
-    try {download(logbookText(shift,listRecords()),'night-clerk-private-logbook.json');}
+    try {download(logbookText(shift,listRecords(),exportContext()),'night-clerk-private-logbook.json');}
     catch(error) {preview.textContent=error.message;}
   });
   chooser.addEventListener('change',async()=>{
