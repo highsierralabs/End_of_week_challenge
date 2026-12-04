@@ -1,5 +1,6 @@
-import {machinePlate} from './plates.js';
 import {instruments,measure} from './bench.js';
+import {machinePlate} from './plates.js';
+import {practiceFragment,readPractice} from '../desk/practice.js';
 
 function paperPlot(result) {
   const lanes=result.lanes.map((lane,i)=>
@@ -80,6 +81,33 @@ document.querySelector('#cb-panels').innerHTML=`
   <div class="cb-tabs" role="tablist" aria-label="Instruments">${instruments.map((item,i)=>`<button type="button" role="tab" id="cb-tab-${item.id}" aria-controls="cb-panel-${item.id}" aria-selected="${i===0}">${item.name}</button>`).join('')}</div>
   ${instruments.map(panel).join('')}`;
 wireBench(root);
+
+function practiceArrival() {
+  const context=readPractice(location.hash);
+  const back=/** @type {HTMLAnchorElement} */(document.querySelector('#cb-back'));
+  back.href=context?'../'+practiceFragment(context.code,context.index,context.fixture):'../';
+  back.textContent=context?'Return to slip '+String(context.index+1).padStart(2,'0')+' · '+context.code:'Return to duty desk';
+  const tab=/** @type {HTMLButtonElement} */(context?document.getElementById('cb-tab-'+context.fixture):root.querySelector('[role=tab]'));
+  tab.click();
+  if(context) tab.focus();
+}
+practiceArrival();
+window.addEventListener('hashchange',practiceArrival);
+
+document.querySelector('#cb-back').addEventListener('click',event=>{
+  const desk=window.opener;
+  if(!desk || desk.closed || !readPractice(location.hash)) return;
+  const destination=new URL(/** @type {HTMLAnchorElement} */(event.currentTarget).href);
+  try {
+    const from=new URL(desk.location.href);
+    const samePage=from.pathname===destination.pathname || from.pathname===destination.pathname+'index.html';
+    if(from.origin===destination.origin && samePage && from.hash===destination.hash) {
+      event.preventDefault();
+      desk.focus();
+      window.close();
+    }
+  } catch { /* An opener that navigated elsewhere is no longer the signed desk. */ }
+});
 
 function saveOffline() {
   const copy=document.documentElement.cloneNode(true);

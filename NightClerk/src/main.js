@@ -4,6 +4,7 @@ import {drawSlips,replyFor} from './roster/dispatch.js';
 import {mountComparisonExhibit} from './comparison/comparison.js';
 import {pickFreshDuty} from './roster/fresh.js';
 import {identify,codeOf,sameNight} from './roster/identity.js';
+import {practiceFor,practiceFragment,readPractice,signedPracticeIndex} from './desk/practice.js';
 import { mountRecorder } from './recorder.js';
 import {mountListening} from './listen/listen.js';
 import {mountMargin,marginSummary} from './margins/margin.js';
@@ -84,7 +85,8 @@ function retireFromShelf(shift) {
     return true;
   });
 }
-const requestedCode = new URL(location.href).searchParams.get('night');
+const practiceRequest=readPractice(location.hash);
+const requestedCode = new URL(location.href).searchParams.get('night') ?? practiceRequest?.code ?? null;
 const requested = identify(requestedCode);
 const saved = readShift(storage);
 const hasProgress = (shift) =>
@@ -484,6 +486,10 @@ function crewCorrespondence(slip,call) {
 function review(index) {
   const slip = slips[index],
     dawn = state.calls.length === slips.length;
+  const fixture=dawn?practiceFor(slip):null;
+  const fragment=fixture?practiceFragment(codeOf(state),index,fixture.id):'';
+  // Keep a completed, memory-only desk alive while its fixture is open.
+  const besideDesk=fixture && shelf.stored(state.seed,state.edition)?.calls.length!==5;
   showModal(
     '<span class="topline">Sealed event ' +
       number(index) +
@@ -499,16 +505,48 @@ function review(index) {
         : '<p class="signed-note">Signed · ' +
           ORDERS.find((o) => o.id === state.calls[index]).label +
           '. The day crew reviews this at dawn.</p>') +
+      (fixture?'<p><a class="text-button" data-practice href="./commission/index.html'+html(fragment)+'"'+
+        (besideDesk?' target="_blank" rel="opener"':'')+'>Practice on the bench · '+html(fixture.title)+
+        (besideDesk?' (opens in another tab)':'')+'</a></p>':'') +
       marginSummary(state,index,slip) + '<div id="review-recorder"></div>' +
       evidence(slip, state.opened[index], true) + (dawn && !slip.changeover?'<div id="light-table"></div>':''),
   );
   modalRecorder = mountStrip(modal.querySelector('#review-recorder'), slip);
   mountEvidence(modal.querySelector('.follow'),slip,modalRecorder);
+  if(fixture) {
+    // Restore the same sealed slip on browser Back, including a cold reload.
+    history.replaceState(history.state,'',fragment);
+    modal.addEventListener('close',()=>{if(location.hash===fragment) clearPractice();},{once:true});
+  }
   if(dawn && !slip.changeover) {
     const table=modal.querySelector('#light-table');
     withDeskTools(table,tools=>(slip.comparison?tools.mountRehearing:tools.mountLightTable)(table,slip));
   }
   // The screen can display fresh readings here. The signed slip preserves what was read before the call.
+}
+function clearPractice() {
+  const address=new URL(location.href);
+  address.hash='';
+  address.searchParams.set('night',codeOf(state));
+  history.replaceState(history.state,'',address);
+}
+function restorePractice(context,target) {
+  if(!context) return;
+  const index=signedPracticeIndex(context,state,slips);
+  if(index===null || !sameNight(target,state)) {clearPractice();return;}
+  // Provide a real focus destination when the directly opened dialog closes.
+  const opener=/** @type {HTMLButtonElement} */(document.querySelector('[data-review="'+index+'"]'));
+  opener?.focus();
+  review(index);
+  const heading=/** @type {HTMLElement} */(modal.querySelector('#book-title'));
+  heading.tabIndex=-1;
+  heading.focus();
+}
+function askToSwitch(target,context) {
+  showModal(switchMarkup(target,state));
+  modal.querySelector('#open-linked').addEventListener('click',()=>switchNight(target.seed,target.edition));
+  modal.querySelector('#stay').addEventListener('click',()=>modal.close());
+  modal.addEventListener('close',()=>{replaceNightUrl();restorePractice(context,target);},{once:true});
 }
 render(false,!unfinished && !initialSelection);
 if(initialSelection) saveStatus(initialSelection.durable);
@@ -518,13 +556,28 @@ if(unfinished) {
   if(durable) recovery.acknowledge(unfinished.shift,unfinished.stamp);
 }
 if (askBeforeSwitch) {
-  showModal(switchMarkup(requested, state));
-  modal.querySelector('#open-linked').addEventListener('click', () => switchNight(requested.seed,requested.edition));
-  modal.querySelector('#stay').addEventListener('click', () => modal.close());
-  modal.addEventListener('close', replaceNightUrl, { once: true });
+  askToSwitch(requested,practiceRequest);
 } else if (requestedCode !== null && requested === null) {
   showModal(
     '<h2 id="book-title">Unrecognized night code</h2><p>A night link carries seven letters or digits. Fresh duty nights can start with D2-. Comparison nights start with C- or C2-. Juniper changeovers start with J-. Your duty desk is ready behind this message.</p>',
   );
   modal.addEventListener('close', replaceNightUrl, { once: true });
-}
+} else restorePractice(practiceRequest,requested);
+
+// Pasting a desk link or traversing existing hash history can be a
+// same-document navigation. Preserve the running desk and its switch choice.
+window.addEventListener('hashchange',()=>{
+  const context=readPractice(location.hash);
+  if(!context && !modal.querySelector('[data-practice]')) return;
+  async function arrive() {
+    if(!context) return;
+    const target=identify(context.code);
+    if(!sameNight(target,state)) {
+      if(state.calls.length<5 && hasProgress(state)) {askToSwitch(target,context);return;}
+      await switchNight(target.seed,target.edition);
+    }
+    restorePractice(context,target);
+  }
+  if(modal.open) {modal.addEventListener('close',arrive,{once:true});modal.close();}
+  else arrive();
+});

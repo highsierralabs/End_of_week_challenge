@@ -277,3 +277,4 @@
 | EOWC-FIX-20261204-087 | Retain the selected public duty date through a UTC midnight rollover and offer the six preceding postings. |
 | EOWC-FIX-20261204-088 | Verify case-sensitive Pages paths and normalize the two published commissioning entry URLs when disconnected. |
 | EOWC-CHG-20261204-089 | Compare five historical papers with the two original observing reports and count independent optical observations. |
+| EOWC-CHG-20261204-090 | Pair four issued worksheets with relevant known inputs and return to the original signed evidence on the same desk. |
