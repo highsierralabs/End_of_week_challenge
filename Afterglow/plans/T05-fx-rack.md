@@ -1,7 +1,7 @@
 ---
 id: T05
 title: Effects rack
-status: planned
+status: done
 owner: Astra
 owns:
   - src/dsp/fx/
@@ -83,12 +83,24 @@ effect classes (`Chorus`, `TapeDelay`, `PlateReverb`, `GlueCompressor`, `TapeSat
 
 ## Progress
 
-- [ ] parameter table
-- [ ] chorus
-- [ ] tape delay
-- [ ] reverb
-- [ ] compressor, tape, limiter
-- [ ] rack wiring, idle skipping
-- [ ] tests green, speed noted
+- [x] parameter table
+- [x] chorus
+- [x] tape delay
+- [x] reverb
+- [x] compressor, tape, limiter
+- [x] rack wiring, idle skipping
+- [x] tests green, speed noted (38 passing tests in four files, T05 gate PASS on 2026-12-03)
 
 ## Decision log
+
+- The registry entry is `FX_DEF.create(sampleRate, seed)`. Each send class also accepts `(sampleRate, seed = 0)` and exposes `process(inL, inR, outL, outR, from, to)`. Each master class accepts `(sampleRate)` and processes its stereo buffers in place.
+- The 23 panel controls use the six groups in the parameter table. Return levels, tone, depth, size, drive and amount are normalized to 0..1. Tempo divisions are indices into the seven note lengths. Time controls use Hz, ms or seconds as labelled, and master trim uses dB.
+- Controls snap before the first sample and ramp during playback. Reset clears audio history, restores seed-derived modulation phases and retains the requested patch and tempo so a transport restart can reproduce the same render.
+- Chorus uses two cubic taps per side around 10.5 ms. Modes select or blend opposing sweeps at a rate ratio of 1.43. Both taps coincide at zero depth so there is one fixed delay and no comb filtering.
+- Delay changes crossfade read heads over 25 ms and queue the latest destination during an existing fade. Filtering and saturation are inside the feedback loop. Ping-pong injects the stereo sum on the left so even a centred source alternates sides.
+- The plate uses different input allpasses per channel, eight unequal delays and a normalized Hadamard matrix. Two delays move independently. Per-line loss follows traversal time, with a 4.2 kHz damping crossover and low-band compensation to keep broadband decay near the knob setting.
+- Reverse-integrated stereo impulse energy fitted from -10 to -45 dB gave 0.290 and 0.299 s for 0.3 s, 2.132 and 2.120 s for 2.2 s, and 11.821 and 12.631 s for 12 s across the tested sizes, damping settings and rates. At default settings the late-tail channel correlation was 0.054. The largest persistent peak above neighbouring FFT bins was 5.63 dB.
+- Each send sleeps after silent input and sub-1e-6 internal activity persist past its longest hidden delay. The test for silence after 30 seconds uses the default patch. Long tempo divisions and high feedback deliberately retain repeating echoes.
+- The stereo compressor uses the louder channel, a 6 dB knee and a release that lengthens with reduction. Its meter excludes make-up gain. Tape adds a low bump and level-dependent treble loss around a biased cubic soft clip. At full drive and full-scale 5 kHz, the worst non-harmonic FFT bins were -97.5 dBc at 44.1 kHz and -93.7 dBc at 48 kHz, so the tape runs at the input rate.
+- The limiter delays both channels by `round(0.0015 * sampleRate)` frames (66 or 72). Its peak deque and moving average of safe gains anticipate transients across the whole look-ahead. A downward-rounded Float32 ceiling and a final clamp bound the stored samples. The meter adds compressor and limiter reduction.
+- A warmed Node/Vitest run took 1570.9 ms for 10 seconds of stereo at 48 kHz, 128 frames per call, with all sends and the master busy. This measures the rack alone on the development machine.
