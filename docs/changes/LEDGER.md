@@ -241,3 +241,4 @@
 | EOWC-CHG-20261204-051 | Add an opt-in content-versioned offline station scoped to this challenge, with verified resources and a network-independent duty flow. |
 | EOWC-CHG-20261204-052 | Add reproducible desktop and narrow touch flows in three browser engines and a bandwidth-constrained cold performance measurement. |
 | EOWC-CHG-20261204-053 | Add optional five-call receipts for comparing independently played nights without sharing personal notes or changing a signature. |
+| EOWC-CHG-20261204-054 | Bundle browser entry points and ordered style sheets ahead of offline integrity generation, reducing cold phone requests and transfer. |

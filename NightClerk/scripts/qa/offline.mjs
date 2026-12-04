@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {readFile, readdir} from 'node:fs/promises';
+import {relative,sep,join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 import {serve} from '../serve.mjs';
 
@@ -24,7 +26,13 @@ try {
   });
   assert.equal(stored.scope,server.url);
   assert.ok(stored.names.includes('neighbour-site'));
-  assert.ok(stored.keys.length>20 && stored.keys.every(url=>url.startsWith(server.url)));
+  const dist=fileURLToPath(new URL('../../dist/',import.meta.url));
+  const entries=await readdir(dist,{recursive:true,withFileTypes:true});
+  const expected=entries.filter(entry=>entry.isFile() && entry.name!=='station-worker.js').map(entry=>{
+    const path=relative(dist,join(entry.parentPath,entry.name)).split(sep).join('/');
+    return new URL(path,server.url).href;
+  });
+  assert.deepEqual(stored.keys.toSorted(),expected.toSorted());
   await ctx.setOffline(true);
   await p.goto(server.url+'?night=C-0000VSN');
   const confirm=p.getByRole('button',{name:'Open the linked night'});

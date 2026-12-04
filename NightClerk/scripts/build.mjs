@@ -1,3 +1,4 @@
+import {packStation} from './pack/station.mjs';
 import {createHash} from 'node:crypto';
 import {cp, mkdir, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {join, relative, sep} from 'node:path';
@@ -7,6 +8,7 @@ const dist = new URL('../dist/', import.meta.url);
 await mkdir(dist, {recursive:true});
 for (const entry of await readdir(dist)) await rm(new URL(entry,dist), {recursive:true,force:true});
 await cp(source, dist, {recursive:true, filter:path=>!path.endsWith('.d.ts')});
+await packStation(source,dist);
 const entries = await readdir(dist,{recursive:true,withFileTypes:true});
 const files = entries.filter(entry=>entry.isFile()).map(entry=>relative(fileURLToPath(dist),join(entry.parentPath,entry.name)).split(sep).join('/')).sort();
 const sha = bytes=>createHash('sha256').update(bytes).digest('base64');
