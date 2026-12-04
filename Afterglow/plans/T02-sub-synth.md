@@ -1,7 +1,7 @@
 ---
 id: T02
 title: Subtractive synth
-status: planned
+status: done
 owner: Opus
 owns:
   - src/dsp/sub/
@@ -86,10 +86,79 @@ Envelope times are exp curves from 1 ms to 10 s. Labels are 12 characters or few
 
 ## Progress
 
-- [ ] parameter table
-- [ ] voice (oscillators, mixer, filter, envelopes)
-- [ ] allocation, mono and unison, glide
-- [ ] LFO and modulation
-- [ ] tests green, speed noted
+- [x] parameter table (48 entries, `src/dsp/sub/params.ts`)
+- [x] voice (oscillators, mixer, filter, envelopes) (`src/dsp/sub/voice.ts`, `src/dsp/sub/drive.ts`)
+- [x] allocation, mono and unison, glide (`src/dsp/sub/synth.ts`)
+- [x] LFO and modulation
+- [x] tests green, speed noted (39 tests in `tests/dsp/sub/`, `npm run check:task -- T02` PASS, 2026-12-03)
 
 ## Decision log
+
+- **Files:** `params.ts` (SUB_PARAMS, index constants `P`, the musical constants the hints promise),
+  `voice.ts` (one voice and the per-tick shared values), `drive.ts` (anti-aliased input drive),
+  `synth.ts` (`SubSynth`: parameters, allocation, LFO, smoothing, output), `index.ts` (`SUB_DEF`,
+  `SUB_PARAMS`, `SubSynth`, `VOICES`). `SubSynth.activeVoices()` is extra, for tests and meters.
+- **Two clocks.** Oscillators, ladder and amp envelope run per sample. Everything else (filter
+  envelope, LFO, glide, drift, pitch, pulse width, cutoff, levels, pan) runs once every 16 samples
+  on a grid counted from `reset()`, ramped linearly per sample across the tick. The filter envelope
+  is an `Adsr` built at sampleRate / 16, so its times stay right. Because the grid is absolute and
+  a note event computes its voice's values at once, output is identical (not just close) in
+  blocks of 1, 7, 33 or 128 frames (tested to 1e-9, measured 0 difference).
+- **Oscillator latency.** A fresh voice resets its `PolyBlepOsc`s (random phase, or 0 with
+  `osc.reset`), runs them for `OSC_LATENCY` (32) samples unheard, and only then opens the
+  envelopes, so a fast attack never starts on the silent fill of the delay line. Fresh notes are
+  therefore 0.67 ms late, all equally. A voice that is already sounding keeps its oscillators
+  running (no reset, no delay); with `osc.reset` on it fades out over 2 ms and restarts instead.
+- **Sub oscillator** is a third `PolyBlepOsc` (pulse 0.5 or sine) at 1/2 or 1/4 of oscillator 1,
+  started at oscillator 1's phase times the ratio, so its edges fall on oscillator 1's wraps.
+- **Release ends at the release time.** A released voice ends when its amp envelope has fallen
+  60 dB from where the release began (the `Adsr` definition of the release time), with a 1 ms
+  fade, and is then free and skipped entirely. A held voice with sustain 0 is freed once silent.
+- **Stealing:** same key on the voice that has it; else a free voice (round robin, so poly pan
+  positions vary) or one fading out after its release; else the oldest released; else the
+  oldest held. A stolen voice fades over 6 ticks (2 ms) and then starts the new note.
+- **Mono and unison** use voices 0..N-1 (N = 1 or `voice.unison`), a 128-entry note stack with
+  last-note priority. `voice.legato` on: overlapping notes glide (if `voice.glide` > 0) and do not
+  retrigger; detached notes start fresh without glide. Off: every note retriggers and glides from
+  the pitch sounding now. Unison voices sit at -1..1 across the stack for detune and pan, each at
+  1/sqrt(N) level (measured within 6 dB of one voice). Changing `voice.mode` releases everything.
+- **Glide** is linear in semitones over `voice.glide` seconds (constant time), stepped per tick.
+- **Drive does not use the ladder's drive.** The core ladder's drive is a plain tanh on the full-
+  band oscillator sum, and it folds harmonics back on bright notes: measured alias floor relative
+  to the harmonics, A5 saw, cutoff 8 kHz, resonance 0.5, drive 0.5: -26 dB; default patch at A5:
+  -53 dB. `drive.ts` replaces it with a cubic soft clip under first-order antiderivative
+  anti-aliasing, same crossfade and gain law (x (1 - d) + d S(x (1 + 9 d))). Measured after:
+  -37 dB and -69 dB. Cost: a half-sample delay and a gentle top-end droop while drive > 0
+  (the two-point average of ADAA, about -1.4 dB at 8 kHz); at exactly 0 it is bypassed.
+- **Remaining aliasing comes from the ladder's saturating feedback** at high cutoff and
+  resonance (measured -45 dB for an A5 square, cutoff 18 kHz, resonance 0.5; -101 dB at
+  resonance 0). Fixing it needs oversampling, which would roughly double the voice cost; left as is.
+- **Pulse width** is ramped per sample when it moves (stepping it per tick added a faint floor on
+  slow PWM, 1 dB measured), set per tick when it does not.
+- **Cutoff** is ramped per sample (one `Ladder.set`, one tan, per sample) only while it moves by
+  more than 0.01% per tick; once settled it is set once per tick. Cut the default patch from 166
+  to 147 ns per voice-sample.
+- **No DC blocker in the instrument.** Pulse waves carry DC; the track strip's low cut (engine,
+  `mix.lowCut`, 20 Hz minimum) removes it. A blocker here left a tail that kept the output from
+  reaching exact silence after release.
+- **Output:** mixer sum x 0.5 into the filter, `OUT_SCALE` 0.62 after it, so one full-velocity
+  note at the defaults peaks between -6.2 and -5.4 dBFS from A2 to A6 (measured). A soft knee
+  from 0.75 bends toward a ceiling of 1.5 (an 8-note chord at the defaults peaked at 1.433; with
+  everything maxed it stays under 1.6, tested).
+- **Smoothing:** cutoff (in log2), resonance, drive, the four mixer levels and the two widths are
+  smoothed over 25 ms at the control rate; output gain per sample. When no voice is sounding,
+  `setParam` snaps them, so a patch loaded before a note does not sweep into it.
+- **reset() keeps the patch.** "As if newly made" is read as the sound state (voices, envelopes,
+  filters, random streams, LFO, control grid), not the parameter values; the same phrase after
+  `reset()` renders identically (tested). Ask if the engine expects defaults back.
+- **`setTempo` does nothing yet:** the LFO runs in Hz. A tempo-synced LFO would need a new id.
+- **Mappings presets rely on** (also in the hints): `filter.env` 1 = +8 octaves at the envelope
+  peak; `filter.vel` 1 = up to 3 octaves darker at velocity 0, none at velocity 1; `filter.key`
+  pivots on C4; `lfo.cutoff` 1 = +-3 octaves; `lfo.pw` and `fenv.pw` 1 = +-0.45 of width;
+  `voice.drift` 1 = up to +-6 cents per oscillator, wandering over 0.4 to 1.6 s, plus a per-note
+  cutoff offset of up to +-0.15 octave; `amp.vel` 1 = gain proportional to velocity;
+  `lfo.amp` 1 = the volume swings between full and silent.
+- **Speed** (vitest in Node 24 on the development machine, printed by `tests/dsp/sub/robust.test.ts`,
+  one run while other builders were also running): 10 s of an 8-voice chord in 651 ms with the
+  default patch (169 ns per voice-sample), 756 ms for a PWM pad with the cutoff sweeping (197 ns),
+  895 ms with every source, sync and the LFO on the cutoff (233 ns). The plan's budget is 1200 ns.
