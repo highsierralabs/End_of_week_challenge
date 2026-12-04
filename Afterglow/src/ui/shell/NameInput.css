@@ -1,0 +1,17 @@
+/* The rename-in-place field: the size of the text it replaces, lit in the current hue. */
+.sh-name-input {
+  width: 100%;
+  min-width: 0;
+  height: var(--ctl-h-sm);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--hue);
+  border-radius: var(--r-1);
+  background: var(--s2);
+  color: var(--text);
+  font: inherit;
+  box-shadow: 0 0 0 1px var(--hue-glow);
+}
+.sh-name-input:focus-visible { outline: none; }
+@media (pointer: coarse) {
+  .sh-name-input { font-size: var(--fs-lg); }
+}

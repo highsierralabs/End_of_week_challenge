@@ -1,7 +1,7 @@
 ---
 id: T14
 title: App shell, transport and song view
-status: planned
+status: done
 owner: Opus
 owns:
   - src/app/
@@ -101,12 +101,34 @@ orchestrator swaps for the real ones.
 
 ## Progress
 
-- [ ] app, views, wiring, hook, index.html
-- [ ] start overlay
-- [ ] top bar and menus
-- [ ] layout at both shapes
-- [ ] song view
-- [ ] shortcuts
-- [ ] browser checks at both sizes; screenshots reviewed twice
+- [x] app, views, wiring, hook, index.html
+- [x] start overlay
+- [x] top bar and menus
+- [x] layout at both shapes
+- [x] song view
+- [x] shortcuts
+- [x] browser checks at both sizes; screenshots reviewed twice
+- [x] default sounds for new tracks and empty songs (orchestrator's request, after T12 landed)
 
 ## Decision log
+
+- 2026-12-03 `createApp()` is async (a share fragment is decoded with a stream). Song order: share link, saved current song, `CONTENT.demos()[0]`, `withDefaultSounds(emptySong())`. A shared song is saved as current at once and the `#s=` fragment is removed with `history.replaceState`, so a reload restores the edited song rather than reopening the link. A share link pasted into an open studio (`hashchange`) opens too, as one undo step.
+- 2026-12-03 `App` = `{ store, host, storage, content, ticker, shared, notice, levels, open }`; `store` and `host` keep the names the other views type structurally. `app.open(song)` stops and loads with `keepHistory`, so opening a demo, a library song or a new song is one undo step back.
+- 2026-12-03 The store updates `audioState` only on engine frames, so the app subscribes `host.onState` and writes `store.audioState` itself (starting and failing send no frames).
+- 2026-12-03 One `requestAnimationFrame` loop (`src/app/ticker.ts`) hands `host.positionNow()` to subscribers that write the DOM: the bar.beat readout (textContent, only on change), the playhead (`transform`), and the beat pulse (`data-beat` on the grid, flipped once per beat; two identically defined animations under two names restart the pulse). It runs only while it has subscribers. The only transport value read in render is the playing section, through a `computed`.
+- 2026-12-03 Track meters: one signal per track index (`app.levels`), written from `host.onFrame` and read only by kit `Meter`, which subscribes without rendering.
+- 2026-12-03 Clicking a section header while playing jumps to that section at once (`store.play()` from the new selection), not at the next bar: immediate is what a visitor expects from pressing a section, and the host offers no bar-quantised jump.
+- 2026-12-03 Cells: first press selects (track, section; the clip follows the assignment), a second press or Enter opens the clip choice (a kit Sheet: the track's clips with previews, a new empty clip, a copy, silence, edit notes). Delete or Backspace silences. A Sheet rather than a kit Menu, because Menu opens only from its own button and the choice wants previews.
+- 2026-12-03 The grid is one tab stop (roving tabindex on the selected cell); arrows, Home, End and Ctrl+Home/End move. Cells are my own buttons, not kit Pads, because Pad has no tabIndex prop. Renaming in place: pressing an already selected track or section name turns it into a field (`NameInput`); the menus also offer Rename.
+- 2026-12-03 Section length: the selected section's header shows a Stepper (one tab stop), the others show "4 bars" as text, which keeps the header row calm and the tab order short.
+- 2026-12-03 Duplicate track is composed of src/state operations in `src/ui/song/edits.ts` (add, add clips, notes, names, assignments, params, mix with solo off, arp, move) inside one `store.edit`, since src/state has no `duplicateTrack`.
+- 2026-12-03 New clip length: the longest of 1, 2, 4 bars that fits the section; new clips are named "Pattern n" so they can be told apart.
+- 2026-12-03 Default sounds (orchestrator's request): `soundFor(role, kind)` in `src/app/content.ts` takes the role's default preset only when its kind matches, else the first preset for that kind (role-tagged first), else null; `withDefaultSounds(song)` fills every track whose `preset` is `''` and returns the same object when nothing changes. Add track applies the sound in the same `store.edit` as `addTrack`; changing a track's instrument applies the new kind's sound in the same edit (setTrackKind clears params); an empty song gets sounds at boot and in New song. A song saved by a visitor is left as it is.
+- 2026-12-03 Layout: at 900 px and wider a fixed grid (`44fr / 56fr` columns, drawer row 34% or 58% of the height, remembered), the song grid with the scene dock (16:9, at most 20vh, collapsible) on the left, the editor and the Sound/Mixer/Effects drawer on the right. Narrower: one view at a time from a bottom tab bar (Song, Notes, Sound, Mix, Scene) bound to `store.view`; Mix shows the mixer and the effects stacked. Preferences `view`, `drawerTab`, `drawerTall`, `dockOpen` go through `storage.setPref`.
+- 2026-12-03 The shell grid needs `grid-template-columns: minmax(0, 1fr)`: without it a wide song grid widened the grid track and a phone widened its layout viewport (seen in the browser check as a sheet whose buttons were covered).
+- 2026-12-03 Top bar tiers: under 900 px it keeps play, position, tempo and the menu; loop, key, scale, key lock, undo, redo and the title go; under 1240 px tap tempo and swing go. The song menu always has Song settings (title, tempo, tap, swing, key, scale, key lock), and on a phone also Undo, Redo and Loop, so nothing is out of reach.
+- 2026-12-03 Shortcuts never fire while typing, inside a dialog or menu, or while a modal is open; Space on a focused button plays rather than pressing it (buttons still work with Enter). L also matches a capital (Caps Lock). Keys 3 and 4 on a wide screen open the drawer's Sound or Mixer tab; 5 opens the dock.
+- 2026-12-03 The start overlay is my own modal (the kit Dialog closes on Escape, which must not dismiss this one); the studio behind is `inert`. With a share link the button reads "Start and play" and plays after start. On failure it shows `host.error`, "Try again" and "Carry on without sound"; then the top bar shows "Sound off", and Play or that button starts the sound from the gesture.
+- 2026-12-03 Placeholders: Notes and the phone's Scene are titled panels; the drawer and dock ones are bare (their tab or bar already names them) and lead with their name. Each shows the live selection it would edit.
+- 2026-12-03 Checked in Chromium (Playwright 1.64.1, dev server on 5244) at 1440x900 and 390x844 with touch: `shots/t14-check.mjs`, 101 checks, all passed (start, Space play and position, grid shape, add section, add track with its sound, assign, silence, arrows, Enter, rename, bars, remove: each one undo step; tempo and key reach the song; no page scroll on desktop, no horizontal overflow on the phone; tabs and drawer; placeholders; accessible names; 40 px touch targets on the phone; reload restores; a share fragment loads, is dropped from the address, plays after start and survives a reload; L, ?, Ctrl+Z, Shift+Ctrl+Z; Space while typing does not play; no console errors). `shots/t14-fail.mjs`: a refused worklet shows the reason and carrying on leaves an editable studio. `shots/t14-prod.mjs`: the production build served under `/afterglow/` starts and plays at both sizes with no failed request.
+- 2026-12-03 Design passes, from screenshots at both sizes: (1) the sun moved out from behind the text into a logo lockup above the wordmark, the floor lowered; the clipped tempo field fixed; doubled titles in the drawer and dock removed; (2) with a full eight-track song: rows tightened so eight tracks fit on desktop, the phone row header narrowed (menu beside the name), the corner label shortened on phones, the selected cell scrolled into view clear of the sticky headers, an empty-song hint added; then the logo's edge artefact and the fine print over the floor fixed.

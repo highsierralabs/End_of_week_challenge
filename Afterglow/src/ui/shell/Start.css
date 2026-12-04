@@ -1,0 +1,203 @@
+/*
+ * The start overlay: a striped sun over a running neon floor, and the one button that starts the
+ * sound. Drawn with gradients in the role hues; no images.
+ *
+ * Before changing it: masks take their shape from alpha only, so the mask gradients use any
+ * opaque token (--ground) against transparent; the colour comes from the background underneath.
+ */
+
+.st {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-5);
+  padding-top: max(var(--sp-5), env(safe-area-inset-top, 0px));
+  padding-bottom: max(var(--sp-5), env(safe-area-inset-bottom, 0px));
+  overflow: auto;
+  background: radial-gradient(90% 60% at 50% 38%, var(--ground) 0%, var(--ground-deep) 70%);
+}
+
+.st-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.st-horizon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 24%;
+  overflow: hidden;
+  opacity: 0.8;
+  perspective: 240px;
+  perspective-origin: 50% 0;
+  border-top: 1px solid var(--role-drums);
+  box-shadow: 0 0 28px var(--role-drums-glow);
+  background: linear-gradient(to bottom, var(--role-drums-dim), var(--ground-deep) 70%);
+}
+.st-floor {
+  position: absolute;
+  left: -100%;
+  right: -100%;
+  top: 0;
+  height: 260%;
+  transform-origin: 50% 0;
+  transform: rotateX(76deg);
+  background-image:
+    linear-gradient(var(--role-drums-glow) 2px, transparent 2px),
+    linear-gradient(90deg, var(--role-drums-glow) 2px, transparent 2px);
+  background-size: 56px 56px;
+  animation: st-run 1.6s linear infinite;
+}
+@keyframes st-run {
+  to { background-position: 0 56px; }
+}
+
+.st-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-4);
+  width: 100%;
+  max-width: 560px;
+  margin-bottom: 14vh;
+  text-align: center;
+}
+.st-logo {
+  position: relative;
+  width: 220px;
+  height: 104px;
+  margin-bottom: calc(-1 * var(--sp-2));
+  overflow: hidden;
+}
+.st-logo::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--role-drums);
+  box-shadow: 0 0 10px var(--role-drums), 0 0 22px var(--role-drums-glow);
+}
+.st-sun {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(to bottom, var(--role-lead) 6%, var(--role-bass) 28%, var(--role-drums) 50%);
+  filter: drop-shadow(0 0 24px var(--role-drums-glow));
+  -webkit-mask-image: linear-gradient(to bottom,
+    var(--ground) 0 26%, transparent 26% 28%, var(--ground) 28% 33%, transparent 33% 36%,
+    var(--ground) 36% 40%, transparent 40% 44%, var(--ground) 44% 47%, transparent 47%);
+  mask-image: linear-gradient(to bottom,
+    var(--ground) 0 26%, transparent 26% 28%, var(--ground) 28% 33%, transparent 33% 36%,
+    var(--ground) 36% 40%, transparent 40% 44%, var(--ground) 44% 47%, transparent 47%);
+}
+.st-brand {
+  font-family: var(--font-display);
+  font-size: clamp(36px, 9vw, 64px);
+  font-weight: 600;
+  letter-spacing: 0.32em;
+  margin-right: -0.32em;
+  text-transform: uppercase;
+  color: var(--text);
+  text-shadow: 0 0 18px var(--accent-glow);
+}
+.st-brand span {
+  color: var(--accent);
+  text-shadow: 0 0 12px var(--accent), 0 0 32px var(--accent-glow);
+}
+.st-line {
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  color: var(--text);
+  letter-spacing: 0.02em;
+}
+.st-sub {
+  max-width: 46ch;
+  font-size: var(--fs-md);
+  color: var(--text-dim);
+}
+
+.st-song {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 260px;
+  margin-top: var(--sp-3);
+  padding: var(--sp-3) var(--sp-6);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-2);
+  background: var(--s1);
+  box-shadow: inset 0 1px 0 var(--rule);
+}
+.st-song .ag-caps { color: var(--text-faint); }
+.st-song__title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+}
+.st-song__meta { font-size: var(--fs-xs); color: var(--text-dim); }
+
+.st-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+.st-go.ag-btn--lg {
+  height: 56px;
+  min-width: 240px;
+  padding: 0 var(--sp-7);
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  letter-spacing: 0.06em;
+}
+.st-fail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--danger);
+  border-radius: var(--r-2);
+  background: var(--s1);
+  color: var(--text);
+  box-shadow: 0 0 16px var(--danger-glow);
+}
+.st-fail__hint { font-size: var(--fs-sm); color: var(--text-dim); }
+.st-fine {
+  max-width: 44ch;
+  margin-top: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+@media (max-width: 640px) {
+  .st { align-items: flex-start; padding-top: max(var(--sp-7), env(safe-area-inset-top, 0px)); }
+  .st-card { margin-bottom: 0; gap: var(--sp-3); }
+  .st-horizon { height: 20%; }
+  .st-logo { width: 180px; height: 86px; }
+  .st-sun { width: 164px; height: 164px; }
+  .st-go.ag-btn--lg { min-width: 0; width: 100%; }
+  .st-actions { width: 100%; }
+  .st-actions .ag-btn { flex: 1 1 100%; }
+}

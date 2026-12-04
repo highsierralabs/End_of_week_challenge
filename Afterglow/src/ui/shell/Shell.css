@@ -1,0 +1,218 @@
+/*
+ * The page layout. Wide (900 px and up): a fixed-height grid with nothing scrolling at the page
+ * level; panes scroll inside. Narrow: top bar, one view, bottom tab bar, safe-area insets.
+ *
+ * Before changing it: every slot is a flex column whose child fills it (min-height: 0), so a view
+ * written by another builder only has to fill its box. The 900 px breakpoint matches media.ts.
+ */
+
+html, body { height: 100%; }
+body { overflow: hidden; }
+#app { height: 100%; }
+
+.sh {
+  display: grid;
+  /* minmax(0, 1fr): a wide song grid must scroll inside its pane, never widen the page. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  min-width: 0;
+}
+.sh--narrow { grid-template-rows: auto minmax(0, 1fr) auto; }
+.sh > * { min-width: 0; }
+
+/* Slots: a view fills the box it is given. */
+.sh-slot,
+.sh-drawer__panel,
+.sh-dock__body,
+.sh-view {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.sh-slot > *,
+.sh-drawer__panel > *,
+.sh-dock__body > *,
+.sh-view > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.sh-slot:focus-visible,
+.sh-drawer:focus-visible,
+.sh-dock__body:focus-visible { outline-offset: -2px; }
+
+/* Wide. */
+.sh--wide .sh-main {
+  display: grid;
+  grid-template-columns: minmax(440px, 44fr) minmax(0, 56fr);
+  grid-template-rows: minmax(0, 1fr) minmax(260px, 34%);
+  grid-template-areas: "left editor" "left drawer";
+  gap: var(--sp-3);
+  min-height: 0;
+  padding: var(--sp-3);
+  padding-left: max(var(--sp-3), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--sp-3), env(safe-area-inset-right, 0px));
+}
+.sh--wide .sh-main--tall { grid-template-rows: minmax(0, 1fr) minmax(260px, 58%); }
+@media (min-width: 1600px) {
+  .sh--wide .sh-main { grid-template-columns: minmax(440px, 40fr) minmax(0, 60fr); }
+}
+
+.sh-left {
+  grid-area: left;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  min-height: 0;
+}
+.sh-song { flex: 1 1 auto; }
+.sh-editor { grid-area: editor; }
+
+/* The scene dock: a bar that opens a 16:9 picture under the song. */
+.sh-dock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-2);
+  background: var(--s1);
+  overflow: hidden;
+}
+.sh-dock__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--sp-3) 0 var(--sp-4);
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  text-align: left;
+}
+.sh-dock__bar .ag-icon:first-child { color: var(--accent); }
+.sh-dock__chev { margin-left: auto; }
+@media (hover: hover) {
+  .sh-dock__bar:hover { background: var(--s2); color: var(--text); }
+}
+.sh-dock--open .sh-dock__bar { border-bottom: 1px solid var(--rule); }
+.sh-dock__body {
+  aspect-ratio: 16 / 9;
+  max-height: 20vh;
+}
+
+/* The drawer: tabs over Sound, Mixer, Effects. */
+.sh-drawer {
+  grid-area: drawer;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-2);
+  background: var(--s1);
+}
+.sh-drawer__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-right: var(--sp-2);
+  border-bottom: 1px solid var(--rule);
+}
+.sh-drawer__bar .ag-tabs { flex: 1 1 auto; border-bottom: 0; }
+.sh-drawer__panel {
+  flex: 1 1 auto;
+  overflow: auto;
+}
+.sh-drawer__panel[hidden] { display: none; }
+.sh-drawer__panel > .ag-panel { border: 0; border-radius: 0; }
+.sh-drawer__panel > .ag-panel.ag-panel--lit::before { display: none; }
+
+/* Narrow. */
+.sh--narrow .sh-main {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-2);
+  padding-left: max(var(--sp-2), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--sp-2), env(safe-area-inset-right, 0px));
+}
+.sh-view { flex: 1 1 auto; }
+.sh-view[hidden] { display: none; }
+.sh-view--mix,
+.sh-view--sound { overflow: auto; }
+.sh-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  flex: none !important;
+}
+.sh-stack > * { flex: none; }
+.sh-tabbar {
+  position: relative;
+  z-index: var(--z-raised);
+}
+.sh-tabbar .ag-tab { min-height: var(--touch-min); }
+
+/* Dialog contents for the song menu. */
+.sh-note { margin-top: var(--sp-4); font-size: var(--fs-sm); color: var(--text-faint); }
+.sh-list { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.sh-list__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-2);
+  background: var(--s1);
+}
+.sh-list__text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.sh-list__title { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-list__sub { font-size: var(--fs-xs); color: var(--text-faint); }
+
+.sh-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--sp-3); }
+.sh-style {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-4);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-2);
+  background: var(--s2);
+  color: var(--text);
+  text-align: left;
+}
+.sh-style[aria-checked="true"] { border-color: var(--accent); background: var(--accent-dim); box-shadow: 0 0 12px var(--accent-glow); }
+.sh-style__name { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-md); }
+.sh-style__blurb { font-size: var(--fs-xs); color: var(--text-dim); }
+
+.sh-form { display: flex; flex-direction: column; gap: var(--sp-5); }
+.sh-form > .ag-field { width: 100%; }
+.sh-form__row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-3); }
+.sh-form__row .ag-field { flex: 1 1 120px; }
+.sh-form__tap { flex: none; }
+.sh-form .ag-toggle { align-self: flex-start; height: auto; min-height: var(--ctl-h); white-space: normal; text-align: left; padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
+
+.sh-help { display: grid; gap: var(--sp-6); }
+@media (min-width: 720px) { .sh-help { grid-template-columns: 3fr 2fr; } }
+.sh-help section { display: flex; flex-direction: column; gap: var(--sp-3); }
+.sh-help h3 { margin-bottom: var(--sp-1); }
+.sh-help p { line-height: 1.55; }
+.sh-keys { margin: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.sh-keys__row { display: flex; align-items: baseline; gap: var(--sp-3); }
+.sh-keys dt { flex: 0 0 46%; }
+.sh-keys dd { margin: 0; font-size: var(--fs-sm); color: var(--text-dim); }
+kbd {
+  display: inline-block;
+  padding: 1px var(--sp-2);
+  border: 1px solid var(--rule-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+  background: var(--s2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}

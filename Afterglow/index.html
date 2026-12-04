@@ -4,10 +4,32 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <title>Afterglow</title>
+    <!-- The page is served from a subfolder: every URL here and in what it loads is relative. -->
+    <meta name="theme-color" content="#100d27" />
+    <meta name="description" content="Afterglow: a synth studio in the browser. Write an 80s track on a step grid with synthesized instruments and a drum machine, watch it move, and take it away as sound, a link or a video." />
+    <title>Afterglow: a synth studio in the browser</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <style>
+      /* Before the theme loads (and without script): the ground colour, so there is no white flash. */
+      html { background: #0a0819; color: #ebe9ff; }
+      .boot-error, .noscript {
+        max-width: 36rem;
+        margin: 15vh auto 0;
+        padding: 0 1.5rem;
+        font-family: ui-sans-serif, "Segoe UI", system-ui, sans-serif;
+        line-height: 1.5;
+      }
+      .boot-error h1, .noscript h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
+    </style>
   </head>
   <body>
     <div id="app"></div>
+    <noscript>
+      <div class="noscript">
+        <h1>Afterglow needs JavaScript</h1>
+        <p>This synth studio makes all of its sound in the page, so it cannot work with scripts turned off.</p>
+      </div>
+    </noscript>
     <script type="module" src="./src/app/main.tsx"></script>
   </body>
 </html>
