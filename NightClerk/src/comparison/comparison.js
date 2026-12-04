@@ -7,7 +7,8 @@ export function makeComparisonNight(seed) {
     const form=formFor(record,reason);
     // A fresh checked module takes over between duty intervals, regardless of
     // the previous call. This keeps a later slip usable after a current fault.
-    form.checks[3].exhibit.receipt='Before this slip, the standby covered the change to drawer '+(i%2===0?'A':'B')+'. Three fresh input marks passed readback.';
+    const drawer=i%2===0?'A':'B';
+    form.checks[3].exhibit.receipt='Before the '+record.time+' event, the standby covered the change to drawer '+drawer+'. At changeover, three marks sent into drawer '+drawer+' were read back from it. This receipt covers that drawer at changeover.';
     return {
       id:'comparison-'+(i+1),storyKey:'comparison-'+record.kind,family:record.kind,
       time:record.time,durationMs,channels:channelsFor(record),

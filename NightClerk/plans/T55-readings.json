@@ -1,0 +1,269 @@
+{
+  "scope": "A model reader classified 21 anonymous synthetic worksheets before seeing their sealed calls. The same reader checked the edited versions.",
+  "original": {
+    "papers": "627e41d88959f00d17c635786dfe9d5bb1298600920ac5adbf873f2cc4fb4c8f",
+    "key": "49d27a4c62eff273012fe66f5017dc1e1f1c3ad25d22169bf26acac094af1d0e",
+    "judgments": "f8b5d5cfa39c9dabc52dfd2b2ee23dac49706880b95dd2c9f7e5dc6439d6131a"
+  },
+  "revised": {
+    "papers": "a4bfc70c8eac46e9dd9412b55a9d5131a8a54dfe964ef3f75068548057b0b2a8",
+    "key": "8940377e69c00bff249ba6b6bab25a173b5c5a2477de772d61afe7389c26eaf3",
+    "judgments": "43497d7acf7703948c803921acef8611b0b0471c7d43497b8987b41a0051325b"
+  },
+  "originalReadings": [
+    {
+      "id": "W01",
+      "call": "watch",
+      "reason": "Both spans last 0.5 s. The test-spool card calls for 5 and 20 mm. The chart wheel moved 33-29 = 4 and 55-33 = 22 mm, giving absolute differences of 1 and 2 mm. The card drove a different spool. Fresh capstan errors are 2 and 1 mm against ±1 mm, so only one of two fresh pulls missed.",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W02",
+      "call": "watch",
+      "reason": "At freeze the four retained frames were 183–186. Slots 1, 2 and 3 held 185, 186 and 183, explaining every frozen return. After release, frame 187 read back correctly in slot 3, but slot 0 gave 184 for 188. Only one fresh read missed.",
+      "wording": "The peak levels are rounded to three decimals. Recovering an integer serial from a displayed level requires rounding the decoded result. The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W03",
+      "call": "file",
+      "reason": "The capstan card predicts 0.6 × 50 = 30 mm then 0.4 × 20 = 8 mm. Wheel advances were 111-80 = 31 and 120-111 = 9 mm. Both span errors equal the inclusive 1 mm limit. Fresh pulls differed from target by 0 and 1 mm, both passing.",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W04",
+      "call": "file",
+      "reason": "The shared contact closed at 356 and opened at 852 ms against hut edges at 352 and 856 ms. Both absolute differences are 4 ms, within the 8 ms service allowance. The latch released normally. Juniper supplied no field edges.",
+      "wording": "The statement that a shorter closure explains only the part it covers sounds absolute. Here the measured closure is 8 ms shorter than the shelf despite both edges being inside the stated allowance. The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W05",
+      "call": "wake",
+      "reason": "Subtracting -40 ms gives Juniper field stamps of 372 and 688 ms. Against 372 and 684 ms, worst-case differences are 0+12 = 12 and 4+12 = 16 ms, both within the inclusive 16 ms limit. The isolated key was 1800 ms late twice.",
+      "wording": "'Their peak positions' could assign one time to each head, although the head summaries both name the first time. The mark ledger identifies them as two arrivals. The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W06",
+      "call": "wake",
+      "reason": "Two 0.5 s spans give 25 and 15 mm for the test spool. The chart wheel moved 25 and 14 mm, differences of 0 and 1 mm despite the separate route. Fresh capstan errors are |8-11| = 3 and |17-15| = 2 mm. Both exceed 1 mm, verifying the continuing fault.",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W07",
+      "call": "file",
+      "reason": "The six retained frames were 209–214. Slots 4, 5 and 0 held 214, 209 and 210, explaining all three returns, including wrapped request 208. After release slot 5 returned 215 and slot 0 returned 216, both as written.",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W08",
+      "call": "wake",
+      "reason": "Of beats 1–6 the archive lost 4 and 6, at 440 and 640 ms. The gate blanked neither. Both bypass tests supplied all 9 beats to the tap and stored only 8. Two consecutive losses verify a continuing fault.",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W09",
+      "call": "watch",
+      "reason": "Of beats 1–9 the archive lost 3 and 5, at 340 and 540 ms. The gate blanked neither. The two complete 10-beat bypass inputs yielded 9 then 10 stored, giving just one fresh loss.",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W10",
+      "call": "watch",
+      "reason": "At 12 mV × 2 div/mV, both heads should give 24 divisions, allowed 22–26. Original readings of 24 and 26 pass. South repeats were 31 and 26, errors of 7 and 2. Only the first fresh repeat failed.",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W11",
+      "call": "wake",
+      "reason": "Four retained frames span 257–260. Slots 3, 0 and 1 held 259, 260 and 257, explaining all frozen pulls. Immediately after writes 261 and 262 to slots 1 and 2, reads returned 257 and 258. Each is one four-frame lap stale, giving two fresh misses.",
+      "wording": "The three-decimal peak levels require rounding after converting to integer serials. The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W12",
+      "call": "file",
+      "reason": "The archive lost exactly beats 5 and 6 (540 and 640 ms) out of seven. The gate ticket lists both and only those beats. Each fresh bypass trial recorded all 10 of the 10 beats seen by the tap.",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W13",
+      "call": "wake",
+      "reason": "At 212 and 632 ms with ±4 ms, the required intervals are 208–216 and 628–636 ms. Both fit within 148–216 and 572–708 ms, including the first right endpoint. Juniper field marks at 208 and 632 yield worst-case differences of 8 and 4 ms, within 16. The isolated key punched 1600 ms early both times.",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W14",
+      "call": "wake",
+      "reason": "At 12 mV, North should read 12 divisions (allowed 10–14) and did. South should read 36 (allowed 34–38). South read 40 originally and on both fresh shots. Each fresh error is 4 divisions, exceeding 2 twice.",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W15",
+      "call": "file",
+      "reason": "At 24 mV, North should read 24 (allowed 22–26) and South 72 (70–74). The original readings were 24 and 73. South repeats were 73 and 70, with absolute errors 1 and 2, both within the inclusive limit.",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W16",
+      "call": "watch",
+      "reason": "Juniper field stamps of 228 and 672 minus 36 give 192 and 636 ms. Compared with 192 and 644, adding 12 ms error gives worst-case differences of 12 and 20. Only the first passes 16 ms. The isolated key was 1800 ms late on both marks.",
+      "wording": "'Their peak positions' can read as one position per head even though both summaries give the first time. The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W17",
+      "call": "watch",
+      "reason": "The hut shelf ran 328–720 ms (392 ms). The switch ran 332–716 ms, with both edge differences at 4 ms, within 8. The isolated load cannot drive the hut latch. Juniper supplied no field edges, and the release check passed.",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W18",
+      "call": "watch",
+      "reason": "The required intervals are 224–248 and 792–816 ms. The first fits in 172–248, and its field stamp at 232 gives |232-236|+12 = 16 ms. The 804–880 aperture misses 792–804 before its opening, and there is no second field stamp. The shared key was 1600 ms early twice.",
+      "wording": "'Leaves the corresponding field interval unobserved' can suggest zero coverage. Here 804–816 ms of the second required interval was exposed, so coverage was partial. The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W19",
+      "call": "file",
+      "reason": "Both required intervals, 184–192 and 776–784 ms, fit in the corresponding openings 124–192 and 776–856. There was no first field mark, and the sole field mark at 828 gives |828-780|+4 = 52 ms for the second, above 16. Shared key punches at 188 and 780 match both hut marks exactly (0 ms each).",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W20",
+      "call": "wake",
+      "reason": "Juniper field edges at 180 and 740 differ from hut edges 176 and 732 by 4 and 8 ms. Both fit the 12 ms allowance. The isolated switch rose 52 ms late and fell at the same time, failing the 8 ms rise allowance as well as the route requirement.",
+      "wording": "The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    },
+    {
+      "id": "W21",
+      "call": "file",
+      "reason": "The shared key matched 360 and 856 ms exactly, within 4 ms twice. Juniper field stamps of 500 and 996 minus 56 give 444 and 940 ms. Both worst-case differences equal 84+2 = 86 ms, exceeding 16.",
+      "wording": "'Their peak positions' can read as one position per head even though both summaries give the first time. The closing standby note uses 'fresh' for three earlier input marks without saying which path they checked. 'Before this slip' distinguishes these from this worksheet's tests."
+    }
+  ],
+  "revisedReadings": [
+    {
+      "id": "W01",
+      "call": "watch",
+      "reason": "0.5 s at 10 then 40 mm/s calls for 5 then 20 mm on the test spool. Chart advances 33−29 = 4 and 55−33 = 22 mm differ by 1 and 2. The card has no chart route. New pulls differ by 2 and 1 mm against ±1, giving only one fresh miss.",
+      "wording": ""
+    },
+    {
+      "id": "W02",
+      "call": "watch",
+      "reason": "At freeze 183–186 remain. Slots 1, 2 and 3 contain 185, 186 and 183, matching all returns. Slot 3 returned the fresh 187, but slot 0 gave 184 after writing 188. One fresh miss.",
+      "wording": ""
+    },
+    {
+      "id": "W03",
+      "call": "file",
+      "reason": "0.6 × 50 and 0.4 × 20 predict 30 and 8 mm on the chart. The wheel advanced 31 then 9, both within ±1 mm. New chart pulls differ by 0 and 1 mm, both passing.",
+      "wording": ""
+    },
+    {
+      "id": "W04",
+      "call": "file",
+      "reason": "The shared-input closure from 356 to 852 ms differs by 4 ms at each end from the 352–856 ms hut shelf. Both pass the 8 ms inclusive allowance. There are no measured field edges and release tested low.",
+      "wording": ""
+    },
+    {
+      "id": "W05",
+      "call": "wake",
+      "reason": "Subtracting −40 ms moves the pickup stamps to 372 and 688. Differences from the two hut arrivals are 0 and 4 ms. Adding 12 gives 12 and 16, both within 16 ms. Both isolated-key punches were 1800 ms late.",
+      "wording": ""
+    },
+    {
+      "id": "W06",
+      "call": "wake",
+      "reason": "Two 0.5 s dwells at 50 and 30 mm/s imply 25 and 15 mm on the test spool. The chart advances were 25 and 14 mm. Fresh chart trials miss by |8−11| = 3 and |17−15| = 2 mm, both outside ±1.",
+      "wording": ""
+    },
+    {
+      "id": "W07",
+      "call": "file",
+      "reason": "Freeze retains 209–214. Slots 4, 5 and 0 contain 214, 209 and 210, explaining each pull. The next writes to slots 5 and 0 returned the new values 215 and 216. Both pass.",
+      "wording": ""
+    },
+    {
+      "id": "W08",
+      "call": "wake",
+      "reason": "Archive misses beats 4 and 6 (440 and 640 ms), neither blanked. Both gate-bypass batches had 9 sent and 9 at the tap with only 8 stored. Two fresh losses verify the fault.",
+      "wording": ""
+    },
+    {
+      "id": "W09",
+      "call": "watch",
+      "reason": "Of 9 beats, 3 and 5 are missing at 340 and 540 ms. The gate blanked none. Bypass readings were 9/10 then 10/10 from complete inputs, only one fresh loss.",
+      "wording": ""
+    },
+    {
+      "id": "W10",
+      "call": "watch",
+      "reason": "12 × 2 = 24 divisions expected on both heads, accepted 22–26. Original 24 and 26 pass. The 31 and 26 South repeats differ by 7 and 2, giving only one repeat outside the allowance.",
+      "wording": ""
+    },
+    {
+      "id": "W11",
+      "call": "wake",
+      "reason": "Freeze retains 257–260. Slots 3, 0 and 1 give 259, 260 and 257 as expected. The fresh 261 and 262 writes returned 257 and 258 in their own slots, each four frames stale. Two fresh misses.",
+      "wording": ""
+    },
+    {
+      "id": "W12",
+      "call": "file",
+      "reason": "Missing beats 5 and 6 at 540 and 640 ms are exactly the two gate blanks. Each fresh unmasked batch produced all 10 of the 10 input marks in storage.",
+      "wording": ""
+    },
+    {
+      "id": "W13",
+      "call": "wake",
+      "reason": "Required 208–216 and 628–636 ms both fit the 148–216 and 572–708 ms apertures. At 208 and 632 the field returns yield worst-case differences 4+4 = 8 and 0+4 = 4 ms, both ≤16. The isolated key punched 1600 ms early twice.",
+      "wording": ""
+    },
+    {
+      "id": "W14",
+      "call": "wake",
+      "reason": "12 × 1 = 12 divisions on North and 12 × 3 = 36 on South. Original readings were 12 and 40. South is allowed 34–38. Both fresh South shots were 40, missing by 4 divisions against ±2.",
+      "wording": ""
+    },
+    {
+      "id": "W15",
+      "call": "file",
+      "reason": "24 mV implies 24 North and 72 South divisions. The original readings of 24 and 73 differ by 0 and 1. South repeats of 73 and 70 differ by 1 and 2, both within the inclusive ±2 range.",
+      "wording": ""
+    },
+    {
+      "id": "W16",
+      "call": "watch",
+      "reason": "Subtracting 36 ms gives pickup stamps 192 and 636. Against hut marks 192 and 644 the worst-case differences with 12 ms added are 12 and 20. Only the first passes 16. The isolated key was 1800 ms late on both.",
+      "wording": ""
+    },
+    {
+      "id": "W17",
+      "call": "watch",
+      "reason": "The 332–716 ms switch closure is within 4 ms of both ends of the 328–720 ms hut shelf, inside 8. The isolated switch cannot raise that latch. No Juniper field edges were returned and the latch released.",
+      "wording": ""
+    },
+    {
+      "id": "W18",
+      "call": "watch",
+      "reason": "224–248 ms fits 172–248, and the first field stamp gives |232−236|+12 = 16 ms. The second interval 792–816 has exposure only from 804 through 816. There is no second field stamp. Both shared-key punches were 1600 ms early.",
+      "wording": ""
+    },
+    {
+      "id": "W19",
+      "call": "file",
+      "reason": "184–192 and 776–784 ms fit the 124–192 and 776–856 apertures. The lone outpost stamp gives |828−780|+4 = 52 ms, over 16. The shared-key punches at 188 and 780 both have 0 ms difference, explaining the hut packet.",
+      "wording": ""
+    },
+    {
+      "id": "W20",
+      "call": "wake",
+      "reason": "Juniper field rise and fall differ from the hut by 4 and 8 ms, both ≤12. The switch is isolated and rises 52 ms late against the 8 ms allowance, even though the fall difference is 0.",
+      "wording": ""
+    },
+    {
+      "id": "W21",
+      "call": "file",
+      "reason": "Shared key punches of 360 and 856 each match exactly. Subtracting 56 from the field stamps gives 444 and 940 ms. Both differ from the hut by 84 ms, or 86 including the 2 ms transfer error, above 16.",
+      "wording": ""
+    }
+  ]
+}

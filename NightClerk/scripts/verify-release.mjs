@@ -8,7 +8,7 @@ import {performance} from 'node:perf_hooks';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const qa=new URL('./qa/',import.meta.url);
 const require=createRequire(import.meta.url);
-const manual=new Set(['incident-audit.mjs','changeover-audit.mjs']);
+const manual=new Set(['incident-audit.mjs','changeover-audit.mjs','workpaper-audit.mjs']);
 const diagnostics=new Set(['compatibility.mjs','handheld-return.mjs','load-boundaries.mjs','nonvisual-visit.mjs','offline-repair.mjs','offline-restart.mjs','panorama.mjs','performance.mjs','sustained-play.mjs','trace-accessibility.mjs']);
 const usage=`npm run verify:release [-- browser|diagnostics|all|--list|--help]
 
@@ -25,6 +25,7 @@ Manual protocols:
   node scripts/qa/incident-audit.mjs blind RUN [SAMPLE]   then compare RUN
   node scripts/qa/return-visit.mjs blind RUN              then compare RUN
   node scripts/qa/changeover-audit.mjs blind RUN          then compare RUN
+  node scripts/qa/workpaper-audit.mjs blind RUN [SAMPLE]  then compare RUN
 Each needs a fresh run name and a reviewer's recorded decisions before comparison.
 The automated return-visit check uses its regular visit mode.`;
 

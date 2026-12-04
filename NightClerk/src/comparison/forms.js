@@ -38,7 +38,7 @@ function clockForm(r,reason) {
     title:'Two clocks at the saddle',
     entry:'The hut recorded two arrivals. Check which source Juniper kept, then use the clock transfer to compare any local stamps.',
     handoverObservation,
-    traceNote:'The two heads share the hut clock. Their peak positions are '+marks(r.hut)+' from strip start.',
+    traceNote:'Each hut head records two peaks, first at '+ms(r.hut[0])+' and again at '+ms(r.hut[1])+' from strip start. The first peak is taller on both heads.',
     checks:[
       receipt('outpost','Outpost packet','Juniper return',sourceName,
         'The carrier and the original stamp travel together. A screen replay keeps the hut stamps.',
@@ -88,7 +88,7 @@ function gateForm(r,reason) {
         'A contact on the shared hut input can raise the latch. The isolated test load is outside that path. These are measured contact times, relative to strip start.',
         'Switch receipt',['Contact','Route','Time'],[['Closed',pathName(r.serviceRoute),ms(r.edges[0])],['Opened',pathName(r.serviceRoute),ms(r.edges[1])]]),
       receipt('health','Latch check','Bench return','Release verified',
-        'Bench checks show either connected input can hold the latch. A shorter closure can explain only the part of a shelf that it covers. Both pens now return low.',
+        'Either connected input can hold the latch. A contact that starts more than '+r.limit+' ms after the hut rise or releases more than '+r.limit+' ms before the hut fall leaves part of the shelf unexplained. Both pens now return low.',
         'Post-event readback',['Check','Hut latch'],[['Drive applied','High'],['Last drive released','Low']])
     ],
     finding:reason==='bench'?'The day crew filed both edges with the switch card.':reason==='field'?'Juniper’s field strip retained the complete shelf.':'The crew kept the shelf for another comparison.',
@@ -187,7 +187,7 @@ function coverageForm(r,reason) {
         'The key can account for a packet if it reached the shared hut input and both punches match within 4 ms. A test on the isolated load stays outside that input.',
         'Key ticket',['Mark','Hut','Key'],r.hut.map((t,i)=>[String(i+1),ms(t),ms(r.punch[i])])),
       receipt('health','Field path','Local sampler','Aperture cycle checked',
-        'Juniper’s local sampler retains the two apertures on its own reel. A gap in exposure leaves the corresponding field interval unobserved. Both gates have resumed their normal cycle.',
+        'The aperture times show when the field sampler could record. If an aperture overlaps only part of a required interval, that part had exposure and the rest went unobserved. Both gates have resumed their normal cycle.',
         'Readback',['Gate','Opened at','Closed at'],r.windows.map(([lo,hi],i)=>[String(i+1),ms(lo),ms(hi)]))
     ],
     finding:reason==='bench'?'The local key sheet accounts for both hut peaks.':reason==='field'?'The local field sampler held both comparison windows and retained the pair.':'The aperture register leaves the hut packet open.',

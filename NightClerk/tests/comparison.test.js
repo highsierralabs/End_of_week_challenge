@@ -172,7 +172,10 @@ test('traces, counts and endpoints agree with the measured records',()=>{
       assert.equal(Math.round(100*north[r.hut[1]/4]),r.signal*r.north);
       assert.equal(Math.round(100*south[r.hut[1]/4]),r.peak);
     } else {
-      for(const t of r.hut) assert.ok(north[t/4]>north[t/4-1] && north[t/4]>north[t/4+1]);
+      for(const lane of [north,south]) {
+        for(const t of r.hut) assert.ok(lane[t/4]>lane[t/4-1] && lane[t/4]>lane[t/4+1]);
+        assert.ok(lane[r.hut[0]/4]>lane[r.hut[1]/4]);
+      }
       if(r.kind==='coverage' && r.wire==='field')
         for(const t of r.retained) assert.ok(r.windows.some(([lo,hi])=>lo<=t && t<=hi));
     }
@@ -199,6 +202,11 @@ test('C-00SABLE separates selected routes from possible routes and reports its m
   const slips=makeComparisonNight(parseInt('00SABLE',36));
   const [gate,counter,gain,clock,coverage]=slips;
   assert.deepEqual(slips.map(s=>s.family),['gate','counter','gain','clock','coverage']);
+  for(const [i,slip] of slips.entries()) {
+    const receipt=slip.checks[3].exhibit.receipt;
+    assert.ok(receipt.includes('Before the '+slip.time+' event'));
+    assert.ok(receipt.includes('marks sent into drawer '+(i%2?'B':'A')+' were read back from it'));
+  }
   assert.deepEqual(gain.checks[1].exhibit.rows.map(row=>row[1]),[3,3]);
   assert.doesNotMatch(gain.entry,/different ranges/i);
   assert.equal(clock.checks[2].value,'Isolated test load');

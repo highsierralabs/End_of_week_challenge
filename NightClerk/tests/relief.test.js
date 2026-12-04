@@ -104,8 +104,11 @@ test('paired recorder samples reproduce actual ruler punches, requested tags, re
     for(const [i,pull] of pulls.entries()){
       const frame=pull[1]/4;
       assert.equal(ring.channels[0].samples[frame-1],0);
-      assert.equal(Math.round(ring.channels[0].samples[frame]*scale+zero),pull[2]);
-      assert.equal(Math.round(ring.channels[1].samples[frame]*scale+zero),slots[i][2]);
+      for(const [lane,serial] of [[0,pull[2]],[1,slots[i][2]]]) {
+        const level=ring.channels[lane].samples[frame];
+        assert.equal(Math.round(level*scale+zero),serial);
+        assert.equal(Math.round(Number(level.toFixed(3))*scale+zero),serial);
+      }
       assert.ok(ring.channels[0].samples[frame+1]>0);
     }
     for(const slip of [ring,paper]) for(const {samples} of slip.channels) {

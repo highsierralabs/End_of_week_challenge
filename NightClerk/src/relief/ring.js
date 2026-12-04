@@ -42,7 +42,7 @@ export function issueRing(record) {
   return {
     title:'A lap of the frame ring',entry:'Three requests went into a frozen ring of numbered frames. Work out what each slot held when the writer stopped, then inspect the live readbacks.',
     channels:[channel('request','Requested tag',t=>marks(requests,t)),channel('return','Returned tag',t=>marks(returns,t))],
-    traceNote:'The upper line carries requests '+requests.join(', ')+'. The lower carries returns '+returns.join(', ')+'. During each pull the tag equals '+origin+' plus '+fullScale+' times the recorded level. Zero outside each pull indicates an idle reader.',
+    traceNote:'The upper line carries requests '+requests.join(', ')+'. The lower carries returns '+returns.join(', ')+'. During a pull, multiply the displayed level by '+fullScale+', add '+origin+' and round to the nearest whole frame. The text summary rounds levels to three decimals. The request and raw memory tickets give the exact serials for these same pulls. Zero outside a pull means idle.',
     checks:[
       reading('outpost','Request ticket','Pull sequencer','Three numbered pulls',
         'These are the serials requested on the upper trace. The numbered storage slots can be reused as writing continues.',
