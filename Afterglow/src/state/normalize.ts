@@ -7,6 +7,12 @@ import {
 
 type Fields = Record<string, unknown>;
 
+export const MAX_CLIP_NOTES = 2048;
+
+export function noteKey(n: Note): string {
+  return [n.t, n.d, n.p, n.v].join(',');
+}
+
 export function record(x: unknown): Fields {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return {};
   return Object.fromEntries(Object.entries(x));
@@ -78,7 +84,7 @@ export function arpOf(x: unknown, fallback: ArpSettings): ArpSettings {
   };
 }
 
-export function notesOf(x: unknown, bars: number, kind: InstrumentKind): Note[] {
+export function notesOf(x: unknown, bars: number, kind: InstrumentKind, limit = MAX_CLIP_NOTES): Note[] {
   const notes: Note[] = [];
   if (!Array.isArray(x)) return notes;
   const end = bars * TICKS_PER_BAR;
@@ -90,11 +96,12 @@ export function notesOf(x: unknown, bars: number, kind: InstrumentKind): Note[] 
     const d = integer(n.d, 1, end - t, 1);
     const p = integer(n.p, 0, kind === 'drums' ? DRUM_LANES.length - 1 : 127, 0);
     const v = integer(n.v, 1, 127, 100);
-    const identity = [t, d, p, v].join(',');
+    const note = { t, d, p, v };
+    const identity = noteKey(note);
     if (!seen.has(identity)) {
-      notes.push({ t, d, p, v });
+      notes.push(note);
       seen.add(identity);
-      if (notes.length === 2048) break;
+      if (notes.length === limit) break;
     }
   }
   return notes.sort((a, b) => a.t - b.t || a.p - b.p);

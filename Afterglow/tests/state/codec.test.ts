@@ -4,6 +4,7 @@ import { deflateRawSync } from 'node:zlib';
 import { TRACK_ROLES, type Song } from '../../src/contracts';
 import { decodeShare, encodeShare, packSong, readShareFromHash, shareUrl, songFromFile, songToFile, unpackSong } from '../../src/state/codec';
 import { emptySong, newClip, newSection, newTrack } from '../../src/state/factory';
+import { createStorage, createStore } from '../../src/state';
 import { assertSong, freeze } from './invariants';
 
 function denseSong(): Song {
@@ -94,4 +95,27 @@ it('repairs files on import and rejects malformed files', () => {
   expect(songFromFile(JSON.stringify({ ...emptySong(), bpm: 999 } ))!.bpm).toBe(200);
   expect(songFromFile(JSON.stringify({ ...emptySong(), format: 'something-else' }))).toBeNull();
   expect(songFromFile('bad')).toBeNull();
+});
+
+it('rejects unrelated documents and keeps the current song intact', () => {
+  const original = emptySong('Original');
+  const store = createStore({ storage: createStorage(), initial: original });
+  try {
+    for (const file of [
+      { title: 'Meeting notes', paragraphs: ['Review the draft'] },
+      { title: 'Reading list', books: [] },
+      { title: 'Tracks only', tracks: [] }, { title: 'Sections only', sections: [] },
+      { tracks: [], sections: {} }, { tracks: {}, sections: [] },
+    ]) {
+      const opened = songFromFile(JSON.stringify(file));
+      if (opened) store.load(opened, { keepHistory: true });
+      expect(opened).toBeNull();
+      expect(store.song.peek()).toBe(original);
+      expect(store.song.peek().title).toBe('Original');
+      expect(store.canUndo.peek()).toBe(false);
+    }
+    expect(songFromFile('{"format":"afterglow-song","title":"Damaged song"}')?.title).toBe('Damaged song');
+    expect(songFromFile(JSON.stringify(original))).toStrictEqual(original);
+    expect(songFromFile(songToFile(original))).toStrictEqual(original);
+  } finally { store.dispose(); }
 });

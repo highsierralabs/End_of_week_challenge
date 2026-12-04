@@ -6,7 +6,7 @@ import {
 } from '../contracts';
 import { defaultKind, newClip, newSection, newTrack } from './factory';
 import { claimId, newId } from './ids';
-import { arpOf, chordsOf, integer, keyOf, mixOf, notesOf, number, paramMap, safeKey, text } from './normalize';
+import { MAX_CLIP_NOTES, arpOf, chordsOf, integer, keyOf, mixOf, noteKey, notesOf, number, paramMap, safeKey, text } from './normalize';
 
 export function findTrack(song: Song, id: string) { return song.tracks.find(t => t.id === id); }
 export function findSection(song: Song, id: string) { return song.sections.find(s => s.id === id); }
@@ -106,6 +106,35 @@ export function addTrack(song: Song, role: TrackRole, kind: InstrumentKind = def
   track.clips[0]!.id = unique(track.clips[0]!.id);
   return { ...song, tracks: [...song.tracks, track] };
 }
+
+/** Place the copy beside its source and preserve the song grid's convention that a copy starts unsoloed. */
+export function duplicateTrack(song: Song, trackId: string): Song {
+  const index = song.tracks.findIndex(track => track.id === trackId);
+  if (index < 0 || song.tracks.length >= MAX_TRACKS) return song;
+  const source = song.tracks[index]!;
+  const unique = freshIds(song);
+  const id = unique(newId());
+  const clipIds = new Map<string, string>();
+  const clips = source.clips.map(clip => {
+    const copyId = unique(newId());
+    clipIds.set(clip.id, copyId);
+    return { ...clip, id: copyId };
+  });
+  const copy = {
+    ...source, id, clips,
+    name: source.name.slice(0, 35).trimEnd() + ' copy',
+    mix: patch(source.mix, { solo: false }),
+  };
+  const tracks = song.tracks.slice();
+  tracks.splice(index + 1, 0, copy);
+  const sections = song.sections.map(section => {
+    const assigned = section.clips[trackId];
+    const clipId = assigned === undefined ? undefined : clipIds.get(assigned);
+    return clipId === undefined ? section : { ...section, clips: { ...section.clips, [id]: clipId } };
+  });
+  return { ...song, tracks, sections };
+}
+
 function unassign(section: Section, trackId: string): Section {
   if (!Object.hasOwn(section.clips, trackId)) return section;
   const clips = { ...section.clips };
@@ -179,14 +208,22 @@ export function removeClip(song: Song, trackId: string, clipId: string) {
 export function renameClip(song: Song, trackId: string, clipId: string, name: string) {
   return editClip(song, trackId, clipId, c => patch(c, { name: text(name, c.name) }));
 }
+/** Count is the number of additional notes a gesture would insert in this clip. */
+export function roomForNotes(clip: Clip, count: number): boolean {
+  return Number.isInteger(count) && count >= 0 && count <= MAX_CLIP_NOTES - clip.notes.length;
+}
+
 function withNotes(clip: Clip, input: readonly Note[], kind: InstrumentKind): Clip {
-  const notes = notesOf(input, clip.bars, kind);
+  // One extra distinct note proves overflow. Duplicates can still normalize to a legal replacement.
+  const notes = notesOf(input, clip.bars, kind, MAX_CLIP_NOTES + 1);
+  if (notes.length > MAX_CLIP_NOTES) return clip;
   return notes.length === clip.notes.length && notes.every((n, i) => sameFields(n, clip.notes[i]!))
     ? clip : { ...clip, notes };
 }
 export function setClipBars(song: Song, trackId: string, clipId: string, bars: number) {
   return editClip(song, trackId, clipId, (c, track) => {
     if (c.bars === bars || !CLIP_BARS.some(b => b === bars)) return c;
+    if (bars > c.bars && !roomForNotes(c, (bars / c.bars - 1) * c.notes.length)) return c;
     const notes: Note[] = [];
     for (let offset = 0; offset < bars * TICKS_PER_BAR; offset += c.bars * TICKS_PER_BAR) {
       for (const n of c.notes) {
@@ -210,12 +247,31 @@ function lockedPitch(song: Song, track: Track, pitch: number) {
   return edge;
 }
 export function addNote(song: Song, trackId: string, clipId: string, note: Note) {
-  return editClip(song, trackId, clipId, (c, t) => withNotes(c, [...c.notes, { ...note, p: lockedPitch(song, t, note.p) }], t.kind));
+  return editClip(song, trackId, clipId, (c, t) => {
+    if (!roomForNotes(c, 1)) return c;
+    return withNotes(c, [...c.notes, { ...note, p: lockedPitch(song, t, note.p) }], t.kind);
+  });
 }
 type Indices = readonly number[] | ReadonlySet<number>;
-function editNotes(song: Song, trackId: string, clipId: string, indices: Indices, fn: (n: Note, t: Track) => Note | null) {
+/** Values survive a re-sort of the clip. After editing a value, select its new value for the next edit. */
+export type NoteSelection = Indices | readonly Note[] | ReadonlySet<Note>;
+
+function selectedIndices(notes: readonly Note[], selection: NoteSelection): Set<number> {
+  const indices = new Set<number>();
+  const values = new Set<string>();
+  for (const item of selection) {
+    if (typeof item === 'number') indices.add(item);
+    else values.add(noteKey(item));
+  }
+  if (values.size) notes.forEach((note, index) => {
+    if (values.has(noteKey(note))) indices.add(index);
+  });
+  return indices;
+}
+
+function editNotes(song: Song, trackId: string, clipId: string, selection: NoteSelection, fn: (n: Note, t: Track) => Note | null) {
   return editClip(song, trackId, clipId, (c, t) => {
-    const selected = new Set(indices);
+    const selected = selectedIndices(c.notes, selection);
     if (!selected.size) return c;
     const notes: Note[] = [];
     c.notes.forEach((n, i) => {
@@ -228,10 +284,12 @@ function editNotes(song: Song, trackId: string, clipId: string, indices: Indices
 export function removeNotes(song: Song, trackId: string, clipId: string, indices: Indices) {
   return editNotes(song, trackId, clipId, indices, () => null);
 }
-export function moveNotes(song: Song, trackId: string, clipId: string, indices: Indices, dTicks: number, dPitch: number) {
+/** Match exact current note values or indices from this clip snapshot. Refresh the selection after moving. */
+export function moveNotes(song: Song, trackId: string, clipId: string, selection: NoteSelection, dTicks: number, dPitch: number) {
   if ((!dTicks && !dPitch) || !Number.isFinite(dTicks) || !Number.isFinite(dPitch)) return song;
   return editClip(song, trackId, clipId, (clip, track) => {
-    const selected = new Set(indices);
+    const selected = selectedIndices(clip.notes, selection);
+    if (!selected.size) return clip;
     let offset = Math.round(dTicks);
     const end = clip.bars * TICKS_PER_BAR;
     // Clamp the whole gesture together to retain note lengths and the spacing of a chord or phrase.
@@ -243,21 +301,26 @@ export function moveNotes(song: Song, trackId: string, clipId: string, indices: 
     return withNotes(clip, notes, track.kind);
   });
 }
-export function resizeNotes(song: Song, trackId: string, clipId: string, indices: Indices, dTicks: number) {
+/** Match the current note including duration. Recompute indices from the current clip if using positions. */
+export function resizeNotes(song: Song, trackId: string, clipId: string, selection: NoteSelection, dTicks: number) {
   if (!Number.isFinite(dTicks)) return song;
-  return editNotes(song, trackId, clipId, indices, n => ({ ...n, d: n.d + dTicks }));
+  return editNotes(song, trackId, clipId, selection, n => ({ ...n, d: n.d + dTicks }));
 }
-export function setNoteVelocity(song: Song, trackId: string, clipId: string, indices: Indices | number, velocity: number) {
+/** Match the current note including velocity. Recompute indices from the current clip if using positions. */
+export function setNoteVelocity(song: Song, trackId: string, clipId: string, selection: NoteSelection | number, velocity: number) {
   if (!Number.isFinite(velocity)) return song;
-  return editNotes(song, trackId, clipId, typeof indices === 'number' ? [indices] : indices, n => ({ ...n, v: velocity }));
+  return editNotes(song, trackId, clipId, typeof selection === 'number' ? [selection] : selection, n => ({ ...n, v: velocity }));
 }
 export function toggleStep(song: Song, trackId: string, clipId: string, lane: number, step: number, velocity = 100) {
   return editClip(song, trackId, clipId, (c, track) => {
     const t = step * TICKS_PER_STEP;
     if (track.kind !== 'drums' || !Number.isInteger(lane) || lane < 0 || lane >= DRUM_LANES.length ||
       !Number.isInteger(step) || step < 0 || t >= c.bars * TICKS_PER_BAR) return c;
-    const notes = c.notes.filter(n => n.p !== lane || n.t !== t);
-    if (notes.length === c.notes.length) notes.push({ t, p: lane, d: TICKS_PER_STEP, v: velocity });
+    const notes = c.notes.filter(n => n.p !== lane || n.t < t || n.t >= t + TICKS_PER_STEP);
+    if (notes.length === c.notes.length) {
+      if (!roomForNotes(c, 1)) return c;
+      notes.push({ t, p: lane, d: TICKS_PER_STEP, v: velocity });
+    }
     return withNotes(c, notes, track.kind);
   });
 }

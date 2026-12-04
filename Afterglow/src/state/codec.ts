@@ -148,7 +148,9 @@ export function songToFile(song: Song): string {
 export function songFromFile(text: string): Song | null {
   try {
     const input = record(JSON.parse(text));
-    return input.format === undefined || input.format === 'afterglow-song' ? repairSong(input) : null;
+    if (input.format === 'afterglow-song') return repairSong(input);
+    if (input.format !== undefined || !Array.isArray(input.tracks) || !Array.isArray(input.sections)) return null;
+    return repairSong(input);
   } catch {
     return null;
   }

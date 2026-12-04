@@ -1,7 +1,7 @@
 ---
 id: T08
 title: State: song edits, undo, store, storage, share links
-status: in-progress
+status: done
 owner: Astra
 owns:
   - src/state/
@@ -110,6 +110,13 @@ Files and exports (keep the names; add what you need):
 - Selecting a different cell follows its assigned clip, with the track's first clip available for silent cells. Explicit clip selection is independent of the assignment.
 - Expose the same storage instance on the store for shell preferences and library actions. Reattaching a host removes the previous subscriptions. Disposing the store flushes a pending save.
 - Verified on 2026-12-03 with `npm run check:task -- T08`. All 40 tests across five files passed, including 500 seeded edits. The eight-track, 16-section fixture contains 2048 notes and produced a 5858-character share URL.
+- Revision 2 checks the file marker before repair. Unmarked legacy files need both arrangement arrays, and an explicit foreign marker remains grounds for rejection. Share links use their own packed discriminator.
+- Revision 2 counts distinct normalized notes on replacement. Reading up to one note past the cap distinguishes a legal replacement containing duplicates from an edit that would discard music. Repetition checks its exact size before expanding the clip.
+- Declined only the new-note-presence assertion in `shots/review-ui-a/editors.test.ts:28`. The fixture has 2,048 distinct notes at ticks 1–16. Including the proposed note at tick 0 requires 2,049 slots. Kept the review's length and last-note assertions and tested preservation of every value and the original song reference. The unchanged probe first failed at line 29 for losing the old note and now fails at line 28 for refusing the new one.
+- A drum cell owns all onsets on its lane from its first tick up to the next cell. Clearing the cell preserves hits that started earlier and sustain into it.
+- Match note selections by all four fields, which normalization makes unique within each clip. Values survive reordering. A changed value must be refreshed, and positional callers must resolve indices against the current clip.
+- Place a duplicate immediately after its source, suffix its name with “ copy”, and clear solo to preserve the song grid's existing duplication convention. Claim every ID against the song and remap assignments, including silent sections. Immutable note arrays and sound settings can be shared.
+- Revision 2 verified on 2026-12-03 with `npm run check:task -- T08`. Typecheck and lint passed, and all 46 ordinary state tests across six files passed.
 
 ## Revision 2 (2026-12-03): review findings
 
@@ -148,6 +155,8 @@ Also, reported by the builders of the views:
 
 Progress:
 
-- [ ] A7 and B8
-- [ ] A1
-- [ ] items 3 to 5
+- [x] A7 and B8 — reject unrelated files before repair and preserve the current song.
+- [x] A1 — expose the cap and refuse the entire overflowing edit.
+- [x] 3 — clear drum hits anywhere within the requested cell.
+- [x] 4 — accept current note values as well as snapshot indices.
+- [x] 5 — duplicate a track and its assignments in one edit.
