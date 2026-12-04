@@ -10,6 +10,7 @@
     "check": "tsc --noEmit && eslint src scripts tests && node --test tests/*.test.js",
     "build": "node scripts/build.mjs",
     "smoke": "node scripts/smoke.mjs",
+    "verify:release": "node scripts/verify-release.mjs",
     "preview": "node scripts/serve.mjs"
   },
   "devDependencies": {
