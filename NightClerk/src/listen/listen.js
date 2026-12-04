@@ -1,148 +1,167 @@
-import {channelWeights, renderVoices} from './signal.js';
+import {captureTime} from './signal.js';
+import {startVoices} from './voice-output.js';
 
-let silenceOtherPanel = null;
+let pauseOther = null;
+const icons = {
+  play:'<path d="m8 5 10 7-10 7z" fill="currentColor"/>',
+  pause:'<path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor"/>',
+  restart:'<path d="M5 5v14m2-7 11-7v14z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>'
+};
+const icon = name => '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">'+icons[name]+'</svg>';
 
-/** @param {HTMLElement} container @param {import('../types.js').Slip} slip */
-export function mountListening(container, slip) {
-  const panel = document.createElement('details');
-  panel.className = 'nc-listen';
-  panel.innerHTML = `<summary>Listen to the traces</summary>
-    <div class="nc-listen-body">
-      <p>Synthesized tones map strip amplitude to loudness. Channel A plays the lower tone, B the higher. Both follow the recorded timing.</p>
-      <div class="nc-listen-controls">
-        <label>Channels <select><option value="both">Both channels</option><option value="a"></option><option value="b"></option></select></label>
-        <button type="button">Play tones</button>
-      </div>
-      <div class="nc-listen-transport">
-        <progress aria-label="Elapsed recording time" value="0"></progress>
-        <span class="nc-listen-time" aria-hidden="true"></span>
-      </div>
-      <div class="nc-listen-status" role="status" aria-live="polite"></div>
-    </div>`;
-  container.replaceChildren(panel);
-  const seconds = (time) => (time / 1000).toFixed(2) + ' s';
-  const select = panel.querySelector('select');
-  const play = panel.querySelector('button');
-  const progress = panel.querySelector('progress');
-  const time = panel.querySelector('.nc-listen-time');
-  const status = panel.querySelector('.nc-listen-status');
-  select.options[1].textContent = 'A · ' + slip.channels[0].label;
-  select.options[2].textContent = 'B · ' + slip.channels[1].label;
-  progress.max = slip.durationMs;
+/** @param {HTMLElement} container @param {import('../types.js').Slip} slip
+ * @param {ReturnType<typeof import('../recorder.js').mountRecorder>} recorder */
+export function mountListening(container, slip, recorder) {
+  const root = document.createElement('div');
+  root.className = 'nc-replay';
+  root.innerHTML = `<div class="nc-replay-controls" role="group" aria-label="Capture replay">
+    <button class="nc-replay-play" type="button"></button>
+    <button class="nc-replay-restart" type="button" title="Restart capture" aria-label="Restart capture">${icon('restart')}</button>
+    <label><span>Speed</span><select class="nc-replay-speed" aria-label="Replay speed"><option value="1">1×</option><option value=".25">¼×</option></select></label>
+    <label><span>Sound</span><select class="nc-replay-sound" aria-label="Replay sound"><option value="silent">Silent</option><option value="both">A + B</option><option value="a">A only</option><option value="b">B only</option></select></label>
+  </div>
+  <p class="nc-replay-mapping" hidden>Strip amplitude controls tone loudness. A plays the lower pitch, B the higher.</p>
+  <div class="nc-replay-status" role="status"></div>`;
+  container.replaceChildren(root);
+  const play = root.querySelector('.nc-replay-play');
+  const restart = root.querySelector('.nc-replay-restart');
+  const speed = /** @type {HTMLSelectElement} */ (root.querySelector('.nc-replay-speed'));
+  const sound = /** @type {HTMLSelectElement} */ (root.querySelector('.nc-replay-sound'));
+  const mapping = /** @type {HTMLElement} */ (root.querySelector('.nc-replay-mapping'));
+  const status = root.querySelector('.nc-replay-status');
   const listeners = new AbortController();
   const options = {signal:listeners.signal};
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let session = null;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let playing = false, played = false, frame = 0;
+  let rate = 1, offset = 0, epoch = 0, lastDraw = 0;
+  let audio = null;
 
-  function position(ms) {
-    progress.value = ms;
-    progress.setAttribute('aria-valuetext', seconds(ms) + ' of ' + seconds(slip.durationMs));
-    time.textContent = seconds(ms) + ' / ' + seconds(slip.durationMs);
+  function timeMs() {
+    if (!playing) return offset;
+    if (audio?.output) return audio.output.timeMs();
+    return captureTime(offset,epoch,performance.now(),rate,slip.durationMs);
   }
-  function stop(message = 'Stopped.', ms = 0) {
-    const old = session;
-    session = null;
-    if (silenceOtherPanel === stop) silenceOtherPanel = null;
-    if (old) {
-      clearTimeout(old.deadline);
-      cancelAnimationFrame(old.frame);
-      if (old.source) {
-        old.source.onended = null;
-        old.source.stop();
-        old.source.disconnect();
-      }
-      old.split?.disconnect();
-      old.gains?.forEach(gain => gain.disconnect());
-      if (old.context.state !== 'closed') old.context.close().catch(() => {});
-    }
-    play.textContent = 'Play tones';
-    status.textContent = message;
-    position(ms);
+  function closeAudio() {
+    const old = audio;
+    audio = null;
+    if (!old) return;
+    clearTimeout(old.deadline);
+    old.output?.disconnect();
+    if (old.context.state !== 'closed') old.context.close().catch(()=>{});
   }
-  function setChannels() {
-    if (!session?.gains) return;
-    const weights = channelWeights(select.value);
-    const now = session.context.currentTime;
-    session.gains.forEach((gain, i) => {
-      gain.gain.cancelScheduledValues(now);
-      gain.gain.setTargetAtTime(weights[i], now, .004);
-    });
+  function visualClock(at) {
+    offset = at;
+    epoch = performance.now();
+    closeAudio();
   }
-  async function start() {
-    if (session) { stop(); return; }
-    silenceOtherPanel?.();
-    let context;
+  function drawButton() {
+    const word = playing ? 'Pause' : offset >= slip.durationMs ? 'Replay' : played && offset > 0 ? 'Resume' : 'Play';
+    play.innerHTML = icon(playing?'pause':'play')+'<span>'+word+'</span>';
+    play.setAttribute('aria-label', word+' capture');
+    recorder.setPlaying(playing);
+  }
+  function pause(at=timeMs(), message='') {
+    playing=false;
+    cancelAnimationFrame(frame);
+    visualClock(at);
+    if(pauseOther===pause) pauseOther=null;
+    recorder.showTime(offset);
+    drawButton();
+    status.textContent=message;
+  }
+  function fallback(request) {
+    if (audio !== request) return;
+    visualClock(timeMs());
+    sound.value='silent';
+    mapping.hidden=true;
+    status.textContent='Sound is unavailable. The strip continues silently.';
+  }
+  async function useSound() {
+    visualClock(timeMs());
+    if (!playing || sound.value==='silent') return;
+    let request;
     try {
-      context = new AudioContext();
+      const context = new AudioContext();
+      request={context,output:null,deadline:0};
+      audio=request;
+      request.deadline=window.setTimeout(()=>fallback(request),1200);
+      if(context.state!=='running') await context.resume();
+      if(audio!==request) return;
+      if(context.state!=='running') {fallback(request);return;}
+      clearTimeout(request.deadline);
+      request.output=startVoices(context,slip,rate,sound.value,timeMs);
     } catch {
-      stop('Audio is unavailable here. The same samples are in the strip recorder.');
+      if(request) fallback(request);
+      else {
+        sound.value='silent';
+        mapping.hidden=true;
+        status.textContent='Sound is unavailable. The strip continues silently.';
+      }
+    }
+  }
+  function tick() {
+    if (!playing) return;
+    if(audio?.output && audio.context.state!=='running') fallback(audio);
+    const now=performance.now(), at=timeMs();
+    if(at>=slip.durationMs) {
+      const pending=audio&&!audio.output;
+      if(pending) {sound.value='silent';mapping.hidden=true;}
+      pause(slip.durationMs,pending?'Capture complete. Sound could not start.':'Capture complete.');
       return;
     }
-    const current = {context, source:null, split:null, gains:null, frame:0, deadline:0};
-    session = current;
-    silenceOtherPanel = stop;
-    status.textContent = 'Starting playback…';
-    play.textContent = 'Stop playback';
-    position(0);
-    const blocked = 'Playback could not start. Try Play tones again or inspect the strip recorder.';
-    current.deadline = window.setTimeout(() => { if (session === current) stop(blocked); }, 2500);
-    try {
-      if (context.state !== 'running') await context.resume();
-      if (session !== current) return;
-      if (context.state !== 'running') { stop(blocked); return; }
-      clearTimeout(current.deadline);
-      const voices = renderVoices(slip, context.sampleRate);
-      const buffer = context.createBuffer(2, voices[0].length, context.sampleRate);
-      voices.forEach((voice,i) => buffer.copyToChannel(voice,i));
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      const split = context.createChannelSplitter(2);
-      source.connect(split);
-      const weights = channelWeights(select.value);
-      const gains = weights.map((weight, i) => {
-        const gain = context.createGain();
-        gain.gain.value = weight;
-        split.connect(gain, i);
-        gain.connect(context.destination);
-        return gain;
-      });
-      current.split = split;
-      current.gains = gains;
-      source.onended = () => { if (session === current) stop('Playback complete.', slip.durationMs); };
-      const startedAt = context.currentTime;
-      source.start(startedAt);
-      current.source = source;
-      status.textContent = 'Playing the strip.';
-      function tick() {
-        if (session !== current) return;
-        if (context.state !== 'running') { stop('The browser paused playback. Select Play tones to start again.'); return; }
-        if (!reduced.matches) position(Math.min(slip.durationMs,(context.currentTime - startedAt) * 1000));
-        current.frame = requestAnimationFrame(tick);
-      }
-      tick();
-    } catch {
-      if (session === current) stop(blocked);
+    if(!reduced.matches || now-lastDraw>=250) {
+      recorder.showTime(at);
+      lastDraw=now;
     }
+    frame=requestAnimationFrame(tick);
   }
-  play.addEventListener('click', start, options);
-  select.addEventListener('change', setChannels, options);
-  const conceal = () => {
-    if (!session) return;
-    const modal = document.querySelector('dialog:modal');
-    const ownDialog = panel.closest('dialog');
-    if (document.hidden || !panel.open || (ownDialog && !ownDialog.open) || (modal && !modal.contains(panel))) stop();
+  function start(at) {
+    if (playing) pause(at);
+    pauseOther?.();
+    playing=played=true;
+    pauseOther=pause;
+    visualClock(at);
+    recorder.showTime(at);
+    drawButton();
+    status.textContent='';
+    lastDraw=0;
+    useSound();
+    tick();
+  }
+  play.addEventListener('click',()=>{
+    if(playing) pause();
+    else start(offset>=slip.durationMs?0:offset);
+  },options);
+  restart.addEventListener('click',()=>start(0),options);
+  speed.addEventListener('change',()=>{
+    const here=timeMs();
+    visualClock(here);
+    rate=Number(speed.value);
+    if(playing) useSound();
+  },options);
+  sound.addEventListener('change',()=>{
+    mapping.hidden=sound.value==='silent';
+    status.textContent='';
+    if(!playing) return;
+    if(sound.value!=='silent' && audio?.output) audio.output.mix(sound.value);
+    else useSound();
+  },options);
+  const unsubscribe=recorder.onInspect(at=>{
+    played=true;
+    pause(at);
+  });
+  const conceal=()=>{
+    if(!playing) return;
+    const modal=document.querySelector('dialog:modal'), owner=root.closest('dialog');
+    if(document.hidden || (owner && !owner.open) || (modal && !modal.contains(root))) pause();
   };
-  document.addEventListener('visibilitychange', conceal, options);
-  document.addEventListener('toggle', conceal, {...options,capture:true});
-  window.addEventListener('pagehide', () => { if (session) stop(); }, options);
-  position(0);
-  if (typeof AudioContext !== 'function') {
-    play.disabled = true;
-    select.disabled = true;
-    status.textContent = 'Audio is unavailable here. The same samples are in the strip recorder.';
-  }
-  return () => {
+  document.addEventListener('visibilitychange',conceal,options);
+  document.addEventListener('toggle',conceal,{...options,capture:true});
+  window.addEventListener('pagehide',()=>{if(playing) pause();},options);
+  drawButton();
+  return ()=>{
     listeners.abort();
-    if (session) stop();
+    unsubscribe();
+    if(playing) pause();
   };
 }

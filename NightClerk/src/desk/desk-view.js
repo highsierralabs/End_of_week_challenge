@@ -107,14 +107,14 @@ export function docket(slips, state) {
             ? '<button class="docket-line" data-review="' +
               i +
               '" aria-label="Review event ' +
-              number(i) +
+              number(i) + ' ' + html(s.time) + ' ' + html(label) +
               '">'
             : '<div class="docket-line">') +
           '<span class="ticket-n">' +
           number(i) +
-          '</span><span class="docket-time">' +
+          '</span> <span class="docket-time">' +
           html(s.time) +
-          '</span><span class="docket-state">' +
+          '</span> <span class="docket-state">' +
           (signed ? icon('check', 12) : '') +
           label +
           '</span>' +

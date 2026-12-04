@@ -1,6 +1,6 @@
 import {amplitudeAt} from '../recorder.js';
 
-/** Hz. Both voices are rendered at the strip's original timescale. */
+/** The tones keep their pitches when the capture plays slowly. */
 export const pitches = [330, 550];
 export const voiceLevel = .20;
 
@@ -11,10 +11,15 @@ export function channelWeights(mode) {
   throw new RangeError('Unknown listening channel.');
 }
 
-/** @param {import('../types.js').Slip} slip @param {number} sampleRate */
-export function renderVoices(slip, sampleRate) {
+export function captureTime(offsetMs, startMs, nowMs, rate, durationMs) {
+  return Math.min(durationMs, Math.max(0, offsetMs + Math.max(0, nowMs - startMs) * rate));
+}
+
+/** @param {import('../types.js').Slip} slip @param {number} sampleRate @param {number} rate */
+export function renderVoices(slip, sampleRate, rate=1) {
   if (!Number.isFinite(sampleRate) || sampleRate < 2200) throw new RangeError('Unsupported playback sample rate.');
-  const frames = Math.max(2, Math.round(slip.durationMs * sampleRate / 1000));
+  if (rate !== 1 && rate !== .25) throw new RangeError('Unsupported replay speed.');
+  const frames = Math.max(2, Math.round(slip.durationMs * sampleRate / (1000 * rate)));
   const fadeFrames = Math.min(Math.round(.004 * sampleRate), Math.floor(frames / 2));
   return slip.channels.map((channel, i) => {
     const signal = new Float32Array(frames);

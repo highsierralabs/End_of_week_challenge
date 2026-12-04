@@ -219,11 +219,8 @@ async function signCall(index,call) {
     'Event '+number(index)+' signed. '+(state.calls.length===5?'Dawn handover ready.':'Next event on desk.');
 }
 function mountStrip(container,slip) {
-  const plot=document.createElement('div');
-  const audio=document.createElement('div');
-  container.replaceChildren(plot,audio);
-  mountRecorder(plot,slip);
-  return mountListening(audio,slip);
+  const recorder=mountRecorder(container,slip);
+  return mountListening(recorder.transportSlot,slip,recorder);
 }
 function mountEvidence(root, slip) {
   for (const item of root.querySelectorAll('details.reading')) {

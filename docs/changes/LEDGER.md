@@ -237,3 +237,4 @@
 | EOWC-DOC-20261204-047 | Plan synchronized visual playback, a known-answer instrument sheet and a cross-engine release verification matrix. |
 | EOWC-CHG-20261204-048 | Keep signed source tables and independent reel readings in self-contained, printable handovers for both editions. |
 | EOWC-CHG-20261204-049 | Add an independent known-input instrument bench for timing, gain and source-path conditions, including a standalone offline copy. |
+| EOWC-CHG-20261204-050 | Synchronize silent and optional audible replay with the recorder sample cursor and verify signed docket labels on a narrow screen. |

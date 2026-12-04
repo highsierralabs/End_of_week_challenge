@@ -98,6 +98,7 @@ export function mountRecorder(container, slip) {
       </div>
       <div class="nc-rec-pin-readout" hidden><span class="nc-rec-ref-time"></span><span class="nc-rec-interval"></span></div>
     </div>
+    <div class="nc-rec-transport"></div>
     <details class="nc-rec-compare"><summary>Compare traces</summary>
       <p>Overlay both channels on one scale. Pin a time, then move the cursor to measure the interval.</p>
       <div class="nc-rec-actions">
@@ -131,6 +132,7 @@ export function mountRecorder(container, slip) {
   let zoom = 1;
   let view = timeWindow(zoom, cursor / maximum);
   let pin = null;
+  let inspected = null;
   plot.setAttribute('aria-valuemax', String(maximum));
   root.querySelector('.nc-rec-description p').textContent = slip.traceNote;
   const list = root.querySelector('.nc-rec-description ul');
@@ -169,6 +171,7 @@ export function mountRecorder(container, slip) {
 
   function drawCursor() {
     const fraction = cursor / maximum;
+    plot.style.setProperty('--rec-across', ((fraction - view.start) / (view.end - view.start) * 100) + '%');
     const time = formatTime(fraction * slip.durationMs, dt) + ' ms';
     const readings = slip.channels.map((channel, i) => {
       const value = amplitudeAt(channel.samples, fraction);
@@ -193,6 +196,11 @@ export function mountRecorder(container, slip) {
     drawCursor();
   }
 
+  function manualCursor(next) {
+    moveCursor(next);
+    inspected?.(cursor / maximum * slip.durationMs);
+  }
+
   for (const button of factors) {
     button.addEventListener('click', () => {
       zoom = Number(button.dataset.factor);
@@ -214,7 +222,7 @@ export function mountRecorder(container, slip) {
     plot.focus();
   });
   goToPin.addEventListener('click', () => {
-    if (pin !== null) moveCursor(pin);
+    if (pin !== null) manualCursor(pin);
     plot.focus();
   });
   clearPin.addEventListener('click', () => {
@@ -232,7 +240,7 @@ export function mountRecorder(container, slip) {
       ArrowUp: cursor + step, Home: 0, End: maximum, PageDown: cursor - page, PageUp: cursor + page};
     if (!Object.hasOwn(keys,event.key)) return;
     event.preventDefault();
-    moveCursor(keys[event.key]);
+    manualCursor(keys[event.key]);
   });
 
   function scrub(event) {
@@ -240,7 +248,7 @@ export function mountRecorder(container, slip) {
     const across = clamp((event.clientX - bounds.left) / Math.max(1, bounds.width), 0, 1);
     const position = (view.start + across * (view.end - view.start)) * maximum;
     // Keep a rounded boundary sample inside the current zoom when dragging the frame edge.
-    moveCursor(clamp(Math.round(position), Math.ceil(view.start * maximum), Math.floor(view.end * maximum)));
+    manualCursor(clamp(Math.round(position), Math.ceil(view.start * maximum), Math.floor(view.end * maximum)));
   }
   plot.addEventListener('pointerdown', event => {
     if (event.button !== 0 || !event.isPrimary) return;
@@ -253,4 +261,16 @@ export function mountRecorder(container, slip) {
   });
   drawWindow();
   drawCursor();
+  return {
+    transportSlot: /** @type {HTMLElement} */ (root.querySelector('.nc-rec-transport')),
+    showTime(ms) {
+      const next = clamp(Math.round(ms / slip.durationMs * maximum), 0, maximum);
+      if (next !== cursor) moveCursor(next);
+    },
+    setPlaying(active) { plot.classList.toggle('nc-rec-playing',active); },
+    onInspect(callback) {
+      inspected = callback;
+      return () => { if (inspected === callback) inspected = null; };
+    }
+  };
 }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeNight} from '../src/cases.js';
 import {amplitudeAt} from '../src/recorder.js';
-import {channelWeights, pitches, renderVoices, voiceLevel} from '../src/listen/signal.js';
+import {captureTime, channelWeights, pitches, renderVoices, voiceLevel} from '../src/listen/signal.js';
 
 const strip = (a,b,durationMs=1000) => ({durationMs, channels:[{samples:a},{samples:b}]});
 
@@ -41,4 +41,26 @@ test('real strips render deterministically with headroom for both channels',()=>
     assert.equal(voices[0].length,Math.round(slip.durationMs*rate/1000));
     assert.ok(voices[0].every((sample,i)=>Math.abs(sample+voices[1][i])<.401));
   }
+});
+
+test('wall and audio clocks advance from the chosen sample at real or quarter speed',()=>{
+  assert.equal(captureTime(0,100,100,1,1200),0);
+  assert.equal(captureTime(200,1000,1300,1,1200),500);
+  assert.equal(captureTime(200,1000,1300,.25,1200),275);
+  assert.equal(captureTime(800,1000,900,.25,1200),800);
+  assert.equal(captureTime(1150,1000,1300,.25,1200),1200);
+});
+
+test('quarter speed keeps tone identity while the actual strip envelopes take four times longer',()=>{
+  const slip=makeNight(41207)[0], sampleRate=8000;
+  const slow=renderVoices(slip,sampleRate,.25), real=renderVoices(slip,sampleRate,1);
+  assert.equal(slow[0].length,real[0].length*4);
+  for(const [index,channel] of slip.channels.entries()) {
+    for(let i=411;i<slow[index].length-411;i+=1573) {
+      const envelope=amplitudeAt(channel.samples,i/(slow[index].length-1));
+      const expected=envelope*voiceLevel*Math.sin(2*Math.PI*pitches[index]*i/sampleRate);
+      assert.ok(Math.abs(slow[index][i]-expected)<1e-7);
+    }
+  }
+  assert.throws(()=>renderVoices(slip,sampleRate,0),RangeError);
 });

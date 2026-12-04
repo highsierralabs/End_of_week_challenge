@@ -153,6 +153,24 @@
   background: var(--rec-glass);
   transform: translate(-50%, -50%);
 }
+.nc-rec-playing .nc-rec-tracebox::before {
+  content:'';
+  position:absolute;
+  inset:0 auto 0 0;
+  width:var(--rec-across,0%);
+  background:linear-gradient(to right,transparent,#85d4cf0f);
+  pointer-events:none;
+}
+.nc-rec-playing .nc-rec-crosshair {
+  border-left:2px solid #f3f9ea;
+  filter:drop-shadow(0 0 3px #9bc9c05e);
+}
+.nc-rec-playing .nc-rec-crosshair i { background:var(--rec-channel); }
+.nc-rec-overlaid.nc-rec-playing .nc-rec-ch1 .nc-rec-tracebox::before { display:none; }
+@media(prefers-reduced-motion: reduce) {
+  .nc-rec-playing .nc-rec-tracebox::before { display:none; }
+  .nc-rec-playing .nc-rec-crosshair { filter:none; }
+}
 .nc-rec-time-ticks {
   position: relative;
   margin: .4rem 0 0 var(--rec-scale-width);

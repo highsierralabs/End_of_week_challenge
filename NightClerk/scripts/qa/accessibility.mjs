@@ -35,6 +35,8 @@ try {
   assert.equal(await read.textContent(), 'Read');
   await page.locator('.order').first().tap();
   await page.locator('#sign').tap();
+  await page.getByRole('button', { name: /Review event 01/ }).waitFor();
+  await audit(page, 'next slip with signed docket entry');
   await page.getByRole('button', { name: 'Review event 01' }).tap();
   const dialog = page.getByRole('dialog');
   await dialog.getByText('Read traces as text').tap();
@@ -49,6 +51,7 @@ try {
     await page.locator('.order').nth(1).tap();
     await page.locator('#sign').tap();
   }
+  await page.getByRole('heading', { name: 'Dawn handover' }).waitFor();
   await audit(page, 'dawn');
   await page.getByRole('button', { name: /Open slip 01/ }).tap();
   assert.equal(await page.locator('dialog .follow .count').textContent(), '1 / 4 read before signing');
