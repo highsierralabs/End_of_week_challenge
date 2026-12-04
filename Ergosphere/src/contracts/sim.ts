@@ -51,6 +51,9 @@ export interface BodyPatch {
   readonly radius?: number;
   readonly temperature?: number;
   readonly color?: string | null;
+  /** Stars only: the polytropic index and the star-type key (CCR-2, from T15, 2026-12-04). */
+  readonly polytrope?: 1.5 | 3;
+  readonly type?: string;
 }
 
 /** Commands that change the scene and are therefore undoable (the store wraps them). */

@@ -1,13 +1,13 @@
 ---
 id: T15
 title: Editor panel
-status: planned
+status: done
 milestone: first-version
-owner: unassigned
+owner: T15 builder (Claude Code subagent)
 owns:
   - src/ui/editor/
   - tests/ui/editor/
-depends: [T00, T02, T07, T09, T12, T13]
+depends: [T00, T02, T03, T07, T09, T12, T13, T18]
 updated: 2026-12-04
 ---
 
@@ -55,6 +55,28 @@ overlays.
 
 `panel.tsx` only.
 
+As built (2026-12-04). `src/ui/editor/panel.tsx` exports `panels`: one `PanelDef`, id
+`editor`, title "Editor", dock right, order 20, icon `settings`. Its component is the panel's
+content only (three tabs: Bodies, Overlays, Scene); the shell wraps it in the kit's `Panel`.
+Nothing else here is meant to be imported by another plan. For whoever reads the folder:
+
+- Pure, no page: `model.ts` (reading a snapshot, relative frames, the element form, quick
+  actions, spin as size and axis, placing a new body, copying), `derived.ts` (read-outs),
+  `actions.ts` (`createActions(app)`: one function per control, each one `app.edit`),
+  `live.ts` (`derive`, `createEditPause`), `scene-io.ts`, `format.ts`, `notes.ts` (four notes).
+- Views: `Editor.tsx` (`EditorView`), `Inspector.tsx`, `Motion.tsx`, `Overlays.tsx`,
+  `SceneSection.tsx`, `fields.tsx`, `context.ts`, `editor.css`.
+- What the shell (T14) should know: the panel takes `AppServices` and nothing more. If the
+  object it is handed also carries the store's `loaded`, `renameScene`, `saveSceneFile`,
+  `openSceneFile` and `shareLink` (as it does when the store is spread into the services), the
+  Scene tab uses them; without them it saves, opens and shares through `exportScene`,
+  `loadScene` and T13's pure functions, and shows the scene's name without letting it be changed.
+  It calls `app.camera.focus`, `app.camera.state()` and `app.camera.pose().target` (for where a
+  new body goes and for the shadow's size), `app.openNote`, `app.caption` and the kit's `toast`
+  (so one `ToastHost` must be on the page).
+- Until T14 is in, the panel is looked at on `tests/ui/editor/harness.html` (dev server only):
+  the real store over a stand-in world that moves bodies on Kepler orbits.
+
 ## Checks (tests under `tests/ui/editor/`)
 
 - Pure logic: element form to vectors and back through the services' functions; "add" places a
@@ -69,14 +91,90 @@ overlays.
 
 ## Progress
 
-- [ ] Body list and add menu
-- [ ] Black-hole inspector with derived read-outs and disk
-- [ ] Star, planet, probe inspectors
-- [ ] Position and velocity forms, quick actions
-- [ ] Overlays and scene sections
-- [ ] Narrow layout
+- [x] Body list and add menu
+- [x] Black-hole inspector with derived read-outs and disk
+- [x] Star, planet, probe inspectors (and a plain one for a gas cloud)
+- [x] Position and velocity forms, quick actions
+- [x] Overlays and scene sections
+- [x] Narrow layout
+- [x] Checks: 126 tests in 6 files under `tests/ui/editor/`; `npm run check:task -- T15` passes
+  (2026-12-04)
+- [x] In Chromium on the harness page, 62 of 62 checks at 1440 px by keyboard and 412 px by
+  touch (`shots/t15-check.mjs`): one edit per commit, one undo step per drag, a field being
+  typed in keeps its text while its neighbour moves, every control named, every target at least
+  40 px on the phone, nothing wider than the sheet
+- [ ] Not done, and not possible before T14, T04 and T16: seeing the *shadow* change with spin
+  and a *path in the picture* change with velocity. On the harness the read-outs follow the
+  spin and a flat map shows the new path; the picture itself was not there to look at.
 
 ## Decision log
 
 - 2026-12-04. Derived radii shown beside the mass and spin controls: the visitor learns what
   spin does by dragging it and watching the innermost orbit move in.
+- 2026-12-04. Three tabs (Bodies, Overlays, Scene), not one long scroll: the inspector alone
+  fills the panel's height, and the overlay switches are wanted while a body stays selected.
+- 2026-12-04. A control never builds an edit: it calls one of `createActions`' functions, each
+  of which calls `app.edit` once or not at all with a fixed label per kind of change. That is
+  what makes "one edit per commit" true by construction and a drag one undo step (the store
+  joins edits of one body under one label within 800 ms).
+- 2026-12-04. The inspector redraws from a body's steady values only (mass, spin, radius,
+  disk); position, velocity and the orbit fields each get their own `Readable` made with
+  `derive`, which is silent while its content is unchanged. `derive` takes the contract's
+  `Readable`, not a signal, so it works with whatever the shell passes.
+- 2026-12-04. The orbit functions are imported from `src/physics/orbits` directly. The plan
+  said "through services", but `AppServices` has no such functions and they are pure.
+- 2026-12-04. An orbit field is applied to the body's elements at the moment of the edit, not
+  to what the other five fields showed when typing began: on a moving body the phase has moved
+  on, and a stale one would throw the body back along its orbit.
+- 2026-12-04. The size of an orbit is its semi-major axis while it is closed and its closest
+  approach once it is open (an open orbit has no semi-major axis). Changing the eccentricity
+  keeps the semi-major axis across closed orbits and the closest approach otherwise.
+- 2026-12-04. "Add" puts the body on a circular orbit about the camera's target (else the
+  heaviest body), in that body's equatorial plane, at a quarter of the camera's distance and on
+  the camera's right, never closer than 1.5 times the innermost stable orbit or 3 horizon
+  radii (about another body: twice the two radii). The place is moved round the orbit by the
+  golden angle and then outward until it is 3 sizes clear of every other body; as a last resort
+  it goes out past everything. A test over 300 seeded scenes found the first version of that
+  last resort could land inside a far larger neighbour's horizon; it now cannot.
+- 2026-12-04. A light body within 1000 gravitational radii of a hole is given the hole's own
+  (Kerr) circular orbit from T02, the same range in which the simulation moves it on geodesics;
+  anything else gets the Kepler orbit of the pair. Circularize does the same when the body is
+  in a spinning hole's equatorial plane, and Newton's speed elsewhere (exact without spin).
+- 2026-12-04. A new body that is not light is given the pair's relative orbital speed and its
+  centre is left alone, so the pair drifts. One edit per add was worth more than no drift.
+- 2026-12-04. A body's "primary" (what its orbit and quick actions are about by default) is the
+  heavier body that pulls hardest on it. Without "heavier" the panel offered to circularize
+  Sagittarius A* about the star circling it.
+- 2026-12-04. A hole's first spin is about +z, not the kit's default direction for a vector of
+  no length (+x): found in the browser, where typing a spin gave a hole lying on its side. The
+  axis of a hole with no spin is remembered by the panel for the session.
+- 2026-12-04. Units are the visitor's, not a field's: every field of a dimension shows the
+  app's unit preference and picking another in any field's menu changes the preference.
+  Exceptions: a body's radius and an orbit about something that is not a hole are never offered
+  in gravitational radii, and a disk's outer edge keeps its own unit, measured against its hole.
+- 2026-12-04. Read-outs use the kit's `formatQuantity` with the app's preferences, not
+  `app.format`, so a read-out and the field beside it are written alike; a hole's radii are
+  shown in a physical length and, separately, in that hole's own gravitational radii.
+- 2026-12-04. Hawking temperature is read out now, though the backlog (B12) had it for a
+  revision: the brief for this build asked for it. No hole here evaporates; the note says so.
+- 2026-12-04. The tidal radius is one line repeated in `derived.ts`, not imported from T21's
+  `src/physics/tidal`: T21 is a build-out plan and a first-version plan may not depend on one.
+  A test compares the two whenever T21's file is in the tree. The note link goes to T21's
+  fuller note `tidal-radius` when the build has it, else to `editor-tidal-radius`.
+- 2026-12-04. Choosing a star type sets mass, radius and temperature in one edit; the menu
+  shows the type whose three numbers the star still has, and "Custom" once one was changed.
+  `BodyPatch` has no `type` or `polytrope`, so those two stay as they were (see the report).
+- 2026-12-04. "Pause while I edit" is on by default and lives for the session, not in storage
+  (the store's saved preferences are T13's). Time is given back a quarter of a second after the
+  last control is left, so moving from field to field does not start and stop it.
+- 2026-12-04. Resetting and starting a blank scene ask first, because a load clears undo;
+  deleting a body does not, because undo brings it back. The blank scene is opened by T18's
+  `openOwn` (T10's "Build your own" scenario when the build has it, else T18's plain scene), so
+  "New blank scene" here and "Build your own" in the catalog are one thing.
+- 2026-12-04. On a narrow screen the list and the inspector are two steps, switched by a
+  `data-step` attribute and CSS at the kit's 900 px. The step moves only when the visitor acts
+  in the panel, never when the selection changes elsewhere.
+- 2026-12-04. `depends` gained T03 (the disk's luminosity and hottest ring are its functions)
+  and T18 (its `openOwn`); both are first-version plans and neither depends on this one.
+- 2026-12-04. The harness page lives in `tests/ui/editor/` (this plan's path), not `dev/`
+  (T12's): the dev server serves any page under the root, and no build includes it.

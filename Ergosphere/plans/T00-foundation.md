@@ -234,6 +234,13 @@ Each request is recorded here with who asked, what changed and why.
   `tests/contracts/scene.test.ts`. The 0.999 c speed cap itself is kept: a body saved while
   moving faster in coordinate terms (deep in a horizon's fall) is slowed on reload, which is
   recorded here as a known limit, not fixed.
+- **CCR-2, 2026-12-04, from T15. Accepted.** `sim.ts` `BodyPatch` gains optional `polytrope`
+  and `type`, so choosing a star type in the editor can update them. Additive: existing
+  patches are unchanged. The worker (T08) applies them to star bodies and ignores them on
+  other kinds.
+- **CCR-3, 2026-12-04, from T15. Declined for now.** Scene name, rename, save, open and share in
+  `AppServices`: the shell (T14) spreads the store into the services, so the editor
+  feature-detects them; recorded in the backlog if a second consumer appears.
 
 ## Decision log
 

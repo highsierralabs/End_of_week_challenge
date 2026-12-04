@@ -1,0 +1,295 @@
+/*
+ * The editor panel (plan T15): the list of bodies, the inspector, the overlay switches and the
+ * scene actions. Every colour, size and space is a token from src/ui/kit/theme.css.
+ *
+ * The one thing to know before changing anything: below 900 px (the kit's sheet width,
+ * architecture.md section 8) the list and the inspector are two steps of one sheet. The markup
+ * always holds both; `data-step` on .ed-bodies says which one a narrow screen shows, and the
+ * Back button exists only there. The amber accent marks one thing here, the selected row.
+ */
+
+.ed {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+/* Read-out labels here are longer than a field's ("Innermost stable orbit"): give them more of the row. */
+.ed .ek-data__row { grid-template-columns: minmax(0, calc(var(--label-w) * 1.5)) minmax(0, 1fr); }
+/* A value and its unit stay on one line; what is said about it may wrap under. */
+.ed .ek-data__value .ek-num { white-space: nowrap; }
+.ed .ek-tabpanel {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+/* Bodies: the list with the add menu, then the inspector, then the panel's one preference. */
+.ed-bodies {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+.ed-listpane,
+.ed-inspectorpane {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.ed-inspectorpane,
+.ed-prefs {
+  padding-top: var(--sp-5);
+  border-top: var(--rule-w) solid var(--c-rule);
+}
+
+.ed-list {
+  display: grid;
+  gap: var(--sp-1);
+  max-height: calc(var(--ctl-h) * 6 + var(--sp-8));
+  margin: 0;
+  padding: var(--sp-1);
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-edge) transparent;
+}
+.ed-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-4);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--ctl-h);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: var(--lh-tight);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--t-fast) var(--ease);
+}
+.ed-row:hover { background: var(--c-well-hover); }
+.ed-row:focus-visible {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: calc(-1 * var(--focus-w));
+}
+.ed-row[aria-current="true"] {
+  background: var(--c-accent-wash);
+  box-shadow: inset var(--focus-w) 0 0 var(--c-accent);
+}
+.ed-row__icon { color: var(--c-text-dim); }
+.ed-row[aria-current="true"] .ed-row__icon { color: var(--c-accent-strong); }
+.ed-row__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ed-row__mass {
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+/* The add menu: what you get at the left, the button that adds it at the right. */
+.ed-add__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-4);
+}
+.ed-add__grid .ek-field { grid-template-columns: minmax(0, 1fr); }
+.ed-add__grid .ek-btn { justify-content: flex-start; }
+.ed-add__what {
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+}
+
+/* The inspector. */
+.ed-inspector {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.ed-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.ed-head__kind {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tracking-label);
+}
+.ed-head__actions {
+  display: inline-flex;
+  flex: none;
+  gap: var(--sp-1);
+}
+.ed-back { display: none; }
+.ed-back .ek-icon { transform: rotate(90deg); }
+
+/* A text field in the kit's look: a well with a foot rule, the label in the shared column. */
+.ed-text {
+  display: grid;
+  grid-template-columns: var(--label-w) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--sp-4);
+  min-width: 0;
+}
+.ed-text--bare { grid-template-columns: minmax(0, 1fr); }
+.ed-text__label {
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+}
+.ed-text__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--ctl-h);
+  margin: 0;
+  padding: 0 var(--ctl-pad);
+  border: 0;
+  border-radius: var(--r-2) var(--r-2) 0 0;
+  background: var(--c-well);
+  box-shadow: inset 0 calc(-1 * var(--rule-w)) 0 var(--c-edge);
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-overflow: ellipsis;
+  transition: background-color var(--t-fast) var(--ease);
+}
+.ed-text__input:hover { background: var(--c-well-hover); }
+.ed-text__input:focus-visible {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: var(--rule-w);
+}
+
+/* A titled group of read-outs, and a row that holds a list with a note link beside it. */
+.ed-group,
+.ed-tidal,
+.ed-orbit,
+.ed-motion {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.ed-group { padding-top: var(--sp-2); }
+.ed-group__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.ed-group__title {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tracking-label);
+  line-height: var(--lh-tight);
+}
+.ed-group__grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ed-notelink { flex: none; }
+.ed-motion__form { justify-self: start; }
+
+.ed-fine {
+  margin: 0;
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+/* A warning is told by its rule and its words, not by colour alone. */
+.ed-fine--warn {
+  padding-left: var(--sp-4);
+  border-left: var(--focus-w) solid var(--ov-alert);
+  color: var(--c-text);
+}
+
+.ed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.ed-actions--stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ed-actions--stack .ek-btn { justify-content: flex-start; }
+
+/* Overlays: the switch takes the row; its note link sits at the right. */
+.ed-overlays,
+.ed-scene {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.ed-overlays__list {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ed-overlay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--sp-3);
+}
+/* The rows without a line of their own keep the same indent as those with a swatch. */
+.ed-overlay__noswatch {
+  display: block;
+  width: calc(var(--icon) * 2.25);
+}
+
+.ed-scene__name {
+  display: grid;
+  grid-template-columns: var(--label-w) minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--sp-4);
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.ed-scene__danger {
+  padding-top: var(--sp-5);
+  border-top: var(--rule-w) solid var(--c-rule);
+}
+.ed-scene__link { font-family: var(--font-mono); }
+.ed-dialog__text {
+  margin: 0;
+  color: var(--c-text);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+}
+
+/* Two steps of one sheet. */
+@media (max-width: 899px) {
+  .ed-bodies[data-step="list"] .ed-inspectorpane,
+  .ed-bodies[data-step="inspector"] .ed-listpane { display: none; }
+  .ed-bodies[data-step="inspector"] .ed-inspectorpane {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .ed-back { display: inline-flex; }
+  .ed-list { max-height: none; }
+}

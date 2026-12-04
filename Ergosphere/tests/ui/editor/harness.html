@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Ergosphere editor harness</title>
+    <!--
+      A page for looking at the editor panel (plan T15) before the app shell is in. Dev only: the
+      dev server serves it from this path and the release build never includes it. The styles
+      lay the page out and use the theme's tokens only.
+    -->
+    <style>
+      body { margin: 0; }
+      .hn {
+        display: flex;
+        box-sizing: border-box;
+        height: 100dvh;
+        background: var(--c-ground);
+        color: var(--c-text);
+      }
+      .hn-main {
+        display: grid;
+        flex: 1 1 auto;
+        align-content: start;
+        gap: var(--sp-5);
+        min-width: 0;
+        padding: var(--sp-6);
+        overflow: auto;
+      }
+      .hn-main h1 {
+        margin: 0;
+        font-size: var(--fs-xl);
+        font-weight: var(--fw-strong);
+      }
+      .hn-main p {
+        margin: 0;
+        color: var(--c-text-dim);
+        font-size: var(--fs-sm);
+      }
+      .hn-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--sp-3);
+      }
+      .hn-count {
+        color: var(--c-text-dim);
+        font-size: var(--fs-sm);
+      }
+      .hn-map {
+        width: min(100%, 60dvh);
+        aspect-ratio: 1;
+        border: var(--rule-w) solid var(--c-rule);
+        border-radius: var(--r-3);
+        font: var(--fs-xs) var(--font-ui);
+      }
+      .hn-said { min-height: var(--ctl-h); }
+      .hn-dock {
+        display: flex;
+        flex: none;
+        height: 100%;
+        padding: var(--sp-5) 0;
+        box-sizing: border-box;
+      }
+      @media (max-width: 899px) {
+        .hn-dock { padding: 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="harness"></div>
+    <script type="module" src="./harness.tsx"></script>
+  </body>
+</html>
