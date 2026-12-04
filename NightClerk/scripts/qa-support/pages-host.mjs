@@ -25,7 +25,7 @@ function pickEncoding(header,compressed) {
   return gzip>0 && gzip>=identity?'gzip':identity>0?'identity':null;
 }
 
-export async function pagesHost() {
+export async function pagesHost(mounts=[prefix]) {
   const files=new Map(),dirs=new Set(),visits=[];
   for(const entry of await readdir(directory,{recursive:true,withFileTypes:true})) {
     if(!entry.isFile()) continue;
@@ -34,8 +34,11 @@ export async function pagesHost() {
     const bytes=await readFile(absolute);
     const mime=types[extname(key)]??'application/octet-stream';
     const compressible=mime.startsWith('text/') || mime==='image/svg+xml' || mime==='application/json';
-    files.set(prefix+key,{mime,identity:representation(bytes),gzip:compressible?representation(gzipSync(bytes)):null});
-    if(entry.name==='index.html') dirs.add((prefix+key).slice(0,-'index.html'.length));
+    const file={mime,identity:representation(bytes),gzip:compressible?representation(gzipSync(bytes)):null};
+    for(const mount of mounts) {
+      files.set(mount+key,file);
+      if(entry.name==='index.html') dirs.add((mount+key).slice(0,-'index.html'.length));
+    }
   }
   const server=createServer((req,res)=>{
     const url=new URL(req.url,'http://localhost');
@@ -59,5 +62,5 @@ export async function pagesHost() {
   });
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
   const origin='http://127.0.0.1:'+server.address().port;
-  return {origin,url:origin+prefix,visits,close:()=>new Promise(resolve=>server.close(resolve))};
+  return {origin,url:origin+mounts[0],visits,close:()=>new Promise(resolve=>server.close(resolve))};
 }

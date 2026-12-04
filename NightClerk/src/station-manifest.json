@@ -1,0 +1,15 @@
+{
+  "name": "Night Clerk · Sable Ridge Observatory",
+  "short_name": "Night Clerk",
+  "description": "Work the night desk at Sable Ridge Observatory.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#121f2b",
+  "theme_color": "#121f2b",
+  "icons": [
+    {"src": "./desk/home/station-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "./desk/home/station-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "./desk/home/station-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
