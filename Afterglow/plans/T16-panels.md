@@ -1,7 +1,7 @@
 ---
 id: T16
 title: Instrument, mixer and effects panels
-status: planned
+status: done
 owner: Opus
 owns:
   - src/ui/panels/
@@ -93,11 +93,67 @@ and build against a local fake of the same shape in your dev page until it appea
 
 ## Progress
 
-- [ ] helpers and tests
-- [ ] instrument panel, preset browser, arpeggiator, keyboard strip
-- [ ] live displays
-- [ ] mixer
-- [ ] effects
-- [ ] browser checks at both sizes; screenshots reviewed twice
+- [x] helpers and tests
+- [x] instrument panel, preset browser, arpeggiator, keyboard strip
+- [x] live displays
+- [x] mixer
+- [x] effects
+- [x] browser checks at both sizes; screenshots reviewed twice
 
 ## Decision log
+
+- 2026-12-03. The panels take `{ app }` typed by their own `AppLike { store; host }` in
+  `src/ui/panels/types.ts` (type-only imports), not the app's type, so they do not depend on
+  `src/app/` (orchestrator's correction to this plan).
+- 2026-12-03. Presets come through `src/ui/panels/presetSource.ts` only. It held local samples
+  while `src/presets` was missing and now re-exports `presetsFor`, `findPreset`, `FX_PRESETS` and
+  the two types from it; the panels never import `src/presets` directly.
+- 2026-12-03. Groups are drawn by an own `Group` component, not the kit's `ParamGroup`: it needs a
+  slot for a drawing and the FM diagram, and a knob grid whose column count comes from
+  `balancedColumns(n, fit)`, so a phone never leaves one knob alone on a row. It reuses the kit's
+  controls, `controlFor` and `controlName`.
+- 2026-12-03. Enums of up to 4 options and 24 characters are a Segmented control (the kit's
+  limit is 18), so the four oscillator waves sit side by side; longer ones stay a Select.
+- 2026-12-03. Accessible names are "<group> <label>" except when the label already starts with
+  the group ("Pump time" in group Pump), and FM operators are prefixed "Operator n".
+- 2026-12-03. Drawings are chosen from the ids (`displayFor`): .a/.d/.s/.r envelope, filter.cutoff
+  with filter.res, a "Shape" enum naming waves, else a ".decay" in seconds (drum lanes, reverb).
+  "Sub shape" in the Mixer group gets none: it is not that group's sound.
+- 2026-12-03. A value being dragged is drawn from `useLiveValues`, tagged with the stored value it
+  started from; when the stored value changes (commit, undo) the live one is ignored, so a gesture
+  that ends without a commit can never hide the song.
+- 2026-12-03. Below 700 px of panel width the instrument (and below 640 px the rack) folds its
+  groups into an accordion with one group open, measured on the panel with a ResizeObserver, not
+  the window, so the shell can place the panel anywhere.
+- 2026-12-03. Drum machine: one lane at a time behind twelve pads (6 by 2 on a phone); a pad plays
+  on pointer down and also on a pointerless click (keyboard, assistive technology); pads flash by a
+  Web Animation, also from the engine's frame note-ons, without re-rendering. Computer keys A W S E
+  D F T G Y H U J play lanes 1 to 12.
+- 2026-12-03. FM synth: the routing diagram's operators are buttons that choose the operator
+  shown (with a 1-4 Segmented beside it); one operator is shown as pitch, level and envelope
+  groups. The fixed-pitch knob is dimmed unless the ratio is "Fixed Hz", but stays usable.
+- 2026-12-03. Keyboard strip: without key lock a piano of 1.5 octaves (C to F, one octave and a
+  top C on a phone); with key lock only notes of the key from its root (11, or 8 on a phone), and
+  the computer keys A S D F G H J K play successive notes of the key while W E T Y U are silent,
+  so every key sounds in key. Z and X shift the octave. On a coarse pointer black keys are at
+  least 40 px wide.
+- 2026-12-03. Picking a preset applies its parameters and, for synths, its `arp` when it has one,
+  in one edit, then auditions it (a drum groove, a chord for pad and chords roles, else root,
+  fifth, octave in the song's key). "Changed" compares every parameter's effective value with the
+  preset's. The list stays open while auditioning; "Undo my changes" re-applies the preset.
+- 2026-12-03. Changing the instrument asks first when the track has its own parameter values, or
+  when it moves to or from drums with notes in its clips (setTrackKind squeezes pitches into the
+  lanes). It then applies the new kind's first preset for the track's role in the same edit.
+- 2026-12-03. Mixer on a phone: a list of rows (name, mute, solo, a button that opens pan, low
+  cut and the four sends, and a horizontal level fader with its meter under the thumb), not
+  scrolling strips: the fader runs the full width and scrolling never fights a fader drag.
+  Wide, strips stand side by side as one console sized to its strips.
+- 2026-12-03. Master strip: stereo meter, gain reduction and pump bars (from `frame.reduction`
+  over 12 dB and `1 - frame.duck`) written as transforms, and `master.gain` from the rack.
+- 2026-12-03. A rack preset sets every rack id (its value or the default) in one edit; the pump
+  (`duck.*`) only when the preset names it. The rack setting menu shows "Own settings" when the
+  rack matches no preset.
+- 2026-12-03. Verified: `npm run check:task -- T16` PASS (32 tests). `shots/t16-check.mjs` in
+  Chromium on the dev page at 1440x900 and 390x844 with touch: 83 checks passed, covering every
+  parameter of the three instruments and the rack, drag and undo, presets, the kind dialog, arp,
+  keys, pads, mixer and meters, 40 px targets, names, overflow and console errors.

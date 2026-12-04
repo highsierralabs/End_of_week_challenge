@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Afterglow panels</title>
+    <!--
+      The instrument, mixer and effects panels (plan T16) on a real store with a fake audio host
+      that records every call and feeds made-up meter frames. Dev only; never built. Add
+      ?only=instrument, ?only=mixer or ?only=fx to show one panel, ?track=<index> to select one.
+    -->
+    <style>
+      .pg {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 0 var(--sp-5) var(--sp-8);
+      }
+      .pg-top {
+        position: sticky;
+        top: 0;
+        z-index: var(--z-raised);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--sp-3) var(--sp-5);
+        padding: var(--sp-3) var(--sp-5);
+        background: var(--s1);
+        border-bottom: 1px solid var(--rule);
+      }
+      .pg-top h1 {
+        font-family: var(--font-display);
+        font-size: var(--fs-lg);
+        letter-spacing: var(--tracking-caps);
+        text-transform: uppercase;
+      }
+      .pg-stats { color: var(--text-dim); font-size: var(--fs-xs); }
+      .pg-section { margin-top: var(--sp-6); }
+      .pg-section > h2 {
+        margin-bottom: var(--sp-3);
+        font-family: var(--font-display);
+        font-size: var(--fs-sm);
+        letter-spacing: var(--tracking-caps);
+        text-transform: uppercase;
+        color: var(--text-faint);
+      }
+      @media (max-width: 640px) {
+        .pg { padding: 0 var(--sp-3) var(--sp-8); }
+        .pg-top { padding: var(--sp-3); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./panels.tsx"></script>
+  </body>
+</html>
