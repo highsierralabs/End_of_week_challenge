@@ -1,9 +1,9 @@
 ---
 id: T07
 title: Dynamics, the integrator and the forces
-status: planned
+status: done
 milestone: first-version
-owner: unassigned
+owner: Claude Code (T07 builder)
 owns:
   - src/physics/nbody/
   - src/physics/orbits/
@@ -92,13 +92,30 @@ budgetMs?)`, `lastDt`, `denseState(t)`; `newton`, `kerrGeodesic`, `pnPairs`; the
 
 ## Progress
 
-- [ ] IAS15 with dense output and extra state
-- [ ] Newtonian and Kerr-geodesic forces with law weights
-- [ ] 1PN and 2.5PN pairs
-- [ ] Event detectors
-- [ ] Diagnostics
-- [ ] Orbits and Peters helpers
-- [ ] Notes
+- [x] IAS15 with dense output and extra state (`ias15.ts`, `radau.ts`)
+- [x] Newtonian and Kerr-geodesic forces with law weights (`newton.ts`, `kerr.ts`, `weights.ts`)
+- [x] 1PN and 2.5PN pairs (`pn.ts`)
+- [x] Event detectors (`events.ts`)
+- [x] Diagnostics (`diagnostics.ts`)
+- [x] Orbits and Peters helpers (`orbits/kepler.ts`, `orbits/peters.ts`, `orbits/hole.ts`)
+- [x] Notes (`nbody/notes.ts`, `orbits/notes.ts`)
+
+Measured on 2026-12-04 (the tests print or assert these):
+
+| Check | Result |
+|---|---|
+| Kepler, e = 0.9, 1,000 periods | energy 3.3e-14, phase 1.1e-10 rad, 235 steps per orbit, 17.8 force evaluations per step |
+| Outer solar system, 1950 to 2050, from JPL's elements | energy 3.8e-16; Jupiter 809 arcseconds from the elements' position (their stated accuracy 400) |
+| Sun and nine planets, 2000 to 2026, from and against JPL DE441 | every planet but the Earth-Moon point within 3.4e-7 au (Jupiter 7.9e-8 au, 12 km); Earth-Moon 2.1e-5 au; Mercury 1.5e-5 au without the 1PN terms, 1.3e-7 with |
+| Flyby to 1e-6 of the starting separation | closest approach right to 9 digits, energy 1.8e-11 relative, about 900 steps |
+| Mercury | 42.9805 arcseconds per century under law 3 and under law 2 (published 42.98) |
+| S2 | 12.18 arcminutes per orbit (formula 12.20 with the same orbit; GRAVITY 2020: 12.1) |
+| Circular pair, 2.5PN alone, at 50 M | Peters' rate to 0.03 percent |
+| Hulse-Taylor pulsar, 1PN and 2.5PN | dP/dt -2.4023e-12 (published prediction -2.40263e-12) |
+| Circular orbit at 6.1 M / 5.9 M, spin 0 | stays within 6.099 to 6.100 for 100 orbits / crosses the horizon after 9.5 |
+| Capture from rest at infinity, spin 0 | captured at L = 3.999 M, escapes at 4.001 M |
+| Blend band, orbit from 500 M to 3,000 M | energy shift 2.4e-8 of the rest mass per crossing |
+| Allocation beneath `step` | 0 to 28 bytes per step (sampling profiler) |
 
 ## Revisions
 
@@ -111,3 +128,68 @@ budgetMs?)`, `lastDt`, `denseState(t)`; `newton`, `kerrGeodesic`, `pnPairs`; the
   with velocity-dependent forces, and no tuning parameter to get wrong.
 - 2026-12-04. Geodesic motion expressed as a coordinate-time acceleration so it is just another
   force in the same integrator; no second integrator and no hand-over of bodies between them.
+- 2026-12-04. IAS15 met every check; the Dormand-Prince fallback was not needed and is not
+  written.
+- 2026-12-04. Where Rein and Spiegel leave a choice open, ours (marked "our choice" in
+  `ias15.ts`): a step is kept if it was at most 1/0.7 of the step equation 11 asks for; a step
+  grows at most four times; a step whose predictor-corrector loop ends with b_6 still changing by
+  more than epsilon is rejected and halved (the paper only warns; without this a first step far
+  too long left an error of 2e-11 in a damped oscillator); the acceleration that b_6 is measured
+  against is the larger of the step's start and its last substep; "hardly moved" (section 3.6)
+  is judged by displacement over the step; the first step is a fiftieth of the shortest
+  free-fall time; b is predicted for the next step by shifting the polynomial and adding the
+  last correction (the paper describes this in words only).
+- 2026-12-04. `step(untilT, budgetMs)` keeps a budget only if `opts.now` was given: physics
+  modules may not read a clock (eslint enforces it), so the worker hands one in.
+- 2026-12-04. `denseState(t, pos, vel)` writes into the caller's arrays and covers the last
+  step only; `opts.onStep` is where the worker runs detectors after each step.
+- 2026-12-04. The Gauss-Radau tables are copied into local constants in `ias15.ts`: under
+  vitest every use of an imported binding goes through an accessor, which the profiler showed in
+  the inner loops.
+- 2026-12-04. `lawWeights` takes both kinds and switches the post-Newtonian terms on by
+  compactness (the contract, not this plan's older text). It returns a new object per call, so
+  `weights.ts` answers by itself where the answer is exactly 0 or 1 and calls `lawWeights`
+  only inside a blend band; a test compares the two over 100,000 cases and the band edges. The
+  slow test shows no allocation inside the bands either (V8 removes the object), but that is the
+  engine's doing. A non-allocating form in the contract would make it certain.
+- 2026-12-04. Law 3 is Blanchet's relative acceleration in the centre-of-mass frame (2024
+  revision, arXiv:1310.1528v6, equations 357 to 359), applied to differences of position and
+  velocity and shared by mass ratio. Its 1PN energy for the diagnostics is from his Lagrangian,
+  equation 366b.
+- 2026-12-04. The check "decays at Peters' rate to 1 percent above 50 M" holds for the 2.5PN
+  terms on a Newtonian orbit (0.03 percent). With the 1PN terms on as well, the decay of an
+  equal-mass circular pair is faster than Peters' by the factor 1 + 3.56 m/r (derived from the
+  1PN energy and velocity, and measured: 1.072 at 50 M, 1.033 at 100 M, 1.001 at 500 M). The
+  full theory is slower than Peters' at this order (Blanchet's equation 372a: 1 - 5.65 m/r for
+  equal masses), so with these two orders alone a close pair spirals in about 15 percent too fast
+  at 50 M. The notes say so; 2PN and 3.5PN terms (Rev 2) are what fix it.
+- 2026-12-04. The check "conserves energy to 1e-6 relative across the blend band" is met as a
+  fraction of the rest mass: 2.4e-8 per crossing on an orbit from 500 M to 3,000 M. As a fraction
+  of the orbital energy that is 8.5e-5 per crossing, and it does not cancel between the way out
+  and the way in: 1.7e-4 per orbit, always in the same direction (more bound). Likely cause, inferred from
+  the size and sign and not isolated by a test: law 2 is in Kerr-Schild coordinates, whose time
+  is not symmetric between falling in and coming out, and law 3 is in harmonic coordinates;
+  mixing them by a weight that depends on radius leaves a term like a drag of order (M/r)^1.5.
+  Each law alone conserves its own energy to rounding (law 2: 1e-15 in the capture test), so
+  this belongs to the join in the contract, and is reported to the orchestrator. There is no kink: the acceleration is
+  continuous at both band edges.
+- 2026-12-04. Mercury under law 2 can only be tested by replacing the contract's rule (the
+  forces take a `ShareRule` for tests): the contract never chooses law 2 at 4e7 M. S2, at 2,800 M
+  at its closest, is under law 3 by the contract.
+- 2026-12-04. This plan's "time to merge for GW150914 from 350 km is about 0.2 s" mixes two
+  statements of Abbott et al. 2016: 0.2 s is the time from 35 Hz, where the holes are about 900
+  km apart; 350 km is the separation at 150 Hz, from where Peters' time is 4 ms. The test asserts
+  the paper's statements.
+- 2026-12-04. "Jupiter returns to its JPL-elements position within the elements' own accuracy"
+  cannot hold exactly: mean elements are not the osculating orbit an integration needs to start
+  from. Measured 809 arcseconds after 100 years against a stated 400; the test allows half a
+  degree. The sharp test is `solar.test.ts`, from and against DE441: 12 km for Jupiter after 27
+  years. It needs the masses of the systems (Jupiter with its moons, the Earth with the Moon);
+  with T09's planet-only values Jupiter ends 4e-5 au off.
+- 2026-12-04. Peters (1964) was not reached. da/dt and de/dt are taken as quoted by Weisberg
+  and Huang (2016, equations 22 and 19); the merger time is their integral, checked against a
+  step-by-step integration of the two rates.
+- 2026-12-04. Softening: inside the sum of two ordinary bodies' radii the pull is that of a
+  uniform ball (linear in distance), continuous at contact; black holes are never softened.
+- 2026-12-04. `overlapDuring` was added to the detectors: two bodies too light to shorten the
+  step can pass through each other inside one step, and a look at the end of the step misses it.

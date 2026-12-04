@@ -1,0 +1,143 @@
+// What the visitor is told about how bodies move: the integrator, the three laws of gravity and
+// where each is used, and what each leaves out (architecture.md section 5.10). The notes panel
+// (plan T18) collects this file by its name.
+//
+// The one thing to know before changing anything: every number in these texts is one that a test
+// in tests/physics/nbody measures or asserts. Change the physics and the test, and the sentence
+// here must change with them. Text is plain: `*emphasis*` and lines starting with "- " are the
+// only markup.
+import { type PhysicsNote, type Source } from '../../contracts/notes';
+
+const REIN_SPIEGEL: Source = {
+  cite: 'Rein and Spiegel 2015',
+  where: 'IAS15: a fast, adaptive, high-order integrator for gravitational dynamics, accurate to machine precision over a billion orbits. Monthly Notices of the Royal Astronomical Society 446, 1424',
+  doi: '10.1093/mnras/stu2164',
+  arxiv: '1409.4779',
+};
+const BLANCHET: Source = {
+  cite: 'Blanchet 2014, revised 2024',
+  where: 'Post-Newtonian theory for gravitational waves. Living Reviews in Relativity 17, 2; revised as 27, 4',
+  arxiv: '1310.1528',
+};
+const WILL: Source = {
+  cite: 'Will 2014',
+  where: 'The confrontation between general relativity and experiment. Living Reviews in Relativity 17, 4',
+  doi: '10.12942/lrr-2014-4',
+  arxiv: '1403.7377',
+};
+const WEISBERG_HUANG: Source = {
+  cite: 'Weisberg and Huang 2016',
+  where: 'Relativistic measurements from timing the binary pulsar PSR B1913+16. The Astrophysical Journal 829, 55',
+  doi: '10.3847/0004-637X/829/1/55',
+  arxiv: '1606.02744',
+};
+const GRAVITY_2020: Source = {
+  cite: 'GRAVITY Collaboration 2020',
+  where: 'Detection of the Schwarzschild precession in the orbit of the star S2 near the Galactic centre massive black hole. Astronomy and Astrophysics 636, L5',
+  doi: '10.1051/0004-6361/202037813',
+  arxiv: '2004.07187',
+};
+const BPT: Source = {
+  cite: 'Bardeen, Press and Teukolsky 1972',
+  where: 'Rotating black holes: locally nonrotating frames, energy extraction, and scalar synchrotron radiation. The Astrophysical Journal 178, 347',
+  url: 'https://ui.adsabs.harvard.edu/abs/1972ApJ...178..347B',
+};
+const HORIZONS: Source = {
+  cite: 'Jet Propulsion Laboratory, Horizons system',
+  where: 'Planetary ephemeris DE441, positions of the planets for 2000 and 2026',
+  url: 'https://ssd.jpl.nasa.gov/horizons/',
+};
+
+export const notes: PhysicsNote[] = [
+  {
+    id: 'motion-not-sucked-in',
+    feature: 'motion',
+    title: 'Why a black hole does not suck things in',
+    order: 10,
+    body: [
+      'From far away a black hole pulls exactly as a star of the same mass does. If the Sun were swapped for a black hole of one solar mass, the planets would carry on round it on the same orbits, in the dark.',
+      'What is different is how close you can get. A star stops you at its surface. A black hole of the Sun\'s mass is about 6 km across, so you can go a hundred thousand times closer, and there gravity is strong in a way no star\'s ever is.',
+      'Close in, orbits stop being safe. For a hole that does not spin, no circular orbit is stable inside three times the horizon\'s radius: nudge a body there and it spirals in. And a body falling from far away is caught only if it is aimed well enough to pass within about twice the horizon\'s radius. Miss by more than that and it swings round and leaves again.',
+      'So to feed a black hole you have to aim, or lose energy somehow: by friction in a disk of gas, by a close pass of a third body, or by giving off gravitational waves.',
+    ].join('\n\n'),
+    approximations: [
+      'The limits quoted (three and two times the horizon\'s radius) are for a hole without spin and a slow, light body; a spinning hole lets bodies moving the way it turns come closer.',
+    ],
+    sources: [BPT],
+  },
+  {
+    id: 'motion-three-laws',
+    feature: 'motion',
+    title: 'Three laws of gravity, and where each is used',
+    order: 20,
+    body: [
+      'Every body here is pulled by every other. Which law gives the pull depends on the pair.',
+      '- *Newton\'s law*, for bodies far apart and slow: planets round a star, stars passing each other. It is the starting point for every pair.',
+      '- *The exact path round a black hole*, for a body at least a thousand times lighter than a hole and within about a thousand of the hole\'s gravitational radii of it. The body follows a geodesic of the spinning hole\'s spacetime: the innermost stable orbit, capture, and the dragging of orbits round by the hole\'s spin all come out of this one law, with nothing added by hand.',
+      '- *Relativistic corrections to Newton* (post-Newtonian terms), for every other pair where gravity is strong enough to notice: two black holes, two neutron stars, a planet close to its star. They turn orbits slowly round and, for close heavy pairs, drain the orbit\'s energy into gravitational waves.',
+      'Between one law and the next there is a band in which the two are mixed, so that nothing jumps as a body crosses over. A gravitational radius is the hole\'s mass written as a length, half the radius of the horizon of a hole that does not spin: 1.5 km for each solar mass.',
+    ].join('\n\n'),
+    approximations: [
+      'The exact law and the corrected Newtonian law describe positions in slightly different coordinates, which differ by about one gravitational radius; a body crossing the band between them (1,000 to 2,000 gravitational radii) has its energy shifted by about 2 parts in 100 million of its rest mass each time, about 1 part in 10,000 of its orbital energy.',
+      'A body on a hole\'s exact paths is treated as having no weight of its own there: it does not bend the paths, and it pulls on the hole only by Newton\'s law.',
+      'For a hole that is itself moving, the body\'s position and velocity are taken relative to the hole by plain subtraction, which is right only while the hole moves much slower than light.',
+      'The relativistic corrections are worked out pair by pair; the parts that involve three bodies at once are left out.',
+      'Gravity acts instantly between bodies; the delay of light-travel time appears only through the correction terms.',
+      'Bodies are points: tides raised on one body by another do not change the orbits (stars are pulled apart by a separate model).',
+      'Two ordinary bodies that overlap attract each other as if each were spread through a ball, so the pull stays finite until they are merged.',
+    ],
+    sources: [BLANCHET, BPT],
+  },
+  {
+    id: 'motion-perihelion',
+    feature: 'motion',
+    title: 'Orbits that do not close',
+    order: 30,
+    body: [
+      'Under Newton\'s law a lone planet retraces the same ellipse for ever. In general relativity the ellipse itself turns slowly in its own plane, in the direction the planet moves, so the point of closest approach creeps forward on every orbit.',
+      'For Mercury the creep is about 43 arcseconds per century, a hundredth of a degree. It was the first thing Einstein\'s theory explained that Newton\'s could not. This simulation gives 42.98, the accepted value, with either of its two relativistic laws.',
+      'Near a black hole the effect is large. The star S2 goes round the hole at the centre of our galaxy every 16 years, and its orbit turns by about 12 arcminutes each time, which has been measured. Closer still, an orbit can turn by a whole circle or more before the body moves out again.',
+      'As a further check, the planets are started where the Jet Propulsion Laboratory\'s ephemeris has them on 1 January 2000 and run forward 27 years: all but one end within about 50 km of where the ephemeris has them, and Mercury does so only with the relativistic terms switched on.',
+    ].join('\n\n'),
+    approximations: [
+      'The size of the turn per orbit is 6 pi G M / (c^2 a (1 - e^2)) only to first order; the simulation follows the equations themselves and for S2 differs from the formula by about 2 parts in 1,000.',
+      'In the 27-year check the Earth and the Moon are one point, and end about 3,000 km off; asteroids and the Sun\'s slight flattening are left out.',
+    ],
+    sources: [WILL, GRAVITY_2020, HORIZONS],
+  },
+  {
+    id: 'motion-post-newtonian',
+    feature: 'motion',
+    title: 'What a post-Newtonian term is',
+    order: 40,
+    body: [
+      'Nobody has an exact formula for two bodies of similar mass in general relativity. What exists is a series: Newton\'s law first, then corrections that grow with the square of the bodies\' speed compared with light. Each step in the series is called a post-Newtonian order.',
+      'This simulation uses two of them. The first order turns orbits (see "Orbits that do not close"). The order called two and a half is the first that takes energy away: it is the reaction of the orbit to the gravitational waves it sends out, and it is what makes two black holes spiral together.',
+      'The decay is real and has been measured. Two neutron stars found in 1974, the Hulse-Taylor pulsar, circle each other in under eight hours, and their orbit shortens by 76 millionths of a second every year. The same pair simulated here loses time at the measured rate.',
+      'The series works while the bodies are many gravitational radii apart. In the last few orbits before two holes merge the speeds approach that of light and the series fails; a separate model takes over there.',
+    ].join('\n\n'),
+    approximations: [
+      'Only the first order and the order two and a half are included: the second order, and the terms that depend on the bodies\' spins, are not yet.',
+      'With only these two orders a close pair spirals in too fast compared with the full theory: by about 15 percent at a separation of 50 gravitational radii, about 8 percent at 100, less than 2 percent beyond 500.',
+      'The mass carried away by the waves is not taken off the bodies during the inspiral.',
+      'The formulas are those for a pair in its own centre-of-mass frame, used with plain differences of position and velocity; for a pair moving fast through the scene they are slightly off.',
+    ],
+    sources: [BLANCHET, WEISBERG_HUANG],
+  },
+  {
+    id: 'motion-integrator',
+    feature: 'motion',
+    title: 'How the motion is computed',
+    order: 50,
+    body: [
+      'Everything that moves is advanced together, in one common time, by a method called IAS15. It fits the changing forces over each step with a polynomial of seventh degree through eight chosen instants, and from that gets positions good to fifteenth order in the step.',
+      'It chooses the step itself, from microseconds near a black hole to days in a planetary system, and shortens it by itself when two bodies pass close. Over a thousand turns of a very eccentric orbit it keeps the energy to a few parts in a hundred million million, which is the limit set by the 16 digits a computer carries.',
+      'The time shown is that of a clock far from every hole. Clocks close to a hole or moving fast run slower; a probe carries its own.',
+    ].join('\n\n'),
+    approximations: [
+      'When the simulation is run faster than the computer can follow, it does not take bigger steps: it falls behind, and the time bar shows the speed actually reached.',
+      'Close to a hole the common time is the hole\'s own regular time coordinate, which differs from a far clock\'s by an amount that depends only on the distance from the hole.',
+    ],
+    sources: [REIN_SPIEGEL],
+  },
+];
