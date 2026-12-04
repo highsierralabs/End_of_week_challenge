@@ -11,7 +11,7 @@
 import { browserEnv } from './browser';
 import { type AudioHost, createHost } from './host';
 
-export { type AudioHost, type HostEnv, createHost } from './host';
+export { type AudioHost, type HostEnv, ENGINE_STOPPED, createHost } from './host';
 export { type RenderWavOptions, EXPORT_SAMPLE_RATE } from './render';
 export { encodeWav, decodeWav, decodeWavHeader, type WavHeader } from './wav';
 export { recordVideo, canRecordVideo, pickVideoType, type RecordVideoOptions, type VideoRecording } from './recorder';

@@ -16,7 +16,8 @@
 //    picture (`vizFrame`) take a frame into account only when its sound is heard, playing or
 //    stopped, and read its track indices against its own song.
 // 4. A fault in the worklet tears everything down as a failed start does: the context is closed,
-//    the transport shows stopped, and the next `start()` builds afresh and replays the song.
+//    the transport shows stopped, and the next `start()` builds afresh and replays the song. The
+//    visitor reads `ENGINE_STOPPED` in `error`, never the exception; the detail goes to the console.
 
 import { type AudioHostApi, type FromEngine, type Position, type Song, type ToEngine, type VizFrame } from '../contracts';
 import { type Timing, carryPosition, songTiming } from './position';
@@ -94,6 +95,13 @@ const SENT_SONGS = 8;
 const MAX_CARRY = 0.25;
 const FFT_SIZE = 2048;
 const DEFAULT_RATE = 48000;
+
+/**
+ * What `error` says after the engine faulted while running. Plain words, no exception text. It is
+ * true of the studio as built: its play control starts the host again when it is not running
+ * (a new context, the song replayed; a play is never replayed, so play is pressed afresh).
+ */
+export const ENGINE_STOPPED = 'The sound engine stopped. Press play to start it again.';
 /** The aligned stream's delay line: its longest delay, and the least change worth a jump in it. */
 const MAX_ALIGN = 0.5;
 const ALIGN_STEP = 0.005;
@@ -249,7 +257,7 @@ export function createHost(env: HostEnv): AudioHost {
   const onMessage = (e: MessageEvent<FromWorklet>): void => {
     const data = e.data;
     if ('fault' in data) {
-      fault(`The sound engine stopped: ${data.fault}`);
+      fault(data.fault);
       return;
     }
     const at = data.at / (ctx?.sampleRate ?? DEFAULT_RATE);
@@ -362,10 +370,13 @@ export function createHost(env: HostEnv): AudioHost {
     if (c && c.state !== 'closed') void c.close().catch(() => undefined);
   };
 
-  /** The worklet stopped while running: show it, and make the next start a clean one. */
-  const fault = (why: string): void => {
-    error = why;
-    console.error(error);
+  /**
+   * The worklet stopped while running: say so in plain words, keep `detail` (the exception or
+   * event) for the console, and make the next start a clean one.
+   */
+  const fault = (detail: string): void => {
+    error = ENGINE_STOPPED;
+    console.error(`Afterglow: the sound engine stopped: ${detail}`);
     closeContext(teardown());
     setState('failed');
   };
@@ -405,7 +416,7 @@ export function createHost(env: HostEnv): AudioHost {
           if (node === n) onMessage(e);
         };
         n.onprocessorerror = () => {
-          if (node === n) fault('The sound engine stopped with an error.');
+          if (node === n) fault('the processor reported an error (processorerror)');
         };
         const a = c.createAnalyser();
         a.fftSize = FFT_SIZE;

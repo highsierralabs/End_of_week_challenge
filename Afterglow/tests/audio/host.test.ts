@@ -4,7 +4,7 @@
 // suspended context, and the export worker's cancel path.
 import { describe, expect, it, vi } from 'vitest';
 import { type FromEngine, type ToEngine } from '../../src/contracts';
-import { type HostEnv, createHost } from '../../src/audio/host';
+import { ENGINE_STOPPED, type HostEnv, createHost } from '../../src/audio/host';
 import { type FromWorklet } from '../../src/audio/protocol';
 import { renderWavIn } from '../../src/audio/render';
 import { pickVideoType } from '../../src/audio/recorder';
@@ -394,7 +394,36 @@ describe('audio host', () => {
       console.error = errors;
     }
     expect(t.host.state).toBe('failed');
-    expect(t.host.error).toContain('boom');
+    expect(t.host.error).toBe(ENGINE_STOPPED);
+  });
+
+  it('says a fault in plain words and keeps the exception for the console', async () => {
+    for (const how of ['message', 'processorerror'] as const) {
+      const t = setup();
+      t.host.setSong(testSong());
+      await t.host.start();
+      const logged: string[] = [];
+      const errors = console.error;
+      console.error = (...args: unknown[]) => void logged.push(args.map(String).join(' '));
+      try {
+        if (how === 'message') t.nodes[0]!.port.onmessage?.({ data: { fault: 'TypeError: song.tracks.slice is not a function' } } as MessageEvent<FromWorklet>);
+        else t.nodes[0]!.onprocessorerror!();
+      } finally {
+        console.error = errors;
+      }
+      expect(t.host.state).toBe('failed');
+      expect(t.host.error).toBe('The sound engine stopped. Press play to start it again.');
+      expect(t.host.error).not.toMatch(/Error|slice|function|processorerror/);
+      expect(logged.length).toBe(1);
+      expect(logged[0]).toContain(how === 'message' ? 'TypeError: song.tracks.slice is not a function' : 'processorerror');
+      // What the message promises: starting again (what the studio's play control does when the
+      // host is not running) brings the sound back with the song, and the play then goes through.
+      await t.host.start();
+      t.host.play();
+      expect(t.host.state).toBe('running');
+      expect(t.host.error).toBe('');
+      expect(t.nodes[1]!.sent.map((m) => m.type)).toEqual(['song', 'play']);
+    }
   });
 });
 
@@ -447,7 +476,7 @@ describe('audio host, review findings', () => {
     t.ctxs[0]!.currentTime = 1;
     quiet(() => t.nodes[0]!.port.onmessage?.({ data: { fault: 'RangeError: boom' } } as MessageEvent<FromWorklet>));
     expect(t.host.state).toBe('failed');
-    expect(t.host.error).toContain('boom');
+    expect(t.host.error).toBe(ENGINE_STOPPED);
     expect(t.ctxs[0]!.closes).toBe(1);
     expect(t.host.positionNow().playing).toBe(false);
     expect(t.host.vizFrame().playing).toBe(false);

@@ -49,9 +49,22 @@ it.each([['factory', emptySong()], ['dense', denseSong()]] as const)('round-trip
   expect(await readShareFromHash(url.slice(url.indexOf('#')))).toStrictEqual(song);
   const file = songToFile(song);
   expect(JSON.parse(file).format).toBe('afterglow-song');
-  expect(file).toContain('\n  ');
+  // Compact: no indentation or line breaks, and exactly the marker followed by the song.
+  expect(file).not.toMatch(/[\n\r\t]/);
+  expect(file).toBe(JSON.stringify({ format: 'afterglow-song', ...song }));
   expect(songFromFile(file)).toStrictEqual(song);
-  if (label === 'dense') console.log('Dense share link (' + url.length + ' characters) ' + url);
+  // A file saved indented by an earlier version still opens to the same song, also with Windows
+  // line endings or tabs, as an editor might leave it.
+  const indented = JSON.stringify({ format: 'afterglow-song', ...song }, null, 2);
+  expect(indented).toContain('\n  ');
+  expect(songFromFile(indented)).toStrictEqual(song);
+  expect(songFromFile(indented.replace(/\n/g, '\r\n'))).toStrictEqual(song);
+  expect(songFromFile(JSON.stringify({ format: 'afterglow-song', ...song }, null, '\t'))).toStrictEqual(song);
+  expect(file.length).toBeLessThan(indented.length);
+  if (label === 'dense') {
+    console.log('Dense song file: ' + file.length + ' characters compact, ' + indented.length + ' indented');
+    console.log('Dense share link (' + url.length + ' characters) ' + url);
+  }
 });
 
 it('omits factory defaults and flattens the four note fields in contract order', () => {

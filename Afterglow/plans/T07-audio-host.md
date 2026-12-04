@@ -9,7 +9,7 @@ owns:
   - dev/audio.html
   - dev/audio.ts
 depends: [T00, T06]
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # T07 Audio host
@@ -167,3 +167,19 @@ each was run against the committed (unfixed) sources and failed there before pas
 - 2026-12-03 #22 fixed ("review 22: a synchronous render dispatch failure releases its worker"). `postMessage` is inside try; on a throw the worker is terminated and the abort listener removed before rejecting.
 - 2026-12-03 Picture-aligned stream: `host.alignedOutputStream()` (an addition; `outputStream()` is unchanged) is the master output through a DelayNode set to the measured output lag (`currentTime` minus the audible time the picture uses), with `host.outputDelay` reporting it; one stream, reused; the delay moves only when the lag changed by more than 5 ms. Measured in recorded WebM files with ffmpeg reading each track's timestamps (as a player does): at the default latency (lag 44 to 54 ms) the picture came 18 to 23 ms after `outputStream()`'s sound and 22 to 39 ms before the aligned stream's; with a 0.2 s latency hint it came 223 to 228 ms after `outputStream()`'s and 0 to 127 ms before the aligned stream's (the lag reading is noisy at that latency). So neither is exact: the delayed stream is kept as the one to record because it stays close when the latency is large and leaves the error on the side where sound trails picture. In-browser offsets from `decodeAudioData` are biased by the audio track's start time in the file (20 to 120 ms) and were not used for these numbers. The engine reports a note in the frame after it and the canvas changes at a paint, so even a perfect stream shows a flash 0 to about 38 ms after its sound.
 - 2026-12-03 `carryPosition` with `once` now ignores the selected loop, as the engine does since its revision 2 (review finding 10). Reported by the engine's builder from reading the code; confirmed by a test against the real engine that failed before the fix ("a play once goes through the song past a selected loop", `tests/audio/position.test.ts`).
+
+## Revision 3 (2026-12-04): a fault in plain words
+
+After an engine fault the visitor was shown the raw exception ("The sound engine stopped:
+TypeError: song.tracks.slice is not a function").
+
+- 2026-12-04. A fault now sets `error` to `ENGINE_STOPPED`, "The sound engine stopped. Press play
+  to start it again.", for both the worklet's `{ fault }` message and `processorerror`; the
+  exception or event goes to `console.error` only. The recovery is the one that exists: the
+  studio's play control (`togglePlay` and `ensureSound` in `src/ui/shell/TopBar.tsx`, and the
+  scene's) calls `start()` when the host is not running, which builds a new context and replays the
+  song, and the play pressed with it goes through (the test drives exactly that). If the song
+  itself made the engine throw, the restart replays the same song and can fault again; the message
+  does not promise more than another start. The two tests that pinned the exception text in `error`
+  now expect `ENGINE_STOPPED`; a new test checks the plain message, the logged detail and the
+  restart for both fault paths. `npm run check:task -- T07` PASS (64 tests).

@@ -16,7 +16,9 @@
 // fingers pan and zoom the roll, handled here. A gesture whose clip changed under it (an Undo by
 // keyboard mid-drag) is dropped, not committed; a long press dies with its gesture, a change of
 // clip, or the editor; a clip at its note cap takes no addition (commit.ts, timers.ts). Under key
-// lock a row kept only to show an out-of-key note takes no new note (rows.ts canWrite).
+// lock a row kept only to show an out-of-key note takes no new note (rows.ts canWrite). The view
+// moves by itself only for a new clip, a key lock flip, or notes replaced from outside the roll
+// (refit.ts); never for the roll's own edits.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type TargetedKeyboardEvent, type TargetedPointerEvent, type TargetedWheelEvent } from 'preact';
@@ -24,7 +26,7 @@ import { CHORD_SUFFIX, NOTE_NAMES, TICKS_PER_BAR, TICKS_PER_BEAT, TICKS_PER_STEP
 import { findSection } from '../../state';
 import { Button, toast } from '../kit';
 import { useAudition } from './audition';
-import { REFUSED, commitNotes, roomFor, sameNotes } from './commit';
+import { REFUSED, commitNotes, currentNotes, roomFor, sameNotes } from './commit';
 import { VELOCITY } from './drum';
 import { isKeyboardFocus, spaceOwner } from './keys';
 import {
@@ -33,6 +35,7 @@ import {
   type Edit, type Pinch, type RollView,
 } from './roll';
 import { buildRows, centrePitch, chordClasses, clampShift, pitchClass, pitchSteps, rowsPerOctave, shiftPitch, topRowFor, type RowModel } from './rows';
+import { shouldRefit, visiblePitches } from './refit';
 import { roundRect, useCoarse, useFrameLoop, usePalette, useSurface, withAlpha } from './surface';
 import { DEFAULT_SNAP, clipPlayhead, clipTicks, lengthLabel, positionLabel, snapFloor, type SnapTicks } from './time';
 import { createHoldTimers } from './timers';
@@ -97,6 +100,8 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
 
   const view = useRef<RollView>({ tick0: 0, pxPerTick: 2, row0: 0, rowH: 18 });
   const viewFor = useRef('');
+  // The notes this roll last wrote, so a refit can tell its own edits from a fill from outside.
+  const ownNotes = useRef<readonly Note[] | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const draft = useRef<Edit | null>(null);
   const touches = useRef(new Map<number, { x: number; y: number }>());
@@ -175,6 +180,23 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
       resetView();
     }
   }, [clip.id]);
+  // The same clip's notes replaced from outside the roll ("Write this part", an Undo of it, a
+  // transpose): fit the view again if the clip was empty or no new note is on a row in view. The
+  // roll's own edits never move the view (refit.ts says why). The rows as they were drawn give
+  // the pitches that were in view.
+  const lastSeen = useRef({ id: clip.id, notes: clip.notes, rows });
+  useEffect(() => {
+    const prev = lastSeen.current;
+    lastSeen.current = { id: clip.id, notes: clip.notes, rows };
+    if (prev.id !== clip.id) {
+      ownNotes.current = null;
+      return;
+    }
+    if (prev.notes === clip.notes || viewFor.current !== clip.id || surface.size.current.w <= 0) return;
+    const a = area(surface.size.current.w, surface.size.current.h);
+    const visible = visiblePitches(prev.rows, view.current, a.h);
+    if (shouldRefit({ before: prev.notes, after: clip.notes, own: ownNotes.current, visible })) resetView();
+  }, [clip.id, clip.notes, rows]);
   // Key lock flipped: the rows changed; keep the pitch that was at the centre at the centre.
   const lockRef = useRef(song.keyLock);
   useEffect(() => {
@@ -488,6 +510,7 @@ export function PianoRoll({ store, song, track, clip, sectionId, preview, positi
       toast(REFUSED[r], { tone: 'warn' });
       return false;
     }
+    ownNotes.current = currentNotes(store, track.id, clip.id);
     setSelection(edit.selection);
     if (text) setSaid(text);
     return true;

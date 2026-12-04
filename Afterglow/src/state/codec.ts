@@ -141,8 +141,14 @@ export async function readShareFromHash(hash: string): Promise<Song | null> {
   return hash.startsWith('#s=') ? decodeShare(hash.slice(3)) : null;
 }
 
+/**
+ * A song file: compact JSON (no indentation; the tests' dense song is 260,387 characters indented
+ * and 69,217 compact)
+ * with the `format: 'afterglow-song'` marker first. `songFromFile` reads any whitespace, so files
+ * saved indented by earlier versions still open; the format and version are unchanged.
+ */
 export function songToFile(song: Song): string {
-  return JSON.stringify({ format: 'afterglow-song', ...song }, null, 2);
+  return JSON.stringify({ format: 'afterglow-song', ...song });
 }
 
 export function songFromFile(text: string): Song | null {

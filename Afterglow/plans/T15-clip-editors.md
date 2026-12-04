@@ -9,7 +9,7 @@ owns:
   - dev/editors.html
   - dev/editors.tsx
 depends: [T00, T08, T10]
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # T15 Clip editors: drum grid and piano roll
@@ -287,3 +287,22 @@ Decision log (Revision 2). Every finding was fixed; none declined. Regression te
   `{ focusVisible, byOwnPointer }`, and each editor marks its own `focus()` call from the pointer press
   (the focus event fires inside it), so that focus is pointer focus. A 500 ms time window was tried first
   and dropped: it also caught a Tab back into the grid soon after a click (4 browser checks failed).
+
+## Revision 3 (2026-12-04): refit after a fill from outside
+
+Reported by the composer-buttons builder: the roll fitted its view only on a change of clip id, so
+after "Write this part" filled or replaced the notes of the same clip the new notes could sit out
+of view (on a phone, bass notes below the visible E2 to G2 rows).
+
+- 2026-12-04. The roll fits its view again (`resetView`) when the same clip's notes change from
+  outside the roll and either the clip was empty before or no new note is on a row that was in view
+  (`shouldRefit` and `visiblePitches` in `src/ui/editors/refit.ts`, tested in
+  `tests/ui/editors/refit.test.ts`). The roll's own edits never move the view: after each commit it
+  keeps the store's notes (`ownNotes`) and a change equal to them by value is its own. A change
+  emptying the clip leaves the view alone. The visible range is read against the rows as they were
+  drawn before the change, since new out-of-key notes add rows. Toolbar edits (transpose, clear) and
+  Undo or Redo count as from outside: a transpose that takes every note out of view follows them.
+  Browser (dev page, port 5262, `shots/t15-refit-check.mjs`): 11 of 11 at 390x844 with touch and at
+  1440x900 with a mouse: a fill of an empty clip and a replacement out of view both brought the
+  notes into view; a hand tap, and the first hand note in an empty clip, left the view unchanged;
+  no console errors. `npm run check:task -- T15` PASS (77 tests).

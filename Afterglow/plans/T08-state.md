@@ -7,7 +7,7 @@ owns:
   - src/state/
   - tests/state/
 depends: [T00]
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # T08 State: song edits, undo, store, storage, share links
@@ -160,3 +160,11 @@ Progress:
 - [x] 3 — clear drum hits anywhere within the requested cell.
 - [x] 4 — accept current note values as well as snapshot indices.
 - [x] 5 — duplicate a track and its assignments in one edit.
+
+## Revision 3 (2026-12-04): compact song files
+
+- 2026-12-04. `songToFile` writes compact JSON (no indentation): the dense test song is 69,217
+  characters compact against 260,387 indented. The marker (`format: 'afterglow-song'`, first key)
+  and `SONG_VERSION` are unchanged: `songFromFile` parses with `JSON.parse`, which ignores
+  whitespace, so older indented files open unchanged (tested with indented, CRLF and tab-indented
+  copies of both test songs). `npm run check:task -- T08` PASS (46 tests).
