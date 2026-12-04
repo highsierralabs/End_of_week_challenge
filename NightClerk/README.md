@@ -31,7 +31,7 @@ The logbook keeps twelve nights in this browser. Search a signed note by instrum
 
 To follow a single crew through a changeover, [open the Juniper posting](https://highsierralabs.github.io/End_of_week_challenge/night-clerk/?night=J-0000VSN). A night link carries the seed and edition. Someone opening it on a fresh desk gets the same five events and makes their own calls. At dawn, **Compare two desks** offers a blank worksheet containing the same five events and their source papers. A colleague can print it or read it offline and return a short receipt with five independently chosen calls. Your notes and signatures stay off their worksheet.
 
-**Save handover** downloads your complete, printable record with traces, readings, notes and crew replies. **Move a shift** carries your progress, including private pencil notes, to another browser. **Save private logbook** keeps up to twelve shifts in one file. On the receiving desk you choose which one to open. For a disconnected visit, open **Logbook → Keep station offline** while connected and wait for confirmation.
+**Save handover** downloads your complete, printable record with traces, readings, notes and crew replies. **Move a shift** carries your progress, including private pencil notes, to another browser. **Save private logbook** keeps up to twelve shifts in one file. On the receiving desk you choose which one to open. For a disconnected visit, open **Logbook → Keep station offline** while connected and wait for confirmation. Before going offline again, **Check for station update** can fetch a newer edition. When an update is ready, close all open Night Clerk tabs and reopen the station.
 
 ![A clock worksheet and an outpost carrier receipt on the comparison desk.](docs/screenshots/comparison.jpg)
 

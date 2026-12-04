@@ -1,3 +1,5 @@
+import {mountUpdate} from './update.js';
+
 function askWorker(worker,action) {
   return new Promise((resolve,reject)=>{
     const channel=new MessageChannel();
@@ -25,6 +27,7 @@ export function mountOffline(slot) {
   button.textContent='Keep station offline';
   const status=document.createElement('p');
   status.setAttribute('role','status');
+  status.setAttribute('aria-label','Offline files');
   slot.append(button,status);
   const scope=new URL('./',document.baseURI).href;
   let installed=null,needsRepair=false;
@@ -43,6 +46,7 @@ export function mountOffline(slot) {
         status.textContent='';
         return;
       }
+      mountUpdate(slot,reg);
       const {missing}=await askWorker(installed,'check');
       if(!missing) return ready();
       needsRepair=true;
@@ -89,6 +93,7 @@ export function mountOffline(slot) {
         worker.addEventListener('statechange',check);
         check();
       });
+      mountUpdate(slot,reg);
       ready();
     } catch {
       button.disabled=false;

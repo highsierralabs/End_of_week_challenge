@@ -58,7 +58,7 @@ try {
       }
       const repair=page.getByRole('button',{name:'Repair offline copy'});
       await repair.waitFor();
-      assert.match(await page.locator('.offline-slot [role=status]').textContent(),/1 file/);
+      assert.match(await page.getByRole('status',{name:'Offline files'}).textContent(),/1 file/);
       serving=false;
       await repair.click();
       await page.getByText('Reconnect to restore the missing station files.').waitFor();
@@ -80,7 +80,7 @@ try {
       await page.evaluate(n=>caches.delete(n),name);
       await close();await shelf();
       await repair.waitFor();
-      assert.match(await page.locator('.offline-slot [role=status]').textContent(),new RegExp(files.length+' files'));
+      assert.match(await page.getByRole('status',{name:'Offline files'}).textContent(),new RegExp(files.length+' files'));
       await repair.click();await ok();
       assert.equal(await page.evaluate(async n=>(await (await caches.open(n)).keys()).length,name),files.length);
       assert.equal(await page.evaluate(async()=>await (await (await caches.open('neighbor-test')).match('/neighbor-fixture')).text()),'retained');
@@ -99,7 +99,7 @@ try {
         await old.waitForFunction(()=>!!navigator.serviceWorker.controller);
         await old.getByRole('button',{name:'Logbook',exact:true}).click();
         await old.getByRole('button',{name:'Check offline copy again'}).waitFor();
-        assert.match(await old.locator('.offline-slot [role=status]').textContent(),/could not confirm/);
+        assert.match(await old.getByRole('status',{name:'Offline files'}).textContent(),/could not confirm/);
         await prior.close();
       }
       console.log('PASS '+engine.name()+' repaired one missing asset and an empty station cache, retained neighbor and signature, and reopened disconnected.');
