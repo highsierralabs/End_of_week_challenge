@@ -1,9 +1,9 @@
 ---
 id: T11
 title: Camera and input
-status: planned
+status: done
 milestone: first-version
-owner: unassigned
+owner: T11 builder (Claude Code subagent)
 owns:
   - src/camera/
   - tests/camera/
@@ -71,14 +71,76 @@ behind the same interface.
 - `project` and `rayThrough` are inverses.
 - `npm run check:task -- T11` passes.
 
+## As built (2026-12-04)
+
+Files in `src/camera/`: `index.ts` (front door), `controller.ts` (the camera without a DOM),
+`gestures.ts` (events to `InputFrame`, no DOM) and `input.ts` (the browser listeners),
+`orbit.ts`, `fly.ts`, `rig.ts` (the registry entry: `orbit`, then `fly`), `freecam.ts` (what
+the rigs share, the observer), `solids.ts` (bodies as keep-out shapes and speed scale),
+`pose.ts`, `transition.ts`, `project.ts`, `quat.ts`, `spring.ts`, `notes.ts` (one note,
+`camera-free`). Where this differs from the Approach above, this section is right.
+
+- **`createCameraController(canvas, services?)`** returns the app's `CameraApi` plus
+  `update(dt, snapshot)`, `applyPose(pose)`, `placeFor(scene)`, `isMoving()`, `rig` and
+  `goInside` (signals), `rigList()`, `setGoInside(on)`, `setFov(fovY)`, `setTool(tool | null)`,
+  `onTap(fn)`, `setStick([right, up, forward])`, `dispose()`. `services` is optional and takes
+  `snapshot` (the store fits as it is), `reducedMotion` (overrides the browser's preference),
+  `rigs`, `shortcuts`. `createCameraCore({ rigs, ... })` is the same thing with the input frame
+  passed to `update`, for tests and anything without a canvas.
+- **For the shell (T14).** Call `placeFor(scene)` from `store.onLoad` for every reason but undo
+  and redo: it applies `scene.camera`, or makes a first view of the scene's focus (else its
+  heaviest hole). Give `store.setCameraSource` `() => ({ camera: controller.pose(), focus })`.
+  The controller is the only reader of pointer, wheel and key events on the canvas: hand the
+  active pointer tool to `setTool` (it is offered every pointer event first, as
+  `contracts/ui.ts` says) and take clicks from `onTap` (`double` marks a double click or tap).
+  The input layer makes the canvas focusable (`tabindex="0"` if it has none), sets
+  `touch-action: none` on it and focuses it on a press; give it an accessible name.
+- **For scenarios (T10).** `poseLookingAt({ target, distance, azimuth, elevation, offset?,
+  fovY?, rig? })` and `fitDistance(extent, fovY, aspect)` in `pose.ts` import only the
+  contracts. Elevation 0 is edge-on to the scene's xy plane; pi/2 looks down +z.
+- **For the touch controls (T31).** `setStick` is the virtual stick; `setFov` is the field of
+  view (touch has no modifier for it); `CAMERA_KEYS` lists the keys for a shortcut sheet.
+- **For the ship (T19).** A rig that is not one of these two gets no options; `project` and
+  `rayThrough` then take flat axes from its tetrad (`axesFromState`).
+- **Pose convention.** The point looked at is the target's position plus `offset`; the camera is
+  `distance` behind it along its own back axis; `orientation` takes camera axes (x right, y up,
+  z back) to scene axes. The same for both rigs, so changing rig does not move the picture.
+- **Input mapping.** Main button or one finger: orbit (fly rig: look). Secondary or middle
+  button, Shift with the main button, a pen's barrel button or eraser, two fingers: pan. Wheel
+  or pinch: distance (with Alt: field of view). Two-finger twist: roll, past a dead zone of
+  0.2 rad. Keys: `CAMERA_KEYS` in `freecam.ts`. V changes rig and I toggles "go inside" unless
+  `shortcuts: false`.
+
+Measured on the development machine, 2026-12-04:
+
+- `npm run check:task -- T11`: PASS (typecheck 0 errors in these paths, lint clean, 83 tests
+  in 5 files, 1.7 s).
+- One `update` in a scene of 4 holes, 60 planets and 256 probes: 79 microseconds, either rig
+  (20,000 updates in Node; a scratch test, not kept).
+- In Chromium 156 through Playwright (scratch script and page in `shots/`, not tracked; dev
+  server on port 5283, stopped afterwards): 45 checks passed. Mouse drag (azimuth -1.1400 rad
+  for 190 px, as computed), wheel (glides, page does not scroll), Alt with the wheel, right,
+  middle and Shift drags, click and double click, a drag that leaves the window; keys held and
+  tapped, V and I, flying up to a horizon (stopped 1.649 M from the centre of a spin 0.9 hole
+  of mass 1, which is where the keep-out at r = 1.02 r+ lies in that direction) and through it
+  after I (stopped at 0.204 M, on the floor at r = 0.1 M);
+  typing in a text field, Ctrl with a key and a window blur leave the camera alone; `goTo`
+  (1,515 ms for 1.5 s in one run, exact pose) and `focus`; emulated touch at 412 by 915 (one finger,
+  pinch, two-finger pan, twist, tap; the page did not zoom); an emulated pen (tip and barrel
+  button); and `prefers-reduced-motion: reduce` (goTo and focus cut, a wheel notch jumps,
+  flying stops with the key).
+- Not done: a real phone, a real pen, Firefox, Safari. Lifting one finger of two could not be
+  emulated (Chromium's `Input.dispatchTouchEvent` keeps both down); the Node test covers it.
+  How it *feels* was judged from the numbers above and two screenshots, not by a person flying it.
+
 ## Progress
 
-- [ ] Input layer
-- [ ] Orbit rig
-- [ ] Fly rig
-- [ ] Observer and tetrad
-- [ ] Focus, framing, transitions, poses
-- [ ] Picking ray and projection
+- [x] Input layer
+- [x] Orbit rig
+- [x] Fly rig
+- [x] Observer and tetrad
+- [x] Focus, framing, transitions, poses
+- [x] Picking ray and projection
 
 ## Decision log
 
@@ -86,3 +148,56 @@ behind the same interface.
   for a camera gravity does not touch, and this is the nearest physical thing to one.
 - 2026-12-04. Pointer events from the start, so the phone mode is a matter of layout and
   on-screen controls, not a second input system.
+- 2026-12-04. The orbit rig is a turntable about the scene's +z, read in the rolled frame after
+  a twist, and stops 0.002 rad short of the axis when dragged. A free trackball follows the
+  finger too but lets a disk drift off level with every circular drag; the scene's z is where
+  scenarios put spin axes and orbital planes. A pose may still sit exactly on the axis.
+- 2026-12-04. Dolly is logarithmic in the height above whatever solid body lies on the view
+  axis, and in the distance to the pivot when none does. Logarithmic in distance alone would
+  stop dead at a surface; in "distance to the nearest body" it made a pinch miss the finger
+  ratio whenever some other planet happened to be near the camera (seen in the browser: 0.554
+  against 0.524).
+- 2026-12-04. Close above a star or planet a drag turns the globe under the finger (the rate is
+  cut to keep pace, to a hundredth at most); beside a hole the cut stops at a tenth, because a
+  horizon has no surface to follow and the visitor still wants to get round it.
+- 2026-12-04. Fly speed is 0.8 of the distance to the nearest thing per second (3.2 with
+  Shift), stepped in pieces of at most 8 percent of that distance. The same few seconds from a
+  parsec or from 10 M, and no frame, however late, can step over a body.
+- 2026-12-04. Keep-outs: 1.02 horizon radii (the lens pass is tested from 1.01), 1.02 radii of
+  a star or planet; clouds, probes and a star resolved into gas can be flown through. A hole's
+  keep-out is a surface of constant Kerr-Schild r, an ellipsoid, so the same rule keeps the
+  camera off the ring's disc: with "go inside" on the floor is r = 0.1 M.
+- 2026-12-04. "Go inside" is one switch on the controller (key I, `setGoInside`), not a
+  gesture: crossing a horizon should never happen by pushing a little harder. A pose that sits
+  inside a horizon turns it on, so a shared link from inside opens where it was made.
+- 2026-12-04. The fly rig's position is kept relative to an anchor body: the one focused, or
+  whichever the camera is within 10 radii of, let go beyond 20. Without it a planet approached
+  at a high time warp runs away from under the camera. Its pose reports the anchor as `target`.
+- 2026-12-04. Springs hold the difference between what is shown and the goal and are stepped by
+  their closed form (critically damped; 32/s rotation, 20/s pivot, 14/s distance and field of
+  view). Zero difference shows the goal bit for bit, which is how `goTo` lands exactly.
+- 2026-12-04. Under reduced motion every spring is off as well as every transition: the camera
+  is where the input put it, with no glide after a wheel notch and no coasting after a key.
+  Stricter than "moves the visitor did not make", and simpler to promise.
+- 2026-12-04. A transition is a spiral about the destination's look point in the destination
+  target's frame (log distance, great-circle direction, slerp), eased by smootherstep. Going
+  round the looked-at body is then automatic. Any other solid on the way is passed at 0.2 of
+  its distance from the nearer end of the move, by a bump with no slope or curvature at its
+  ends: the first version grazed a hole at 1.5 horizon radii in four frames, which would have
+  flashed its whole lensed sky across the picture.
+- 2026-12-04. Any input from the visitor ends a transition where it is; its promise resolves
+  (it never rejects), so a tour step can simply await it.
+- 2026-12-04. A drag starts after 3 px (mouse), 5 (pen) or 8 (touch) and the slop is dropped,
+  so a click does not nudge the camera; a tap is a press and release inside the slop within
+  half a second, a double tap two of them within 350 ms and 30 px.
+- 2026-12-04. A key pressed and released between two frames is still shown to one frame. The
+  contract gives rigs only "keys held now"; without this, a quick tap of V was lost (seen in
+  the browser with Playwright's zero-length key press).
+- 2026-12-04. The camera's four-velocity ignores how the visitor flies it: no aberration or
+  Doppler shift from camera motion. Said in the `camera-free` note. The reference for the note
+  (James et al. 2015) was checked against the arXiv record, 1502.03808.
+- 2026-12-04. The observer is built for the heaviest `MAX_HOLES` holes of the snapshot, the
+  ones `holesOf` lists first. If the lens pass ever chooses its four differently, the tetrad
+  must follow.
+- 2026-12-04. The pointer-event fixture (`tests/camera/recorded.ts`) is a recording from
+  Chromium with emulated input, not hand-written rows; its header says how it was made.

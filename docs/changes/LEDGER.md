@@ -336,3 +336,4 @@
 | EOWC-CHG-20261204-146 | Add the Ergosphere editor: bodies with numeric fields and unit menus, live derived radii and temperatures, overlays and scene files; let edits change a star type (CCR-2). |
 | EOWC-CHG-20261204-147 | Add the Ergosphere merger physics: remnant mass, spin and kick fits, ringdown modes, a merger-ringdown waveform matched to the inspiral, and quadrupole strain. |
 | EOWC-CHG-20261204-148 | Add the Ergosphere simulation worker: world state, sliced advance to a target time, capture by horizons, merging, trails and snapshots, with a main-thread fallback. |
+| EOWC-CHG-20261204-149 | Add the Ergosphere camera: orbit and fly rigs from inside a horizon to parsecs, logarithmic speed, guided goTo, mouse, keyboard, touch and pen input, reduced motion. |
