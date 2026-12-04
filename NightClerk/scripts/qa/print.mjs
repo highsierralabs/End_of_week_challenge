@@ -11,7 +11,7 @@ const root=keep?'shots/print':await mkdtemp(join(tmpdir(),'night-clerk-print-'))
 await mkdir(root,{recursive:true});
 const server=await serve(),browser=await chromium.launch();
 try {
-  for(const night of ['0000VSN','D2-00SABLE','C-00SABLE','C2-00SABLE']) {
+  for(const night of ['0000VSN','D2-00SABLE','C-00SABLE','C2-00SABLE','J-0000020']) {
     const player=await browser.newContext();
     const desk=await player.newPage();
     await desk.goto(server.url+'?night='+night);
@@ -44,5 +44,5 @@ try {
     }
     await ctx.close();
   }
-  console.log('PASS four offline handover covers, ten decision cells, 320px layout, eight browser-print editions.');
+  console.log('PASS five offline handover covers, ten decision cells per night, 320px layout and ten browser prints.');
 } finally {await browser.close();await server.close();if(!keep) await rm(root,{recursive:true,force:true});}

@@ -2,6 +2,8 @@ import {isValidMargins} from './margins/margin.js';
 /** @typedef {import('./types.js').Call} Call */
 /** @typedef {import('./types.js').Shift} Shift */
 export const SHIFT_SIZE = 5;
+/** Prefixes are part of the portable format. Old links and shelf keys depend on these values. */
+export const EDITION_PREFIXES = Object.freeze({duty:'',comparison:'C-',relief:'C2-',extended:'D2-',changeover:'J-'});
 export const SAVE_KEY = 'sable-ridge.night-clerk.v1';
 export const ORDERS = Object.freeze([
   {id:'file', label:'File event', short:'File', rule:'A routine or local cause accounts for the signal. Enter it in the station log.'},
@@ -22,10 +24,14 @@ export function newSeed() {
   crypto.getRandomValues(value);
   return value[0];
 }
+/** @param {unknown} value @returns {value is import('./types.js').Edition} */
+function isEdition(value) {
+  return typeof value === 'string' && Object.hasOwn(EDITION_PREFIXES,value);
+}
 /** @returns {Shift} */
 export function blankShift(seed, edition = 'duty') {
   const shift = /** @type {Shift} */ ({version:1, seed:seed >>> 0, calls:[], opened:Array.from({length:SHIFT_SIZE}, () => [])});
-  if (edition === 'comparison' || edition === 'relief' || edition === 'extended') shift.edition = edition;
+  if (edition !== 'duty' && isEdition(edition)) shift.edition = edition;
   return shift;
 }
 export function validSeed(value) {
@@ -33,7 +39,7 @@ export function validSeed(value) {
 }
 export function validShift(value) {
   return value?.version === 1 && validSeed(value.seed)
-    && (value.edition === undefined || value.edition === 'duty' || value.edition === 'comparison' || value.edition === 'relief' || value.edition === 'extended')
+    && (value.edition === undefined || isEdition(value.edition))
     && Array.isArray(value.calls) && value.calls.length <= SHIFT_SIZE
     && value.calls.every(call => ORDERS.some(order => order.id === call))
     && Array.isArray(value.opened) && value.opened.length === SHIFT_SIZE
@@ -57,7 +63,5 @@ export function writeShift(storage, shift) {
 }
 export function nightCode(seed, edition = 'duty') {
   const code = seed.toString(36).toUpperCase().padStart(7,'0');
-  if (edition === 'extended') return 'D2-' + code;
-  if (edition === 'relief') return 'C2-' + code;
-  return edition === 'comparison' ? 'C-' + code : code;
+  return (Object.hasOwn(EDITION_PREFIXES,edition)?EDITION_PREFIXES[edition]:'') + code;
 }

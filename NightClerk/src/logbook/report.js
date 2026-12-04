@@ -1,6 +1,7 @@
 import { ORDERS } from '../core.js';
 import {codeOf} from '../roster/identity.js';
 import {replyFor} from '../roster/dispatch.js';
+import {routeBook} from '../switchboard/book.js';
 import { html, number } from '../desk/format.js';
 import {receiptFor} from '../second-reader/second-reader.js';
 import {evidencePaper} from './packet.js';
@@ -97,7 +98,7 @@ export function handoverDocument(shift, slips) {
     '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Night ' +
     code +
     ' · Dawn handover</title><style>*{box-sizing:border-box}body{background:#f7f5ed;color:#162e38;font:16px/1.5 system-ui,sans-serif;max-width:52rem;padding:1.5rem;margin:auto}h1,h2{font-family:Georgia,serif;line-height:1.15}h1{font-size:3rem;margin:.4rem 0}article{margin:2rem 0;border-top:2px solid #59756c;padding-top:1rem}figure{margin:1rem 0}svg{display:block;width:100%;height:auto}figcaption,small{font:12px/1.45 monospace}dl{display:grid;grid-template-columns:auto 1fr;gap:.2rem 1rem}dd{font-weight:bold;margin:0}header{padding:1rem 0 2rem}.index{width:100%;margin-block:1.5rem}.index caption{font:1.35rem Georgia,serif;padding-bottom:.55rem}.index time{font:90% monospace}.index tr>*{padding:.6rem .45rem}.reader-code{overflow-wrap:anywhere;font-family:monospace}.reader-code b{font:600 .9rem system-ui}a{color:#234e53}h4{margin:1rem 0 .3rem}.receipt{border-top:1px solid #a1ada1;margin-block:1rem}table{border-collapse:collapse;font-size:.9rem;max-width:100%;overflow-wrap:anywhere}caption{text-align:left;font-weight:bold}.receipt table:has(thead th:nth-child(2):last-child) tbody th{width:30%}td,th{text-align:left;vertical-align:top;border-bottom:1px solid #bac6c0;padding:.25rem .5rem}footer{border-top:1px solid #a1ada1;padding:1rem 0}@media print{figure svg rect{fill:#f2f4f2}figure svg polyline{stroke:#214d50}figure svg polyline:nth-of-type(2){stroke:#734720}a[download]{display:none!important}.receipt{break-inside:avoid}body{background:white;max-width:none;font-size:10pt;padding:0}article{break-before:page;margin:0}figure,table,blockquote{break-inside:avoid}h2,h3,h4,caption{break-after:avoid}a{color:inherit}}</style>' + cover(shift,slips) + '<main>' +
-    entries.join('') +
+    entries.join('') + routeBook(slips,{portable:true}) +
     '</main><footer>End of night '+html(code)+'. This standalone copy can be read offline.</footer></html>'
   );
 }

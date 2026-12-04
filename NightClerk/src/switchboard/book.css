@@ -1,0 +1,13 @@
+.switchboard { margin: 16px 0; border-block: 1px solid #9daea1; color: #223c3b; }
+.switchboard > summary { cursor: pointer; font-weight: 650; padding: 13px 0; }
+.switchboard p, .switchboard-stops { font-size: .9rem; line-height: 1.5; }
+.switchboard-stops { list-style: none; margin: 15px 0 22px 6px; padding: 0; }
+.switchboard-stop { position: relative; padding: 0 0 16px 20px; border-left: 2px solid #809c8c; }
+.switchboard-stop:last-child { padding-bottom: 0; border-color: transparent; }
+.switchboard-stop::before { content: ""; position: absolute; left: -6px; top: 13px; width: 10px; height: 10px; border: 2px solid #476854; border-radius: 50%; background: #f7f5ed; }
+.switchboard-heading { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 12px; }
+.switchboard-heading time,.switchboard-stop li time { font: 600 .8rem/1.5 var(--mono,monospace); }
+.switchboard-stop ul { padding-left: 17px; }
+.switchboard-stop li { margin-block: 4px; }
+.switchboard-heading button { text-align: left; padding: 8px 0; }
+@media (forced-colors:active) { .switchboard-stop::before { background: Canvas; border-color: CanvasText; } }

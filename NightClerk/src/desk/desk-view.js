@@ -47,7 +47,7 @@ export function evidence(slip, opened, archived = false) {
           '</span><span class="check-name"><strong>' +
           html(r.label) +
           '</strong><small class="check-purpose">' +
-          html(slip.comparison ? r.instrument : (checkPurpose[r.id] ?? r.instrument)) +
+          html(slip.comparison || slip.changeover ? r.instrument : (checkPurpose[r.id] ?? r.instrument)) +
           '</small></span><span class="reading-state">' +
           (seen ? 'Read' : archived ? 'Unopened' : 'Request') +
           '</span>' +

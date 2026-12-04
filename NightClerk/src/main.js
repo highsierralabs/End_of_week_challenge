@@ -1,4 +1,5 @@
 import { blankShift, newSeed, ORDERS, readShift, writeShift } from './core.js';
+import {routeBook} from './switchboard/book.js';
 import {drawSlips,replyFor} from './roster/dispatch.js';
 import {mountComparisonExhibit} from './comparison/comparison.js';
 import {pickFreshDuty} from './roster/fresh.js';
@@ -187,6 +188,8 @@ function render(focus = false, save=true) {
   const i = state.calls.length;
   const dawn = i === slips.length;
   const time = dawn ? '06:10' : slips[i].time;
+  const deskName=state.edition==='changeover'?'Juniper changeover':
+    ['comparison','relief'].includes(state.edition)?'Comparison desk':'Duty station';
   app.innerHTML =
     '<header><div class="mast"><div class="frame mast-inner"><div class="brand"><span class="brand-mark">' +
     icon('ridge', 28) +
@@ -198,7 +201,7 @@ function render(focus = false, save=true) {
     '<div class="banner ' +
     (dawn ? 'dawn' : '') +
     '"><div class="landscape" id="landscape"></div><div class="frame banner-inner"><div class="hero-copy"><div class="hero-kicker"><i></i>' +
-    (dawn ? 'Day crew · Handover' : (['comparison','relief'].includes(state.edition)?'Night operations · Comparison desk':'Night operations · Duty station')) +
+    (dawn ? 'Day crew · Handover' : 'Night operations · '+deskName) +
     '</div><h1>Night Clerk</h1><p>' +
     (dawn
       ? 'First light at Sable Ridge. The day crew has your log.'
@@ -306,7 +309,7 @@ function mountEvidence(root, slip, recorder) {
       slot.className = 'exhibit-slot';
       const body = item.querySelector('.reading-body');
       body.append(slot);
-      if (slip.comparison || slip.extraDuty) {
+      if (slip.comparison || slip.extraDuty || slip.changeover) {
         mountComparisonExhibit(slot,slip,item.dataset.id);
         recorder.offerPaper(slot,registerPaper(slip.checks.find(reading=>reading.id===item.dataset.id)));
       } else if (item.dataset.id === 'outpost') {
@@ -345,7 +348,7 @@ function dawnView() {
     matches +
     ' of your calls matched the standing orders. Open a slip to compare the evidence with the day crew’s finding.</p></div><button id="next" class="sign">Start another night ' +
     icon('arrow') +
-    '</button></div><div class="handover-tools"><button class="log-button" id="roster">Choose a posting</button><button class="log-button" id="export">Save handover</button><button class="log-button" id="share">Share this night</button></div><div id="second-reader"></div><div class="dawn-list">' +
+    '</button></div><div class="handover-tools"><button class="log-button" id="roster">Choose a posting</button><button class="log-button" id="export">Save handover</button><button class="log-button" id="share">Share this night</button></div><div id="second-reader"></div>' + routeBook(slips) + '<div class="dawn-list">' +
     slips
       .map((s, i) => {
         const agreed = s.expected === state.calls[i];
@@ -493,11 +496,11 @@ function review(index) {
           ORDERS.find((o) => o.id === state.calls[index]).label +
           '. The day crew reviews this at dawn.</p>') +
       marginSummary(state,index,slip) + '<div id="review-recorder"></div>' +
-      evidence(slip, state.opened[index], true) + (dawn?'<div id="light-table"></div>':''),
+      evidence(slip, state.opened[index], true) + (dawn && !slip.changeover?'<div id="light-table"></div>':''),
   );
   modalRecorder = mountStrip(modal.querySelector('#review-recorder'), slip);
   mountEvidence(modal.querySelector('.follow'),slip,modalRecorder);
-  if(dawn) {
+  if(dawn && !slip.changeover) {
     const table=modal.querySelector('#light-table');
     withDeskTools(table,tools=>(slip.comparison?tools.mountRehearing:tools.mountLightTable)(table,slip));
   }
@@ -517,7 +520,7 @@ if (askBeforeSwitch) {
   modal.addEventListener('close', replaceNightUrl, { once: true });
 } else if (requestedCode !== null && requested === null) {
   showModal(
-    '<h2 id="book-title">Unrecognized night code</h2><p>A night link carries seven letters or digits. Fresh duty nights can start with D2-. Comparison nights start with C- or C2-. Your duty desk is ready behind this message.</p>',
+    '<h2 id="book-title">Unrecognized night code</h2><p>A night link carries seven letters or digits. Fresh duty nights can start with D2-. Comparison nights start with C- or C2-. Juniper changeovers start with J-. Your duty desk is ready behind this message.</p>',
   );
   modal.addEventListener('close', replaceNightUrl, { once: true });
 }

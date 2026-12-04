@@ -5,6 +5,8 @@ export interface Slip {
   id: string;
   family: string;
   storyKey?: string;
+  changeover?: boolean;
+  changeLog?: {time:string, entry:string}[];
   extraDuty?: boolean;
   title: string;
   time: string;
@@ -17,5 +19,5 @@ export interface Slip {
   finding: string;
   decisive: string;
 }
-export type Edition = 'duty' | 'extended' | 'comparison' | 'relief';
+export type Edition = 'duty' | 'extended' | 'comparison' | 'relief' | 'changeover';
 export type Shift = {version: 1, seed: number, edition?: Edition, calls: Call[], opened: string[][], margins?: {note:string, cited:string[]}[]};
