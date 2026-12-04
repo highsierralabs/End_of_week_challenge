@@ -1,0 +1,36 @@
+/*
+ * ParamGroup: switches on top, knobs in a row of equal cells that wraps. The panel's natural
+ * width is all its knobs in one row, so neighbouring groups share a line when there is room.
+ */
+
+.ag-pg { --pg-cell: 64px; }
+.ag-pg--sm { --pg-cell: 54px; }
+.ag-pg--lg { --pg-cell: 84px; }
+@media (pointer: coarse) {
+  .ag-pg { --pg-cell: 68px; }
+  .ag-pg--sm { --pg-cell: 60px; }
+}
+
+.ag-pg__switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3) var(--sp-4);
+  padding: 0 var(--sp-2) var(--sp-3);
+  margin-bottom: var(--sp-2);
+  border-bottom: 1px dashed var(--rule);
+}
+
+.ag-pg__knobs {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: var(--sp-2);
+}
+.ag-pg__cell {
+  display: flex;
+  justify-content: center;
+  flex: none;
+  width: var(--pg-cell);
+}
+.ag-pg__cell .ag-tip-anchor { display: flex; justify-content: center; width: 100%; }
+.ag-pg__cell .ag-knob { min-width: 0; width: 100%; }

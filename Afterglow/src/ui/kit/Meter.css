@@ -1,0 +1,59 @@
+/*
+ * Meter: a fixed gradient (hue, hot, clip) under a dark cover that shrinks by transform, with a
+ * ladder of 1 px gaps on top so it reads as segments. Size it from outside (width or height).
+ */
+
+.ag-meter {
+  position: relative;
+  overflow: hidden;
+  background: var(--meter-off);
+  border-radius: 1px;
+  flex: none;
+}
+.ag-meter--vertical { width: 6px; height: 120px; }
+.ag-meter--horizontal { width: 120px; height: 6px; }
+
+.ag-meter__fill,
+.ag-meter__cover,
+.ag-meter__ladder,
+.ag-meter__peak {
+  position: absolute;
+  inset: 0;
+}
+
+.ag-meter--vertical .ag-meter__fill {
+  background: linear-gradient(to top,
+    var(--hue) 0 var(--m-hot),
+    var(--meter-hot) var(--m-hot) var(--m-clip),
+    var(--meter-clip) var(--m-clip));
+}
+.ag-meter--horizontal .ag-meter__fill {
+  background: linear-gradient(to right,
+    var(--hue) 0 var(--m-hot),
+    var(--meter-hot) var(--m-hot) var(--m-clip),
+    var(--meter-clip) var(--m-clip));
+}
+
+.ag-meter__cover {
+  background: var(--meter-off);
+  will-change: transform;
+}
+.ag-meter--vertical .ag-meter__cover { transform-origin: 50% 0; transform: scaleY(1); }
+.ag-meter--horizontal .ag-meter__cover { transform-origin: 100% 50%; transform: scaleX(1); }
+
+.ag-meter--vertical .ag-meter__ladder {
+  background: repeating-linear-gradient(to top, transparent 0 3px, var(--s1) 3px 4px);
+}
+.ag-meter--horizontal .ag-meter__ladder {
+  background: repeating-linear-gradient(to right, transparent 0 3px, var(--s1) 3px 4px);
+}
+
+.ag-meter__peak {
+  will-change: transform;
+  opacity: 0;
+}
+.ag-meter__peak[data-on="1"] { opacity: 1; }
+.ag-meter--vertical .ag-meter__peak { border-top: 2px solid var(--hue); transform: translateY(100%); }
+.ag-meter--horizontal .ag-meter__peak { border-right: 2px solid var(--hue); transform: translateX(-100%); }
+.ag-meter__peak[data-zone="hot"] { border-color: var(--meter-hot); }
+.ag-meter__peak[data-zone="clip"] { border-color: var(--meter-clip); }

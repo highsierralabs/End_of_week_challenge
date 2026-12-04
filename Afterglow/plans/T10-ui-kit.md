@@ -1,7 +1,7 @@
 ---
 id: T10
 title: UI kit and theme
-status: planned
+status: done
 owner: Opus
 owns:
   - src/ui/kit/
@@ -60,12 +60,51 @@ imported once by the app entry (and by the gallery).
 
 ## Progress
 
-- [ ] theme tokens and base styles
-- [ ] Knob, Fader, Meter, drag maths
-- [ ] buttons, toggles, segmented, select, stepper, pad
-- [ ] panel, tabs, toolbar, tooltip, dialog and sheet, menu, toast, progress
-- [ ] icons
-- [ ] ParamGroup
-- [ ] gallery checked in the browser at both sizes
+- [x] theme tokens and base styles
+- [x] Knob, Fader, Meter, drag maths
+- [x] buttons, toggles, segmented, select, stepper, pad
+- [x] panel, tabs, toolbar, tooltip, dialog and sheet, menu, toast, progress
+- [x] icons
+- [x] ParamGroup
+- [x] gallery checked in the browser at both sizes
 
 ## Decision log
+
+- 2026-12-03. Panels are near-black (`--s1`) on a dark indigo ground with a faint 32 px grid, the
+  inverse of the usual raised-card look, so panels read as screens set into the instrument.
+- 2026-12-03. Every colour token is a plain hex or rgba value (no `var()` or `color-mix()`), so
+  canvas views can read them with `readToken()` / `roleColors()`; no `color-mix()` anywhere.
+- 2026-12-03. Hue scoping: `--hue`, `--hue-dim`, `--hue-glow` set by `data-role` / `data-tone` or
+  `roleStyle(tone)`; a tone is a track role or one of `accent`, `ok`, `warn`, `danger`. Mute uses
+  `warn`, solo `ok`, so they never borrow a track's meaning.
+- 2026-12-03. Glow is reserved for active or lit states: an idle knob's sweep, a pad that is only
+  on, and fader fills do not glow; a touched knob, a lit button, an on pad under the playhead do.
+- 2026-12-03. Knob drag is relative and absolute-from-start: 200 px for a continuous full range,
+  28 px per step for stepped specs (96 to 240 px in all), Shift a tenth; Shift changed mid-drag
+  rebases so the value never jumps. Up and right both turn up.
+- 2026-12-03. Commit rule: onInput on every change, onCommit once per gesture and only if the
+  value changed (pointer up, key up or blur, 350 ms after the last wheel event), since each commit
+  is one undo step in the store.
+- 2026-12-03. Double tap or double click resets to the default, detected in pointerdown (not the
+  dblclick event) so it works the same for touch.
+- 2026-12-03. Wheel always acts on a knob or fader under the pointer and prevents page scroll, as
+  the plan asks; stepped specs accumulate 50 px per step so trackpads do not spin enums.
+- 2026-12-03. A range is bipolar (drawn from zero) when lin, crossing zero and not in dB: gain is
+  a level from the bottom, pan and envelope amount sweep from the centre.
+- 2026-12-03. Meters show linear level on a -48..+6 dB scale; hue below -6 dB, hot to 0 dB, red
+  above. A Signal level is applied by two transforms outside Preact's render, so meters cost no
+  layout and no re-render.
+- 2026-12-03. Faders move relative to the drag (thumb follows the finger 1:1 over the track), never
+  jump to the pressed point.
+- 2026-12-03. ParamGroup puts bool and enum controls in a row above the knobs: enums with at most
+  4 options and 18 characters become Segmented, others a native Select. Knob cells are a fixed
+  64 px (68 on touch) so knobs of neighbouring panels line up.
+- 2026-12-03. Dialog makes every other child of `<body>` inert and restores focus in a layout
+  effect (same frame). Menu and Tooltip portal into the nearest open dialog (`portalHost`), else
+  `<body>`, so they work inside a dialog. Sheet is a centred dialog at 641 px and wider, a bottom
+  sheet below.
+- 2026-12-03. Coarse pointers raise control heights to 40 to 48 px, pads to 40 px and each
+  Segmented option to 40 by 40 (`--touch-min`); inputs use 16 px text there so phones do not zoom.
+- 2026-12-03. Display type prefers Bahnschrift / DIN Alternate (system fonts with a technical
+  DIN feel) and falls back to the UI stack; values use the monospace stack with tabular numerals.
+

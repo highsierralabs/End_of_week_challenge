@@ -1,0 +1,43 @@
+// Toast: short notes that appear at the bottom and go away by themselves ("Link copied",
+// "Saved"). `toast(message)` from anywhere; `<ToastHost />` mounted once by the app renders
+// them in a polite live region, so screen readers announce them without moving focus.
+//
+// Before changing it: the live region must exist before the first toast arrives, or the first
+// announcement is lost; that is why ToastHost always renders its container, even when empty.
+
+import { signal } from '@preact/signals';
+import { type Tone, toneStyle } from './roles';
+import './overlay.css';
+
+export interface ToastItem {
+  id: number;
+  message: string;
+  tone?: Tone;
+}
+
+export const toasts = signal<readonly ToastItem[]>([]);
+let seq = 0;
+
+/** Show a short message for `ms` (default 3.2 s). Returns a function that dismisses it early. */
+export function toast(message: string, opts: { tone?: Tone; ms?: number } = {}): () => void {
+  const id = ++seq;
+  toasts.value = [...toasts.value.slice(-2), { id, message, tone: opts.tone }];
+  const dismiss = () => {
+    toasts.value = toasts.value.filter((t) => t.id !== id);
+  };
+  setTimeout(dismiss, opts.ms ?? 3200);
+  return dismiss;
+}
+
+export function ToastHost() {
+  return (
+    <div class="ag-toasts" role="status" aria-live="polite">
+      {toasts.value.map((t) => (
+        <div class="ag-toast" key={t.id} style={toneStyle(t.tone)}>
+          <span class="ag-toast__led" aria-hidden="true" />
+          {t.message}
+        </div>
+      ))}
+    </div>
+  );
+}

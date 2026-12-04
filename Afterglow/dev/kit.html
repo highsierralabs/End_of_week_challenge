@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Afterglow kit</title>
+    <!--
+      The UI kit gallery (plan T10): every component in every state on the real theme, with a
+      mocked synth panel, an eight-strip mixer and a moving step grid. Dev only; never built.
+      Layout styles for the gallery itself live here and use the theme tokens only.
+    -->
+    <style>
+      .kg {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 0 var(--sp-6) var(--sp-8);
+      }
+      .kg-top {
+        position: sticky;
+        top: 0;
+        z-index: var(--z-raised);
+        display: flex;
+        align-items: center;
+        gap: var(--sp-5);
+        flex-wrap: wrap;
+        padding: var(--sp-3) var(--sp-6);
+        background: var(--s1);
+        border-bottom: 1px solid var(--rule);
+      }
+      .kg-brand {
+        display: flex;
+        align-items: baseline;
+        gap: var(--sp-3);
+        margin-right: auto;
+      }
+      .kg-brand h1 {
+        font-family: var(--font-display);
+        font-size: var(--fs-lg);
+        font-weight: 600;
+        letter-spacing: 0.3em;
+        text-transform: uppercase;
+        color: var(--text);
+      }
+      .kg-brand h1 span { color: var(--accent); text-shadow: 0 0 12px var(--accent-glow); }
+      .kg-brand p { font-size: var(--fs-xs); color: var(--text-faint); }
+      .kg-transport { display: flex; align-items: center; gap: var(--sp-2); }
+      .kg-pos {
+        display: inline-flex;
+        align-items: center;
+        height: var(--ctl-h);
+        padding: 0 var(--sp-4);
+        border: 1px solid var(--rule);
+        border-radius: var(--r-2);
+        background: var(--s2);
+        color: var(--text);
+        font-size: var(--fs-md);
+        min-width: 92px;
+        justify-content: center;
+      }
+
+      .kg-section { margin-top: var(--sp-7); }
+      .kg-h {
+        display: flex;
+        align-items: baseline;
+        gap: var(--sp-4);
+        margin-bottom: var(--sp-4);
+        padding-bottom: var(--sp-2);
+        border-bottom: 1px solid var(--rule);
+      }
+      .kg-h h2 {
+        font-family: var(--font-display);
+        font-size: var(--fs-sm);
+        font-weight: 600;
+        letter-spacing: var(--tracking-caps);
+        text-transform: uppercase;
+        color: var(--text);
+      }
+      .kg-h p { font-size: var(--fs-xs); color: var(--text-faint); }
+
+      .kg-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); }
+      @media (min-width: 1180px) { .kg-two { grid-template-columns: auto minmax(0, 1fr); } }
+
+      .kg-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+      .kg-row + .kg-row { margin-top: var(--sp-4); }
+      .kg-cap { font-size: var(--fs-xs); color: var(--text-faint); min-width: 72px; }
+      .kg-stack { display: flex; flex-direction: column; gap: var(--sp-4); }
+      .kg-stack > .ag-toggle, .kg-stack > .ag-btn { align-self: flex-start; }
+
+      /* Colours. */
+      .kg-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
+      .kg-swatch {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        grid-template-rows: 44px auto;
+        border: 1px solid var(--rule);
+        border-radius: var(--r-2);
+        background: var(--s1);
+        overflow: hidden;
+      }
+      .kg-swatch i { display: block; }
+      .kg-swatch i:nth-child(1) { background: var(--hue); }
+      .kg-swatch i:nth-child(2) { background: var(--hue-dim); }
+      .kg-swatch i:nth-child(3) { background: var(--s1); box-shadow: inset 0 0 14px var(--hue-glow); }
+      .kg-swatch span {
+        grid-column: 1 / -1;
+        display: flex;
+        justify-content: space-between;
+        padding: var(--sp-2) var(--sp-3);
+        font-size: var(--fs-xs);
+        color: var(--text-dim);
+        border-top: 1px solid var(--rule);
+      }
+      .kg-swatch span b { color: var(--hue); font-weight: 600; }
+      .kg-surfaces { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-4); }
+      .kg-surface {
+        display: flex;
+        align-items: flex-end;
+        width: 104px;
+        height: 56px;
+        padding: var(--sp-2) var(--sp-3);
+        border: 1px solid var(--rule);
+        border-radius: var(--r-2);
+        font-size: var(--fs-2xs);
+        color: var(--text-dim);
+      }
+
+      /* Synth panel. */
+      .kg-synth { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-start; }
+      .kg-synth > .ag-panel { flex: 1 1 auto; }
+
+      /* Mixer. */
+      .kg-mixer-scroll { overflow-x: auto; padding-bottom: var(--sp-2); }
+      .kg-mixer {
+        display: flex;
+        width: max-content;
+        border: 1px solid var(--rule);
+        border-radius: var(--r-2);
+        background: var(--s1);
+      }
+      .kg-strip {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--sp-2);
+        width: 80px;
+        padding: var(--sp-3) var(--sp-1) var(--sp-3);
+      }
+      .kg-strip + .kg-strip { border-left: 1px solid var(--rule); }
+      .kg-strip::before {
+        content: "";
+        position: absolute;
+        top: -1px;
+        left: 10px;
+        right: 10px;
+        height: 2px;
+        background: var(--hue);
+        opacity: 0.85;
+      }
+      .kg-strip[data-hot]::before { box-shadow: 0 0 8px var(--hue-glow); opacity: 1; }
+      .kg-strip-name {
+        width: 100%;
+        text-align: center;
+        font-family: var(--font-display);
+        font-size: var(--fs-2xs);
+        font-weight: 600;
+        letter-spacing: var(--tracking-caps);
+        text-transform: uppercase;
+        color: var(--text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .kg-strip-sends { display: flex; flex-direction: column; align-items: center; gap: 0; padding: var(--sp-1) 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); width: 100%; }
+      .kg-strip-ms { display: flex; gap: var(--sp-1); }
+      .kg-strip-ms .ag-toggle { width: 30px; }
+      .kg-master { background: var(--s2); }
+      .kg-master-space { flex: 1 1 auto; }
+      .kg-master .kg-strip-name { color: var(--accent); }
+
+      /* Step grid. */
+      .kg-grid-scroll { overflow-x: auto; padding-bottom: var(--sp-2); }
+      .kg-grid {
+        display: grid;
+        grid-template-columns: 72px repeat(16, auto);
+        gap: 3px;
+        width: max-content;
+        align-items: center;
+      }
+      .kg-grid .kg-beatgap { padding-left: 5px; }
+      .kg-lane { font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; padding-right: var(--sp-2); }
+      .kg-steps { display: contents; }
+      .kg-grid [role="gridcell"] { display: block; line-height: 0; }
+      .kg-songgrid {
+        display: grid;
+        grid-template-columns: 80px repeat(4, minmax(110px, 1fr));
+        gap: 4px;
+        align-items: center;
+      }
+      .kg-songgrid .ag-pad--slot { width: 100%; }
+      .kg-sechead { font-size: var(--fs-xs); color: var(--text-faint); padding-left: var(--sp-2); }
+
+      /* Icons. */
+      .kg-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: var(--sp-2); }
+      .kg-icon {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--sp-2);
+        padding: var(--sp-3) var(--sp-2);
+        border: 1px solid var(--rule);
+        border-radius: var(--r-2);
+        background: var(--s1);
+        color: var(--text);
+        font-size: var(--fs-2xs);
+      }
+      .kg-icon span { color: var(--text-faint); }
+
+      /* Type. */
+      .kg-type { display: grid; gap: var(--sp-3); }
+      .kg-type .t-title { font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 600; letter-spacing: 0.04em; }
+      .kg-type .t-body { font-size: var(--fs-md); color: var(--text-dim); max-width: 60ch; }
+      .kg-type .t-faint { font-size: var(--fs-sm); color: var(--text-faint); }
+      .kg-type .t-num { font-size: var(--fs-xl); color: var(--text); }
+
+      .kg-demo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+      @media (min-width: 900px) { .kg-demo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      .kg-counts { font-size: var(--fs-xs); color: var(--text-faint); margin-top: var(--sp-3); }
+      .kg-counts b { color: var(--text); font-weight: 500; }
+
+      .kg-phonebar { max-width: 420px; border: 1px solid var(--rule); border-radius: var(--r-2); overflow: hidden; }
+
+      @media (max-width: 640px) {
+        .kg { padding: 0 var(--sp-4) var(--sp-8); }
+        .kg-top { position: static; padding: var(--sp-3) var(--sp-4); gap: var(--sp-3); }
+        .kg-brand p { display: none; }
+        .kg-section { margin-top: var(--sp-6); }
+        .kg-songgrid { grid-template-columns: 56px repeat(4, minmax(96px, 1fr)); }
+        .kg-swatches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="kit"></div>
+    <script type="module" src="./kit.tsx"></script>
+  </body>
+</html>

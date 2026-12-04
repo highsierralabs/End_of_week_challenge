@@ -1,0 +1,110 @@
+/*
+ * Knob. Sizes come from --knob-sm/md/lg (raised on coarse pointers); colours from --hue.
+ * The sweep glows only while the knob is active or focused: thirty idle knobs stay calm.
+ */
+
+.ag-knob {
+  --knob-d: var(--knob-md);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: calc(var(--knob-d) + 22px);
+  padding: var(--sp-2) var(--sp-1) var(--sp-1);
+  border-radius: var(--r-2);
+  cursor: ns-resize;
+  outline-offset: 0;
+  vertical-align: top;
+}
+.ag-knob--sm { --knob-d: var(--knob-sm); gap: var(--sp-1); }
+.ag-knob--lg { --knob-d: var(--knob-lg); }
+
+.ag-knob[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+
+.ag-knob__dial {
+  display: block;
+  width: var(--knob-d);
+  height: var(--knob-d);
+  overflow: visible;
+}
+
+.ag-knob__track {
+  fill: none;
+  stroke: var(--s4);
+  stroke-width: 3.25;
+}
+.ag-knob--sm .ag-knob__track,
+.ag-knob--sm .ag-knob__sweep { stroke-width: 4; }
+
+.ag-knob__sweep {
+  fill: none;
+  stroke: var(--hue);
+  stroke-width: 3.25;
+  transition: filter var(--dur) var(--ease);
+}
+
+.ag-knob__mark { fill: var(--text-faint); }
+
+.ag-knob__body {
+  fill: var(--s2);
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+  transition: stroke var(--dur-fast) var(--ease);
+}
+
+.ag-knob__pointer {
+  stroke: var(--text);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+}
+.ag-knob--sm .ag-knob__pointer { stroke-width: 3; }
+
+.ag-knob__text {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  height: 15px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.ag-knob__label,
+.ag-knob__value {
+  grid-area: 1 / 1;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.ag-knob__label {
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+.ag-knob__value {
+  font-size: var(--fs-xs);
+  color: var(--text);
+  opacity: 0;
+  padding: 0 3px;
+  border-radius: var(--r-1);
+  background: var(--s1);
+}
+
+/* Show the value while touched, hovered (fine pointers) or focused. */
+.ag-knob[data-active] .ag-knob__value,
+.ag-knob:focus-visible .ag-knob__value,
+.ag-knob--show .ag-knob__value { opacity: 1; }
+.ag-knob[data-active] .ag-knob__label,
+.ag-knob:focus-visible .ag-knob__label,
+.ag-knob--show .ag-knob__label { opacity: 0; }
+@media (hover: hover) {
+  .ag-knob:hover .ag-knob__value { opacity: 1; }
+  .ag-knob:hover .ag-knob__label { opacity: 0; }
+  .ag-knob:hover .ag-knob__body { stroke: var(--rule-bright); }
+}
+
+/* Shown values sit under a small label instead of replacing it. */
+.ag-knob--show .ag-knob__text { height: 28px; grid-template-rows: 13px 15px; }
+.ag-knob--show .ag-knob__label { grid-area: 1 / 1; opacity: 1; font-size: var(--fs-2xs); line-height: 13px; }
+.ag-knob--show .ag-knob__value { grid-area: 2 / 1; background: none; }
+@media (hover: hover) { .ag-knob--show:hover .ag-knob__label { opacity: 1; } }
+
+.ag-knob[data-active] .ag-knob__sweep,
+.ag-knob:focus-visible .ag-knob__sweep { filter: drop-shadow(0 0 3px var(--hue-glow)); }
+.ag-knob[data-active] .ag-knob__body,
+.ag-knob:focus-visible .ag-knob__body { stroke: var(--hue); }

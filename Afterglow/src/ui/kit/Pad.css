@@ -1,0 +1,66 @@
+/*
+ * Pad states, drawn by data attributes: data-on, data-accent, data-playing, data-beat.
+ * Glow appears only on an on pad under the playhead: a full grid of lit pads stays calm.
+ */
+
+.ag-pad {
+  position: relative;
+  width: var(--pad-size);
+  height: var(--pad-size);
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--s2);
+  color: var(--text-dim);
+  flex: none;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.ag-pad--slot {
+  width: auto;
+  min-width: calc(var(--pad-size) * 2.5);
+  padding: 0 var(--sp-3);
+  text-align: left;
+  display: inline-flex;
+  align-items: center;
+}
+.ag-pad__text {
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ag-pad[data-beat] { background: var(--s3); }
+
+@media (hover: hover) {
+  .ag-pad:hover:not(:disabled) { border-color: var(--rule-bright); }
+}
+
+/* On: filled in the hue's dim with a lit edge, and an inner bar of full hue. */
+.ag-pad[data-on] {
+  background: var(--hue-dim);
+  border-color: var(--hue);
+  color: var(--text);
+}
+.ag-pad--step[data-on]::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 1px;
+  background: var(--hue);
+  opacity: 0.55;
+}
+.ag-pad--step[data-on][data-accent]::after { opacity: 1; }
+
+/* The playhead's column. */
+.ag-pad[data-playing] { border-color: var(--rule-bright); background: var(--s4); }
+.ag-pad[data-playing][data-on] {
+  background: var(--hue);
+  border-color: var(--hue);
+  box-shadow: 0 0 10px var(--hue-glow), 0 0 2px var(--hue-glow);
+  color: var(--text-on-hue);
+}
+.ag-pad--step[data-playing][data-on]::after { background: var(--text); opacity: 0.35; }
+
+.ag-pad:active:not(:disabled) { transform: translateY(0.5px); }
+.ag-pad:disabled { opacity: 0.4; }

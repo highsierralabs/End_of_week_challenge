@@ -1,0 +1,59 @@
+/* Spinner and progress. */
+
+.ag-spinner {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+.ag-spinner svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: ag-spin 0.9s linear infinite;
+}
+.ag-spinner__track { fill: none; stroke: var(--s4); stroke-width: 2.5; }
+.ag-spinner__arc {
+  fill: none;
+  stroke: var(--hue);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 2px var(--hue-glow));
+}
+@keyframes ag-spin { to { transform: rotate(360deg); } }
+
+.ag-progress { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.ag-progress__text {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+.ag-progress__bar {
+  position: relative;
+  height: 4px;
+  border-radius: var(--r-round);
+  background: var(--s4);
+  overflow: hidden;
+}
+.ag-progress__fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  background: var(--hue);
+  box-shadow: 0 0 8px var(--hue-glow);
+  transition: transform var(--dur) var(--ease);
+}
+.ag-progress__bar--busy .ag-progress__fill {
+  right: auto;
+  width: 35%;
+  animation: ag-busy 1.3s var(--ease) infinite;
+}
+@keyframes ag-busy {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(290%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ag-progress__bar--busy .ag-progress__fill { animation: none; width: 100%; opacity: 0.5; }
+  .ag-spinner svg { animation: none; }
+}

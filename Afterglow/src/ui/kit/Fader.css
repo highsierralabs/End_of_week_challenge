@@ -1,0 +1,139 @@
+/*
+ * Fader. --n is the value 0..1 and --o the origin, both set inline; --fader-len the track
+ * length. The thumb travels over (length - thumb size) so its centre line meets the groove ends.
+ */
+
+.ag-fader {
+  --thumb-a: 14px;   /* thumb size along the track */
+  --thumb-b: 26px;   /* thumb size across it */
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+@media (pointer: coarse) {
+  .ag-fader { --thumb-a: 18px; --thumb-b: 34px; }
+}
+.ag-fader--vertical { flex-direction: column; }
+.ag-fader--horizontal { flex-direction: row-reverse; }
+.ag-fader[aria-disabled="true"] { opacity: 0.4; pointer-events: none; }
+
+.ag-fader__body { display: flex; gap: var(--sp-1); }
+.ag-fader--vertical .ag-fader__body { height: var(--fader-len); }
+.ag-fader--horizontal .ag-fader__body { width: var(--fader-len); flex-direction: column; }
+
+.ag-fader__control {
+  position: relative;
+  border-radius: var(--r-1);
+}
+.ag-fader--vertical .ag-fader__control { width: var(--fader-w); height: 100%; cursor: ns-resize; }
+.ag-fader--horizontal .ag-fader__control { height: var(--fader-w); width: 100%; cursor: ew-resize; }
+
+.ag-fader__scale,
+.ag-fader__groove { position: absolute; pointer-events: none; }
+.ag-fader--vertical .ag-fader__scale { left: 0; right: 0; top: calc(var(--thumb-a) / 2); bottom: calc(var(--thumb-a) / 2); }
+.ag-fader--horizontal .ag-fader__scale { top: 0; bottom: 0; left: calc(var(--thumb-a) / 2); right: calc(var(--thumb-a) / 2); }
+
+.ag-fader__tick {
+  position: absolute;
+  --tick: var(--rule-strong);
+}
+.ag-fader--vertical .ag-fader__tick {
+  left: 3px;
+  right: 3px;
+  height: 1px;
+  bottom: calc(var(--t) * 100%);
+  background: linear-gradient(90deg, var(--tick) 0 6px, transparent 6px calc(100% - 6px), var(--tick) calc(100% - 6px));
+}
+.ag-fader--horizontal .ag-fader__tick {
+  top: 3px;
+  bottom: 3px;
+  width: 1px;
+  left: calc(var(--t) * 100%);
+  background: linear-gradient(180deg, var(--tick) 0 6px, transparent 6px calc(100% - 6px), var(--tick) calc(100% - 6px));
+}
+.ag-fader__tick--unity { --tick: var(--text-faint); }
+
+.ag-fader__groove {
+  background: var(--s4);
+  border-radius: 1px;
+}
+.ag-fader--vertical .ag-fader__groove { left: calc(50% - 1px); width: 2px; top: calc(var(--thumb-a) / 2); bottom: calc(var(--thumb-a) / 2); }
+.ag-fader--horizontal .ag-fader__groove { top: calc(50% - 1px); height: 2px; left: calc(var(--thumb-a) / 2); right: calc(var(--thumb-a) / 2); }
+
+.ag-fader__fill {
+  position: absolute;
+  background: var(--hue);
+  border-radius: 1px;
+}
+.ag-fader--vertical .ag-fader__fill {
+  left: 0;
+  right: 0;
+  bottom: calc(min(var(--n), var(--o)) * 100%);
+  top: calc((1 - max(var(--n), var(--o))) * 100%);
+}
+.ag-fader--horizontal .ag-fader__fill {
+  top: 0;
+  bottom: 0;
+  left: calc(min(var(--n), var(--o)) * 100%);
+  right: calc((1 - max(var(--n), var(--o))) * 100%);
+}
+
+.ag-fader__thumb {
+  position: absolute;
+  background: linear-gradient(180deg, var(--s4), var(--s3));
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--r-1);
+  box-shadow: var(--shadow-thumb);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.ag-fader__thumb::after {
+  content: "";
+  position: absolute;
+  background: var(--hue);
+}
+.ag-fader--vertical .ag-fader__thumb {
+  width: var(--thumb-b);
+  height: var(--thumb-a);
+  left: calc(50% - var(--thumb-b) / 2);
+  bottom: calc(var(--n) * (100% - var(--thumb-a)));
+}
+.ag-fader--vertical .ag-fader__thumb::after { left: 3px; right: 3px; top: calc(50% - 1px); height: 2px; }
+.ag-fader--horizontal .ag-fader__thumb {
+  height: var(--thumb-b);
+  width: var(--thumb-a);
+  top: calc(50% - var(--thumb-b) / 2);
+  left: calc(var(--n) * (100% - var(--thumb-a)));
+}
+.ag-fader--horizontal .ag-fader__thumb::after { top: 3px; bottom: 3px; left: calc(50% - 1px); width: 2px; }
+
+@media (hover: hover) {
+  .ag-fader__control:hover .ag-fader__thumb { border-color: var(--text-dim); }
+}
+.ag-fader__control[data-active] .ag-fader__thumb,
+.ag-fader__control:focus-visible .ag-fader__thumb {
+  border-color: var(--hue);
+  box-shadow: var(--shadow-thumb), 0 0 10px var(--hue-glow);
+}
+.ag-fader__control[data-active] .ag-fader__fill { box-shadow: 0 0 6px var(--hue-glow); }
+
+.ag-fader--vertical .ag-fader__meter {
+  height: calc(100% - var(--thumb-a));
+  margin-top: calc(var(--thumb-a) / 2);
+  width: 5px;
+}
+.ag-fader--horizontal .ag-fader__meter {
+  width: calc(100% - var(--thumb-a));
+  margin-left: calc(var(--thumb-a) / 2);
+  height: 5px;
+}
+
+.ag-fader__readout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.ag-fader--horizontal .ag-fader__readout { align-items: flex-start; min-width: 64px; }
+.ag-fader__label { font-size: var(--fs-xs); color: var(--text-dim); }
+.ag-fader__value { font-size: var(--fs-xs); color: var(--text); }

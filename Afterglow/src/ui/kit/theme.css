@@ -1,0 +1,285 @@
+/*
+ * Afterglow theme: the "neon grid" look (architecture section 7) as CSS custom properties, plus
+ * the base styles every view sits on. Imported once by the app entry and by the kit gallery.
+ *
+ * Before changing it: views and kit components use these tokens and never raw colours, so a
+ * value changed here changes the whole studio. The role hues carry meaning (one hue per track
+ * role, used for its clips, pads, meters and knobs); keep the eight of them distinct from each
+ * other and from the status tones, and keep text at 4.5:1 or better on the panel colours.
+ * Canvas code reads the same values through readToken() and roleColors() in roles.ts, so every
+ * colour token is a plain hex or rgba value, never a var() or color-mix() expression.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Ground and surfaces. The ground is dark indigo; panels sit on it as near-black screens. */
+  --ground: #100d27;
+  --ground-deep: #0a0819;
+  --grid-line: rgba(132, 112, 255, 0.07);
+  --s1: #08080f;          /* panel */
+  --s2: #11101b;          /* well: control bodies, pad off, inputs */
+  --s3: #1a1828;          /* raised: buttons, hover */
+  --s4: #262339;          /* pressed, selected, popover hover */
+  --overlay: #0c0b16;     /* menus, dialogs, tooltips */
+  --scrim: rgba(5, 4, 14, 0.72);
+
+  /* Rules: thin lines that divide and outline. */
+  --rule: rgba(150, 132, 255, 0.15);
+  --rule-strong: rgba(160, 144, 255, 0.3);
+  --rule-bright: rgba(186, 174, 255, 0.55);
+
+  /* Text, measured on --s1 and --ground: primary 15:1, dim 8:1, faint 4.8:1. */
+  --text: #ebe9ff;
+  --text-dim: #a8a4cc;
+  --text-faint: #7f7ba4;
+  --text-on-hue: #07060d;
+
+  /* Global accent, used where no track role applies (transport, tabs, the gallery). */
+  --accent: #8b95ff;
+  --accent-dim: #2f3257;
+  --accent-glow: rgba(139, 149, 255, 0.5);
+
+  /* Status tones. */
+  --ok: #5cffa8;
+  --ok-dim: #1e5038;
+  --ok-glow: rgba(92, 255, 168, 0.45);
+  --warn: #ffb547;
+  --warn-dim: #55401f;
+  --warn-glow: rgba(255, 181, 71, 0.45);
+  --danger: #ff4d6a;
+  --danger-dim: #561e2a;
+  --danger-glow: rgba(255, 77, 106, 0.5);
+
+  /* Role hues: base, dim (an unlit fill of the same hue, about 30% over a panel) and glow. */
+  --role-drums: #ff4fd8;
+  --role-drums-dim: #531e4b;
+  --role-drums-glow: rgba(255, 79, 216, 0.5);
+  --role-bass: #ff8a3d;
+  --role-bass-dim: #53301d;
+  --role-bass-glow: rgba(255, 138, 61, 0.5);
+  --role-chords: #a77bff;
+  --role-chords-dim: #382b57;
+  --role-chords-glow: rgba(167, 123, 255, 0.5);
+  --role-arp: #3de0ff;
+  --role-arp-dim: #194a57;
+  --role-arp-glow: rgba(61, 224, 255, 0.5);
+  --role-lead: #ffe14d;
+  --role-lead-dim: #534a22;
+  --role-lead-glow: rgba(255, 225, 77, 0.45);
+  --role-pad: #2ee6c0;
+  --role-pad-dim: #144b44;
+  --role-pad-glow: rgba(46, 230, 192, 0.45);
+  --role-keys: #6dff7a;
+  --role-keys-dim: #27532f;
+  --role-keys-glow: rgba(109, 255, 122, 0.45);
+  --role-fx: #f2f0ff;
+  --role-fx-dim: #4f4e57;
+  --role-fx-glow: rgba(242, 240, 255, 0.4);
+
+  /* The current hue: a subtree sets these through data-role, data-tone or roleStyle(). */
+  --hue: var(--accent);
+  --hue-dim: var(--accent-dim);
+  --hue-glow: var(--accent-glow);
+
+  /* Meters: the hue below -6 dB, hot from -6 to 0 dB, clip above. */
+  --meter-hot: #ffc04d;
+  --meter-clip: #ff4d6a;
+  --meter-off: #14121f;
+
+  /* Focus ring: bright, neutral, never a role hue. */
+  --focus: #dcd6ff;
+
+  /* Type. System stacks only. The display stack prefers a DIN-like face where one exists. */
+  --font-ui: ui-sans-serif, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif;
+  --font-display: Bahnschrift, "DIN Alternate", "Barlow", "Roboto Condensed", ui-sans-serif, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "Roboto Mono", "Liberation Mono", monospace;
+  --fs-2xs: 10px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 28px;
+  --lh: 1.4;
+  --tracking-caps: 0.14em;
+
+  /* Spacing scale. */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 8px;
+  --sp-4: 12px;
+  --sp-5: 16px;
+  --sp-6: 24px;
+  --sp-7: 32px;
+  --sp-8: 48px;
+
+  /* Radii: small, this look is crisp. */
+  --r-1: 2px;
+  --r-2: 4px;
+  --r-3: 6px;
+  --r-round: 999px;
+
+  /* Control sizes. Coarse pointers raise them to the 40 px touch minimum (below). */
+  --ctl-h-sm: 26px;
+  --ctl-h: 32px;
+  --ctl-h-lg: 40px;
+  --touch: 32px;
+  --touch-min: 40px;      /* the smallest touch target on a coarse pointer */
+  --pad-size: 28px;
+  --knob-sm: 30px;
+  --knob-md: 42px;
+  --knob-lg: 60px;
+  --fader-w: 36px;
+
+  /* Layers. */
+  --z-raised: 10;
+  --z-menu: 100;
+  --z-tooltip: 200;
+  --z-dialog: 300;
+  --z-toast: 400;
+
+  /* Motion. */
+  --dur-fast: 90ms;
+  --dur: 160ms;
+  --dur-slow: 280ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Shadows: a thumb lifted off its groove, and popups lifted off the page. */
+  --shadow-thumb: 0 2px 6px rgba(0, 0, 0, 0.6);
+  --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.4);
+
+  /* Glow recipes: used on lit things only. */
+  --glow-sm: 0 0 6px var(--hue-glow);
+  --glow: 0 0 12px var(--hue-glow);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --ctl-h-sm: 40px;
+    --ctl-h: 44px;
+    --ctl-h-lg: 48px;
+    --touch: 44px;
+    --pad-size: 40px;
+    --knob-sm: 36px;
+    --knob-md: 44px;
+    --knob-lg: 60px;
+    --fader-w: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+    --dur-slow: 0ms;
+  }
+}
+
+/* Role and tone scopes: any control inside takes the colour. */
+[data-role="drums"] { --hue: var(--role-drums); --hue-dim: var(--role-drums-dim); --hue-glow: var(--role-drums-glow); }
+[data-role="bass"] { --hue: var(--role-bass); --hue-dim: var(--role-bass-dim); --hue-glow: var(--role-bass-glow); }
+[data-role="chords"] { --hue: var(--role-chords); --hue-dim: var(--role-chords-dim); --hue-glow: var(--role-chords-glow); }
+[data-role="arp"] { --hue: var(--role-arp); --hue-dim: var(--role-arp-dim); --hue-glow: var(--role-arp-glow); }
+[data-role="lead"] { --hue: var(--role-lead); --hue-dim: var(--role-lead-dim); --hue-glow: var(--role-lead-glow); }
+[data-role="pad"] { --hue: var(--role-pad); --hue-dim: var(--role-pad-dim); --hue-glow: var(--role-pad-glow); }
+[data-role="keys"] { --hue: var(--role-keys); --hue-dim: var(--role-keys-dim); --hue-glow: var(--role-keys-glow); }
+[data-role="fx"] { --hue: var(--role-fx); --hue-dim: var(--role-fx-dim); --hue-glow: var(--role-fx-glow); }
+[data-tone="accent"] { --hue: var(--accent); --hue-dim: var(--accent-dim); --hue-glow: var(--accent-glow); }
+[data-tone="ok"] { --hue: var(--ok); --hue-dim: var(--ok-dim); --hue-glow: var(--ok-glow); }
+[data-tone="warn"] { --hue: var(--warn); --hue-dim: var(--warn-dim); --hue-glow: var(--warn-glow); }
+[data-tone="danger"] { --hue: var(--danger); --hue-dim: var(--danger-dim); --hue-glow: var(--danger-glow); }
+
+/* Base. */
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--ground-deep);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  color: var(--text);
+  background-color: var(--ground);
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px),
+    radial-gradient(120% 70% at 50% 0%, var(--ground) 0%, var(--ground-deep) 100%);
+  background-size: 32px 32px, 32px 32px, 100% 100%;
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, h3, h4 { margin: 0; font-weight: 600; line-height: 1.2; }
+p { margin: 0; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+
+::selection { background: rgba(139, 149, 255, 0.35); color: var(--text); }
+
+:focus { outline: none; }
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Scrollbars: thin and quiet. */
+* { scrollbar-width: thin; scrollbar-color: var(--s4) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--s4); border-radius: var(--r-round); }
+::-webkit-scrollbar-thumb:hover { background: var(--rule-bright); }
+
+/* Shared helpers. */
+.ag-drag {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.ag-caps {
+  font-family: var(--font-display);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.ag-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

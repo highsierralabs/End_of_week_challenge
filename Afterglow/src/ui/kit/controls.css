@@ -1,0 +1,274 @@
+/*
+ * Buttons, toggles, segmented controls, selects, steppers and text fields. One height scale
+ * (--ctl-h-sm, --ctl-h, --ctl-h-lg, raised to 40 px and more on coarse pointers) so a toolbar of
+ * mixed controls lines up.
+ */
+
+/* Button. */
+.ag-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  height: var(--ctl-h);
+  min-width: var(--ctl-h);
+  padding: 0 var(--sp-4);
+  border: 1px solid transparent;
+  border-radius: var(--r-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.ag-btn--sm { height: var(--ctl-h-sm); min-width: var(--ctl-h-sm); padding: 0 var(--sp-3); gap: var(--sp-2); font-size: var(--fs-xs); }
+.ag-btn--lg { height: var(--ctl-h-lg); min-width: var(--ctl-h-lg); padding: 0 var(--sp-5); font-size: var(--fs-md); }
+.ag-btn--icon { padding: 0; }
+.ag-btn__text { display: inline-flex; align-items: center; gap: var(--sp-2); }
+
+.ag-btn--solid {
+  background: var(--s3);
+  border-color: var(--rule-strong);
+  color: var(--text);
+}
+.ag-btn--ghost {
+  background: transparent;
+  color: var(--text-dim);
+}
+.ag-btn--lit {
+  background: var(--hue-dim);
+  border-color: var(--hue);
+  color: var(--text);
+  box-shadow: 0 0 12px var(--hue-glow), inset 0 0 8px var(--hue-glow);
+}
+.ag-btn--lit .ag-icon { color: var(--hue); }
+
+@media (hover: hover) {
+  .ag-btn--solid:hover:not(:disabled) { background: var(--s4); border-color: var(--rule-bright); }
+  .ag-btn--ghost:hover:not(:disabled) { background: var(--s3); color: var(--text); }
+}
+.ag-btn--solid:active:not(:disabled) { background: var(--s2); }
+.ag-btn--ghost:active:not(:disabled) { background: var(--s4); }
+.ag-btn[aria-pressed="true"]:not(.ag-btn--lit) { color: var(--hue); border-color: var(--hue); }
+.ag-btn:disabled { opacity: 0.4; }
+
+/* Toggle: a button with an LED. */
+.ag-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  height: var(--ctl-h);
+  min-width: var(--ctl-h);
+  padding: 0 var(--sp-4) 0 var(--sp-3);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-2);
+  background: var(--s2);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.ag-toggle--sm { height: var(--ctl-h-sm); min-width: var(--ctl-h-sm); padding: 0 var(--sp-3) 0 var(--sp-2); gap: var(--sp-2); font-size: var(--fs-xs); }
+.ag-toggle--noled { padding: 0 var(--sp-2); font-family: var(--font-display); font-weight: 600; }
+.ag-toggle__led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--s4);
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+  flex: none;
+  transition: background-color var(--dur-fast) var(--ease), box-shadow var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .ag-toggle:hover:not(:disabled) { border-color: var(--rule-bright); color: var(--text); }
+}
+.ag-toggle[aria-pressed="true"] {
+  color: var(--text);
+  border-color: var(--hue);
+  background: var(--s3);
+}
+.ag-toggle[aria-pressed="true"] .ag-toggle__led {
+  background: var(--hue);
+  box-shadow: 0 0 6px var(--hue-glow), 0 0 2px var(--hue);
+}
+.ag-toggle--noled[aria-pressed="true"] {
+  background: var(--hue);
+  color: var(--text-on-hue);
+  box-shadow: 0 0 10px var(--hue-glow);
+}
+.ag-toggle:disabled { opacity: 0.4; }
+
+/* Field: a caption above a control. */
+.ag-field {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.ag-field__label {
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+  line-height: 1.2;
+}
+
+/* Segmented. */
+.ag-seg {
+  display: inline-flex;
+  height: var(--ctl-h);
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-2);
+  background: var(--s2);
+}
+.ag-seg--sm { height: var(--ctl-h-sm); }
+.ag-seg--block { display: flex; width: 100%; }
+.ag-seg--block .ag-seg__opt { flex: 1 1 0; }
+.ag-seg__opt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-width: calc(var(--ctl-h) - 6px);
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.ag-seg--sm .ag-seg__opt { font-size: var(--fs-xs); padding: 0 var(--sp-2); min-width: calc(var(--ctl-h-sm) - 6px); }
+@media (hover: hover) {
+  .ag-seg__opt:hover:not(:disabled) { color: var(--text); background: var(--s3); }
+}
+.ag-seg__opt[aria-checked="true"] {
+  background: var(--s4);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--hue);
+}
+.ag-seg__opt[aria-checked="true"] .ag-icon { color: var(--hue); }
+.ag-seg__opt:focus-visible { outline-offset: -2px; }
+@media (pointer: coarse) {
+  /* Each option is its own touch target: 40 px both ways, the group grows around them. */
+  .ag-seg, .ag-seg--sm { height: auto; }
+  .ag-seg__opt, .ag-seg--sm .ag-seg__opt { min-height: var(--touch-min); min-width: var(--touch-min); }
+}
+.ag-seg[aria-disabled="true"] { opacity: 0.4; }
+
+/* Select. */
+.ag-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.ag-select select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: var(--ctl-h);
+  min-width: 0;
+  width: 100%;
+  padding: 0 calc(var(--sp-4) + 18px) 0 var(--sp-4);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-2);
+  background: var(--s2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.ag-select--sm select { height: var(--ctl-h-sm); font-size: var(--fs-xs); padding-left: var(--sp-3); }
+.ag-select select option { background: var(--overlay); color: var(--text); }
+@media (hover: hover) {
+  .ag-select select:hover:not(:disabled) { border-color: var(--rule-bright); }
+}
+.ag-select select:focus-visible { border-color: var(--hue); }
+.ag-select__chev {
+  position: absolute;
+  right: var(--sp-3);
+  pointer-events: none;
+  color: var(--text-dim);
+}
+.ag-select select:disabled { opacity: 0.4; cursor: default; }
+
+/* Stepper. */
+.ag-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  height: var(--ctl-h);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-2);
+  background: var(--s2);
+  overflow: hidden;
+}
+.ag-stepper:focus-within { border-color: var(--hue); }
+.ag-stepper__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-h);
+  padding: 0;
+  border: 0;
+  background: var(--s3);
+  color: var(--text-dim);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (hover: hover) {
+  .ag-stepper__btn:hover:not(:disabled) { color: var(--text); background: var(--s4); }
+}
+.ag-stepper__btn:active:not(:disabled) { color: var(--hue); }
+.ag-stepper__btn:disabled { opacity: 0.35; }
+.ag-stepper__input {
+  width: auto;
+  min-width: 3ch;
+  padding: 0 var(--sp-1) 0 var(--sp-3);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-md);
+  text-align: right;
+}
+.ag-stepper__input:focus-visible { outline: none; }
+.ag-stepper__unit {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--sp-3) 0 var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+.ag-stepper__input + .ag-stepper__btn { margin-left: var(--sp-2); }
+.ag-stepper[aria-disabled="true"] { opacity: 0.4; }
+
+/* Text field. */
+.ag-input {
+  height: var(--ctl-h);
+  width: 100%;
+  min-width: 0;
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-2);
+  background: var(--s2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.ag-input--sm { height: var(--ctl-h-sm); padding: 0 var(--sp-3); font-size: var(--fs-xs); }
+.ag-input::placeholder { color: var(--text-faint); }
+@media (hover: hover) {
+  .ag-input:hover:not(:disabled) { border-color: var(--rule-bright); }
+}
+.ag-input:focus-visible { outline: none; border-color: var(--hue); box-shadow: 0 0 0 1px var(--hue); }
+.ag-input:disabled { opacity: 0.4; }
+
+/* Phones zoom into inputs under 16 px; keep typed text at 16 px on coarse pointers. */
+@media (pointer: coarse) {
+  .ag-input,
+  .ag-stepper__input,
+  .ag-select select { font-size: var(--fs-lg); }
+}
