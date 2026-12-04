@@ -137,3 +137,33 @@ operator's other projects.
 - 2026-12-03 `createFakeFrames` returns a callable with `play(t)`, `stop(t)` and `seek(t, s)`
   so the dev page and the tour can show stopped and playing states; the returned frame object is
   reused, as the host's is.
+
+## Revision 3 (2026-12-04): a fourth scene
+
+
+### Goal
+
+A fourth visualizer scene, different in kind from the horizon, the oscilloscope and the lattice:
+a neon tunnel or highway flown through at the song's tempo, its rings or road markings struck by
+the drums, its walls lit by each track's level in the track's colour, the chord root shifting the
+hue within the palette. Registered in `src/viz/scenes/index.ts` (T11's file, edited under T11's
+plan for this task only) so the scene picker, play mode and the video all offer it.
+
+### Approach
+
+Raw WebGL2 through the stage's existing helpers (`src/viz/gl.ts`, `post.ts`), fed the `VizFrame`
+like the other scenes, following their structure. No per-frame allocation. Reduced motion stills
+the camera.
+
+### Checks
+
+- `npm run check:task -- T21` and `-- T11` pass; the scene passes whatever `tests/viz/viz.test.ts`
+  asks of every scene.
+- In GPU Chromium on a dev server, and with the software renderer: drawn, not blank, moves with
+  the music, all eight palettes look deliberate; play mode and the phone's scene tab show it.
+
+### Progress (revision 3)
+
+- [ ] Scene
+- [ ] Registered and tested
+- [ ] Browser checks, screenshots looked at
