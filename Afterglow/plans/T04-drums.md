@@ -1,7 +1,7 @@
 ---
 id: T04
 title: Drum machine
-status: planned
+status: done
 owner: Opus
 owns:
   - src/dsp/drums/
@@ -84,11 +84,39 @@ fewer; every spec has a `hint`.
 
 ## Progress
 
-- [ ] parameter table
-- [ ] kick, snare, clap, rim
-- [ ] hats, cowbell, crash, ride (metallic bank)
-- [ ] toms
-- [ ] gated room
-- [ ] tests green, speed noted
+- [x] parameter table
+- [x] kick, snare, clap, rim
+- [x] hats, cowbell, crash, ride (metallic bank)
+- [x] toms
+- [x] gated room
+- [x] tests green, speed noted
 
 ## Decision log
+
+- 2026-12-03 **Every hit sounds exactly 1 ms after its noteOn, on every lane** (`max(OSC_LATENCY, round(0.001 * sr))` = 48 samples at 48 kHz, 44 at 44.1 kHz). That pre-roll does three jobs: a ringing voice fades linearly to zero across it, so a retrigger never clicks (the plan's 1 ms fade); the metal voices restart their band-limited squares at noteOn, so the 32-sample oscillator latency is used up before the envelope opens; and all lanes stay aligned to the sample with each other. Measured onset: 1.00 ms on all twelve lanes.
+- 2026-12-03 Metal oscillators run freely and are restarted (at seeded random phases) only when a voice starts from silence. Restarting a ringing voice would cut its tail to zero in the middle of the fade.
+- 2026-12-03 A pre-roll that ends on the last frame of a block starts its hit (and opens the room gate) at frame 0 of the next block (`Lane.due`). Starting it at the end index lost the gate whenever a block boundary fell there; found by the block-size test.
+- 2026-12-03 Block-size independence is exact (tested bit for bit at blocks of 1, 7, 33, 64, 100, 128). It needed: voices stop by a per-sample check; a voice's `active` is judged on its state now, not at the last block end; a choke renders the voice only up to the choke's last sample, so its noise generator advances the same number of draws whatever the block size; the room's gate and quiet detection are per sample.
+- 2026-12-03 The closed hat chokes the open hat at the closed hat's noteOn (not 1 ms later): the open hat falls 60 dB in 12 ms and stops at -100 dB (20 ms). A pending open hat is cancelled. noteOff and allNotesOff do nothing: drum tails ring out, and an open hat is not cut by its own note end (the sequencer sends one after every step).
+- 2026-12-03 Two hits on one lane within the pre-roll are one hit at the louder velocity.
+- 2026-12-03 Velocity: gain = v^1.25, times 0.85 below the accent threshold (110/127). Velocity 0.5 measures 4..12 dB under 1 on every lane (tested); an accent is 1.4 dB up on the curve and also brightens: deeper kick sweep and more click, brighter snare wires, clap, hats and cymbals, more tom bend, a harder cowbell clang.
+- 2026-12-03 Level parameters are dB, -60..+6, and -60 is silence (gain 0), as on the mixer. Pan law: centre is unity in both channels (a centred drum is as loud as its level says), hard left is unity left and silence right.
+- 2026-12-03 Live parameter changes: level, pan, kit.gain and room.level glide (2 ms time constant) while sounding and jump while silent; decay changes take effect at once on a ringing voice; tune, tone and filter settings are read at once but most voices compute their filters at the hit, so they are heard fully from the next hit. room.size moves the comb delays at once (a short glitch in a ringing room), as most hardware does.
+- 2026-12-03 The room send is post level, pre pan. Only snare, clap and toms feed it; the kick cannot (tested: identical samples with every send at 1 and the gate open). A hit with a send above 0 opens the gate at its first sample; the gate holds `room.gate` ms, then falls 60 dB in 12 ms. When the gate has shut the room stops computing and clears its buffers, so a closed gate costs nothing and the next hit starts in a quiet room. At the top of the gate range (1000 ms) the gate stays open and the room idles after 50 ms of silence below -140 dB.
+- 2026-12-03 Room: six Freeverb-tuned damped combs and two allpasses per side, the right side 23 samples (at 44.1 kHz) longer; size 0..1 scales the delays 0.28..1 and the comb feedback 0.70..0.94 (measured: size 1 rings more than 1.5 times longer to -40 dB than size 0.2). Input gain 0.7: at the default room.level (-2 dB) a snare at send 1 gives a room 2 dB louder than the dry hit over its first 300 ms; at the default send 0.3 the room is 8 dB under the dry hit and 10 dB over the dry tail.
+- 2026-12-03 Kit output stage: kit.gain, then kit.drive (crossfade to 0.8 tanh(2x)), then a knee that is the identity up to 1 and approaches 1.5 above it, so nothing can exceed 1.5 (tested: a bar of every lane accented on every 16th, with the room and kit.gain at +6). Non-finite values are replaced by 0 before the knee.
+- 2026-12-03 Voice recipes and constants worth knowing: kick sweep starts at tune * 2^(punch * 4.5) and `kick.sweep` is three time constants of the fall; snare upper tone is 1.78 x tune and the body rings 0.07 + 0.35 x decay seconds; clap is three bursts (levels 1, 0.8, 0.9, each falling 40 dB within 0.9 x spread) then a tail at 0.85; rim's lower ring is 0.268 x tune; the metal bank is 205.3, 304.4, 369.6, 522.7, 540 and 800 Hz (x1 hats, x1.17 crash, x0.92 ride); ride ping is two sines at 2950 and 4431 Hz; cowbell is 545 and 807 Hz squares through a band-pass at 1.25 x tune, with a 50 ms clang over a tail set by `cowbell.decay`.
+- 2026-12-03 Clap `tone` stands in for a tune control (the clap has no pitch); the tune test moves it and measures the strongest component.
+- 2026-12-03 Each lane at its defaults, velocity 1, room off (tests/dsp/drums/report.test.ts; peak dBFS, then the measure of pitch or colour, then the time to fall below -80 dBFS):
+  - kick: -4.1 dBFS, fundamental 51 Hz (76% of energy below 150 Hz), 0.75 s.
+  - snare: -4.6 dBFS, body peak 190 Hz, 63% of energy above 3 kHz, centroid 6.7 kHz, 0.35 s.
+  - clap: -8.2 dBFS, strongest 1.25 kHz, centroid 6.7 kHz, 0.45 s.
+  - rim: -6.2 dBFS, ring 1700 Hz, 0.06 s.
+  - closed hat: -9.3 dBFS, centroid 13.1 kHz, 0.0% of energy below 2 kHz, 0.08 s.
+  - open hat: -9.3 dBFS, centroid 11.7 kHz, 0.0% below 2 kHz, 0.52 s.
+  - low tom: -4.8 dBFS, 85 Hz, 0.86 s. Mid tom: -5.1 dBFS, 131 Hz, 0.75 s. High tom: -5.1 dBFS, 191 Hz, 0.61 s.
+  - cowbell: -5.7 dBFS, partials 545 and 807 Hz, centroid 715 Hz, 0.44 s.
+  - crash: -6.9 dBFS, centroid 9.6 kHz, 2.3 s.
+  - ride: -8.6 dBFS, ping 2950 Hz, centroid 5.4 kHz, 2.5 s.
+- 2026-12-03 Speed (vitest in Node 24 on the development machine, one run, tests/dsp/drums/speed.test.ts): 10 s of the busy pattern (every lane, ride on eighths, choked hats, crash every other bar, tom fills, gated room) renders in 586 ms with the room and 480 ms without, 5.9% of real time. Separately measured with a throwaway probe, one lane retriggered every 125 ms for 10 s: kick about 50 ms, snare 94, closed hat 94, open hat 122, crash 134, ride 152 (each including about 5 ms of rendering overhead); silent lanes cost nothing. The six band-limited squares make the metal voices the dearest.
+- 2026-12-03 No change was needed in src/dsp/core or src/contracts.
