@@ -1,13 +1,46 @@
 // The master processors share a stereo detector where gain must track between channels. Their
 // process methods run in place, so the limiter's look-ahead is the only dry-path latency.
-import { clamp, dbToGain, flush, gainToDb, lerp, softClip } from '../core';
+import { MAX_BLOCK } from '../../contracts/dsp';
+import * as math from '../core/math';
 import { controls as p } from './params';
-import { finite, pole, sample, Unit } from './unit';
+import * as unit from './unit';
+
+const { finite, pole, sample, Unit } = unit;
+const { clamp, dbToGain, flush, gainToDb, lerp, softClip } = math;
 
 // Round downward to a representable bus sample so even the Float32 store respects -0.3 dBFS.
 const CEILING = Math.fround(dbToGain(-0.3) - 0.00000003);
 
-export class GlueCompressor extends Unit {
+abstract class Master extends Unit {
+  protected rested = true;
+
+  protected abstract render(l: Float32Array, r: Float32Array, from: number, to: number): void;
+
+  process(l: Float32Array, r: Float32Array, from: number, to: number): void {
+    while (from < to) {
+      const end = Math.min(to, from + MAX_BLOCK);
+      this.running = true;
+      this.prepare(end - from);
+      if (this.rested) {
+        let first = from;
+        while (first < end && l[first] === 0 && r[first] === 0) first++;
+        if (first === end) {
+          from = end;
+          continue;
+        }
+      }
+      this.render(l, r, from, end);
+      from = end;
+    }
+  }
+
+  override reset(): void {
+    super.reset();
+    this.rested = true;
+  }
+}
+
+export class GlueCompressor extends Master {
   private readonly amount = this.control(p.amount);
   private readonly attack = this.control(p.attack, ms => -Math.expm1(-1000 / (ms * this.sr)));
   private readonly release = this.control(p.release, ms => -Math.expm1(-1000 / (ms * this.sr)));
@@ -17,14 +50,13 @@ export class GlueCompressor extends Unit {
 
   gainReduction(): number { return this.reduction * this.amount.value; }
 
-  process(l: Float32Array, r: Float32Array, from: number, to: number): void {
+  protected render(l: Float32Array, r: Float32Array, from: number, to: number): void {
     for (let i = from; i < to; i++) {
-      this.running = true;
       const x = finite(l[i]!);
       const y = finite(r[i]!);
-      const amount = this.amount.next();
-      const attack = this.attack.next();
-      const release = this.release.next();
+      const amount = this.amount.samples[i - from]!;
+      const attack = this.attack.samples[i - from]!;
+      const release = this.release.samples[i - from]!;
       this.envelope = flush(Math.max(Math.abs(x), Math.abs(y), this.envelope * this.detectorFall));
       if (amount === 0) {
         this.reduction = 0;
@@ -36,14 +68,16 @@ export class GlueCompressor extends Unit {
       // The quadratic joins unity slope to the compressed slope across a 6 dB knee.
       const knee = over <= -3 ? 0 : over >= 3 ? over : (over + 3) ** 2 / 12;
       const target = -knee * (1 - 1 / (1 + 3 * amount));
-      const speed = target < this.reduction ? attack : release / (1 - 0.08 * this.reduction);
-      this.reduction = lerp(this.reduction, target, speed);
+      // Passing a merged attack/release coefficient boxed one number per sample in the heap probe.
+      if (target < this.reduction) this.reduction = lerp(this.reduction, target, attack);
+      else this.reduction = lerp(this.reduction, target, release / (1 - 0.08 * this.reduction));
       if (this.reduction > -1e-8) this.reduction = 0;
       // Scaling the wet gain by amount also brings the release history smoothly to bypass.
       const gain = dbToGain(amount * (this.reduction + 3));
       l[i] = sample(x * gain);
       r[i] = sample(y * gain);
     }
+    this.rested = this.envelope === 0 && this.reduction === 0;
   }
 
   override reset(): void {
@@ -51,6 +85,10 @@ export class GlueCompressor extends Unit {
     this.envelope = this.reduction = 0;
   }
 }
+
+// Removing the output at the bias point keeps silence at zero.
+const BIAS_OUTPUT = softClip(0.03);
+const TAPE_SCALE = CEILING / (1 + BIAS_OUTPUT);
 
 class TapeChannel {
   private bass = 0;
@@ -64,35 +102,35 @@ class TapeChannel {
     this.levelPole = pole(12, sr);
   }
 
-  next(x: number, drive: number, tone: number): number {
-    this.bass = flush(lerp(this.bass, x, this.bassPole));
-    this.envelope = flush(lerp(this.envelope, Math.min(1, Math.abs(x)), this.levelPole));
-    const input = (x + 0.09 * this.bass) * (1 + 0.31 * drive);
-    // A small fixed bias adds even harmonics. Subtracting its response keeps silence at zero.
-    const bias = 0.03;
-    const coloured = (softClip(input + bias) - softClip(bias)) * (CEILING / (1 + softClip(bias)));
-    this.trebleFilter = flush(lerp(this.trebleFilter, coloured, tone));
-    const wet = lerp(coloured, this.trebleFilter, 0.15 + 0.65 * this.envelope);
-    return drive === 0 ? x : (1 - drive) * x + drive * wet;
+  process(bus: Float32Array, drives: Float64Array, tones: Float64Array, from: number, to: number): void {
+    for (let i = from; i < to; i++) {
+      const x = finite(bus[i]!);
+      const drive = drives[i - from]!;
+      this.bass = flush(lerp(this.bass, x, this.bassPole));
+      this.envelope = flush(lerp(this.envelope, Math.min(1, Math.abs(x)), this.levelPole));
+      const input = (x + 0.09 * this.bass) * (1 + 0.31 * drive);
+      const coloured = (softClip(input + 0.03) - BIAS_OUTPUT) * TAPE_SCALE;
+      this.trebleFilter = flush(lerp(this.trebleFilter, coloured, tones[i - from]!));
+      const wet = lerp(coloured, this.trebleFilter, 0.15 + 0.65 * this.envelope);
+      bus[i] = sample(drive === 0 ? x : (1 - drive) * x + drive * wet);
+    }
   }
+
+  get rested(): boolean { return this.bass === 0 && this.trebleFilter === 0 && this.envelope === 0; }
 
   reset(): void { this.bass = this.trebleFilter = this.envelope = 0; }
 }
 
-export class TapeSaturator extends Unit {
+export class TapeSaturator extends Master {
   private readonly drive = this.control(p.drive);
   private readonly tone = this.control(p.tapeTone, v => pole(2400 + 14500 * v, this.sr));
   private readonly left = new TapeChannel(this.sr);
   private readonly right = new TapeChannel(this.sr);
 
-  process(l: Float32Array, r: Float32Array, from: number, to: number): void {
-    for (let i = from; i < to; i++) {
-      this.running = true;
-      const drive = this.drive.next();
-      const tone = this.tone.next();
-      l[i] = sample(this.left.next(finite(l[i]!), drive, tone));
-      r[i] = sample(this.right.next(finite(r[i]!), drive, tone));
-    }
+  protected render(l: Float32Array, r: Float32Array, from: number, to: number): void {
+    this.left.process(l, this.drive.samples, this.tone.samples, from, to);
+    this.right.process(r, this.drive.samples, this.tone.samples, from, to);
+    this.rested = this.left.rested && this.right.rested;
   }
 
   override reset(): void {
@@ -102,7 +140,7 @@ export class TapeSaturator extends Unit {
   }
 }
 
-export class Limiter extends Unit {
+export class Limiter extends Master {
   readonly latency = Math.max(1, Math.round(0.0015 * this.sr));
   private readonly gain = this.control(p.gain, dbToGain);
   private readonly release = -Math.expm1(-1 / (0.1 * this.sr));
@@ -121,6 +159,7 @@ export class Limiter extends Unit {
   private gainPos = 0;
   private prefix = 0;
   private applied = 1;
+  private pending = 0;
 
   constructor(sr: number) {
     super(sr);
@@ -143,12 +182,13 @@ export class Limiter extends Unit {
     return this.peaks[this.head]!;
   }
 
-  process(l: Float32Array, r: Float32Array, from: number, to: number): void {
+  protected render(l: Float32Array, r: Float32Array, from: number, to: number): void {
     for (let i = from; i < to; i++) {
-      this.running = true;
-      const gain = this.gain.next();
+      const gain = this.gain.samples[i - from]!;
       const x = gain * finite(l[i]!);
       const y = gain * finite(r[i]!);
+      if (x !== 0 || y !== 0) this.pending = this.latency;
+      else if (this.pending > 0) this.pending--;
       const max = this.windowPeak(Math.max(Math.abs(x), Math.abs(y)));
       const safe = max > CEILING ? CEILING / max : 1;
       this.held = safe <= this.held ? safe : lerp(this.held, safe, this.release);
@@ -173,6 +213,7 @@ export class Limiter extends Unit {
       this.r[this.pos] = y;
       this.pos = (this.pos + 1) % this.latency;
     }
+    this.rested = this.pending === 0 && this.applied === 1 && this.held === 1;
   }
 
   gainReduction(): number { return gainToDb(this.applied); }
@@ -187,5 +228,6 @@ export class Limiter extends Unit {
     this.prefix = 0;
     this.head = this.tail = this.pos = this.gainPos = this.frame = 0;
     this.held = this.applied = 1;
+    this.pending = 0;
   }
 }

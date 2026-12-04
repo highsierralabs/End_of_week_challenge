@@ -131,3 +131,20 @@ it('begins reducing before a transient and releases after it', () => {
   expect(l[1072]).toBeCloseTo(dbToGain(-0.3), 5);
   expect(l[SR - 1]).toBeCloseTo(0.2, 3);
 });
+
+it('advances trim automation in silence and plays the last frame of a block after waking', () => {
+  const limiter = new Limiter(SR);
+  const l = new Float32Array(128);
+  const r = l.slice();
+  limiter.process(l, r, 0, 128);
+  limiter.setParam('master.gain', -6);
+  for (let i = 0; i < 200; i++) limiter.process(l, r, 0, 128);
+  l[127] = 0.5;
+  limiter.process(l, r, 0, 128);
+  expect(peak(l)).toBe(0);
+  limiter.process(l, r, 0, 128);
+  const expected = new Float32Array(128);
+  expected[limiter.latency - 1] = 0.5 * dbToGain(-6);
+  expect(l).toEqual(expected);
+  expect(peak(r)).toBe(0);
+});

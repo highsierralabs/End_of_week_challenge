@@ -104,3 +104,36 @@ effect classes (`Chorus`, `TapeDelay`, `PlateReverb`, `GlueCompressor`, `TapeSat
 - The stereo compressor uses the louder channel, a 6 dB knee and a release that lengthens with reduction. Its meter excludes make-up gain. Tape adds a low bump and level-dependent treble loss around a biased cubic soft clip. At full drive and full-scale 5 kHz, the worst non-harmonic FFT bins were -97.5 dBc at 44.1 kHz and -93.7 dBc at 48 kHz, so the tape runs at the input rate.
 - The limiter delays both channels by `round(0.0015 * sampleRate)` frames (66 or 72). Its peak deque and moving average of safe gains anticipate transients across the whole look-ahead. A downward-rounded Float32 ceiling and a final clamp bound the stored samples. The meter adds compressor and limiter reduction.
 - A warmed Node/Vitest run took 1570.9 ms for 10 seconds of stereo at 48 kHz, 128 frames per call, with all sends and the master busy. This measures the rack alone on the development machine.
+- Revision 2 measured 132.21 B/block busy and 370.53 idle across 20,000 blocks after collection. These readings measure net nursery growth and vary with intervening collections. Allocation sampling found hot numeric calls in the sends and master. In a separate 256-block silent compressor probe, moving the attack/release interpolation into its respective branches reduced growth from 2,058.97 to 11.44 B/block, a difference of one 16-byte box per sample.
+- Render each active send into constructor-owned block buffers and bind numeric helpers once. Ramps still advance per sample, with settled values reused. Separate the two chorus channels, echo injection, plate input diffusion and tape channels into block loops to avoid passing boxed samples through large nested calls. The cubic taps, eight-line matrix and limiter look-ahead are retained.
+- Interpolate the six slow modulation sines over a persistent 32-frame interval. A ten-second seeded busy stereo comparison against the committed rack gave a peak absolute difference of 0.0000591 and RMS difference of −91.65 dB relative to the original output.
+- Master stages skip silent blocks once their detector, filter or look-ahead state has drained. Control ramps advance while the master sleeps. The rack probe then measured 0.14 B/block busy and 0.15 idle, with an empty-loop floor of 0.15.
+- Warm Node/Vitest timings in ms per 10 s of audio, before → after: chorus 172.4 → 38.8, delay 314.0 → 31.8, plate 632.4 → 192.6, compressor 109.4 → 28.2, tape 291.0 → 10.6, limiter 56.9 → 13.4. The whole rack measured 1,633.1 → 323.5 busy (3.24% of real time) and 430.6 → 8.0 idle (0.08%). Each timing uses 128-frame blocks at 48 kHz and includes the same stereo dry-buffer copies.
+
+## Revision 2 (2026-12-03): allocation and cost
+
+Found at integration by the orchestrator, with the rack registered for real:
+
+- **It allocates.** The engine's allocation test (`tests/dsp/engine/perf.test.ts`, which uses
+  this rack with silent instruments) measures about 60 bytes of young-generation growth per
+  128-frame block, stopped and playing alike, twice running; with the placeholder rack it measured
+  0.15. Find what allocates in `processSends` / `processMaster` (boxed numbers returned from
+  helpers, tuples, closures, `arguments`, array destructuring) and remove it. Check with that
+  test's method (`--expose-gc` style heap readings as the engine test does) in a test of your own.
+- **It costs too much.** With all four real modules, the engine's busy 8-track song takes 50.7%
+  of real time on one desktop core in Node; the rack alone is 16.5 points of that, and it runs
+  whenever anything sounds. Target: **5% of real time or less** for the busy case (all three
+  sends fed, master working), and near zero when its inputs are silent and its tails have died.
+  Measure each effect by itself first (print ms per 10 s), then cut where the time is: fewer
+  per-sample `set` calls on filters (update coefficients per block or when a parameter moves),
+  cheaper interpolation where cubic is not audible, a smaller reverb network or fewer modulated
+  lines, block-rate LFOs, no transcendental functions per sample, oversampling only where the
+  alias measurement needs it.
+- The sound may change only within the existing tests' tolerances. Every test in
+  `tests/dsp/fx/` still passes; add the per-effect timings and the allocation test.
+
+Progress:
+
+- [x] allocation found and removed (measured before and after)
+- [x] per-effect cost measured
+- [x] busy rack at or under 5% of real time
