@@ -26,10 +26,9 @@ describe('lawWeights', () => {
     expect(lawWeights(0, 'probe', 10, 'blackhole', 60).geodesic).toBe(1);
   });
 
-  it('hands a light body back to Newtonian plus post-Newtonian gravity far from the hole', () => {
-    // S2 at periapsis is near 2,800 M from Sagittarius A*: outside the blend band.
-    const s2 = lawWeights(14, 'star', 4.3e6, 'blackhole', 2800 * 4.3e6);
-    expect(s2).toEqual({ newton: 1, geodesic: 0, pn: 1 });
+  it('keeps a light body on a hole geodesic at every distance (CCR-6)', () => {
+    // S2 at periapsis is near 2,800 M from Sagittarius A*; a spatial blend there drained S14's orbit.
+    for (const r of [2800, 1e5, 1e9]) expect(lawWeights(14, 'star', 4.3e6, 'blackhole', r * 4.3e6)).toEqual({ newton: 0, geodesic: 1, pn: 0 });
   });
 
   it('treats comparable bodies as a post-Newtonian pair, never a geodesic', () => {
@@ -40,18 +39,13 @@ describe('lawWeights', () => {
     expect(lawWeights(1e-6, 'planet', 1, 'star', 1e5).geodesic).toBe(0);
   });
 
-  it('always shares one unit of gravity between Newton and the geodesic, and changes smoothly across the band', () => {
+  it('always shares one unit of gravity between Newton and the geodesic', () => {
     const M = 1e6;
-    let last = lawWeights(1, 'star', M, 'blackhole', 0.5 * GEODESIC_RANGE_M * M);
-    for (let r = 0.5 * GEODESIC_RANGE_M; r <= 1.5 * GEODESIC_BLEND_M; r += 1) {
+    for (let r = 0.5 * GEODESIC_RANGE_M; r <= 1.5 * GEODESIC_BLEND_M; r += 7) {
       const w = lawWeights(1, 'star', M, 'blackhole', r * M);
       expect(w.newton + w.geodesic).toBeCloseTo(1, 14);
-      expect(w.geodesic).toBeLessThanOrEqual(last.geodesic);
-      expect(Math.abs(w.geodesic - last.geodesic)).toBeLessThan(2e-3);
-      expect(Math.abs(w.pn - last.pn)).toBeLessThan(2e-3);
-      last = w;
+      expect(w.geodesic).toBe(1);
     }
-    expect(last.geodesic).toBe(0);
   });
 
   it('returns finite weights for a zero separation or a zero mass', () => {

@@ -1,10 +1,11 @@
 // Law 1 of architecture.md section 5.5: Newtonian gravity between every pair of bodies.
 //
 // The one thing to know before changing anything: this force carries the Newtonian share of
-// every pair, including pairs that another law has partly or wholly taken over. A light body
-// close to a black hole gets `1 - geodesicShare` of the Newtonian pull from here and the rest
-// from kerr.ts, while the hole always gets the whole Newtonian pull of the light body back.
-// Change the share in one file and the two no longer add up to one.
+// every pair, including pairs that another law has partly or wholly taken over. For a light body
+// and a black hole, both bodies get `1 - geodesicShare` of their Newtonian pull from here and
+// the rest from kerr.ts, which moves the pair's separation on a geodesic and gives each body its
+// part (Rev 2 of plan T07; the first version left the hole its whole Newtonian pull, and the
+// mixture drained the orbit). Change the share in one file and the two no longer add up to one.
 import { type World } from '../../contracts/sim';
 import { type Force } from './ias15';
 import { geodesicShare, type ShareRule } from './weights';
@@ -70,8 +71,12 @@ export function newton(opts: NewtonOptions = {}): Force {
           // Closer than about 1e-100 the cube overflows; such a pair is treated as coincident.
           if (!(inv3 < Infinity)) continue;
           const d = Math.sqrt(d2);
-          const si = mj * inv3 * (1 - share(mi, ki, mj, kj, d));
-          const sj = mi * inv3 * (1 - share(mj, kj, mi, ki, d));
+          // The share of the pair that the geodesic law has taken, whichever body is the light
+          // one. Both lose it here: kerr.ts gives both their part of the geodesic acceleration.
+          let taken = share(mi, ki, mj, kj, d);
+          if (!(taken > 0)) taken = share(mj, kj, mi, ki, d);
+          const si = mj * inv3 * (1 - taken);
+          const sj = mi * inv3 * (1 - taken);
           out[3 * i]! += si * dx;
           out[3 * i + 1]! += si * dy;
           out[3 * i + 2]! += si * dz;

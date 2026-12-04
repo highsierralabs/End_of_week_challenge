@@ -82,6 +82,14 @@ export interface Integrator {
   readonly lastUnconverged: boolean;
   /** The last change the loop made to b_6, as a fraction of the acceleration (equation 8). */
   readonly lastResidual: number;
+  /** What the last accepted step was judged by: the larger of the last term's size (equation 9) and that residual. */
+  readonly lastMeasure: number;
+  /**
+   * True while the step is being held where it is because the positions no longer have the
+   * digits to tell whether a shorter step would be better (bodies close together and far from
+   * the origin). The run goes on; its accuracy there is that of the positions.
+   */
+  readonly noiseLimited: boolean;
   /** True when the forces returned something that is not a number and the step could not be made. */
   readonly stalled: boolean;
   /**
@@ -98,8 +106,6 @@ export interface Integrator {
 const CONVERGED = 1e-16;
 /** "To prevent infinite loops, we set an upper limit of 12 iterations" (section 2.2). */
 const MAX_ITERATIONS = 12;
-/** A body that moves less than this fraction of its distance from the origin is left out of the error measure (section 3.6). */
-const ALPHA = 1e-8;
 /**
  * Our choice. The paper rejects a step whenever the step it should have been is smaller than the
  * step it was. Here a step is kept if it was no more than 1/0.7 of what it should have been: the
@@ -109,6 +115,38 @@ const ALPHA = 1e-8;
 const ACCEPT = 0.7;
 /** Our choice: a step is at most this many times the one before it. */
 const GROW = 4;
+/**
+ * Our choice (Rev 2), for the case section 3.6 of the paper describes: bodies far from the
+ * origin and close to each other, whose separation has few digits left, so that b_6 is rounding
+ * noise and "does not get smaller as we further decrease the timestep". The paper's remedy is to
+ * leave out of the measure any body that moves less than 1e-8 of its distance from the origin
+ * in a step. For a close pair that engages a thousand times too late, and it is tied to where
+ * the origin is (measured: 64 stars, a pair 7e4 apart at 5e8 from the origin; the first version
+ * let the step fall to nothing, and the paper's rule as written pinned it ten times too short
+ * and hid the noise from the test below). It is not used. Here the noise is recognised by what
+ * it does, wherever it happens: if a step was rejected, tried
+ * again shorter, and the measure fell by less than the square root of what a smooth force gives
+ * (the 3.5th power of the ratio of the steps in place of the 7th), and the measure is below
+ * NOISE_CEILING, then shortening is not helping. The step is kept, and in the steps that follow
+ * only the part of the measure above NOISE_MARGIN times the level seen counts against the
+ * accuracy asked for, an allowance that fades by NOISE_FADE per step, while the step may grow
+ * by no more than NOISE_GROW at a time. A measure of 1e-3 still means an error per step far
+ * below rounding (equation 23 of the paper: 3.3e-13 times the measure to the power 16/7, which
+ * is 5e-20), and it is small enough for the seventh-power law to hold for a smooth force.
+ */
+const NOISE_CEILING = 1e-3;
+const NOISE_MARGIN = 4;
+const NOISE_FADE = 0.9;
+const NOISE_GROW = 1.25;
+/**
+ * A step that is only a little too long is kept (ACCEPT), so noise only a little above the
+ * accuracy asked for would never cause the rejection that reveals it, and would shorten the
+ * step a little every time, for ever. So once the steps have asked, between them, for a
+ * shortening by this factor, and at every step that asks for a shorter one while noise is being
+ * allowed for, the step is rejected on purpose and tried again at half its size: a smooth force
+ * then shows a measure 128 times smaller, noise shows the same.
+ */
+const NOISE_PROBE = 4;
 
 const PHASE_COLD = 0;
 const PHASE_CONVERGED = 1;
@@ -161,6 +199,14 @@ export function createIntegrator(world: World, forces: readonly Force[], opts: I
   let startValid = false;
   let dtPrev = 0;
   let dtRequired = 0;
+  // The measure and step of the last attempt rejected for accuracy within the step being tried,
+  // and the level of rounding noise in the measure met recently (0: none).
+  let rejectedMeasure = 0;
+  let rejectedDt = 0;
+  let noise = 0;
+  // The logarithm of the shortening that accepted steps have asked for since the last probe.
+  let shrinking = 0;
+  const probeAt = Math.log(NOISE_PROBE);
 
   const self = {
     lastDt: 0,
@@ -172,6 +218,8 @@ export function createIntegrator(world: World, forces: readonly Force[], opts: I
     lastIterations: 0,
     lastUnconverged: false,
     lastResidual: 0,
+    lastMeasure: 0,
+    noiseLimited: false,
     stalled: false,
     step,
     denseState,
@@ -182,6 +230,8 @@ export function createIntegrator(world: World, forces: readonly Force[], opts: I
     phase = PHASE_COLD;
     startValid = false;
     count = -1;
+    noise = 0;
+    shrinking = 0;
     self.stalled = false;
     if (!(opts.initialDt !== undefined && opts.initialDt > 0)) self.nextDt = 0;
   }
@@ -436,29 +486,19 @@ export function createIntegrator(world: World, forces: readonly Force[], opts: I
   }
 
   /**
-   * The size of the last term of the force series against the acceleration (equation 9), leaving
-   * out bodies that hardly moved (section 3.6: their b_6 is rounding noise). Our choice: "hardly
-   * moved" is judged by the displacement over the step, not by speed times step, so that bodies
-   * released from rest are not all left out.
+   * The size of the last term of the force series against the acceleration (equation 9): the
+   * largest b_6 of any body over the largest acceleration of any body, or with `measure: 'local'`
+   * the largest ratio body by body. NaN if any number involved is not one.
    */
   function lastTermRatio(): number {
     let ratio = 0;
     let maxB = 0;
     let maxA = 0;
-    let allB = 0;
-    let allA = 0;
     for (let i = 0; i < count; i++) {
-      let moved2 = 0;
-      let dist2 = 0;
       let b2 = 0;
       let acc2 = 0;
-      let bMax = 0;
-      let aMax = 0;
       for (let c = 0; c < 3; c++) {
         const k = 3 * i + c;
-        const d = x1[k]! - x0[k]!;
-        moved2 += d * d;
-        dist2 += x0[k]! * x0[k]!;
         const b6 = b[ORDER * k + ORDER - 1]!;
         // The larger of the acceleration at the start and at the last substep, as in `attempt`.
         const aEnd = Math.abs(at[k]!);
@@ -467,23 +507,17 @@ export function createIntegrator(world: World, forces: readonly Force[], opts: I
         b2 += b6 * b6;
         acc2 += aa * aa;
         const ab = Math.abs(b6);
-        if (ab > bMax || ab !== ab) bMax = ab;
-        if (aa > aMax || aa !== aa) aMax = aa;
+        if (ab > maxB || ab !== ab) maxB = ab;
+        if (aa > maxA || aa !== aa) maxA = aa;
       }
-      if (bMax > allB || bMax !== bMax) allB = bMax;
-      if (aMax > allA || aMax !== aMax) allA = aMax;
-      if (moved2 < ALPHA * ALPHA * dist2) continue;
-      if (bMax > maxB || bMax !== bMax) maxB = bMax;
-      if (aMax > maxA || aMax !== aMax) maxA = aMax;
       if (local && acc2 > 0) {
         const r = Math.sqrt(b2 / acc2);
         if (r > ratio || r !== r) ratio = r;
       }
     }
-    if (local) return ratio;
-    // Nobody moved measurably: judge by everything rather than by nothing.
-    if (!(maxA > 0)) { maxB = allB; maxA = allA; }
+    // A NaN anywhere is a failed evaluation, whoever it belongs to.
     if (maxB !== maxB || maxA !== maxA) return NaN;
+    if (local) return ratio;
     return maxA > 0 ? maxB / maxA : 0;
   }
 
@@ -528,15 +562,29 @@ export function createIntegrator(world: World, forces: readonly Force[], opts: I
 
     finish(dt);
     const ratio = lastTermRatio();
-    // Equation 11.
-    dtRequired = ratio > 0 ? dt * Math.pow(epsilon / ratio, 1 / 7) : Infinity;
     const bad = ratio !== ratio || residual !== residual;
     // Our choice. The paper only warns when the loop has not converged, "the timestep is almost
-    // certainly too large". Here such a step is not kept: if the loop stopped while b_6 was
-    // still changing by more than the accuracy asked of b_6 itself, the step is tried again at
-    // half the size, from scratch. A loop that settles ends with a residual of 1e-12 or less.
-    unconverged = residual > epsilon;
-    if (!forced && (bad || unconverged || dtRequired < ACCEPT * dt)) {
+    // certainly too large". Here such a step is not kept: it is tried again at half the size,
+    // from scratch. A loop that settles ends with a residual of 1e-12 or less; one that ends
+    // with b_6 still changing by a little counts that change as part of the last term's size.
+    unconverged = residual > NOISE_CEILING;
+    const measure = residual > ratio ? residual : ratio;
+    // Equation 11, on what the measure shows above the rounding noise allowed for (none, usually).
+    const allowed = NOISE_MARGIN * noise;
+    const excess = measure > allowed ? measure - allowed : 0;
+    dtRequired = excess > 0 ? dt * Math.pow(epsilon / excess, 1 / 7) : Infinity;
+    const probing = rejectedMeasure === 0 && (noise > 0 || shrinking >= probeAt);
+    let tooLong = !bad && !unconverged && dtRequired < (probing ? 1 : ACCEPT) * dt;
+    let noisy = false;
+    if (!bad && !unconverged && rejectedMeasure > 0 && excess > epsilon && measure < NOISE_CEILING && measure > rejectedMeasure * Math.pow(dt / rejectedDt, 3.5)) {
+      // Shortening the step did not shrink the measure as a smooth force would: it is rounding
+      // noise (see NOISE_CEILING above). Keep the step and remember the level.
+      noisy = true;
+      tooLong = false;
+      noise = measure;
+      dtRequired = dt;
+    }
+    if (!forced && (bad || unconverged || tooLong)) {
       for (let i = 0; i < n3; i++) { pos[i] = x0[i]!; vel[i] = v0[i]!; }
       if (ystate) for (let i = 0; i < ny; i++) ystate[i] = y0[i]!;
       if (bad) {
@@ -544,10 +592,13 @@ export function createIntegrator(world: World, forces: readonly Force[], opts: I
         dtRequired = dt / GROW;
       } else if (unconverged) {
         phase = PHASE_COLD;
-        dtRequired = Math.min(dtRequired, 0.5 * dt);
+        dtRequired = 0.5 * dt;
       } else {
         phase = PHASE_REJECTED;
         dtPrev = dt;
+        rejectedMeasure = measure;
+        rejectedDt = dt;
+        if (probing && dtRequired > 0.5 * dt) dtRequired = 0.5 * dt;
       }
       self.rejected++;
       return false;
@@ -570,7 +621,14 @@ export function createIntegrator(world: World, forces: readonly Force[], opts: I
     dtPrev = dt;
     startValid = false;
     self.lastIterations = iterations;
-    self.lastUnconverged = unconverged;
+    self.lastMeasure = measure;
+    self.lastUnconverged = unconverged || tooLong;
+    // The allowance for noise fades unless noise is met again.
+    if (noisy || rejectedMeasure > 0) shrinking = 0;
+    else if (dtRequired < dt) shrinking += Math.log(dt / dtRequired);
+    if (!noisy) noise = allowed * NOISE_FADE > epsilon ? noise * NOISE_FADE : 0;
+    self.noiseLimited = noise > 0;
+    if (noise > 0 && dtRequired > NOISE_GROW * dt) dtRequired = NOISE_GROW * dt;
     return true;
   }
 
@@ -592,6 +650,8 @@ export function createIntegrator(world: World, forces: readonly Force[], opts: I
       // The shortest step that still moves the clock.
       const floor = 8 * Number.EPSILON * Math.max(Math.abs(tStart), Math.abs(untilT));
       self.lastT = tStart;
+      rejectedMeasure = 0;
+      rejectedDt = 0;
       for (;;) {
         const forced = dt <= floor;
         if (attempt(dt, forced)) break;
@@ -611,6 +671,8 @@ export function createIntegrator(world: World, forces: readonly Force[], opts: I
       // The next step: what equation 11 asks for, but not more than GROW times this one, unless
       // this one was cut short to land on `untilT`, in which case the uncut step is the measure.
       self.nextDt = Math.min(dtRequired, Math.max(GROW * dt, natural), maxDt);
+      // Never propose a step the clock cannot count.
+      if (self.nextDt < floor) self.nextDt = floor;
       if (onStep && onStep(dt) === true) break;
       if (timed && now() - began >= budgetMs) break;
     }

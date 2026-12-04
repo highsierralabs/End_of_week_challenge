@@ -12,13 +12,17 @@ import { pnPairs } from './pn';
 
 export { createIntegrator, type Force, type Integrator, type IntegratorOptions, type RateSet } from './ias15';
 export { newton, inverseCube, pairPotential, softeningRadii, type NewtonOptions } from './newton';
-export { kerrGeodesic, createSpinFrames, holeRadius, type KerrForceOptions, type SpinFrames } from './kerr';
-export { pnPairs, pairEnergy1pn, type PnOptions } from './pn';
-export { geodesicShare, pnShare, type ShareRule } from './weights';
+export { kerrGeodesic, createSpinFrames, geodesicBindingEnergy, holeRadius, type KerrForceOptions, type SpinFrames } from './kerr';
+export { pnPairs, pairEnergy1pn, pnCircularOmega, type PnOptions } from './pn';
+export { geodesicShare, pairGeodesicShare, pnShare, type ShareRule } from './weights';
 export { createDetectors, type Detectors, type PairMeasure } from './events';
 export { diagnostics, diagnosticsInto, DIAG_ANG_MOM, DIAG_ENERGY, DIAG_MOMENTUM, DIAG_SIZE, type Diagnostics } from './diagnostics';
 
-/** The three laws of architecture.md section 5.5, in the order they are added up. */
-export function standardForces(): Force[] {
-  return [newton(), kerrGeodesic(), pnPairs()];
+/**
+ * The three laws of architecture.md section 5.5, in the order they are added up. `higher: false`
+ * gives law 3 as the first version had it (1PN and 2.5PN only, without the 2PN, 3.5PN and tail
+ * terms of Rev 2), for code that was tuned against it.
+ */
+export function standardForces(opts: { readonly higher?: boolean } = {}): Force[] {
+  return [newton(), kerrGeodesic(), pnPairs({ higher: opts.higher ?? true })];
 }

@@ -4,16 +4,23 @@
 //
 // The one thing to know before changing anything: the energy here is the quantity the forces of
 // this folder conserve, not the energy of general relativity. It is Newtonian (with the same
-// softening as newton.ts) plus, for each pair, the first post-Newtonian energy of that pair in
-// its own centre-of-mass frame times the weight the pair's post-Newtonian force has. It is
-// constant only to the order of the terms left out, and it is not constant at all where
-// gravitational-wave losses (2.5PN) or the geodesic law act: those cases have their own
-// conserved quantities, which the tests use directly.
+// softening as newton.ts), and then for each pair the part of its energy that its law adds:
+// for a post-Newtonian pair the first post-Newtonian energy in the pair's centre-of-mass frame,
+// for a light body and a hole the exact energy of the geodesic that their separation follows in
+// place of the Newtonian one, each times the weight the law has. It is constant to rounding for
+// Newtonian and geodesic pairs, to the next order for post-Newtonian pairs, and not constant
+// where gravitational-wave losses (2.5PN) act or where two laws are being blended.
 import { type Vec3 } from '../../contracts/math';
 import { type World } from '../../contracts/sim';
+import { createSpinFrames, geodesicBindingEnergy, type SpinFrames } from './kerr';
 import { pairPotential, softeningRadii } from './newton';
 import { pairEnergy1pn } from './pn';
-import { pnShare } from './weights';
+import { geodesicShare, pnShare } from './weights';
+
+// The rotations into the holes' spin frames, kept from call to call (they allocate when built).
+let frames: SpinFrames | null = null;
+let framesFor = 0;
+const REL = new Float64Array(6);
 
 /** Where each total sits in the array `diagnosticsInto` fills. */
 export const DIAG_ENERGY = 0;
@@ -68,12 +75,34 @@ export function diagnosticsInto(world: World, out: Float64Array): void {
       if (!(d2 > 0)) continue;
       energy += mi * mj * pairPotential(d2, softeningRadii(world, i, j));
       const r = Math.sqrt(d2);
-      const w = pnShare(mi, meta[i]!.kind, mj, meta[j]!.kind, r);
-      if (!(w > 0)) continue;
       const du = ui - vel[3 * j]!;
       const dv = vi - vel[3 * j + 1]!;
       const dw = wi - vel[3 * j + 2]!;
       const m = mi + mj;
+      // A light body and a hole: the energy of the geodesic in place of the Newtonian one.
+      const iAboutJ = geodesicShare(mi, meta[i]!.kind, mj, meta[j]!.kind, r);
+      const g = iAboutJ > 0 ? iAboutJ : geodesicShare(mj, meta[j]!.kind, mi, meta[i]!.kind, r);
+      if (g > 0) {
+        if (!frames || framesFor !== world.capacity) {
+          frames = createSpinFrames(world.capacity);
+          framesFor = world.capacity;
+        }
+        // Position and velocity of the light body as seen from the hole.
+        const sign = iAboutJ > 0 ? 1 : -1;
+        const a = frames.use(world, iAboutJ > 0 ? j : i);
+        REL[0] = sign * dx;
+        REL[1] = sign * dy;
+        REL[2] = sign * dz;
+        REL[3] = sign * du;
+        REL[4] = sign * dv;
+        REL[5] = sign * dw;
+        frames.toHole(REL, 0);
+        frames.toHole(REL, 3);
+        const exact = geodesicBindingEnergy(REL[0]!, REL[1]!, REL[2]!, REL[3]!, REL[4]!, REL[5]!, m, a);
+        energy += g * ((mi * mj) / m) * (exact - (0.5 * (du * du + dv * dv + dw * dw) - m / r));
+      }
+      const w = pnShare(mi, meta[i]!.kind, mj, meta[j]!.kind, r);
+      if (!(w > 0)) continue;
       const rdot = (dx * du + dy * dv + dz * dw) / r;
       energy += w * ((mi * mj) / m) * pairEnergy1pn(m, (mi * mj) / (m * m), r, du * du + dv * dv + dw * dw, rdot);
     }

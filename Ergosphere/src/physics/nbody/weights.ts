@@ -4,28 +4,68 @@
 //
 // The one thing to know before changing anything: `lawWeights` returns a new object on every
 // call, and the force loops may not allocate. So these functions answer by themselves only where
-// the answer is certain to be exactly 0 or exactly 1 (far outside a band, on either side) and
-// call `lawWeights` everywhere else, which is only inside a blend band. They compare against the
-// contract's own constants, and tests/physics/nbody/weights.test.ts checks them against
-// `lawWeights` over a hundred thousand random cases, the band edges included. If the contract's
-// rule changes shape, change nothing here until that test fails.
-import { GEODESIC_BLEND_M, GEODESIC_RANGE_M, LIGHT_RATIO, PN_COMPACTNESS_OFF, PN_COMPACTNESS_ON, lawWeights } from '../../contracts/physics';
+// the answer is certain to be exactly 0 or exactly 1 and call `lawWeights` everywhere else,
+// which is only inside a blend band. Where the geodesic law's band lies is not copied from the
+// contract's constants: it is measured from `lawWeights` itself when this module loads, so that
+// a change of the rule's distances (or their removal: Rev 2 of plan T07 asks for the geodesic
+// law at every distance) needs no change here. tests/physics/nbody/forces.test.ts checks these
+// functions against `lawWeights` over a hundred thousand random cases and at the band edges. If
+// the contract's rule changes shape, change nothing here until that test fails.
+import { LIGHT_RATIO, PN_COMPACTNESS_OFF, PN_COMPACTNESS_ON, lawWeights } from '../../contracts/physics';
 import { type BodyKind } from '../../contracts/scene';
 
 /** A rule giving one share of the laws for body I under body J at a distance; the arguments of `lawWeights`. */
 export type ShareRule = (massI: number, kindI: BodyKind, massJ: number, kindJ: BodyKind, distance: number) => number;
 
 /**
+ * The geodesic share of a massless probe at `x` gravitational radii from a hole of unit mass.
+ * The rule depends on distance only through this ratio (the test confirms it for other masses).
+ */
+const probeShare = (x: number): number => lawWeights(0, 'probe', 1, 'blackhole', x).geodesic;
+
+/**
+ * The largest distance, in gravitational radii, up to which `inside(x)` holds, for a condition
+ * that holds near the hole and fails far away: bisection on the exponent, then on the value.
+ */
+function edge(inside: (x: number) => boolean): number {
+  if (inside(Number.MAX_VALUE)) return Infinity;
+  if (!inside(Number.MIN_VALUE)) return 0;
+  let lo = Number.MIN_VALUE;
+  let hi = Number.MAX_VALUE;
+  for (let it = 0; it < 200 && hi > lo * (1 + 4 * Number.EPSILON); it++) {
+    const mid = Math.sqrt(lo) * Math.sqrt(hi);
+    if (!(mid > lo && mid < hi)) break;
+    if (inside(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Up to this many gravitational radii the geodesic share of a light body is exactly 1 (with a margin of one part in a million). */
+const FULL_UNTIL = edge((x) => probeShare(x) >= 1) * (1 - 1e-6);
+/** From this many on it is exactly 0. Infinity when the rule has no outer limit. */
+const NONE_FROM = edge((x) => probeShare(x) > 0) * (1 + 1e-6);
+
+/**
  * How much of body I's acceleration towards body J is the Kerr geodesic law: equal to
- * `lawWeights(massI, kindI, massJ, kindJ, distance).geodesic`. The Newtonian share is one minus
- * this.
+ * `lawWeights(massI, kindI, massJ, kindJ, distance).geodesic`.
  */
 export function geodesicShare(massI: number, kindI: BodyKind, massJ: number, kindJ: BodyKind, distance: number): number {
   if (kindJ !== 'blackhole' || !(massJ > 0) || !(massI < LIGHT_RATIO * massJ)) return 0;
   const x = distance / massJ;
-  if (x <= GEODESIC_RANGE_M) return 1;
-  if (x >= GEODESIC_BLEND_M) return 0;
+  if (x <= FULL_UNTIL) return 1;
+  if (x >= NONE_FROM) return 0;
   return lawWeights(massI, kindI, massJ, kindJ, distance).geodesic;
+}
+
+/**
+ * The geodesic share of the pair, whichever of the two is the light one: the larger of the two
+ * ordered shares (at most one of them is not zero, since a body cannot be a thousand times
+ * lighter than one that is a thousand times lighter than it).
+ */
+export function pairGeodesicShare(massI: number, kindI: BodyKind, massJ: number, kindJ: BodyKind, distance: number): number {
+  const forward = geodesicShare(massI, kindI, massJ, kindJ, distance);
+  return forward > 0 ? forward : geodesicShare(massJ, kindJ, massI, kindI, distance);
 }
 
 /**

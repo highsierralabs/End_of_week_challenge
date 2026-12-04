@@ -7,6 +7,7 @@
 // here must change with them. Text is plain: `*emphasis*` and lines starting with "- " are the
 // only markup.
 import { type PhysicsNote, type Source } from '../../contracts/notes';
+import { lawWeights } from '../../contracts/physics';
 
 const REIN_SPIEGEL: Source = {
   cite: 'Rein and Spiegel 2015',
@@ -48,6 +49,21 @@ const HORIZONS: Source = {
   url: 'https://ssd.jpl.nasa.gov/horizons/',
 };
 
+/**
+ * True while the contract hands a light body back to the corrected Newtonian law beyond a band
+ * of radius. Rev 2 of plan T07 asks for the band to go; the text follows the rule as it is.
+ */
+const BANDED = lawWeights(0, 'probe', 1, 'blackhole', 1500).geodesic < 1;
+
+/** What the join between the exact law and the others leaves out, as the rule stands. */
+const JOIN: string[] = BANDED
+  ? [
+    'The exact law and the corrected Newtonian law describe positions in slightly different coordinates, which differ by about one gravitational radius, and are mixed between 1,000 and 2,000 gravitational radii from a hole. A body that passes through that band loses energy each time, from about 1 part in 10,000 of its orbital energy to a few parts in 1,000 for a very elongated orbit: a star that keeps passing there, such as S14 round the hole at the centre of our galaxy, slowly spirals in when it should not.',
+  ]
+  : [
+    'The exact law describes positions in slightly different coordinates from the other laws, differing by about one gravitational radius. Where a body on the exact paths is also pulled by a third body, that pull is applied as if the coordinates were the same.',
+  ];
+
 export const notes: PhysicsNote[] = [
   {
     id: 'motion-not-sucked-in',
@@ -73,13 +89,13 @@ export const notes: PhysicsNote[] = [
     body: [
       'Every body here is pulled by every other. Which law gives the pull depends on the pair.',
       '- *Newton\'s law*, for bodies far apart and slow: planets round a star, stars passing each other. It is the starting point for every pair.',
-      '- *The exact path round a black hole*, for a body at least a thousand times lighter than a hole and within about a thousand of the hole\'s gravitational radii of it. The body follows a geodesic of the spinning hole\'s spacetime: the innermost stable orbit, capture, and the dragging of orbits round by the hole\'s spin all come out of this one law, with nothing added by hand.',
+      `- *The exact path round a black hole*, for a body at least a thousand times lighter than a hole${BANDED ? ' and within about a thousand of the hole\'s gravitational radii of it' : ', at any distance from it'}. The body follows a geodesic of the spinning hole's spacetime: the innermost stable orbit, capture, and the dragging of orbits round by the hole's spin all come out of this one law, with nothing added by hand.`,
       '- *Relativistic corrections to Newton* (post-Newtonian terms), for every other pair where gravity is strong enough to notice: two black holes, two neutron stars, a planet close to its star. They turn orbits slowly round and, for close heavy pairs, drain the orbit\'s energy into gravitational waves.',
-      'Between one law and the next there is a band in which the two are mixed, so that nothing jumps as a body crosses over. A gravitational radius is the hole\'s mass written as a length, half the radius of the horizon of a hole that does not spin: 1.5 km for each solar mass.',
+      'Where the choice of law changes with distance, there is a band in which the two are mixed, so that nothing jumps as a body crosses over. A gravitational radius is the hole\'s mass written as a length, half the radius of the horizon of a hole that does not spin: 1.5 km for each solar mass.',
     ].join('\n\n'),
     approximations: [
-      'The exact law and the corrected Newtonian law describe positions in slightly different coordinates, which differ by about one gravitational radius; a body crossing the band between them (1,000 to 2,000 gravitational radii) has its energy shifted by about 2 parts in 100 million of its rest mass each time, about 1 part in 10,000 of its orbital energy.',
-      'A body on a hole\'s exact paths is treated as having no weight of its own there: it does not bend the paths, and it pulls on the hole only by Newton\'s law.',
+      ...JOIN,
+      'A light body and its hole move as a pair whose separation follows the exact path round a hole with the mass of both, each moving the other in proportion to its weight; whatever else the light body\'s own weight would do is left out, at most a part in a thousand of the relativistic effects.',
       'For a hole that is itself moving, the body\'s position and velocity are taken relative to the hole by plain subtraction, which is right only while the hole moves much slower than light.',
       'The relativistic corrections are worked out pair by pair; the parts that involve three bodies at once are left out.',
       'Gravity acts instantly between bodies; the delay of light-travel time appears only through the correction terms.',
@@ -112,13 +128,14 @@ export const notes: PhysicsNote[] = [
     order: 40,
     body: [
       'Nobody has an exact formula for two bodies of similar mass in general relativity. What exists is a series: Newton\'s law first, then corrections that grow with the square of the bodies\' speed compared with light. Each step in the series is called a post-Newtonian order.',
-      'This simulation uses two of them. The first order turns orbits (see "Orbits that do not close"). The order called two and a half is the first that takes energy away: it is the reaction of the orbit to the gravitational waves it sends out, and it is what makes two black holes spiral together.',
+      'This simulation uses four of them. The first and second orders turn orbits and shift their periods (see "Orbits that do not close"). The orders called two and a half and three and a half take energy away: they are the reaction of the orbit to the gravitational waves it sends out, and they are what makes two black holes spiral together.',
       'The decay is real and has been measured. Two neutron stars found in 1974, the Hulse-Taylor pulsar, circle each other in under eight hours, and their orbit shortens by 76 millionths of a second every year. The same pair simulated here loses time at the measured rate.',
       'The series works while the bodies are many gravitational radii apart. In the last few orbits before two holes merge the speeds approach that of light and the series fails; a separate model takes over there.',
     ].join('\n\n'),
     approximations: [
-      'Only the first order and the order two and a half are included: the second order, and the terms that depend on the bodies\' spins, are not yet.',
-      'With only these two orders a close pair spirals in too fast compared with the full theory: by about 15 percent at a separation of 50 gravitational radii, about 8 percent at 100, less than 2 percent beyond 500.',
+      'The series is cut off after the order three and a half, and the terms that depend on the bodies\' spins are not included yet.',
+      'A circular pair of equal masses 50 gravitational radii apart closes at the published rate to within 1 percent. Closer than about 12 radii the highest order is faded out, because cut off there it would push the pair apart, and the last orbits before the merger model takes over are only roughly right, tens of percent too fast.',
+      'The part of the wave reaction that depends on the orbit\'s whole past (the "tail") is put in by its formula for a circular orbit, whatever the orbit\'s shape.',
       'The mass carried away by the waves is not taken off the bodies during the inspiral.',
       'The formulas are those for a pair in its own centre-of-mass frame, used with plain differences of position and velocity; for a pair moving fast through the scene they are slightly off.',
     ],

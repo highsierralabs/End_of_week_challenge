@@ -340,3 +340,4 @@
 | EOWC-CHG-20261204-150 | Add the Ergosphere bodies and overlays: star and planet impostors with conserved light, trails, and diagram overlays for horizon, ergosphere, photon orbits, ISCO, tidal radius and orbits. |
 | EOWC-CHG-20261204-151 | Let Ergosphere worker systems integrate extra state on the integrator substeps (CCR-4) and send notices that are not refusals (CCR-5). |
 | EOWC-CHG-20261204-152 | Integrate the Ergosphere worker systems extra state with the bodies and send fallbacks and stuck steps as notices. |
+| EOWC-FIX-20261204-153 | Keep Ergosphere orbits from draining at the law join (light bodies follow the hole geodesics everywhere, CCR-6), add 2PN, 3.5PN and tail terms, and make IAS15 step control translation invariant. |

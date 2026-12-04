@@ -247,6 +247,14 @@ Each request is recorded here with who asked, what changed and why.
   Rev 2 concatenates the live systems' `rates` into the integrator's `extra`.
 - **CCR-5, 2026-12-04, from T08. Accepted.** `SimEvent` gains `notice` for fallbacks and stuck
   steps, which went out as `refused`. Additive; T08 Rev 2 uses it.
+- **CCR-6, 2026-12-04, from T07 Rev 2. Accepted.** `lawWeights`: a light body (below
+  `LIGHT_RATIO` of a hole's mass) follows that hole's geodesics at every distance; the spatial
+  blend between 1,000 and 2,000 M is gone. The blend drained orbits that crossed it (S14 lost
+  0.32 percent of its semi-major axis per pass; with no band 3e-15). `GEODESIC_RANGE_M` and
+  `GEODESIC_BLEND_M` remain as display and helper thresholds. Follow-ups: T07's S2 test of law 3
+  must force law 3; T10's "Sun as a black hole" scene now differs from the star case by 3.4e-5
+  in ten years and is being checked (T07 Rev 3); T22's GLSL mirrors the old blend and must
+  follow.
 
 ## Decision log
 

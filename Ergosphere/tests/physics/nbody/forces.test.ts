@@ -3,7 +3,7 @@
 // in pn.test.ts and kerr.test.ts.
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/contracts/math';
-import { GEODESIC_BLEND_M, GEODESIC_RANGE_M, LIGHT_RATIO, PN_COMPACTNESS_OFF, PN_COMPACTNESS_ON, lawWeights } from '../../../src/contracts/physics';
+import { LIGHT_RATIO, PN_COMPACTNESS_OFF, PN_COMPACTNESS_ON, lawWeights } from '../../../src/contracts/physics';
 import { BODY_KINDS, type BodyKind } from '../../../src/contracts/scene';
 import { createIntegrator, diagnostics, diagnosticsInto, DIAG_ENERGY, DIAG_SIZE, geodesicShare, inverseCube, kerrGeodesic, newton, pairEnergy1pn, pairPotential, pnPairs, pnShare, standardForces } from '../../../src/physics/nbody';
 import { orbitalPeriod, stateFromElements } from '../../../src/physics/orbits';
@@ -29,10 +29,12 @@ describe('the shares of the three laws', () => {
       const mi = rng.next() < 0.1 ? 0 : mj * logUniform(-9, 3);
       check(mi, kind(), mj, kind(), mj * logUniform(-1, 13));
     }
-    // The geodesic band and the mass ratio, to the last bit either side.
+    // The geodesic band and the mass ratio, to the last bit either side. The band was 1,000 to
+    // 2,000 gravitational radii when this was written; Rev 2 asks for it to go, and the
+    // comparison holds either way.
     const beside = (x: number): number[] => [x * (1 - 2e-16), x, x * (1 + 2e-16), x * 0.999, x * 1.001];
     for (const mj of [1, 37.5, 4.3e6]) {
-      for (const edge of [GEODESIC_RANGE_M, GEODESIC_BLEND_M, 0.5 * (GEODESIC_RANGE_M + GEODESIC_BLEND_M)]) {
+      for (const edge of [1000, 2000, 1500, 1e9]) {
         for (const x of beside(edge)) {
           for (const mi of [0, ...beside(LIGHT_RATIO * mj)]) {
             check(mi, 'star', mj, 'blackhole', x * mj);
@@ -116,22 +118,23 @@ describe('Newtonian gravity', () => {
     expect(out[4]).toBe(0);
   });
 
-  it('hands a light body near a hole to the geodesic law, and still pulls the hole', () => {
-    // 100 M from a hole of 1e6: the star's whole acceleration is the geodesic one (law 2), and
-    // the hole feels the star's plain Newtonian pull (architecture.md section 5.5).
+  it('hands a light body and a hole to the geodesic law together, with equal and opposite pulls', () => {
+    // 100 M from a hole of 1e6. Rev 2: the pair's separation follows the geodesic, and each body
+    // gets its part of that acceleration, so nothing of the pair is left to Newton's law and the
+    // pair's momentum does not change (architecture.md section 5.5; plan T07, Rev 2).
     const world = makeWorld([
       { kind: 'blackhole', mass: 1e6, pos: [0, 0, 0], vel: [0, 0, 0] },
       { kind: 'star', mass: 1, pos: [1e8, 0, 0], vel: [0, 0, 0] },
     ]);
     const fromNewton = new Float64Array(6);
     newton().accel(world, fromNewton);
-    expect(fromNewton[3]).toBe(0);
-    expect(fromNewton[0]!).toBeCloseTo(1 / 1e16, 25);
+    expect(Array.from(fromNewton)).toEqual([0, 0, 0, 0, 0, 0]);
     const fromKerr = new Float64Array(6);
     kerrGeodesic().accel(world, fromKerr);
-    expect(fromKerr[0]).toBe(0);
     // At rest far from a hole the geodesic acceleration is Newton's to within a few M / r.
     expect(fromKerr[3]! / (-1e6 / 1e16)).toBeCloseTo(1, 1);
+    expect(fromKerr[0]! / (1 / 1e16)).toBeCloseTo(1, 1);
+    expect(1e6 * fromKerr[0]! + 1 * fromKerr[3]!).toBeCloseTo(0, 24);
     const fromPn = new Float64Array(6);
     pnPairs().accel(world, fromPn);
     // Nothing relativistic is counted twice.

@@ -119,8 +119,40 @@ Measured on 2026-12-04 (the tests print or assert these):
 
 ## Revisions
 
-- **Rev 2 (build-out):** 2PN, spin-orbit (1.5PN) and spin-spin (2PN) terms and spin precession
-  (Kidder 1995), needed for honest spinning mergers. See `BACKLOG.md`.
+### Rev 2 (2026-12-04): the join between the laws, the step size, and the next orders
+
+Asked for by the orchestrator after plans T10, T24 and T08 ran real scenes on the first version.
+
+- [x] **The light body's weight.** `kerr.ts` now moves the *separation* of a hole and a light
+  body on a geodesic of a hole with the mass of both, and gives each body its share with
+  opposite signs; `newton.ts` takes the same share away from both. Before, the hole kept its
+  Newtonian pull, and that mixture lost energy in proportion to the light body's mass.
+- [x] **The band.** Nothing in these paths can remove the loss in the contract's blend band
+  (1,000 to 2,000 M); the forces are ready for a rule without a band and `weights.ts` now
+  measures the band from `lawWeights` instead of reading the constants. **Contract change
+  requested** (see the Decision log).
+- [x] **Step size far from the origin.** The step control recognises rounding noise in its
+  measure by its not responding to a shorter step, and holds the step (`noiseLimited`).
+- [x] **2PN, 3.5PN and the tail** in `pn.ts`; the 3.5PN and tail terms fade out between 12 M
+  and 8 M so that a close pair keeps falling in.
+
+Measured (the tests assert these):
+
+| Check | First version | Rev 2 |
+|---|---|---|
+| Close orbit 10 M to 40 M, spin 0.9, body of 8e-4 of the hole: far point per loop | falls 0.07 M (9e-5 M at a mass ratio of 1e-6) | energy constant to 1e-11 over 10 loops |
+| S14 (passes at 1,335 M): size of orbit per pass | -0.32 percent | -0.32 percent under the contract's rule; 3e-15 under the rule asked for |
+| Orbit 500 M to 3,000 M: energy per orbit | -1.6e-4 | below 1e-10 under the rule asked for |
+| T08's 64 stars, close pass 4.85e8 from the origin, to t = 1.2e11 | never returns | 570 steps (560 with the pass moved to the origin) |
+| Equal-mass circular pair, rate of closing against Blanchet's equation 372a | +16 percent at 50 M | -0.3 percent at 50 M, 0.02 percent at 500 M |
+| Equal-mass circular pair from 12 M | stalls near 2.8 M and flies apart | reaches contact (2 M) |
+| Two holes released from rest | turn back at 2.9 M | reach contact |
+| Kepler, e = 0.9, 1,000 periods | energy 3.3e-14, phase 1.1e-10 rad | energy 3.0e-15, phase 5.2e-11 rad, 1.4 percent of steps probed |
+
+### Rev 3 (build-out)
+
+Spin-orbit (1.5PN) and spin-spin (2PN) terms and spin precession (Kidder 1995), needed for
+honest spinning mergers; the general (not circular-orbit) tail. See `BACKLOG.md`.
 
 ## Decision log
 
@@ -193,3 +225,73 @@ Measured on 2026-12-04 (the tests print or assert these):
   uniform ball (linear in distance), continuous at contact; black holes are never softened.
 - 2026-12-04. `overlapDuring` was added to the detectors: two bodies too light to shorten the
   step can pass through each other inside one step, and a look at the end of the step misses it.
+- 2026-12-04 (Rev 2). The drift T10 found has two causes, both from the same root: the geodesic
+  law is written in Kerr-Schild coordinates, whose time is not symmetric between falling in and
+  coming out, so adding any time-symmetric force to it acts like a drag of relative order
+  (M/r) v. (a) The hole's Newtonian reaction: a loss proportional to the light body's mass (90
+  M times the mass ratio per loop on the 10 M to 40 M orbit; measured 9e-5 M at 1e-6, as T10
+  saw). Fixed by applying the law to the relative motion with the total mass: an isolated pair
+  is then an exact geodesic and conserves its energy to rounding. (b) The blend band: fixed
+  only by not mixing. Options weighed: *hysteresis per pair* was rejected because the two laws
+  conserve different functions of the same numbers (they differ by (M/r)^2 of the rest mass),
+  so every switch shifts the energy and switches at different radii do not cancel; *a
+  coordinate-consistent blend* (blending the Lagrangians, or transforming one law into the
+  other's coordinates) is exact in principle but needs second derivatives of T02's metric and a
+  3 by 3 solve per pair, and would still leave the reaction problem; *moving the band* out
+  only shrinks the loss as r^-1.5. Chosen: **no band**. A body a thousand times lighter than a
+  hole is on that hole's geodesics at every distance. The law costs no accuracy far out
+  (energy to 1e-10 at 4e7 M over 20 orbits; Mercury's advance was already 42.98 under it).
+- 2026-12-04 (Rev 2). **Contract change requested**, `src/contracts/physics.ts`, in
+  `lawWeights`: the inner function `lightAbout` returns 1 whenever the hole is a hole and the
+  body is light, with no test on distance (delete the `smoothstep` line; the result is
+  `geodesic = 1`, `newton = 0`, `pn = 0` for such a pair at any distance). `GEODESIC_RANGE_M`
+  can stay as the editor's and the unit display's "near a hole" (they import it);
+  `GEODESIC_BLEND_M` is then unused. The comment on `LawWeights.newton` should say that for a
+  light body and a hole the forces apply the pair's geodesic share to both bodies. T00's
+  `tests/contracts/physics.test.ts` asserts the band and S2's `{ newton: 1, geodesic: 0, pn: 1 }`
+  and must change with it; architecture section 5.5 says "within about 1000 M". Nothing in
+  T07's paths needs to change when this is applied: `weights.ts` measures the rule,
+  `join.test.ts` switches from recording S14's loss to asserting its absence, and the notes
+  choose their sentence from the rule.
+- 2026-12-04 (Rev 2). Step size: the collapse T08 found was this plan's own addition to the
+  paper ("nobody moved measurably: judge by everything"). Removing it was not enough: the
+  paper's rule (leave out bodies that move less than 1e-8 of their distance from the origin)
+  pinned the step ten times too short and depends on where the origin is. It is not used any
+  more. The noise is recognised by what it does (`NOISE_*` in `ias15.ts`): a step tried again
+  shorter whose measure does not fall is held, the level remembered, and only the excess over
+  four times that level counted, fading by a tenth per step; a step is rejected on purpose and
+  halved (a "probe") once steps have together asked for a fourfold shortening, because a step
+  only a little too long is otherwise accepted and noise only a little above tolerance would
+  never be caught. Cost in ordinary runs: 1.4 percent of steps on an e = 0.9 orbit.
+- 2026-12-04 (Rev 2). The loop that solves a step is called unsettled only when its last change
+  to b_6 is above 1e-3; a smaller one is counted as part of the measure. (It was "above
+  epsilon", which rounding noise can exceed.)
+- 2026-12-04 (Rev 2). Law 3 now has 2PN (Blanchet's equations 358b, 359b) and 3.5PN (358e,
+  359e). The 3.5PN coefficients were checked against his equation 371: on a circular orbit they
+  and the 1PN term acting on the inward drift must give the drag factor -743/336 - 11 nu / 4,
+  and they do. This plan's earlier line "2PN and 3.5PN are what fix it" was half right: the
+  rate of closing is fixed by 3.5PN (and the tail); 2PN changes it only at the next order.
+- 2026-12-04 (Rev 2). With 3.5PN but without the tail the rate at 50 M was 4.5 percent slow (measured), and by the formula
+  36 percent slow at 12 M: the tail term, 4 pi (m/r)^1.5, is nearly as large as the 3.5PN one
+  close in and of the opposite sign. So the tail is included in the only local form there is,
+  the circular-orbit one of equation 371, as a factor on the 2.5PN drag, for every orbit. That
+  is exact for circular orbits and an unchecked approximation for eccentric ones, where it is
+  small (4e-7 for the Hulse-Taylor pulsar).
+- 2026-12-04 (Rev 2), for T24 and T08. Close in, the answer is "taper", not "well-behaved to
+  contact by itself". The 1PN and 2PN terms together never turn gravity round (the static
+  factor 1 - (4 + 2 nu) g + (9 + 87 nu / 4) g^2 has no zero), so pairs keep falling. But the
+  3.5PN terms, cut off, reverse the radiation reaction inside about 10 M (a circular pair
+  stopped at 6.1 M and flew apart), so they and the tail are faded out as the larger of m/r
+  and v^2 goes from 1/12 to 1/8. Inside 8 M the drag is the 2.5PN one, which keeps its sign.
+  A circular equal-mass pair from 12 M then reaches 2 M with v up to 0.79 and M Omega up to
+  0.27; an unbound pass at 0.3 c with impact parameter 12 M is captured, one at 16 M passes at
+  5.8 M and leaves.
+- 2026-12-04 (Rev 2). `standardForces({ higher: false })` and `pnPairs({ higher: false })`
+  give the first version's law 3. Seven of T24's tests (`tests/physics/merger/handover.test.ts`,
+  `waveform.test.ts`) assert the first version's inspiral (speed never above 0.28 c, fewer
+  orbits than Peters, a hand-over state tuned to it) and fail with the default; all pass with
+  `higher: false`. `pnCircularOmega` is exported so that a pair can be started on a circular
+  orbit of the new law.
+- 2026-12-04 (Rev 2). The diagnostics' energy now uses the exact geodesic energy for a light
+  body and its hole (`geodesicBindingEnergy`); for post-Newtonian pairs it is still the 1PN
+  energy, so it varies at 2PN order although the force has 2PN terms.

@@ -21,8 +21,8 @@ describe('notes of src/physics/nbody', () => {
 
   it('name the approximations that plan T07 knows it makes', () => {
     const all = notes.flatMap((n) => n.approximations).join(' ');
-    // The join between the laws, pairwise post-Newtonian terms, the missing orders, the test-body
-    // limit, the moving hole, the softening.
-    for (const word of ['coordinates', 'pair by pair', 'second order', 'no weight of its own', 'plain subtraction', 'overlap']) expect(all).toContain(word);
+    // The join between the laws, pairwise post-Newtonian terms, where the series is cut off, the
+    // light body's weight, the moving hole, the softening, the fading close in, the tail.
+    for (const word of ['coordinates', 'pair by pair', 'cut off after', 'with the mass of both', 'plain subtraction', 'overlap', 'faded out', 'for a circular orbit']) expect(all).toContain(word);
   });
 });

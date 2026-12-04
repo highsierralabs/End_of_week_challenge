@@ -4,7 +4,6 @@
 // integrator on a geodesic, and of the join between the laws.
 import { describe, expect, it } from 'vitest';
 import { basisFromAxis, cross, scale, add, type Vec3 } from '../../../src/contracts/math';
-import { GEODESIC_BLEND_M, GEODESIC_RANGE_M } from '../../../src/contracts/physics';
 import { type World } from '../../../src/contracts/sim';
 import { DAY_S, SIM_TIME_S } from '../../../src/contracts/units';
 import { DAYS_PER_CENTURY, planet } from '../../../src/data/solarsystem';
@@ -203,10 +202,11 @@ describe('the join between the laws', () => {
 
   it('has no jump in the acceleration at either edge of the blend band', () => {
     // Plan T07, Checks: "shows no velocity kink". The velocity has a kink where the
-    // acceleration jumps. Either side of each edge the acceleration must agree to rounding,
-    // although the two laws being blended differ there by a part in a thousand.
+    // acceleration jumps. Either side of each edge of the first version's band (1,000 M and
+    // 2,000 M) the acceleration must agree to rounding, although the two laws differ there by a
+    // part in a thousand.
     const vel: Vec3 = [-0.01, 0.02, 0.005];
-    for (const edge of [GEODESIC_RANGE_M, GEODESIC_BLEND_M]) {
+    for (const edge of [1000, 2000]) {
       const inside = accelerationAt(edge * (1 - 1e-9), vel);
       const outside = accelerationAt(edge * (1 + 1e-9), vel);
       const size = Math.hypot(...inside);
@@ -228,9 +228,8 @@ describe('the join between the laws', () => {
     // An orbit from 500 M to 3,000 M crosses the band (1,000 M to 2,000 M) twice per turn.
     // Inside, the conserved energy is the geodesic one (T02's `constantsOfMotion`); outside,
     // the first post-Newtonian one. Each is compared with itself one orbit later, and with the
-    // other. What is found, and why it is not zero, is in the plan's Decision log: the two laws
-    // use different coordinates, so each crossing shifts the energy by about 2e-8 of the rest
-    // mass, which is about 1e-4 of the orbit's binding energy.
+    // other. The band is the contract's of the first version, 1,000 M to 2,000 M; without a
+    // band (Rev 2) the same assertions hold with room to spare.
     const hole = kerrHole(1, 0);
     const a = 1750;
     const e = 2500 / 3500;
@@ -255,10 +254,10 @@ describe('the join between the laws', () => {
         const rate = det.approachRate(world, world.pos, world.vel, 1, 0);
         const r = separation(world, 1, 0);
         if (before > 0 && rate <= 0) {
-          expect(r).toBeGreaterThan(GEODESIC_BLEND_M);
+          expect(r).toBeGreaterThan(2000);
           atApoapsis.push(outer());
         } else if (before < 0 && rate >= 0) {
-          expect(r).toBeLessThan(GEODESIC_RANGE_M);
+          expect(r).toBeLessThan(1000);
           atPeriapsis.push(inner());
         }
         before = rate;
@@ -272,10 +271,7 @@ describe('the join between the laws', () => {
     for (let k = 1; k < atPeriapsis.length; k++) expect(Math.abs(atPeriapsis[k]! - atPeriapsis[k - 1]!)).toBeLessThan(1e-6);
     for (let k = 1; k < atApoapsis.length; k++) expect(Math.abs(atApoapsis[k]! - atApoapsis[k - 1]!)).toBeLessThan(1e-6);
     expect(Math.abs(atApoapsis[0]! - atPeriapsis[0]!)).toBeLessThan(1e-6);
-    // The measured size of the effect, so that a change in it is noticed: between 1e-8 and 1e-7
-    // of the rest mass per orbit.
-    const perOrbit = Math.abs(atApoapsis[2]! - atApoapsis[0]!) / 2;
-    expect(perOrbit).toBeGreaterThan(1e-8);
-    expect(perOrbit).toBeLessThan(1e-7);
+    // How much the energy drifts per orbit, and the rule that removes the drift, are the subject
+    // of join.test.ts (Rev 2).
   });
 });

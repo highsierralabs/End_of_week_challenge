@@ -85,8 +85,11 @@ export interface LawWeights {
  */
 export function lawWeights(massI: number, kindI: BodyKind, massJ: number, kindJ: BodyKind, distance: number): LawWeights {
   const lightAbout = (m: number, holeMass: number, holeKind: BodyKind): number => {
-    if (holeKind !== 'blackhole' || !(holeMass > 0) || !(m < LIGHT_RATIO * holeMass)) return 0;
-    return 1 - smoothstep(GEODESIC_RANGE_M, GEODESIC_BLEND_M, distance / holeMass);
+    // CCR-6 (from T07, 2026-12-04): a light body follows the hole's geodesics at every distance.
+    // A spatial blend between the geodesic and Newtonian laws drained orbits that cross it (S14
+    // lost 0.32 percent of its semi-major axis per pass; with no band, 3e-15).
+    // GEODESIC_RANGE_M and GEODESIC_BLEND_M stay as display and helper thresholds only.
+    return holeKind === 'blackhole' && holeMass > 0 && m < LIGHT_RATIO * holeMass ? 1 : 0;
   };
   const geodesic = lightAbout(massI, massJ, kindJ);
   const reverse = lightAbout(massJ, massI, kindI);

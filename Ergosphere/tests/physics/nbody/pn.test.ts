@@ -7,7 +7,7 @@ import { KNOWN_HOLES } from '../../../src/data/blackholes';
 import { DAYS_PER_CENTURY, planet } from '../../../src/data/solarsystem';
 import { S_STARS, sStarOrbit } from '../../../src/data/sstars';
 import { inSimUnits } from '../../../src/data/types';
-import { createIntegrator, newton, pnPairs, pnShare, standardForces } from '../../../src/physics/nbody';
+import { createIntegrator, newton, pnCircularOmega, pnPairs, pnShare, standardForces } from '../../../src/physics/nbody';
 import { elementsFromState, orbitalPeriod, periapsisAdvancePerOrbit, periodDecayRate, petersDaDt, petersDeDt, semiMajorAxis, semiMajorAxisForPeriod, stateFromElements, type OrbitElements } from '../../../src/physics/orbits';
 import { meanStep, trackPassages } from './track';
 import { pairWorld, relPos, relVel, separation } from './world';
@@ -68,11 +68,11 @@ describe('first post-Newtonian order', () => {
   });
 });
 
-describe('radiation reaction (2.5PN)', () => {
+describe('radiation reaction at lowest order (2.5PN)', () => {
   /** Mean rate of change of the separation of a circular pair over `orbits` orbits. */
   function circularDecay(m1: number, m2: number, r0: number, orbits: number): { rate: number; mean: number } {
     const world = pairWorld({ kind: 'blackhole', mass: m1 }, { kind: 'blackhole', mass: m2 }, stateFromElements(planar(r0, 0, 0), m1 + m2));
-    const integrator = createIntegrator(world, [newton(), pnPairs({ conservative: false })]);
+    const integrator = createIntegrator(world, [newton(), pnPairs({ conservative: false, higher: false })]);
     const until = orbits * orbitalPeriod(r0, m1 + m2);
     integrator.step(until);
     const r1 = separation(world, 1, 0);
@@ -99,7 +99,7 @@ describe('radiation reaction (2.5PN)', () => {
     const a0 = 600;
     const e0 = 0.5;
     const world = pairWorld({ kind: 'blackhole', mass: m1 }, { kind: 'blackhole', mass: m2 }, stateFromElements(planar(a0, e0, Math.PI), m1 + m2));
-    const integrator = createIntegrator(world, [newton(), pnPairs({ conservative: false })]);
+    const integrator = createIntegrator(world, [newton(), pnPairs({ conservative: false, higher: false })]);
     const until = 12 * orbitalPeriod(a0, m1 + m2);
     const before = elementsFromState(relPos(world, 1, 0), relVel(world, 1, 0), m1 + m2);
     integrator.step(until);
@@ -108,35 +108,6 @@ describe('radiation reaction (2.5PN)', () => {
     const eMid = 0.5 * (before.e + after.e);
     expect(((semiMajorAxis(after) - semiMajorAxis(before)) / until) / petersDaDt(aMid, eMid, m1, m2)).toBeCloseTo(1, 2);
     expect(((after.e - before.e) / until) / petersDeDt(aMid, eMid, m1, m2)).toBeCloseTo(1, 2);
-  });
-
-  it('with the first-order terms on as well, still decays at Peters\' rate where they are small', () => {
-    // At a separation of 500 M the first-order corrections to the decay are below a percent.
-    // Closer in they are not: with 1PN and 2.5PN terms only, the decay at 50 M is about 7
-    // percent faster than Peters' (the plan's Decision log has the algebra). A least-squares
-    // slope over 30 orbits averages out the small eccentricity the start leaves.
-    const r0 = 1000;
-    const speed = Math.sqrt((2 / r0) * (1 - 2.75 * (2 / r0)));
-    const world = pairWorld({ kind: 'blackhole', mass: 1 }, { kind: 'blackhole', mass: 1 }, { pos: [r0, 0, 0], vel: [0, speed, 0] });
-    const integrator = createIntegrator(world, standardForces());
-    const period = orbitalPeriod(r0, 2);
-    let n = 0;
-    let st = 0;
-    let sr = 0;
-    let stt = 0;
-    let str = 0;
-    for (let k = 0; k <= 30 * 64; k++) {
-      const t = (k * period) / 64;
-      integrator.step(t);
-      const r = separation(world, 1, 0);
-      n++;
-      st += t;
-      sr += r;
-      stt += t * t;
-      str += t * r;
-    }
-    const slope = (n * str - st * sr) / (n * stt - st * st);
-    expect(Math.abs(slope / petersDaDt(sr / n, 0, 1, 1) - 1)).toBeLessThan(0.01);
   });
 
   it('gives the Hulse-Taylor pulsar its measured rate of orbital decay', () => {
@@ -175,5 +146,118 @@ describe('radiation reaction (2.5PN)', () => {
     expect(Math.abs(pDot / -2.40263e-12 - 1)).toBeLessThan(0.01);
     // The formula with these rounded masses gives -2.4021e-12; the simulation is closer still to that.
     expect(Math.abs(pDot / periodDecayRate(meanStep(times), e, m1, m2) - 1)).toBeLessThan(2e-3);
+  });
+});
+
+describe('the next orders (2PN and 3.5PN, Rev 2)', () => {
+  it('keep a circular orbit circular at the angular velocity of Blanchet\'s equation 373', () => {
+    // Omega^2 = (m / r^3)(1 + (-3 + nu) gamma + (6 + 41 nu / 4 + nu^2) gamma^2), gamma = m / r:
+    // "Kepler's third law" in harmonic coordinates, which the 1PN and 2PN accelerations must
+    // reproduce. Started with that speed at 100 M, the separation must stay put to the next
+    // order (the equation's third-order term is about -25 gamma^3 here, 2.5e-5); with the 1PN
+    // speed alone it wobbles tens of times more.
+    const m1 = 3;
+    const m2 = 1;
+    const m = m1 + m2;
+    const nu = (m1 * m2) / (m * m);
+    const r0 = 100 * m;
+    const wobble = (speed: number): number => {
+      const world = pairWorld({ kind: 'blackhole', mass: m1 }, { kind: 'blackhole', mass: m2 }, { pos: [r0, 0, 0], vel: [0, speed, 0] });
+      let worst = 0;
+      createIntegrator(world, [newton(), pnPairs({ radiation: false })], { onStep: () => { worst = Math.max(worst, Math.abs(separation(world, 1, 0) / r0 - 1)); } }).step(3 * orbitalPeriod(r0, m));
+      return worst;
+    };
+    const second = wobble(r0 * pnCircularOmega(m, nu, r0));
+    const first = wobble(r0 * Math.sqrt((m / (r0 * r0 * r0)) * (1 + (-3 + nu) * (m / r0))));
+    expect(second).toBeLessThan(1e-4);
+    expect(first).toBeGreaterThan(10 * second);
+  });
+
+  it('shrink a circular pair at the rate of Blanchet\'s equation 372a, at 50 M and at 500 M', () => {
+    // dr/dt = -(64/5)(m^3 nu / r^3)(1 + gamma (-1751/336 - 7 nu / 4) + 4 pi gamma^(3/2)): Peters'
+    // rate with its first two corrections, which is what the accelerations up to 3.5PN and the
+    // circular-orbit form of the tail give together. At 50 M the corrections come to -7.8
+    // percent. The first version, with 1PN and 2.5PN alone, was 7 percent faster than Peters
+    // there: 16 percent off this. Measured now: 0.3 percent off at 50 M, 0.02 percent at 500 M.
+    // A least-squares slope over 30 orbits averages out the small eccentricity the start leaves.
+    for (const rOverM of [50, 500]) {
+      const r0 = 2 * rOverM;
+      const world = pairWorld({ kind: 'blackhole', mass: 1 }, { kind: 'blackhole', mass: 1 }, { pos: [r0, 0, 0], vel: [0, r0 * pnCircularOmega(2, 0.25, r0), 0] });
+      const integrator = createIntegrator(world, standardForces());
+      const period = orbitalPeriod(r0, 2);
+      let n = 0;
+      let st = 0;
+      let sr = 0;
+      let stt = 0;
+      let str = 0;
+      for (let k = 0; k <= 30 * 64; k++) {
+        const t = (k * period) / 64;
+        integrator.step(t);
+        const r = separation(world, 1, 0);
+        n++;
+        st += t;
+        sr += r;
+        stt += t * t;
+        str += t * r;
+      }
+      const slope = (n * str - st * sr) / (n * stt - st * st);
+      const mean = sr / n;
+      const gamma = 2 / mean;
+      const expected = petersDaDt(mean, 0, 1, 1) * (1 + gamma * (-1751 / 336 - 1.75 * 0.25) + 4 * Math.PI * gamma * Math.sqrt(gamma));
+      expect(Math.abs(slope / expected - 1)).toBeLessThan(0.01);
+    }
+  });
+
+  it('never turn gravity round: two bodies at rest attract at every separation', () => {
+    // The first version's 1PN term alone made two holes at rest repel inside 4.5 total masses
+    // (1 - (4 + 2 nu) m / r changes sign), and a pair falling together turned back at 2.9. With
+    // the 2PN term, 1 - (4 + 2 nu) gamma + (9 + 87 nu / 4) gamma^2 has no zero for any mass ratio.
+    for (const [m1, m2] of [[1, 1], [5, 1], [1, 1e-6]] as const) {
+      for (let rOverM = 1; rOverM <= 40; rOverM += 0.25) {
+        // Stars, so that the pair is the post-Newtonian law's at every mass ratio.
+        const world = pairWorld({ kind: 'star', mass: m1 }, { kind: 'star', mass: m2 }, { pos: [rOverM * (m1 + m2), 0, 0], vel: [0, 0, 0] });
+        const out = new Float64Array(6);
+        newton().accel(world, out);
+        pnPairs({ weight: () => 1 }).accel(world, out);
+        // Body 1 is at +x: it must be pulled towards -x, and body 0 towards +x.
+        expect(out[3]!).toBeLessThan(0);
+        expect(out[0]!).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
+  it('let a close pair keep falling in: a circular pair from 12 M and a pair from rest both reach contact', () => {
+    // Routed from plans T24 and T08: with 1PN and 2.5PN alone a circular pair of equal masses
+    // stalled near 4 M and flew apart, and a pair released from rest turned back at 2.9 M.
+    // Contact is where the horizons of two holes without spin touch, a separation of 2 total
+    // masses. (With the 3.5PN terms at full strength the inspiral stopped at 6.1 M: that is why
+    // they are faded out inside 12 M to 8 M.)
+    const m = 2;
+    const fall = (pos: [number, number, number], vel: [number, number, number]): { reached: boolean; farthestAfter8: number } => {
+      const world = pairWorld({ kind: 'blackhole', mass: 1 }, { kind: 'blackhole', mass: 1 }, { pos, vel });
+      let inside8 = false;
+      let farthestAfter8 = 0;
+      let reached = false;
+      const integrator = createIntegrator(world, standardForces(), {
+        onStep: () => {
+          const r = separation(world, 1, 0) / m;
+          if (r < 8) inside8 = true;
+          if (inside8) farthestAfter8 = Math.max(farthestAfter8, r);
+          reached = r < 2.05;
+          return reached || integrator.steps > 20000;
+        },
+      });
+      integrator.step(1e6);
+      return { reached, farthestAfter8 };
+    };
+    const circular = fall([12 * m, 0, 0], [0, 12 * m * pnCircularOmega(m, 0.25, 12 * m), 0]);
+    expect(circular.reached).toBe(true);
+    // Once inside 8 M it never comes back out.
+    expect(circular.farthestAfter8).toBeLessThan(8.5);
+    for (const start of [20, 100]) {
+      const dropped = fall([start * m, 0, 0], [0, 0, 0]);
+      expect(dropped.reached).toBe(true);
+      expect(dropped.farthestAfter8).toBeLessThan(8.5);
+    }
   });
 });
