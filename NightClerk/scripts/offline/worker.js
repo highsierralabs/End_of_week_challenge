@@ -5,8 +5,31 @@ const namespace = 'night-clerk:' + scope + ':';
 const current = namespace + __STATION_REVISION__;
 const assets = new Map(catalogue.map(([path, integrity]) => [new URL(path, scope).href, integrity]));
 
+function checkedRequest(url) {
+  return new Request(url,{integrity:assets.get(url),cache:'reload'});
+}
+self.addEventListener('message', event=>{
+  const action=event.data?.nightClerkOffline;
+  const port=event.ports[0];
+  if(!port || !['check','repair'].includes(action)) return;
+  event.waitUntil((async()=>{
+    try {
+      const cache=await caches.open(current);
+      const saved=new Set((await cache.keys()).map(request=>request.url));
+      const missing=[...assets.keys()].filter(url=>!saved.has(url));
+      if(action==='repair' && missing.length) {
+        // Cache.addAll commits the requested set only after every integrity check succeeds.
+        await cache.addAll(missing.map(checkedRequest));
+      }
+      port.postMessage({missing:action==='repair'?0:missing.length,total:assets.size});
+    } catch {
+      port.postMessage({failed:true});
+    } finally {port.close();}
+  })());
+});
+
 self.addEventListener('install', event => {
-  const requests = [...assets].map(([url, integrity]) => new Request(url, {integrity, cache:'reload'}));
+  const requests = [...assets.keys()].map(checkedRequest);
   event.waitUntil(caches.open(current).then(cache=>cache.addAll(requests)).catch(async error=>{
     await caches.delete(current);
     throw error;
