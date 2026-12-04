@@ -1,0 +1,69 @@
+# Night Clerk
+
+![The clerk measures three peaks, checks Juniper’s relay, signs the watchlist and reads the day crew’s reply at dawn.](docs/screenshots/night-clerk.gif)
+
+At 20:12, three marks reach the recorder at Sable Ridge. Juniper shows them too. Before you wake the duty scientist, find out whose recorder supplied that second screen.
+
+**[Take the night desk](https://highsierralabs.github.io/End_of_week_challenge/night-clerk/)**
+
+Work five events at a fictional mountain observatory. File a slip when the station can account for it, leave it on the watchlist when the evidence is still open, or wake the scientist for an independently supported event or a verified ongoing fault. You can open every instrument return and take as long as you like. The day crew opens all five findings at dawn. A shift is untimed and works on a phone or desktop.
+
+## Working the shift
+
+- **Read the strip.** Both detector channels share a time cursor. Drag, use the arrow keys, zoom in, pin a sample, or overlay the traces to measure a separation. Lay an opened paper against the strip, measure how long a signal spends above a level, replay just the span between the pin and cursor, or save the visible recorder as a labeled PNG. You can also download the original samples as CSV. Replay starts silent. Select either channel or both to hear its amplitude mapped to a tone.
+- **Ask for the paper.** Follow the outpost carrier, clock transfer, service ticket and bench tests. An empty reel, a running field recorder and a replay screen mean different things. In the clerk’s margin you can attach an opened reading, capture the current probe or write your reasoning.
+- **Sign once.** Each signed slip keeps its call, note and record of which checks you opened. You can revisit it during the night. At dawn the crew tells you how it handled your actual call. The light table lets you keep an original duty trace fixed and change the records around it to see what would justify a different decision.
+
+![The duty desk, instrument returns and signing controls at a 390-pixel phone width.](docs/screenshots/phone.jpg)
+
+## Coming back
+
+The logbook keeps twelve nights in this browser. Search a signed note by instrument, night code or title. After two completed nights, you can find decisions such as every event you filed that the day crew put on watch. If browser storage is unavailable, the desk keeps working for the life of the tab.
+
+| Posting | What arrives at the desk |
+| --- | --- |
+| Daily duty | The same five incidents for everyone on a UTC date. The register also holds the previous six dates. |
+| Fresh duty night | Five incidents drawn from a collection of 27. Recent nights help the desk choose less familiar stories. |
+| Comparison desk | Five numerical worksheets drawn from seven instruments. Read timing brackets, gate edges, paper transport, frame memory and other measured evidence. |
+| Juniper changeover | One crew changes the recorder feed over five events. Follow its signed work and find out which path was live at each event. |
+
+To follow a single crew through a changeover, [open the Juniper posting](https://highsierralabs.github.io/End_of_week_challenge/night-clerk/?night=J-0000VSN). A night link carries the seed and edition. Someone opening it on a fresh desk gets the same five events and makes their own calls. At dawn, **Compare two desks** offers a blank worksheet containing the same five events and their source papers. A colleague can print it or read it offline and return a short receipt with five independently chosen calls. Your notes and signatures stay off their worksheet.
+
+**Save handover** downloads your complete, printable record with traces, readings, notes and crew replies. **Move a shift** carries your progress, including private pencil notes, to another browser. **Save private logbook** keeps up to twelve shifts in one file. On the receiving desk you choose which one to open. For a disconnected visit, open **Logbook → Keep station offline** while connected and wait for confirmation.
+
+![A clock worksheet and an outpost carrier receipt on the comparison desk.](docs/screenshots/comparison.jpg)
+
+## Inside the instruments
+
+The Field manual traces the hut, test load, relay and independent reel. Its clock exercise recreates an ordinary WWV seconds mark from the published transmitter timing. The commissioning bench has 32 known-input settings across eight instruments. Stretch a clock, apply a measured offset, check both gate edges or follow a missing beat through a counter. The other instruments cover gain, source routing, paper transport and a rolling frame drawer. All seven comparison families have a signed paper that leads to its bench fixture and back to the original slip. The bench also saves its own offline practice copy. [NIST broadcast specification](https://www.nist.gov/pml/time-and-frequency-division/time-distribution/radio-station-wwv/wwv-and-wwvh-digital-time-code) · [NIST Special Publication 250-67, figure 2.6](https://doi.org/10.6028/NIST.SP.250-67)
+
+In **Signal paths**, compare Carrington’s and Hodgson’s independent observations of a solar flash with an engraving, an earlier photograph and a magnetic record. A second historical exercise recreates two different incident rates that can yield the same apparent counting rate in Ludwig’s Explorer I model. [Carrington, 1859](https://doi.org/10.1093/mnras/20.1.13) · [Hodgson, 1859](https://doi.org/10.1093/mnras/20.1.15a) · [Ludwig, 1961, p. iv](https://ntrs.nasa.gov/api/citations/19620000986/downloads/19620000986.pdf#page=4)
+
+All station locations, shift records, instrument limits, waveforms, correspondence and consequences are fictional. The paired night and dawn panoramas were generated for this game. The tone and trace renderers run in the browser.
+
+## Run locally
+
+Use Node 24 and npm from this folder.
+
+```sh
+npm ci
+npm run check
+npm run build
+npm run preview
+```
+
+Open the address printed by the preview server. It serves the production files at the same nested path as Pages. The build uses esbuild for the JavaScript modules and style sheets, then fingerprints every offline resource. The browser needs no server API. The sources and acceptance plans are in [architecture.md](architecture.md) and [plans](plans/).
+
+## Verification
+
+```sh
+npm run smoke
+npm run verify:release -- --list
+npm run verify:release -- all
+```
+
+The full verifier needs the pinned browser binaries (`npx playwright install chromium firefox webkit`). It checks the source, builds once and runs the automated browser and diagnostic programs. Separate masked-reading protocols require a reader to sign an answer before opening its key.
+
+The production smoke plays all five events on desktop and phone-sized Chromium. The compatibility runner also drives Firefox and WebKit through signing, stale-tab recovery and dawn. Other checks cover a 320-pixel layout, keyboard operation, reduced motion, forced colors, 200% text, blocked Web Audio and storage, and the disconnected station and handover. Browser phone profiles are emulated. The Web Audio checks measure the browser’s audio graph. Physical handset behavior and speaker latency were outside these tests.
+
+To regenerate the gallery media from your build, run `node scripts/media/capture.mjs` with FFmpeg, FFprobe and Playwright Chromium installed.

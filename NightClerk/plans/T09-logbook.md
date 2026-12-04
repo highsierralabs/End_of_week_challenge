@@ -30,4 +30,4 @@ The local shelf restores interrupted nights and retains twelve handovers or shif
 
 ## Revision 2 · Shared tabs and edition-aware storage
 
-Status: planned. Give distinct editions independent shelf keys. Preserve old saves. Test a second open tab signing the same night; recover the newer or already-sealed state before a stale signature can replace it. Keep drafts viable during quota or storage failure.
+Status: complete. T17 exercised stale signatures and parallel edits. T32 and T35 covered edition-aware imports, switching and immediate reloads. T38 bounded session-only recovery after eviction. See T48 for the separate partial-write audit.

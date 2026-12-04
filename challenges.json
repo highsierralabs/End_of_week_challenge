@@ -161,6 +161,22 @@
       "clipAlt": "The studio plays a demo song, the playhead crossing the drum grid while the scene's sun pulses, then play mode fills the screen with the sun, mountains and the grid running to the horizon",
       "tech": ["AudioWorklet", "Own DSP", "WebGL2", "Preact", "TypeScript"],
       "tag": "afterglow-v1.0.0"
+    },
+    {
+      "slug": "night-clerk",
+      "dir": "NightClerk",
+      "title": "Night Clerk",
+      "tagline": "Five calls before dawn",
+      "caption": "Work the night desk at a mountain observatory and decide which signals are worth waking the scientist for.",
+      "summary": "Five events cross the strip recorder at Sable Ridge. Read the traces, check who supplied the second station’s signal and sign each event into the log. The day crew answers at dawn. Come back for a shared daily posting, a new measurement problem or one crew’s overnight changeover.",
+      "date": "2026-12-04",
+      "madeBy": { "agent": "Codex", "model": "GPT-6.2-Astra", "id": "gpt-6.2-astra" },
+      "image": "NightClerk/docs/screenshots/card.jpg",
+      "imageAlt": "A lit mountain observatory above two blue and amber recorder traces and the clerk’s three standing orders.",
+      "clip": "NightClerk/docs/screenshots/night-clerk.gif",
+      "clipAlt": "A clerk measures three peaks, opens Juniper’s relay record, signs a call and reads the day crew’s reply at dawn.",
+      "tech": ["JavaScript", "SVG", "Web Audio", "Service workers"],
+      "tag": "night-clerk-v1.0.0"
     }
   ]
 }

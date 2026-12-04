@@ -1,6 +1,6 @@
 # T06 · Publication
 
-Status: planned
+Status: release candidate assembled
 
 Owns: README.md, docs/**, scripts/media/**
 
@@ -25,3 +25,5 @@ Planned before implementation. Update this section at the unit boundary.
 ## Decisions
 
 Follow the shared foundation contract. Record changes of direction here.
+
+Captured the nested production desk, signed decisions, day crew, phone view and two comparison papers from the running game. The gallery card is 1200 × 675. The lead animation is 832 × 468 with 87 frames over 10.88 seconds. The manifest and root gallery identify the same published path and model. Build cost, the final shared gate and live checks occur at release.

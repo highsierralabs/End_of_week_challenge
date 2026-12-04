@@ -289,3 +289,4 @@
 | EOWC-CHG-20261204-099 | Play one measured interval forward at either transport rate while retaining the original pin and signed work. |
 | EOWC-CHG-20261204-100 | Add fourteen known-input settings for clock transfer, gate edges and missing beats with matched signed-paper return trips. |
 | EOWC-DOC-20261204-101 | Record the clean dependency install, full package digest comparison and nested desktop and touch smoke. |
+| EOWC-DOC-20261204-102 | Add the playable gallery entry, production captures, credits, operator guidance and verification instructions. |
