@@ -3,7 +3,7 @@ import {routeBook} from './switchboard/book.js';
 import {drawSlips,replyFor} from './roster/dispatch.js';
 import {mountComparisonExhibit} from './comparison/comparison.js';
 import {pickFreshDuty} from './roster/fresh.js';
-import {identify,codeOf,sameNight,dailyPosting} from './roster/identity.js';
+import {identify,codeOf,sameNight} from './roster/identity.js';
 import { mountRecorder } from './recorder.js';
 import {mountListening} from './listen/listen.js';
 import {mountMargin,marginSummary} from './margins/margin.js';
@@ -447,7 +447,11 @@ function showShelf() {
   withDeskTools(transfer,tools=>tools.mountTransfer(transfer,state,openTransfer));
   modal.querySelectorAll('[data-posting]').forEach(button=>button.addEventListener('click',()=>{
     const posting=button.getAttribute('data-posting');
-    if(posting==='daily') {const daily=dailyPosting();switchNight(daily.seed,daily.edition);} else freshNight(posting==='comparison'?'relief':posting);
+    if(posting==='daily' || posting==='dated') {
+      const code=posting==='daily'?button.getAttribute('data-code'):/** @type {HTMLSelectElement} */ (modal.querySelector('#dated-posting')).value;
+      const date=identify(code);
+      if(date) switchNight(date.seed,date.edition);
+    } else freshNight(posting==='comparison'?'relief':posting);
   }));
   modal
     .querySelector('#share-night')

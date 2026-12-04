@@ -274,3 +274,4 @@
 | EOWC-CHG-20261204-084 | Export the visible native measurement, paper registration, ruling and pin as a labeled portable PNG. |
 | EOWC-FIX-20261204-085 | Compare 21 anonymous worksheet calls against sealed production rulings and clarify five ambiguous instrument instructions. |
 | EOWC-CHG-20261204-086 | Exercise all eighteen known-input settings on five instruments, including the disconnected practice copy. |
+| EOWC-FIX-20261204-087 | Retain the selected public duty date through a UTC midnight rollover and offer the six preceding postings. |
