@@ -1,0 +1,27 @@
+# T00 · Foundation
+
+Status: planned
+
+Owns: package*.json, tsconfig.json, eslint.config.js, scripts/build.mjs, scripts/serve.mjs, src/core.js, src/types.d.ts, tests/core.test.js
+
+Depends on: none
+
+## Goal
+
+Set the common record shape, standing orders, deterministic random source and shift persistence.
+
+## Approach
+
+Use runtime validators around persistent data. Build local modules into the nested Pages route.
+
+## Acceptance
+
+Run unit tests, lint, type checks, build and a nested-path server probe.
+
+## Progress
+
+Planned before implementation. Update this section at the unit boundary.
+
+## Decisions
+
+Browser-native ES modules keep the signal generator and the checks on the same implementation.
