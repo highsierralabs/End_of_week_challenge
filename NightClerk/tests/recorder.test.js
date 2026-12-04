@@ -34,7 +34,7 @@ test('every sample remains addressable in large and unequal channels',()=>{
   const a = Array.from({length:384},(_,i)=>(i%37)/37);
   const b = Array.from({length:192},(_,i)=>(i%21)/21);
   for(const samples of [a,b]) {
-    samples.forEach((value,i)=>assert.ok(Math.abs(amplitudeAt(samples,i/(samples.length-1))-value)<1e-12));
+    samples.forEach((value,i)=>assert.equal(amplitudeAt(samples,i/(samples.length-1)),value));
     assert.equal(tracePath(samples,{start:0,end:1}).split(' ').length,samples.length);
   }
   assert.ok(Math.abs(amplitudeAt(b,1/383) - b[1]*191/383)<1e-12);

@@ -1,4 +1,5 @@
 import {sampleLink} from './samples/csv.js';
+import {displayLevel,peakLevel} from './samples/levels.js';
 import {mountAlignment} from './alignment/alignment.js';
 import {mountThreshold} from './threshold/threshold.js';
 import {identify} from './roster/identity.js';
@@ -9,6 +10,9 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 export function amplitudeAt(samples, fraction) {
   if (samples.length === 0) return 0;
   const position = clamp(fraction, 0, 1) * (samples.length - 1);
+  // Division by the native interval count can round back just beside an integer.
+  const nearest = Math.round(position);
+  if (samples.length>1 && fraction===nearest/(samples.length-1)) return samples[nearest];
   const left = Math.floor(position);
   const right = Math.min(left + 1, samples.length - 1);
   return samples[left] + (samples[right] - samples[left]) * (position - left);
@@ -170,7 +174,7 @@ export function mountRecorder(container, slip, nightCode='',saveFigure) {
   slip.channels.forEach((channel, i) => {
     lanes[i].querySelector('.nc-rec-channel-name').textContent = channel.label;
     const item = document.createElement('li');
-    item.textContent = channel.label + ' reached ' + peaks[i].value.toFixed(3) + ' at ' +
+    item.textContent = channel.label + ' reached ' + peakLevel(peaks[i].value) + ' at ' +
       formatTime(peaks[i].fraction * slip.durationMs, dt) + ' ms (relative amplitude, 0–1).';
     list.append(item);
   });
@@ -210,8 +214,8 @@ export function mountRecorder(container, slip, nightCode='',saveFigure) {
       const rect = /** @type {HTMLElement} */ (plots[i].querySelector('.nc-rec-crosshair'));
       rect.style.left = ((fraction - view.start) / (view.end - view.start) * 100) + '%';
       rect.style.setProperty('--peak-y', ((1 - value) * 100) + '%');
-      outputs[i].textContent = value.toFixed(3);
-      return channel.label + ' ' + value.toFixed(3);
+      outputs[i].textContent = displayLevel(value);
+      return channel.label + ' ' + displayLevel(value,'about ');
     });
     clock.textContent = time;
     plot.setAttribute('aria-valuenow', String(cursor));

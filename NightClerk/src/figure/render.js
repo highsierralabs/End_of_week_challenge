@@ -1,4 +1,5 @@
 import {placeMark} from '../alignment/papers.js';
+import {displayLevel} from '../samples/levels.js';
 
 const width=1440,left=136,right=1368,top=272,bottom=668;
 const colors={page:'#faf8ef',plot:'#fffef9',ink:'#172d39',muted:'#455c66',grid:'#d2dad6',
@@ -176,7 +177,7 @@ export function renderFigure(fig) {
   ['CURSOR','CHANNEL A','CHANNEL B','REFERENCE PIN'].forEach((s,i)=>
     write(ctx,s,[72,380,670,960][i],815,20,colors.muted,700,mono));
   write(ctx,time(fig.cursor*fig.durationMs),72,856,32,colors.ink,700);
-  fig.channels.forEach((ch,i)=>write(ctx,ch.reading.toFixed(3),i?670:380,856,32,i?colors.b:colors.a,700));
+  fig.channels.forEach((ch,i)=>write(ctx,displayLevel(ch.reading),i?670:380,856,32,i?colors.b:colors.a,700));
   write(ctx,fig.pin?time(fig.pin.timeMs):'None',960,856,32,fig.pin?colors.pin:colors.ink,700);
   const pin=fig.pin;
   if(pin) write(ctx,'Cursor − pin  '+(pin.deltaMs<0?'−':pin.deltaMs>0?'+':'')+time(Math.abs(pin.deltaMs))+'  ·  '+pin.location,

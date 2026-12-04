@@ -5,6 +5,7 @@ import {traceFigure} from '../logbook/trace-figure.js';
 import {evidencePaper} from '../logbook/packet.js';
 import {peakOf} from '../recorder.js';
 import {sampleLink} from '../samples/csv.js';
+import {peakLevel} from '../samples/levels.js';
 import {getExhibit} from '../exhibits/exhibit.js';
 import {formatReceipt} from './format.js';
 import {worksheetStyle} from './worksheet-style.js';
@@ -43,7 +44,7 @@ function eventSheet(slip,index,code) {
   const slot=number(index),id='event-'+slot;
   const peaks=slip.channels.map(channel=>{
     const peak=peakOf(channel.samples);
-    return '<li>'+html(channel.label)+' reached '+peak.value.toFixed(3)+' at '+
+    return '<li>'+html(channel.label)+' reached '+peakLevel(peak.value)+' at '+
       Number((peak.fraction*slip.durationMs).toFixed(2))+' ms (relative amplitude, 0–1).</li>';
   }).join('');
   const papers=slip.checks.map(check=>publicReading(slip,check));

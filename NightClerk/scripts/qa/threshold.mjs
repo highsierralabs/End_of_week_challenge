@@ -112,4 +112,23 @@ try {
   assert.equal(await page.locator('#read-count').textContent(),count);
   assert.deepEqual(errors,[]);
   console.log('PASS 320 px threshold flow, printed spans, matched rule in both layouts, keyboard and touch, pause-and-seek with zoom and pin, unopened and closed playback, scoped axe and intact stored slip.');
+  const relief=await browser.newPage();
+  await relief.goto(site.url+'?night=C2-000000E');
+  const recorder=relief.locator('#recorder');
+  await recorder.getByText('Read traces as text',{exact:true}).click();
+  const peaks=await recorder.locator('.nc-rec-description li').allTextContents();
+  for(const peak of peaks) assert.match(peak,/about 0\.219 \(recorded 0\.21875\)/);
+  await recorder.getByRole('slider',{name:'Inspect recording time'}).press('End');
+  assert.deepEqual(await recorder.locator('.nc-rec-reading span').allTextContents(),['≈0.219','≈0.219']);
+  assert.match(await recorder.locator('.nc-rec-plot').getAttribute('aria-valuetext'),/Drive card about 0\.219/);
+  await recorder.getByText('Compare traces',{exact:true}).click();
+  await recorder.getByText('Measure threshold spans',{exact:true}).click();
+  const cutoff=recorder.getByRole('spinbutton',{name:'Level (0–1)'});
+  await cutoff.fill('0.219');
+  await recorder.getByText('No spans at or above this level.').waitFor();
+  // The drive card advances 8 + 6 mm on a 64 mm scale. Equality includes the 100 ms plateau.
+  await cutoff.fill(String((8+6)/64));
+  assert.deepEqual(await recorder.locator('.nt-result dd').allTextContents(),['1100 ms','1200 ms','100 ms']);
+  await relief.close();
+  console.log('PASS relief card exact plateau threshold and visibly rounded probe.');
 } finally {await browser.close();await site.close();}

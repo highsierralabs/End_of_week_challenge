@@ -57,7 +57,8 @@ function populate(panel,compare,slip,plots,jump) {
     }
     const lone=slip.channels[channel.selectedIndex].samples.length===1;
     body.querySelector('.nt-note').textContent=(lone?'A lone sample supplies one measured instant at 0 ms. ':'')+
-      'Times are rounded to 0.001 ms. Inspect midpoint moves the cursor to its nearest step.';
+      'Times are rounded to 0.001 ms. Inspect midpoint moves the cursor to its nearest step. '+
+      'The level uses unrounded samples. Cursor readings marked ≈ are rounded to 0.001. Read traces as text includes the original samples (CSV).';
   }
   function measure() {
     const v=level.valueAsNumber;
