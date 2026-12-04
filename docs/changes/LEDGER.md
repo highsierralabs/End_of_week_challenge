@@ -139,3 +139,4 @@
 | EOWC-FIX-20261203-070 | Short visible label and a full accessible name for the silent-only browser control. The 320-pixel WebKit keyboard journey and 360-pixel storage-denial visit pass without horizontal overflow. |
 | EOWC-DOC-20261203-071 | Visitor guide, final system and test notes, original gallery card, field note and 82-frame production clip. |
 | EOWC-REL-20261203-072 | Release Low Water with gallery media, model identification, notices and measured build cost. |
+| EOWC-DOC-20261203-073 | Design, working guide and nineteen owned plans for Afterglow, a synth studio built by Opus and Codex Astra agents under one orchestrator. |
