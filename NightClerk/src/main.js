@@ -20,6 +20,7 @@ import { choices, decisionSummary, docket, evidence, slipHead, deskJumps } from 
 import { openShelf } from './logbook/shelf.js';
 import { prepareShelf, shelfMarkup, showShare, switchMarkup } from './logbook/view.js';
 import {mountSecondReader} from './second-reader/second-reader.js';
+import {mountTransfer} from './transfer/view.js';
 import { downloadHandover } from './logbook/report.js';
 
 const app = document.querySelector('#app');
@@ -49,7 +50,12 @@ let state =
     ? shelf.find(requested.seed,requested.edition) || (sameNight(saved,requested) && saved) || blankShift(requested.seed,requested.edition)
     : saved || blankShift(41207);
 const coordinator=createCoordinator({
-  readLatest:(seed,edition)=>shelf.find(seed,edition),
+  readLatest:(seed,edition)=>{
+    const archived=shelf.find(seed,edition);
+    if(archived) return archived;
+    const active=readShift(storage);
+    return sameNight(active,{seed,edition})?active:null;
+  },
   write:shift=>{
     const archived=shelf.keep(shift);
     const active=!sameNight(shift,state) || writeShift(storage,shift);
@@ -91,7 +97,7 @@ async function store(marginEdited=false,userEdit=false) {
     state=result.shift;
     if(modal.open) modal.close();
     render(true);
-    announce.textContent='Another desk already signed this slip. The latest shift is open.';
+    announce.textContent='Another desk updated this shift. The latest version is open.';
   } else if(request===lastDraft) {
     if(index<5) {
       const before=local.opened[index].length;
@@ -346,6 +352,7 @@ function switchNight(seed,edition='duty') {
 function showShelf() {
   showModal(shelfMarkup(shelf.list(), state));
   prepareShelf(modal);
+  mountTransfer(modal.querySelector('.transfer-slot'),state,openTransfer);
   modal.querySelectorAll('[data-posting]').forEach(button=>button.addEventListener('click',()=>{
     const posting=button.getAttribute('data-posting');
     if(posting==='daily') {const daily=dailyPosting();switchNight(daily.seed,daily.edition);} else freshNight(posting==='comparison'?'relief':posting);
@@ -359,6 +366,21 @@ function showShelf() {
       if (id) switchNight(id.seed,id.edition);
     }),
   );
+}
+async function openTransfer(incoming) {
+  const prior=state;
+  const archived=await coordinator.draft(prior,prior.calls.length);
+  if(!archived.durable) shelf.keep(archived.shift,{memoryOnly:true});
+  const target=sameNight(prior,incoming)?prior:blankShift(incoming.seed,incoming.edition);
+  const result=await coordinator.importShift(target,incoming);
+  if(result.status==='conflict') return false;
+  if(!result.durable) shelf.keep(result.shift,{memoryOnly:true});
+  if(modal.open) modal.close();
+  state=result.shift;
+  slips=drawSlips(state);
+  replaceNightUrl();
+  render(true);
+  return true;
 }
 function showManual() {
   showModal('<div id="field-guide"></div>');

@@ -248,3 +248,4 @@
 | EOWC-FIX-20261204-058 | Audit all eighteen duty incidents from masked papers and correct two overstatements about Juniper coverage and source selection. |
 | EOWC-CHG-20261204-059 | Verify atomic offline updates, recovery after a failed integrity check and activation only after prior desks have closed. |
 | EOWC-CHG-20261204-060 | Prefer recently unseen duty stories when a returning clerk draws a fresh shift without changing existing night codes or sample data. |
+| EOWC-CHG-20261204-061 | Add an explicit local-file transfer that preserves signed evidence, checks conflicts under the same guard as signing and keeps links seed-only. |

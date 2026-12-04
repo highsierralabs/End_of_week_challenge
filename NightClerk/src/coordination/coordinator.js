@@ -1,9 +1,10 @@
 import {nightCode, ORDERS, SHIFT_SIZE, validShift} from '../core.js';
 import {withDatabaseGuard} from './idb-guard.js';
+import {acceptsTransfer} from '../transfer/file.js';
 
 /** @typedef {import('../types.js').Shift} Shift */
 /** @typedef {{note:string,cited:string[]}} Margin */
-/** @typedef {{status:'saved'|'signed'|'adopted',shift:Shift,durable:boolean}} Result */
+/** @typedef {{status:'saved'|'signed'|'adopted'|'conflict',shift:Shift,durable:boolean}} Result */
 
 const emptyMargin = () => ({note:'',cited:[]});
 const keyOf = shift => nightCode(shift.seed,shift.edition);
@@ -84,6 +85,17 @@ export function createCoordinator(io) {
     return remember(clone(read(local).shift));
   }
 
+  function save(result) {
+    const key=keyOf(result);
+    let durable=false;
+    if (!isolated.has(key)) {
+      try { durable=write(clone(result))===true; }
+      catch { /* A visit can continue after storage becomes read-only. */ }
+    }
+    if (!durable) isolated.set(key,clone(result));
+    return durable;
+  }
+
   async function transact(local,index,marginEdited,call) {
     if (!validShift(local)) throw new TypeError('Invalid local shift');
     if (!Number.isInteger(index) || index<0 || index>SHIFT_SIZE) throw new RangeError('Invalid slip index');
@@ -94,15 +106,13 @@ export function createCoordinator(io) {
     remember(local);
     const edited=marginEdited && submitted.margins?.[index];
     const before=previous?.index===index ? previous.margin : null;
-    let entered=false;
-
-    /** @returns {Result} */
-    function underLock() {
-      entered=true;
+    return guarded(submitted,()=>{
       const latest=read(submitted);
       const result=clone(latest.shift);
       const atIndex=index===submitted.calls.length && index===result.calls.length;
-      if (!atIndex || !sameDutyPrefix(submitted,result) || (call && index===SHIFT_SIZE)) {
+      const currentNote=result.margins?.[index]?.note??'';
+      const competingNotes=edited && before && edited.note!==before.note && currentNote!==before.note && edited.note!==currentNote;
+      if (!atIndex || !sameDutyPrefix(submitted,result) || competingNotes || (call && index===SHIFT_SIZE)) {
         return {status:'adopted',shift:remember(result),durable:latest.durable && !isolated.has(key)};
       }
       if (index < SHIFT_SIZE) {
@@ -114,15 +124,16 @@ export function createCoordinator(io) {
         }
         if (call) result.calls.push(call);
       }
-      let durable=false;
-      if (!isolated.has(key)) {
-        try { durable=write(clone(result))===true; }
-        catch { /* A visit can continue after storage becomes read-only. */ }
-      }
-      if (!durable) isolated.set(key,clone(result));
+      const durable=save(result);
       return {status:call?'signed':'saved',shift:remember(result),durable};
-    }
+    });
+  }
 
+  /** @param {Shift} submitted @param {() => Result} operation */
+  async function guarded(submitted,operation) {
+    const key=keyOf(submitted);
+    let entered=false;
+    function underLock() {entered=true;return operation();}
     async function databaseOrFallback(nativeLockHeld) {
       if (database) {
         try { return await withDatabaseGuard(database,underLock); }
@@ -154,6 +165,21 @@ export function createCoordinator(io) {
 
   return {
     peek,
+    /** @param {Shift} local @param {Shift} incoming */
+    importShift(local,incoming) {
+      const current=clone(local), file=clone(incoming);
+      return guarded(current,()=>{
+        const latest=read(current);
+        if(!acceptsTransfer(current,file) || !acceptsTransfer(latest.shift,file)) {
+          return {status:'conflict',shift:remember(clone(latest.shift)),durable:latest.durable};
+        }
+        // Mutual compatibility means the same complete history and current draft.
+        if(acceptsTransfer(file,latest.shift)) {
+          return {status:'saved',shift:remember(clone(latest.shift)),durable:latest.durable};
+        }
+        return {status:'saved',shift:remember(file),durable:save(file)};
+      });
+    },
     /** @param {Shift} shift @param {number} index @param {{marginEdited?:boolean}} options */
     draft(shift,index,options={}) { return transact(shift,index,options.marginEdited===true,null); },
     /** @param {Shift} shift @param {number} index @param {import('../types.js').Call} call */
