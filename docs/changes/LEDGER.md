@@ -217,3 +217,4 @@
 | EOWC-CHG-20261204-027 | Extend the slip contract with an internal case reference for instrument exhibits; verified on a staged candidate. |
 | EOWC-FIX-20261204-028 | Fix signed review integrity, mobile reading state, contrast, landmarks and dawn review names; add responsive accessibility regression coverage. |
 | EOWC-FIX-20261204-029 | Correct clock and service evidence, explain recording continuity and derive printed pulse gaps from the actual sampled traces. |
+| EOWC-CHG-20261204-030 | Add simultaneous channel overlay and a persistent sample reference for measuring elapsed time under magnification. |

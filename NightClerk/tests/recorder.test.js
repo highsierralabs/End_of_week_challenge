@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {amplitudeAt, peakOf, timeWindow, tracePath} from '../src/recorder.js';
+import {amplitudeAt, peakOf, referenceInterval, timeWindow, tracePath} from '../src/recorder.js';
+import {makeNight} from '../src/cases.js';
 
 test('a shared recording time maps to the original samples and the segments between them',()=>{
   const samples = [0,.8,.2,1,0];
@@ -37,4 +38,33 @@ test('every sample remains addressable in large and unequal channels',()=>{
     assert.equal(tracePath(samples,{start:0,end:1}).split(' ').length,samples.length);
   }
   assert.ok(Math.abs(amplitudeAt(b,1/383) - b[1]*191/383)<1e-12);
+});
+
+test('a reference interval uses signed raw sample distance on the actual strip clock',()=>{
+  for (const slip of makeNight(41207)) {
+    const last = slip.channels[0].samples.length - 1;
+    const count = 32, step = slip.durationMs / last;
+    const forward = referenceInterval(31,31+count,last,slip.durationMs,timeWindow(1,0));
+    const reverse = referenceInterval(31+count,31,last,slip.durationMs,timeWindow(1,0));
+    assert.ok(Math.abs(forward.timeMs - 31*step) < 1e-12);
+    assert.ok(Math.abs(forward.deltaMs - count*step) < 1e-12);
+    assert.equal(forward.deltaMs,-reverse.deltaMs);
+    assert.equal(forward.location,'in window');
+    assert.equal(referenceInterval(last,0,last,slip.durationMs,timeWindow(1,0)).deltaMs,-slip.durationMs);
+    assert.equal(referenceInterval(0,0,last,slip.durationMs,timeWindow(4,0)).deltaMs,0);
+  }
+});
+
+test('magnification clips only the pin marker; the original measure survives offscreen',()=>{
+  const slip=makeNight(41207)[0], last=slip.channels[0].samples.length-1;
+  const atStart=referenceInterval(0,last,last,slip.durationMs,timeWindow(4,1));
+  assert.equal(atStart.location,'before window');
+  assert.ok(atStart.across<0);
+  assert.equal(atStart.deltaMs,slip.durationMs);
+  const atEnd=referenceInterval(last,0,last,slip.durationMs,timeWindow(4,0));
+  assert.equal(atEnd.location,'after window');
+  assert.ok(atEnd.across>1);
+  assert.equal(atEnd.deltaMs,-slip.durationMs);
+  assert.equal(referenceInterval(last,last,last,slip.durationMs,timeWindow(4,1)).across,1);
+  assert.equal(referenceInterval(0,0,last,slip.durationMs,timeWindow(4,0)).across,0);
 });

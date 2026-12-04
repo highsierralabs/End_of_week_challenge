@@ -45,6 +45,17 @@ function formatTime(ms, resolution) {
   return Number(ms.toFixed(decimals)).toString();
 }
 
+/** A pin stays attached to its sample when zoom changes or the cursor pans to a different window. */
+export function referenceInterval(pin, cursor, maximum, durationMs, view) {
+  const fraction = pin / maximum;
+  return {
+    timeMs: fraction * durationMs,
+    deltaMs: (cursor - pin) * durationMs / maximum,
+    location: fraction < view.start ? 'before window' : fraction > view.end ? 'after window' : 'in window',
+    across: (fraction - view.start) / (view.end - view.start)
+  };
+}
+
 const channelMarkup = index => `
   <div class="nc-rec-channel nc-rec-ch${index}">
     <div class="nc-rec-lanehead">
@@ -57,6 +68,7 @@ const channelMarkup = index => `
         <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
           <path class="nc-rec-ink"></path>
         </svg>
+        <div class="nc-rec-pinmark" aria-hidden="true" hidden></div>
         <div class="nc-rec-crosshair" aria-hidden="true"><i></i></div>
       </div>
     </div>
@@ -84,7 +96,17 @@ export function mountRecorder(container, slip) {
         <span class="nc-rec-reading nc-rec-ch0"><b>A</b> <span></span></span>
         <span class="nc-rec-reading nc-rec-ch1"><b>B</b> <span></span></span>
       </div>
+      <div class="nc-rec-pin-readout" hidden><span class="nc-rec-ref-time"></span><span class="nc-rec-interval"></span></div>
     </div>
+    <details class="nc-rec-compare"><summary>Compare traces</summary>
+      <p>Overlay both channels on one scale. Pin a time, then move the cursor to measure the interval.</p>
+      <div class="nc-rec-actions">
+        <button type="button" class="nc-rec-overlay" aria-pressed="false">Overlay traces</button>
+        <button type="button" class="nc-rec-set-pin">Pin cursor</button>
+        <button type="button" class="nc-rec-to-pin" hidden>Go to pin</button>
+        <button type="button" class="nc-rec-clear-pin" hidden>Clear pin</button>
+      </div>
+    </details>
     <details class="nc-rec-description"><summary>Read traces as text</summary><p></p><ul></ul></details>`;
   container.replaceChildren(root);
   const plot = /** @type {HTMLElement} */ (root.querySelector('.nc-rec-plot'));
@@ -93,13 +115,22 @@ export function mountRecorder(container, slip) {
   const ticks = [...root.querySelectorAll('.nc-rec-time-ticks span')];
   const outputs = [...root.querySelectorAll('.nc-rec-reading span')];
   const clock = root.querySelector('.nc-rec-clock');
-  const factors = [...root.querySelectorAll('button')];
+  const factors = [...root.querySelector('.nc-rec-zoom').querySelectorAll('button')];
+  const overlay = root.querySelector('.nc-rec-overlay');
+  const setPin = root.querySelector('.nc-rec-set-pin');
+  const goToPin = /** @type {HTMLButtonElement} */ (root.querySelector('.nc-rec-to-pin'));
+  const clearPin = /** @type {HTMLButtonElement} */ (root.querySelector('.nc-rec-clear-pin'));
+  const pinReadout = /** @type {HTMLElement} */ (root.querySelector('.nc-rec-pin-readout'));
+  const pinTime = pinReadout.querySelector('.nc-rec-ref-time');
+  const interval = pinReadout.querySelector('.nc-rec-interval');
+  const pinMarks = [...root.querySelectorAll('.nc-rec-pinmark')].map(mark => /** @type {HTMLElement} */ (mark));
   const maximum = Math.max(1, ...slip.channels.map(channel => channel.samples.length - 1));
   const dt = slip.durationMs / maximum;
   const peaks = slip.channels.map(channel => peakOf(channel.samples));
   let cursor = Math.round(peaks[peaks[0].value >= peaks[1].value ? 0 : 1].fraction * maximum);
   let zoom = 1;
   let view = timeWindow(zoom, cursor / maximum);
+  let pin = null;
   plot.setAttribute('aria-valuemax', String(maximum));
   root.querySelector('.nc-rec-description p').textContent = slip.traceNote;
   const list = root.querySelector('.nc-rec-description ul');
@@ -120,6 +151,22 @@ export function mountRecorder(container, slip) {
     });
   }
 
+  function drawPin() {
+    if (pin === null) return '';
+    const measure = referenceInterval(pin, cursor, maximum, slip.durationMs, view);
+    const visible = measure.location === 'in window';
+    for (const marker of pinMarks) {
+      marker.hidden = !visible;
+      if (visible) marker.style.left = (measure.across * 100) + '%';
+    }
+    const pinMs = formatTime(measure.timeMs, dt) + ' ms';
+    const absolute = formatTime(Math.abs(measure.deltaMs), dt) + ' ms';
+    const direction = measure.deltaMs < 0 ? 'before' : 'after';
+    pinTime.textContent = 'Pin ' + pinMs + (visible ? '' : ' · ' + measure.location);
+    interval.textContent = 'Interval ' + (measure.deltaMs < 0 ? '−' : measure.deltaMs > 0 ? '+' : '') + absolute;
+    return measure.deltaMs === 0 ? ', at the pin' : ', ' + absolute + ' ' + direction + ' pin';
+  }
+
   function drawCursor() {
     const fraction = cursor / maximum;
     const time = formatTime(fraction * slip.durationMs, dt) + ' ms';
@@ -133,7 +180,7 @@ export function mountRecorder(container, slip) {
     });
     clock.textContent = time;
     plot.setAttribute('aria-valuenow', String(cursor));
-    plot.setAttribute('aria-valuetext', time + ', ' + readings.join(', '));
+    plot.setAttribute('aria-valuetext', time + ', ' + readings.join(', ') + drawPin());
   }
 
   function moveCursor(next) {
@@ -155,6 +202,29 @@ export function mountRecorder(container, slip) {
       drawCursor();
     });
   }
+  overlay.addEventListener('click', () => {
+    const enabled = plot.classList.toggle('nc-rec-overlaid');
+    overlay.setAttribute('aria-pressed', String(enabled));
+  });
+  setPin.addEventListener('click', () => {
+    pin = cursor;
+    pinReadout.hidden = goToPin.hidden = clearPin.hidden = false;
+    setPin.textContent = 'Move pin here';
+    drawCursor();
+    plot.focus();
+  });
+  goToPin.addEventListener('click', () => {
+    if (pin !== null) moveCursor(pin);
+    plot.focus();
+  });
+  clearPin.addEventListener('click', () => {
+    pin = null;
+    pinReadout.hidden = goToPin.hidden = clearPin.hidden = true;
+    for (const marker of pinMarks) marker.hidden = true;
+    setPin.textContent = 'Pin cursor';
+    drawCursor();
+    plot.focus();
+  });
   plot.addEventListener('keydown', event => {
     const page = Math.max(1, Math.round(maximum * (view.end - view.start) / 10));
     const step = event.shiftKey ? page : 1;

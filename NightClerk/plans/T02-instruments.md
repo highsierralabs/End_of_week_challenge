@@ -30,4 +30,12 @@ Both channels keep the same 0–1 vertical scale at every zoom level so a weak c
 
 ## Revision 2 · Comparing features
 
-Status: planned. Provide an optional reference cursor to measure sample-to-sample elapsed time, and an aligned comparison view with distinct stroke patterns. Preserve full keyboard, text and touch access, initial quiet layout, and correct values under zoom. Use real strips for boundary tests.
+Status: complete.
+
+**Goal.** Provide an optional reference cursor to measure sample-to-sample elapsed time, and an aligned comparison view with distinct stroke patterns. Preserve full keyboard, text and touch access, initial quiet layout, and correct values under zoom. Use real strips for boundary tests.
+
+**Implementation.** Opening Compare traces reveals the overlay and pin controls. Overlay shares one graticule, keeps the cyan channel solid and draws the amber channel dashed. The slider continues to report both channel names and values. A pin anchors to a recorded sample index. The elapsed reading retains its sign when the cursor passes the pin. Offscreen pins retain their timestamp, show which side of the window they occupy and can be reached with Go to pin. Closing the controls preserves the comparison. A fresh recorder starts with two separate strips.
+
+**Verification.** Six recorder unit tests pass, including timing on the opening five actual captures, both signed endpoint intervals, offscreen pins in both directions and zero interval. The integrated check passed. A fresh isolated production build served at the Pages prefix passed a 1280 px keyboard pass and a 320 px touch pass: overlay plot rectangles were identical, the second stroke was dashed, pin/replace/return/clear worked across zoom, modal and desk state remained independent, and the visible time labels stayed separated in the narrow dialog. Both expanded recorder views returned zero axe-core WCAG A/AA violations and no horizontal overflow. In a synthetic browser dispatch of 500 alternating arrow keys with a reference set, handlers took 12.4 and 12.5 ms on these two runs and left both SVG paths unchanged. This measurement excludes frame painting and physical input latency.
+
+**Decision.** A reference interval is the signed index difference multiplied by the sample period. Display precision is applied after subtraction. Narrow recorders label the start, midpoint and end of the window; every sample remains reachable.
