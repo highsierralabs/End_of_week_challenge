@@ -20,8 +20,8 @@ const entries={
     observation:'Three arrivals on the original reel. Compare the two gaps with the hut.'
   },
   'reference-hold':{
-    form:'level',stock:localPaper,input:'Juniper recorder · selector unlisted',clock:'Event covered · no separate comparison entered',
-    observation:'The pen holds its ordinary level across the shelf window.',register:'Steady level'
+    form:'level',stock:localPaper,input:'Juniper recorder · selector unlisted',clock:'No separate comparison entered',
+    observation:'The received length of paper stays level. Its exact overlap with the hut shelf is unknown.',register:'Steady level'
   },
   'shut-shutters':{
     form:'level',stock:localPaper,input:'Test reference · field disconnected',clock:'Selector flag covers both edges',

@@ -21,7 +21,7 @@ function smoothWindow(t, start, end, edge) {
 const descriptions = {
   knocks: {
     titles: ['Three knocks', 'A broken cadence', 'The third arrival'],
-    entry: 'The strip drawer opened on a short run of peaks. Both heads feed the main hut. Juniper, across the saddle, keeps a separate paper record.'
+    entry: 'The strip drawer opened on a short run of peaks. Both heads feed the main hut. Juniper, across the saddle, has a paper drive and a relay screen.'
   },
   shelf: {
     titles: ['A shelf on the strip', 'Held above baseline', 'The long landing'],

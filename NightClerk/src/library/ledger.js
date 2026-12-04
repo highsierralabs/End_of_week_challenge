@@ -45,7 +45,7 @@ export const ledger = {
     {
       key:'reference-hold', expected:'file',
       checks:[
-        remote('Flat reference','Juniper kept an uninterrupted line at its ordinary level.'),
+        remote('Level on paper','Juniper’s received strip stays level. Its input selector and comparison marks are unlisted.'),
         clock('Edges aligned','The rise and fall both fall within the narrow time brackets of the bench switching log.'),
         work('Hold test','The bench operator held the reference bus high, then let go. The start and release entered in the switching log bracket the entire shelf on the strip.'),
         health('Reference released','The bus is back at its running setting. Both heads show normal responses to separate check pulses.')
@@ -132,7 +132,7 @@ export const ledger = {
         health('Path restored','New pulses pass through both channels. The steady reference is present after the two short gaps.')
       ],
       finding:'The day crew could reproduce neither dip. The position logger was on the bench, leaving the gate’s movement during the event unknown.',
-      decisive:'A quiet outpost points inquiry toward the hut but does not establish a cause. The local path has recovered.'
+      decisive:'Juniper kept its own test reference steady. That paper cannot tell us whether the hut gate moved. The hut passes fresh pulses again, and the two earlier gaps remain open.'
     },
     {
       key:'blind-gaps', expected:'wake',
