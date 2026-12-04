@@ -144,3 +144,17 @@ Each cell gives bars, active tracks in the order above, and stereo section RMS i
 | Break | 8 · `....XX` · -25.02 | 4 · `...XX.` · -25.73 | 4 · `....XX` · -25.28 | 8 · `...XX.` · -23.96 | 8 · `....XX` · -27.09 | 4 · `....XX` · -26.36 |
 | Chorus return | 8 · `XXXXXX` · -15.96 | 8 · `XXXXXX` · -15.91 | 8 · `XXXXXX` · -16.07 | 8 · `XXXXXX` · -16.74 | 8 · `XXXXXX` · -16.00 | 8 · `XXXXXX` · -16.99 |
 | Outro | 8 · `.X...X` · -22.14 | 4 · `.X.X..` · -21.67 | 4 · `.X...X` · -20.91 | 4 · `.X...X` · -20.15 | 4 · `.X...X` · -23.64 | 4 · `.X...X` · -21.75 |
+
+## Orchestrator's note (2026-12-03 21:20): the render test's length check
+
+`tests/demos/master.slow.test.ts` compared the rendered length with the sum of
+`Engine.sectionSamples(i)` over the sections. That was the song's length in the first engine,
+which rounded every section up to whole samples. The engine's second revision (review finding
+26) carries each section's fractional end into the next, so the song is the total rounded up
+once (`Engine.playLength`), and the sum can be a few samples more: 8 of the 11 render tests
+failed on a clean export of the commit that brought that revision in, with every level
+unchanged. The orchestrator changed the check to compare with `playLength(null)` and to bound
+the difference between the two counts (under one sample per section). The per-section level
+windows still use the sum; they start within a few samples of the true boundaries. Rerun on the
+engine and the block-rendered core and synth: 11 of 11 pass, every master's level, peak and
+gain reduction equal to two decimals to the first measurement.

@@ -37,7 +37,15 @@ async function qualify(song: Song, style: string) {
       ', DC ' + master.dc.toExponential(2) + ', elapsed ' + fixed((performance.now() - start) / 1000) + ' s',
   ];
   process.stdout.write(rows.join('\n') + '\n');
-  assert.equal(offset + 2 * sr, audio.left.length);
+  // The song's length is the engine's own figure (Engine.playLength: the fractional end of each
+  // section is carried into the next), not the sum of the sections each taken from its own top,
+  // which can be a few samples more. The per-section windows above use that sum, so they start
+  // within a few samples of the true boundaries: all that a level over seconds of audio needs.
+  // (Changed by the orchestrator on 2026-12-03, after the engine's second revision, review
+  // finding 26; before it the two were the same number and this line compared the sum.)
+  const played = timing.playLength(null);
+  assert.equal(played + 2 * sr, audio.left.length);
+  assert.ok(offset - played >= 0 && offset - played < song.sections.length, 'section windows drift by ' + (offset - played) + ' samples');
   assert.ok(Number.isFinite(master.rms) && Number.isFinite(master.peak), 'nonfinite master');
   assert.ok(master.rms >= -26 && master.rms <= -9, 'whole-song RMS ' + master.rms);
   assert.ok(master.left > 0.01 && master.right > 0.01);
