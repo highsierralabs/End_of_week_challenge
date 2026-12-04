@@ -7,7 +7,7 @@
 // store does while it waits.
 import { signal } from '@preact/signals';
 import { emptyScene, type Body, type Scene } from '../../src/contracts/scene';
-import { BODY_STRIDE, OFF_CHI, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_TAU, OFF_VEL, type BodyMeta, type BodyPatch, type SimCommand, type SimEvent, type SimSnapshot } from '../../src/contracts/sim';
+import { BODY_STRIDE, OFF_CHI, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_TAU, OFF_VEL, type BodyMeta, type BodyPatch, type EditCommand, type SimCommand, type SimEvent, type SimSnapshot } from '../../src/contracts/sim';
 import { type StorageLike } from '../../src/state/persist';
 import { type SimClientLike } from '../../src/state/types';
 
@@ -25,6 +25,19 @@ function patched(body: Body, patch: BodyPatch): Body {
   if (patch.color === null) delete out.color;
   else if (patch.color !== undefined) out.color = patch.color;
   return out as unknown as Body;
+}
+
+/** The scene after one edit command; a batch is its edits in order. */
+function edited(scene: Scene, command: EditCommand): Scene {
+  if (command.type === 'addBody') return { ...scene, bodies: [...scene.bodies, command.body] };
+  if (command.type === 'removeBody') return { ...scene, bodies: scene.bodies.filter((b) => b.id !== command.id) };
+  if (command.type === 'editBody') return { ...scene, bodies: scene.bodies.map((b) => (b.id === command.id ? patched(b, command.patch) : b)) };
+  return command.edits.reduce(edited, scene);
+}
+
+/** True when the command adds or removes a body, which is what bumps a snapshot's revision. */
+function changesBodies(command: EditCommand): boolean {
+  return command.type === 'batch' ? command.edits.some(changesBodies) : command.type !== 'editBody';
 }
 
 export function snapshotOf(scene: Scene, rev: number, extra: Partial<SimSnapshot> = {}): SimSnapshot {
@@ -75,14 +88,10 @@ export class FakeClient implements SimClientLike {
     if (command.type === 'load') {
       this.scene = command.scene;
       this.rev++;
-    } else if (command.type === 'addBody') {
-      this.scene = { ...s, bodies: [...s.bodies, command.body] };
-      this.rev++;
-    } else if (command.type === 'removeBody') {
-      this.scene = { ...s, bodies: s.bodies.filter((b) => b.id !== command.id) };
-      this.rev++;
-    } else if (command.type === 'editBody') {
-      this.scene = { ...s, bodies: s.bodies.map((b) => (b.id === command.id ? patched(b, command.patch) : b)) };
+    } else if (command.type === 'addBody' || command.type === 'removeBody' || command.type === 'editBody' || command.type === 'batch') {
+      this.scene = edited(s, command);
+      // A batch is one revision however many bodies it adds or removes.
+      if (changesBodies(command)) this.rev++;
     } else if (command.type === 'advance') {
       if (command.until > s.t) this.scene = { ...s, t: s.t + (command.until - s.t) * this.reachFraction };
       this.publish();

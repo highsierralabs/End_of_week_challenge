@@ -200,6 +200,103 @@ describe('a drag', () => {
   });
 });
 
+describe('a batch', () => {
+  const shower = (from: number, count: number) => ({
+    type: 'batch',
+    edits: Array.from({ length: count }, (_, i) => ({ type: 'addBody', body: { ...extraPlanet, id: `rock${from + i}`, pos: [3e6 + from + i, 0, 0] } }) as const),
+  }) as const;
+
+  it('is one command and one entry; undo takes all of it back and redo brings all of it again', async () => {
+    const { client, history } = rig();
+    const before = client.scene;
+    history.edit('Throw shower', shower(0, 12));
+    const after = client.scene;
+    await history.settled();
+    expect(after.bodies.length).toBe(15);
+    expect(history.state()).toEqual({ undoLabel: 'Throw shower', redoLabel: null, undoCount: 1, redoCount: 0 });
+    // Sent whole, as the one command it is: the worker applies it in one step and one revision.
+    expect(client.types()).toEqual(['batch']);
+    expect(client.rev).toBe(2);
+
+    history.undo();
+    await history.settled();
+    expect(await client.exportScene()).toBe(before);
+    expect(history.state()).toEqual({ undoLabel: null, redoLabel: 'Throw shower', undoCount: 0, redoCount: 1 });
+    history.redo();
+    await history.settled();
+    expect(await client.exportScene()).toBe(after);
+    expect(history.state()).toEqual({ undoLabel: 'Throw shower', redoLabel: null, undoCount: 1, redoCount: 0 });
+  });
+
+  it('of mixed edits, one inside another, is still one entry applied in order', async () => {
+    const { client, history } = rig();
+    const before = client.scene;
+    history.edit('Replace the star', {
+      type: 'batch',
+      edits: [
+        { type: 'removeBody', id: 'star' },
+        { type: 'batch', edits: [{ type: 'addBody', body: extraPlanet }, { type: 'editBody', id: 'extra', patch: { mass: 5 } }] },
+        { type: 'editBody', id: 'hole', patch: { mass: 20 } },
+      ],
+    });
+    await history.settled();
+    expect(client.scene.bodies.map((b) => `${b.id}:${b.mass}`)).toEqual(['hole:20', 'rock:0.000003', 'extra:5']);
+    expect(history.state().undoCount).toBe(1);
+    history.undo();
+    await history.settled();
+    expect(await client.exportScene()).toBe(before);
+  });
+
+  it('thrown twice in quick succession under one label is two entries', async () => {
+    const r = rig();
+    r.history.edit('Throw shower', shower(0, 3));
+    r.clock += 5;
+    r.history.edit('Throw shower', shower(3, 3));
+    await r.history.settled();
+    expect(r.history.state().undoCount).toBe(2);
+    r.history.undo();
+    await r.history.settled();
+    expect(r.client.scene.bodies.length).toBe(6);
+  });
+
+  it('that only moves the same bodies again and again is a drag: one entry', async () => {
+    const r = rig();
+    const before = r.client.scene;
+    const group = (x: number) => ({ type: 'batch', edits: [{ type: 'editBody', id: 'rock', patch: { pos: [x, 0, 0] } }, { type: 'editBody', id: 'star', patch: { pos: [x, 1, 0] } }] }) as const;
+    for (let i = 1; i <= 30; i++) {
+      r.clock += 16;
+      r.history.edit('Move 2 bodies', group(i));
+    }
+    await r.history.settled();
+    expect(r.history.state().undoCount).toBe(1);
+    // Other bodies, or one body more, is another gesture.
+    r.history.edit('Move 2 bodies', { type: 'batch', edits: [{ type: 'editBody', id: 'rock', patch: { pos: [0, 0, 0] } }] });
+    expect(r.history.state().undoCount).toBe(2);
+    // A batch of one edit and that edit by itself are the same gesture.
+    r.history.edit('Move 2 bodies', move(7));
+    expect(r.history.state().undoCount).toBe(2);
+    r.history.edit('Move 2 bodies', { type: 'batch', edits: [{ type: 'editBody', id: 'star', patch: { pos: [0, 0, 0] } }] });
+    await r.history.settled();
+    expect(r.history.state().undoCount).toBe(3);
+    for (let i = 0; i < 3; i++) r.history.undo();
+    await r.history.settled();
+    expect(await r.client.exportScene()).toBe(before);
+  });
+
+  it('with nothing in it is not sent and is not an entry', async () => {
+    const { client, history } = rig();
+    history.edit('Move', move(1));
+    history.undo();
+    await history.settled();
+    history.edit('Throw shower', { type: 'batch', edits: [] });
+    history.edit('Throw shower', { type: 'batch', edits: [{ type: 'batch', edits: [] }] });
+    await history.settled();
+    expect(client.types()).toEqual(['editBody', 'load']);
+    // And it does not cost the visitor what could still be redone.
+    expect(history.state()).toEqual({ undoLabel: null, redoLabel: 'Move', undoCount: 0, redoCount: 1 });
+  });
+});
+
 describe('a late or lost answer from the worker', () => {
   it('an undo asked for before its scene has arrived waits, and what follows waits behind it', async () => {
     const r = rig();

@@ -212,6 +212,26 @@ describe('editing', () => {
     expect(await store.exportScene()).toEqual(before);
   });
 
+  it('a batch is one undoable step under its label', async () => {
+    const { client, store } = make();
+    store.openScenario('small');
+    const before = await store.exportScene();
+    const edits = Array.from({ length: 8 }, (_, i) => ({ type: 'addBody', body: { ...extraPlanet, id: `rock${i}`, pos: [3e6 + i, 0, 0] } }) as const);
+    store.edit('Throw shower', { type: 'batch', edits });
+    const after = await store.exportScene();
+    await store.settled();
+    expect(after.bodies.length).toBe(11);
+    expect(client.types()).toEqual(['load', 'batch']);
+    expect(store.history.value).toEqual({ undoLabel: 'Throw shower', redoLabel: null, undoCount: 1, redoCount: 0 });
+    store.undo();
+    await store.settled();
+    expect(await store.exportScene()).toEqual(before);
+    expect(store.history.value).toEqual({ undoLabel: null, redoLabel: 'Throw shower', undoCount: 0, redoCount: 1 });
+    store.redo();
+    await store.settled();
+    expect(await store.exportScene()).toEqual(after);
+  });
+
   it('undo returns to the moment before the edit, time included, and keeps the view and the camera', async () => {
     const { client, store } = make();
     const reasons: LoadReason[] = [];

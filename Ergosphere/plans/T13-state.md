@@ -103,6 +103,25 @@ Files in `src/state/`: `index.ts` (`createStore`, the names other plans import),
 - [x] Checks: 155 tests in `tests/state/`; `npm run check:task -- T13` passes (2026-12-04)
 - [x] Browser-only parts tried once in Chromium on the dev server (link, storage, download)
 
+## Revisions
+
+### Rev 2 (2026-12-04): batches (contract change CCR-7)
+
+`EditCommand` gained `{ type: 'batch'; edits }`: several edits applied in order as one step.
+Asked for by the orchestrator for T20's throw tool, which sends "Throw shower".
+
+- `store.edit(label, { type: 'batch', edits })` is one history entry under `label`. The batch
+  goes to the worker whole, as one command, after one export; undo loads the scene from before
+  all of it, redo the scene from after all of it. Nothing in the store changed for this: an
+  entry was already a whole scene. `history.ts` changed only in what it coalesces.
+- A batch made only of `editBody` edits coalesces like a drag, keyed by the bodies it edits in
+  order (a group being dragged). A batch that adds or removes a body never coalesces.
+- A batch with no edits in it, at any depth, is not sent and makes no entry.
+- The stand-in client in `tests/state/fake-client.ts` applies a batch in order, nested ones
+  too, as one revision.
+- Checks: 6 new tests (5 in `history.test.ts`, 1 in `store.test.ts`); 161 tests in all;
+  `npm run check:task -- T13` passes. Not run against T08's worker, which is being written.
+
 ## Decision log
 
 - 2026-12-04. Undo stores whole exported scenes: a scene is a few kilobytes, and restoring one
@@ -149,3 +168,7 @@ Files in `src/state/`: `index.ts` (`createStore`, the names other plans import),
   argument, so the store's tests do not load every scenario file in the tree.
 - 2026-12-04. A `load` passed to `send` is routed through `loadScene`, so the store's record of
   what is loaded cannot be bypassed.
+- 2026-12-04 (Rev 2). An empty batch is dropped in the store rather than sent: an undo step
+  that undoes nothing would only puzzle, and it would discard what could still be redone.
+- 2026-12-04 (Rev 2). Redo of a batch loads the scene exported after it rather than sending
+  the batch again: the same rule as every other edit, and exact even if bodies moved meanwhile.

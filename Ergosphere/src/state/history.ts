@@ -14,8 +14,32 @@ import { type HistoryState } from './types';
 
 /** Entries kept. A scene is a few kilobytes. */
 export const HISTORY_LIMIT = 100;
-/** Edits of the same body under the same label no further apart than this are one entry: a drag. */
+/** Edits of the same bodies under the same label no further apart than this are one entry: a drag. */
 export const COALESCE_MS = 800;
+
+/** How many single edits a command holds: 1, or for a batch the sum over what is in it. */
+export function editCount(command: EditCommand): number {
+  if (command.type !== 'batch') return 1;
+  let n = 0;
+  for (const edit of command.edits) n += editCount(edit);
+  return n;
+}
+
+/**
+ * What a command must share with the one before it to be part of the same drag: the bodies it
+ * edits, in order. Null for anything that adds or removes a body, alone or inside a batch: two
+ * showers thrown in quick succession are two undo steps, never one.
+ */
+function dragKey(command: EditCommand): string | null {
+  if (command.type === 'editBody') return JSON.stringify([command.id]);
+  if (command.type !== 'batch' || command.edits.length === 0) return null;
+  const ids: string[] = [];
+  for (const edit of command.edits) {
+    if (edit.type !== 'editBody') return null;
+    ids.push(edit.id);
+  }
+  return JSON.stringify(ids);
+}
 
 export interface HistoryDeps {
   /** The world as a scene, as it is before any command sent after this call. */
@@ -31,7 +55,10 @@ export interface HistoryDeps {
 }
 
 export interface History {
-  /** Send an edit, first recording the world for undo. Edits of one drag are coalesced. */
+  /**
+   * Send an edit, first recording the world for undo. A batch is one command and one entry,
+   * whatever is in it; an empty batch is nothing at all. Edits of one drag are coalesced.
+   */
   edit(label: string, command: EditCommand): void;
   undo(): void;
   redo(): void;
@@ -56,7 +83,7 @@ export function createHistory(deps: HistoryDeps): History {
   const undoStack: Entry[] = [];
   const redoStack: Entry[] = [];
   /** The entry the last edit made or joined, while a following edit may still join it. */
-  let open: { readonly entry: Entry; readonly label: string; readonly id: string; at: number } | null = null;
+  let open: { readonly entry: Entry; readonly label: string; readonly key: string; at: number } | null = null;
 
   const queue: (() => void | Promise<void>)[] = [];
   let busy = false;
@@ -148,16 +175,19 @@ export function createHistory(deps: HistoryDeps): History {
 
   return {
     edit(label, command) {
+      // A batch with nothing in it changes nothing: an undo step that undid nothing would only puzzle.
+      if (editCount(command) === 0) return;
       enqueue(() => {
         const now = deps.now();
-        const joins = command.type === 'editBody' && open !== null && open.label === label && open.id === command.id
+        const key = dragKey(command);
+        const joins = key !== null && open !== null && open.label === label && open.key === key
           && now - open.at <= coalesceMs && undoStack[undoStack.length - 1] === open.entry;
         if (joins && open) {
           open.at = now;
         } else {
           redoStack.length = 0;
           const entry = capture(label, undoStack);
-          open = command.type === 'editBody' ? { entry, label, id: command.id, at: now } : null;
+          open = key !== null ? { entry, label, key, at: now } : null;
         }
         deps.send(command);
         changed();

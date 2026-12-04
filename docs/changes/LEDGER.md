@@ -347,3 +347,4 @@
 | EOWC-CHG-20261204-157 | Add the Ergosphere app shell: boot with progress, frame loop, docked panels, time bar, keys, first view, test hook and the phone layout. |
 | EOWC-CHG-20261204-158 | Let an Ergosphere edit carry a batch of edits as one undo step (CCR-7). |
 | EOWC-CHG-20261204-159 | Apply Ergosphere batch edits in the worker as one step and load the main-thread fallback lazily. |
+| EOWC-CHG-20261204-160 | Record an Ergosphere batch of edits as one undo entry in the store. |
