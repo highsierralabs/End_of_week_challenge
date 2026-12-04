@@ -111,6 +111,25 @@ Mark each entry observed or assumed, with the date.
   tasks that need one go to an agent outside the sandbox.
 - *Observed 2026-12-03.* Instrument parameter ids must not start with `mix.`: the engine routes
   that prefix to the track's mixer strip.
+- *Observed 2026-12-03.* When the dev server meets a package entry its dependency cache has not
+  seen (the cache was built before any file imported `preact/hooks`), it re-bundles and force
+  reloads the page: 3 runs of 3. In 1 of those 3 the page first threw
+  `Cannot read properties of undefined (reading '__H')`. `vite.config.ts` now names every entry
+  the studio imports in `optimizeDeps.include`; with that list the same test loaded once with
+  no error, 4 runs of 4. If you import a package entry that is not in that list (another
+  `preact/...` subpath, a new package), expect the reload once, and tell the orchestrator so the
+  list grows. Do not wave a first-load error away as this: load the page again and see it clean.
+- *Observed 2026-12-03.* JSX is compiled for Preact only in the folders `tsconfig.json`
+  includes (`src/`, `tests/`, `dev/`). A `.tsx` file in `shots/` is compiled for React and fails
+  with `Failed to resolve import "react/jsx-dev-runtime"`. Put a scratch page that needs JSX in
+  `dev/` under a name your plan owns, or write it without JSX (`h(...)`).
+- *Observed 2026-12-03.* A healthy page in the dev server was not reloaded when another process
+  wrote a text file or an unimported `.ts` file in `shots/` (one test). A page that had failed
+  to load was reloaded by every such write.
+- *Observed 2026-12-03.* The TypeScript compiler reports no type errors for any file while one
+  file has a syntax error. `npm run check:task` (1.2) then checks your files by themselves, and
+  if it cannot it prints `typecheck: INCOMPLETE` and fails. That is not your defect: run it again
+  when the other file is whole. Never read INCOMPLETE as a pass.
 - *Assumed 2026-12-03.* An AudioWorklet module must be one self-contained script. Load it with
   `new URL('./worklet.ts', import.meta.url)` through Vite's worker bundling (`?worker&url`), as
   `../Drumhead` and `../Endpaper` do; check theirs before inventing another way.

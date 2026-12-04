@@ -8,8 +8,11 @@
 //   1.0  2026-12-03  Initial release.
 //   1.1  2026-12-03  Child output through files and vitest on threads with the native config
 //                    loader, so the script also runs inside a sandbox that refuses pipes.
+//   1.2  2026-12-03  A syntax error in another plan's file no longer yields a clean typecheck
+//                    that was never done: the plan's own files are checked by themselves, and
+//                    failing that the result is INCOMPLETE.
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
@@ -89,11 +92,47 @@ const mine = (path) => owned.some((o) => norm(path).startsWith(o));
 let failed = false;
 
 // 1. Typecheck the whole project, report only diagnostics in owned paths.
-const tsc = run('npx', ['tsc', '--noEmit', '-p', 'tsconfig.json', '--pretty', 'false']);
-const diags = (tsc.stdout + tsc.stderr).split('\n').filter((l) => /^[^\s(]+\(\d+,\d+\): error/.test(l));
-const own = diags.filter((l) => mine(l.split('(')[0]));
-console.log(`typecheck: ${own.length} error(s) in ${arg}'s paths (${diags.length - own.length} elsewhere, not yours)`);
-for (const l of own) console.log(`  ${l}`);
+//
+// The compiler stops after the syntax pass when any file has a syntax error: it then reports
+// no type errors at all, for any file. A syntax error in another plan's half-written file would
+// therefore make this plan look clean without its types having been checked. So when that
+// happens the plan's own files are checked again by themselves, and if even that cannot be done
+// the result is INCOMPLETE and the check fails: it never prints a clean typecheck it did not do.
+const DIAG = /^([^\s(]+)\(\d+,\d+\): error TS(\d+)/;
+function typecheck(project) {
+  const r = run('npx', ['tsc', '--noEmit', '-p', project, '--pretty', 'false']);
+  const all = [];
+  for (const line of (r.stdout + r.stderr).split('\n')) {
+    const m = DIAG.exec(line);
+    if (m) all.push({ line, file: norm(m[1]), syntax: Number(m[2]) >= 1000 && Number(m[2]) < 2000 });
+  }
+  return all;
+}
+let diags = typecheck('tsconfig.json');
+let blockers = diags.filter((d) => d.syntax && !mine(d.file));
+let scope = 'whole project';
+if (blockers.length) {
+  const checkable = owned.filter((o) => existsSync(join(root, o)) && (o.endsWith('/') ? /^(src|tests|dev)\//.test(o) : /\.tsx?$/.test(o)));
+  if (checkable.length) {
+    mkdirSync(join(root, 'shots'), { recursive: true });
+    const config = `shots/.tsconfig-${arg}.json`;
+    const include = checkable.map((o) => (o.endsWith('/') ? `../${o}**/*` : `../${o}`));
+    writeFileSync(join(root, config), JSON.stringify({ extends: '../tsconfig.json', include }, null, 2));
+    diags = typecheck(config);
+    blockers = diags.filter((d) => d.syntax && !mine(d.file));
+    scope = `${arg}'s files and what they import`;
+  }
+}
+const own = diags.filter((d) => mine(d.file));
+if (blockers.length) {
+  console.log(`typecheck: INCOMPLETE. A syntax error outside ${arg}'s paths stopped the compiler before it checked types:`);
+  for (const d of blockers.slice(0, 5)) console.log(`  ${d.line}`);
+  console.log(`  ${arg}'s types were NOT checked. This is not ${arg}'s defect; run the check again when that file is whole.`);
+  failed = true;
+} else {
+  console.log(`typecheck: ${own.length} error(s) in ${arg}'s paths (${diags.length - own.length} elsewhere, not yours) [${scope}]`);
+}
+for (const d of own) console.log(`  ${d.line}`);
 if (own.length) failed = true;
 
 // 2. Lint the owned paths that exist.
