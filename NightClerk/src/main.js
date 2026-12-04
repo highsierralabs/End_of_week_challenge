@@ -218,7 +218,7 @@ async function signCall(index,call) {
     'Event '+number(index)+' signed. '+(state.calls.length===5?'Dawn handover ready.':'Next event on desk.');
 }
 function mountStrip(container,slip) {
-  const recorder=mountRecorder(container,slip);
+  const recorder=mountRecorder(container,slip,codeOf(state));
   return {readProbe:recorder.readProbe,release:mountListening(recorder.transportSlot,slip,recorder)};
 }
 function mountEvidence(root, slip) {

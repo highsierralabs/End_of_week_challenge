@@ -5,13 +5,14 @@ import { html, number } from '../desk/format.js';
 import {receiptFor} from '../second-reader/second-reader.js';
 import {evidencePaper} from './packet.js';
 import {marginSummary} from '../margins/margin.js';
+import {sampleLink} from '../samples/csv.js';
 const label = (id) => ORDERS.find((o) => o.id === id).label;
 function traceFigure(slip) {
   const lines = slip.channels.map((c, i) => {
     const points = c.samples
       .map(
         (s, n) =>
-          ((n * 600) / (c.samples.length - 1)).toFixed(1) + ',' + (i * 61 + 54 - s * 49).toFixed(1),
+          ((n * 600) / Math.max(1,c.samples.length - 1)).toFixed(1) + ',' + (i * 61 + 54 - s * 49).toFixed(1),
       )
       .join(' ');
     return (
@@ -68,6 +69,7 @@ export function handoverDocument(shift, slips) {
       html(s.entry) +
       '</p>' +
       traceFigure(s) +
+      sampleLink(s,code) +
       '<dl><dt>Your call</dt><dd>' +
       label(shift.calls[i]) +
       '</dd><dt>Day crew</dt><dd>' +

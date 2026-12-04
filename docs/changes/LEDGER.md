@@ -244,3 +244,4 @@
 | EOWC-CHG-20261204-054 | Bundle browser entry points and ordered style sheets ahead of offline integrity generation, reducing cold phone requests and transfer. |
 | EOWC-CHG-20261204-055 | Preserve the recorder readout and signed interval in the ordinary pencil note without truncating existing text. |
 | EOWC-CHG-20261204-056 | Add paper-feed and addressed frame-storage incidents to the returning comparison desk while preserving prior editions and archives. |
+| EOWC-CHG-20261204-057 | Issue original sample data beside the recorder and retain identical offline attachments in every signed handover. |

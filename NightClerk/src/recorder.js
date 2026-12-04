@@ -1,3 +1,4 @@
+import {sampleLink} from './samples/csv.js';
 /** @typedef {import('./types.js').Slip} Slip */
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -74,8 +75,8 @@ const channelMarkup = index => `
     </div>
   </div>`;
 
-/** @param {HTMLElement} container @param {Slip} slip */
-export function mountRecorder(container, slip) {
+/** @param {HTMLElement} container @param {Slip} slip @param {string} [nightCode] */
+export function mountRecorder(container, slip, nightCode='') {
   const root = document.createElement('section');
   root.className = 'nc-rec';
   root.setAttribute('aria-label', 'Strip recorder');
@@ -136,6 +137,12 @@ export function mountRecorder(container, slip) {
   plot.setAttribute('aria-valuemax', String(maximum));
   root.querySelector('.nc-rec-description p').textContent = slip.traceNote;
   const list = root.querySelector('.nc-rec-description ul');
+  const description=/** @type {HTMLDetailsElement} */ (root.querySelector('.nc-rec-description'));
+  description.addEventListener('toggle',()=>{
+    if(description.open && !description.querySelector('a[download]')) {
+      description.insertAdjacentHTML('beforeend',sampleLink(slip,nightCode));
+    }
+  });
   slip.channels.forEach((channel, i) => {
     lanes[i].querySelector('.nc-rec-channel-name').textContent = channel.label;
     const item = document.createElement('li');
