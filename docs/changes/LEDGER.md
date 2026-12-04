@@ -236,3 +236,4 @@
 | EOWC-FIX-20261204-046 | Act on two blind five-event playthroughs: put standing orders at the decision, give phones direct slip navigation and make comparison replies and routes specific. |
 | EOWC-DOC-20261204-047 | Plan synchronized visual playback, a known-answer instrument sheet and a cross-engine release verification matrix. |
 | EOWC-CHG-20261204-048 | Keep signed source tables and independent reel readings in self-contained, printable handovers for both editions. |
+| EOWC-CHG-20261204-049 | Add an independent known-input instrument bench for timing, gain and source-path conditions, including a standalone offline copy. |

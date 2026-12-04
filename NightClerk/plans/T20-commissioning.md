@@ -1,6 +1,6 @@
 # T20 · Instrument commissioning
 
-Status: planned
+Status: complete
 
 Owns: src/commission/**, tests/commission.test.js
 
@@ -25,3 +25,5 @@ Planned before implementation. Update this section at the unit boundary.
 ## Decisions
 
 Follow the shared foundation contract. Record changes of direction here.
+
+Ten settings use known inputs and the same recorder and assessor as the duty desk. Chromium verified all ten, keyboard and touch at desktop and 320/390 widths, the downloaded offline bench, and no shift writes. The full project checks, build and smoke passed.

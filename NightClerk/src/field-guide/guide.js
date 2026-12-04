@@ -13,7 +13,8 @@ function standingOrders() {
   return `<h3>Standing orders</h3>
     <p>Your job is to decide who needs to know before dawn. Open any follow-up check before signing the slip.</p>
     <dl class="fg-orders">${ORDERS.map(order=>`<div><dt>${icon(order.id,20)} ${order.label}</dt><dd>${order.rule}</dd></div>`).join('')}</dl>
-    <p class="fg-footnote">The night docket keeps signed slips. At dawn the day crew opens all five findings.</p>`;
+    <p class="fg-footnote">The night docket keeps signed slips. At dawn the day crew opens all five findings.</p>
+    <p><a href="./commission/index.html">Open the commissioning bench</a> to test the instruments with a known input.</p>`;
 }
 
 function signalPaths(panel) {

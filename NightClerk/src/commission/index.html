@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#142832">
+  <meta name="description" content="Test the Night Clerk recorder against known synthetic inputs.">
+  <title>Commissioning bench · Night Clerk</title>
+  <link rel="icon" href="../desk/station-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./bench.css">
+</head>
+<body>
+  <header class="cb-mast"><div class="cb-frame"><span>Sable Ridge Observatory</span><a href="../" id="cb-back">Return to duty desk</a></div></header>
+  <main class="cb-frame" id="cb-bench">
+    <h1>Commissioning bench</h1>
+    <p class="cb-lead">Feed the same instruments used on duty a known synthetic signal. Change one setting and compare the readback with the reference.</p>
+    <div id="cb-panels"></div>
+    <noscript>This interactive bench needs JavaScript to calculate the reference checks.</noscript>
+  </main>
+  <footer class="cb-frame cb-footer"><span>Night Clerk · Synthetic instrument checks</span><button type="button" id="cb-save" hidden>Save offline bench</button></footer>
+  <script type="module" src="./page.js"></script>
+</body></html>
