@@ -1,6 +1,6 @@
 import { blankShift, newSeed, ORDERS, readShift, writeShift } from './core.js';
-import { makeNight } from './cases.js';
-import {makeComparisonNight,mountComparisonExhibit,comparisonReply} from './comparison/comparison.js';
+import {drawSlips,replyFor} from './roster/dispatch.js';
+import {mountComparisonExhibit} from './comparison/comparison.js';
 import {identify,codeOf,sameNight,dailyPosting} from './roster/identity.js';
 import { mountRecorder } from './recorder.js';
 import {mountListening} from './listen/listen.js';
@@ -10,7 +10,6 @@ import {openRecovery} from './desk/recovery.js';
 import { mountStation } from './station.js';
 import { mountWitness } from './witness/witness.js';
 import {getExhibit,mountExhibit} from './exhibits/exhibit.js';
-import { crewReply } from './day-crew/reply.js';
 import {mountLightTable} from './light-table/light-table.js';
 import { mountFieldGuide } from './field-guide/guide.js';
 import { html, number } from './desk/format.js';
@@ -66,8 +65,6 @@ if(unfinished && state.calls.length<5) {
     state.margins[slot]=unfinished.shift.margins[slot];
   }
 }
-const drawSlips = shift => shift.edition==='comparison'?makeComparisonNight(shift.seed):makeNight(shift.seed);
-const replyFor = (slip,call) => slip.comparison?comparisonReply(slip,call):crewReply(slip,call);
 let slips = drawSlips(state);
 let lastFocus = null;
 let modalRecorder = null;
@@ -131,7 +128,7 @@ function render(focus = false, save=true) {
     '<div class="banner ' +
     (dawn ? 'dawn' : '') +
     '"><div class="landscape" id="landscape"></div><div class="frame banner-inner"><div class="hero-copy"><div class="hero-kicker"><i></i>' +
-    (dawn ? 'Day crew · Handover' : (state.edition==='comparison'?'Night operations · Comparison desk':'Night operations · Duty station')) +
+    (dawn ? 'Day crew · Handover' : (state.edition && state.edition!=='duty'?'Night operations · Comparison desk':'Night operations · Duty station')) +
     '</div><h1>Night Clerk</h1><p>' +
     (dawn
       ? 'First light at Sable Ridge. The day crew has your log.'
@@ -350,7 +347,7 @@ function showShelf() {
   prepareShelf(modal);
   modal.querySelectorAll('[data-posting]').forEach(button=>button.addEventListener('click',()=>{
     const posting=button.getAttribute('data-posting');
-    if(posting==='daily') {const daily=dailyPosting();switchNight(daily.seed,daily.edition);} else freshNight(posting);
+    if(posting==='daily') {const daily=dailyPosting();switchNight(daily.seed,daily.edition);} else freshNight(posting==='comparison'?'relief':posting);
   }));
   modal
     .querySelector('#share-night')
@@ -409,7 +406,7 @@ if (askBeforeSwitch) {
   modal.addEventListener('close', replaceNightUrl, { once: true });
 } else if (requestedCode !== null && requested === null) {
   showModal(
-    '<h2 id="book-title">Unrecognized night code</h2><p>A night link carries seven letters or digits. A comparison posting adds a C- prefix. Your duty desk is ready behind this message.</p>',
+    '<h2 id="book-title">Unrecognized night code</h2><p>A night link carries seven letters or digits. Comparison nights start with C- or C2-. Your duty desk is ready behind this message.</p>',
   );
   modal.addEventListener('close', replaceNightUrl, { once: true });
 }

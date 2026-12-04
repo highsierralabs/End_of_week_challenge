@@ -40,7 +40,7 @@ try {
   await page.locator('[data-night="C-0000VSN"]').tap();
   await page.getByRole('heading',{name:'Dawn handover'}).waitFor();
   await page.locator('#roster').tap();await page.locator('[data-posting=comparison]').tap();
-  assert.match(page.url(),/night=C-/);
+  assert.match(page.url(),/night=C2-/);
   assert.notEqual(new URL(page.url()).searchParams.get('night'),'C-0000VSN');
   console.log('PASS all five comparison families, exposed instruments, calibrated rulings, phone layout, UTC duty roster, edition-preserving archive, export and links.');
 } finally {await browser.close();await local.close();}

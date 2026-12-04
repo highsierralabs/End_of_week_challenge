@@ -16,5 +16,5 @@ export interface Slip {
   finding: string;
   decisive: string;
 }
-export type Edition = 'duty' | 'comparison';
+export type Edition = 'duty' | 'comparison' | 'relief';
 export type Shift = {version: 1, seed: number, edition?: Edition, calls: Call[], opened: string[][], margins?: {note:string, cited:string[]}[]};

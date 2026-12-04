@@ -41,7 +41,7 @@ function sameDutyPrefix(a,b) {
  * IndexedDB guard also coordinates desks where Web Locks are unavailable.
  * A false write or inaccessible storage keeps that night in private memory.
  * Explicit locks:null with no database option requests isolated mode.
- * @param {{readLatest:(seed:number,edition:'duty'|'comparison')=>Shift|null,
+ * @param {{readLatest:(seed:number,edition:import('../types.js').Edition)=>Shift|null,
  *          write:(shift:Shift)=>boolean, locks?:Pick<LockManager,'request'>|null,
  *          database?:IDBFactory|null}} io
  */

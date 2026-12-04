@@ -25,7 +25,7 @@ export function newSeed() {
 /** @returns {Shift} */
 export function blankShift(seed, edition = 'duty') {
   const shift = /** @type {Shift} */ ({version:1, seed:seed >>> 0, calls:[], opened:Array.from({length:SHIFT_SIZE}, () => [])});
-  if (edition === 'comparison') shift.edition = 'comparison';
+  if (edition === 'comparison' || edition === 'relief') shift.edition = edition;
   return shift;
 }
 export function validSeed(value) {
@@ -33,7 +33,7 @@ export function validSeed(value) {
 }
 export function validShift(value) {
   return value?.version === 1 && validSeed(value.seed)
-    && (value.edition === undefined || value.edition === 'duty' || value.edition === 'comparison')
+    && (value.edition === undefined || value.edition === 'duty' || value.edition === 'comparison' || value.edition === 'relief')
     && Array.isArray(value.calls) && value.calls.length <= SHIFT_SIZE
     && value.calls.every(call => ORDERS.some(order => order.id === call))
     && Array.isArray(value.opened) && value.opened.length === SHIFT_SIZE
@@ -57,5 +57,6 @@ export function writeShift(storage, shift) {
 }
 export function nightCode(seed, edition = 'duty') {
   const code = seed.toString(36).toUpperCase().padStart(7,'0');
+  if (edition === 'relief') return 'C2-' + code;
   return edition === 'comparison' ? 'C-' + code : code;
 }

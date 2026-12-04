@@ -1,10 +1,9 @@
 import { ORDERS } from '../core.js';
 import {codeOf} from '../roster/identity.js';
-import {comparisonReply} from '../comparison/comparison.js';
+import {replyFor} from '../roster/dispatch.js';
 import { html, number } from '../desk/format.js';
 import {receiptFor} from '../second-reader/second-reader.js';
 import {evidencePaper} from './packet.js';
-import {crewReply} from '../day-crew/reply.js';
 import {marginSummary} from '../margins/margin.js';
 const label = (id) => ORDERS.find((o) => o.id === id).label;
 function traceFigure(slip) {
@@ -43,7 +42,7 @@ export function handoverDocument(shift, slips) {
   if (shift.calls.length !== 5 || slips.length !== 5) throw new Error('Five sealed calls are required.');
   const code = codeOf(shift);
   const entries = slips.map((s, i) => {
-    const reply=shift.edition==='comparison'?comparisonReply(s,shift.calls[i]):crewReply(s,shift.calls[i]);
+    const reply=replyFor(s,shift.calls[i]);
     const checks = s.checks
       .map(
         (c) =>
