@@ -1,9 +1,9 @@
 ---
 id: T02
 title: Kerr spacetime, in TypeScript and GLSL
-status: planned
+status: done
 milestone: first-version
-owner: unassigned
+owner: T02 builder (Claude Code subagent)
 owns:
   - src/physics/kerr/
   - tests/physics/kerr/
@@ -66,6 +66,38 @@ with `basisFromAxis` (contracts).
 and `KERR_SELF_TEST` (a fragment shader for T01's harness that evaluates `geodesicRhs` and the
 radii for a table of inputs).
 
+As built (2026-12-04). Import from the file that holds the thing:
+
+- `index.ts` (re-exports `field.ts`, `geodesic.ts`, `radii.ts`, `observers.ts`, `integrate.ts`,
+  `trace.ts`, `lensmap.ts`). Own-frame functions take a `KerrHole { mass, a }` (`kerrHole(mass,
+  chi)`); `holeFrame(HoleParams)` gives the hole, its position and the rotation into its spin
+  frame. Metric: `ksRadius`, `kerrField`. Geodesics: `geodesicRhs`, `geodesicRhsHoles`,
+  `geodesicRhsInto` (no allocation), `hamiltonian`, `hamiltonianHoles`, `geodesicAccel`,
+  `geodesicAccelInto` (no allocation, for the force loop), `properTimeRate`,
+  `momentumFromVelocity`, `velocityFromMomentum`, `constantsOfMotion`. Radii: `horizonRadius`,
+  `ergosphereRadius`, `photonOrbitRadius`, `marginallyBoundRadius`, `iscoRadius`,
+  `circularOrbit` (`omega`, `ut`, `energy`, `lz`), `circularOmega`, `circularOrbitState`
+  (position and velocity for an orbit of radius r), `photonOrbitImpact`, `photonShell`,
+  `shadowCurve`, `captureImpactParameter`, `weakDeflection`. Observers: `metricAt`,
+  `inverseMetricAt`, `metricIsLorentzian`, `sliceObserver(x, holes, axes)`, `tetradFor(x, u,
+  axes, holes)`, `lowerTetrad`, `photonMomentum(frame, direction)`. Reference: `traceRay`,
+  `createGeodesicStepper`, `createStepper`. Lens map: `lensmapEmissionAngle`, `lensmapImpact`,
+  `lensmapImpactHalf`, `lensmapValid`, `lensmapApparent`.
+- `kerr.glsl.ts`: `KERR_CHUNK`, `LENSMAP_CHUNK`, `KERR_UNIFORMS` (the uniform names the chunk
+  declares), `KERR_SELF_TEST`.
+- `uniforms.ts`: `packKerrUniforms(holes, frame)`, `kerrUniformValues`, `packTetradLower`.
+  Matrices are row-major, as T01's kit takes them.
+- `selftest.ts`: `runKerrSelfTest(gfx)` (registers the two chunks, runs the shader as three
+  programs through `gfx.runSelfTest`, compares with the reference), `checkKerrSelfTest`,
+  `kerrSelfTestInputs`, `kerrSelfTestExpected`.
+- `notes.ts`: eight notes, collected by the registry.
+
+Conventions a caller must know: momenta are covariant, ordered `(p_t, p_x, p_y, p_z)`;
+`photonMomentum` is the momentum of the photon that *arrives* from a direction, and a camera
+ray is that momentum integrated with a negative affine step; `sense` is +1 for an orbit turning
+anticlockwise seen from the hole's +z; radii are Boyer-Lindquist `r`, and the equatorial circle
+of radius `r` has Kerr-Schild cylindrical radius `sqrt(r^2 + a^2)`.
+
 ## Checks (tests under `tests/physics/kerr/`)
 
 - Radii: spin 0 gives horizon 2, photon orbit 3, innermost stable orbit 6 (in M); spin 1 gives
@@ -94,18 +126,107 @@ radii for a table of inputs).
 
 ## Progress
 
-- [ ] Metric pieces and Hamiltonian right-hand side
-- [ ] Coordinate-time acceleration and proper-time rate
-- [ ] Radii, circular orbits, constants of motion
-- [ ] Observers and tetrads
-- [ ] Superposition
-- [ ] Reference integrator
-- [ ] Light-bending map
-- [ ] GLSL chunks and self-test shader
-- [ ] Notes
+- [x] Metric pieces and Hamiltonian right-hand side
+- [x] Coordinate-time acceleration and proper-time rate
+- [x] Radii, circular orbits, constants of motion
+- [x] Observers and tetrads
+- [x] Superposition
+- [x] Reference integrator
+- [x] Light-bending map
+- [x] GLSL chunks and self-test shader
+- [x] Notes
+
+Measured on 2026-12-04 (`npm run check:task -- T02 --slow`: 90 ordinary tests in 10 files, 3
+slow tests in 1 file, all passing):
+
+- Radii: 2, 3, 4, 6 M at spin 0; 1, 1 and 4, 1 and 5.83, 1 and 9 M at spin 1; innermost stable
+  orbits 1.9372 and 8.8590 M at spin 0.95 (Bardeen, Press and Teukolsky print 1.94 and 8.86);
+  at 0.998: horizon 1.063214, photon orbits 1.073909 and 3.998222, innermost stable orbits
+  1.236971 and 8.994374 M, binding energy 32.10 percent.
+- Shadow: critical impact parameter traced at spin 0, 5.196152423 M (sqrt 27 = 5.196152423);
+  at spin 0.998 edges -6.99666627 and +2.11088779 M traced, the same eight digits from the
+  formulas; at spin 1 the retrograde edge traced at -7.00000000 M; the prograde edge traced at
+  spin 0.9999 at 2.02456168 M, as the formula gives, which tends to +2 M.
+- Light bending at b = 30 M: 0.1482481 rad integrated, 0.1464233 rad from `weakDeflection`:
+  1.825 mrad, 1.23 percent, short.
+- Constants of motion: 1,000 random geodesics (ordinary test, 0.5 s) drift at most 6.1e-11
+  (Hm), 4.1e-12 (L_z), 2.5e-12 (Q); 10,000 (slow) at most 6.6e-10, 8.4e-12, 1.9e-11; one
+  tilted eccentric orbit for 1,000 turns (599,421 steps) 3.8e-11, 1.2e-10, 2.4e-10.
+- `geodesicAccel` against the differentiated Hamiltonian flow: within 1e-6 (the difference
+  quotient's own accuracy) at 300 random points including inside the horizon; circular orbits
+  held to 1e-11 of the centripetal acceleration; proper time from 2 M to the centre 4M/3 to 1e-8.
+- Frames orthonormal to better than 1e-12 at 400 random points, more than a hundred of them
+  inside the horizon, for slice observers and observers moving at up to 0.9 c.
+- Beloborodov's relation: bending-angle error 3.18 percent at 6 M and 90 degrees (the paper:
+  3 percent), 0.95 percent at 75 degrees (the paper: below 1); impact parameter within 0.35
+  percent everywhere from 4 M out; at 4 M the bending angle itself is 44 percent off for a
+  grazing ray. `lensmapApparent` puts a point within 5 percent of its radius of where a traced
+  ray finds it, for points at 10 and 20 M up to 170 degrees round from the camera.
+- GLSL against TypeScript on the development GPU through T01's `runSelfTest` (a scratch page in
+  `shots/`, Chromium, ANGLE D3D11): 2,560 values over 64 cases, largest scaled error 3.3e-4
+  (`lensmapEmissionAngle`, the GPU's arc sine); every Kerr function within 1.3e-5 (the worst
+  is `photonOrbitRadius`, the GPU's arc cosine) and `geodesicRhs`, `geodesicRhsHoles`,
+  `geodesicAccel` and `kerrField` within 3e-6. On the software renderer (SwiftShader) the
+  largest is 3.6e-4. The default tolerance is 2e-3.
+
+Left for others: T17 calls `runKerrSelfTest(gfx)` in the smoke test (the plan's last check);
+nothing in this plan's own paths is unfinished.
 
 ## Decision log
 
 - 2026-12-04. Analytic derivatives of `H` and `l`, because the port runs in Float32.
 - 2026-12-04. The free camera's observer is the normal of the Kerr-Schild time slices: it exists
   everywhere outside the singularity, and far from the hole it is the static observer.
+- 2026-12-04. Sign of `a`: with the `l` of architecture §5.1 a positive `a` is a spin along +z,
+  anticlockwise seen from +z. Fixed by tests, not by reading: circular orbits need Bardeen's
+  `Omega`, `E` and `L` with that sign, a dropped body passes the static observers that way, and
+  the anticlockwise photon orbit is the smaller. Visser's eq 34 (the coordinate map) has the
+  opposite sign from his own eq 32 (the metric); only the metric is used.
+- 2026-12-04. `kerrField` divides by the mass first and is written in ratios (`z/r`, `a/r`,
+  `k = a z / r^2`), never `r^4`: the same lines run in Float32, where `r^4` overflows far out and
+  underflows at the floor. `r` is floored at 1e-3 M and its gradient is zero there.
+- 2026-12-04. Momenta are covariant `(p_t, p_x, p_y, p_z)` and a camera ray is the arriving
+  photon's momentum integrated backwards. Reversing the momentum and integrating forwards is a
+  different curve round a spinning hole, and it would hand T03 a negative photon energy.
+- 2026-12-04. `geodesicAccel` contracts the connection of `eta + 2 H l l` by hand (the algebra
+  is beside the function). It is this build's own derivation, so the test compares it with the
+  Hamiltonian flow, which shares only `H` and `l` with it.
+- 2026-12-04. The superposed metric ignores the holes' velocities (architecture §5.4: frozen at
+  the current time). T07 subtracts a hole's velocity itself before calling `geodesicAccel`.
+- 2026-12-04. Found: the superposed inverse metric stops being Lorentzian between close holes.
+  For two holes `det(g^{-1}) = -(1 - 4 H1 H2 (l1.l2)^2)`; for equal masses the midpoint fails
+  below a separation of 8 M, and above that the bad region is inside the horizons.
+  `metricIsLorentzian` tests for it; where it fails, observer frames are built from the hole
+  with the largest `H` alone, and the notes say so. Rays are still integrated (Hamilton's
+  equations exist either way).
+- 2026-12-04. Frames carry covector legs (`lower`) as well as vectors, and `photonMomentum`
+  works from the covectors: the superposed metric has a closed form only for its inverse, so a
+  shader cannot lower an index itself. T04 uploads the legs with `packTetradLower`.
+- 2026-12-04. Reference integrator: Dormand-Prince 5(4) with step control and Hermite output.
+  The paper (Dormand and Prince 1980) could not be opened, so the tableau was typed from memory
+  and is guarded by tests of the order conditions and of measured fifth-order convergence.
+- 2026-12-04. Capture in `traceRay`: a backward ray never reaches a horizon in Kerr-Schild
+  coordinates (they are regular on the future horizon only), so a ray from outside is captured
+  when it comes within `r+ (1 + 1e-3)`, and a ray from a camera inside when its momentum grows
+  by 1e8 or the step cap ends with it still inside.
+- 2026-12-04. Shadow edges: Bardeen (1973) could not be opened. The -7 M and +2 M of the plan
+  were confirmed from Gralla and Lupsasca (2020, arXiv:1910.12881, eq 107 and the text after eq
+  104) and agree with Bardeen, Press and Teukolsky's orbit formulas. At spin 1 the prograde
+  photon orbit and the horizon share `r = M`, so that edge is traced at 0.9999 (slow test).
+- 2026-12-04. Beloborodov's map is used from 4 M outward, not from 3 M as this plan's check
+  said: the paper states that it applies at two Schwarzschild radii and beyond only. It is
+  evaluated as `b = 2 R s sqrt(c^2 + (2M/R) s^2)` with `s`, `c` the sine and cosine of half the
+  angle: no inverse trigonometry, because the GPU's sine and arc sine are good to about 1e-4
+  only (measured: errors of 4e-3 before, 6e-6 after). Using the relation at both ends of a ray
+  for a camera at a finite distance (`lensmapApparent`) is this build's own step, tested
+  against traced rays.
+- 2026-12-04. The self-test is one shader run as three programs (4, 4 and 2 outputs, chosen by
+  the define `KERR_SELF_TEST_PART`), because T01's harness gives a program at most four
+  outputs. `selftest.ts` describes the kit by a two-method interface so that physics does not
+  import `src/gfx`.
+- 2026-12-04. Uniform matrices are packed row-major, the way T01's kit takes them.
+- 2026-12-04. Added beyond the plan's list because other plans ask for them by name:
+  `captureImpactParameter` (T20), `circularOrbitState` (T07, T15), `shadowCurve` and
+  `photonShell` (T04, T17), `packKerrUniforms` (T04, T22).
+- 2026-12-04. The 1,000-geodesic conservation check runs in the ordinary suite (half a second).
+  The slow file holds 10,000 geodesics, 1,000 turns of one orbit and the extreme hole's shadow.
