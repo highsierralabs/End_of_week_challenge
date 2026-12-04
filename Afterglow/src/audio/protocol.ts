@@ -17,6 +17,13 @@ export const PROCESSOR_NAME = 'afterglow-engine';
 export interface WorkletBatch {
   at: number;
   msgs: FromEngine[];
+  /**
+   * How many `song` messages the engine had taken in when these were produced. The host counts
+   * the songs it sends the same way, so it reads each frame's track indices against the track
+   * list that produced them, even when a newer song is already on its way. Absent from an older
+   * worklet; the host then uses the song current when the batch arrives.
+   */
+  songs?: number;
 }
 
 /** What the worklet posts once if the engine ever throws: the processor keeps running silent. */

@@ -91,6 +91,27 @@ describe('carryPosition', () => {
     expect(out.tick).toBeCloseTo(6, 9);
   });
 
+  it('a play once goes through the song past a selected loop, as the engine does (engine review finding 10)', () => {
+    const song = testSong();
+    const frames = framesOf(song, 48000, 7, (e) => {
+      e.handle({ type: 'loop', section: 0 });
+      e.handle({ type: 'play', section: 0, once: true });
+    });
+    // The engine leaves the looped section 0 for section 1 and then stops at the end.
+    expect(frames.some((f) => f.f.pos.playing && f.f.pos.section === 1)).toBe(true);
+    expect(check(song, 48000, 0, true, frames)).toBeGreaterThan(200);
+    const t = songTiming(song);
+    const out: Position = { playing: false, section: 0, tick: 0, songTick: 0 };
+    carryPosition({ playing: true, section: 0, tick: 190, songTick: 190 }, 0.1, t, 0, true, out);
+    expect(out.section).toBe(1);
+    expect(out.tick).toBeCloseTo(2.8, 9);
+    carryPosition({ playing: true, section: 1, tick: 90, songTick: 282 }, 10, t, 0, true, out);
+    expect(out).toEqual({ playing: true, section: 1, tick: 96, songTick: 288 });
+    // Without once the loop still holds.
+    carryPosition({ playing: true, section: 0, tick: 190, songTick: 190 }, 0.1, t, 0, false, out);
+    expect(out.section).toBe(0);
+  });
+
   it('never goes before the top of the section and leaves a stopped position alone', () => {
     const t = songTiming(testSong());
     const out: Position = { playing: false, section: 0, tick: 0, songTick: 0 };

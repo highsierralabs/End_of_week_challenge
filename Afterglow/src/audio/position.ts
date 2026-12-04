@@ -5,7 +5,8 @@
 // Before changing: it must move exactly as the engine does. The engine runs at a constant rate in
 // swung ticks (swingTick in contracts/music.ts) and reports straight ticks, so this function goes
 // to swung time, adds, wraps at section ends by the engine's rules (loop section, next non-empty
-// section, wrap to the top, or stop at the end with `once`), and comes back.
+// section, wrap to the top, or stop at the end with `once`, which outranks the loop), and comes
+// back.
 
 import { BPM_MAX, BPM_MIN, type Position, SWING_MAX, type Song, TICKS_PER_BAR, TICKS_PER_BEAT, swingTick } from '../contracts';
 
@@ -64,13 +65,15 @@ export function carryPosition(from: Position, seconds: number, t: Timing, loop: 
   let len = t.lengths[section]!;
   let swung = swingTick(Math.min(len, Math.max(0, from.tick)), t.swing) + seconds * ticksPerSecond(t.bpm);
   if (swung < 0) swung = 0;
-  const loopAt = loop !== null && loop >= 0 && loop < count ? loop : null;
+  // A play once goes through the song and stops at its end whatever loop is selected, as the
+  // engine does (engine review finding 10).
+  const loopAt = !once && loop !== null && loop >= 0 && loop < count ? loop : null;
   for (let guard = 0; swung >= len && guard < 4 * count + 4; guard++) {
     let next = loopAt ?? section + 1;
     let found = -1;
     for (let tries = 0; tries <= count; tries++) {
       if (next >= count) {
-        if (once && loopAt === null) break;
+        if (once) break;
         next = 0;
       }
       if (t.lengths[next]! > 0) {

@@ -24,11 +24,14 @@ class EngineProcessor extends AudioWorkletProcessor {
   /** Used when the output has one channel, so the engine always gets a stereo pair. */
   private scratchR = new Float32Array(128);
   private faulted = false;
+  /** Song messages taken in so far; each batch carries it (protocol.ts, WorkletBatch.songs). */
+  private songs = 0;
 
   constructor() {
     super();
     this.port.onmessage = (e: MessageEvent<ToEngine>) => {
       try {
+        if (e.data.type === 'song') this.songs++;
         this.engine.handle(e.data);
       } catch (err) {
         this.fault(err);
@@ -47,7 +50,7 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.engine.process(l, r);
       const msgs = this.engine.drain();
       if (msgs.length > 0) {
-        const batch: FromWorklet = { at: currentFrame + n, msgs };
+        const batch: FromWorklet = { at: currentFrame + n, msgs, songs: this.songs };
         this.port.postMessage(batch);
       }
     } catch (err) {

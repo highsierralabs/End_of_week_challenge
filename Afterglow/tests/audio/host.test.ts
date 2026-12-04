@@ -2,7 +2,7 @@
 // worklet is ready, parameter coalescing and message order, frames and 'ended' to subscribers, the
 // position carried between frames (smooth and never backwards), the reused VizFrame, resuming a
 // suspended context, and the export worker's cancel path.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type FromEngine, type ToEngine } from '../../src/contracts';
 import { type HostEnv, createHost } from '../../src/audio/host';
 import { type FromWorklet } from '../../src/audio/protocol';
@@ -28,10 +28,22 @@ class FakeNode {
     return dest;
   }
   disconnect() {}
-  /** Deliver a batch from the "worklet". */
-  emit(atFrame: number, msgs: FromEngine[]) {
-    this.port.onmessage?.({ data: { at: atFrame, msgs } } as MessageEvent<FromWorklet>);
+  /** Deliver a batch from the "worklet", stamped with the engine's song count when given. */
+  emit(atFrame: number, msgs: FromEngine[], songs?: number) {
+    const data: FromWorklet = songs === undefined ? { at: atFrame, msgs } : { at: atFrame, msgs, songs };
+    this.port.onmessage?.({ data } as MessageEvent<FromWorklet>);
   }
+}
+
+class FakeDelay {
+  delayTime = { value: 0 };
+  connections: unknown[] = [];
+  constructor(readonly max: number) {}
+  connect(dest: unknown) {
+    this.connections.push(dest);
+    return dest;
+  }
+  disconnect() {}
 }
 
 class FakeContext {
@@ -54,7 +66,9 @@ class FakeContext {
     this.state = 'running';
     this.onstatechange?.();
   }
+  closes = 0;
   async close() {
+    this.closes++;
     this.state = 'closed';
   }
   createAnalyser() {
@@ -68,6 +82,12 @@ class FakeContext {
   }
   createMediaStreamDestination() {
     return { stream: { id: 'stream' } };
+  }
+  delays: FakeDelay[] = [];
+  createDelay(max: number) {
+    const d = new FakeDelay(max);
+    this.delays.push(d);
+    return d;
   }
 }
 
@@ -283,8 +303,11 @@ describe('audio host', () => {
       }
     }
     expect(positions.length).toBe(1200);
-    // A stop frame stops the playhead where the engine stopped.
+    // A stop frame stops the playhead where the engine stopped, once the stop is heard (review
+    // finding 18): until the audible clock reaches its stamp the playhead still moves.
     node.emit(at + 1024, [frame(false, 0, 5, 5)]);
+    expect(t.host.positionNow().playing).toBe(true);
+    ctx.currentTime = (at + 1024) / 48000 + 0.011;
     expect(t.host.positionNow()).toEqual({ playing: false, section: 0, tick: 5, songTick: 5 });
   });
 
@@ -375,6 +398,249 @@ describe('audio host', () => {
   });
 });
 
+/** Run `fn` with console.error silenced (a fault logs one line on purpose). */
+function quiet(fn: () => void): void {
+  const errors = console.error;
+  console.error = () => undefined;
+  try {
+    fn();
+  } finally {
+    console.error = errors;
+  }
+}
+
+// Review 2026-12-03 (docs/reviews/engine-review-20261203.md): each test is the reviewer's
+// demonstration for that finding, moved here with the suite's fakes and its assertion unchanged,
+// followed by checks of the same fix from other sides.
+describe('audio host, review findings', () => {
+  it('review 4: restarting a faulted processor restores the song and recorder output', async () => {
+    const t = setup();
+    t.host.setSong(testSong());
+    await t.host.start();
+    const stream = t.host.outputStream();
+    t.host.play();
+    t.nodes[0]!.emit(48000, [frame(true, 0, 48, 48)]);
+    t.setMs(1000);
+    t.ctxs[0]!.currentTime = 1;
+    t.host.positionNow();
+    quiet(() => t.nodes[0]!.onprocessorerror!());
+    const afterFault = t.host.position().playing;
+    await t.host.start();
+    t.host.play();
+    const observed = {
+      oldContextCloses: t.ctxs[0]!.closes,
+      sameStream: t.host.outputStream() === stream,
+      messages: t.nodes[1]!.sent.map((m) => m.type),
+      audibleTime: t.host.diagnostics().audibleTime,
+      playingAfterFault: afterFault,
+    };
+    expect(observed).toEqual({ oldContextCloses: 1, sameStream: false, messages: ['song', 'play'], audibleTime: 0, playingAfterFault: false });
+  });
+
+  it('review 4: a fault reported by the worklet tears down the same way, and the old node is ignored after', async () => {
+    const t = setup();
+    t.host.setSong(testSong());
+    t.host.setLoop(1);
+    await t.host.start();
+    t.host.play();
+    t.nodes[0]!.emit(48000, [frame(true, 0, 48, 48)]);
+    t.ctxs[0]!.currentTime = 1;
+    quiet(() => t.nodes[0]!.port.onmessage?.({ data: { fault: 'RangeError: boom' } } as MessageEvent<FromWorklet>));
+    expect(t.host.state).toBe('failed');
+    expect(t.host.error).toContain('boom');
+    expect(t.ctxs[0]!.closes).toBe(1);
+    expect(t.host.positionNow().playing).toBe(false);
+    expect(t.host.vizFrame().playing).toBe(false);
+    expect(() => t.host.outputStream()).toThrow(/Start/);
+    // A late message from the dead node changes nothing.
+    t.nodes[0]!.emit(49024, [frame(true, 0, 49, 49)]);
+    expect(t.host.position().playing).toBe(false);
+    await t.host.start();
+    expect(t.host.state).toBe('running');
+    expect(t.host.error).toBe('');
+    // The song and the loop come back; the play does not (the visitor presses it again).
+    expect(t.nodes[1]!.sent).toEqual([{ type: 'song', song: testSong() }, { type: 'loop', section: 1 }]);
+  });
+
+  it('review 15: a running listener can play the queued song', async () => {
+    const t = setup();
+    t.host.setSong(testSong());
+    t.host.onState(() => {
+      if (t.host.state === 'running') t.host.play();
+    });
+    await t.host.start();
+    expect(t.nodes[0]!.sent.map((m) => m.type)).toEqual(['song', 'play']);
+  });
+
+  it('review 16: panic preserves the last knob value queued before it', async () => {
+    const t = setup();
+    t.host.setSong(testSong());
+    await t.host.start();
+    t.host.setParam('trk-bass', 'mix.gain', -18);
+    t.host.panic();
+    t.runFrame();
+    expect(t.nodes[0]!.sent.map((m) => m.type)).toEqual(['song', 'param', 'panic']);
+    expect(t.nodes[0]!.sent[1]).toEqual({ type: 'param', target: 'trk-bass', id: 'mix.gain', value: -18 });
+  });
+
+  it('review 16: a panic before start keeps the queued knob value and drops the queued play', async () => {
+    const t = setup();
+    t.host.setSong(testSong());
+    t.host.setParam('trk-bass', 'mix.gain', -18);
+    t.host.play();
+    t.host.panic();
+    await t.host.start();
+    expect(t.nodes[0]!.sent.map((m) => m.type)).toEqual(['song', 'param']);
+  });
+
+  it('review 18: the stop frame takes effect on the audible clock', async () => {
+    const t = setup();
+    t.host.setSong(testSong());
+    await t.host.start();
+    const ctx = t.ctxs[0]!;
+    ctx.outputLatency = 0.1;
+    t.nodes[0]!.emit(0.98 * 48000, [frame(true, 0, 47.04, 47.04)]);
+    t.nodes[0]!.emit(48000, [frame(false, 0, 48, 48)]);
+    t.setMs(1000);
+    ctx.currentTime = 1;
+    const p = t.host.positionNow();
+    expect({ playing: p.playing, tick: +p.tick.toFixed(1) }).toEqual({ playing: true, tick: 43.2 });
+    // position() is the engine's latest word; the picture follows the playhead.
+    expect(t.host.position().playing).toBe(false);
+    ctx.currentTime = 1.1;
+    expect(t.host.positionNow()).toEqual({ playing: false, section: 0, tick: 48, songTick: 48 });
+    expect(t.host.vizFrame().playing).toBe(false);
+  });
+
+  it('review 18: a play after a stop starts the playhead when it is heard, from where the engine says', async () => {
+    const t = setup();
+    t.host.setSong(testSong());
+    await t.host.start();
+    const ctx = t.ctxs[0]!;
+    ctx.outputLatency = 0.05;
+    t.nodes[0]!.emit(48000, [frame(false, 0, 30, 30)]);
+    ctx.currentTime = 1.06;
+    expect(t.host.positionNow()).toEqual({ playing: false, section: 0, tick: 30, songTick: 30 });
+    t.host.play(0, 0);
+    t.nodes[0]!.emit(48000 + 1024, [frame(true, 0, 0, 0)]);
+    // The play is not heard yet.
+    expect(t.host.positionNow().playing).toBe(false);
+    ctx.currentTime = 1.0213 + 0.05 + 0.01;
+    const p = t.host.positionNow();
+    expect(p.playing).toBe(true);
+    expect(p.tick).toBeCloseTo(0.48, 1);
+  });
+
+  it('review 19: an old kick is expired on the first draw after a hidden interval', async () => {
+    const t = setup();
+    t.host.setSong(testSong());
+    await t.host.start();
+    t.host.vizFrame();
+    t.nodes[0]!.emit(0.1 * 48000, [frame(true, 0, 4.8, 4.8, [[0, 0, 1]])]);
+    for (let i = 1; i <= 45; i++) t.nodes[0]!.emit((0.1 + i / 48) * 48000, [frame(true, 0, 4.8 + i, 4.8 + i)]);
+    t.setMs(1100);
+    t.ctxs[0]!.currentTime = 1.1;
+    expect(t.host.vizFrame().kick).toBe(0);
+  });
+
+  it('review 19: a kick heard just now still flashes, decayed by its age, and VizFrame.time follows the wall clock', async () => {
+    const t = setup();
+    t.host.setSong(testSong());
+    await t.host.start();
+    const f0 = t.host.vizFrame().time;
+    t.nodes[0]!.emit(0.98 * 48000, [frame(true, 0, 47, 47, [[0, 0, 1]])]);
+    t.setMs(1000);
+    t.ctxs[0]!.currentTime = 1;
+    const f = t.host.vizFrame();
+    // Heard 20 ms ago: exp(-0.02 / 0.06).
+    expect(f.kick).toBeCloseTo(Math.exp(-0.02 / 0.06), 6);
+    expect(f.time - f0).toBeCloseTo(1, 9);
+  });
+
+  it('review 20: a queued drum frame keeps its track identity across a reorder', async () => {
+    const t = setup();
+    t.host.setSong(testSong());
+    await t.host.start();
+    t.nodes[0]!.emit(48000, [frame(true, 0, 48, 48, [[0, 0, 1]])]);
+    const s = testSong();
+    s.tracks.reverse();
+    t.host.setSong(s);
+    t.setMs(1000);
+    t.ctxs[0]!.currentTime = 1;
+    const v = t.host.vizFrame();
+    expect({ kick: v.kick, notes: v.notes.map((n) => n.pitch) }).toEqual({ kick: 1, notes: [] });
+  });
+
+  it('review 20: a frame the engine made before a reorder, arriving after it, is read against its own song', async () => {
+    const t = setup();
+    t.host.setSong(testSong());
+    await t.host.start();
+    const s = testSong();
+    s.tracks.reverse();
+    t.host.setSong(s);
+    // Stamped by the worklet as made under song 1 (the original order), though song 2 was sent.
+    t.nodes[0]!.emit(48000, [frame(true, 0, 48, 48, [[0, 0, 1]])], 1);
+    // And one made under song 2: track 2 is now the drums.
+    t.nodes[0]!.emit(49024, [frame(true, 0, 49, 49, [[2, 1, 1]])], 2);
+    t.setMs(1030);
+    t.ctxs[0]!.currentTime = 1.03;
+    const v = t.host.vizFrame();
+    expect(v.kick).toBeGreaterThan(0.5);
+    expect(v.snare).toBeGreaterThan(0.5);
+    expect(v.notes.length).toBe(0);
+    expect(v.roles).toEqual(s.tracks.map((tr) => tr.role));
+  });
+});
+
+describe('aligned output stream', () => {
+  it('is the master output held back by the output latency, the delay the picture runs behind', async () => {
+    const t = setup();
+    expect(() => t.host.alignedOutputStream()).toThrow(/Start/);
+    expect(t.host.outputDelay).toBe(0);
+    t.host.setSong(testSong());
+    await t.host.start();
+    const ctx = t.ctxs[0]!;
+    ctx.currentTime = 2;
+    ctx.outputLatency = 0.05;
+    const s = t.host.alignedOutputStream();
+    expect(ctx.delays.length).toBe(1);
+    const d = ctx.delays[0]!;
+    expect(d.delayTime.value).toBeCloseTo(0.05, 9);
+    expect(t.host.outputDelay).toBeCloseTo(0.05, 9);
+    expect(t.nodes[0]!.connections).toContain(d);
+    expect(d.connections.length).toBe(1);
+    expect(t.host.alignedOutputStream()).toBe(s);
+    expect(t.host.outputStream()).not.toBe(s);
+    // A wobble under 5 ms leaves the delay alone; a real change moves it.
+    ctx.currentTime = 3;
+    ctx.outputLatency = 0.053;
+    t.host.alignedOutputStream();
+    expect(d.delayTime.value).toBeCloseTo(0.05, 9);
+    ctx.currentTime = 4;
+    ctx.outputLatency = 0.03;
+    t.host.alignedOutputStream();
+    expect(d.delayTime.value).toBeCloseTo(0.03, 9);
+    expect(ctx.delays.length).toBe(1);
+  });
+
+  it('lines up with vizFrame: a kick rendered at X reaches the stream and the picture at X plus the delay', async () => {
+    const t = setup();
+    t.host.setSong(testSong());
+    await t.host.start();
+    const ctx = t.ctxs[0]!;
+    ctx.outputLatency = 0.04;
+    ctx.currentTime = 1;
+    t.host.alignedOutputStream();
+    const delay = t.host.outputDelay;
+    t.host.vizFrame();
+    t.nodes[0]!.emit(1.2 * 48000, [frame(true, 0, 57.6, 57.6, [[0, 0, 1]])]);
+    ctx.currentTime = 1.2 + delay - 0.006;
+    expect(t.host.vizFrame().kick).toBe(0);
+    ctx.currentTime = 1.2 + delay;
+    expect(t.host.vizFrame().kick).toBe(1);
+  });
+});
+
 class FakeWorker {
   onmessage: ((e: MessageEvent) => void) | null = null;
   onerror: ((e: ErrorEvent) => void) | null = null;
@@ -416,6 +682,20 @@ describe('renderWavIn', () => {
     const done = new AbortController();
     done.abort();
     await expect(renderWavIn(() => new FakeWorker() as unknown as Worker, testSong(), { signal: done.signal })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('review 22: a synchronous render dispatch failure releases its worker', async () => {
+    const w = {
+      postMessage() {
+        throw new Error('dispatch failed');
+      },
+      terminate: vi.fn(),
+    };
+    const ctrl = new AbortController();
+    const remove = vi.spyOn(ctrl.signal, 'removeEventListener');
+    await expect(renderWavIn(() => w as unknown as Worker, testSong(), { signal: ctrl.signal })).rejects.toThrow('dispatch failed');
+    expect([w.terminate.mock.calls.length, remove.mock.calls.length]).toEqual([1, 1]);
+    remove.mockRestore();
   });
 
   it('rejects with the worker error and terminates', async () => {

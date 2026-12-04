@@ -5,14 +5,18 @@
 // a suspended or interrupted context, a hidden tab.
 //
 // Before changing: everything the browser provides comes in through `HostEnv` (browser.ts makes
-// the real one), so tests can drive the host with fakes. Three rules carry the correctness bar:
+// the real one), so tests can drive the host with fakes. Four rules carry the correctness bar:
 // 1. Calls made before the worklet is ready are remembered (latest song, parameters, loop, play)
-//    and replayed in that order once it is; live notes are dropped, as they would be stale.
+//    and replayed in that order once it is, before anyone hears that the host is running; live
+//    notes are dropped, as they would be stale.
 // 2. Every message to the engine first flushes the coalesced parameter queue, so the engine sees
 //    calls in the order they were made.
 // 3. Each engine frame is stamped with the exact audio frame it describes (the worklet adds
-//    `currentFrame`), and `positionNow` carries the newest stamped position that is not ahead of
-//    what is audible now, so the playhead follows the sound and never steps backwards.
+//    `currentFrame`), and with the song it was produced under. The playhead (`positionNow`) and the
+//    picture (`vizFrame`) take a frame into account only when its sound is heard, playing or
+//    stopped, and read its track indices against its own song.
+// 4. A fault in the worklet tears everything down as a failed start does: the context is closed,
+//    the transport shows stopped, and the next `start()` builds afresh and replays the song.
 
 import { type AudioHostApi, type FromEngine, type Position, type Song, type ToEngine, type VizFrame } from '../contracts';
 import { type Timing, carryPosition, songTiming } from './position';
@@ -53,6 +57,25 @@ export interface AudioHost extends AudioHostApi {
   readonly node: AudioWorkletNode | null;
   readonly analyser: AnalyserNode | null;
   renderWav(song: Song, opts?: RenderWavOptions): Promise<Blob>;
+  /**
+   * The master output as a MediaStream, held back by the measured output latency (`outputDelay`,
+   * the time between the sample rendered and the sample heard) to follow the picture, which shows
+   * what is heard. Record this one with a canvas drawn from `vizFrame()`. `outputStream()` is the
+   * same sound undelayed, as rendered, so it runs ahead of the picture by about the output latency.
+   * One stream, reused; throws before start like `outputStream()`. Each call measures the latency
+   * again and moves the delay if it changed by more than 5 ms, so call it once just before a
+   * recording starts, not during one.
+   *
+   * Measured in recorded WebM files (headless Chromium, timestamps read with ffmpeg, plan T07
+   * revision 2): at the default latency (about 45 to 54 ms) the picture came 22 to 39 ms before
+   * this stream's sound, and 18 to 23 ms after `outputStream()`'s; with about 0.2 to 0.3 s of
+   * output latency it came 0 to 127 ms before this stream's sound and 223 to 228 ms after
+   * `outputStream()`'s. Neither is exact; this one keeps the error small when the latency is large
+   * and puts it on the side where the sound trails the picture.
+   */
+  alignedOutputStream(): MediaStream;
+  /** Seconds `alignedOutputStream()` is held back behind `outputStream()`, as last measured; 0 before. */
+  readonly outputDelay: number;
   /** Counters for the dev page and browser checks. */
   diagnostics(): { frames: number; lastFrameAt: number; audibleTime: number; contextTime: number };
   /** Disconnect, close the context and stop listening. The host cannot be started again. */
@@ -62,16 +85,25 @@ export interface AudioHost extends AudioHostApi {
 type FrameMsg = Extract<FromEngine, { type: 'frame' }>;
 type HostState = AudioHostApi['state'];
 
-const ANCHORS = 16;
+/** Frames of position history kept (about 0.7 s at 1024-sample frames): more than any output latency. */
+const ANCHORS = 32;
 const VIZ_QUEUE = 64;
+/** Songs sent to the engine whose frames may still be on their way. */
+const SENT_SONGS = 8;
 /** Never carry a position further than this past the newest frame (a stalled or hidden worklet). */
 const MAX_CARRY = 0.25;
 const FFT_SIZE = 2048;
 const DEFAULT_RATE = 48000;
+/** The aligned stream's delay line: its longest delay, and the least change worth a jump in it. */
+const MAX_ALIGN = 0.5;
+const ALIGN_STEP = 0.005;
 
 interface Anchor {
+  /** Context time (seconds) of the audio this position describes. */
   at: number;
   pos: Position;
+  /** True when this frame does not follow on from the one before (play, seek, stop to play). */
+  jump: boolean;
 }
 
 export function createHost(env: HostEnv): AudioHost {
@@ -81,6 +113,9 @@ export function createHost(env: HostEnv): AudioHost {
   let node: AudioWorkletNode | null = null;
   let analyser: AnalyserNode | null = null;
   let streamDest: MediaStreamAudioDestinationNode | null = null;
+  let alignDelay: DelayNode | null = null;
+  let alignDest: MediaStreamAudioDestinationNode | null = null;
+  let outputDelay = 0;
   let starting: Promise<void> | null = null;
   let disposed = false;
   let unwake: (() => void) | null = null;
@@ -95,6 +130,9 @@ export function createHost(env: HostEnv): AudioHost {
   let playedOnce = false;
   const params = new Map<string, { target: string; id: string; value: number }>();
   let paramsScheduled = false;
+  /** Songs posted to the current node, numbered as the worklet counts them (protocol.ts). */
+  let songsSent = 0;
+  const sentSongs: { n: number; song: Song }[] = [];
 
   // Frames.
   const frameListeners = new Set<(frame: FrameMsg) => void>();
@@ -103,14 +141,17 @@ export function createHost(env: HostEnv): AudioHost {
   let lastPos: Position = { playing: false, section: 0, tick: 0, songTick: 0 };
   const anchors: Anchor[] = [];
   let lastNow: Position | null = null;
+  let lastAnchor: Anchor | null = null;
   let lastAudible = 0;
   let frames = 0;
   let lastFrameAt = 0;
 
   // Visualizer.
   const viz: VizState = createVizState(env.pageSeconds());
-  const vizQueue: { at: number; frame: EngineFrame }[] = [];
+  const vizQueue: { at: number; frame: EngineFrame; song: Song | null }[] = [];
   let lastVizMs = env.nowMs();
+  /** The audible context time the picture has been advanced to, or null before the first draw. */
+  let vizClock: number | null = null;
   let freq: Float32Array<ArrayBuffer> = new Float32Array(FFT_SIZE / 2);
   let wave: Float32Array<ArrayBuffer> = new Float32Array(FFT_SIZE);
 
@@ -124,7 +165,13 @@ export function createHost(env: HostEnv): AudioHost {
   };
 
   const post = (msg: ToEngine): void => {
-    node?.port.postMessage(msg);
+    if (!node) return;
+    node.port.postMessage(msg);
+    if (msg.type === 'song') {
+      songsSent++;
+      sentSongs.push({ n: songsSent, song: msg.song });
+      if (sentSongs.length > SENT_SONGS) sentSongs.shift();
+    }
   };
 
   const flushParams = (): void => {
@@ -140,6 +187,14 @@ export function createHost(env: HostEnv): AudioHost {
     flushParams();
     post(msg);
     return true;
+  };
+
+  /** The song the engine had when it produced a batch stamped `songs` (see WorkletBatch.songs). */
+  const songFor = (n: number | undefined): Song | null => {
+    if (n === undefined) return sentSongs.length > 0 ? sentSongs[sentSongs.length - 1]!.song : song;
+    if (n === 0) return null;
+    for (let i = sentSongs.length - 1; i >= 0; i--) if (sentSongs[i]!.n === n) return sentSongs[i]!.song;
+    return song;
   };
 
   // ------------------------------------------------------------------ position
@@ -169,48 +224,47 @@ export function createHost(env: HostEnv): AudioHost {
 
   const scratch: Position = { playing: false, section: 0, tick: 0, songTick: 0 };
 
-  const onFrame = (msg: FrameMsg, at: number): void => {
+  const onFrame = (msg: FrameMsg, at: number, frameSong: Song | null): void => {
     frames++;
     lastFrameAt = at;
     const pos: Position = { playing: msg.pos.playing, section: msg.pos.section, tick: msg.pos.tick, songTick: msg.pos.songTick };
     const prev = anchors[anchors.length - 1];
-    let jump = !prev || !prev.pos.playing || !pos.playing;
-    if (!jump && prev) {
+    let jump = true;
+    if (prev && prev.pos.playing && pos.playing) {
       const predicted = carryTo(prev, at, scratch);
       jump = predicted.section !== pos.section || Math.abs(predicted.tick - pos.tick) > 2;
+    } else if (prev && !prev.pos.playing && !pos.playing) {
+      jump = false;
     }
-    if (jump) {
-      anchors.length = 0;
-      lastNow = null;
-    }
-    anchors.push({ at, pos });
+    // The history is kept across jumps and stops: an older frame still describes what is heard
+    // until the audible clock reaches the newer one.
+    anchors.push({ at, pos, jump });
     if (anchors.length > ANCHORS) anchors.shift();
     lastPos = pos;
     if (vizQueue.length >= VIZ_QUEUE) vizQueue.shift();
-    vizQueue.push({ at, frame: msg });
+    vizQueue.push({ at, frame: msg, song: frameSong });
     for (const cb of frameListeners) cb(msg);
   };
 
   const onMessage = (e: MessageEvent<FromWorklet>): void => {
     const data = e.data;
     if ('fault' in data) {
-      error = `The sound engine stopped: ${data.fault}`;
-      console.error(error);
-      setState('failed');
+      fault(`The sound engine stopped: ${data.fault}`);
       return;
     }
     const at = data.at / (ctx?.sampleRate ?? DEFAULT_RATE);
+    const frameSong = songFor(data.songs);
     for (const msg of data.msgs) {
-      if (msg.type === 'frame') onFrame(msg, at);
+      if (msg.type === 'frame') onFrame(msg, at, frameSong);
       else if (msg.type === 'ended') for (const cb of endedListeners) cb();
     }
   };
 
   const positionNow = (): Position => {
     const out: Position = { playing: lastPos.playing, section: lastPos.section, tick: lastPos.tick, songTick: lastPos.songTick };
-    if (!ctx || !lastPos.playing || anchors.length === 0) return out;
+    if (!ctx || anchors.length === 0) return out;
     const t = audibleTime();
-    // The newest anchor not ahead of what is heard; the oldest if all are (just after a play).
+    // The newest frame not ahead of what is heard; the oldest if all are (just after a play).
     let anchor = anchors[0]!;
     for (let i = anchors.length - 1; i >= 0; i--) {
       if (anchors[i]!.at <= t) {
@@ -218,11 +272,22 @@ export function createHost(env: HostEnv): AudioHost {
         break;
       }
     }
+    const fresh = anchor !== lastAnchor && anchor.jump;
+    lastAnchor = anchor;
+    if (!anchor.pos.playing) {
+      // A stop is shown when it is heard, at the place the engine stopped.
+      out.playing = false;
+      out.section = anchor.pos.section;
+      out.tick = anchor.pos.tick;
+      out.songTick = anchor.pos.songTick;
+      lastNow = null;
+      return out;
+    }
     carryTo(anchor, t, out);
     const last = lastNow;
-    if (last && last.playing && out.playing && out.section === last.section && out.tick < last.tick) {
-      // A step back within a section is only real when it is a wrap of a looped section; a few
-      // ticks back is clock jitter, and the playhead holds instead.
+    if (!fresh && last && last.playing && out.playing && out.section === last.section && out.tick < last.tick) {
+      // A step back within a section is only real when it is a wrap of a looped section or a
+      // jump the engine made; a few ticks back is clock jitter, and the playhead holds instead.
       const len = timing.lengths[out.section] ?? 0;
       if (last.tick - out.tick < len / 2) {
         out.tick = last.tick;
@@ -233,7 +298,7 @@ export function createHost(env: HostEnv): AudioHost {
     return out;
   };
 
-  // ------------------------------------------------------------------ start, resume
+  // ------------------------------------------------------------------ start, resume, teardown
 
   const resume = async (): Promise<void> => {
     const c = ctx;
@@ -252,6 +317,65 @@ export function createHost(env: HostEnv): AudioHost {
     if (loopSet) post({ type: 'loop', section: loop });
     if (pendingPlay) post({ type: 'play', ...pendingPlay });
     pendingPlay = null;
+  };
+
+  /**
+   * Let go of the context, the node and everything learned from them, so a later `start()` builds
+   * afresh: the song is queued for replay, the transport shows stopped where it was, and the clock,
+   * the position history and the queued pictures start over. Queued parameters and the loop stay.
+   */
+  const teardown = (): AudioContext | null => {
+    const c = ctx;
+    const n = node;
+    if (n) {
+      n.port.onmessage = null;
+      n.onprocessorerror = null;
+      try {
+        n.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }
+    ctx = null;
+    node = null;
+    analyser = null;
+    streamDest = null;
+    alignDelay = null;
+    alignDest = null;
+    outputDelay = 0;
+    pendingSong = song !== null;
+    songsSent = 0;
+    sentSongs.length = 0;
+    paramsScheduled = false;
+    lastPos = { playing: false, section: lastPos.section, tick: lastPos.tick, songTick: lastPos.songTick };
+    viz.pos.playing = false;
+    anchors.length = 0;
+    lastNow = null;
+    lastAnchor = null;
+    lastAudible = 0;
+    vizQueue.length = 0;
+    vizClock = null;
+    return c;
+  };
+
+  const closeContext = (c: AudioContext | null): void => {
+    if (c && c.state !== 'closed') void c.close().catch(() => undefined);
+  };
+
+  /** The worklet stopped while running: show it, and make the next start a clean one. */
+  const fault = (why: string): void => {
+    error = why;
+    console.error(error);
+    closeContext(teardown());
+    setState('failed');
+  };
+
+  const fail = (err: unknown): void => {
+    const why = err instanceof Error ? err.message : String(err);
+    error = `Sound could not start: ${why || 'the browser refused.'}`;
+    console.error(error);
+    closeContext(teardown());
+    setState('failed');
   };
 
   const start = (): Promise<void> => {
@@ -273,12 +397,15 @@ export function createHost(env: HostEnv): AudioHost {
     starting = (async () => {
       try {
         await c.audioWorklet.addModule(env.workletUrl);
-        if (disposed) return;
+        if (disposed || ctx !== c) return;
         const n = env.createNode(c, PROCESSOR_NAME);
-        n.port.onmessage = onMessage;
+        // Handlers check that their node is still the host's, so a node let go after a fault
+        // cannot report into its successor.
+        n.port.onmessage = (e: MessageEvent<FromWorklet>) => {
+          if (node === n) onMessage(e);
+        };
         n.onprocessorerror = () => {
-          error = 'The sound engine stopped with an error.';
-          setState('failed');
+          if (node === n) fault('The sound engine stopped with an error.');
         };
         const a = c.createAnalyser();
         a.fftSize = FFT_SIZE;
@@ -290,8 +417,10 @@ export function createHost(env: HostEnv): AudioHost {
         freq = new Float32Array(a.frequencyBinCount);
         wave = new Float32Array(a.fftSize);
         if (!unwake && env.onWake) unwake = env.onWake(() => void resume());
-        setState('running');
+        // The queue goes out before anyone hears 'running', so a listener that plays at once
+        // plays the song it was given (review finding 15).
         replay();
+        setState('running');
         if (c.state !== 'running') void resume();
       } catch (err) {
         fail(err);
@@ -302,18 +431,11 @@ export function createHost(env: HostEnv): AudioHost {
     return starting;
   };
 
-  const fail = (err: unknown): void => {
-    const why = err instanceof Error ? err.message : String(err);
-    error = `Sound could not start: ${why || 'the browser refused.'}`;
-    console.error(error);
-    const c = ctx;
-    ctx = null;
-    node = null;
-    analyser = null;
-    streamDest = null;
-    pendingSong = song !== null;
-    if (c && c.state !== 'closed') void c.close().catch(() => undefined);
-    setState('failed');
+  /** Seconds between the sample rendered now and the sample heard now, 0..MAX_ALIGN. */
+  const measureLag = (): number => {
+    if (!ctx) return 0;
+    const lag = ctx.currentTime - audibleTime();
+    return Number.isFinite(lag) ? Math.min(MAX_ALIGN, Math.max(0, lag)) : 0;
   };
 
   // ------------------------------------------------------------------ the host object
@@ -339,6 +461,9 @@ export function createHost(env: HostEnv): AudioHost {
     },
     get analyser() {
       return analyser;
+    },
+    get outputDelay() {
+      return outputDelay;
     },
     start,
     resume,
@@ -366,8 +491,8 @@ export function createHost(env: HostEnv): AudioHost {
       if (tick !== undefined) msg.tick = tick;
       if (once !== undefined) msg.once = once;
       playedOnce = once === true;
-      anchors.length = 0;
-      lastNow = null;
+      // The position history stays: what is heard until the play's first frame is still the old
+      // sound, and that frame marks itself as a jump.
       if (!send({ type: 'play', ...msg })) pendingPlay = msg;
     },
 
@@ -391,8 +516,9 @@ export function createHost(env: HostEnv): AudioHost {
     },
 
     panic() {
+      // Panic silences sound, not settings: a knob value queued before it still goes first
+      // (review finding 16), by the ordinary send path, or with the replay before start.
       pendingPlay = null;
-      params.clear();
       send({ type: 'panic' });
     },
 
@@ -416,22 +542,33 @@ export function createHost(env: HostEnv): AudioHost {
 
     vizFrame(): VizFrame {
       const nowMs = env.nowMs();
-      const dt = Math.max(0, (nowMs - lastVizMs) / 1000);
+      const wall = Math.max(0, (nowMs - lastVizMs) / 1000);
       lastVizMs = nowMs;
       const pos = positionNow();
-      // Engine frames are applied when what they describe is heard, so a kick flashes with its sound.
-      const t = ctx ? audibleTime() : Infinity;
-      let used = false;
-      while (vizQueue.length > 0 && vizQueue[0]!.at <= t + 0.005) {
-        const q = vizQueue.shift()!;
-        advanceViz(viz, q.frame, song, used ? 0 : dt, pos);
-        used = true;
+      let left = wall;
+      if (ctx) {
+        // Engine frames are applied when what they describe is heard, so a kick flashes with its
+        // sound, and in their own time: each one after the audio time between it and the one
+        // before (no more in all than the time since the last draw), so a frame heard a while ago
+        // shows as long decayed (review finding 19). Each is read against its own song's tracks.
+        const t = audibleTime();
+        let clock = vizClock ?? t - wall;
+        while (vizQueue.length > 0 && vizQueue[0]!.at <= t + 0.005) {
+          const q = vizQueue.shift()!;
+          let dt = q.at - clock;
+          if (dt > left) dt = left;
+          if (!(dt > 0)) dt = 0;
+          advanceViz(viz, q.frame, q.song, dt, pos);
+          left -= dt;
+          if (q.at > clock) clock = q.at;
+        }
+        vizClock = clock > t ? clock : t;
       }
-      if (!used) advanceViz(viz, null, song, dt, pos);
+      advanceViz(viz, null, song, left, pos);
       if (analyser && ctx) {
         analyser.getFloatFrequencyData(freq);
         analyser.getFloatTimeDomainData(wave);
-        applyAnalyser(viz, freq, wave, ctx.sampleRate, dt);
+        applyAnalyser(viz, freq, wave, ctx.sampleRate, wall);
       }
       return viz.frame;
     },
@@ -443,6 +580,23 @@ export function createHost(env: HostEnv): AudioHost {
         node.connect(streamDest);
       }
       return streamDest.stream;
+    },
+
+    alignedOutputStream(): MediaStream {
+      if (!ctx || !node) throw new Error('Sound has not started yet: press Start first.');
+      const lag = measureLag();
+      if (!alignDelay || !alignDest) {
+        alignDelay = ctx.createDelay(1);
+        alignDest = ctx.createMediaStreamDestination();
+        node.connect(alignDelay);
+        alignDelay.connect(alignDest);
+        alignDelay.delayTime.value = lag;
+        outputDelay = lag;
+      } else if (Math.abs(lag - outputDelay) > ALIGN_STEP) {
+        alignDelay.delayTime.value = lag;
+        outputDelay = lag;
+      }
+      return alignDest.stream;
     },
 
     renderWav(s: Song, opts?: RenderWavOptions) {
@@ -459,12 +613,7 @@ export function createHost(env: HostEnv): AudioHost {
       unwake = null;
       frameListeners.clear();
       endedListeners.clear();
-      const c = ctx;
-      node?.disconnect();
-      node = null;
-      analyser = null;
-      streamDest = null;
-      ctx = null;
+      const c = teardown();
       if (c && c.state !== 'closed') await c.close().catch(() => undefined);
       setState('idle');
       stateListeners.clear();

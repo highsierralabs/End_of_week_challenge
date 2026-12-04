@@ -11,6 +11,9 @@
 import { type HostEnv } from './host';
 import workletUrl from './worklet.ts?worker&url';
 
+/** The longest a requested paint may wait before a timer runs its callback instead. */
+export const FRAME_FALLBACK_MS = 100;
+
 /** Ask Safari for the playback audio session, so the iPhone's silent switch does not mute us. */
 function preferPlayback(): void {
   try {
@@ -39,8 +42,23 @@ export function browserEnv(): HostEnv {
     },
     requestFrame(cb) {
       // requestAnimationFrame does not run in a hidden tab; a timer still does.
-      if (document.hidden || typeof requestAnimationFrame !== 'function') setTimeout(cb, 16);
-      else requestAnimationFrame(() => cb());
+      if (document.hidden || typeof requestAnimationFrame !== 'function') {
+        setTimeout(cb, 16);
+        return;
+      }
+      // A paint asked for while visible is suspended if the tab is hidden before it comes, and
+      // the host waits for it before asking again (review finding 17). A timer races it, so the
+      // callback runs once, at the paint or at the latest FRAME_FALLBACK_MS later.
+      let ran = false;
+      const run = (): void => {
+        if (ran) return;
+        ran = true;
+        clearTimeout(timer);
+        if (raf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+        cb();
+      };
+      const timer = setTimeout(run, FRAME_FALLBACK_MS);
+      const raf: number | null = requestAnimationFrame(run);
     },
     nowMs: () => performance.now(),
     pageSeconds: () => performance.now() / 1000,

@@ -1,19 +1,29 @@
 // Dev page for the audio host (plan T07): Start, play and stop, a section loop, a level meter, the
-// position, a scope drawn from vizFrame() (spectrum and waveform), a WAV render and a 5 s video,
-// all on a small hard-coded song played through whatever src/dsp/registry.ts holds.
+// position, a scope drawn from vizFrame() (spectrum and waveform), a WAV render and a 5 s video
+// (recorded from the host's aligned output stream), all on a small hard-coded song played through
+// whatever src/dsp/registry.ts holds.
 // The browser checks in shots/ drive it through `window.__audio`, whose functions measure what the
 // plan's checks ask for and return plain numbers.
 //
 // Before changing: this page is served by the dev server only and never built for release.
 
-import { canRecordVideo, createAudioHost, decodeWav, decodeWavHeader, fileNameFor, recordVideo, saveBlob } from '../src/audio';
-import { type Position } from '../src/contracts';
+import { browserEnv } from '../src/audio/browser';
+import { canRecordVideo, createAudioHost, createHost, decodeWav, decodeWavHeader, fileNameFor, recordVideo, saveBlob } from '../src/audio';
+import { type Position, type Song } from '../src/contracts';
 import { renderSong } from '../src/dsp/engine';
 import { REGISTRY } from '../src/dsp/registry';
 import { testSong } from '../tests/audio/fixtures';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const host = createAudioHost();
+// `?latency=playback` (or a number of seconds) asks for a larger output latency, to see how the
+// recorded streams line up with the picture when the speakers are further behind the render.
+const latencyHint = new URLSearchParams(location.search).get('latency');
+const host = latencyHint
+  ? createHost({
+      ...browserEnv(),
+      createContext: () => new AudioContext({ latencyHint: Number.isFinite(Number(latencyHint)) ? Number(latencyHint) : (latencyHint as AudioContextLatencyCategory) }),
+    })
+  : createAudioHost();
 const song = testSong();
 host.setSong(song);
 
@@ -71,7 +81,8 @@ wavBtn.addEventListener('click', async () => {
   saveBlob(blob, fileNameFor(song.title, 'wav'));
 });
 videoBtn.addEventListener('click', async () => {
-  const rec = recordVideo({ canvas, audio: host.outputStream(), onProgress: (s) => say(`Recording ${s.toFixed(1)} s`) });
+  // The aligned stream: the canvas shows what is heard, so the sound is held back to match it.
+  const rec = recordVideo({ canvas, audio: host.alignedOutputStream(), onProgress: (s) => say(`Recording ${s.toFixed(1)} s`) });
   await new Promise((r) => setTimeout(r, 5000));
   const blob = await rec.stop();
   say(`Recorded ${(blob.size / 1024).toFixed(0)} kB of ${rec.mimeType}.`);
@@ -294,12 +305,17 @@ async function cancelCheck() {
   }
 }
 
-/** Record `seconds` of video while playing and inspect the file. */
-async function recordCheck(seconds: number) {
+/** Record `seconds` of video while playing and inspect the file; stop is called twice. */
+async function recordCheck(seconds: number, which: 'aligned' | 'raw' = 'aligned') {
   host.play(0);
-  const rec = recordVideo({ canvas, audio: host.outputStream(), fps: 30 });
+  const rec = recordVideo({ canvas, audio: which === 'aligned' ? host.alignedOutputStream() : host.outputStream(), fps: 30 });
   await sleep(seconds * 1000);
-  const blob = await rec.stop();
+  const first = rec.stop();
+  const second = rec.stop();
+  const blob = await first;
+  const again = await second;
+  const third = await rec.stop();
+  const stopTwice = { samePromise: first === second, sameBlob: blob === again && blob === third };
   host.stop();
   const url = URL.createObjectURL(blob);
   const video = document.createElement('video');
@@ -346,7 +362,178 @@ async function recordCheck(seconds: number) {
     decoded = `decodeAudioData failed: ${String(e)}`;
   }
   URL.revokeObjectURL(url);
-  return { mimeType: rec.mimeType, blobType: blob.type, bytes: blob.size, width, height, duration, audioBytes, decoded };
+  return { which, outputDelay: host.outputDelay, mimeType: rec.mimeType, blobType: blob.type, bytes: blob.size, width, height, duration, audioBytes, decoded, stopTwice };
+}
+
+/** The dev song with only its kick, dry: one clean onset every beat for the alignment check. */
+function kickSong(): Song {
+  const s = testSong();
+  const drums = s.tracks[0]!;
+  const clip = drums.clips[0]!;
+  return {
+    ...s,
+    id: 'song-kick',
+    tracks: [{ ...drums, mix: { ...drums.mix, delay: 0, reverb: 0, chorus: 0 }, clips: [{ ...clip, notes: clip.notes.filter((n) => n.p === 0) }] }],
+    sections: s.sections.map((sec) => ({ ...sec, clips: { 'trk-drums': 'clp-beat' } })),
+  };
+}
+
+/**
+ * How far the picture and the sound of a recording are apart. A small canvas is painted white
+ * whenever vizFrame().kick is above 0.5 and recorded with the chosen stream while a kick-only song
+ * plays; then the file's sound is decoded for kick onsets, its picture is played back frame by
+ * frame for the first white frame of each flash, and each flash is paired with the nearest onset.
+ * Positive offsets: the picture is late. The engine reports a note in the frame after it (frames
+ * are 1024 samples) and the canvas changes only at a paint, so even a perfect stream shows the
+ * flash 0 to about 40 ms after the sound. decodeAudioData ignores where the file's audio track
+ * starts (20 to 120 ms after the picture in Chromium's files), so these offsets carry that error.
+ * With `keep` the file comes back too: decode it with its timestamps (ffmpeg's
+ * aresample=async=1:first_pts=0) for the offsets a player shows.
+ */
+async function alignCheck(seconds: number, which: 'aligned' | 'raw', keep = false) {
+  const ctx = host.context!;
+  const flash = document.createElement('canvas');
+  flash.width = 64;
+  flash.height = 64;
+  flash.style.cssText = 'width:32px;height:32px';
+  document.body.appendChild(flash);
+  const fg = flash.getContext('2d')!;
+  let drawing = true;
+  const paint = (): void => {
+    if (!drawing) return;
+    fg.fillStyle = host.vizFrame().kick > 0.5 ? '#ffffff' : '#000000';
+    fg.fillRect(0, 0, 64, 64);
+    requestAnimationFrame(paint);
+  };
+  requestAnimationFrame(paint);
+  host.stop();
+  host.setSong(kickSong());
+  await sleep(400);
+  const audio = which === 'aligned' ? host.alignedOutputStream() : host.outputStream();
+  const rec = recordVideo({ canvas: flash, audio, fps: 60 });
+  await sleep(300);
+  host.play(0);
+  await sleep(seconds * 1000);
+  host.stop();
+  await sleep(300);
+  const blob = await rec.stop();
+  drawing = false;
+  host.setSong(song);
+
+  const ab = await ctx.decodeAudioData(await blob.arrayBuffer());
+  const ch = ab.getChannelData(0);
+  let peak = 0;
+  for (const v of ch) peak = Math.max(peak, Math.abs(v));
+  const onsets: number[] = [];
+  let last = -1;
+  for (let i = 0; i < ch.length; i++) {
+    const t = i / ab.sampleRate;
+    if (Math.abs(ch[i]!) > 0.3 * peak && (last < 0 || t - last > 0.25)) {
+      onsets.push(t);
+      last = t;
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.src = url;
+  await new Promise<void>((resolve, reject) => {
+    video.onloadedmetadata = () => resolve();
+    video.onerror = () => reject(new Error(`video error ${video.error?.code}`));
+  });
+  const reader = document.createElement('canvas');
+  reader.width = 8;
+  reader.height = 8;
+  const rg = reader.getContext('2d', { willReadFrequently: true })!;
+  const flashes: number[] = [];
+  let frames = 0;
+  let wasWhite = false;
+  type FrameCb = (now: number, meta: { mediaTime: number }) => void;
+  const rvfc = video as unknown as { requestVideoFrameCallback(cb: FrameCb): number };
+  await new Promise<void>((resolve) => {
+    const step: FrameCb = (_now, meta) => {
+      frames++;
+      rg.drawImage(video, 0, 0, 8, 8);
+      const white = rg.getImageData(4, 4, 1, 1).data[0]! > 128;
+      if (white && !wasWhite) flashes.push(meta.mediaTime);
+      wasWhite = white;
+      rvfc.requestVideoFrameCallback(step);
+    };
+    rvfc.requestVideoFrameCallback(step);
+    video.onended = () => resolve();
+    setTimeout(resolve, (seconds + 2) * 2000 + 3000);
+    video.playbackRate = 0.5;
+    void video.play();
+  });
+  URL.revokeObjectURL(url);
+  flash.remove();
+  const offsetsMs = flashes.map((f) => {
+    let best = Infinity;
+    for (const o of onsets) if (Math.abs(f - o) < Math.abs(best)) best = f - o;
+    return Math.round(best * 1000);
+  });
+  const sorted = [...offsetsMs].sort((a, b) => a - b);
+  return {
+    which,
+    outputDelayMs: Math.round(host.outputDelay * 1000),
+    lagNowMs: Math.round((ctx.currentTime - host.diagnostics().audibleTime) * 1000),
+    onsets: onsets.length,
+    flashes: flashes.length,
+    videoFrames: frames,
+    offsetsMs,
+    medianMs: sorted.length ? sorted[Math.floor(sorted.length / 2)] : null,
+    // The file itself, for a check outside the browser that reads its timestamps.
+    file: keep ? await blobBase64(blob) : undefined,
+  };
+}
+
+async function blobBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/**
+ * A real fault in the worklet and a restart: a malformed song is posted straight to the node (the
+ * host would never send one), the host should show failed with its context closed, and a second
+ * start should play the song again with frames, sound and a moving playhead.
+ */
+async function faultCheck() {
+  host.play(0);
+  await sleep(500);
+  const oldCtx = host.context!;
+  const oldStream = host.outputStream();
+  host.node!.port.postMessage({ type: 'song', song: { tracks: 5, sections: 'x' } });
+  const t0 = performance.now();
+  while (host.state === 'running' && performance.now() - t0 < 3000) await sleep(20);
+  const afterFault = { state: host.state, error: host.error, oldContext: oldCtx.state, playing: host.position().playing, nowPlaying: host.positionNow().playing };
+  await sleep(100);
+  await host.start();
+  const framesBefore = host.diagnostics().frames;
+  host.play(0);
+  await sleep(1500);
+  const p1 = host.positionNow();
+  await sleep(500);
+  const p2 = host.positionNow();
+  let level = 0;
+  for (let i = 0; i < 10; i++) {
+    level = Math.max(level, host.vizFrame().level);
+    await sleep(20);
+  }
+  const restarted = {
+    state: host.state,
+    newContext: host.context !== oldCtx,
+    newStream: host.outputStream() !== oldStream,
+    frames: host.diagnostics().frames - framesBefore,
+    playing: p2.playing,
+    advancedTicks: p2.songTick - p1.songTick,
+    level,
+  };
+  host.stop();
+  return { afterFault, restarted };
 }
 
 declare global {
@@ -363,5 +550,7 @@ window.__audio = {
   renderCheck,
   cancelCheck,
   recordCheck,
+  alignCheck,
+  faultCheck,
   workletOk: () => host.state === 'running' && host.node !== null,
 };

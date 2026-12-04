@@ -1,7 +1,7 @@
 ---
 id: T07
 title: Audio host: worklet, analyser, WAV, export worker, recorder
-status: in-progress
+status: done
 owner: Opus
 owns:
   - src/audio/
@@ -140,9 +140,30 @@ caller does not have to rediscover it.
 
 Progress:
 
-- [ ] recorder: failure is reported, final chunk kept, failed start cleaned up (#1, #21)
-- [ ] fault restart (#4)
-- [ ] message ordering and pending controls (#15, #16, #17)
-- [ ] visual timing (#18, #19, #20)
-- [ ] render dispatch cleanup (#22)
-- [ ] picture-aligned output stream offered and documented
+- [x] recorder: failure is reported, final chunk kept, failed start cleaned up (#1, #21)
+- [x] fault restart (#4)
+- [x] message ordering and pending controls (#15, #16, #17)
+- [x] visual timing (#18, #19, #20)
+- [x] render dispatch cleanup (#22)
+- [x] picture-aligned output stream offered and documented
+- [x] carryPosition: a play once outranks a selected loop (reported by the engine's builder)
+- [x] browser checks, dev server and production build
+
+Decision log (Revision 2):
+
+Every host finding was fixed; none declined. Each demonstration from `shots/review/` is in
+`tests/audio/` under the name `review <n>: <the reviewer's title>`, its assertion unchanged, and
+each was run against the committed (unfixed) sources and failed there before passing on the fix.
+
+- 2026-12-03 #1 fixed (`tests/audio/recorder.test.ts`: "review 1: a recorder failure during capture rejects the file", "review 1: stop waits for the final chunk of an already inactive recorder"). Error, data and stop handlers are installed before `start`; the file resolves only from the stop event, which follows the last data event; any error settles the shared promise as a rejection at once (a failed file is never wanted). `stop()` on an inactive recorder waits for its stop event rather than resolving with what it has, and gives up with "The recording did not finish." after `STOP_TIMEOUT_MS` (15 s) so a recorder that never reports back cannot leave the export saving for good. New optional `onError` reports a failure while recording, not only at `stop()`.
+- 2026-12-03 #21 fixed ("review 21: a recorder start exception releases capture and progress"). Everything from the canvas capture on is inside cleanup that stops the canvas track (never the shared audio track) and rethrows the original error; the progress timer starts only after `recorder.start` succeeds.
+- 2026-12-03 #4 fixed (`tests/audio/host.test.ts`: "review 4: restarting a faulted processor restores the song and recorder output", plus the same through the worklet's `{ fault }` message). Both fault paths and a failed start go through one `teardown()`: the node's handlers are detached and it is disconnected, the context closed, the streams dropped, the song queued for replay, the transport shown stopped where it was, and the audible clock, position history, picture queue and song numbering reset. A play is not replayed after a fault: the visitor presses Play again. Handlers ignore a node that is no longer the host's. Checked with a real fault in Chromium (a malformed song posted to the node).
+- 2026-12-03 #15 fixed ("review 15: a running listener can play the queued song"). The startup queue is replayed before `running` is announced.
+- 2026-12-03 #16 fixed ("review 16: panic preserves the last knob value queued before it"). Panic no longer clears queued parameters; the ordinary send path flushes them first, and before start they stay queued for the replay (panic still drops a queued play).
+- 2026-12-03 #17 fixed (`tests/audio/browser.test.ts`: "review 17: queued controls flush when a pending paint becomes hidden"). `browser.ts` `requestFrame` races the animation frame with a 100 ms timer (`FRAME_FALLBACK_MS`), whichever comes first runs the callback once. Chosen over a visibility listener because it also covers any other paint that never comes.
+- 2026-12-03 #18 fixed ("review 18: the stop frame takes effect on the audible clock"). Position history is no longer cleared at a stop or a jump: frames are kept (32, about 0.7 s) with a `jump` mark, and `positionNow` uses the newest frame not ahead of the audible clock, playing or stopped. The hold against small steps back is skipped on the first use of a jump frame. `play()` no longer clears the history: until the play's first frame is heard, the old sound is what plays. The first version's test that expected a stop at once was changed to expect it when heard.
+- 2026-12-03 #19 fixed ("review 19: an old kick is expired on the first draw after a hidden interval"). `vizFrame` applies queued frames each after the audio time since the one before (from the audible time the picture last reached), capped in all at the wall time since the last draw, then advances by what is left, so `VizFrame.time` still follows the wall clock.
+- 2026-12-03 #20 fixed ("review 20: a queued drum frame keeps its track identity across a reorder"). The worklet counts the `song` messages it has taken in and stamps every batch with that number (`WorkletBatch.songs`); the host numbers the songs it posts the same way (last 8 kept) and reads each queued frame against the song that produced it, so frames already in flight when a reorder is sent are read right too. A batch without the stamp uses the latest song sent.
+- 2026-12-03 #22 fixed ("review 22: a synchronous render dispatch failure releases its worker"). `postMessage` is inside try; on a throw the worker is terminated and the abort listener removed before rejecting.
+- 2026-12-03 Picture-aligned stream: `host.alignedOutputStream()` (an addition; `outputStream()` is unchanged) is the master output through a DelayNode set to the measured output lag (`currentTime` minus the audible time the picture uses), with `host.outputDelay` reporting it; one stream, reused; the delay moves only when the lag changed by more than 5 ms. Measured in recorded WebM files with ffmpeg reading each track's timestamps (as a player does): at the default latency (lag 44 to 54 ms) the picture came 18 to 23 ms after `outputStream()`'s sound and 22 to 39 ms before the aligned stream's; with a 0.2 s latency hint it came 223 to 228 ms after `outputStream()`'s and 0 to 127 ms before the aligned stream's (the lag reading is noisy at that latency). So neither is exact: the delayed stream is kept as the one to record because it stays close when the latency is large and leaves the error on the side where sound trails picture. In-browser offsets from `decodeAudioData` are biased by the audio track's start time in the file (20 to 120 ms) and were not used for these numbers. The engine reports a note in the frame after it and the canvas changes at a paint, so even a perfect stream shows a flash 0 to about 38 ms after its sound.
+- 2026-12-03 `carryPosition` with `once` now ignores the selected loop, as the engine does since its revision 2 (review finding 10). Reported by the engine's builder from reading the code; confirmed by a test against the real engine that failed before the fix ("a play once goes through the song past a selected loop", `tests/audio/position.test.ts`).

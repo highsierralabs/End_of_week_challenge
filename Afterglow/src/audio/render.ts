@@ -3,7 +3,8 @@
 // long render stops using the CPU the moment the visitor gives up.
 //
 // Before changing: every path out of `renderWavIn` must terminate the worker and detach the abort
-// listener, or a canceled or failed render leaves a thread spinning.
+// listener, or a canceled or failed render leaves a thread spinning. That includes a job that
+// cannot even be sent (review finding 22).
 
 import { type Song } from '../contracts';
 import { type FromRenderWorker, type RenderJob } from './protocol';
@@ -64,6 +65,12 @@ export function renderWavIn(createWorker: () => Worker, song: Song, opts: Render
       reject(new Error(`The render worker failed: ${e.message || 'it could not load'}`));
     };
     const job: RenderJob = { song, sampleRate: EXPORT_SAMPLE_RATE, section: opts.section, loops: opts.loops, tail: opts.tail };
-    worker.postMessage(job);
+    try {
+      // Throws synchronously when the song cannot be cloned or the worker is already gone.
+      worker.postMessage(job);
+    } catch (err) {
+      finish();
+      reject(err instanceof Error ? err : new Error(String(err)));
+    }
   });
 }
