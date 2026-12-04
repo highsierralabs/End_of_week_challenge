@@ -18,8 +18,9 @@ export function openPublicWorksheet() {
   document.body.replaceWith(sheet.body);
   wireWorksheet(formatReceipt);
   const desk=document.createElement('a');
+  desk.tabIndex=0;
   desk.href='./?night='+codeOf(identity);
-  desk.textContent='Work this night at the duty desk';
+  desk.textContent='Work this night at the duty desk (opens in a new tab)';
   desk.target='_blank';
   desk.rel='noopener';
   document.querySelector('#receipt').append(desk);

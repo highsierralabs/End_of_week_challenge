@@ -309,3 +309,4 @@
 | EOWC-FIX-20261204-119 | Make native Android screen-reader focus cover the signed order row and verify touch targets, keyboard selection and stored citations. |
 | EOWC-CHG-20261204-120 | Measure transferred bytes and time to usable controls for three cold mobile lab visits to each public entry. |
 | EOWC-CHG-20261204-121 | Select the station still for reduced-motion readers and verify that the README requests only the appropriate desktop or phone gallery assets. |
+| EOWC-FIX-20261204-122 | Give public paper links stable focus targets, expose their destinations and preserve trace contrast in system palettes. |

@@ -51,14 +51,14 @@ function eventSheet(slip,index,code) {
   const papers=slip.checks.map(check=>publicReading(slip,check));
   const options=ORDERS.map(order=>'<label><input type="radio" name="call-'+slot+'" value="'+order.id+
     '"><span class="print-box" aria-hidden="true">□</span>'+html(order.label)+'</label>').join('');
-  return '<article id="'+id+'"><header><p class="stamp">Event '+slot+' · '+html(slip.time)+' local</p>'+
-    '<h2>'+html(slip.title)+'</h2><p>'+html(slip.entry)+'</p></header>'+traceFigure(slip)+
-    '<ul class="peaks">'+peaks+'</ul><div class="samples">'+sampleLink(slip,code)+'</div>'+
+  return '<article id="'+id+'" tabindex="-1" aria-labelledby="'+id+'-title"><header><p class="stamp">Event '+slot+' · '+html(slip.time)+' local</p>'+
+    '<h2 id="'+id+'-title">'+html(slip.title)+'</h2><p>'+html(slip.entry)+'</p></header>'+traceFigure(slip)+
+    '<ul class="peaks">'+peaks+'</ul><div class="samples">'+sampleLink(slip,code,{tabStop:true})+'</div>'+
     '<h3>Source records</h3>'+papers.slice(0,-1).join('')+
     '<div class="signing-paper">'+papers.at(-1)+'<fieldset><legend>Your call · Event '+slot+
     '<span class="print-id"> · '+html(code)+' · '+html(slip.time)+' local</span></legend>'+options+'</fieldset>'+
     '<div class="pencil-copy"><strong>Deciding clue (optional)</strong><div></div><div></div></div></div>'+
-    '<a class="back" href="#event-index">Event index</a></article>';
+    '<a class="back" tabindex="0" href="#event-index">Event index</a></article>';
 }
 
 /** Only issued evidence and the public night identity cross the file boundary. */
@@ -66,16 +66,16 @@ export function worksheetDocument(code,slips) {
   if(!identify(code) || slips.length!==SHIFT_SIZE || !slips.every(s=>s.checks.length===4 && s.channels.length===2)) {
     throw Error('The worksheet requires a night code and five complete event sheets.');
   }
-  const index=slips.map((s,i)=>'<li><a href="#event-'+number(i)+'"><time>'+html(s.time)+'</time> '+html(s.title)+'</a></li>').join('');
+  const index=slips.map((s,i)=>'<li><a tabindex="0" href="#event-'+number(i)+'"><time>'+html(s.time)+'</time> '+html(s.title)+'</a></li>').join('');
   const paperReceipt='<p class="paper-receipt"><b>'+html(code)+' /</b> _____ &nbsp; _____ &nbsp; _____ &nbsp; _____ &nbsp; _____</p>';
   const orders=ORDERS.map(o=>'<dt>'+html(o.label)+' <small>'+html(o.id.toUpperCase())+'</small></dt><dd>'+html(o.rule)+'</dd>').join('');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
     '<title>Second-reader worksheet · '+html(code)+'</title><style>'+worksheetStyle+printEventIdentity('Second-reader worksheet',code)+'</style></head><body>'+
     '<header class="cover"><p class="stamp">Sable Ridge Observatory · <span>Night '+html(code)+'</span></p><h1>Second-reader worksheet</h1>'+
     '<p>Read the hut entry, strip and four source records for each event. Choose one call per event. All records are synthetic and times are station local.</p>'+
-    '<h2>Standing orders</h2><dl>'+orders+'</dl><nav id="event-index" aria-label="Event index"><h2>Event index</h2><ol>'+index+'</ol>'+
-    '<a href="#receipt">Return your receipt</a></nav><section class="cover-receipt"><h2>Return your receipt</h2><p>Enter FILE, WATCH or WAKE in event order.</p>'+paperReceipt+'</section></header><main>'+slips.map((s,i)=>eventSheet(s,i,code)).join('')+
-    '<section id="receipt" data-night="'+html(code)+'"><h2>Return your receipt</h2>'+
+    '<h2>Standing orders</h2><dl>'+orders+'</dl><nav id="event-index" tabindex="-1" aria-label="Event index"><h2>Event index</h2><ol>'+index+'</ol>'+
+    '<a tabindex="0" href="#receipt">Return your receipt</a></nav><section class="cover-receipt"><h2>Return your receipt</h2><p>Enter FILE, WATCH or WAKE in event order.</p>'+paperReceipt+'</section></header><main>'+slips.map((s,i)=>eventSheet(s,i,code)).join('')+
+    '<section id="receipt" data-night="'+html(code)+'" tabindex="-1" aria-label="Second-reader receipt"><h2>Return your receipt</h2>'+
     '<p>Send the night code, a slash and your five calls in event order. Use FILE, WATCH or WAKE.</p>'+
     paperReceipt+
     '<p role="status"></p><label hidden>Your receipt<textarea rows="2" readonly spellcheck="false"></textarea></label>'+

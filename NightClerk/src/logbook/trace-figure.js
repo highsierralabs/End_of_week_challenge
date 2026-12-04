@@ -30,6 +30,12 @@ export const portableTraceStyle=`
 .trace-chart .time-marks{position:relative;grid-column:2;height:1.55em}
 .time-marks span{position:absolute;top:.18em;transform:translateX(-50%)}
 .trace-chart .time-heading{margin-left:2rem}
+@media screen and (forced-colors:active){
+  .portable-trace .trace-chart{color:CanvasText}
+  .trace-chart svg{forced-color-adjust:none;background:Canvas}
+  .trace-chart .signal,.trace-chart .trace-grid{stroke:CanvasText}
+  .trace-chart .trace-grid{opacity:.55}
+}
 @media print{
   .portable-trace .trace-chart{font-size:8.5pt;color:black}
   .trace-chart .strip-name{margin-top:2pt;margin-bottom:2pt}

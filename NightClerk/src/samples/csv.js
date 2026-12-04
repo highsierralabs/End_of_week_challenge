@@ -17,11 +17,11 @@ export function sampleCsv({channels,durationMs}) {
 }
 
 /** The public filename identifies the artificial capture while keeping the CSV rectangular. */
-export function sampleLink(slip,nightCode='') {
+export function sampleLink(slip,nightCode='',{tabStop=false}={}) {
   const night=identify(nightCode);
   const localTime=/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(slip.time)?slip.time.replace(':',''):'capture';
   const filename=['sable-ridge','synthetic',night?codeOf(night):'',localTime].filter(Boolean).join('-')+'.csv';
   // The fixed header, lane letters and finite numbers need only LF escaping in a data URL.
   const data=sampleCsv(slip).replaceAll('\n','%0A');
-  return '<a style="color:inherit;display:inline-block;padding:.65rem 0" download="'+filename+'" href="data:text/csv;charset=utf-8,'+data+'">Download trace samples (CSV)</a>';
+  return '<a'+(tabStop?' tabindex="0"':'')+' style="color:inherit;display:inline-block;padding:.65rem 0" download="'+filename+'" href="data:text/csv;charset=utf-8,'+data+'">Download trace samples (CSV)</a>';
 }
