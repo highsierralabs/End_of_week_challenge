@@ -1,0 +1,84 @@
+/* The tour: rings around the controls a step describes, the step card, and the first-visit offer.
+ * Nothing here blocks the page: rings take no pointer events and the card is small. The card sits
+ * under menus (a menu opened during the tour shows above it) and under dialogs. */
+
+.tr-ring {
+  position: fixed;
+  z-index: calc(var(--z-menu) - 2);
+  border: 2px solid var(--accent);
+  border-radius: var(--r-3);
+  box-shadow: 0 0 0 1px var(--ground-deep), 0 0 14px var(--accent-glow), inset 0 0 10px var(--accent-glow);
+  pointer-events: none;
+}
+.tr-ring:not(.tr-ring--anchor) { border-style: dashed; opacity: 0.8; }
+
+.tr-card,
+.tr-offer {
+  position: fixed;
+  z-index: calc(var(--z-menu) - 1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  box-sizing: border-box;
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--overlay);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-3);
+  box-shadow: var(--shadow-pop), 0 0 18px var(--accent-glow);
+  color: var(--text);
+}
+.tr-card::before,
+.tr-offer::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+}
+.tr-card {
+  left: 50%;
+  top: 50%;
+  width: min(340px, calc(100vw - 24px));
+}
+.tr-card:focus { outline: none; }
+.tr-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tr-card--measuring { opacity: 0; }
+
+.tr-count { color: var(--accent); font-size: var(--fs-2xs); }
+.tr-title {
+  margin: var(--sp-1) 0 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.tr-text { margin: var(--sp-2) 0 0; font-size: var(--fs-md); line-height: var(--lh); color: var(--text-dim); }
+
+.tr-actions { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.tr-spacer { flex: 1 1 auto; }
+
+/* The phone's card spans the width above the tab bar. */
+.tr--narrow .tr-card { width: calc(100vw - 16px); padding: var(--sp-4); }
+
+.tr-offer {
+  right: var(--sp-5);
+  bottom: var(--sp-5);
+  width: min(320px, calc(100vw - 32px));
+}
+.tr-offer__text { margin: 0; font-size: var(--fs-md); line-height: var(--lh); }
+@media (max-width: 899px) {
+  .tr-offer {
+    left: var(--sp-3);
+    right: var(--sp-3);
+    width: auto;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tr-card { transition: left var(--dur-slow) var(--ease-out), top var(--dur-slow) var(--ease-out), opacity var(--dur) var(--ease-out); }
+  .tr-ring { transition: left var(--dur-slow) var(--ease-out), top var(--dur-slow) var(--ease-out), width var(--dur-slow) var(--ease-out), height var(--dur-slow) var(--ease-out); }
+  .tr-offer { animation: ag-rise var(--dur-slow) var(--ease-out); }
+}

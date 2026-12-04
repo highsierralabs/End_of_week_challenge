@@ -21,6 +21,7 @@ import { type App, libraryCopy } from '../../app/app';
 import { type ShortcutAction, VIEW_ORDER, installShortcuts } from '../../app/shortcuts';
 import { type ExportCard, type Views } from '../../app/views';
 import { SongView } from '../song';
+import { TOUR_OFFERED_PREF, Tour, TourOffer, shouldOffer } from '../tour';
 import { DemosDialog, HelpDialog, LibraryDialog, NewSongDialog, SettingsDialog } from './dialogs';
 import { wideScreen } from './media';
 import { Start } from './Start';
@@ -69,6 +70,8 @@ export function Shell({ app, views, onReady }: ShellProps) {
   });
   const [drawerTall, setDrawerTall] = useState(() => storage.getPref('drawerTall', false));
   const [dockOpen, setDockOpen] = useState(() => storage.getPref('dockOpen', true));
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourOffer, setTourOffer] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   // The remembered view, once; then remember every change.
@@ -88,13 +91,19 @@ export function Shell({ app, views, onReady }: ShellProps) {
     return app.onNotice((n) => toast(n.text, { tone: n.tone, ms: n.tone === 'ok' ? 3200 : 7000 }));
   }, []);
 
-  /** Show a view: on a phone switch tabs; on a wide screen bring its pane forward and focus it. */
-  const showView = (v: View) => {
+  /** Bring a view forward without moving focus: the phone's tab, or the wide drawer tab or dock. */
+  const revealView = (v: View) => {
     store.view.value = v;
     if (!wideScreen().peek()) return;
     if (v === 'sound') setDrawerTab('sound');
     if (v === 'mix') setDrawerTab('mixer');
     if (v === 'scene') setDockOpen(true);
+  };
+
+  /** Show a view: on a phone switch tabs; on a wide screen bring its pane forward and focus it. */
+  const showView = (v: View) => {
+    revealView(v);
+    if (!wideScreen().peek()) return;
     requestAnimationFrame(() => {
       const target =
         v === 'song'
@@ -112,6 +121,10 @@ export function Shell({ app, views, onReady }: ShellProps) {
       case 'settings':
       case 'help':
         setDialog(cmd);
+        break;
+      case 'tour':
+        setTourOffer(false);
+        setTourOpen(true);
         break;
       case 'save':
         // A copy under a new id, so a second copy never overwrites the first.
@@ -184,6 +197,11 @@ export function Shell({ app, views, onReady }: ShellProps) {
   const finishStart = (withSound: boolean) => {
     setStarted(true);
     if (!withSound) toast('Sound is off. Press play to try again.', { tone: 'warn', ms: 5000 });
+    // The tour is offered once, never over a song a share link opened (T20's decision log).
+    if (shouldOffer({ offered: storage.getPref(TOUR_OFFERED_PREF, false), shared: app.shared })) {
+      storage.setPref(TOUR_OFFERED_PREF, true);
+      setTourOffer(true);
+    }
     requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.tb-play')?.focus({ preventScroll: true }));
   };
 
@@ -252,6 +270,17 @@ export function Shell({ app, views, onReady }: ShellProps) {
       </div>
 
       {!started && <Start app={app} onDone={finishStart} />}
+
+      {tourOffer && !tourOpen && (
+        <TourOffer
+          onTake={() => command('tour')}
+          onDismiss={() => {
+            setTourOffer(false);
+            requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.tb-play')?.focus({ preventScroll: true }));
+          }}
+        />
+      )}
+      <Tour open={tourOpen} narrow={!wide} onClose={() => setTourOpen(false)} onView={revealView} />
 
       {dialog === 'new' && <NewSongDialog app={app} onClose={() => setDialog(null)} />}
       {dialog === 'demos' && <DemosDialog app={app} onClose={() => setDialog(null)} />}

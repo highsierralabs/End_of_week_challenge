@@ -12,7 +12,7 @@ owns:
   - tests/ui/song/
   - public/
 depends: [T00, T07, T08, T10]
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # T14 App shell, transport and song view
@@ -202,3 +202,8 @@ Revision 2 decision log (2026-12-03). Each finding: outcome, then the regression
 - **Placeholders (extra item).** `src/app/placeholders.tsx` and `placeholders.css` deleted (nothing imported them). `wiring.ts`'s header comment still says every slot holds its placeholder; it is the orchestrator's file and was left alone.
 - **Drawer height (extra item).** The wide layout's drawer row is `minmax(300px, 42%)` (was 260px, 34%), tall `minmax(300px, 64%)` (was 58%): at 1440x900 the analog synth's first row of knobs and their labels are now whole, and the piano roll still shows two octaves.
 - Browser checks: `shots/t14r2-check.mjs` (a copy of `t14-check.mjs`; its placeholder checks, written against the placeholders, now check that each slot holds its real view) plus `shots/t14r2-extra.mjs`: 152 checks, all passed. `t14-fail.mjs` passed; `t14-prod.mjs` against a build in `shots/dist-t14r2` served on 5264 printed PROD OK.
+
+## For T20 (2026-12-04): mounting the tour
+
+- `TopBar.tsx`: `SongCommand` gains `'tour'`; the song menu gains "Take the tour" after Help (both layouts).
+- `Shell.tsx`: `showView` split into `revealView` (the view, drawer tab and dock, without moving focus), which the tour calls for each step, and `showView` (that plus focus), unchanged in behaviour. `finishStart` offers the tour once through `shouldOffer` and `storage.setPref('tourOffered', true)`, never when a share link opened the song (T20's decision log). `<TourOffer>` and `<Tour>` are mounted beside the Start overlay, outside the inert studio root; "Not now" returns focus to Play. `npm run check:task -- T14` passed after the change.

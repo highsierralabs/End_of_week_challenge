@@ -19,7 +19,7 @@ import { useGestureKey } from './gesture';
 import { NameInput } from './NameInput';
 import './TopBar.css';
 
-export type SongCommand = 'new' | 'demos' | 'save' | 'open' | 'settings' | 'export' | 'play' | 'help' | 'undo' | 'redo' | 'loop';
+export type SongCommand = 'new' | 'demos' | 'save' | 'open' | 'settings' | 'export' | 'play' | 'help' | 'tour' | 'undo' | 'redo' | 'loop';
 
 export interface TopBarProps {
   app: App;
@@ -95,6 +95,7 @@ export function TopBar({ app, narrow, started, onCommand }: TopBarProps) {
     { id: 'export', label: 'Export and share', icon: 'share' },
     { id: 'play', label: 'Play mode', icon: 'expand' },
     { id: 'help', label: 'Help and shortcuts', icon: 'help', hint: '?' },
+    { id: 'tour', label: 'Take the tour', icon: 'sparkle' },
   ];
 
   const soundOff = started && audio !== 'running' && audio !== 'starting';

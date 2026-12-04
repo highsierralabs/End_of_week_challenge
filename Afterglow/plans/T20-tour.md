@@ -1,7 +1,7 @@
 ---
 id: T20
 title: A guided tour for a first visit
-status: planned
+status: done
 owner: Opus
 owns:
   - src/ui/tour/
@@ -42,9 +42,26 @@ tour among the views; backlog item 7.
 
 ## Progress
 
-- [ ] Step machine and its tests
-- [ ] Overlay, desktop and phone
-- [ ] Mounted in the shell, first-visit offer and menu entry
-- [ ] Browser checks
+- [x] Step machine and its tests
+- [x] Overlay, desktop and phone
+- [x] Mounted in the shell, first-visit offer and menu entry
+- [x] Browser checks
+- [ ] `dev/tour.html` and `dev/tour.tsx` (not written: the tour is checked in the studio itself, where its targets are real)
+
+## Interfaces
+
+- `src/ui/tour/index.ts`: `Tour` (`{ open, narrow, onClose, onView }`), `TourOffer` (`{ onTake, onDismiss }`),
+  `TOUR_STEPS`, `TOUR_OFFERED_PREF` (`'tourOffered'`), `tourReducer`, `shouldOffer`, `placeCallout`,
+  `placePhoneCard`, `stepLabel`, `accessibleName`, `findTarget`, `findFirst`, `isShown`, `visibleBox`, and their types.
 
 ## Decision log
+
+- 2026-12-04 Six steps: Play, the song grid, the editor, Write or vary a part, Sound and mixer, Scene and take-away. Each finds its control by ARIA role and accessible name (`src/ui/tour/find.ts`, a small subset of the name computation: aria-label, aria-labelledby, text), the way the smoke test does, so no other view was edited. A step lists fallbacks: the wide layout's "Notes" and "Sound, mixer and effects" regions, the phone's "Notes" and "Sound" tab panels. A control not found leaves the card centred with no ring.
+- 2026-12-04 The tour is not modal and not a dialog (a `region` named "Tour"). Step one asks the visitor to press Play, so the studio stays live behind it; and because `src/app/shortcuts.ts` skips every Space inside a dialog, a dialog would have broken the studio's Space rule. As a region, the rule holds unchanged: Space on Next reached by Tab presses Next; Space with focus on the card itself (where it lands on open) or on a clicked button plays or stops. Both seen in Chromium.
+- 2026-12-04 Focus moves to the card on open (tabIndex -1), Escape (listened in the capture phase on the document, ignored while a menu or a modal box is open, so those close first) and Skip end it, and focus returns to where it was; when that element is gone (the offer's button) it goes to Play.
+- 2026-12-04 The offer is a small card in a corner (above the tab bar on a phone), not a modal, with "Take the tour" and "Not now". It is offered once: `tourOffered` is set through `storage.setPref` when the card is shown, not when it is answered, so a reload never shows it again.
+- 2026-12-04 Share links: no offer at all when a share link opened the song (`app.shared`), and that visit does not count as the offer. That visitor came to hear one song, which plays at once after "Start and play"; a card over it would be the first thing in the way. A later visit without a link offers the tour; the song menu's "Take the tour" is always there.
+- 2026-12-04 Placement: wide, the callout goes below, above, right or left of the control, the first side with room, else over the control's lower right part, always inside the window (`placeCallout`). Phone: full width above the tab bar, moved above a small control it would cover (`placePhoneCard`). Rings and placement use the control's visible part, cut by the panes that scroll it (`visibleBox`): the song grid is wider than its pane, and its first ring ran across the editor.
+- 2026-12-04 The card is re-measured every 200 ms and on resize while open (views change shape under it, the phone switches tabs); state is set only when the layout changed. Each step first calls the shell's `onView(view)`: on a phone that switches the bottom tab; on a wide screen it brings the Sound drawer tab or the scene dock forward. Focus is not moved, unlike the 1 to 5 keys.
+- 2026-12-04 Reduced motion: the card and rings move with transitions only under `prefers-reduced-motion: no-preference`; otherwise they jump.
+- 2026-12-04 Checked in Chromium (Playwright 1.64.1, dev server on 5263), fresh contexts at 1440x900 with a mouse and 390x844 with touch: `shots/t20-check.mjs`, 74 checks, all passed (offer after Start, buttons 40 px on the phone, each of six steps lit with a ring on a visible control and inside the window, Done, no offer after a reload, the menu entry, Escape and Skip end it and focus returns, Space on the card plays, Space on Next reached by Tab presses Next and does not play, no console errors). Screenshots in `shots/t20/`, looked at. The share-link rule is tested in Node only.
