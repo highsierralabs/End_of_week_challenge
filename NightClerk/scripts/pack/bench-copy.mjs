@@ -26,14 +26,15 @@ try {
   const context = await browser.newContext({offline:true});
   const copy = await context.newPage();
   const errors = [];
+  const requests=[];
   copy.on('pageerror', error => errors.push(error.message));
-  copy.on('request', request => {
-    if (/^https?:/.test(request.url())) errors.push(request.url());
-  });
+  copy.on('request', request => requests.push(request.url()));
   await copy.goto(pathToFileURL(path).href);
   assert.equal(await copy.getByRole('tab', {name:'Gain stage'}).getAttribute('aria-selected'), 'true');
   assert.equal(await copy.getByRole('combobox').inputValue(), 'loss');
   assert.equal(await copy.getByRole('status').textContent(), expected);
+  assert.equal(await copy.getByRole('tab').count(),5);
+  let checked=0;
   for (const tab of await copy.getByRole('tab').all()) {
     await tab.click();
     const panel = copy.getByRole('tabpanel');
@@ -44,10 +45,19 @@ try {
       const visible = panel.locator('[data-condition]:visible');
       assert.equal(await visible.getAttribute('data-condition'), value);
       assert.equal(await panel.getByRole('status').textContent(), await visible.getAttribute('data-outcome'));
+      const machine=visible.locator('.cb-machine');
+      if(await machine.count()) {
+        assert.equal(await machine.locator('svg').count(),1);
+        assert.ok((await machine.locator('p').allTextContents()).every(line=>/\d/.test(line)));
+      }
+      checked++;
     }
   }
+  assert.equal(checked,18);
+  assert.match(await copy.locator('footer').textContent(),new RegExp('All '+checked+' readbacks'));
   assert.deepEqual(errors, []);
-  console.log('PASS downloaded file:// bench preserved the selected gain fault and switched every instrument and test condition offline.');
+  assert.deepEqual(requests,[pathToFileURL(path).href]);
+  console.log('PASS downloaded file:// bench preserved the selected gain fault and switched all 18 conditions on five instruments with zero requests beyond the local HTML document.');
 } finally {
   await browser?.close();
   await site.close();

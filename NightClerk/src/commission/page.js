@@ -1,3 +1,4 @@
+import {machinePlate} from './plates.js';
 import {instruments,measure} from './bench.js';
 
 function paperPlot(result) {
@@ -14,7 +15,7 @@ function settingPaper(instrument,setting,i) {
   const missed=result.rows.filter(row=>!row.match).length;
   const outcome=missed ? missed+' of '+result.rows.length+' checks outside reference' : 'All '+result.rows.length+' checks within limits';
   return `<div class="cb-result" data-condition="${setting}" ${i?'hidden':''} data-outcome="${outcome}">
-    ${paperPlot(result)}
+    ${'machine' in result?machinePlate(result):paperPlot(result)}
     <div class="cb-results"><div class="cb-checks">
     <table><caption>Commissioning sheet</caption><thead><tr><th scope="col">Quantity</th><th scope="col">Reference</th><th scope="col">Readback</th></tr></thead>
       <tbody>${result.rows.map(row=>`<tr class="${row.match?'cb-ok':'cb-off'}"><th scope="row">${row.label}</th><td>${row.target}</td>
@@ -89,7 +90,7 @@ function saveOffline() {
   style.textContent=[...document.styleSheets].flatMap(sheet=>[...sheet.cssRules].map(rule=>rule.cssText)).join('\n');
   head.append(style);
   const footer=documentCopy.querySelector('footer');
-  footer.textContent='Offline bench · All ten readbacks were calculated from the synthetic reference fixtures when this copy was prepared.';
+  footer.textContent='Offline bench · All '+documentCopy.querySelectorAll('[data-condition]').length+' readbacks were calculated from the synthetic reference fixtures when this copy was prepared.';
   // Form values are DOM properties. Preserve the current setting in the HTML.
   const originalSelects=root.querySelectorAll('select');
   documentCopy.querySelectorAll('select').forEach((select,i)=>{
