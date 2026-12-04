@@ -1,9 +1,9 @@
 ---
 id: T12
 title: UI kit
-status: planned
+status: done
 milestone: first-version
-owner: unassigned
+owner: T12 builder (Claude)
 owns:
   - src/ui/kit/
   - tests/ui/kit/
@@ -51,8 +51,32 @@ quiet, legible, never competing with the picture.
 
 ## Interfaces
 
-`src/ui/kit/index.ts` exports the components; `theme.css`; `formatQuantity(value, unit, digits)`
-and `parseQuantity(text)` as pure functions.
+`src/ui/kit/index.ts` exports everything and imports `theme.css`. Code that runs without a page
+(the store, Node tests, the overlay render layer) imports the pure files directly; they import
+no CSS and no Preact.
+
+- **Pure, `quantity-core.ts`**: `parseQuantity(text)` gives `{ value, unit }` or null;
+  `formatNumber(x, digits = 4, { notation })` (`'e'` writes `4.3e6`, `'times'` writes it with a
+  multiplication sign and superscripts; both are read back by `parseQuantity`);
+  `formatQuantity(sim, unit, digits = 4)` (a sim value in a unit, with its label);
+  `unitsFor(dimension, reference)`, `autoUnit(sim, dimension, reference)`, `findUnit`, `rgUnit`,
+  `ANGLE_UNITS`, `nudgeValue`, and the control's reducer `initQuantity`, `reduceQuantity`,
+  `clampQuantity`. A `UnitDef` of the contracts is a `QuantityUnit` as it is.
+- **Pure, others**: `scale.ts` (`sliderFraction`, `sliderValue`, `decadesOf`, `roundSig`,
+  `sparklineRuns`), `vector.ts` (`toPolar`, `fromPolar`, `wrapTurn`), `overlays.ts`
+  (`OVERLAY_STYLES`, `OVERLAY_KEYS`: label, colour, sRGB triple, dash pattern and CSS token for
+  horizon, ergosphere, photonOrbit, isco, tidalRadius, orbitPaths, alert).
+- **Controls**: `Quantity`, `UnitSelect`, `Vector3`, `Button`, `IconButton`, `Toggle`,
+  `Segmented`, `Select`, `Slider`, `Tabs`, `TabPanel`, `Disclosure`, `Tooltip`, `Dialog`,
+  `toast` / `dismissToast` / `ToastHost`, `Progress`, `DataList`, `DataRow`, `Sparkline`,
+  `OverlaySwatch`, `Panel`, `PanelSection`, `Icon` (`ICON_NAMES`, `isIconName`).
+- **Helpers**: `useReadable` (a control re-renders by itself from a `Readable`), `cx`,
+  `safeHref`.
+- `Quantity`, `Vector3`, `DataRow`, `Progress` and `Sparkline` take a plain value or a
+  `Readable` of it. `Quantity` and `Vector3` values are sim units; `min`, `max`, `stepFloor` and
+  the slider's ends are sim units too.
+- The shell renders one `ToastHost`, sets `--sheet-bottom` to the height of what stays under a
+  sheet, and may set `data-reduced-motion="true"` on the root element.
 
 ## Checks (tests under `tests/ui/kit/`)
 
@@ -67,13 +91,83 @@ and `parseQuantity(text)` as pure functions.
 
 ## Progress
 
-- [ ] Theme tokens and overlay palette
-- [ ] Quantity and Vector3
-- [ ] The other controls and the panel frame
-- [ ] Icons
-- [ ] Dev page checked at both widths
+- [x] Theme tokens and overlay palette
+- [x] Quantity and Vector3
+- [x] The other controls and the panel frame
+- [x] Icons
+- [x] Dev page checked at both widths
+
+Results, 2026-12-04. `npm run check:task -- T12`: PASS (typecheck 0 errors in T12's paths, lint
+clean, 72 tests in 3 files). Browser check (a scratch Playwright script in `shots/`, not
+tracked) against `dev/kit.html` on the dev server: 260 checks passed, 0 failed, in Chromium and
+Firefox at 1440 by 900 and 412 by 915 with touch. Per run: 96 interactive elements all named; 71
+of 71 tab stops reached by Tab; no sideways overflow of the page or of any panel; with a coarse
+pointer no control under 40 CSS px; no page error or console warning; with reduced motion only
+opacity transitions. Lowest text contrast: faint text 4.90 to 1 (on a hovered raised surface),
+5.43 to 1 on the panel over white.
+
+Not done: the smoke test has no accessible-name sweep yet (T17 owns it), so the sweep used here
+is the scratch script's own; nothing was tried with a screen reader, in WebKit, or on a real
+phone.
 
 ## Decision log
 
 - 2026-12-04. A dedicated numeric-with-unit control: the operator asked for every quantity to
   be tunable numerically in units of their choice, and the ranges span seventeen decades.
+- 2026-12-04. The pure number code is `quantity-core.ts`, not `quantity.ts`: beside
+  `Quantity.tsx` the two names differ only in case, which the compiler refuses on Windows
+  (TS1149).
+- 2026-12-04. The Quantity field is a text input with role `spinbutton`, not
+  `type="number"`: a number input refuses `4.3e6` on some keyboards, cannot show an invalid
+  entry for marking, and spins by a fixed step. No `inputmode`: the decimal keypad of a phone
+  has no `e`.
+- 2026-12-04. Numbers are fixed notation from 0.001 up to a million and powers of ten outside;
+  whole-number digits are never rounded away. A field shows 4 significant figures at rest and
+  12 with focus, so editing never loses value. Committing happens on Enter and on leaving the
+  field, never per keystroke: one edit per commit.
+- 2026-12-04. Thousands separators and decimal commas are refused, not interpreted: "1,000" is
+  a thousand to one visitor and one to another.
+- 2026-12-04. A step (arrow key, scrub) is one unit in the second significant figure of the
+  shown number, so it scales with magnitude and lands on round values; stepping down from a
+  power of ten uses the finer step, so up and down undo each other. Shift or Page keys give ten
+  times the step, Alt a tenth. Scrubbing is a sideways drag on the label, 5 CSS px a step,
+  which leaves text selection in the field alone and lets a panel still scroll up and down.
+- 2026-12-04. While a field has focus a live value does not rewrite its text (the caret and
+  the selection would be lost every frame); the live value shows again on leaving. 0.4 s after
+  an edit ends the field reads its owner's value back, in case the owner did not accept it;
+  not at once, because a store that answers through the worker would make the field flash the
+  old value.
+- 2026-12-04. An automatic unit holds still during focus and gestures, and a Vector3 chooses
+  one unit from the vector's length for all three fields. `autoUnit` lives in the kit because
+  the field needs it; the store (T13) has its own chooser: see the report, one should go.
+- 2026-12-04. The unit menu and Select are the browser's own `<select>`: a phone's picker,
+  type-ahead and every keyboard habit come free and correct. The unit menu's select is
+  invisible over words the control draws, so the closed menu is as wide as its unit and can
+  say "auto"; a styled select is as wide as its longest option in Firefox.
+- 2026-12-04. Slider is a `role="slider"` element, not `<input type="range">`: on a
+  logarithmic track a range input would report its position, not the value. A logarithmic
+  range with an end at or below zero falls back to linear instead of returning NaN.
+- 2026-12-04. Dialog is the kit's own (inert on the other children of body, a document key
+  listener, a MutationObserver for lost focus) and not `<dialog>`: toasts must stay usable
+  over it, and Escape must work after the focused node is removed in every browser. The
+  toast host renders under body marked `data-ek-keep`. Tooltips render inside an open dialog.
+- 2026-12-04. Tooltips do not open on touch, and an icon button's name is its `aria-label`,
+  never its tooltip. A describing tooltip reaches screen readers through a hidden element
+  named by `aria-describedby`.
+- 2026-12-04. Overlay colours are six of Okabe and Ito's eight plus a neutral for orbit paths;
+  the dark blue of that palette is left out (3.9 to 1 on the sky was the weakest). Every
+  overlay also has its own dash pattern. `alert` (a tidal radius inside the horizon) is that
+  palette's vermilion with short dashes. The hex values were checked against one published
+  copy of the palette, not against the 2008 original.
+- 2026-12-04. Amber marks only what is active or chosen; the focus ring is a cool blue so that
+  "focused" and "active" are never confused. Panels are 90 percent opaque: at that opacity
+  the faintest text still passes 4.5 to 1 with pure white behind the panel.
+- 2026-12-04. Every control's height is the token `--ctl-h`, 28 px, which becomes 40 px under
+  `(pointer: coarse)`; a test refuses a literal height in the control stylesheets. Field rules
+  are inset shadows, not borders, so the input inside keeps the full 40 px.
+- 2026-12-04. `Panel` takes an optional `dock`: with one it sits flush against that window
+  edge, without one it is a floating box; below 900 px it is a bottom sheet by CSS alone
+  unless `sheet={false}`.
+- 2026-12-04. No uppercase styling anywhere: AGENTS.md asks for sentence case.
+- 2026-12-04. Text files hold the characters themselves (the multiplication sign,
+  superscripts, the degree sign) in UTF-8, not escapes.

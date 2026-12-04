@@ -1,0 +1,260 @@
+/*
+ * The panel frame and what a panel shows without being pressed: sections, data rows, the
+ * progress line, the sparkline and the overlay swatch (plan T12).
+ *
+ * The one thing to know before changing anything: below 900 px a panel marked ek-panel--sheet
+ * leaves the flow and fixes itself to the bottom edge. The shell sets --sheet-bottom on it (or
+ * on a parent) to the height of whatever stays below it, the time bar; nothing else is needed
+ * to make a panel usable on a phone. The 900 is architecture.md section 8's and is also in
+ * theme.css.
+ */
+
+.ek-panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--panel-w);
+  max-width: 100%;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-3);
+  background: var(--c-panel);
+  color: var(--c-text);
+  box-shadow: 0 var(--sp-4) var(--sp-7) var(--c-shadow);
+  -webkit-backdrop-filter: blur(var(--blur));
+  backdrop-filter: blur(var(--blur));
+}
+/* Docked: flush with the window's edge, the rule on the side that faces the picture. */
+.ek-panel[data-dock="left"] {
+  border-left-width: 0;
+  border-radius: 0 var(--r-3) var(--r-3) 0;
+}
+.ek-panel[data-dock="right"] {
+  border-right-width: 0;
+  border-radius: var(--r-3) 0 0 var(--r-3);
+}
+.ek-panel[data-dock="bottom"] {
+  width: 100%;
+  border-bottom-width: 0;
+  border-radius: var(--r-3) var(--r-3) 0 0;
+}
+.ek-panel__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-3);
+  box-sizing: border-box;
+  min-height: calc(var(--ctl-h) + 2 * var(--sp-3));
+  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-5);
+  border-bottom: var(--rule-w) solid var(--c-rule);
+}
+.ek-panel[data-collapsed="true"] .ek-panel__head { border-bottom-color: transparent; }
+.ek-panel__icon { color: var(--c-text-dim); }
+.ek-panel__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tracking-label);
+  line-height: var(--lh-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ek-panel__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.ek-panel__collapse .ek-icon { transition: transform var(--t-fast) var(--ease); }
+.ek-panel[data-collapsed="false"] .ek-panel__collapse .ek-icon { transform: rotate(180deg); }
+.ek-panel__body {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-5);
+  min-height: 0;
+  padding: var(--sp-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-edge) transparent;
+}
+.ek-panel__body[hidden] { display: none; }
+
+@media (max-width: 899px) {
+  .ek-panel--sheet {
+    position: fixed;
+    right: 0;
+    bottom: var(--sheet-bottom, 0px);
+    left: 0;
+    z-index: var(--z-sheet);
+    width: auto;
+    max-height: var(--sheet-max);
+    padding-bottom: env(safe-area-inset-bottom);
+    border-width: var(--rule-w) 0 0;
+    border-radius: var(--r-3) var(--r-3) 0 0;
+    animation: ek-sheet var(--t-slow) var(--ease);
+  }
+}
+@keyframes ek-sheet {
+  from {
+    opacity: 0;
+    transform: translateY(var(--sp-8));
+  }
+}
+
+/* A group of rows, with a thin rule before the next group. */
+.ek-section {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.ek-section + .ek-section {
+  padding-top: var(--sp-5);
+  border-top: var(--rule-w) solid var(--c-rule);
+}
+.ek-section__title {
+  margin: 0;
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tracking-label);
+  line-height: var(--lh-tight);
+}
+
+/* Data rows: label, value, where the number is from. */
+.ek-data {
+  display: grid;
+  margin: 0;
+}
+.ek-data__row {
+  display: grid;
+  grid-template-columns: minmax(0, var(--label-w)) minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--sp-4);
+  padding: var(--sp-2) 0;
+  border-bottom: var(--rule-w) solid var(--c-rule);
+}
+.ek-data__row:last-child { border-bottom: 0; }
+.ek-data__label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+}
+.ek-data__adorn {
+  display: inline-flex;
+  flex: none;
+}
+.ek-data__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0 var(--sp-4);
+  min-width: 0;
+  margin: 0;
+  color: var(--c-text);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.ek-data__note {
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+}
+.ek-data__source {
+  border-radius: var(--r-1);
+  color: var(--c-text-dim);
+  font-size: var(--fs-xs);
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-w);
+  text-underline-offset: var(--sp-1);
+}
+a.ek-data__source:hover { color: var(--c-text); }
+span.ek-data__source { text-decoration: none; }
+/* A link in a row is small text; under a finger it gets the full target height. */
+@media (pointer: coarse) {
+  a.ek-data__source {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--hit);
+    min-width: var(--hit);
+    justify-content: flex-end;
+  }
+}
+
+/* Progress line. */
+.ek-progress {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.ek-progress__label {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+}
+.ek-progress__line {
+  height: calc(var(--rule-w) * 2);
+  overflow: hidden;
+  border-radius: var(--r-round);
+  background: var(--c-raise-hover);
+}
+.ek-progress__bar {
+  width: calc(var(--f) * 100%);
+  height: 100%;
+  border-radius: var(--r-round);
+  background: var(--c-accent);
+  transition: width var(--t-slow) var(--ease);
+}
+.ek-progress--busy .ek-progress__bar {
+  width: 30%;
+  animation: ek-sweep 1.5s linear infinite;
+}
+@keyframes ek-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(334%); }
+}
+@keyframes ek-pulse {
+  50% { opacity: 0.35; }
+}
+/* Less motion: the busy line does not travel, it breathes. These win over theme.css's rule. */
+@media (prefers-reduced-motion: reduce) {
+  .ek-progress.ek-progress--busy .ek-progress__bar {
+    width: 100%;
+    animation: ek-pulse 1.8s ease-in-out infinite !important;
+    animation-duration: 1.8s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+:root[data-reduced-motion="true"] .ek-progress.ek-progress--busy .ek-progress__bar {
+  width: 100%;
+  animation: ek-pulse 1.8s ease-in-out infinite !important;
+  animation-duration: 1.8s !important;
+  animation-iteration-count: infinite !important;
+}
+
+/* Sparkline and swatch. */
+.ek-spark {
+  display: block;
+  flex: none;
+  color: var(--c-text-dim);
+}
+.ek-spark--accent { color: var(--c-accent); }
+.ek-swatch {
+  flex: none;
+  width: calc(var(--icon) * 2.25);
+  height: var(--sp-4);
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: butt;
+}

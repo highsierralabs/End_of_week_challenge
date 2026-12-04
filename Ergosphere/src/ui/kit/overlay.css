@@ -1,0 +1,162 @@
+/*
+ * Things that float over the page: tooltips, dialogs and toasts (plan T12).
+ *
+ * The one thing to know before changing anything: the dialog's root (.ek-modal) must never get
+ * a transform, a filter or a backdrop-filter. Any of them makes it the containing block of the
+ * fixed-position tooltip rendered inside it, and the tooltip would then be placed from the
+ * dialog's corner and not the window's. Blur the scrim, a child, instead.
+ */
+
+.ek-tip-anchor {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+.ek-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-tip);
+  box-sizing: border-box;
+  max-width: min(var(--tip-max), calc(100vw - var(--sp-4)));
+  padding: var(--sp-2) var(--sp-4);
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-2);
+  background: var(--c-raise-hover);
+  color: var(--c-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+  box-shadow: 0 var(--sp-2) var(--sp-5) var(--c-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-fast) var(--ease);
+}
+.ek-tip[data-placed] { opacity: 1; }
+
+/* Dialog. */
+.ek-modal {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: var(--sp-6);
+}
+.ek-modal__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--c-scrim);
+  animation: ek-fade var(--t-slow) var(--ease);
+}
+.ek-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(var(--dialog-w), 100%);
+  max-height: calc(100dvh - 2 * var(--sp-6));
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-3);
+  background: var(--c-panel-solid);
+  color: var(--c-text);
+  box-shadow: 0 var(--sp-5) var(--sp-8) var(--c-shadow);
+  outline: none;
+  animation: ek-rise var(--t-slow) var(--ease);
+}
+.ek-dialog__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-6);
+  border-bottom: var(--rule-w) solid var(--c-rule);
+}
+.ek-dialog__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-strong);
+  line-height: var(--lh-tight);
+}
+.ek-dialog__body {
+  min-height: 0;
+  padding: var(--sp-6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ek-dialog__foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-4);
+  padding: var(--sp-5) var(--sp-6);
+  border-top: var(--rule-w) solid var(--c-rule);
+}
+/* On a phone a dialog is a sheet at the bottom edge, in reach of a thumb. */
+@media (max-width: 599px) {
+  .ek-modal {
+    place-items: end center;
+    padding: 0;
+  }
+  .ek-dialog {
+    width: 100%;
+    max-height: var(--sheet-max);
+    padding-bottom: env(safe-area-inset-bottom);
+    border-width: var(--rule-w) 0 0;
+    border-radius: var(--r-3) var(--r-3) 0 0;
+  }
+}
+
+/* Toasts. */
+.ek-toasts {
+  position: fixed;
+  bottom: calc(var(--toast-bottom) + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--sp-5));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.ek-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-5);
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-2);
+  background: var(--c-raise);
+  color: var(--c-text);
+  box-shadow: 0 var(--sp-2) var(--sp-6) var(--c-shadow);
+  pointer-events: auto;
+  animation: ek-rise var(--t-slow) var(--ease);
+}
+.ek-toast__icon { color: var(--c-text-dim); }
+.ek-toast--ok .ek-toast__icon { color: var(--c-ok); }
+.ek-toast--danger { border-color: var(--c-danger); }
+.ek-toast--danger .ek-toast__icon { color: var(--c-danger); }
+.ek-toast__text {
+  min-width: 0;
+  line-height: var(--lh-tight);
+  overflow-wrap: anywhere;
+}
+
+@keyframes ek-fade {
+  from { opacity: 0; }
+}
+@keyframes ek-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--sp-5));
+  }
+}

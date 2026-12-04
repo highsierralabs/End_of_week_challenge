@@ -1,0 +1,433 @@
+/*
+ * Buttons, switches, segmented choices, selects, sliders, tabs, disclosures and icons (plan
+ * T12). Every colour, size and space is a token from theme.css.
+ *
+ * The one thing to know before changing anything: a control's height is --ctl-h and nothing
+ * else, because that one token grows to 40 px on a coarse pointer (theme.css) and that is how
+ * every control here meets the touch target rule. Do not give a control a height of its own.
+ * State is never shown by colour alone: a pressed button has a bar, a switch moves its thumb,
+ * a chosen tab has a line.
+ */
+
+.ek-icon {
+  width: var(--icon);
+  height: var(--icon);
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ek-icon__fill {
+  fill: currentColor;
+  stroke-width: 1;
+}
+
+/* One focus ring for everything the keyboard can reach. */
+.ek-btn:focus-visible,
+.ek-switch:focus-visible,
+.ek-seg__item:focus-visible,
+.ek-tabs__tab:focus-visible,
+.ek-tabpanel:focus-visible,
+.ek-disc__button:focus-visible,
+.ek-select select:focus-visible,
+.ek-data__source:focus-visible {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: var(--rule-w);
+}
+
+/* Buttons. */
+.ek-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  box-sizing: border-box;
+  height: var(--ctl-h);
+  min-width: var(--hit);
+  margin: 0;
+  padding: 0 var(--sp-5);
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-2);
+  background: var(--c-raise);
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: var(--lh-tight);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+}
+.ek-btn:hover { background: var(--c-raise-hover); }
+.ek-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ek-btn--primary {
+  border-color: transparent;
+  background: var(--c-accent);
+  color: var(--c-accent-ink);
+  font-weight: var(--fw-strong);
+}
+.ek-btn--primary:hover { background: var(--c-accent-strong); }
+.ek-btn--quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--c-text-dim);
+}
+.ek-btn--quiet:hover {
+  background: var(--c-well-hover);
+  color: var(--c-text);
+}
+.ek-btn--danger {
+  border-color: var(--c-danger);
+  background: transparent;
+  color: var(--c-danger);
+}
+.ek-btn--danger:hover { background: var(--c-danger-wash); }
+.ek-btn:disabled:hover { background: var(--c-raise); }
+.ek-btn--quiet:disabled:hover,
+.ek-btn--danger:disabled:hover { background: transparent; }
+.ek-btn--primary:disabled:hover { background: var(--c-accent); }
+.ek-btn--icon {
+  width: var(--ctl-h);
+  padding: 0;
+}
+/* A button that stays down: amber, and a bar along its foot. */
+.ek-btn[aria-pressed="true"] {
+  background: var(--c-accent-wash);
+  color: var(--c-accent-strong);
+  box-shadow: inset 0 calc(-1 * var(--focus-w)) 0 var(--c-accent);
+}
+
+/* Switch. */
+.ek-switch {
+  --sw-thumb: calc(var(--thumb) - var(--sp-2));
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--ctl-h);
+  margin: 0;
+  padding: var(--sp-2) 0;
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--c-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ek-switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ek-switch__track {
+  flex: none;
+  box-sizing: content-box;
+  width: calc(var(--sw-thumb) * 2);
+  height: var(--sw-thumb);
+  padding: var(--sp-1);
+  border: var(--rule-w) solid var(--c-edge);
+  border-radius: var(--r-round);
+  background: var(--c-well);
+  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+.ek-switch__thumb {
+  display: block;
+  width: var(--sw-thumb);
+  height: var(--sw-thumb);
+  border-radius: var(--r-round);
+  background: var(--c-text-dim);
+  transition: transform var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+.ek-switch[aria-checked="true"] .ek-switch__track {
+  border-color: var(--c-accent);
+  background: var(--c-accent-wash);
+}
+.ek-switch[aria-checked="true"] .ek-switch__thumb {
+  background: var(--c-accent);
+  transform: translateX(100%);
+}
+.ek-switch__adorn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.ek-switch__text {
+  display: grid;
+  min-width: 0;
+}
+.ek-switch__label { line-height: var(--lh-tight); }
+.ek-switch__hint {
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-tight);
+}
+
+/* Segmented choice. Each item is the full control height, so each is a full touch target. */
+.ek-seg {
+  display: inline-flex;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: var(--ctl-h);
+  border-radius: var(--r-2);
+  background: var(--c-well);
+  box-shadow: inset 0 0 0 var(--rule-w) var(--c-rule);
+}
+.ek-seg__item {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  box-sizing: border-box;
+  min-width: var(--hit);
+  height: 100%;
+  margin: 0;
+  padding: 0 var(--sp-4);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--c-text-dim);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.ek-seg__item:hover { color: var(--c-text); }
+.ek-seg__item[aria-checked="true"] {
+  background: var(--c-raise-hover);
+  color: var(--c-text);
+  box-shadow: inset 0 calc(-1 * var(--focus-w)) 0 var(--c-accent);
+}
+.ek-seg__item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* A labelled row: label at the left in a column every row shares. */
+.ek-field {
+  display: grid;
+  grid-template-columns: var(--label-w) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--sp-4);
+}
+.ek-field__label {
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+}
+
+/* Select: the browser's own, with a quiet closed face. */
+.ek-select {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.ek-select select {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--ctl-h);
+  margin: 0;
+  padding: 0 calc(var(--icon) + var(--sp-4)) 0 var(--ctl-pad);
+  border: 0;
+  border-bottom: var(--rule-w) solid var(--c-edge);
+  border-radius: var(--r-2) var(--r-2) 0 0;
+  background: var(--c-well);
+  color: var(--c-text);
+  font: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  appearance: none;
+}
+.ek-select select:hover { background: var(--c-well-hover); }
+.ek-select select:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ek-select option,
+.ek-q__unit option {
+  background: var(--c-panel-solid);
+  color: var(--c-text);
+}
+.ek-select__chevron {
+  position: absolute;
+  top: 50%;
+  right: var(--sp-3);
+  color: var(--c-text-dim);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* Slider. */
+.ek-sliderfield {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.ek-sliderfield > .ek-field__label { flex: 0 0 var(--label-w); }
+.ek-sliderfield__value {
+  flex: none;
+  min-width: 4.5em;
+  color: var(--c-text);
+  font-size: var(--fs-sm);
+  text-align: right;
+}
+.ek-slider {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--hit);
+  padding: 0 calc(var(--thumb) / 2);
+  outline: none;
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+.ek-slider[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.ek-slider__track {
+  position: relative;
+  width: 100%;
+  height: var(--track-h);
+  border-radius: var(--r-round);
+  background: var(--c-raise-hover);
+  box-shadow: inset 0 0 0 var(--rule-w) var(--c-rule);
+}
+.ek-slider__fill {
+  width: calc(var(--f) * 100%);
+  height: 100%;
+  border-radius: var(--r-round);
+  background: var(--c-accent);
+}
+.ek-slider__thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--f) * 100%);
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: var(--focus-w) solid var(--c-panel-solid);
+  border-radius: var(--r-round);
+  background: var(--c-text);
+  transform: translate(-50%, -50%);
+}
+.ek-slider:focus-visible .ek-slider__thumb {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: var(--rule-w);
+}
+/* A logarithmic track: a tick under it at every power of ten. */
+.ek-slider[data-ticks] .ek-slider__track::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + var(--sp-1));
+  right: 0;
+  left: 0;
+  height: var(--sp-2);
+  background: repeating-linear-gradient(to right, var(--c-text-faint) 0 var(--rule-w), transparent var(--rule-w) calc(100% / var(--decades)));
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+/* Tabs. */
+.ek-tabs {
+  display: flex;
+  gap: var(--sp-2);
+  overflow-x: auto;
+  border-bottom: var(--rule-w) solid var(--c-rule);
+  scrollbar-width: none;
+}
+.ek-tabs__tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-3);
+  box-sizing: border-box;
+  height: var(--ctl-h);
+  min-width: var(--hit);
+  margin: 0;
+  padding: 0 var(--sp-5);
+  border: 0;
+  border-bottom: var(--focus-w) solid transparent;
+  background: transparent;
+  color: var(--c-text-dim);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  outline-offset: calc(-1 * var(--focus-w));
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--t-fast) var(--ease);
+}
+.ek-tabs__tab:focus-visible { outline-offset: calc(-1 * var(--focus-w)); }
+.ek-tabs__tab:hover { color: var(--c-text); }
+.ek-tabs__tab[aria-selected="true"] {
+  border-bottom-color: var(--c-accent);
+  color: var(--c-text);
+}
+.ek-tabs__tab:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ek-tabpanel {
+  padding-top: var(--sp-5);
+  border-radius: var(--r-1);
+}
+
+/* Disclosure. */
+.ek-disc__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.ek-disc__button {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--sp-3);
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--ctl-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--c-text);
+  font: inherit;
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tracking-label);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ek-disc__chevron {
+  color: var(--c-text-dim);
+  transition: transform var(--t-fast) var(--ease);
+}
+.ek-disc[data-open="false"] .ek-disc__chevron { transform: rotate(-90deg); }
+.ek-disc__aside {
+  flex: none;
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+}
+.ek-disc__body {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0 var(--sp-4);
+}
+.ek-disc__body[hidden] { display: none; }

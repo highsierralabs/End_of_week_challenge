@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Ergosphere kit</title>
+    <!--
+      The UI kit's gallery (plan T12): every control in every state on the real theme, over a
+      stand-in for the picture so the translucent panels can be judged. Dev only: the dev server
+      serves dev/*.html and the release build never includes it. The styles here lay the gallery
+      out and use the theme's tokens only.
+    -->
+    <style>
+      /* A stand-in for the picture: a dark sky with one bright, warm smear across it. */
+      .kg-sky {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        background:
+          radial-gradient(ellipse 60% 9% at 50% 46%, var(--c-text) 0%, var(--c-accent-strong) 18%, var(--c-accent) 38%, transparent 72%),
+          radial-gradient(circle at 50% 46%, var(--c-ground) 0 7%, transparent 7.2%),
+          radial-gradient(ellipse 30% 26% at 50% 42%, var(--c-accent) 0%, transparent 70%),
+          var(--c-ground);
+      }
+      .kg {
+        box-sizing: border-box;
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: var(--sp-6) var(--sp-6) calc(var(--sp-8) * 4);
+      }
+      .kg-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: var(--sp-3) var(--sp-5);
+        margin-bottom: var(--sp-6);
+      }
+      .kg-top h1 {
+        margin: 0;
+        font-size: var(--fs-xl);
+        font-weight: var(--fw-strong);
+        letter-spacing: var(--tracking-label);
+      }
+      .kg-top p {
+        margin: 0;
+        color: var(--c-text-dim);
+        font-size: var(--fs-sm);
+      }
+      .kg-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+        align-items: start;
+        gap: var(--sp-6);
+      }
+      .kg-grid > .ek-panel { width: auto; }
+      .kg-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--sp-3);
+        min-width: 0;
+      }
+      .kg-cap {
+        margin: 0;
+        color: var(--c-text-faint);
+        font-size: var(--fs-xs);
+        line-height: var(--lh-tight);
+      }
+      .kg-icons {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+        gap: var(--sp-3);
+      }
+      .kg-icon {
+        display: grid;
+        justify-items: center;
+        gap: var(--sp-2);
+        padding: var(--sp-3) var(--sp-1);
+        border: var(--rule-w) solid var(--c-rule);
+        border-radius: var(--r-2);
+        color: var(--c-text);
+        font-size: var(--fs-xs);
+      }
+      .kg-icon span { color: var(--c-text-faint); }
+      .kg-icon .ek-icon {
+        width: calc(var(--icon) * 1.5);
+        height: calc(var(--icon) * 1.5);
+      }
+      .kg-swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+        gap: var(--sp-3);
+      }
+      .kg-swatch {
+        display: grid;
+        gap: var(--sp-2);
+        font-size: var(--fs-xs);
+        color: var(--c-text-dim);
+      }
+      .kg-swatch i {
+        display: block;
+        height: var(--sp-7);
+        border: var(--rule-w) solid var(--c-rule);
+        border-radius: var(--r-2);
+      }
+      .kg-sparks {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: var(--sp-3) var(--sp-4);
+        color: var(--c-text-dim);
+        font-size: var(--fs-sm);
+      }
+      .kg-list {
+        display: grid;
+        gap: var(--sp-2);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .kg-list li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--sp-4);
+      }
+      .kg-text {
+        margin: 0;
+        color: var(--c-text-dim);
+      }
+      @media (max-width: 640px) {
+        .kg { padding: var(--sp-5) var(--sp-5) calc(var(--sp-8) * 4); }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="kg-sky"></div>
+    <div id="kit"></div>
+    <script type="module" src="./kit.tsx"></script>
+  </body>
+</html>

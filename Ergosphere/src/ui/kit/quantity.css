@@ -1,0 +1,233 @@
+/*
+ * The Quantity field and Vector3 (plan T12): a well holding a right-aligned number, its unit
+ * menu at the right, an optional slider under it, and one line for a notice.
+ *
+ * The one thing to know before changing anything: the number and the unit menu are two
+ * controls inside one well. The well takes the focus ring when the number has focus (so the
+ * field reads as one instrument), and the unit menu draws its own ring inside the well. The
+ * notice line is always in the page, empty, because it is a live region: a screen reader only
+ * announces text added to a region it already knows.
+ */
+
+.ek-q {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--label-w) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--sp-4);
+  min-width: 0;
+}
+.ek-q--stack,
+.ek-q--bare { grid-template-columns: minmax(0, 1fr); }
+.ek-q[data-disabled] { opacity: 0.45; }
+
+.ek-q__label {
+  display: flex;
+  align-items: center;
+  min-height: var(--ctl-h);
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ek-q--stack > .ek-q__label { min-height: 0; padding-bottom: var(--sp-2); }
+/* Dragging the label sideways scrubs the value; up and down still scrolls the panel. */
+.ek-q__label--scrub {
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.ek-q__main {
+  display: grid;
+  min-width: 0;
+}
+.ek-q__field {
+  display: flex;
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--ctl-h);
+  border-radius: var(--r-2) var(--r-2) 0 0;
+  background: var(--c-well);
+  /* The foot rule is a shadow, not a border, so the controls inside keep the full height. */
+  box-shadow: inset 0 calc(-1 * var(--rule-w)) 0 var(--c-edge);
+  transition: background-color var(--t-fast) var(--ease);
+}
+.ek-q__field:hover { background: var(--c-well-hover); }
+.ek-q__input {
+  flex: 1 1 0;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 var(--ctl-pad);
+  border: 0;
+  border-radius: var(--r-2) var(--r-2) 0 0;
+  background: transparent;
+  color: var(--c-text);
+  font: inherit;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+.ek-q__input:read-only { color: var(--c-text-dim); }
+.ek-q__input:focus-visible {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: calc(-1 * var(--focus-w));
+}
+@supports selector(:has(a)) {
+  .ek-q__input:focus-visible { outline: none; }
+  .ek-q__field:has(.ek-q__input:focus-visible) {
+    outline: var(--focus-w) solid var(--c-focus);
+    outline-offset: var(--rule-w);
+  }
+}
+
+/*
+ * The unit menu: the browser's own select, invisible, over words drawn by the control (see
+ * UnitSelect). The select comes first in the markup so its focus can ring the words after it.
+ */
+.ek-q__unit {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  min-width: var(--hit);
+  max-width: 62%;
+  border-left: var(--rule-w) solid var(--c-rule);
+}
+.ek-q__unit select {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--c-text);
+  font: inherit;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+}
+.ek-q__unit select:disabled { cursor: default; }
+.ek-q__unitface {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+  border-radius: 0 var(--r-2) 0 0;
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+  white-space: nowrap;
+  transition: color var(--t-fast) var(--ease);
+}
+.ek-q__unit:hover .ek-q__unitface { color: var(--c-text); }
+.ek-q__unit[data-disabled] .ek-q__unitface { opacity: 0.45; }
+.ek-q__unit select:focus-visible ~ .ek-q__unitface {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: calc(-1 * var(--focus-w));
+}
+.ek-q__unitname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ek-q__auto {
+  flex: none;
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+}
+.ek-q__chevron {
+  flex: none;
+  color: var(--c-text-faint);
+}
+.ek-q__unitlabel {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 var(--ctl-pad) 0 0;
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+/* Text that cannot be applied: a red foot, a wash, and the reason in words below. */
+.ek-q[data-invalid] .ek-q__field {
+  background: var(--c-danger-wash);
+  box-shadow: inset 0 calc(-2 * var(--rule-w)) 0 var(--c-danger);
+}
+.ek-q__msg {
+  margin-top: var(--sp-2);
+  color: var(--c-text-dim);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-tight);
+}
+.ek-q__msg:empty { margin-top: 0; }
+.ek-q__msg--error { color: var(--c-danger); }
+.ek-q__hint {
+  margin-top: var(--sp-2);
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-tight);
+}
+.ek-q__slider { min-width: 0; }
+
+/* 'bare': a one-letter label inside the well's left edge (the axes of a vector). */
+.ek-q--bare > .ek-q__label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  justify-content: center;
+  width: calc(var(--ctl-pad) * 2 + 1ch);
+  height: var(--ctl-h);
+  min-height: 0;
+  color: var(--c-text-faint);
+}
+.ek-q--bare .ek-q__input { padding-left: calc(var(--ctl-pad) * 2 + 1ch); }
+
+/* Vector3. */
+.ek-vec {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.ek-vec__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.ek-vec__label {
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+}
+.ek-vec__head .ek-q__unit {
+  height: var(--ctl-h);
+  max-width: 70%;
+  border-left: 0;
+  border-radius: var(--r-2) var(--r-2) 0 0;
+  background: var(--c-well);
+  box-shadow: inset 0 calc(-1 * var(--rule-w)) 0 var(--c-edge);
+}
+.ek-vec__head .ek-q__unit:hover { background: var(--c-well-hover); }
+.ek-vec__head .ek-q__unitlabel { padding: 0; }
+.ek-vec__form { display: flex; }
+.ek-vec__axes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+.ek-vec__polar {
+  display: grid;
+  gap: var(--sp-3);
+}

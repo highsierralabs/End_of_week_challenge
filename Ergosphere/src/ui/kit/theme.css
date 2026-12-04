@@ -1,0 +1,204 @@
+/*
+ * The look of Ergosphere: every colour, size, space, radius and duration a view may use (plan
+ * T12). An instrument panel over a dark sky: near-black panels with a thin rule, warm off-white
+ * text, one warm accent (the disk's amber) for the active thing, and a fixed palette for the
+ * science overlays.
+ *
+ * The one thing to know before changing anything: tests/ui/kit/theme.test.ts reads this file
+ * and checks the text colours against the panel at 4.5 to 1 (with the brightest possible sky
+ * behind the translucent panel), the control edges at 3 to 1, and the overlay colours against
+ * src/ui/kit/overlays.ts. Change a colour here and run that test; change an overlay colour in
+ * both files.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Ground and surfaces. The ground is the page's boot background (index.html). */
+  --c-ground: #05060a;
+  /* Panels float over the picture: translucent, blurred behind where the browser can. */
+  --c-panel: rgb(11 13 19 / 0.9);
+  /* Dialogs, menus and tooltips are opaque: nothing behind them matters. */
+  --c-panel-solid: #0b0d13;
+  /* Wells hold values (fields, slider tracks); raised surfaces are pressed (buttons). */
+  --c-well: #131720;
+  --c-well-hover: #1a1f2a;
+  --c-raise: #1c212d;
+  --c-raise-hover: #272d3b;
+  /* A thin rule between things, and the edge that tells a control from the panel (3 to 1). */
+  --c-rule: rgb(232 230 223 / 0.13);
+  --c-edge: #6f7584;
+
+  /* Text. All three pass 4.5 to 1 on the panel; "faint" is for captions and units only. */
+  --c-text: #e8e6df;
+  --c-text-dim: #b6b2a8;
+  --c-text-faint: #9d9a91;
+
+  /* The one accent: the disk's amber. It marks what is active or chosen, nothing else. */
+  --c-accent: #f2a33a;
+  --c-accent-strong: #ffc670;
+  --c-accent-wash: rgb(242 163 58 / 0.15);
+  --c-accent-ink: #1b1204;
+
+  /* Focus is not "active": a cool ring that reads against amber and against the sky. */
+  --c-focus: #a8d4ff;
+
+  --c-danger: #ff8f80;
+  --c-danger-wash: rgb(255 143 128 / 0.13);
+  --c-ok: #7fd6b0;
+  --c-scrim: rgb(2 3 6 / 0.62);
+  --c-shadow: rgb(0 0 0 / 0.55);
+
+  /*
+   * Science overlays: six of the eight colours of Okabe and Ito's "Color Universal Design"
+   * palette (2008), chosen to be told apart with any colour vision deficiency, plus a neutral
+   * for orbit paths. Each also has its own dash pattern (src/ui/kit/overlays.ts), so colour is
+   * never the only cue. "alert" marks a tidal radius that lies inside the horizon.
+   */
+  --ov-horizon: #cc79a7;
+  --ov-ergosphere: #56b4e9;
+  --ov-photon-orbit: #f0e442;
+  --ov-isco: #009e73;
+  --ov-tidal-radius: #e69f00;
+  --ov-orbit-paths: #d9dce3;
+  --ov-alert: #d55e00;
+
+  /* Type: the system's own interface font; figures line up in columns. */
+  --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", "Roboto Mono", Consolas, monospace;
+  --fs-xs: 0.6875rem;
+  --fs-sm: 0.75rem;
+  --fs-md: 0.8125rem;
+  --fs-lg: 0.9375rem;
+  --fs-xl: 1.125rem;
+  --lh-tight: 1.25;
+  --lh-body: 1.45;
+  --fw-normal: 400;
+  --fw-strong: 600;
+  --tracking-label: 0.02em;
+
+  /* Space. */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 6px;
+  --sp-4: 8px;
+  --sp-5: 12px;
+  --sp-6: 16px;
+  --sp-7: 24px;
+  --sp-8: 32px;
+
+  /* Radius: small, like a machined edge. */
+  --r-1: 2px;
+  --r-2: 4px;
+  --r-3: 8px;
+  --r-round: 999px;
+
+  /* Control sizes. --ctl-h is every control's height; --hit is the least a finger gets. */
+  --ctl-h: 28px;
+  --ctl-pad: var(--sp-4);
+  --hit: 28px;
+  --icon: 16px;
+  --rule-w: 1px;
+  --focus-w: 2px;
+  --thumb: 14px;
+  --track-h: 4px;
+
+  /* Layout. */
+  --panel-w: 320px;
+  --label-w: 6.5rem;
+  --dialog-w: 30rem;
+  --sheet-max: 72dvh;
+  --tip-max: 16rem;
+  --toast-bottom: var(--sp-8);
+
+  /* Motion: short, and only opacity when the visitor asked for less (see the end). */
+  --t-fast: 110ms;
+  --t-slow: 220ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --blur: 14px;
+
+  /* Stacking. */
+  --z-panel: 10;
+  --z-sheet: 20;
+  --z-modal: 40;
+  --z-toast: 50;
+  --z-tip: 60;
+}
+
+/* A finger needs 40 CSS px (AGENTS.md): every control grows to it on a coarse pointer. */
+@media (pointer: coarse) {
+  :root {
+    --ctl-h: 40px;
+    --hit: 40px;
+    --icon: 20px;
+    --thumb: 22px;
+    --track-h: 6px;
+    --fs-xs: 0.75rem;
+    --fs-sm: 0.8125rem;
+    --fs-md: 0.875rem;
+    --ctl-pad: var(--sp-5);
+  }
+}
+
+/* Below this width a panel is a sheet that rises from the bottom (architecture.md section 8). */
+@media (max-width: 899px) {
+  :root {
+    --panel-w: 100%;
+    --dialog-w: 100%;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--c-ground);
+  color: var(--c-text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Numbers a visitor compares: same-width digits, a zero that is not a letter. */
+.ek-num {
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
+}
+
+/* Text for screen readers only. */
+.ek-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/*
+ * Less motion: nothing moves or grows; things may only fade. The app shell's own "reduced
+ * motion" setting sets data-reduced-motion on the root and gets the same rule.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-property: opacity !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+:root[data-reduced-motion="true"] *,
+:root[data-reduced-motion="true"] *::before,
+:root[data-reduced-motion="true"] *::after {
+  transition-property: opacity !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}

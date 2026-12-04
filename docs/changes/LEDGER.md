@@ -322,3 +322,4 @@
 | EOWC-CHG-20261204-132 | Add the Ergosphere data: eleven known black holes, eight S-stars, the planets and star types, each value with its source and status. |
 | EOWC-CHG-20261204-133 | Add the Ergosphere WebGL2 kit: context and capabilities, chunked shader programs, float targets, tiled draws, async readback, GPU self-tests and quality tiers. |
 | EOWC-CHG-20261204-134 | Add the Ergosphere disk: Page-Thorne flux and temperature, redshift, blackbody colour table and the disk GLSL chunk, checked against Thorne 1974. |
+| EOWC-CHG-20261204-135 | Add the Ergosphere UI kit: quantity fields with unit menus, vectors, sliders, tabs, dialogs, toasts, panels, icons and the theme, keyboard and touch accessible. |
