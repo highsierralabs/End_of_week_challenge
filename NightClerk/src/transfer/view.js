@@ -1,5 +1,5 @@
 import {codeOf} from '../roster/identity.js';
-import {transferText} from './file.js';
+import {downloadRecord,saveShiftFile} from './download.js';
 import {LOGBOOK_BYTES,logbookText,readTransferFile} from './logbook.js';
 
 export function mountTransfer(root,shift,onOpen,listRecords=()=>[],exportContext=()=>({})) {
@@ -42,21 +42,11 @@ export function mountTransfer(root,shift,onOpen,listRecords=()=>[],exportContext
     try {book.hidden=!listRecords().some(record=>codeOf(record.shift)!==codeOf(shift));}
     catch {book.hidden=true;}
   });
-  function download(text,name) {
-    const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
-    const link=document.createElement('a');
-    link.href=url;
-    link.download=name;
-    panel.append(link);
-    link.click();
-    link.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),10000);
-  }
   panel.querySelector('.transfer-save').addEventListener('click',()=>{
-    download(transferText(shift),'night-clerk-'+codeOf(shift).toLowerCase()+'.shift.json');
+    saveShiftFile(shift);
   });
   book.querySelector('button').addEventListener('click',()=>{
-    try {download(logbookText(shift,listRecords(),exportContext()),'night-clerk-private-logbook.json');}
+    try {downloadRecord(logbookText(shift,listRecords(),exportContext()),'night-clerk-private-logbook.json');}
     catch(error) {preview.textContent=error.message;}
   });
   chooser.addEventListener('change',async()=>{

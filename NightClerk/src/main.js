@@ -1,3 +1,4 @@
+import {newerDeskUrl,showNewDesk} from './desk/revision.js';
 import {selectArchived,selectedShift} from './logbook/selection.js';
 import { blankShift, newSeed, ORDERS, readShift } from './core.js';
 import {routeBook} from './switchboard/book.js';
@@ -49,20 +50,23 @@ function withDeskTools(slot,mount) {
     const owner=status.closest('dialog');
     return status.isConnected && (!owner || owner.open);
   }
-  function load() {
+  function load(retrying=false) {
     status.textContent='Loading desk tools…';
     loadDeskTools().then(tools=>{
       if(!current()) return;
       status.remove();
       mount(tools);
-    },()=>{
+    },async()=>{
       if(!current()) return;
+      const newer=retrying?await newerDeskUrl(state):null;
+      if(!current()) return;
+      if(newer) {showNewDesk(status,newer,()=>state);return;}
       status.textContent='Desk tools could not be loaded. ';
       const retry=document.createElement('button');
       retry.type='button';
       retry.className='log-button';
       retry.textContent='Retry desk tools';
-      retry.addEventListener('click',load,{once:true});
+      retry.addEventListener('click',()=>load(true),{once:true});
       status.append(retry);
     });
   }

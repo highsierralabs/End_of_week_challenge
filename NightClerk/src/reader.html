@@ -27,7 +27,13 @@
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),8000);
       try {
-        const files=[entry,...Array.from(document.querySelectorAll('link[rel="modulepreload"]'),link=>link.href)];
+        // A publication can retire the hash named in an older HTML response.
+        const page=await fetch(new URL('reader.html',location.href),{cache:'reload',signal:controller.signal});
+        if(!page.ok) throw Error();
+        const published=new DOMParser().parseFromString(await page.text(),'text/html');
+        const tools=published.querySelector('meta[name="reader-tools"]')?.content;
+        if(!tools) throw Error();
+        const files=[tools,...Array.from(published.querySelectorAll('link[rel="modulepreload"]'),link=>link.getAttribute('href'))];
         await Promise.all(files.map(async url=>{
           const res=await fetch(url,{cache:'reload',signal:controller.signal});
           if(!res.ok) throw Error();
