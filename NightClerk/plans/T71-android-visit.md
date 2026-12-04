@@ -41,4 +41,3 @@ The core visit, fresh-origin import and worksheet download were exercised in con
 ## Decisions
 
 Use only a new temporary guest and a local build. Retain no browser profile or personal data in the project.
-

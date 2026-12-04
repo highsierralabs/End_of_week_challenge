@@ -311,3 +311,4 @@
 | EOWC-CHG-20261204-121 | Select the station still for reduced-motion readers and verify that the README requests only the appropriate desktop or phone gallery assets. |
 | EOWC-FIX-20261204-122 | Give public paper links stable focus targets, expose their destinations and preserve trace contrast in system palettes. |
 | EOWC-FIX-20261204-123 | Keep Firefox source introductions with their first record, preserve table continuations and avoid an empty final handover sheet. |
+| EOWC-DOC-20261204-124 | Document native Android and Firefox print observations, and check the hosted and disconnected commissioning paths alongside the game and worksheet. |

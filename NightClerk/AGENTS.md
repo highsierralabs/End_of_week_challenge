@@ -39,7 +39,7 @@ Run `npm run smoke` after the production build. It launches Playwright Chromium 
 
 ## Release checks
 
-`npm run verify:release -- --list` lists the browser and diagnostic programs in this checkout. `npm run verify:release -- all` checks source, builds once and runs both groups sequentially. It requires all three pinned Playwright browsers. `npx playwright install chromium firefox webkit` supplies the browser binaries. The masked incident review is a separate protocol that requires a reader to commit to each decision before revealing the answer. Browser phone profiles are emulated.
+`npm run verify:release -- --list` lists the browser and diagnostic programs in this checkout. `npm run verify:release -- all` checks source, builds once and runs both groups sequentially. It requires all three pinned Playwright browsers. `npx playwright install chromium firefox webkit` supplies the browser binaries. The masked incident review is a separate protocol that requires a reader to commit to each decision before revealing the answer. The regular verifier emulates phone profiles. The separate optional Android run uses the guest OS, Chrome, its native keyboard and system document picker. Run `pwsh -NoProfile -File scripts/platform/android-visit.ps1 -Mode talkback` for the TalkBack focus and disposition check described in `plans/T84-android-screen-reader.md`.
 
 The local server and tests use temporary browser profiles. Keep test saves, PDFs, screenshots outside the gallery, and draft review sheets under ignored paths. The published gallery captures are regenerated from dist with `node scripts/media/capture.mjs`.
 ### Finding the right case source

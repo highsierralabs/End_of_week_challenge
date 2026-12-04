@@ -93,6 +93,14 @@ async function visitor(engine,phone) {
     await page.getByRole('textbox',{name:'Other desk’s receipt'}).fill(receipt);
     await page.getByRole('button',{name:'Compare calls'}).click();
     await page.getByText('5 of 5 calls match.').waitFor();
+    if(!phone) {
+      await page.getByRole('button',{name:'Field manual',exact:true}).click();
+      await page.getByRole('link',{name:'Open the commissioning bench'}).click();
+      await page.getByRole('tab',{name:'Frame drawer'}).click();
+      assert.equal(await page.getByRole('tabpanel').locator('[data-condition]').count(),4);
+      await page.locator('#cb-back').click();
+      await page.getByRole('heading',{name:'Dawn handover'}).waitFor();
+    }
     if(phone) {
       await page.getByRole('button',{name:'Logbook',exact:true}).click();
       await page.getByRole('button',{name:'Keep station offline'}).click();
@@ -104,6 +112,9 @@ async function visitor(engine,phone) {
       await returnVisit.getByRole('heading',{name:'Dawn handover'}).waitFor();
       await returnVisit.goto(address.href);
       await returnVisit.locator('#receipt').waitFor();
+      await returnVisit.goto(new URL('commission/',station).href);
+      await returnVisit.getByRole('tab',{name:'Frame drawer'}).click();
+      assert.equal(await returnVisit.getByRole('tabpanel').locator('[data-condition]').count(),4);
     }
     assert.deepEqual(faults,[]);
     assert.ok(traffic.some(request=>request.path===address.pathname));
@@ -114,7 +125,7 @@ async function visitor(engine,phone) {
     }
     console.log('Observed '+traffic.length+' same-origin read requests during the station visit.');
     console.log('PASS '+engine.name()+' '+(phone?'phone profile, animated gallery art and installed offline return':'desktop, reduced-motion gallery art')+
-      ', five signed decisions, handover download and fresh second-reader receipt.');
+      ', five signed decisions, handover download, fresh second-reader receipt and commissioning bench.');
   } finally {await browser.close();}
 }
 await visitor(firefox,false);

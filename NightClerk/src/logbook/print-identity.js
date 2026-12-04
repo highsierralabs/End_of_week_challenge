@@ -26,4 +26,3 @@ export function printEventIdentity(title,code) {
     }
   }`;
 }
-
