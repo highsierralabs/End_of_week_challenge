@@ -149,7 +149,16 @@ Measured (the tests assert these):
 | Two holes released from rest | turn back at 2.9 M | reach contact |
 | Kepler, e = 0.9, 1,000 periods | energy 3.3e-14, phase 1.1e-10 rad | energy 3.0e-15, phase 5.2e-11 rad, 1.4 percent of steps probed |
 
-### Rev 3 (build-out)
+### Rev 3 (2026-12-04): after the contract change (CCR-6)
+
+- [x] The S2 test measures the turning of the orbit under both laws (law 3 forced by replacing
+  the rule): 12.2 arcminutes under each.
+- [x] Diagnosis of T10's "Sun as a black hole" difference (3.4e-5 after ten years): the same
+  physics in two sets of coordinates. `harmonicToKerrSchild` and `kerrSchildToHarmonic` are
+  exported from `src/physics/orbits`; `join.test.ts` shows the agreement (1e-9) and the size of
+  the difference when the same numbers are used.
+
+### Rev 4 (build-out)
 
 Spin-orbit (1.5PN) and spin-spin (2PN) terms and spin precession (Kidder 1995), needed for
 honest spinning mergers; the general (not circular-orbit) tail. See `BACKLOG.md`.
@@ -295,3 +304,14 @@ honest spinning mergers; the general (not circular-orbit) tail. See `BACKLOG.md`
 - 2026-12-04 (Rev 2). The diagnostics' energy now uses the exact geodesic energy for a light
   body and its hole (`geodesicBindingEnergy`); for post-Newtonian pairs it is still the 1PN
   energy, so it varies at 2PN order although the force has 2PN terms.
+- 2026-12-04 (Rev 3). A 1 solar-mass hole in place of the Sun moves the planets as the Sun does,
+  but the same starting numbers mean a different orbit under law 2 than under law 3: a
+  harmonic radius is one gravitational radius less than the Kerr-Schild one, so the hole's
+  planet is on an orbit smaller by M at the same speed, its period shorter by 6 M / a, and it
+  runs ahead by 12 pi (M / a) radians per orbit. Measured in T10's scene after ten years
+  against that estimate: Mercury 3.40e-5 (4.1e-5), Venus 8.46e-6 (8.44e-6), Earth 3.97e-6
+  (3.86e-6). With every planet's starting state converted (`harmonicToKerrSchild`, mass of Sun
+  plus planet) the two runs agree to 9e-11 or better for every planet, Mercury 8e-12. So the
+  hole's motion, the planets pulling on each other, and Jupiter's share are not the cause; the
+  law is right and nothing in the forces was changed. For T10: convert the planets in the
+  hole's scene, or allow 1e-4 and say "a few parts in 100,000".

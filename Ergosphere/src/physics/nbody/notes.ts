@@ -61,7 +61,8 @@ const JOIN: string[] = BANDED
     'The exact law and the corrected Newtonian law describe positions in slightly different coordinates, which differ by about one gravitational radius, and are mixed between 1,000 and 2,000 gravitational radii from a hole. A body that passes through that band loses energy each time, from about 1 part in 10,000 of its orbital energy to a few parts in 1,000 for a very elongated orbit: a star that keeps passing there, such as S14 round the hole at the centre of our galaxy, slowly spirals in when it should not.',
   ]
   : [
-    'The exact law describes positions in slightly different coordinates from the other laws, differing by about one gravitational radius. Where a body on the exact paths is also pulled by a third body, that pull is applied as if the coordinates were the same.',
+    'The exact law describes positions in slightly different coordinates from the other laws, differing by about one gravitational radius (1.5 km for the Sun). So a planet given the same starting numbers round a star and round a hole of the same mass is on two very slightly different orbits: Mercury ends about 4 parts in 100,000 of its orbit apart after ten years.',
+    'Where a body on the exact paths is also pulled by a third body, that pull is applied as if the coordinates were the same.',
   ];
 
 export const notes: PhysicsNote[] = [

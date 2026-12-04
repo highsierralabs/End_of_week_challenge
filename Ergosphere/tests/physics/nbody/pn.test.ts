@@ -7,7 +7,7 @@ import { KNOWN_HOLES } from '../../../src/data/blackholes';
 import { DAYS_PER_CENTURY, planet } from '../../../src/data/solarsystem';
 import { S_STARS, sStarOrbit } from '../../../src/data/sstars';
 import { inSimUnits } from '../../../src/data/types';
-import { createIntegrator, newton, pnCircularOmega, pnPairs, pnShare, standardForces } from '../../../src/physics/nbody';
+import { createIntegrator, geodesicShare, newton, pnCircularOmega, pnPairs, pnShare, standardForces, type Force } from '../../../src/physics/nbody';
 import { elementsFromState, orbitalPeriod, periapsisAdvancePerOrbit, periodDecayRate, petersDaDt, petersDeDt, semiMajorAxis, semiMajorAxisForPeriod, stateFromElements, type OrbitElements } from '../../../src/physics/orbits';
 import { meanStep, trackPassages } from './track';
 import { pairWorld, relPos, relVel, separation } from './world';
@@ -38,7 +38,7 @@ describe('first post-Newtonian order', () => {
     expect(advance / periapsisAdvancePerOrbit(a, e, 1 + mass)).toBeCloseTo(1, 5);
   });
 
-  it('turns the orbit of S2 round Sagittarius A* by about 12 arcminutes per orbit', () => {
+  it('turns the orbit of S2 round Sagittarius A* by about 12 arcminutes per orbit, under law 3 and under law 2', () => {
     // GRAVITY Collaboration 2020, A&A 636, L5 (arXiv:2004.07187), abstract and equation 1: "we
     // robustly detect the SP of S2, delta phi = 12' per orbital period", from
     // 3 pi R_S / (a (1 - e^2)) = 12.1'. The orbit and the hole here are plan T09's (GRAVITY
@@ -49,22 +49,34 @@ describe('first post-Newtonian order', () => {
     const mass = inSimUnits(hole.mass);
     const orbit = sStarOrbit(s2, hole.mass.value, hole.distance.value);
     const e = s2.eccentricity.value;
-    // The published elements describe the orbit near its far point; start there.
-    const world = pairWorld({ kind: 'blackhole', mass }, { kind: 'probe', mass: 0 }, stateFromElements(planar(orbit.semiMajorAxis, e, Math.PI), mass));
-    // At its closest S2 is about 2,800 gravitational radii out: beyond the blend band, so this
-    // is law 3 in its test-body limit, not the geodesic law (contracts/physics.ts).
     expect(orbit.periapsis / mass).toBeGreaterThan(2000);
-    expect(pnShare(0, 'probe', mass, 'blackhole', orbit.periapsis)).toBe(1);
-    const passages = trackPassages(world, standardForces(), 1, 0, 2.6 * orbit.period);
-    expect(passages.times.length).toBe(3);
-    const arcmin = meanStep(passages.angles) / ARCSEC / 60;
-    expect(arcmin).toBeGreaterThan(11.9);
-    expect(arcmin).toBeLessThan(12.4);
     const formula = periapsisAdvancePerOrbit(orbit.semiMajorAxis, e, mass) / ARCSEC / 60;
-    // The formula is first order; at eccentricity 0.88 the next order is a few tenths of a percent.
-    expect(Math.abs(arcmin / formula - 1)).toBeLessThan(5e-3);
-    // The orbit takes 16 years (Gillessen et al. 2017, in T09's table).
-    expect(meanStep(passages.times) / orbit.period).toBeCloseTo(1, 2);
+    // Since the contract change of Rev 2 the contract's rule puts S2, a light body, on the
+    // hole's geodesics (law 2) at any distance. Law 3 in its test-body limit is forced here by
+    // replacing the rule, so that both are measured: the turning of an orbit does not depend on
+    // the coordinates, and the two laws must give the same.
+    const laws: [string, readonly Force[]][] = [
+      ['law 3', [newton({ geodesic: () => 0 }), pnPairs({ weight: () => 1 })]],
+      ['law 2', standardForces()],
+    ];
+    expect(geodesicShare(0, 'probe', mass, 'blackhole', orbit.periapsis)).toBe(1);
+    const found: number[] = [];
+    for (const [, forces] of laws) {
+      // The published elements describe the orbit near its far point; start there.
+      const world = pairWorld({ kind: 'blackhole', mass }, { kind: 'probe', mass: 0 }, stateFromElements(planar(orbit.semiMajorAxis, e, Math.PI), mass));
+      const passages = trackPassages(world, forces, 1, 0, 2.6 * orbit.period);
+      expect(passages.times.length).toBe(3);
+      const arcmin = meanStep(passages.angles) / ARCSEC / 60;
+      expect(arcmin).toBeGreaterThan(11.9);
+      expect(arcmin).toBeLessThan(12.4);
+      // The formula is first order; at eccentricity 0.88 the next order is a few tenths of a percent.
+      expect(Math.abs(arcmin / formula - 1)).toBeLessThan(5e-3);
+      // The orbit takes 16 years (Gillessen et al. 2017, in T09's table).
+      expect(meanStep(passages.times) / orbit.period).toBeCloseTo(1, 2);
+      found.push(arcmin);
+    }
+    // Law 3 stops at second order in the turning; law 2 has every order. They differ by a part in a thousand here.
+    expect(Math.abs(found[0]! / found[1]! - 1)).toBeLessThan(3e-3);
   });
 });
 

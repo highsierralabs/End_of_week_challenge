@@ -7,15 +7,17 @@ import { describe, expect, it } from 'vitest';
 import { type Vec3 } from '../../../src/contracts/math';
 import { LIGHT_RATIO, lawWeights } from '../../../src/contracts/physics';
 import { type World } from '../../../src/contracts/sim';
+import { SIM_TIME_S, YEAR_S } from '../../../src/contracts/units';
 import { KNOWN_HOLES } from '../../../src/data/blackholes';
+import { J2000_JD, planet, planetState } from '../../../src/data/solarsystem';
 import { S_STARS, sStarOrbit } from '../../../src/data/sstars';
 import { inSimUnits } from '../../../src/data/types';
 import { kerrHole } from '../../../src/physics/kerr/field';
 import { constantsOfMotion, momentumFromVelocity } from '../../../src/physics/kerr/geodesic';
 import { createIntegrator, diagnostics, geodesicBindingEnergy, kerrGeodesic, newton, pnPairs, pnShare, standardForces, type Force, type ShareRule } from '../../../src/physics/nbody';
-import { orbitalPeriod, stateFromElements, type OrbitElements } from '../../../src/physics/orbits';
+import { harmonicToKerrSchild, kerrSchildToHarmonic, orbitalPeriod, stateFromElements, type OrbitElements } from '../../../src/physics/orbits';
 import { trackPassages } from './track';
-import { makeWorld, pairWorld, relPos, relVel } from './world';
+import { makeWorld, pairWorld, relPos, relVel, type TestBody } from './world';
 
 const planar = (a: number, e: number, nu: number): OrbitElements => ({ p: a * (1 - e * e), e, inc: 0, node: 0, argp: 0, nu });
 
@@ -187,5 +189,86 @@ describe('what each law still does', () => {
       forces[2]!.accel(light, none);
       expect(Array.from(none)).toEqual([0, 0, 0, 0, 0, 0]);
     }
+  });
+});
+
+describe('the Sun as a star and as a black hole (Rev 3)', () => {
+  // Plan T10's scene, cut down to three planets: with the Sun a hole, each planet is on its
+  // geodesics (law 2, in Kerr-Schild coordinates); with the Sun a star, each is a
+  // post-Newtonian pair with it (law 3, in harmonic coordinates). Mercury for the strongest
+  // field, Venus, and Jupiter because it has weight enough to move the Sun.
+  const ids = ['mercury', 'venus', 'jupiter'] as const;
+  const YEARS_10 = (10 * YEAR_S) / SIM_TIME_S;
+  const build = (sun: 'star' | 'blackhole', convert: boolean): World => {
+    const bodies: TestBody[] = [{ kind: sun, mass: 1, pos: [0, 0, 0], vel: [0, 0, 0] }];
+    for (const id of ids) {
+      const mass = inSimUnits(planet(id).gm);
+      const s = planetState(id, J2000_JD);
+      const state = convert ? harmonicToKerrSchild(s.pos, s.vel, 1 + mass) : { pos: s.pos, vel: s.vel };
+      bodies.push({ kind: 'planet', mass, pos: [state.pos[0], state.pos[1], state.pos[2]], vel: [state.vel[0], state.vel[1], state.vel[2]] });
+    }
+    return makeWorld(bodies);
+  };
+  const after = (world: World): World => {
+    createIntegrator(world, standardForces()).step(YEARS_10);
+    return world;
+  };
+
+  it('are the same physics in two sets of coordinates: converted, the planets agree to 1e-9 after ten years', () => {
+    const star = after(build('star', false));
+    const hole = after(build('blackhole', true));
+    ids.forEach((id, k) => {
+      const i = k + 1;
+      const a = relPos(star, i, 0);
+      const mass = 1 + star.mass[i]!;
+      const b = kerrSchildToHarmonic(relPos(hole, i, 0), relVel(hole, i, 0), mass).pos;
+      const difference = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / Math.hypot(...a);
+      // Measured: Mercury 8e-12, Venus 9e-11, Jupiter 2e-11 (in T10's full scene).
+      expect(difference, id).toBeLessThan(1e-9);
+    });
+  });
+
+  it('given the same numbers they are two slightly different orbits: Mercury ends 4e-5 of its orbit away', () => {
+    // A harmonic radius is one gravitational radius (1.5 km for the Sun) less than the
+    // Kerr-Schild one. The same numbers under law 2 are therefore an orbit smaller by M with the
+    // same speed, whose period is shorter by 6 M / a: after N orbits the planet is ahead by
+    // 12 pi N M / a radians. For Mercury in ten years (41.5 orbits, M / a = 2.6e-8) that is
+    // 4e-5; for Venus 8e-6; for Jupiter 6e-8. This is what a comparison of the two scenes with
+    // unconverted starting values must allow for; it grows in proportion to the time.
+    const star = after(build('star', false));
+    const hole = after(build('blackhole', false));
+    const found = ids.map((_, k) => {
+      const a = relPos(star, k + 1, 0);
+      const b = relPos(hole, k + 1, 0);
+      return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / Math.hypot(...a);
+    });
+    const predicted = ids.map((id) => {
+      const a = inSimUnits({ value: planet(id).elements.a.at, unit: 'au', source: planet(id).elementsSource, status: 'measured' });
+      return (12 * Math.PI * YEARS_10) / (a * orbitalPeriod(a, 1));
+    });
+    // Mercury's orbit is eccentric and the estimate is for a circle: within a quarter.
+    expect(found[0]! / predicted[0]!).toBeGreaterThan(0.75);
+    expect(found[0]! / predicted[0]!).toBeLessThan(1.25);
+    expect(found[1]! / predicted[1]!).toBeCloseTo(1, 1);
+    expect(found[0]!).toBeGreaterThan(2e-5);
+    expect(found[0]!).toBeLessThan(6e-5);
+    // Jupiter, in step with the others to parts in ten million either way.
+    expect(found[2]!).toBeLessThan(2e-7);
+  });
+
+  it('converts there and back', () => {
+    const s = planetState('mercury', J2000_JD);
+    for (const mass of [1, 3e5]) {
+      const there = harmonicToKerrSchild(s.pos, s.vel, mass);
+      const back = kerrSchildToHarmonic(there.pos, there.vel, mass);
+      for (let c = 0; c < 3; c++) {
+        expect(back.pos[c]! / s.pos[c]!).toBeCloseTo(1, 12);
+        expect(back.vel[c]! / s.vel[c]!).toBeCloseTo(1, 12);
+      }
+    }
+    // The radius grows by exactly one gravitational radius.
+    const out = harmonicToKerrSchild([100, 0, 0], [0, 0.1, 0], 2);
+    expect(out.pos[0]).toBeCloseTo(102, 12);
+    expect(out.vel[1]).toBeCloseTo(0.102, 12);
   });
 });

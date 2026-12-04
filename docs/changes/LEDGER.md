@@ -341,3 +341,4 @@
 | EOWC-CHG-20261204-151 | Let Ergosphere worker systems integrate extra state on the integrator substeps (CCR-4) and send notices that are not refusals (CCR-5). |
 | EOWC-CHG-20261204-152 | Integrate the Ergosphere worker systems extra state with the bodies and send fallbacks and stuck steps as notices. |
 | EOWC-FIX-20261204-153 | Keep Ergosphere orbits from draining at the law join (light bodies follow the hole geodesics everywhere, CCR-6), add 2PN, 3.5PN and tail terms, and make IAS15 step control translation invariant. |
+| EOWC-CHG-20261204-154 | Convert harmonic to Kerr-Schild coordinates for Ergosphere orbits and test S2 under both laws of motion. |
