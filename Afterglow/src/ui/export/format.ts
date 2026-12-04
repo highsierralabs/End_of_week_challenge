@@ -57,6 +57,19 @@ export function wavBytes(seconds: number): number {
   return WAV_HEADER + Math.max(0, Math.round(seconds * WAV_RATE)) * 4;
 }
 
+/**
+ * The one size limit for song files, in bytes, for saving and for opening alike: a file the
+ * studio saves, it can open again. A full eight-track song is under 300 KB; the largest songs
+ * the review could build (24 clips of 2,048 notes) are about 6 MB. The limit only guards against
+ * reading something huge that cannot be a song.
+ */
+export const SONG_FILE_MAX_BYTES = 32_000_000;
+
+/** True when a song file of this many bytes is over the limit (and is neither saved nor read). */
+export function songFileTooLarge(bytes: number): boolean {
+  return !(Number.isFinite(bytes) && bytes >= 0 && bytes <= SONG_FILE_MAX_BYTES);
+}
+
 /** "0:07", "2:14", "1:02:03". Rounds to the nearest second; negatives and NaN read as 0:00. */
 export function formatTime(seconds: number): string {
   const total = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0;

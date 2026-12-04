@@ -5,8 +5,10 @@
 //
 // Before changing: only the first part of the file is touched (the caller passes the head and
 // appends the rest unchanged), which is safe only because the Segment's size is unknown or is
-// rewritten here, and because no SeekHead or Cues point at byte offsets after the Info. A file
-// with a SeekHead before its first Cluster is left alone (null), as is anything unexpected.
+// rewritten here, and because no SeekHead or Cues point at byte offsets after the Info. So the
+// whole run of top-level elements from the Segment's start to its first Cluster is read before
+// anything is written: a SeekHead or Cues anywhere in it, an element of unknown size, or a head
+// that ends before the first Cluster leaves the file alone (null), as does anything unexpected.
 
 const ID_EBML = 0x1a45dfa3;
 const ID_SEGMENT = 0x18538067;
@@ -15,6 +17,7 @@ const ID_INFO = 0x1549a966;
 const ID_TIMECODE_SCALE = 0x2ad7b1;
 const ID_DURATION = 0x4489;
 const ID_CLUSTER = 0x1f43b675;
+const ID_CUES = 0x1c53bb6b;
 
 interface Vint {
   /** The value with the length marker removed (sizes), or kept (ids). */
@@ -86,18 +89,26 @@ interface Located {
   duration: Element | null;
 }
 
-function locate(head: Uint8Array): Located | null {
+/**
+ * Find the Segment Info. With `whole`, also read every top-level element after it up to the first
+ * Cluster, and give null if any of them holds byte offsets (a SeekHead or Cues), has an unknown
+ * size, or runs past the head: growing the Info would then move bytes something points at, or
+ * bytes this function has not seen.
+ */
+function locate(head: Uint8Array, whole: boolean): Located | null {
   const ebml = readElement(head, 0);
   if (!ebml || ebml.id !== ID_EBML || ebml.unknown) return null;
   const segment = readElement(head, ebml.dataStart + ebml.size);
   if (!segment || segment.id !== ID_SEGMENT) return null;
+  let found: Located | null = null;
   let pos = segment.dataStart;
   while (pos < head.length) {
     const el = readElement(head, pos);
-    if (!el || el.id === ID_CLUSTER || el.id === ID_SEEKHEAD) return null;
+    if (!el || el.id === ID_SEEKHEAD || el.id === ID_CUES) return null;
+    if (el.id === ID_CLUSTER) return found;
     if (el.unknown) return null;
     if (el.id === ID_INFO) {
-      if (el.dataStart + el.size > head.length) return null;
+      if (found || el.dataStart + el.size > head.length) return null;
       let timecodeScale = 1_000_000;
       let duration: Element | null = null;
       let p = el.dataStart;
@@ -109,16 +120,18 @@ function locate(head: Uint8Array): Located | null {
         if (child.id === ID_DURATION) duration = child;
         p = child.dataStart + child.size;
       }
-      return { segment, info: el, timecodeScale, duration };
+      found = { segment, info: el, timecodeScale, duration };
+      if (!whole) return found;
     }
     pos = el.dataStart + el.size;
   }
-  return null;
+  // The head ended before the first Cluster: what follows was not seen.
+  return whole ? null : found;
 }
 
 /** The Duration a WebM head declares, in milliseconds, or null when it has none or is not WebM. */
 export function webmDurationMs(head: Uint8Array): number | null {
-  const at = locate(head);
+  const at = locate(head, false);
   if (!at || !at.duration) return null;
   const view = new DataView(head.buffer, head.byteOffset + at.duration.dataStart, at.duration.size);
   const units = at.duration.size === 8 ? view.getFloat64(0) : at.duration.size === 4 ? view.getFloat32(0) : NaN;
@@ -129,11 +142,13 @@ export function webmDurationMs(head: Uint8Array): number | null {
  * The head of a WebM file (its first bytes, enough to hold the Segment Info: 4 KB is plenty for
  * MediaRecorder's files) with a Duration of `durationMs` written in. The caller replaces the head
  * with the result and appends the rest of the file unchanged. Null when the file is not a WebM
- * this function understands; the caller then saves the file as it was.
+ * this function understands, or when a seek table or cue list before the first Cluster could be
+ * invalidated, or when the head ends before the first Cluster; the caller then saves the file as
+ * the recorder made it.
  */
 export function patchWebmDuration(head: Uint8Array, durationMs: number): Uint8Array<ArrayBuffer> | null {
   if (!Number.isFinite(durationMs) || durationMs <= 0) return null;
-  const at = locate(head);
+  const at = locate(head, true);
   if (!at) return null;
   const units = (durationMs * 1_000_000) / at.timecodeScale;
 

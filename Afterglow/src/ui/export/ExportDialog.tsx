@@ -58,7 +58,7 @@ export function ExportDialog({ app, open, onClose, focus = 'sound' }: ExportDial
         <SoundCard app={app} job={jobs.wav} autofocus={focus === 'sound'} />
         <LinkCard app={app} autofocus={focus === 'link'} />
         <VideoCard app={app} job={jobs.video} autofocus={focus === 'video'} />
-        <FileCard app={app} autofocus={focus === 'file'} />
+        <FileCard app={app} video={jobs.video} autofocus={focus === 'file'} />
       </div>
     </Sheet>
   );

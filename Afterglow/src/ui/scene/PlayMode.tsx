@@ -8,7 +8,8 @@
 // frame loop, not through signals or state, so a running song costs no re-render per frame. The
 // layer goes full screen with the Fullscreen API where allowed and is a fixed layer over the
 // page otherwise; leaving full screen by the browser's own means (Escape there) closes play mode,
-// because the Escape key never reaches the page while full screen.
+// because the Escape key never reaches the page while full screen. Play lifts the studio's section
+// loop (the whole song plays, not the first section over and over); closing gives it back.
 
 import { createPortal } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -17,6 +18,7 @@ import { PALETTES, SCENES } from '../../viz';
 import { Button, IconButton } from '../kit';
 import { type AppLike } from './app';
 import { nextScene, playProgress, resolveScene, wrapPalette } from './sceneMath';
+import { playWholeSong, restoreStudioLoop } from './transport';
 import { useStage } from './useStage';
 import './scene.css';
 
@@ -175,10 +177,21 @@ function PlayLayer({ app, onClose }: PlayModeProps) {
     return () => cancelAnimationFrame(raf);
   }, [store, host]);
 
+  // Whether play mode lifted the studio's loop to play the whole song: if so, closing puts it back.
+  const tookTransport = useRef(false);
+  const appRef = useRef(app);
+  appRef.current = app;
+  useEffect(() => () => {
+    if (tookTransport.current) restoreStudioLoop(appRef.current);
+  }, []);
+
   const togglePlay = (): void => {
     if (host.state !== 'running') void host.start();
     if (store.transport.peek().playing) store.stop();
-    else host.play(0);
+    else {
+      tookTransport.current = true;
+      playWholeSong(host);
+    }
   };
   const next = (): void => {
     const id = nextScene(sceneId, SCENE_IDS);

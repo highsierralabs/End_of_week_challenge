@@ -157,6 +157,13 @@ export function VideoCard({ app, job, autofocus }: VideoCardProps) {
           </span>
         </div>
       </div>
+      {effective.kind === 'section' && (
+        // Review finding B7, deferred: the engine cannot yet play a section a set number of times
+        // and end, so a looped video is cut by the clock and can catch the next pass's first beat.
+        <p class="ag-xcard__note">
+          A looped section is cut by the clock, so the end of the video may catch the first beat of the next time through.
+        </p>
+      )}
       {busy ? (
         <div class="ag-xwork">
           <Progress value={recordFraction(s)} label="Recording the video" tone="danger" />

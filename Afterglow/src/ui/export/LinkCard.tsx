@@ -4,10 +4,13 @@
 //
 // Before changing: the link is made again whenever the song changes, and encoding is
 // asynchronous, so an older result that arrives late must not replace a newer one (the `seq`
-// check); copying is attempted with the Clipboard API, and when the browser refuses, the field is
-// selected so the visitor can copy it themselves.
+// check). A ready link remembers the song it encodes, and Copy, Share and the field offer it only
+// while that song is still the current one: between opening another song and its link being
+// ready, the old link must never be handed out. Copying is attempted with the Clipboard API, and
+// when the browser refuses, the field is selected so the visitor can copy it themselves.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { type Song } from '../../contracts';
 import { shareUrl } from '../../state';
 import { Button } from '../kit';
 import { type AppLike } from '../scene/app';
@@ -24,7 +27,13 @@ export interface LinkCardProps {
   autofocus?: boolean;
 }
 
-type LinkState = { kind: 'making' } | { kind: 'ready'; url: string } | { kind: 'failed'; message: string };
+/** A link, once made, belongs to the song it encodes (`song`), and to no other. */
+type LinkState = { kind: 'making' } | { kind: 'ready'; url: string; song: Song } | { kind: 'failed'; message: string };
+
+/** The link to hand out for `current`: the ready link's, if it was made from this very song. */
+export function linkFor(link: LinkState, current: Song): string {
+  return link.kind === 'ready' && link.song === current ? link.url : '';
+}
 
 export function LinkCard({ app, base, autofocus }: LinkCardProps) {
   const song = app.store.song.value;
@@ -38,7 +47,7 @@ export function LinkCard({ app, base, autofocus }: LinkCardProps) {
     const where = base ?? location.origin + location.pathname;
     shareUrl(song, where).then(
       (url) => {
-        if (n === seq.current) setLink({ kind: 'ready', url });
+        if (n === seq.current) setLink({ kind: 'ready', url, song });
       },
       (e: unknown) => {
         if (n !== seq.current) return;
@@ -53,7 +62,8 @@ export function LinkCard({ app, base, autofocus }: LinkCardProps) {
     );
   }, [song, base]);
 
-  const url = link.kind === 'ready' ? link.url : '';
+  // Empty while the link for this song is still being made, even if an older one is ready.
+  const url = linkFor(link, song);
 
   const selectField = (): void => {
     const f = field.current;
@@ -63,9 +73,11 @@ export function LinkCard({ app, base, autofocus }: LinkCardProps) {
   };
 
   const copy = async (): Promise<void> => {
-    if (!url) return;
+    // Checked again at the press: the song may have changed since this render.
+    const text = linkFor(link, app.store.song.peek());
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(text);
       setStatus({ text: 'Link copied. Paste it anywhere to share the song.', tone: 'ok' });
     } catch {
       selectField();
@@ -75,9 +87,11 @@ export function LinkCard({ app, base, autofocus }: LinkCardProps) {
 
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const share = async (): Promise<void> => {
-    if (!url) return;
+    const current = app.store.song.peek();
+    const text = linkFor(link, current);
+    if (!text) return;
     try {
-      await navigator.share({ title: song.title, text: `${song.title}, made with Afterglow`, url });
+      await navigator.share({ title: current.title, text: `${current.title}, made with Afterglow`, url: text });
       setStatus({ text: 'Shared.', tone: 'ok' });
     } catch (e) {
       if ((e as { name?: string }).name !== 'AbortError') setStatus({ text: 'Sharing did not work here. Copy the link instead.', tone: 'warn' });
@@ -89,7 +103,7 @@ export function LinkCard({ app, base, autofocus }: LinkCardProps) {
       id="ag-export-link"
       icon="link"
       title="Link"
-      spec={link.kind === 'ready' ? `${formatCount(url.length)} characters` : undefined}
+      spec={url ? `${formatCount(url.length)} characters` : undefined}
       lead="The whole song is inside the link. Nothing is uploaded: whoever opens it hears this exact song, played in their own browser."
       status={link.kind === 'failed' ? link.message : status.text}
       statusTone={link.kind === 'failed' ? 'danger' : status.tone}
@@ -101,7 +115,7 @@ export function LinkCard({ app, base, autofocus }: LinkCardProps) {
           class="ag-input ag-xlink__field ag-num"
           type="text"
           readOnly
-          value={link.kind === 'making' ? 'Making the link...' : url}
+          value={link.kind === 'failed' ? '' : url || 'Making the link...'}
           onFocus={(e) => (e.currentTarget as HTMLInputElement).select()}
           spellcheck={false}
         />

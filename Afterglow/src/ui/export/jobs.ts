@@ -6,7 +6,8 @@
 // playing, plays the song from the top once, and restores the loop setting after), and owns the
 // one animating stage (an arbiter claim of rank "record"). Every path out of a recording, done,
 // failed or cancelled, must run its cleanup list, or a stage, a canvas or a listener is left
-// behind. Video frames are composed on a 2D canvas: each animation frame the stage draws the scene
+// behind; cancelling and a failure (the recorder's onError, or the host leaving 'running') run it
+// at once, from the warm-up on, so the next recording starts with nothing of this one left. Video frames are composed on a 2D canvas: each animation frame the stage draws the scene
 // on its own WebGL canvas, the frame is copied in the same task (the WebGL buffer is only
 // readable there), and the title card is drawn on top; the recorder captures the 2D canvas.
 
@@ -17,6 +18,7 @@ import { createStage } from '../../viz';
 import { toast } from '../kit';
 import { type AppLike } from '../scene/app';
 import { stageArbiter } from '../scene/arbiter';
+import { restoreStudioLoop } from '../scene/transport';
 import { registerStage } from '../scene/useStage';
 import { type ExportRange, formatBytes, rangeSeconds } from './format';
 import { IDLE, type RecordState, isBusy, recordStep } from './recording';
@@ -28,12 +30,10 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** The loop setting the studio had, for putting back after a recording. */
-function restoreLoop(app: AppLike): void {
-  const { store, host } = app;
-  const song = store.song.peek();
-  const index = song.sections.findIndex((s) => s.id === store.selection.peek().sectionId);
-  host.setLoop(store.loopSection.peek() && index >= 0 ? index : null);
+/** A message as a sentence: trimmed, with a full stop if it has no end mark of its own. */
+function asSentence(message: string): string {
+  const m = message.trim();
+  return /[.!?]$/.test(m) ? m : `${m}.`;
 }
 
 function rangeTitle(song: Song, range: ExportRange): string {
@@ -86,7 +86,13 @@ export function createWavJob(app: AppLike) {
       toast(`Saved ${fileName} (${formatBytes(blob.size)}).`, { tone: 'ok' });
     } catch (e) {
       if ((e as { name?: string }).name === 'AbortError') state.value = { ...WAV_IDLE, phase: 'cancelled' };
-      else state.value = { ...WAV_IDLE, phase: 'failed', message: errorText(e) };
+      else {
+        const message = errorText(e);
+        state.value = { ...WAV_IDLE, phase: 'failed', message };
+        // The dialog may have been closed while it rendered: say so where it can be seen, as a
+        // finished file is.
+        toast(`The WAV could not be made: ${message}`, { tone: 'danger' });
+      }
     } finally {
       clearInterval(timer);
       if (abort === controller) abort = null;
@@ -138,59 +144,33 @@ export function videoFormatName(): string {
 }
 
 /**
- * Seconds between the sample the engine renders now and the sample the speakers play now. The
- * visualizer follows what is heard (the host applies engine frames at the audible time), so the
- * scene runs this far behind the rendered sound; 52 ms in headless Chromium on the development
- * machine.
+ * The sound to record with the picture: the host's master output held back by its measured output
+ * lag (`alignedOutputStream`, plan T07 revision 2), since the picture shows what is heard, which
+ * trails what is rendered. One stream, owned and reused by the host: the recorder never stops its
+ * track. A host without it (a test double) gives its undelayed output.
  */
-export function outputLag(ctx: AudioContext): number {
-  let lag = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
-  const ts = typeof ctx.getOutputTimestamp === 'function' ? ctx.getOutputTimestamp() : null;
-  if (ts && typeof ts.contextTime === 'number' && typeof ts.performanceTime === 'number' && ts.performanceTime > 0 && ts.contextTime > 0) {
-    const audible = ts.contextTime + (performance.now() - ts.performanceTime) / 1000;
-    lag = ctx.currentTime - audible;
-  }
-  return Number.isFinite(lag) ? Math.min(0.3, Math.max(0, lag)) : 0;
+function recordedSound(app: AppLike): MediaStream {
+  const { host } = app;
+  return typeof host.alignedOutputStream === 'function' ? host.alignedOutputStream() : host.outputStream();
 }
 
 /**
- * The master output, delayed by the output lag, as a stream for the recorder: the recorded sound
- * then lines up with the recorded picture, which shows what the speakers were playing.
+ * Resolves after `n` animation frames, or at once when the recording is cleaned up first (the
+ * cleanup it adds to `cleanup` cancels the wait), so a cancelled warm-up needs no more frames.
  */
-function delayedOutput(app: AppLike): { stream: MediaStream; delay: number; dispose(): void } {
-  const { host } = app;
-  const ctx = host.context;
-  const node = host.node;
-  if (!ctx || !node) return { stream: host.outputStream(), delay: 0, dispose: () => undefined };
-  const delay = outputLag(ctx);
-  const line = ctx.createDelay(1);
-  line.delayTime.value = delay;
-  const dest = ctx.createMediaStreamDestination();
-  node.connect(line);
-  line.connect(dest);
-  return {
-    stream: dest.stream,
-    delay,
-    dispose() {
-      try {
-        node.disconnect(line);
-      } catch {
-        // Already gone with the context.
-      }
-      line.disconnect();
-      for (const t of dest.stream.getTracks()) t.stop();
-    },
-  };
-}
-
-function nextFrames(n: number): Promise<void> {
+function nextFrames(n: number, cleanup: (() => void)[]): Promise<void> {
   return new Promise((resolve) => {
     let left = n;
+    let raf = 0;
     const step = (): void => {
       if (--left <= 0) resolve();
-      else requestAnimationFrame(step);
+      else raf = requestAnimationFrame(step);
     };
-    requestAnimationFrame(step);
+    raf = requestAnimationFrame(step);
+    cleanup.push(() => {
+      cancelAnimationFrame(raf);
+      resolve();
+    });
   });
 }
 
@@ -198,7 +178,10 @@ export function createVideoJob(app: AppLike) {
   const state = signal<RecordState>(IDLE);
   /** The canvas being recorded, shown as the preview while a recording runs. */
   const preview = signal<HTMLCanvasElement | null>(null);
-  /** True while the page is hidden during a recording (the picture holds still then). */
+  /**
+   * True once the page was hidden during the latest recording (the picture held still then). It
+   * stays with the finished result and is cleared when the next recording starts.
+   */
   const hiddenWarning = signal(false);
   let last: VideoResult | null = null;
   let run = 0;
@@ -211,6 +194,7 @@ export function createVideoJob(app: AppLike) {
   async function start(opts: VideoOptions): Promise<void> {
     if (isBusy(state.peek())) return;
     dispatch({ type: 'start' });
+    hiddenWarning.value = false;
     const token = ++run;
     const live = (): boolean => token === run;
     const { store, host } = app;
@@ -224,9 +208,32 @@ export function createVideoJob(app: AppLike) {
           console.error(e);
         }
       }
-      hiddenWarning.value = false;
     };
     let rec: VideoRecording | null = null;
+    // Cancelling works from this moment, warm-up included: it stops the recorder if there is one
+    // and runs the cleanup list at once, so the stage claim and the studio's loop are back before
+    // a new recording can start. Stop and save is offered only once the recorder runs.
+    const handle: { stop(): Promise<void>; cancel(): void } = {
+      stop: () => Promise.resolve(),
+      cancel: () => {
+        if (rec) void rec.stop().catch(() => undefined);
+        clean();
+      },
+    };
+    current = handle;
+    // A failure while the job runs (the recorder gave up, or the audio host stopped): end the job
+    // here and now, release everything, and say what happened. Nothing is saved, since the
+    // recorder has no file to give. Late frames, timers and promises of this job then do nothing.
+    const abort = (message: string): void => {
+      if (!live()) return;
+      run++;
+      current = null;
+      host.stop();
+      if (rec) void rec.stop().catch(() => undefined);
+      clean();
+      preview.value = null;
+      dispatch({ type: 'fail', message: `${asSentence(message)} Nothing was saved.` });
+    };
 
     try {
       if (!canRecordVideo()) throw new Error('This browser cannot record video. You can still download the sound as a WAV.');
@@ -234,6 +241,12 @@ export function createVideoJob(app: AppLike) {
       if (host.state !== 'running') throw new Error(host.error || 'The sound could not start, so there is nothing to record.');
       await host.resume();
       if (!live()) return;
+      // Without a running host there is no sound to record and no clock to end on: a fault, or a
+      // host let go, ends the recording at once (the host closes its context on a fault).
+      const offState = host.onState?.(() => {
+        if (host.state !== 'running') abort(host.error || 'The sound stopped.');
+      });
+      if (offState) cleanup.push(offState);
 
       const { width: W, height: H } = opts.size;
       // The scene is drawn at exactly the video's size on a canvas laid out at that size (one
@@ -296,9 +309,9 @@ export function createVideoJob(app: AppLike) {
       host.panic();
       const section = opts.range.kind === 'section' ? opts.range.section : 0;
       host.setLoop(opts.range.kind === 'section' ? section : null);
-      cleanup.push(() => restoreLoop(app));
+      cleanup.push(() => restoreStudioLoop(app));
       // A few frames first, so the video's first frame is a picture, not an empty canvas.
-      await nextFrames(3);
+      await nextFrames(3, cleanup);
       if (!live()) {
         clean();
         return;
@@ -306,16 +319,15 @@ export function createVideoJob(app: AppLike) {
 
       const music = rangeSeconds(song, opts.range);
       const expected = music + VIDEO_TAIL_SECONDS;
-      const sound = delayedOutput(app);
-      cleanup.push(() => sound.dispose());
       const recording = recordVideo({
         canvas: out,
-        audio: sound.stream,
+        audio: recordedSound(app),
         fps: VIDEO_FPS,
         videoBitsPerSecond: opts.size.bitsPerSecond,
         onProgress: (s) => {
           if (live()) dispatch({ type: 'tick', elapsed: s });
         },
+        onError: (e) => abort(e.message || 'The recording failed.'),
       });
       rec = recording;
       recStart = performance.now();
@@ -374,18 +386,14 @@ export function createVideoJob(app: AppLike) {
         })();
         return finishing;
       };
-      current = {
-        stop: finish,
-        cancel: () => {
-          host.stop();
-          void recording.stop().catch(() => undefined);
-          clean();
-        },
-      };
+      handle.stop = finish;
     } catch (e) {
       if (rec) void rec.stop().catch(() => undefined);
       clean();
-      if (live()) dispatch({ type: 'fail', message: errorText(e) });
+      if (live()) {
+        current = null;
+        dispatch({ type: 'fail', message: errorText(e) });
+      }
     }
   }
 
@@ -420,6 +428,7 @@ export function createVideoJob(app: AppLike) {
       if (!isBusy(state.peek())) {
         state.value = IDLE;
         preview.value = null;
+        hiddenWarning.value = false;
       }
     },
   };

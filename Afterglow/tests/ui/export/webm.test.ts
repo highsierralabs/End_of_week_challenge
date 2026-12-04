@@ -128,6 +128,39 @@ describe('patchWebmDuration', () => {
     expect(patchWebmDuration(src, 0)).toBeNull();
     expect(patchWebmDuration(src, Number.NaN)).toBeNull();
   });
+
+  // Review finding B21 (ui-review-b): the walk stopped at Info, so a seek table between Info and
+  // the first Cluster was moved past without being seen, and its offset then pointed short.
+  it('a pre-cluster seek table prevents duration insertion after Info (review B21)', () => {
+    // SeekPosition is segment-relative: Info (5 bytes) + SeekHead (19) = Cluster at offset 24.
+    const head = Uint8Array.from([
+      0x1a, 0x45, 0xdf, 0xa3, 0x80, 0x18, 0x53, 0x80, 0x67, 0xff,
+      0x15, 0x49, 0xa9, 0x66, 0x80,
+      0x11, 0x4d, 0x9b, 0x74, 0x8e,
+      0x4d, 0xbb, 0x8b, 0x53, 0xab, 0x84, 0x1f, 0x43, 0xb6, 0x75, 0x53, 0xac, 0x81, 24,
+      0x1f, 0x43, 0xb6, 0x75, 0x80,
+    ]);
+    const patched = patchWebmDuration(head, 1000);
+    // Returning null makes the caller retain the original. Check where the actual pointer lands.
+    const result = patched ?? head;
+    const clusterAt = result.length - 5 - 10;
+    const seekPosition = result[result.length - 6];
+    expect(seekPosition).toBe(clusterAt);
+  });
+
+  it('leaves the file alone when Cues, an unknown size or the end of the head comes before the first Cluster', () => {
+    const cues = el([0x1c, 0x53, 0xbb, 0x6b], [1, 2, 3]);
+    expect(patchWebmDuration(file([...info(), ...cues, ...TRACKS, ...CLUSTER]), 1000)).toBeNull();
+    const seekHead = el([0x11, 0x4d, 0x9b, 0x74], [1, 2, 3]);
+    expect(patchWebmDuration(file([...info(), ...TRACKS, ...seekHead, ...CLUSTER]), 1000)).toBeNull();
+    const openTracks = el([0x16, 0x54, 0xae, 0x6b], el([0xae], [1, 2, 3, 4, 5]), { unknown: true });
+    expect(patchWebmDuration(file([...info(), ...openTracks, ...CLUSTER]), 1000)).toBeNull();
+    // Info and Tracks whole, but the head stops before any Cluster.
+    expect(patchWebmDuration(file([...info(), ...TRACKS]), 1000)).toBeNull();
+    // The length can still be read from such a head.
+    const zero = [0, 0, 0, 0, 0, 0, 0, 0];
+    expect(webmDurationMs(file([...info({ duration: zero }), ...TRACKS]))).toBe(0);
+  });
 });
 
 describe('withWebmDuration', () => {

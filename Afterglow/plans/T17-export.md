@@ -1,7 +1,7 @@
 ---
 id: T17
 title: Scene view, play mode, export and share
-status: in-progress
+status: done
 owner: Opus
 owns:
   - src/ui/export/
@@ -156,8 +156,30 @@ in the video card's text if the looped range is offered meanwhile.
 
 Progress:
 
-- [ ] B15, A17 and B4
-- [ ] A5 and B6, A25 and B10, B9
-- [ ] A2 and B2, B16, B20, B21
-- [ ] A20 and B13, against the revised host
-- [ ] the first version's browser checks (the scripts in `shots/t17/`) still pass at both sizes
+- [x] B15, A17 and B4
+- [x] A5 and B6, A25 and B10, B9
+- [x] A2 and B2, B16, B20, B21
+- [x] A20 and B13, against the revised host
+- [x] the first version's browser checks (the scripts in `shots/t17/`) still pass at both sizes
+
+Decision log (Revision 2):
+
+Every finding of this plan was fixed; none declined. Each demonstration is in `tests/ui/export/` or
+`tests/ui/scene/` under its reviewer's title with "(review <id>)" added, its assertion as written;
+a finding by reading got a test of its steps on the real handlers and a check in the browser
+(`shots/t17/rev2.mjs`, 16 checks at each size).
+
+- 2026-12-03 B15 fixed (`tests/ui/scene/transport.test.ts`: "play from the start advances beyond a previously looped first section (review B15)"). New `src/ui/scene/transport.ts`: `playWholeSong` lifts the loop (`setLoop(null)`) before `play(0, 0)`; `restoreStudioLoop` gives the store's setting back (moved here from jobs.ts, which uses it too). Play mode restores it when it closes, only if its own Play took the transport. The reviewer's demonstration drives the engine with the old messages (loop 0, then play), so it cannot pass from the view; the moved test replays the messages play mode now sends, through a host stand-in that maps `setLoop` and `play` one to one to the engine's `loop` and `play` messages as the audio host does, against the real engine, with the same assertion. Browser: with the studio's loop on the Intro, play mode was in section 1 at 9.5 s (Intro is 8 s), and after closing it studio play was still in section 0 at 9.5 s.
+- 2026-12-03 A17 and B4 fixed (`tests/ui/export/cards.test.ts`: "copy during re-encoding never shares the previous song (review B4)", "a link copied right after opening another song is that song's, or nothing (review A17)"). A ready link holds the Song object it encodes; `linkFor(link, song)` gives the URL only while that very object is current. Copy, Share, the length and the field use it at render, and Copy and Share check `store.song.peek()` again at the press, since a render can be older than the song. Browser: a Copy pressed by script in the same task as `store.load` found the button still enabled (no re-render yet) and copied nothing; pressed normally after opening a file, the link decoded to the new song.
+- 2026-12-03 A5 and B6 fixed ("no song file is opened while a video records, even one chosen before it began (review A5, B6)"). `FileCard` takes the dialog's video job (`video`, only its `state` signal, so the card does not load jobs.ts): while it is busy, Open and the picker are disabled with a note saying why, and a read that finishes after a recording began is refused with a message.
+- 2026-12-03 A25 and B10 fixed (`tests/ui/export/jobs.test.ts`: "cancel during preparation releases the recording stage without another frame (review A25)", "a cancelled preparation cannot reset the next recording loop (review B10)"). The job's cancel handle is installed synchronously when the job starts and runs the cleanup list at once; the three-frame warm-up registers its own cleanup, so a cancel ends the wait without more frames, and the studio's loop is back before a retry can start.
+- 2026-12-03 B9 fixed ("the most recent file choice wins even when the earlier read finishes last (review B9)"). Each file choice takes a number; a read applies, or speaks, only if no newer choice was made and the card is still mounted (unmount bumps the number). No await was added before the read, so a fast read still loads within one microtask.
+- 2026-12-03 A2 and B2 fixed ("the file card reopens its own legal dense song (review B2)", "the file picker reopens a legal exported song (review A2)"). One limit for saving and opening, `SONG_FILE_MAX_BYTES` (32,000,000) in format.ts: saving measures the Blob and refuses over it with a message; opening refuses over it unread. 32 MB because clips per track are not bounded, so no file size follows from the song contract; the reviewers' largest legal songs were 5.8 and 5.9 MB, pretty-printed by `songToFile` (indent 2). The save status now reports the Blob's bytes, not the string's characters.
+- 2026-12-03 B16 fixed ("a failed background WAV announces the error outside the card (review B16)"). A failed render toasts "The WAV could not be made: <reason>" (tone danger), like a finished one; a cancel does not.
+- 2026-12-03 B20 fixed ("a saved recording keeps the warning that its picture froze (review B20)"). `hiddenWarning` is cleared when the next recording starts (and by `reset`), not by the cleanup, so the done card keeps it.
+- 2026-12-03 B21 fixed (`tests/ui/export/webm.test.ts`: "a pre-cluster seek table prevents duration insertion after Info (review B21)"). `locate` now reads every top-level element from the Segment's start to the first Cluster before anything is written: a SeekHead or Cues anywhere there, an element of unknown size, or a head ending before the first Cluster leaves the file exactly as recorded. `webmDurationMs` still reads a head without a Cluster. Chromium's own files are still patched: 18.01 s in the header on load (check.mjs, both sizes).
+- 2026-12-03 A20 and B13 fixed ("encoder failure reaches the recording card immediately (review A20)", "an audio host fault ends the recording with an error (review B13)"), against src/audio as it stood with plans/T07-audio-host.md `done` (Revision 2). Relied on: `recordVideo`'s optional `onError` (called once while recording; `stop()` rejects with the same error), and `host.onState` firing when `state` changes, with `state` 'failed' and `error` set after a worklet fault (the context closed). The job's `abort` ends at once: stops the transport and the recorder, runs the cleanup, drops the preview and fails with "<reason>. Nothing was saved."; it subscribes to `onState` from the moment the host runs (warm-up included) and aborts when `state` is anything but 'running', so a contextState notice alone does not end it. `host.onState?.()` is called optionally so a host stand-in without it (the reviewers' rigs) still records. Browser: a simulated encoder error (an `error` event on the MediaRecorder 2 s in) and a real worklet fault (a malformed song posted to the node) each ended the recording with the message, no download, the transport stopped and the view animating again.
+- 2026-12-03 B7 not attempted (deferred by the orchestrator). The looped range stays on offer; the video card says under it: "A looped section is cut by the clock, so the end of the video may catch the first beat of the next time through."
+- 2026-12-03 The recorded sound is now `host.alignedOutputStream()` (the host's master output through its measured output delay), replacing this plan's own DelayNode from `host.node` (orchestrator's direction: one implementation, in the host). The host owns the stream and the recorder never stops its track, so nothing is disposed per recording. A host without it falls back to `outputStream()`.
+- 2026-12-03 Picture-to-sound offset measured both ways (positive: the picture is late; 30 fps, so one frame is 33 ms). In the browser (`dev/scene.tsx` syncCheck: `decodeAudioData` and `<video>` seeks, brightness rises against sound onsets, three windows) and on the files' own timestamps (`shots/t17/sync-ffmpeg.mjs`: the timestamp handling of `shots/t07r2-align-ffmpeg.mjs`, audio padded onto the timeline with `aresample=async=1:first_pts=0`, frames at their pts, the same cross-correlation; the T07 script itself found 0 white flashes in a scene video, so its flash pairing does not apply here). This plan's own delay: 720p +5 / -15 ms, vertical -15 / -40 ms (browser / timestamps). `alignedOutputStream()`: 720p +15 / -10 ms and a second take -15 / -30 ms, vertical -15 / -30 to -35 ms. The files' audio tracks start 30 to 39 ms in, which the browser method ignores; the two methods differ by 15 to 25 ms, every reading lies within 40 ms of zero and inside the orchestrator's bounds (45 ms sound-first to 125 ms picture-first), so the host's stream stays and no constant was tuned. The earlier "52 ms" lag and "+-15 ms after the fix" (first version, above) were browser-method numbers. Other agents' slow tests were running on the machine during these takes.
+
