@@ -57,7 +57,8 @@ The orchestrator writes this one itself: it is the test that judges what the bui
 - [x] `smoke: PASS` on the first version: a build of an export of commit 5723835 (demos wired
   in), 2026-12-03 20:50, 36 s, every check in all three passes. On the same export
   `npm run check` passed as CI runs it: 59 files, 994 tests.
-- [ ] `shot.mjs` and `clip.mjs` for the README's pictures and lead clip
+- [x] `shot.mjs` and `clip.mjs` for the README's pictures and lead clip (2026-12-04, from a build of
+  the verified HEAD: eight pictures under 300 kB each, the clip 3.51 MB)
 
 ## Decision log
 
@@ -83,3 +84,8 @@ The orchestrator writes this one itself: it is the test that judges what the bui
 - 2026-12-03. The space-bar rule is checked as a visitor meets it: after a click or a tap on the
   step grid Space plays and changes no step; with the grid reached by keyboard it toggles a
   step and does not play. The check undoes exactly the edits it made.
+- 2026-12-04. The pictures and the clip are taken of the running studio with real audio, never
+  composed by hand. The clip's frames are JPEG screenshots (PNG halved the rate at which frames
+  could be taken), resampled to 10 per second; the scene's film grain made the GIF too large
+  until a denoise ran before the palette (see the numbers in `clip.mjs`).
+- 2026-12-04. The smoke test writes a part with "Write this part" at both sizes and undoes it.
