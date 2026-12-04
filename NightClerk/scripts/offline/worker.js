@@ -4,6 +4,12 @@ const scope = self.registration.scope;
 const namespace = 'night-clerk:' + scope + ':';
 const current = namespace + __STATION_REVISION__;
 const assets = new Map(catalogue.map(([path, integrity]) => [new URL(path, scope).href, integrity]));
+// Pages resolves each published directory to its index document. Navigation
+// queries remain visible in the address bar while these cache keys stay stable.
+const documents = new Map(['index.html','commission/index.html'].flatMap(path=>{
+  const file=new URL(path,scope);
+  return [[file.href,file.href],[new URL('./',file).href,file.href]];
+}));
 
 function checkedRequest(url) {
   return new Request(url,{integrity:assets.get(url),cache:'reload'});
@@ -48,8 +54,9 @@ self.addEventListener('fetch', event => {
   const url=new URL(event.request.url);
   // Retry fragments identify a fresh ES module load of the same verified file.
   url.hash='';
-  if (event.request.mode==='navigate' && (url.origin+url.pathname===scope || url.origin+url.pathname===scope+'index.html')) {
-    url.href=scope+'index.html';
+  if (event.request.mode==='navigate') {
+    const document=documents.get(url.origin+url.pathname);
+    if(document) url.href=document;
   }
   if (!assets.has(url.href)) return;
   event.respondWith(caches.open(current).then(async cache=>(await cache.match(url.href)) || fetch(event.request)));
