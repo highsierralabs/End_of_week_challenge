@@ -318,7 +318,7 @@ summary svg {
   background: #fbfaf5;
   min-width: 0;
 }
-.reading summary {
+.reading > summary {
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -328,10 +328,10 @@ summary svg {
   font-size: 13px;
   list-style: none;
 }
-.reading summary::-webkit-details-marker {
+.reading > summary::-webkit-details-marker {
   display: none;
 }
-.reading summary:hover,
+.reading > summary:hover,
 .order:hover {
   background: #edf1e9;
 }
@@ -355,7 +355,7 @@ summary svg {
 .reading[data-seen] .reading-state {
   color: #30644e;
 }
-.reading[open] summary > svg {
+.reading[open] > summary > svg {
   transform: rotate(180deg);
 }
 .reading-body {
@@ -794,7 +794,7 @@ dialog::backdrop {
   .checks {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .reading summary {
+  .reading > summary {
     padding: 8px;
     gap: 5px;
   }
@@ -804,7 +804,7 @@ dialog::backdrop {
   .reading[data-seen] .reading-state::before {
     content: '✓ ';
   }
-  .reading summary {
+  .reading > summary {
     flex-wrap: wrap;
   }
   .reading-state {
@@ -862,3 +862,7 @@ dialog::backdrop {
     transition-duration: 0.01ms !important;
   }
 }
+
+.checks > .reading[open] { grid-column: 1 / -1; }
+.checks > .reading[open] > .reading-body { max-width: 72ch; }
+

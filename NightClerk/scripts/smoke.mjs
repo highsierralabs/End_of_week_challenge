@@ -23,7 +23,7 @@ async function exercise(viewport,mobile) {
     assert.equal(await page.locator('#sign').isDisabled(),true);
     assert.equal(await page.getByText(slip.finding,{exact:true}).count(),0);
     const checks=page.locator('.left-col details.reading');
-    for(const el of await checks.all()) await el.locator('summary').click();
+    for(const el of await checks.all()) await el.locator(':scope > summary').click();
     await page.waitForFunction(()=>[...document.querySelectorAll('.left-col details.reading')].every(el=>el.dataset.seen==='true'));
     await page.getByRole('button',{name:'Zoom 2 times'}).click();
     await page.getByRole('slider').focus();

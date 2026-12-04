@@ -221,3 +221,4 @@
 | EOWC-CHG-20261204-031 | Add a pocket field manual with source-path diagrams and an interactive, credited NIST WWV clock comparison. |
 | EOWC-CHG-20261204-032 | Keep twelve shifts on the device, offer spoiler-free seeded links and export a standalone illustrated dawn handover. |
 | EOWC-DOC-20261204-033 | Plan numeric comparison nights, evidence annotations, multi-edition shift selection and optional strip sonification; document the independent exhibit interface. |
+| EOWC-CHG-20261204-034 | Illustrate all eighteen outpost returns with their input, carrier, clock and meaningful mark positions; expand open evidence on phones. |

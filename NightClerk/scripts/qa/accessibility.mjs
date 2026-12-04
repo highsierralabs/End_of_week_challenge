@@ -28,7 +28,7 @@ try {
   });
   await page.goto(server.url);
   await audit(page, 'phone duty desk');
-  await page.locator('.reading summary').first().tap();
+  await page.locator('.reading > summary').first().tap();
   await page.waitForFunction(() => document.querySelector('details.reading').dataset.seen);
   const read = page.locator('.reading-state').first();
   assert.equal(await read.isVisible(), true);
@@ -38,7 +38,7 @@ try {
   await page.getByRole('button', { name: 'Review event 01' }).tap();
   const dialog = page.getByRole('dialog');
   await dialog.getByText('Read traces as text').tap();
-  await dialog.locator('.reading summary').nth(1).tap();
+  await dialog.locator('.reading > summary').nth(1).tap();
   assert.equal(await dialog.locator('.follow .count').textContent(), '1 / 4 read before signing');
   await audit(page, 'sealed slip');
   await page.getByRole('button', { name: 'Close', exact: true }).tap();

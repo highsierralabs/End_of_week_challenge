@@ -2,6 +2,7 @@ import { blankShift, nightCode, newSeed, ORDERS, readShift, writeShift } from '.
 import { makeNight } from './cases.js';
 import { mountRecorder } from './recorder.js';
 import { mountStation } from './station.js';
+import { mountWitness } from './witness/witness.js';
 import { mountFieldGuide } from './field-guide/guide.js';
 import { html, number } from './desk/format.js';
 import { icon } from './desk/icons.js';
@@ -101,6 +102,7 @@ function render(focus = false) {
       mountRecorder(document.querySelector('#recorder'), slips[i])
     );
     if (typeof cleanup === 'function') activeRecorder = cleanup;
+    mountEvidence(document.querySelector('.follow'), slips[i]);
     listenChecks(document.querySelector('.follow'), i);
     document.querySelectorAll('input[name="call"]').forEach((r) =>
       r.addEventListener('change', () => {
@@ -146,10 +148,21 @@ function render(focus = false) {
   if (focus) /** @type {HTMLElement} */ (document.querySelector('#work-title'))?.focus();
 }
 
+function mountEvidence(root, slip) {
+  const outpost = root.querySelector('details[data-id="outpost"]');
+  if(!outpost) return;
+  outpost.addEventListener('toggle',()=>{
+    if(!outpost.open || outpost.querySelector('.exhibit-slot')) return;
+    const slot=document.createElement('div');
+    slot.className='exhibit-slot';
+    outpost.querySelector('.reading-body').append(slot);
+    mountWitness(slot,slip);
+  });
+}
 function listenChecks(root, index) {
   root.querySelectorAll('details.reading').forEach((el) =>
     el.addEventListener('toggle', () => {
-      if (!el.open || state.opened[index].includes(el.dataset.id)) return;
+      if (!root.isConnected || !el.open || state.opened[index].includes(el.dataset.id)) return;
       state.opened[index].push(el.dataset.id);
       el.dataset.seen = 'true';
       el.querySelector('.reading-state').textContent = 'Read';
@@ -277,6 +290,7 @@ function review(index) {
   );
   const cleanup = /** @type {unknown} */ (mountRecorder(modal.querySelector('#review-recorder'), slip));
   if (typeof cleanup === 'function') modalRecorder = cleanup;
+  mountEvidence(modal.querySelector('.follow'),slip);
   // The screen can display fresh readings here. The signed slip preserves what was read before the call.
 }
 render();
