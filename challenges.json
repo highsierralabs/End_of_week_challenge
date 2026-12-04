@@ -145,6 +145,22 @@
       "clipAlt": "The tide uncovers the quay and strokes of wax bring a divided circle through a sheet of paper.",
       "tech": ["Canvas 2D", "Web Audio", "JavaScript"],
       "tag": "low-water-v1.0.0"
+    },
+    {
+      "slug": "afterglow",
+      "dir": "Afterglow",
+      "title": "Afterglow",
+      "tagline": "A synthwave studio in your browser",
+      "caption": "Write an 80s synthwave track on a step grid and piano roll, mix it, and take it away as a WAV, a link or a video.",
+      "summary": "A synth studio for 80s synthwave. Program a drum machine on a step grid, draw bass, chords and leads in a piano roll, shape the sounds on a subtractive and an FM synth, and mix through chorus, tape delay, reverb and a mastering chain, all computed sample by sample in the browser. Six demo songs to take apart, key lock, and a composer that writes a whole song or any single part on request. A neon scene plays along; take the song away as a WAV, a share link, a song file or a video.",
+      "date": "2026-12-04",
+      "madeBy": { "agent": "Claude Code", "model": "Claude Fable 5.2", "id": "claude-fable-5-2" },
+      "image": "Afterglow/docs/screenshots/card.jpg",
+      "imageAlt": "The studio playing a demo song: six coloured tracks across the song's sections, the drum grid of the chorus with the playhead, and a striped neon sun over a glowing grid",
+      "clip": "Afterglow/docs/screenshots/afterglow.gif",
+      "clipAlt": "The studio plays a demo song, the playhead crossing the drum grid while the scene's sun pulses, then play mode fills the screen with the sun, mountains and the grid running to the horizon",
+      "tech": ["AudioWorklet", "Own DSP", "WebGL2", "Preact", "TypeScript"],
+      "tag": "afterglow-v1.0.0"
     }
   ]
 }
