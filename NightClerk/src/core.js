@@ -1,3 +1,4 @@
+import {isValidMargins} from './margins/margin.js';
 /** @typedef {import('./types.js').Call} Call */
 /** @typedef {import('./types.js').Shift} Shift */
 export const SHIFT_SIZE = 5;
@@ -36,6 +37,7 @@ export function validShift(value) {
     && Array.isArray(value.calls) && value.calls.length <= SHIFT_SIZE
     && value.calls.every(call => ORDERS.some(order => order.id === call))
     && Array.isArray(value.opened) && value.opened.length === SHIFT_SIZE
+    && isValidMargins(value.margins,value.opened)
     && value.opened.every(ids => Array.isArray(ids) && ids.length <= 32
       && ids.every(id => typeof id === 'string' && /^[a-z0-9-]{1,64}$/.test(id)));
 }

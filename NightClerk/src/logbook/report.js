@@ -1,6 +1,7 @@
 import { ORDERS, nightCode } from '../core.js';
 import { html, number } from '../desk/format.js';
 import {crewReply} from '../day-crew/reply.js';
+import {marginSummary} from '../margins/margin.js';
 const label = (id) => ORDERS.find((o) => o.id === id).label;
 function traceFigure(slip) {
   const lines = slip.channels.map((c, i) => {
@@ -73,7 +74,7 @@ export function handoverDocument(shift, slips) {
       '</p><p><b>Deciding evidence.</b> ' +
       html(s.decisive) +
       '</p><blockquote>'+html(reply.note)+'<br>— '+html(reply.author)+'</blockquote>' +
-      checks +
+      marginSummary(shift,i,s) + checks +
       '</article>'
     );
   });

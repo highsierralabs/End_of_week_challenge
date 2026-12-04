@@ -2,6 +2,7 @@ import { blankShift, nightCode, newSeed, ORDERS, readShift, writeShift } from '.
 import { makeNight } from './cases.js';
 import { mountRecorder } from './recorder.js';
 import {mountListening} from './listen/listen.js';
+import {mountMargin,marginSummary} from './margins/margin.js';
 import { mountStation } from './station.js';
 import { mountWitness } from './witness/witness.js';
 import {getExhibit,mountExhibit} from './exhibits/exhibit.js';
@@ -29,7 +30,7 @@ const requestedCode = new URL(location.href).searchParams.get('night');
 const requestedSeed = readCode(requestedCode);
 const saved = readShift(storage);
 const hasProgress = (shift) =>
-  shift && (shift.calls.length > 0 || shift.opened.some((ids) => ids.length));
+  shift && (shift.calls.length > 0 || shift.opened.some((ids) => ids.length) || shift.margins?.some(m=>m.note || m.cited.length));
 const askBeforeSwitch =
   requestedSeed !== null &&
   saved &&
@@ -44,6 +45,7 @@ let slips = makeNight(state.seed);
 let lastFocus = null;
 let modalRecorder = null;
 let activeRecorder = null;
+let releaseMargin = null;
 
 function store() {
   shelf.keep(state);
@@ -54,6 +56,8 @@ function store() {
 function render(focus = false) {
   activeRecorder?.();
   activeRecorder = null;
+  releaseMargin?.();
+  releaseMargin=null;
   const i = state.calls.length;
   const dawn = i === slips.length;
   const time = dawn ? '06:10' : slips[i].time;
@@ -89,7 +93,7 @@ function render(focus = false) {
         slipHead(slips[i], i) +
         '<div id="recorder"></div>' +
         evidence(slips[i], state.opened[i]) +
-        '</div><aside class="right-col">' +
+        '<div id="margin"></div></div><aside class="right-col">' +
         choices() +
         docket(slips, state) +
         '</aside>') +
@@ -104,6 +108,7 @@ function render(focus = false) {
     activeRecorder = mountStrip(document.querySelector('#recorder'), slips[i]);
     mountEvidence(document.querySelector('.follow'), slips[i]);
     listenChecks(document.querySelector('.follow'), i);
+    releaseMargin=mountMargin(document.querySelector('#margin'),slips[i],state,i,store);
     document.querySelectorAll('input[name="call"]').forEach((r) =>
       r.addEventListener('change', () => {
         document.querySelector('#sign').removeAttribute('disabled');
@@ -181,6 +186,7 @@ function listenChecks(root, index) {
     el.addEventListener('toggle', () => {
       if (!root.isConnected || !el.open || state.opened[index].includes(el.dataset.id)) return;
       state.opened[index].push(el.dataset.id);
+      document.dispatchEvent(new CustomEvent('nc:reading'));
       el.dataset.seen = 'true';
       el.querySelector('.reading-state').textContent = 'Read';
       root.querySelector('.count').textContent =
@@ -307,7 +313,7 @@ function review(index) {
         : '<p class="signed-note">Signed · ' +
           ORDERS.find((o) => o.id === state.calls[index]).label +
           '. The day crew reviews this at dawn.</p>') +
-      '<div id="review-recorder"></div>' +
+      marginSummary(state,index,slip) + '<div id="review-recorder"></div>' +
       evidence(slip, state.opened[index], true),
   );
   modalRecorder = mountStrip(modal.querySelector('#review-recorder'), slip);
