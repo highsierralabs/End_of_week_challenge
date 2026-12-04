@@ -45,12 +45,15 @@ function sameSlot(a,b,i) {
     && sameIds(margin(a,i).cited,margin(b,i).cited);
 }
 
+/** Both inputs are validated transfers. A sealed call includes its exact margin and readings. */
+export function preservesSeals(older,newer) {
+  return older.calls.length<=newer.calls.length && older.calls.every((call,i)=>
+    call===newer.calls[i] && sameSlot(older,newer,i));
+}
+
 /** A file may extend a matching sealed prefix. Preserve an existing draft in full. */
 export function acceptsTransfer(local,incoming) {
-  if(!portable(local) || !portable(incoming) || !sameNight(local,incoming) || local.calls.length>incoming.calls.length) return false;
-  for(let i=0;i<local.calls.length;i++) {
-    if(local.calls[i]!==incoming.calls[i] || !sameSlot(local,incoming,i)) return false;
-  }
+  if(!portable(local) || !portable(incoming) || !sameNight(local,incoming) || !preservesSeals(local,incoming)) return false;
   const slot=local.calls.length;
   return slot===5 || !hasWork(local,slot) || sameSlot(local,incoming,slot);
 }

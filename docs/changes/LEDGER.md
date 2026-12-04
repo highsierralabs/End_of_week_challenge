@@ -282,3 +282,4 @@
 | EOWC-CHG-20261204-092 | Find matching call pairs on a local shelf with each completed slip and its deciding evidence. |
 | EOWC-FIX-20261204-093 | Refresh failed shared modules on demand and restore the exact work address and its saved duty record. |
 | EOWC-DOC-20261204-094 | Record a blinded worksheet read with all twenty-five decisions and the source and submission checksums. |
+| EOWC-CHG-20261204-095 | Preview up to twelve stored nights and restore one selected shift at a time through the existing guarded transfer. |

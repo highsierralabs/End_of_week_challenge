@@ -446,7 +446,7 @@ function showShelf() {
   showModal(shelfMarkup(records,state));
   prepareShelf(modal,records,drawSlips);
   const transfer=modal.querySelector('.transfer-slot');
-  withDeskTools(transfer,tools=>tools.mountTransfer(transfer,state,openTransfer));
+  withDeskTools(transfer,tools=>tools.mountTransfer(transfer,state,openTransfer,shelf.list));
   modal.querySelectorAll('[data-posting]').forEach(button=>button.addEventListener('click',()=>{
     const posting=button.getAttribute('data-posting');
     if(posting==='daily' || posting==='dated') {
