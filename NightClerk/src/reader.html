@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="reader-tools" content="./desk/optional.js">
+  <title>Second-reader worksheet · Sable Ridge Observatory</title>
+  <style>body{margin:0;background:#f7f5e9;color:#233d33;font:1.05rem/1.55 system-ui,sans-serif}main{max-width:36rem;margin:10vh auto;padding:1.25rem}button{font:inherit;padding:.45rem .8rem}a{color:#174c40}</style>
+</head>
+<body>
+  <main><p>Sable Ridge Observatory</p><h1>Second-reader worksheet</h1>
+    <p id="reader-state" role="status">Opening the five event sheets…</p>
+    <button id="reader-retry" type="button" hidden>Retry worksheet</button>
+    <noscript><p>Enable JavaScript to open this link, or ask the sender for the downloadable worksheet to read on paper.</p></noscript>
+    <p><a href="./">Go to the duty desk</a></p>
+  </main>
+  <script type="module">
+    const entry=document.querySelector('meta[name="reader-tools"]').content;
+    const state=document.querySelector('#reader-state');
+    const retry=document.querySelector('#reader-retry');
+    import(entry).then(module=>module.openPublicWorksheet()).catch(()=>{
+      state.textContent='The worksheet could not open. Check your connection and try again.';
+      retry.hidden=false;
+    });
+    retry.addEventListener('click',async()=>{
+      retry.disabled=true;
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),8000);
+      try {
+        const files=[entry,...Array.from(document.querySelectorAll('link[rel="modulepreload"]'),link=>link.href)];
+        await Promise.all(files.map(async url=>{
+          const res=await fetch(url,{cache:'reload',signal:controller.signal});
+          if(!res.ok) throw Error();
+          await res.arrayBuffer();
+        }));
+        location.reload();
+      } catch {
+        state.textContent='The station is still unreachable. Retry when the connection returns.';
+        retry.disabled=false;
+      } finally {clearTimeout(timer);}
+    });
+  </script>
+</body>
+</html>

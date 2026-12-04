@@ -63,8 +63,11 @@ export function mountSecondReader(container,shift,slips) {
   const panel=document.createElement('details');
   panel.className='second-reader';
   panel.innerHTML=`<summary>Compare two desks</summary><div class="reader-sheet">
-    <p>Give a second reader the five original events. They can work offline or on paper and send back their own five calls.</p>
+    <p>Give a second reader the five original events. Share the worksheet address, or save a copy for offline reading. The second reader can send back their own five calls.</p>
+    <a class="reader-public" target="_blank" rel="noopener" href="./reader.html?night=${codeOf(shift)}">Open blank worksheet</a>
+    <button class="reader-copy-link log-button" type="button">Copy worksheet link</button>
     <button class="reader-worksheet log-button" type="button">Save blank worksheet</button>
+    <span class="worksheet-link-state" role="status"></span><label class="worksheet-address" hidden>Worksheet address<input type="url" readonly></label>
     <label>Your receipt<textarea class="reader-own" rows="2" readonly spellcheck="false"></textarea></label>
     <button class="reader-copy log-button" type="button">Copy your receipt</button>
     <span class="reader-copy-state" role="status"></span>
@@ -77,6 +80,23 @@ export function mountSecondReader(container,shift,slips) {
   own.value=receipt;
   input.maxLength=maxReceiptLength;
   panel.querySelector('.reader-worksheet').addEventListener('click',()=>saveWorksheet(codeOf(shift),slips));
+  panel.querySelector('.reader-copy-link').addEventListener('click',async()=>{
+    const url=/** @type {HTMLAnchorElement} */ (panel.querySelector('.reader-public')).href;
+    const status=panel.querySelector('.worksheet-link-state');
+    const label=/** @type {HTMLLabelElement} */ (panel.querySelector('.worksheet-address'));
+    try {
+      await navigator.clipboard.writeText(url);
+      status.textContent='Worksheet link copied.';
+      label.hidden=true;
+    } catch {
+      const field=label.querySelector('input');
+      field.value=url;
+      label.hidden=false;
+      field.focus();
+      field.select();
+      status.textContent='Worksheet address selected. Use your device’s Copy command.';
+    }
+  });
   panel.querySelector('.reader-copy').addEventListener('click',async()=>{
     const status=panel.querySelector('.reader-copy-state');
     try {

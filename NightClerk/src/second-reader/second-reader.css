@@ -40,3 +40,5 @@
 .reader-sheet th small { display: block; font: .78rem/1.5 var(--mono, monospace); }
 .reader-sheet .other-call strong { display: block; font-size: .85em; }
 @media print { .second-reader { display: none; } }
+.reader-public{display:inline-block;color:#224a3b;font-weight:600;padding:.6em .2em;margin-right:.7em;text-underline-offset:.18em}
+.reader-sheet .worksheet-address[hidden]{display:none}.worksheet-address input{box-sizing:border-box;display:block;width:100%;min-height:44px;margin:.3rem 0;padding:.4rem;font:inherit}

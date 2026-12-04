@@ -18,6 +18,7 @@ const newTools='optional-test-revision.js';
 const next=new Map(original);
 next.set('index.html',Buffer.from(original.get('index.html').toString().replace(oldTools,newTools)
   .replace('<html lang="en">','<html lang="en" data-revision="two">')));
+next.set('reader.html',Buffer.from(original.get('reader.html').toString().replace(oldTools,newTools)));
 next.set('main.js',Buffer.from(original.get('main.js').toString().replaceAll(oldTools,newTools)));
 next.delete(oldTools);
 next.set(newTools,Buffer.concat([original.get(oldTools),Buffer.from('\n// second print run\n')]));
@@ -146,6 +147,10 @@ async function offlineUpdate(engine) {
     await page.getByText('Compare two desks',{exact:true}).waitFor();
     await page.getByRole('button',{name:/Open slip/}).first().click();
     await page.getByText('Dawn light table',{exact:true}).waitFor();
+    const worksheet=await context.newPage();
+    await worksheet.goto(url+'reader.html?night=J-0000020');
+    await worksheet.locator('#receipt[data-night="J-0000020"]').waitFor();
+    assert.equal(await worksheet.locator('article .paper').count(),20);
   } finally {
     disconnected=false;
     revision=original;

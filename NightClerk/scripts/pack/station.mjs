@@ -45,6 +45,7 @@ async function packPage(sourceRoot, distRoot, path) {
   // including @imports nested in individual sheets.
   let document = html.replace(styleTag, (tag, _href, offset) =>
     offset === links[0].index ? tag : '');
+  let readerDocument;
   if (split) {
     const outputs=products[0].metafile.outputs;
     const [,desk]=Object.entries(outputs).find(([name])=>resolve(sourceRoot,name)===scriptOutput);
@@ -55,6 +56,12 @@ async function packPage(sourceRoot, distRoot, path) {
       '    <link rel="modulepreload" href="'+url(i.path)+'">').join('\n');
     const optional=desk.imports.find(i=>i.kind==='dynamic-import');
     if (!optional) throw Error('Expected the optional desk tools module.');
+    const reader=await readFile(resolve(sourceRoot,'reader.html'),'utf8');
+    const readerPreloads=outputs[optional.path].imports.filter(i=>i.kind==='import-statement').map(i=>
+      '<link rel="modulepreload" href="'+url(i.path)+'">').join('\n');
+    readerDocument=reader.replace('content="./desk/optional.js"','content="'+url(optional.path)+'"')
+      .replace('</head>',readerPreloads+'\n</head>');
+    if(!readerDocument.includes('content="'+url(optional.path)+'"')) throw Error('Missing public worksheet entry.');
     document=document.replace('</head>',preload+'\n  </head>')
       .replace(scripts[0][0],scripts[0][0].replace('<script ','<script data-tools="'+url(optional.path)+'" '));
   }
@@ -63,7 +70,7 @@ async function packPage(sourceRoot, distRoot, path) {
   const startupPath=resolve(documentDir,startup[1]);
   const recovery=await readFile(startupPath,'utf8');
   document=document.replace(startup[0],()=>'<script data-startup>'+recovery+'</script>');
-  return {products, path: resolve(distRoot, path), document, startupPath};
+  return {products, path: resolve(distRoot, path), document, startupPath, readerDocument};
 }
 
 /** Pack a freshly copied station before the offline asset catalogue is computed. */
@@ -74,7 +81,8 @@ export async function packStation(sourceURL, distURL) {
   const documents = await Promise.all(pages.map(path => packPage(sourceRoot, distRoot, path)));
   const inputs = new Set();
   const outputs = new Map();
-  for (const {products, path, document, startupPath} of documents) {
+  for (const {products, path, document, startupPath, readerDocument} of documents) {
+    if(readerDocument) outputs.set(resolve(distRoot,'reader.html'),readerDocument);
     inputs.add(resolve(distRoot,relative(sourceRoot,startupPath)));
     outputs.set(path, document);
     for (const product of products) {

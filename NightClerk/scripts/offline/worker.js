@@ -10,6 +10,8 @@ const documents = new Map(['index.html','commission/index.html'].flatMap(path=>{
   const file=new URL(path,scope);
   return [[file.href,file.href],[new URL('./',file).href,file.href]];
 }));
+const reader=new URL('reader.html',scope).href;
+documents.set(reader,reader);
 
 function checkedRequest(url) {
   return new Request(url,{integrity:assets.get(url),cache:'reload'});

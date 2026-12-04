@@ -12,7 +12,7 @@ import {worksheetStyle} from './worksheet-style.js';
 
 // This is the only script embedded in the portable file, alongside the shared
 // receipt formatter. Read only the five radio groups in the recipient's copy.
-function wireWorksheet(format) {
+export function wireWorksheet(format) {
   const section=document.getElementById('receipt');
   const field=section.querySelector('textarea');
   const status=section.querySelector('[role=status]');
