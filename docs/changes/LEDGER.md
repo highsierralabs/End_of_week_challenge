@@ -337,3 +337,4 @@
 | EOWC-CHG-20261204-147 | Add the Ergosphere merger physics: remnant mass, spin and kick fits, ringdown modes, a merger-ringdown waveform matched to the inspiral, and quadrupole strain. |
 | EOWC-CHG-20261204-148 | Add the Ergosphere simulation worker: world state, sliced advance to a target time, capture by horizons, merging, trails and snapshots, with a main-thread fallback. |
 | EOWC-CHG-20261204-149 | Add the Ergosphere camera: orbit and fly rigs from inside a horizon to parsecs, logarithmic speed, guided goTo, mouse, keyboard, touch and pen input, reduced motion. |
+| EOWC-CHG-20261204-150 | Add the Ergosphere bodies and overlays: star and planet impostors with conserved light, trails, and diagram overlays for horizon, ergosphere, photon orbits, ISCO, tidal radius and orbits. |

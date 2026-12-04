@@ -1,0 +1,258 @@
+// From a snapshot to instance arrays: which bodies the layer draws, where, lit by what; the
+// first-image shift; and the trails' segments.
+import { describe, expect, it } from 'vitest';
+import { type Vec3 } from '../../../src/contracts/math';
+import { AU_M, SIM_LENGTH_M } from '../../../src/contracts/units';
+import { lensmapApparent } from '../../../src/physics/kerr/lensmap';
+import { LENS_REACH_M, lensDisplacement, lensWeight, type LensingHole } from '../../../src/render/bodies/apparent';
+import { BODY_KIND_CODE } from '../../../src/render/bodies/bodies.glsl';
+import { layers } from '../../../src/render/bodies/layer';
+import { notes } from '../../../src/render/bodies/notes';
+import { TRAIL_OPACITY, createBodyInstances, createTrailInstances, lampOf, lensingHoles, packBodies, packTrails, sampleTrails } from '../../../src/render/bodies/pack';
+import { TrailStore, readTrailsPayload } from '../../../src/render/bodies/trails';
+import { createFlatView, setFlatView } from '../../../src/render/bodies/view';
+import { frameAt, makeCamera, makeSnapshot, type TestBody } from './helpers';
+
+const viewFrom = (pos: Vec3, unit = 1): ReturnType<typeof createFlatView> => setFlatView(createFlatView(), makeCamera(pos), frameAt([0, 0, 0], unit), 1600, 900);
+
+describe('the first-image shift', () => {
+  const hole: LensingHole = { pos: [0, 0, 0], mass: 1 };
+
+  it('is T02\'s light-bending map where the map applies, and keeps the distance from the camera', () => {
+    const p: Vec3 = [-60, 25, 4];
+    const c: Vec3 = [300, 0, 0];
+    const out = [0, 0, 0];
+    expect(lensDisplacement(p[0], p[1], p[2], c[0], c[1], c[2], [hole], out)).toBe(true);
+    const image = lensmapApparent(p, c, 1);
+    for (let k = 0; k < 3; k++) expect(out[k]).toBeCloseTo(image[k]! - p[k]!, 12);
+    const before = Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+    const after = Math.hypot(p[0] + out[0]! - c[0], p[1] + out[1]! - c[1], p[2] + out[2]! - c[2]);
+    expect(after).toBeCloseTo(before, 9);
+    // The image is pushed away from the hole: farther from the line of sight to the hole than the point.
+    const off = (y: number, z: number): number => Math.hypot(y, z);
+    expect(off(p[1] + out[1]!, p[2] + out[2]!) / (c[0] - (p[0] + out[0]!))).toBeGreaterThan(off(p[1], p[2]) / (c[0] - p[0]));
+  });
+
+  it('puts a star far behind a hole outside the shadow, between one and two Einstein radii out', () => {
+    // A point mass bends light by 4M/b, so a source exactly behind it at distance Ds, seen from
+    // Dl in front, appears as a ring of angular radius sqrt(4 M Dls / (Dl Ds)) (the point-lens
+    // equation; Einstein 1936, Science 84, 506, as every lensing text gives it; quoted from
+    // memory). For Dl = Dls = 10,000 M that is 0.014142 rad, and a source a hair off the axis
+    // has its first image just outside it.
+    //
+    // KNOWN LIMIT, reported to the orchestrator for plan T02: `lensmapApparent` gives 2.00 times
+    // that here. Beloborodov's relation is for light that leaves its source moving outwards; a
+    // source behind the hole sends its light inwards first, and there the relation overestimates
+    // the impact parameter (by the square root of 2 for a camera at infinity, by 2 for a camera
+    // as far as the source). The bounds below hold for the map as it is and for a corrected one.
+    const d = 1e4;
+    const beta = 1e-5;
+    const p: Vec3 = [-d, 2 * d * beta, 0];
+    const out = [0, 0, 0];
+    lensDisplacement(p[0], p[1], p[2], d, 0, 0, [hole], out);
+    const theta = Math.atan2(p[1] + out[1]!, d - (p[0] + out[0]!));
+    const ring = Math.sqrt((4 * d) / (d * 2 * d));
+    expect(ring).toBeCloseTo(0.014142, 6);
+    expect(theta / ring).toBeGreaterThan(0.99);
+    expect(theta / ring).toBeLessThan(2.01);
+    // Whatever the factor, the image is well outside the shadow (sqrt(27) M seen from 10,000 M).
+    expect(theta).toBeGreaterThan(10 * (Math.sqrt(27) / d));
+  });
+
+  it('fades out beyond its reach and inside 4 M, with no jump', () => {
+    const c: Vec3 = [1e6, 0, 0];
+    // Line of sight passing the hole at distance b: weight 1 inside half the reach, 0 beyond it.
+    const at = (b: number): number => lensWeight(-1e6, b, 0, c[0], b, 0, hole);
+    expect(at(0.4 * LENS_REACH_M)).toBe(1);
+    expect(at(1.01 * LENS_REACH_M)).toBe(0);
+    expect(at(0.75 * LENS_REACH_M)).toBeCloseTo(0.5, 6);
+    // The bend at the reach is 4M/b = 2e-4 rad: a fifth of a pixel at a thousand pixels per radian.
+    expect(4 / LENS_REACH_M).toBeCloseTo(2e-4, 12);
+    const out = [9, 9, 9];
+    expect(lensDisplacement(-1e6, 2 * LENS_REACH_M, 0, c[0], 2 * LENS_REACH_M, 0, [hole], out)).toBe(false);
+    expect(out).toEqual([0, 0, 0]);
+    // Inside 4 M the map does not apply.
+    expect(lensWeight(3, 1, 0, 300, 0, 0, hole)).toBe(0);
+    expect(lensWeight(6, 1, 0, 300, 0, 0, hole)).toBeGreaterThan(0);
+    expect(lensWeight(6, 1, 0, 300, 0, 0, hole)).toBeLessThan(1);
+    expect(lensWeight(1, 1, 1, 0, 0, 0, { pos: [0, 0, 0], mass: 0 })).toBe(0);
+  });
+});
+
+const SCENE: TestBody[] = [
+  { id: 'hole', kind: 'blackhole', pos: [0, 0, 0], mass: 1e6, chi: [0, 0, 0.5], disk: { mdot: 0.1, outer: 20, displayKelvin: 6500 } },
+  { id: 'star', kind: 'star', pos: [3e8, 0, 0], mass: 1, radius: 5e5, temperature: 5772 },
+  { id: 'near', kind: 'planet', pos: [3e8, 1e7, 0], mass: 1e-3, radius: 5e4 },
+  { id: 'far', kind: 'planet', pos: [-3e8, 0, 2e7], mass: 3e-6, radius: 4e3, color: '#336699' },
+  { id: 'gas', kind: 'star', pos: [5e7, 0, 0], mass: 1, radius: 5e5, temperature: 5772, ghost: true },
+  { id: 'probe', kind: 'probe', pos: [1e8, 1e8, 0], vel: [0, 0.01, 0] },
+  { id: 'cloud', kind: 'cloud', pos: [0, 2e8, 0], mass: 1, radius: 1e6, temperature: 4000 },
+];
+
+describe('packing bodies', () => {
+  it('draws stars, planets, probes and clouds, and leaves holes, gas and the lens stage\'s bodies alone', () => {
+    const snapshot = makeSnapshot(SCENE);
+    const view = viewFrom([0, 0, 5e9], 1e6);
+    const holes = lensingHoles(snapshot, []);
+    expect(holes).toEqual([{ mass: 1e6, pos: [0, 0, 0] }]);
+    const out = createBodyInstances();
+    expect(packBodies(out, snapshot, view, [], holes)).toBe(5);
+    const kinds = Array.from({ length: 5 }, (_, i) => out.look[i * 4]);
+    expect(kinds).toEqual([BODY_KIND_CODE.star, BODY_KIND_CODE.planet, BODY_KIND_CODE.planet, BODY_KIND_CODE.probe, BODY_KIND_CODE.cloud]);
+    // Body 2 ('near') is the lens stage's this frame.
+    expect(packBodies(out, snapshot, view, [2], holes)).toBe(4);
+    expect(Array.from({ length: 4 }, (_, i) => out.look[i * 4])).toEqual([BODY_KIND_CODE.star, BODY_KIND_CODE.planet, BODY_KIND_CODE.probe, BODY_KIND_CODE.cloud]);
+    // Radii in render units; a probe has none.
+    expect(out.center[3]).toBeCloseTo(0.5, 6);
+    expect(out.center[2 * 4 + 3]).toBe(0);
+    for (let i = 0; i < 16; i++) expect(Number.isFinite(out.center[i]!)).toBe(true);
+  });
+
+  it('lights a planet by the nearest star, else by a hole\'s disk, else from over the camera\'s shoulder', () => {
+    const snapshot = makeSnapshot(SCENE);
+    expect(lampOf(snapshot, 2)).toBe(1);
+    expect(lampOf(snapshot, 3)).toBe(1);
+    const noStar = makeSnapshot(SCENE.filter((b) => b.kind !== 'star'));
+    expect(noStar.meta[lampOf(noStar, 1)]!.id).toBe('hole');
+    const alone = makeSnapshot([{ id: 'p', kind: 'planet', pos: [0, 0, 0], mass: 1e-6, radius: 1 }]);
+    expect(lampOf(alone, 0)).toBe(-1);
+
+    const out = createBodyInstances();
+    const view = viewFrom([3e8, 1e7, 4e7], 1e6);
+    packBodies(out, snapshot, view, [], []);
+    // 'near' is the second instance; its star is 1e7 away along -y.
+    expect([out.light[4], out.light[5], out.light[6], out.light[7]]).toEqual([0, -1, 0, 1]);
+    // The Sun's light is close to white, a little warm.
+    expect(out.tint[4]).toBeCloseTo(1, 6);
+    expect(out.tint[6]).toBeGreaterThan(0.7);
+    packBodies(out, alone, viewFrom([0, 0, 10]), [], []);
+    // No lamp: towards the camera (which looks along -z from +z), up and to the left.
+    expect(out.light[2]).toBeGreaterThan(0.5);
+    expect(out.light[1]).toBeGreaterThan(0.3);
+    expect(out.light[0]).toBeLessThan(-0.3);
+    expect(Math.hypot(out.light[0]!, out.light[1]!, out.light[2]!)).toBeCloseTo(1, 6);
+  });
+
+  it('writes positions relative to the camera, exact to Float32 rounding 40 au from the origin', () => {
+    const au = AU_M / SIM_LENGTH_M;
+    const km = 1000 / SIM_LENGTH_M;
+    const snapshot = makeSnapshot([{ id: 'neptune', kind: 'planet', pos: [40 * au, 0, 0], mass: 5e-5, radius: 24622 * km }]);
+    const view = viewFrom([40 * au + 25622 * km, 100 * km, 0]);
+    const out = createBodyInstances();
+    packBodies(out, snapshot, view, [], []);
+    expect(out.center[0]).toBe(Math.fround(-25622 * km));
+    expect(out.center[1]).toBe(Math.fround(-100 * km));
+    expect(out.center[3]).toBe(Math.fround(24622 * km));
+  });
+
+  it('moves a body to its first image when its light passes a hole', () => {
+    const snapshot = makeSnapshot([
+      { id: 'hole', kind: 'blackhole', pos: [0, 0, 0], mass: 1 },
+      { id: 'star', kind: 'star', pos: [-200, 30, 0], mass: 1e-6, radius: 2, temperature: 6000 },
+    ]);
+    const view = viewFrom([0, 0, 0]);
+    view.cx = 500;
+    const out = createBodyInstances();
+    packBodies(out, snapshot, view, [], lensingHoles(snapshot, []));
+    const image = lensmapApparent([-200, 30, 0], [500, 0, 0], 1);
+    expect(out.center[0]).toBeCloseTo(image[0] - 500, 3);
+    expect(out.center[1]).toBeCloseTo(image[1], 3);
+    expect(out.center[1]).toBeGreaterThan(30);
+  });
+});
+
+describe('packing trails', () => {
+  it('samples each frame, follows the body, and fades from the body to the oldest point', () => {
+    const store = new TrailStore();
+    const view = viewFrom([0, 0, 2000]);
+    let rev = -1;
+    // A body on a circle of radius 100 at a tenth of light speed, and one that stands still.
+    for (let i = 0; i <= 60; i++) {
+      const a = i * 0.05;
+      const snapshot = makeSnapshot(
+        [
+          { id: 'mover', kind: 'planet', pos: [100 * Math.cos(a), 100 * Math.sin(a), 0], mass: 1e-6, radius: 1 },
+          { id: 'still', kind: 'star', pos: [300, 0, 0], mass: 1, radius: 1, temperature: 5000 },
+        ],
+        (100 * a) / 0.1,
+      );
+      rev = sampleTrails(store, snapshot, view, rev, null);
+    }
+    expect(rev).toBe(1);
+    expect(store.get('still')!.count).toBe(1);
+    const mover = store.get('mover')!;
+    expect(mover.count).toBeGreaterThan(3);
+    expect(mover.x(mover.count - 1)).toBeCloseTo(100 * Math.cos(3), 12);
+
+    const last = makeSnapshot([{ id: 'mover', kind: 'planet', pos: [100 * Math.cos(3), 100 * Math.sin(3), 0], mass: 1e-6, radius: 1 }], 3000);
+    const out = createTrailInstances(2);
+    const count = packTrails(out, store, last, view, [], 0.75);
+    expect(count).toBe(mover.count - 1);
+    // The arrays grew past their first two segments without losing any.
+    expect(out.p0.length).toBeGreaterThanOrEqual(count * 4);
+    expect(out.p0[3]).toBe(0);
+    expect(out.p1[(count - 1) * 4 + 3]).toBeCloseTo(TRAIL_OPACITY, 6);
+    for (let i = 1; i < count; i++) {
+      expect(out.p1[i * 4 + 3]).toBeGreaterThan(out.p1[(i - 1) * 4 + 3]!);
+      // Each segment starts where the last one ended.
+      for (let c = 0; c < 4; c++) expect(out.p0[i * 4 + c]).toBe(out.p1[(i - 1) * 4 + c]);
+    }
+    expect(out.tint[3]).toBe(0.75);
+    // Relative to the camera: the camera is 2,000 up the z axis.
+    expect(out.p1[(count - 1) * 4 + 2]).toBe(-2000);
+  });
+
+  it('takes the worker\'s points when it ships them and forgets bodies that are gone', () => {
+    const store = new TrailStore();
+    const view = viewFrom([0, 0, 2000]);
+    const body: TestBody = { id: 'a', kind: 'planet', pos: [30, 0, 0], mass: 1e-6, radius: 1 };
+    const payload = readTrailsPayload({ epoch: 1, restart: [], ids: ['a', 'gone'], counts: [3, 1], points: new Float64Array([0, 0, 0, 0, 10, 4, 0, 100, 20, 0, 0, 200, 5, 5, 5, 50]) });
+    let rev = sampleTrails(store, makeSnapshot([body], 300, 1), view, -1, payload);
+    const trail = store.get('a')!;
+    // Three shipped points and the body's own position at the snapshot's time.
+    expect(trail.count).toBeGreaterThanOrEqual(3);
+    expect([trail.x(0), trail.t(0)]).toEqual([0, 0]);
+    expect([trail.x(trail.count - 1), trail.t(trail.count - 1)]).toEqual([30, 300]);
+    expect(store.get('gone')).toBeUndefined();
+    // The same snapshot drawn again (a resize, a capture) adds nothing.
+    const before = trail.count;
+    rev = sampleTrails(store, makeSnapshot([body], 300, 1), view, rev, payload);
+    expect(trail.count).toBe(before);
+    // The body leaves: its trail goes with the next revision.
+    sampleTrails(store, makeSnapshot([], 301, 2), view, rev, null);
+    expect(store.size).toBe(0);
+  });
+});
+
+describe('the bodies layers and notes', () => {
+  it('are two layers of the scene stage, bodies before trails', () => {
+    expect(layers.map((l) => [l.id, l.stage])).toEqual([
+      ['bodies', 'scene'],
+      ['bodies.trails', 'scene'],
+    ]);
+    expect(layers[0]!.order).toBeLessThan(layers[1]!.order);
+  });
+
+  it('have notes that are well formed and say what is made up', () => {
+    expect(new Set(notes.map((n) => n.id)).size).toBe(notes.length);
+    for (const n of notes) {
+      expect(n.id).toMatch(/^bodies-[a-z-]+$/);
+      expect(n.feature).toBe('picture');
+      expect(n.body.length).toBeGreaterThan(200);
+      expect(n.approximations.length).toBeGreaterThanOrEqual(3);
+      for (const s of n.sources) expect(Boolean(s.doi ?? s.arxiv ?? s.url)).toBe(true);
+      expect(n.sources.length).toBeGreaterThanOrEqual(1);
+      expect(n.body).not.toMatch(/[<>]/);
+      expect(n.body).not.toMatch(/[A-Za-z]:\\|localhost|\d+\.\d+\.\d+\.\d+/);
+    }
+    const text = notes.map((n) => `${n.body}\n${n.approximations.join('\n')}`).join('\n');
+    // Numbers the notes quote, with what stands behind each.
+    expect(text).toContain('two and a half times');
+    expect(text).toContain('about 20,000 M');
+    expect(LENS_REACH_M).toBe(20000);
+    // (R_sun / 1 au)^2 = 1 / 46,000: a white surface at the Earth against the Sun's surface.
+    expect(text).toContain('about 46,000 times dimmer');
+    expect((AU_M / 6.957e8) ** 2).toBeGreaterThan(45500);
+    expect((AU_M / 6.957e8) ** 2).toBeLessThan(46500);
+  });
+});

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Ergosphere bodies and overlays (dev)</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; background: #05060a; color: #e8e6df; font: 14px/1.45 ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 64rem; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.25rem; margin: 0 0 0.25rem; }
+  h2 { font-size: 1rem; margin: 1.5rem 0 0.5rem; }
+  p { margin: 0.25rem 0 0.75rem; max-width: 50rem; }
+  canvas { display: block; width: 960px; max-width: 100%; aspect-ratio: 16 / 9; background: #000; border: 1px solid #2a2d3a; touch-action: none; cursor: grab; }
+  .bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; margin: 0.75rem 0; }
+  label { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 40px; }
+  button, select { min-height: 40px; padding: 0 0.9rem; border: 1px solid #4a4f63; border-radius: 6px; background: #12141d; color: inherit; font: inherit; cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #8fc7ff; outline-offset: 2px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; vertical-align: top; padding: 0.25rem 0.75rem 0.25rem 0; border-bottom: 1px solid #1c1f2a; }
+  td.pass { color: #8fe3a2; white-space: nowrap; }
+  td.fail { color: #ff9a8a; white-space: nowrap; font-weight: 600; }
+  #status { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bodies, trails and overlays</h1>
+  <p>Stars, planets and probes drawn as spheres, their trails, and the diagram overlays, in front of a stand-in for the lens stage: a black ball, a flat ring and a speckled sky seen along straight lines. Drag to turn the camera, scroll to move in and out.</p>
+  <canvas id="view" aria-label="Bodies, trails and overlays over a stand-in for the lensed picture"></canvas>
+  <div class="bar">
+    <label>Scene
+      <select id="scene" aria-label="Scene">
+        <option value="main">Hole with a star, planets and probes</option>
+        <option value="solar">Planets round a star</option>
+        <option value="planets">Planets close up</option>
+        <option value="flux">One star, for the light check</option>
+        <option value="occlusion">Planets in front of and behind a disk</option>
+        <option value="neptune">Neptune from 1,000 km, 40 au from the origin</option>
+      </select>
+    </label>
+    <label><input id="run" type="checkbox" checked> Run time</label>
+    <button id="checks" type="button">Run the checks</button>
+    <span id="status" role="status" aria-live="polite">Starting.</span>
+  </div>
+  <div class="bar" id="toggles" role="group" aria-label="Overlays"></div>
+
+  <h2>Checks</h2>
+  <table id="results" aria-label="Checks"></table>
+</main>
+<script type="module" src="./bodies.ts"></script>
+</body>
+</html>
