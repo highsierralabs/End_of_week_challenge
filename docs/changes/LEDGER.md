@@ -141,3 +141,4 @@
 | EOWC-REL-20261203-072 | Release Low Water with gallery media, model identification, notices and measured build cost. |
 | EOWC-DOC-20261203-073 | Design, working guide and nineteen owned plans for Afterglow, a synth studio built by Opus and Codex Astra agents under one orchestrator. |
 | EOWC-CHG-20261203-074 | Afterglow foundation: pinned toolchain with Preact, frozen contracts for the song, parameters, instruments, engine messages and visualizer, placeholder registry, and a per-plan check script. |
+| EOWC-CHG-20261203-075 | Afterglow composer by Codex Astra: five styles, seeded drums, bass, chords, arpeggio sources, pads and leads written against a chord progression, whole-song sketches whose repeated sections share notes, variation and titles. 265 tests over 50 seeds per style. |

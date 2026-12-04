@@ -1,7 +1,7 @@
 ---
 id: T09
 title: Composer
-status: in-progress
+status: done
 owner: Astra
 owns:
   - src/composer/
@@ -108,14 +108,25 @@ looks like music you would be content to hear.
 
 ## Progress
 
-- [ ] rng, theory helpers, styles
-- [ ] progression
-- [ ] drums
-- [ ] bass
-- [ ] chords, pad, arp
-- [ ] lead
-- [ ] song sketch
-- [ ] vary, titles
-- [ ] tests green, printouts read
+- [x] rng, theory helpers, styles
+- [x] progression
+- [x] drums
+- [x] bass
+- [x] chords, pad, arp
+- [x] lead
+- [x] song sketch
+- [x] vary, titles
+- [x] tests green, printouts read
 
 ## Decision log
+
+- Each player forks a label from the original seed. The kick family is the one shared rhythmic decision, so bass attacks still meet the kick when either player changes its ornaments.
+- Chord colours must fit the requested scale. When a pentatonic degree has no representable triad, the progression uses the next degree that has one. Empty editor harmony gets the tonic.
+- Keyboard inversions minimize voice travel with the outer voices aligned when chord size changes. The pad also considers an open spacing and gives extra weight to a smooth top line.
+- The lead repeats a two-bar call and answer, harmonizes its accents against the current chord, changes register in the second four bars, and leaves the first half of the break open for the pad.
+- Variations edit the incoming notes by onset group so that a hand-written chord keeps its shared attack. Greater amounts affect more groups, while root anchors and monophonic releases are preserved.
+- The default sketch is 64 bars. Requested lengths fit whole musical phrases between the three bars needed for an intro and a reprise and the contract maximum of 512. Sixteen-bar sections use two passes of an eight-bar clip. Every chorus reuses its note arrays.
+- Read the seed-1986 eight-bar arrangements and full-ensemble studies for all five styles. The first reading led to real octave bounces at register limits, pickups aimed at the next sounding bass root, fewer dreamwave attacks, and two distinct fill endings. The second reading led to a two-bar chorus reaching a second harmony and a break that quotes only the answering phrase.
+- The final score shows E2/E3 on the outrun offbeats, two long attacks per dreamwave call, E2/F2 against the darksynth Phrygian change, Em7 to A in the short nightdrive chorus, and an arcade half-bar turnaround to D-sharp diminished. Review covered written timing, pitch, articulation and instrumentation. The audio mix belongs to T13.
+- To print the scores again, run `npx vitest run tests/composer/print.test.ts --pool=threads --configLoader native --reporter=verbose --silent=false --no-color`.
+- The plain `npm run check:task -- T09` passed with 265 tests across two files, including 50 seeds in every style. TypeScript and ESLint reported zero T09 diagnostics.
