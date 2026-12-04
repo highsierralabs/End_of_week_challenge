@@ -321,3 +321,4 @@
 | EOWC-CHG-20261204-131 | Add the Ergosphere state store: scene edits with undo, time warp, display units, share links, files and session restore; fix the contract speed and spin cap so validation is idempotent (CCR-1). |
 | EOWC-CHG-20261204-132 | Add the Ergosphere data: eleven known black holes, eight S-stars, the planets and star types, each value with its source and status. |
 | EOWC-CHG-20261204-133 | Add the Ergosphere WebGL2 kit: context and capabilities, chunked shader programs, float targets, tiled draws, async readback, GPU self-tests and quality tiers. |
+| EOWC-CHG-20261204-134 | Add the Ergosphere disk: Page-Thorne flux and temperature, redshift, blackbody colour table and the disk GLSL chunk, checked against Thorne 1974. |
