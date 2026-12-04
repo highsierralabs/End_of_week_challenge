@@ -33,9 +33,10 @@ describe('GW150914 from its last orbits to the ringing remnant', () => {
     const z = event.redshift.value;
     const total = m1 + m2;
     const seconds = SIM_TIME_S * (1 + z);
-    const start = skipTo({ m1, m2 }, 8);
+    const start = skipTo({ m1, m2 }, 12);
     const run = inspiralToHandOver(m1, m2, start);
-    const wf = mergerWaveform({ m1, m2, pos: run.pos, vel: run.vel, omegaDot: run.omegaDot });
+    const wf = mergerWaveform({ m1, m2, pos: run.pos, vel: run.vel });
+    const measured = mergerWaveform({ m1, m2, pos: run.pos, vel: run.vel, omegaDot: run.omegaDot });
     expect(run.reached).toBe(true);
     expect(wf.rateMatched).toBe(true);
     expect(wf.energy.matched).toBe(true);
@@ -55,10 +56,12 @@ describe('GW150914 from its last orbits to the ringing remnant', () => {
     const from35 = (wf.peakTime - lo) * seconds;
     console.log(`GW150914: hand-over at ${hertz(0).toFixed(1)} Hz in the detector, ${(wf.peakTime * seconds).toFixed(3)} s before the peak; from 35 Hz to the peak the model takes ${from35.toFixed(3)} s (observed about 0.2 s; Peters' formula 0.16 s)`);
     console.log(`GW150914: peak frequency of the wave ${hertz(wf.peakTime).toFixed(0)} Hz, ringing at ${(wf.ringdown.frequency / seconds).toFixed(0)} Hz, decay time ${(wf.ringdown.tau * seconds * 1000).toFixed(1)} ms; remnant ${wf.remnant.mass.toFixed(1)} Msun, spin ${wf.remnant.spin.toFixed(3)}; energy scale ${wf.energy.scale.toFixed(3)}; simulated orbits ${run.orbits.toFixed(2)}, modelled orbits ${(wf.sample(wf.peakTime).phase / (2 * Math.PI)).toFixed(2)}`);
-    // The model is quicker than nature, as the notes say: lowest-order chirp, and a simulated
-    // inspiral that is itself too fast. It must still be of the observed order.
-    expect(from35).toBeGreaterThan(0.1);
-    expect(from35).toBeLessThan(0.2);
+    console.log(`GW150914 with the rate measured over the last eight simulated orbits (${(measured.omegaDot0 / wf.omegaDot0).toFixed(3)} of Peters'): peak ${(measured.peakTime * seconds).toFixed(3)} s after hand-over, energy scale ${measured.energy.scale.toFixed(3)}`);
+    expect(Math.abs(measured.omegaDot0 / wf.omegaDot0 - 1)).toBeLessThan(0.15);
+    // The model is quicker than nature, as the notes say: the chirp is the lowest-order law,
+    // which is Peters' own 0.16 s. It must be of the observed order.
+    expect(from35).toBeGreaterThan(0.14);
+    expect(from35).toBeLessThan(0.22);
     // It ends ringing near 250 Hz (the discovery paper's merger frequency).
     expect(Math.abs(wf.ringdown.frequency / seconds - 250)).toBeLessThan(15);
     expect(wf.remnant.mass + wf.energy.total).toBeCloseTo(total, 9);

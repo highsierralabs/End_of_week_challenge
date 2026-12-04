@@ -3,16 +3,17 @@
 // longer than a visit.
 //
 // The one thing to know before changing anything: Peters' formula alone would be wrong by
-// orbits, because close pairs spiral in faster in this simulation than Peters' lowest order
-// says (plan T07 measured 7 percent at 50 M and more closer in). So Peters only chooses where
-// to start; the answer comes from running the simulation's own forces on the pair, alone, from
-// there to hand-over, and reading off the state N orbits before the end. A pair the simulation
-// does not move by the post-Newtonian law (one hole a thousand times lighter than the other)
-// gets Peters' estimate, marked inexact.
+// orbits, because close pairs do not spiral in at Peters' lowest-order rate in this simulation:
+// with the orders the dynamics carry (plan T07, Rev 2) the closing is slower by about
+// 1 - 5.65 m / r for equal masses, a quarter fewer orbits lost per orbit at 20 M. So Peters only
+// chooses where to start; the answer comes from running the simulation's own forces on the
+// pair, alone, from there to hand-over, and reading off the state N orbits before the end. A
+// pair the simulation does not move by the post-Newtonian law (one hole a thousand times
+// lighter than the other) gets Peters' estimate, marked inexact.
 import { basisFromAxis, createRng, type Vec3, ZERO3 } from '../../contracts/math';
 import { lawWeights } from '../../contracts/physics';
 import { type BodyMeta, type World } from '../../contracts/sim';
-import { createIntegrator, standardForces } from '../nbody';
+import { createIntegrator, pnCircularOmega, standardForces } from '../nbody';
 import { petersBeta, petersDaDt } from '../orbits/peters';
 import { HANDOVER_SPEED, shouldHandOver } from './handover';
 
@@ -124,11 +125,10 @@ export function skipTo(binary: SkipBinary, orbits: number): SkipState {
   let spare = 1.3 * wanted + 3;
   for (let attempt = 0; attempt < 4; attempt++, spare *= 2) {
     const rStart = petersSeparation(spare, rEnd, m1, m2);
-    // The circular orbit of the 1PN force as the dynamics apply it (Blanchet's equation 358a in
-    // src/physics/nbody/pn.ts with no radial velocity): Omega^2 r^3 / m = 1 + (1 + 3 nu) Omega^2 r^2
-    // - (4 + 2 nu) m / r, solved for Omega^2. Peters' rate gives the slow drift inwards.
-    const omega2 = (1 - ((4 + 2 * nu) * total) / rStart) / (rStart ** 3 / total - (1 + 3 * nu) * rStart * rStart);
-    const omegaStart = Math.sqrt(omega2 > 0 ? omega2 : total / rStart ** 3);
+    // The circular orbit of the dynamics' own conservative force (plan T07's `pnCircularOmega`,
+    // second post-Newtonian order); Peters' rate gives the slow drift inwards.
+    const omegaPn = pnCircularOmega(total, nu, rStart);
+    const omegaStart = omegaPn > 0 ? omegaPn : Math.sqrt(total / rStart ** 3);
     const world = pairWorld(binary, [rStart, 0, 0], [petersDaDt(rStart, 0, m1, m2), rStart * omegaStart, 0]);
     const integrator = createIntegrator(world, standardForces());
     const record: number[] = [];

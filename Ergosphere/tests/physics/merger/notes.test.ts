@@ -22,10 +22,11 @@ describe('notes of src/physics/merger', () => {
   it('quote numbers the code gives', () => {
     const text = notes.map((n) => [n.body, ...n.approximations].join('\n')).join('\n');
     const kmS = C_M_S / 1000;
-    // "35 percent of light speed, at about eight gravitational radii" (handover.test.ts).
-    expect(text).toContain('35 percent');
-    expect(HANDOVER_SPEED).toBe(0.35);
-    expect(1 / HANDOVER_SPEED ** 2).toBeCloseTo(8.2, 1);
+    // "twelve gravitational radii ... 29 percent of light speed" (handover.test.ts).
+    expect(text).toContain('29 percent');
+    expect(text).toContain('twelve gravitational radii');
+    expect(HANDOVER_SPEED).toBeCloseTo(0.29, 2);
+    expect(1 / HANDOVER_SPEED ** 2).toBeCloseTo(12, 10);
     // "about 4.8 percent" and "about 10 percent at most" (remnant.test.ts).
     expect(text).toContain('about 4.8 percent');
     expect(100 * radiatedFraction(1, 1, [0, 0, 0], [0, 0, 0], [0, 0, 1])).toBeCloseTo(4.8, 1);

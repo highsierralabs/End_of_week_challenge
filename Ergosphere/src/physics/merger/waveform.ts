@@ -39,8 +39,17 @@ export interface HandOver {
   readonly vel: Vec3;
   /** The relative acceleration from the integrator, if the caller has it. Left out, Newton's is used. */
   readonly acc?: Vec3;
-  /** The rate of change of the orbital frequency measured in the simulation. Left out, it is estimated from the state. */
+  /**
+   * The rate of change of the orbital frequency measured in the simulation, averaged over at
+   * least one orbit (an instantaneous value swings with the least eccentricity). Left out,
+   * Peters' lowest-order rate at the hand-over frequency is used.
+   */
   readonly omegaDot?: number;
+  /**
+   * Energy the pair had radiated before hand-over, if the caller kept count. Left out, it is the
+   * pair's binding energy at hand-over with the Newtonian and first post-Newtonian terms.
+   */
+  readonly radiated?: number;
   /**
    * The last value of the second derivative of the pair's quadrupole about its own centre of
    * mass, six components in the scene's axes, as the wave history holds it. Left out, it is
@@ -158,12 +167,12 @@ export function mergerWaveform(h: HandOver): MergerWaveform {
   // Frequency at hand-over, held inside what the model can start from.
   const omegaState = norm(cross(h.pos, h.vel)) / (r0 * r0);
   const omega0 = Math.min(Math.max(Number.isFinite(omegaState) ? omegaState : 0, 1e-3 * omegaQ), 0.9 * omegaQ);
-  // Its rate: measured, or from the state (Omega = |r x v| / r^2 differentiated; without an
-  // acceleration, the quasi-circular -3/2 Omega rdot / r), or Peters' if that is not an inspiral.
+  // Its rate: the caller's, averaged over an orbit, or Peters' lowest-order rate at this
+  // frequency. The rate is not read off the state at one instant: a little eccentricity makes
+  // the instantaneous rate of a simulated pair swing by a factor of two within one orbit,
+  // while Peters' rate is within 4 percent of the rate of the simulated pair at 12 M averaged
+  // over eight orbits (tests/physics/merger/handover.test.ts).
   let rate0 = h.omegaDot ?? NaN;
-  if (!(rate0 > 0) || !Number.isFinite(rate0)) {
-    rate0 = h.acc ? dot(cross(h.pos, h.acc), e3) / (r0 * r0) - (2 * omegaState * rdot) / r0 : (-1.5 * omegaState * rdot) / r0;
-  }
   if (!(rate0 > 0) || !Number.isFinite(rate0)) {
     const a = Math.cbrt(total / (omega0 * omega0));
     rate0 = (-1.5 * omega0 * petersDaDt(a, 0, m1, m2)) / a;
@@ -323,9 +332,14 @@ export function mergerWaveform(h: HandOver): MergerWaveform {
     return chirpSum * chirpStep + sum * step;
   };
 
-  // The energy books (plan T24): what the fit says in total, less what the inspiral had radiated.
+  // The energy books (plan T24): what the fit says in total, less what the inspiral had
+  // radiated. Without the caller's count that is the binding energy of the pair at hand-over:
+  // Newtonian plus plan T07's first post-Newtonian energy. The dynamics also carry the second
+  // order (Rev 2 of T07) but export no energy for it; that term is of relative order
+  // (M / r)^2, which is 1/144 at a hand-over at 12 M. Its coefficient was not looked up.
   const bindingPerMu = 0.5 * v2 - total / r0 + pairEnergy1pn(total, nu, r0, v2, rdot);
-  const inspiral = Math.min(Math.max(Number.isFinite(bindingPerMu) ? -mu * bindingPerMu : 0, 0), rem.radiated);
+  const counted = h.radiated !== undefined && Number.isFinite(h.radiated) ? h.radiated : Number.isFinite(bindingPerMu) ? -mu * bindingPerMu : 0;
+  const inspiral = Math.min(Math.max(counted, 0), rem.radiated);
   const target = rem.radiated - inspiral;
   const unscaled = energyFor(0);
   let lo = Math.log(SCALE_MIN);

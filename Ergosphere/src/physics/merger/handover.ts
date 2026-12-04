@@ -3,16 +3,20 @@
 // are an expansion in the orbital speed, and they stop meaning anything where the last stable
 // orbit ends.
 //
-// The one thing to know before changing anything: the "speed" that is tested is the
-// post-Newtonian expansion parameter, the larger of the relative speed v/c and sqrt(M / r), not
-// the speed alone. On a circular orbit the two agree in Newton's theory, but with the orders of
-// the expansion the dynamics carry today (1PN and 2.5PN, plan T07) an equal-mass pair never
-// moves faster than 0.265 c: its speed peaks near 8 M of separation, and below that the
-// truncated 1PN force weakens until the pair stalls near 4.5 M, where it changes sign (measured
-// while this was written; tests/physics/merger/handover.test.ts keeps the numbers). The
-// sqrt(M / r) half of the test takes the pair over at 8.16 M, just before that. For comparable
-// masses this is early for the merger waveform (waveform.ts bridges the gap and says so), and
-// the tests of the waveform's energy and of `skipTo` were measured at this value.
+// The one thing to know before changing anything: the hand-over is tied to the dynamics, not
+// chosen freely. Plan T07 (Rev 2) carries the 3.5PN and tail terms at full weight down to a
+// separation of 12 total masses and fades them out between 12 M and 8 M, "so that a close pair
+// keeps falling in" when no merger model is running. At 12 M an equal-mass pair closes,
+// averaged over eight orbits, within 4 percent of Peters' rate for its frequency; left to the
+// simulation it is closing at three times Peters' rate by 8.16 M and touches one orbit later
+// (tests/physics/merger/handover.test.ts measures both). The first detected merger took about
+// 0.2 s from 35 Hz to its peak; handed over at 12 M the chain gives 0.16 s (the slow test), at
+// 8.16 M between 0.06 and 0.10 s depending on how the rate is read off the orbit (measured
+// while this was written). So the pair is taken over at 12 M, where the
+// simulation is last at its full order. The test is on the post-Newtonian expansion parameter,
+// the larger of the relative speed v/c and sqrt(M / r): on a circular orbit sqrt(M / r) is the
+// larger and passes the threshold exactly at 12 M; a fast close pass of an eccentric pair
+// trips the other half.
 import { cross, dot, norm, type Vec3, ZERO3 } from '../../contracts/math';
 import { LIGHT_RATIO } from '../../contracts/physics';
 import { kerrHole } from '../kerr/field';
@@ -29,12 +33,14 @@ export interface PairState {
   readonly vel: Vec3;
 }
 
+/** The separation, in gravitational radii of the total mass, at which a circular pair is handed over: where plan T07's highest orders begin to be faded out (its `FADE_FROM`, 1/12). */
+export const HANDOVER_RADII = 12;
 /**
  * The value of the post-Newtonian expansion parameter, max(v/c, sqrt(M / r)), above which the
- * simulated orbit is handed over (plan T24: "a threshold near 0.35"). For a circular pair that
- * is a separation of M / 0.35^2 = 8.16 gravitational radii of the total mass.
+ * simulated orbit is handed over: sqrt(1/12) = 0.289. (Plan T24 first said "a threshold near
+ * 0.35", which is 8.16 M; Rev 2 moved it, for the reason at the top of this file.)
  */
-export const HANDOVER_SPEED = 0.35;
+export const HANDOVER_SPEED = Math.sqrt(1 / HANDOVER_RADII);
 /** Closer than this many gravitational radii of the total mass, the two horizons touch: 2 M is the sum of the horizon radii of two holes without spin. */
 export const CONTACT_RADII = 2;
 

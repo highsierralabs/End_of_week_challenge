@@ -12,6 +12,6 @@ export { angularMomentumFlux, contract6, pointMassJerkInto, quadrupole, quadrupo
 export { hasQnm, qnm, ringdownFrequencyHertz, QNM_SPIN_MAX, type Qnm } from './qnm';
 export { KICK_FIT, recoil, type Recoil } from './recoil';
 export { CALIBRATED_MASS_RATIO_MIN, CALIBRATED_SPIN_MAX, EQUAL_MASS_FINAL_SPIN, finalSpin, iscoAngularMomentum, iscoEnergy, radiatedFraction, remnant, type PairOrbit, type Remnant } from './remnant';
-export { CONTACT_RADII, HANDOVER_SPEED, handOverReason, orbitalFrequency, remnantIscoFrequency, shouldHandOver, type HandOverReason, type PairState } from './handover';
+export { CONTACT_RADII, HANDOVER_RADII, HANDOVER_SPEED, handOverReason, orbitalFrequency, remnantIscoFrequency, shouldHandOver, type HandOverReason, type PairState } from './handover';
 export { mergerWaveform, type HandOver, type MergerEnergy, type MergerSample, type MergerWaveform } from './waveform';
 export { SKIP_ORBITS_MAX, skipTo, type SkipBinary, type SkipState } from './skip';

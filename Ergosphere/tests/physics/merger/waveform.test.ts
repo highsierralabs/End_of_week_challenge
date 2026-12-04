@@ -51,26 +51,31 @@ function peaks(wf: MergerWaveform, steps = 6000): number {
 }
 
 describe('merger waveform joined to a simulated inspiral', () => {
-  // Two holes of 30 solar masses each, started four orbits before hand-over and run with the
-  // simulation's forces (1PN and 2.5PN, plan T07).
+  // Two holes of 30 solar masses each, started twelve orbits before hand-over and run with the
+  // simulation's forces (plan T07, Rev 2: 1PN, 2PN, 2.5PN, 3.5PN and the tail).
   const m = 30;
-  const start = skipTo({ m1: m, m2: m }, 4);
+  const start = skipTo({ m1: m, m2: m }, 12);
   const run = inspiralToHandOver(m, m, start);
-  const wf = mergerWaveform({ m1: m, m2: m, pos: run.pos, vel: run.vel, omegaDot: run.omegaDot });
+  // As the worker would call it with nothing measured: the rate is then Peters'.
+  const wf = mergerWaveform({ m1: m, m2: m, pos: run.pos, vel: run.vel });
   const total = 2 * m;
 
   it('starts at the frequency and the rate of the simulated orbit', () => {
     expect(run.reached).toBe(true);
     const omega = orbitalFrequency(run.pos, run.vel);
-    console.log(`hand-over: separation ${(Math.hypot(...run.pos) / total).toFixed(2)} M, M Omega ${(omega * total).toFixed(4)}, measured M^2 dOmega/dt ${(run.omegaDot * total * total).toExponential(3)}`);
+    console.log(`hand-over: separation ${(Math.hypot(...run.pos) / total).toFixed(2)} M, M Omega ${(omega * total).toFixed(4)}, M^2 dOmega/dt measured over eight orbits ${(run.omegaDot * total * total).toExponential(3)}, over the last sixth of an orbit ${(run.omegaDotLast * total * total).toExponential(3)}, model starts from ${(wf.omegaDot0 * total * total).toExponential(3)}`);
     console.log(`model: chirp to M Omega ${(wf.attachOmega * total).toFixed(4)} at ${(wf.attachTime / total).toFixed(1)} M after hand-over, peak at ${(wf.peakTime / total).toFixed(1)} M, strain peak at ${(wf.strainPeakTime / total).toFixed(1)} M, duration ${(wf.duration / total).toFixed(1)} M, ringdown M omega ${(wf.ringdown.omega * total).toFixed(4)}, tau ${(wf.ringdown.tau / total).toFixed(2)} M`);
     expect(wf.rateMatched).toBe(true);
-    expect(wf.omega0).toBe(omega);
+    expect(wf.omega0).toBeCloseTo(omega, 15);
     expect(wf.omegaAt(0)).toBeCloseTo(omega, 14);
-    expect(wf.omegaDot0).toBeCloseTo(run.omegaDot, 14);
-    // The model's own slope at hand-over, by a difference, is the rate it was given.
+    // The rate the model starts from (Peters' at this frequency) is that of the simulated
+    // orbit, averaged over its last eight orbits, to within 10 percent.
+    expect(Math.abs(wf.omegaDot0 / run.omegaDot - 1)).toBeLessThan(0.1);
+    // A measured rate handed in is used as it is.
+    expect(mergerWaveform({ m1: m, m2: m, pos: run.pos, vel: run.vel, omegaDot: run.omegaDot }).omegaDot0).toBe(run.omegaDot);
+    // The model's own slope at hand-over, by a difference, is the rate it says.
     const h = 1e-3 * total;
-    expect(Math.abs((wf.omegaAt(h) - wf.omegaAt(0)) / h / run.omegaDot - 1)).toBeLessThan(1e-3);
+    expect(Math.abs((wf.omegaAt(h) - wf.omegaAt(0)) / h / wf.omegaDot0 - 1)).toBeLessThan(1e-3);
     // Frequency and rate are also continuous where the paper's model takes over from the chirp.
     const ta = wf.attachTime;
     expect(wf.omegaAt(ta - h)).toBeLessThan(wf.attachOmega);
@@ -82,11 +87,11 @@ describe('merger waveform joined to a simulated inspiral', () => {
     // The attachment is at the orbital frequency of the remnant's innermost stable orbit
     // (McWilliams 2019 attaches "5M after it reaches the ISCO frequency").
     expect(wf.attachOmega).toBeCloseTo(remnantIscoFrequency({ m1: m, m2: m, pos: run.pos, vel: run.vel }), 12);
-    // What the notes say: hand-over at about eight gravitational radii of the total mass; the
+    // What the notes say: hand-over at twelve gravitational radii of the total mass; the
     // paper's model takes over about 15 M before the peak for equal masses; the strain peaks
     // within a few M of that peak.
-    expect(Math.hypot(...run.pos) / total).toBeGreaterThan(7);
-    expect(Math.hypot(...run.pos) / total).toBeLessThan(9);
+    expect(Math.hypot(...run.pos) / total).toBeGreaterThan(11.8);
+    expect(Math.hypot(...run.pos) / total).toBeLessThanOrEqual(12);
     expect((wf.peakTime - wf.attachTime) / total).toBeGreaterThan(10);
     expect((wf.peakTime - wf.attachTime) / total).toBeLessThan(25);
     expect(Math.abs(wf.strainPeakTime - wf.peakTime) / total).toBeLessThan(15);
@@ -185,9 +190,9 @@ describe('merger waveform joined to a simulated inspiral', () => {
     // What the notes say: without the scaling the model would radiate more than the fit allows.
     expect(e.unscaled / e.target).toBeGreaterThan(1.1);
     expect(e.unscaled / e.target).toBeLessThan(3);
-    // "About 12 percent lower than the quadrupole formula alone would give."
-    expect(e.scale).toBeGreaterThan(0.84);
-    expect(e.scale).toBeLessThan(0.92);
+    // "About a sixth lower than the quadrupole formula alone would give."
+    expect(e.scale).toBeGreaterThan(0.78);
+    expect(e.scale).toBeLessThan(0.89);
     // The remnant is lighter by the total.
     expect(wf.remnant.mass).toBeCloseTo(total - e.total, 10);
   });
@@ -196,7 +201,7 @@ describe('merger waveform joined to a simulated inspiral', () => {
     let last = Infinity;
     let lastPhase = -1;
     for (let i = 0; i <= 400; i++) {
-      const t = (i * wf.peakTime * 1.1) / 400;
+      const t = (i * (wf.peakTime + 3 * wf.ringdown.tau)) / 400;
       const s = wf.sample(t);
       expect(s.sep).toBeLessThanOrEqual(last + 1e-12);
       expect(s.phase).toBeGreaterThan(lastPhase);
@@ -210,9 +215,9 @@ describe('merger waveform joined to a simulated inspiral', () => {
     expect(wf.sample(wf.peakTime).sep).toBe(0);
     const modelled = wf.sample(wf.peakTime).phase / (2 * Math.PI);
     console.log(`orbits between hand-over and the peak in the model: ${modelled.toFixed(2)}`);
-    // What the notes say: about five orbits for equal masses.
-    expect(modelled).toBeGreaterThan(4.5);
-    expect(modelled).toBeLessThan(5.8);
+    // What the notes say: about twelve orbits for equal masses.
+    expect(modelled).toBeGreaterThan(10.5);
+    expect(modelled).toBeLessThan(13.5);
     // The first drawn position is where hole 1 was.
     const first = wf.illustrativePositions(0);
     expect(first.pos1[0] - first.pos2[0]).toBeCloseTo(run.pos[0], 9);

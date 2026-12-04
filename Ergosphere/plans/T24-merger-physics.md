@@ -87,12 +87,16 @@ As built (2026-12-04), all from `src/physics/merger/index.ts`, sim units through
   (2,2,0), (2,2,1), (3,3,0) and (2,-2,0); throws for any other mode. `hasQnm`,
   `ringdownFrequencyHertz(massSolar, chi, redshift)`.
 - `shouldHandOver(state)`, `handOverReason(state)` (`'contact' | 'isco-frequency' | 'speed' |
-  null`), `remnantIscoFrequency`, `orbitalFrequency`, `HANDOVER_SPEED` (0.35). Call between
+  null`), `remnantIscoFrequency`, `orbitalFrequency`, `HANDOVER_RADII` (12) and
+  `HANDOVER_SPEED` (its square root inverted, 0.289; 0.35 before Rev 2). Call between
   integrator steps (it allocates). It answers only for two holes of mass ratio above the
   contract's `LIGHT_RATIO`; whether both bodies are holes is the caller's to check.
 - `mergerWaveform(handOver): MergerWaveform`. `handOver` is the pair's state plus, optionally,
-  `acc` (relative acceleration), `omegaDot` (measured rate of the orbital frequency: pass it,
-  the estimate from the state alone is cruder) and `q2` (the pair's last wave-history sample
+  `acc` (relative acceleration, used for the first wave sample only), `omegaDot` (rate of the
+  orbital frequency **averaged over at least one orbit**; since Rev 2 the default without it
+  is Peters' rate at the hand-over frequency, and an instantaneous value from the state should
+  not be passed: it swings by a factor of two with the least eccentricity), `radiated` (energy
+  the pair had radiated before hand-over, if the caller kept count) and `q2` (the pair's last wave-history sample
   about its own centre of mass, which the model then starts from exactly). The result has
   `duration`, `attachTime`, `peakTime` (show one hole from here), `strainPeakTime`,
   `strainPeakAmplitude`, `remnant`, `ringdown`, `omega0`, `omegaDot0`, `attachOmega`,
@@ -102,8 +106,8 @@ As built (2026-12-04), all from `src/physics/merger/index.ts`, sim units through
   hand-over. `q2` is the pair's quadrupole about its own centre of mass: the caller adds the
   rest of the scene and the motion of that centre.
 - `skipTo({ m1, m2, chi1?, chi2?, axis?, phase? }, orbits): { pos, vel, separation, orbits,
-  timeToHandOver, exact }`. It integrates the pair alone with `standardForces()`: about 0.2 s
-  for 300 orbits and 0.65 s for 1,000 on the development machine, so call it from the worker
+  timeToHandOver, exact }`. It integrates the pair alone with `standardForces()`: about 0.25 s
+  for 300 orbits and 0.8 s for 1,000 on the development machine, so call it from the worker
   or accept the pause. Above 2,000 orbits, or for a pair the dynamics do not move by the
   post-Newtonian law, it returns Peters' estimate with `exact: false`.
 - Quadrupole: `quadrupole`, `quadrupoleInto` (trace-free), `quadrupole2Into` (what the wave
@@ -181,6 +185,44 @@ slow tests, all passing):
 - **Energy normalisation.** The amplitude is scaled gradually (a power of the frequency along
   the chirp, then a constant factor) and the factor is held between 0.5 and 1.5; outside that
   the result reports `matched: false` and the books do not close.
+
+### Rev 2 (2026-12-04): after T07's Rev 2 (2PN, 3.5PN, tail; pairs reach contact)
+
+Asked for by the orchestrator. `shouldHandOver` and `mergerWaveform` keep their signatures.
+
+- [x] **Hand-over moved from 8.16 M to 12 M** (`HANDOVER_RADII = 12`, `HANDOVER_SPEED =
+  sqrt(1/12) = 0.289`). T07 carries its 3.5PN and tail terms at full weight down to 12 M and
+  fades them out by 8 M. Measured for 30 + 30: at 12 M the pair's rate, averaged over eight
+  orbits, is 1.036 of Peters'; left to the simulation it is at 3.16 times Peters' by 8.16 M and
+  touches 110 M (1.04 orbits) later at 0.81 c. Against the one observation at hand: GW150914
+  took about 0.2 s from 35 Hz to its peak; the chain gives 0.160 s handed over at 12 M, and
+  0.055 to 0.097 s handed over at 8.16 M (instantaneous or two-orbit rate).
+- [x] **Matching.** The chirp's starting rate is Peters' rate at the hand-over frequency
+  unless the caller passes an orbit-averaged one. The instantaneous rate read off a simulated
+  state is not usable: in one run a reading over the last sixth of an orbit gave 2.0 of
+  Peters' and a parabola through the last two orbits 0.51, because the simulated orbit is never
+  exactly circular. The model's rate against an eight-orbit fit of the simulated orbit:
+  4.086e-6 against 4.101e-6 (`M^2 dOmega/dt`, 30 + 30).
+- [x] **Energy.** The radiated-before-hand-over term is still Newtonian plus `pairEnergy1pn`
+  on the state (0.00870 of the total mass at 12 M); T07 exports no 2PN energy. A caller that
+  kept count can pass `radiated`. Equal masses: unscaled model 0.05224, target 0.03957, scale
+  0.842.
+- [x] `skipTo` starts from T07's `pnCircularOmega` (its own 1PN root is gone).
+- [x] Tests moved to the default law; `notes.ts` rewritten where it described the first
+  version (the "15 percent", the stall, eight radii, five orbits, 0.14 s).
+
+Measured after Rev 2 (`check:task -- T24 --slow` PASS, 43 + 2 tests): model for 30 + 30 lasts
+2,032 M to the peak, of which the last 16 M are the paper's model; 11.4 modelled orbits; strain
+peak 11 M before the curvature peak. GW150914 face-on: 5.97e-22 at hand-over, 1.77e-21 at the
+peak. Grid: one peak and no NaN in all 36 cases, energy matched for all mass ratios up to 3,
+scale held at 0.5 in 9 of the 18 cases at mass ratio 10 and more. At mass ratio 100 the model
+owns the pair for about 40,000 M. `skipTo`: 3 / 6 / 5 orbits asked, 2.96 / 5.98 / 5.02 run;
+300 / 150 / 1,000 asked, 299.96 / 149.99 / 1000.06 run (0.8 s for 1,000).
+
+Open after Rev 2: the model, not the simulation, now carries the last dozen orbits of an
+equal-mass pair, by Peters' lowest-order chirp, which is why 35 Hz to the peak comes to
+Peters' 0.16 s; a higher-order chirp for that stretch would need the 3.5PN frequency
+evolution from Blanchet's review, which was not read for this plan.
 
 ## Decision log
 
