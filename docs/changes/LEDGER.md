@@ -415,3 +415,5 @@
 | EOWC-CHG-20261205-225 | Add an Ergosphere Shape of space diagram: the embedding funnel of each hole with its radii and the bodies riding it, labelled as a diagram. |
 | EOWC-CHG-20261205-226 | Add an Ergosphere orbit explorer: the selected body effective potential, turning points, verdict, epicyclic and fundamental frequencies, precession, and what-if handles. |
 | EOWC-CHG-20261205-227 | Add an Ergosphere Trace a ray tool: click a pixel to see its light ray bent through the Kerr spacetime in 3D, where it came from, and how many times it wound round. |
+| EOWC-FIX-20261205-228 | Remove the Ergosphere freeze after the first picture: prepare multi-output programs without blocking, link the several-hole lens only when needed, build the star table in slices, and prepare the gas when a star first needs it. |
+| EOWC-FIX-20261205-229 | Commit the Ergosphere swarm photo test left out of the review 4 fixes. |
