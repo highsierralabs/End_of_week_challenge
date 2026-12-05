@@ -10,10 +10,11 @@ owns:
   - scripts/build-stars.mjs
   - data-src/stars/
   - public/data/stars.bin
+  - public/data/stars-faint.bin.gz
   - dev/sky.html
   - dev/sky.ts
 depends: [T00, T01, T03]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T05 The sky, a real star catalogue
@@ -174,8 +175,52 @@ Not done, not measured:
   measured. If that is too much for the desktop tier the budget's `skyCube` is the knob (T00).
 - No phone was tried.
 
+## Revisions
+
+### Rev 2 (2026-12-05): visitor QA, a hole with no disk was nearly invisible
+
+Asked for by the orchestrator. A black hole without a disk (Build your own, Gaia BH1, the
+merger remnants) was a black shadow on a nearly black, sparse sky.
+
+- [x] Fainter stars: `scripts/build-stars.mjs` 1.1 also writes `public/data/stars-faint.bin.gz`,
+  the Hipparcos stars of 6.5 < V <= 7.5 (16,849; same catalogue, same licence, its own credit
+  text), in a new compact layout (`STAR_FORMAT_COMPACT`, version 2 in `catalog.ts`: sorted by
+  right ascension, byte planes, 0.31 arcsecond steps, magnitudes and colours to 0.01),
+  gzipped by the script (114,088 bytes; 219,537 unpacked). `stars.bin` is unchanged, same
+  bytes and SHA-256.
+- [x] `loadSky` fetches it after the sky is made and `Sky.addStars` draws it into the same cube
+  (the handle does not change; `sky.faint`, `sky.totalFlux` follow). The page unpacks it with
+  `DecompressionStream` when the bytes start 1f 8b, so a host that sends it with its own
+  Content-Encoding works too. Without it (old browser, failed fetch) the sky is as before.
+- [x] Tests: the compact format round-trips (worst 0.22 arcseconds), keeps catalogue numbers
+  that are far apart, refuses nothing it should take; the shipped faint file is gzipped,
+  holds 16,000 to 17,500 stars of 6.5 < V <= 7.5, carries the credit, and shares no star
+  with `stars.bin`.
+- [x] `SOURCE.md` and the `sky-stars` note say what ships now.
+
+Measured on 2026-12-05 (production build in `shots/qa1/dist`, GPU Chromium at 1440x900, the
+picture only; the exposure change of T06 Rev 5 and the aimed cameras of T10 Rev 4 together):
+Gaia BH1 mean 0.38 to 1.62 of 255, local maxima above 40 of 255 from 1,269 to 4,740; GW150914's
+remnant 0.37 to 1.64, 1,170 to 4,704. The first visit fetches the same bytes as before until
+the page is ready (579,350 gzipped in all before, measured; the 500 kB budget was already
+exceeded by the scripts), and then the faint file, 114,010 gzipped.
+
+Not done: a diffuse Milky Way. No public-domain map whose terms could be read was looked for
+in this revision; nothing invented was added. V <= 8.0 (32,537 stars, 209,928 bytes) was built
+and not shipped: about twice the bytes for a picture that differed little at the desktop size.
+
 ## Decision log
 
+- 2026-12-05 (Rev 2). The fainter stars are a second file fetched after the first picture,
+  not a longer `stars.bin`: in the old layout V <= 7.5 would have been 262 kB gzipped on the
+  first load (measured), against 92 kB now. The compact layout is about 6.8 bytes a star after
+  gzip against 10.4.
+- 2026-12-05 (Rev 2). The faint file is gzipped by the build script, not left to the host: a
+  static host is not known to compress an octet-stream (assumed for GitHub Pages, not
+  checked), and the page unpacks it itself.
+- 2026-12-05 (Rev 2). Faint limit 7.5, not 8.0: Hipparcos is complete to about V 7.9 + 1.1
+  sin|b| (ESA 1997, volume 1, quoted from memory), so 8.0 would be the natural cut, but it
+  doubles the bytes; the build script takes `--faint-limit` to change it.
 - 2026-12-04. A catalogue rendered into a cube in the page, not a photograph of the sky: it is
   small, it is sourced star by star, and it is HDR, so a lensed star brightens correctly.
 - 2026-12-04. **The Yale Bright Star Catalogue is not shipped.** NASA HEASARC's page for it says

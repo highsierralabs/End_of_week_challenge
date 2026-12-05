@@ -8,7 +8,7 @@ owns:
   - src/camera/
   - tests/camera/
 depends: [T00, T02]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T11 Camera and input
@@ -142,8 +142,32 @@ Measured on the development machine, 2026-12-04:
 - [x] Focus, framing, transitions, poses
 - [x] Picking ray and projection
 
+## Revisions
+
+### Rev 2 (2026-12-05): visitor QA, a black view with no explanation
+
+- [x] `notice.ts` (new): `viewNotice(state, solids, aspect, names, goInside)` says when the
+  camera is inside a horizon, or when a hole's shadow covers the whole picture (shadow size of
+  a hole without spin, `shadowAngle`, from Synge 1966, quoted from memory), with a way out by a
+  key the camera already has (hold S or scroll out; I to come back out of a horizon). The ship's
+  rig gets the sentence without a key.
+- [x] `controller.ts`: `CameraCore.notice`, a signal that changes only after the view has been
+  so for `NOTICE_HOLD_S` (0.6 s), looked at ten times a second, cleared when a scene is placed.
+  The shell must caption it: the one-line change asked of T14 is in the report.
+- [x] Tests: the shadow's size against the formula (3 sqrt 3 M / r far out, half the sky at
+  3 M, all of it at the horizon), the three notices, and the hold.
+
+Checked why Shift+W "went through": it did not. In the real app (TON 618, fly rig, Shift+W for
+4 s) the camera stopped about 3.2 M from the centre, outside the keep-out at 1.02 horizon radii
+(1.9 M at spin 0.5); there the shadow covers more than half the sky, so the picture is black for
+a physical reason. The keep-out was not changed.
+
 ## Decision log
 
+- 2026-12-05 (Rev 2). The camera tells the shell why the view is black instead of refusing to
+  go near a hole: a black view close to a hole is the physics, and the visitor may want it.
+- 2026-12-05 (Rev 2). The notice uses the non-spinning shadow for every hole and says "about":
+  it decides only whether to show a line of text.
 - 2026-12-04. The free camera is an observer on the time slices, not a body: the operator asked
   for a camera gravity does not touch, and this is the nearest physical thing to one.
 - 2026-12-04. Pointer events from the start, so the phone mode is a matter of layout and

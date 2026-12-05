@@ -8,7 +8,9 @@ import { SIM_LENGTH_M, SIM_TIME_S } from '../../src/contracts/units';
 import { KNOWN_HOLES } from '../../src/data/blackholes';
 import { orbitalPeriod } from '../../src/physics/orbits';
 import { scenarios as registered } from '../../src/registry/scenarios';
-import { OWN_HOLE_MASS, buildYourOwn, scenarios } from '../../src/scenarios/scenarios';
+import { OWN_DISK, OWN_HOLE_MASS, OWN_VIEW_DEG, buildYourOwn, scenarios } from '../../src/scenarios/scenarios';
+import { DEG } from '../../src/scenarios/helpers';
+import { FIELD_REACH, SKY_FIELDS } from '../../src/scenarios/sky';
 
 /** The catalog sections the scenario contract names (src/contracts/scenario.ts). */
 const GROUPS = ['known', 'solar-system', 'orbits', 'ship', 'disruption', 'merger', 'build'];
@@ -126,9 +128,20 @@ describe('the scenarios of plan T10', () => {
 });
 
 describe('build your own', () => {
-  it('is one hole of ten solar masses with no spin and no disk, slowed so that a close orbit can be followed', () => {
+  it('is one hole of ten solar masses with no spin and a thin disk, slowed so that a close orbit can be followed', () => {
     const scene = buildYourOwn();
-    expect(scene.bodies).toEqual([{ id: 'hole', kind: 'blackhole', name: 'Black hole', mass: 10, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0], disk: null }]);
+    // A disk since the QA rev (2026-12-05): alone on the sky the hole showed a first-time visitor only black.
+    expect(scene.bodies).toEqual([{ id: 'hole', kind: 'blackhole', name: 'Black hole', mass: 10, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0], disk: OWN_DISK }]);
+    expect(OWN_DISK).toEqual({ mdot: 0.1, outer: 40, displayKelvin: 9000 });
+    // Framed as the known holes with a disk are, three disk radii out, 75 degrees off the axis,
+    // looking through the star clouds of Sagittarius as the blurb says.
+    expect(scene.camera!.distance).toBe(3 * 40 * OWN_HOLE_MASS);
+    const back = quatRotate(scene.camera!.orientation, [0, 0, 1]);
+    expect(Math.acos(back[2]) / DEG).toBeCloseTo(OWN_VIEW_DEG, 9);
+    const sgr = SKY_FIELDS[0]!;
+    const off = Math.acos(-(back[0] * sgr.sim[0] + back[1] * sgr.sim[1] + back[2] * sgr.sim[2])) / DEG;
+    expect(off).toBeLessThan(FIELD_REACH / DEG);
+    expect(scenarios.find((s) => s.id === 'build-your-own')!.blurb).toContain('through the star clouds of Sagittarius');
     expect(OWN_HOLE_MASS).toBe(10);
     // The blurb's numbers. An orbit ten gravitational radii out (Kepler's third law, close
     // enough for "about") takes about a hundredth of a second; the hole is about 59 km across.

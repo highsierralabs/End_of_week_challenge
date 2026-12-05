@@ -6,6 +6,10 @@ import {
   EXPOSURE_KEY,
   EXPOSURE_LIMIT_STOPS,
   EXPOSURE_SKY_STOPS,
+  EXPOSURE_STARS_STOPS,
+  STARFIELD_PATCH_MAX,
+  meterFrame,
+  skyCeilingStops,
   METER_RANGE_STOPS,
   autoExposureStops,
   clampStops,
@@ -190,5 +194,34 @@ describe('easeExposure', () => {
       expect(down).toBeLessThan(5);
       expect(down).toBeGreaterThanOrEqual(-2);
     }
+  });
+});
+
+describe('the reference exposure of the sky itself (QA rev, 2026-12-05)', () => {
+  it('opens up to EXPOSURE_STARS_STOPS for a frame of stars alone', () => {
+    // A sky of stars alone meters about 0.001 in its brightest patch (seen in the app); the
+    // ceiling is then the stars' exposure, and a dark frame heads for it.
+    expect(EXPOSURE_STARS_STOPS).toBe(2.5);
+    expect(skyCeilingStops(1e-3)).toBe(EXPOSURE_STARS_STOPS);
+    expect(autoExposureStops(1e-4, 1e-3)).toBe(EXPOSURE_STARS_STOPS);
+  });
+
+  it('opens only as far as keeps the brightest patch at STARFIELD_PATCH_MAX, never below the old ceiling', () => {
+    const high = STARFIELD_PATCH_MAX / 2 ** 1.5;
+    expect(skyCeilingStops(high)).toBeCloseTo(1.5, 12);
+    // A disk or a star's surface in view: the ceiling is back where it was.
+    for (const bright of [STARFIELD_PATCH_MAX, 0.05, 1, 8]) expect(skyCeilingStops(bright)).toBe(EXPOSURE_SKY_STOPS);
+    expect(autoExposureStops(1e-4, 0.3)).toBe(EXPOSURE_SKY_STOPS);
+    // Unknown patches give the plain ceiling, and a bright frame closes down as before.
+    for (const bad of [0, -1, Number.NaN, Infinity]) expect(skyCeilingStops(bad)).toBe(EXPOSURE_SKY_STOPS);
+    expect(autoExposureStops(8, 1e-3)).toBe(exposureStops(8));
+  });
+
+  it('reads the brightest patch with the metered luminance', () => {
+    const texels = new Float32Array([0.004, 0.004, 0.004, 1, 0.001, 0.001, 0.001, 1]);
+    const r = meterFrame(texels)!;
+    expect(r.high).toBeCloseTo(0.004, 7);
+    expect(r.luminance).toBeCloseTo(meterLuminance(texels)!, 12);
+    expect(meterFrame(new Float32Array(8))).toBeNull();
   });
 });

@@ -10,14 +10,14 @@
 import { describe, expect, it } from 'vitest';
 import { add, norm, sub, type Vec3 } from '../../../src/contracts/math';
 import { MAX_MASSIVE_BODIES, SPIN_MAX } from '../../../src/contracts/physics';
-import { type Body } from '../../../src/contracts/scene';
+import { type Body, type CameraPose } from '../../../src/contracts/scene';
 import { STAR_TYPES } from '../../../src/data/stars';
 import { inSimUnits } from '../../../src/data/types';
 import { circularSpeed, propagateKepler } from '../../../src/physics/orbits/kepler';
 import { buildStore } from '../../../src/state/store';
-import { type EditorActions, LABELS, createActions } from '../../../src/ui/editor/actions';
+import { type EditorActions, LABELS, REFIT_ALONE_M, createActions } from '../../../src/ui/editor/actions';
 import { DEFAULT_DISK } from '../../../src/ui/editor/derived';
-import { type ElementForm, SPEED_MAX, bodiesOf, bodyOf, elementForm, holeSpec, probeSpec, starSpec } from '../../../src/ui/editor/model';
+import { type ElementForm, MASS_MAX, SPEED_MAX, bodiesOf, bodyOf, elementForm, holeSpec, probeSpec, starSpec } from '../../../src/ui/editor/model';
 import { FakeClient, tick } from '../../state/fake-client';
 import { AU, M_EARTH, R_SUN, hole, planet, probe, recorder, rel, sceneOf, star } from './fixtures';
 
@@ -82,7 +82,6 @@ describe('a refused action sends nothing and says why', () => {
     ['an empty name', (a) => a.rename('s', '   ')],
     ['a mass of zero for a star', (a) => a.setMass('s', 0)],
     ['a mass that is not a number', (a) => a.setMass('h', Number.NaN)],
-    ['a mass above the scene’s limit', (a) => a.setMass('h', 1e13)],
     ['a radius of zero', (a) => a.setRadius('s', 0)],
     ['a temperature below zero', (a) => a.setTemperature('s', -5)],
     ['a star type for a planet', (a) => a.setStarType('p', STAR_TYPES[0]!)],
@@ -172,6 +171,49 @@ describe('what the edits hold', () => {
     expect(over).toMatchObject({ ok: true });
     expect((over as { notice?: string }).notice).toMatch(/0\.998/);
     expect(norm((app.body('h') as { chi: Vec3 }).chi)).toBeCloseTo(SPIN_MAX, 12);
+  });
+
+  it('a mass above the limit is held at the limit, and the notice says so in a sentence (QA rev)', () => {
+    const app = recorder(...base());
+    const a = createActions(app);
+    const over = a.setMass('h', 1e15);
+    expect(over.ok).toBe(true);
+    expect(app.body('h').mass).toBe(MASS_MAX);
+    expect((over as { notice?: string }).notice).toContain('is more than this simulation can hold: the mass is set to the largest it allows');
+    expect(app.calls).toHaveLength(1);
+    // The spin says the same kind of thing about its own limit.
+    expect((a.setSpinSize('h', 1, { tilt: 0, turn: 0 }) as { notice?: string }).notice).toBe(`A spin of 1 is more than this simulation allows: it is set to ${SPIN_MAX}, the most a hole fed by a disk can reach.`);
+  });
+
+  it('a hole grown round the camera takes the camera back to frame it (QA rev)', () => {
+    const app = recorder(hole('h', 10, [0, 0, 0]));
+    const moves: { pose: CameraPose; seconds: number }[] = [];
+    // The camera 400 sim lengths from the hole: 40 M of the hole as it is.
+    const camera = {
+      pose: (): CameraPose => ({ rig: 'orbit', target: 'h', offset: [0, 0, 0], distance: 400, orientation: [0, 0, 0, 1], fovY: 0.8 }),
+      state: () => ({ pos: [0, 0, 400] as Vec3, u: [1, 0, 0, 0] as const, tetrad: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, -1]] as const, fovY: 0.8, rig: 'orbit', moving: false }),
+      goTo: (pose: CameraPose, seconds: number) => { moves.push({ pose, seconds }); return Promise.resolve(); },
+    };
+    const a = createActions({ ...app, camera });
+    // Ten times heavier: the camera, 400 out, is then 4 M of the new hole, inside REFIT_WITHIN_M.
+    const grown = a.setMass('h', 100);
+    expect(moves).toHaveLength(1);
+    expect(moves[0]!.pose.distance).toBe(REFIT_ALONE_M * 100);
+    expect(moves[0]!.pose.target).toBe('h');
+    expect((grown as { notice?: string }).notice).toContain('The hole grew past the camera');
+    // A little heavier, with the camera still far out in the new radii: nothing moves.
+    const app2 = recorder(hole('h', 10, [0, 0, 0]));
+    const moves2: unknown[] = [];
+    createActions({ ...app2, camera: { ...camera, goTo: (pose: CameraPose) => { moves2.push(pose); return Promise.resolve(); } } }).setMass('h', 20);
+    expect(moves2).toHaveLength(0);
+    // Lighter never moves it; with a disk it is framed at three disk radii.
+    const app3 = recorder({ ...hole('h', 10, [0, 0, 0]), disk: { mdot: 0.1, outer: 40, displayKelvin: null } } as Body);
+    const moves3: CameraPose[] = [];
+    const a3 = createActions({ ...app3, camera: { ...camera, goTo: (pose: CameraPose) => { moves3.push(pose); return Promise.resolve(); } } });
+    a3.setMass('h', 5);
+    expect(moves3).toHaveLength(0);
+    a3.setMass('h', 1e4);
+    expect(moves3[0]!.distance).toBe(3 * 40 * 1e4);
   });
 
   it('a hole without spin takes its axis from what the panel remembers, and turning it sends nothing', () => {

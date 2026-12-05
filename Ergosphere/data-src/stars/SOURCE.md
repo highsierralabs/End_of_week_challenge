@@ -10,7 +10,15 @@ Plan T05. Read this before changing the star file, its build script or where its
 (ICRS, epoch J2000.0), Johnson V magnitude, Johnson B-V colour, Hipparcos number. The format is
 described at the top of `src/render/sky/catalog.ts`.
 
-**This file is not under the repository's MIT licence.** It is adapted from the Hipparcos
+`public/data/stars-faint.bin.gz` (added 2026-12-05, plan T05 Rev 2): the 16,849 stars of the same
+catalogue with 6.5 < V <= 7.5, gzipped by the build script, 114,088 bytes (219,537 unpacked),
+SHA-256 `ab57f4dd9e95796bae2cbfea574051830dbd8e536f69a13de48b5edeb9a8c87c`, in the compact
+layout (format version 2, described at the top of `src/render/sky/catalog.ts`: sorted by right
+ascension, positions to 0.31 arcseconds, V and B-V to 0.01). The page fetches it after the first
+picture. Its credit text is the one below with "only stars of Johnson V magnitude fainter than
+6.5, down to 7.5" in place of the cut.
+
+**Neither file is under the repository's MIT licence.** It is adapted from the Hipparcos
 Catalogue and stays under that catalogue's licence, CC BY-NC 3.0 IGO: it may be shared and
 adapted with credit, not for commercial purposes. The credit travels in three places, and all
 three must stay:
@@ -127,7 +135,8 @@ database is share-alike, which `AGENTS.md` rules out.
 
 ```sh
 node scripts/build-stars.mjs --fetch     # download hip_main.dat (53 MB) into shots/stars-src/, check it, build
-node scripts/build-stars.mjs             # build again from the copy already there
+node scripts/build-stars.mjs             # build again from the copy already there (both files)
+node scripts/build-stars.mjs --faint-limit 8 --out-faint shots/faint.bin.gz   # try another faint cut without touching public/
 npx vitest run tests/render/sky          # the built file is what the tests read
 ```
 

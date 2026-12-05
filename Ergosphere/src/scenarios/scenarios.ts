@@ -10,18 +10,31 @@
 // there.
 import { type ScenarioDef } from '../contracts/scenario';
 import { type Scene } from '../contracts/scene';
+import { type DiskSpec } from '../contracts/physics';
 import { DEG, START_DATE_TEXT, defaultView, sceneOf, viewFrom } from './helpers';
-import { knownHoleScenarios } from './known';
+import { DISK_OUTER_M, DISPLAY_KELVIN, ILLUSTRATIVE_MDOT, knownHoleScenarios } from './known';
+import { aimThroughField } from './sky';
 import { buildCloseOrbit, buildSStars } from './orbits';
 import { buildIntruder, buildJupiterAsHole, buildKuiperHole, buildSolarSystem, buildSunAsHole } from './solar';
 
 /** Mass of the hole "Build your own" starts from, solar masses: the value plan T10 names. */
 export const OWN_HOLE_MASS = 10;
 
-/** One hole of ten solar masses with no spin and no disk, for a visitor to change. */
+/**
+ * The disk "Build your own" starts with (QA rev, 2026-12-05): the known holes' illustrative thin
+ * disk. A hole alone on a dark sky showed a first-time visitor nothing but black; the editor turns
+ * the disk off.
+ */
+export const OWN_DISK: DiskSpec = { mdot: ILLUSTRATIVE_MDOT, outer: DISK_OUTER_M, displayKelvin: DISPLAY_KELVIN.stellar };
+/** The view's angle from the spin axis, degrees: low enough to see the top of the disk, high enough that the light bent over the hole shows as a hump. */
+export const OWN_VIEW_DEG = 75;
+
+/** One hole of ten solar masses with no spin and a thin disk, for a visitor to change; the camera looks through a rich star field. */
 export function buildYourOwn(): Scene {
-  const bodies = [{ id: 'hole', kind: 'blackhole', name: 'Black hole', mass: OWN_HOLE_MASS, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0], disk: null } as const];
-  return sceneOf('Your own black hole', bodies, 'hole', viewFrom({ target: 'hole', distance: 40 * OWN_HOLE_MASS, polar: 70 * DEG }), defaultView(bodies));
+  const bodies = [{ id: 'hole', kind: 'blackhole', name: 'Black hole', mass: OWN_HOLE_MASS, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0], disk: OWN_DISK } as const];
+  const polar = OWN_VIEW_DEG * DEG;
+  const { azimuth } = aimThroughField(polar);
+  return sceneOf('Your own black hole', bodies, 'hole', viewFrom({ target: 'hole', distance: 3 * DISK_OUTER_M * OWN_HOLE_MASS, polar, azimuth }), defaultView(bodies));
 }
 
 /** The scenes that are not a known black hole. Warps are simulation seconds per wall second, on the time bar's 1, 2, 5 ladder. */
@@ -29,8 +42,8 @@ const setPieces: ScenarioDef[] = [
   {
     id: 'build-your-own',
     title: 'Build your own',
-    caption: 'One black hole of 10 solar masses, and nothing else yet.',
-    blurb: 'A black hole of 10 solar masses with no spin and no disk, alone among the stars. Give it a spin and a disk in the editor, throw stars and planets at it, or add a second hole. Time starts slowed down a thousand times: this close to so small a hole, an orbit takes about a hundredth of a second.',
+    caption: 'One black hole of 10 solar masses with a disk of glowing gas. Change anything.',
+    blurb: 'A black hole of 10 solar masses with no spin, and a thin disk of gas round it, fed at a tenth of the Eddington rate: an illustration, as for the known holes. You look at it from 75 degrees off its axis, through the star clouds of Sagittarius. In the editor, give it a spin, turn the disk off to see the hole bend the starlight alone, throw stars and planets at it, or add a second hole. Time starts slowed down a thousand times: this close to so small a hole, an orbit takes about a hundredth of a second.',
     group: 'build',
     order: 0,
     needs: [],

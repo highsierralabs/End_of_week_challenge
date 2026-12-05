@@ -361,8 +361,40 @@ share at 2 px, less farther out) and the Airy pattern's 83.8 percent inside its 
 
 **Gate.** `npm run check:task -- T06`: PASS (137 tests in 7 files).
 
+### Rev 5 (2026-12-05): visitor QA, the sky's own reference exposure
+
+Asked for by the orchestrator: with nothing bright in view the exposure rested at 0 stops, and a
+hole with no disk was a black shadow on a sky of mean 0.4 of 255.
+
+- [x] `exposure.ts`: `EXPOSURE_STARS_STOPS = 2.5`. The ceiling of the automatic exposure is
+  `skyCeilingStops(high)`: up to 2.5 stops while the brightest metered patch, after the
+  exposure, would stay at or below `STARFIELD_PATCH_MAX = 0.015`, and the old
+  `EXPOSURE_SKY_STOPS = 0` with anything brighter (a disk, a star's surface) in view.
+  `meterFrame` returns the metered luminance with the brightest patch; `autoExposureStops`
+  takes the patch as an optional second argument (without it, the old behaviour).
+- [x] `layer.ts` meters with `meterFrame`; the 8-bit path scales both numbers.
+- [x] Tests: the ceiling opens for a star field (1e-3), opens partly in between, stays at 0
+  with a patch at or above 0.015, and a bright frame closes down exactly as before.
+- [x] Note `post-exposure` says it.
+
+Measured on 2026-12-05 (production build, GPU Chromium 1440x900, picture only, mean of 255):
+exposure alone, before the stars of T05 Rev 2 and the aimed cameras: Gaia BH1 0.38 to 1.01,
+Build your own (then without a disk) 0.36 to 0.98. Scenes with a disk unchanged: Cygnus X-1
+11.94 and 11.96, M87* 26.98 and 27.09. Stars stay points (looked at). The merger scenes now
+draw T26's wave slice, which I saw brighter in the after build (mean 0.72 to 11 to 19); the
+slice arrived from another agent between my builds, so how much of that is this change was
+not separated.
+
 ## Decision log
 
+- 2026-12-05 (Rev 5). The stars' exposure is a ceiling the meter may reach only while the
+  frame's brightest patch is as dim as a star field, not a larger `SKY_FLUX_V0`: brighter
+  stars would also have been brighter against every disk, and the scenes with a disk keep
+  their look.
+- 2026-12-05 (Rev 5). 2.5 stops: stars to about magnitude 6 as clear points and the brightest
+  blooming a little, with the frame still black between them (looked at in the app). 0.015
+  for the patch: a sky of stars alone meters about 0.001 (estimated from the catalogue's total
+  flux; not read back), a disk covering a few percent of a patch is above it.
 - 2026-12-04. Overlays after tone mapping: a diagram line should have the colour the theme
   gives it at any exposure.
 - 2026-12-04. The lens stage alone runs at reduced scale; rasterized layers are cheap at full

@@ -35,6 +35,23 @@ export const METER_RANGE_STOPS = 4;
  * alone was metered about ten stops up (seen in the app, rev 2) and every star was a white disc.
  */
 export const EXPOSURE_SKY_STOPS = 0;
+/**
+ * The sky's own reference exposure, in stops (QA rev, 2026-12-05): how far the automatic exposure
+ * may open past `EXPOSURE_SKY_STOPS` while nothing in view is brighter than the stars. A camera
+ * pointed at a star field with nothing bright in it exposes for the stars; at 0 stops a black
+ * hole with no disk was a black shadow on a nearly black sky (mean 0.4 of 255 in the app). 2.5
+ * stops (5.7 times) shows the stars to about magnitude 6 as clear points and lets the brightest
+ * bloom a little, while the meter's frame stays almost black: still a night sky, not grey.
+ */
+export const EXPOSURE_STARS_STOPS = 2.5;
+/**
+ * The brightest metered patch (a texel of the smallest bloom level, the mean of a large part of
+ * the frame) may be at most this luminance after the exposure is opened past
+ * `EXPOSURE_SKY_STOPS`. A sky of stars alone meters at about 0.001; a disk or a star's surface
+ * covering a few percent of a patch is above this already, so with any of them in view the
+ * ceiling is back at `EXPOSURE_SKY_STOPS` and the scene is drawn as before.
+ */
+export const STARFIELD_PATCH_MAX = 0.015;
 /** Exposure is kept within this many stops of 1, so that nothing downstream meets an infinity. */
 export const EXPOSURE_LIMIT_STOPS = 40;
 /** Seconds for the exposure to cover most of the way: quick to darken, slower to brighten, as an eye is. */
@@ -66,6 +83,33 @@ export function meterLuminance(texels: ArrayLike<number>): number | null {
   return Math.exp(sum / n);
 }
 
+/** What `meterFrame` measures: the metered luminance and the brightest patch, both in linear radiance. */
+export interface MeterReading {
+  readonly luminance: number;
+  readonly high: number;
+}
+
+/** `meterLuminance` and the brightest patch it was measured against. Null for a frame with no light. Allocates one small object. */
+export function meterFrame(texels: ArrayLike<number>): MeterReading | null {
+  const lum = meterLuminance(texels);
+  if (lum === null) return null;
+  const n = Math.floor(texels.length / 4);
+  let high = 0;
+  for (let i = 0; i < n; i++) high = Math.max(high, metered(texels, i));
+  return { luminance: lum, high };
+}
+
+/**
+ * How far the automatic exposure may open, in stops, given the brightest metered patch: up to
+ * `EXPOSURE_STARS_STOPS` while that patch would stay at or below `STARFIELD_PATCH_MAX`, never less
+ * than `EXPOSURE_SKY_STOPS`. An unknown patch (not a number, none at all) gives the plain ceiling.
+ */
+export function skyCeilingStops(high: number): number {
+  if (!(high > 0) || !Number.isFinite(high)) return EXPOSURE_SKY_STOPS;
+  const room = Math.log2(STARFIELD_PATCH_MAX / high);
+  return Math.min(EXPOSURE_STARS_STOPS, Math.max(EXPOSURE_SKY_STOPS, room));
+}
+
 /** The exposure, in stops (powers of two), that puts a metered luminance at the key. */
 export function exposureStops(metered: number): number {
   if (!(metered > 0) || !Number.isFinite(metered)) return 0;
@@ -74,11 +118,14 @@ export function exposureStops(metered: number): number {
 
 /**
  * The exposure the automatic control aims for, in stops, for a metered luminance: what puts it
- * at the key, but never more than `EXPOSURE_SKY_STOPS`. The limit is part of the target, not
- * of the easing, so the exposure never spends time heading for a value it may not reach.
+ * at the key, but never more than the ceiling `skyCeilingStops(high)`, which is
+ * `EXPOSURE_SKY_STOPS` unless the frame's brightest patch `high` is no brighter than a star
+ * field. Without `high` the ceiling is `EXPOSURE_SKY_STOPS`. The limit is part of the target,
+ * not of the easing, so the exposure never spends time heading for a value it may not reach.
  */
-export function autoExposureStops(metered: number): number {
-  return Math.min(EXPOSURE_SKY_STOPS, exposureStops(metered));
+export function autoExposureStops(metered: number, high: number = Number.POSITIVE_INFINITY): number {
+  if (!(metered > 0) || !Number.isFinite(metered)) return 0;
+  return Math.min(skyCeilingStops(high), exposureStops(metered));
 }
 
 export function clampStops(stops: number): number {

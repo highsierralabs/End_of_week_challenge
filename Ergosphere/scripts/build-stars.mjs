@@ -1,9 +1,11 @@
-// PURPOSE: Build public/data/stars.bin, the star file the sky is drawn from (plan T05), out of
-//          the Hipparcos main catalogue (ESA 1997; CDS catalogue I/239, file hip_main.dat).
-//          Keeps the stars of Johnson V magnitude 6.5 or brighter that have a position, moves
-//          each from the catalogue's epoch J1991.25 to J2000.0 with its own proper motion, and
-//          writes position, magnitude, B-V colour and Hipparcos number in the format of
-//          src/render/sky/catalog.ts. Run by hand when the format or the cut changes; it is not
+// PURPOSE: Build public/data/stars.bin and public/data/stars-faint.bin, the star files the sky is
+//          drawn from (plan T05), out of the Hipparcos main catalogue (ESA 1997; CDS catalogue
+//          I/239, file hip_main.dat). Keeps the stars of Johnson V magnitude 6.5 or brighter
+//          (stars.bin, format version 1, brightest first) and those fainter than 6.5 down to
+//          FAINT_LIMIT (stars-faint.bin.gz, the compact version 2 gzipped, fetched after the first picture)
+//          that have a position, moves each from the catalogue's epoch J1991.25 to J2000.0 with
+//          its own proper motion, and writes position, magnitude, B-V colour and Hipparcos number
+//          in the formats of src/render/sky/catalog.ts. Run by hand when the format or the cut changes; it is not
 //          part of the build. The raw catalogue (53 MB) is NOT kept in the repository: only
 //          its address, checksum and terms are, in data-src/stars/SOURCE.md.
 //          The catalogue is licensed CC BY-NC 3.0 IGO (credit: ESA). The credit, the licence
@@ -12,16 +14,20 @@
 //          node scripts/build-stars.mjs --fetch            download it there first (53 MB)
 //          node scripts/build-stars.mjs --in <file>        read the catalogue from another place
 //          node scripts/build-stars.mjs --out <file>       write somewhere else than public/data/stars.bin
+//          node scripts/build-stars.mjs --out-faint <file> write the faint stars somewhere else than public/data/stars-faint.bin.gz
+//          node scripts/build-stars.mjs --faint-limit <V>  the faintest magnitude of that file (default 7.5)
 //          node scripts/build-stars.mjs --any-checksum     do not stop when the catalogue's SHA-256 is not the recorded one
 // OUTPUT:  ASCII lines with the counts and the SHA-256 of what was read and written; exit 0,
 //          or 1 with a reason. The same input gives the same bytes.
 // VERSION HISTORY:
 //   1.0  2026-12-04  Initial release.
+//   1.1  2026-12-05  Also writes stars-faint.bin.gz: V above 6.5 to 7.5, compact format, gzipped (QA rev).
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { encodeStars, parseStars } from '../src/render/sky/catalog.ts';
+import { encodeStars, encodeStarsCompact, parseStars } from '../src/render/sky/catalog.ts';
 
 const root = join(import.meta.dirname, '..');
 
@@ -30,6 +36,8 @@ const SOURCE_URL = 'https://vizier.cfa.harvard.edu/ftp/cats/I/239/hip_main.dat';
 const SOURCE_SHA256 = '58ceabb104d647160d9437ce6e513a02a036bb4ad9f8879a5a22fd52943616e0';
 
 const MAG_LIMIT = 6.5;
+/** The faintest star of the second file. Hipparcos is complete to about V 7.9 + 1.1 sin|b| (ESA 1997, volume 1, section 1.1), so the cut leaves out few stars it could have had. */
+const FAINT_LIMIT = Number(argValue(process.argv.slice(2), '--faint-limit') ?? 7.5);
 /** Julian years from the catalogue's epoch, J1991.25, to J2000.0. */
 const YEARS_TO_J2000 = 2000.0 - 1991.25;
 const DEG = Math.PI / 180;
@@ -40,6 +48,13 @@ export const CREDIT =
   'Credit: ESA. Star positions, magnitudes and colours are from the Hipparcos Catalogue (ESA 1997, ESA SP-1200; CDS catalogue I/239), ' +
   'licensed under CC BY-NC 3.0 IGO, https://creativecommons.org/licenses/by-nc/3.0/igo/ . ' +
   'Changed for Ergosphere: only stars of Johnson V magnitude 6.5 or brighter; positions moved from epoch J1991.25 to J2000.0 ' +
+  'with the catalogue proper motions; values rounded. This file is not covered by the MIT licence of the repository it is in.';
+
+/** The same words for the file of fainter stars. */
+export const CREDIT_FAINT =
+  'Credit: ESA. Star positions, magnitudes and colours are from the Hipparcos Catalogue (ESA 1997, ESA SP-1200; CDS catalogue I/239), ' +
+  'licensed under CC BY-NC 3.0 IGO, https://creativecommons.org/licenses/by-nc/3.0/igo/ . ' +
+  `Changed for Ergosphere: only stars of Johnson V magnitude fainter than 6.5, down to ${FAINT_LIMIT.toFixed(1)}; positions moved from epoch J1991.25 to J2000.0 ` +
   'with the catalogue proper motions; values rounded. This file is not covered by the MIT licence of the repository it is in.';
 
 function argValue(args, name) {
@@ -90,7 +105,7 @@ function sexagesimal(raText, decText) {
 }
 
 /** Read the catalogue text and return the kept stars with the counts of what was dropped. */
-export function selectStars(text) {
+export function selectStars(text, magLimit = MAG_LIMIT, brighterThan = -Infinity) {
   const counts = { rows: 0, noPosition: 0, coarsePosition: 0, noMagnitude: 0, tooFaint: 0, noProperMotion: 0, noColour: 0, kept: 0 };
   const stars = [];
   for (const line of text.split('\n')) {
@@ -106,7 +121,8 @@ export function selectStars(text) {
     const bv = numberOrNull(field(line, 246, 251));
     if (id === null) continue;
     if (vmag === null) { counts.noMagnitude++; continue; }
-    if (vmag > MAG_LIMIT) { counts.tooFaint++; continue; }
+    if (vmag > magLimit) { counts.tooFaint++; continue; }
+    if (vmag <= brighterThan) continue;
     let pos;
     if (ra === null || dec === null) {
       // No astrometric solution (263 rows of the catalogue, a few of them bright close pairs such
@@ -135,6 +151,7 @@ async function main() {
   const args = process.argv.slice(2);
   const input = argValue(args, '--in') ?? join(root, 'shots', 'stars-src', 'hip_main.dat');
   const output = argValue(args, '--out') ?? join(root, 'public', 'data', 'stars.bin');
+  const outputFaint = argValue(args, '--out-faint') ?? join(root, 'public', 'data', 'stars-faint.bin.gz');
 
   if (args.includes('--fetch')) {
     console.log(`fetching ${SOURCE_URL}`);
@@ -167,6 +184,17 @@ async function main() {
   mkdirSync(dirname(output), { recursive: true });
   writeFileSync(output, bytes);
   console.log(`wrote ${bytes.length} bytes, ${back.count} stars, magnitudes ${back.vmag[0]} to ${back.vmag[back.count - 1]}, sha256 ${sha256(bytes)}`);
+
+  const faint = selectStars(raw.toString('latin1'), FAINT_LIMIT, MAG_LIMIT);
+  console.log(`faint file: kept ${faint.counts.kept} with ${MAG_LIMIT} < V <= ${FAINT_LIMIT}; position from H3 and H4 only ${faint.counts.coarsePosition}, without proper motion ${faint.counts.noProperMotion}, without B-V ${faint.counts.noColour}`);
+  const faintBytes = encodeStarsCompact({ epoch: 2000.0, magLimit: FAINT_LIMIT, credit: CREDIT_FAINT, stars: faint.stars });
+  const faintBack = parseStars(faintBytes);
+  if (faintBack.count !== faint.stars.length) { console.log('FAIL the faint file does not read back'); return 1; }
+  // Gzipped here, not by the web server: a static host sends a .bin file as it is, and the page
+  // unpacks this one itself (DecompressionStream). Level 9; the same input gives the same bytes.
+  const packed = gzipSync(faintBytes, { level: 9 });
+  writeFileSync(outputFaint, packed);
+  console.log(`wrote ${packed.length} bytes (${faintBytes.length} unpacked), ${faintBack.count} stars, sha256 ${sha256(packed)}`);
   return 0;
 }
 

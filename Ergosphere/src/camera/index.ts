@@ -16,7 +16,8 @@ import { createCameraCore, type CameraCore } from './controller';
 import { createGestures, type PointerTaker, type Tap } from './gestures';
 import { attachInput } from './input';
 
-export { FOCUS_SECONDS, createCameraCore, type CameraCore, type CameraCoreOptions } from './controller';
+export { FOCUS_SECONDS, NOTICE_HOLD_S, createCameraCore, type CameraCore, type CameraCoreOptions } from './controller';
+export { halfDiagonal, shadowAngle, viewNotice, type ViewNotice, type ViewNoticeKind } from './notice';
 export { FLY_BOOST, FLY_CRUISE, FLY_ID } from './fly';
 export { CAMERA_KEYS, type FreeRig, type RigOptions } from './freecam';
 export { createGestures, idleInput, type Gestures, type PointerSample, type PointerTaker, type Tap, type WheelSample } from './gestures';

@@ -383,3 +383,4 @@
 | EOWC-CHG-20261205-193 | Give the Ergosphere disk sheared filaments that rotate at the orbital rate around a true Page-Thorne mean, a diffraction-sized bloom, a warmed two-hole shader and a disk that brightens with accretion. |
 | EOWC-DOC-20261205-194 | Describe the Ergosphere disk pattern as sheared streaks that keep each ring average. |
 | EOWC-FIX-20261205-195 | Retune the Ergosphere superkick and kick-out mission for precessing spins, ease the radiated mass, add a precession scene, and open merger scenes with waves on and stars behind. |
+| EOWC-FIX-20261205-196 | Make Ergosphere holes without a disk visible against a richer, better exposed star field, start Build your own with a disk, keep the camera out of the shadow, and refuse bad editor input visibly. |

@@ -1,13 +1,16 @@
 // The star file: the format round-trips, bad files are refused in plain words, and the file that
 // ships holds the stars it should, where the catalogue puts them (plans/T05-sky.md, Checks).
 import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   BV_WHEN_UNKNOWN,
   STAR_BYTES,
   STAR_FIXED_HEADER_BYTES,
+  STAR_FORMAT_COMPACT,
   STAR_FORMAT_VERSION,
   encodeStars,
+  encodeStarsCompact,
   findStar,
   parseStars,
   quantizeDec,
@@ -125,7 +128,77 @@ describe('star file format', () => {
   });
 });
 
+describe('the compact star file format (version 2, QA rev)', () => {
+  it('round-trips a synthetic catalogue within its stated resolution, sorted by right ascension', () => {
+    const stars = synthetic(2000).map((s, i) => ({ ...s, id: 1 + i * 37 }));
+    const credit = 'Synthetic stars for a test. No source.';
+    const bytes = encodeStarsCompact({ epoch: 2000, magLimit: 7.5, credit, stars });
+    expect(bytes.byteLength).toBe(STAR_FIXED_HEADER_BYTES + credit.length + stars.length * STAR_BYTES);
+    const back = parseStars(bytes);
+    expect(back.version).toBe(STAR_FORMAT_COMPACT);
+    expect(back.count).toBe(stars.length);
+    expect(back.magLimit).toBe(7.5);
+    expect(back.credit).toBe(credit);
+    let worst = 0;
+    for (let i = 0; i < back.count; i++) {
+      if (i > 0) expect(back.ra[i]!).toBeGreaterThanOrEqual(back.ra[i - 1]!);
+      const s = stars.find((x) => x.id === back.id[i])!;
+      expect(s, `id ${back.id[i]}`).toBeDefined();
+      worst = Math.max(worst, separation(back.ra[i]!, back.dec[i]!, s.raDeg * DEG, s.decDeg * DEG));
+      // Magnitudes and colours to a hundredth (the catalogue gives V to two decimals).
+      expect(Math.abs(back.vmag[i]! - s.vmag)).toBeLessThanOrEqual(0.005 + 1e-12);
+      if (s.bv === null) expect(back.bvKnown[i]).toBe(0);
+      else expect(Math.abs(back.bv[i]! - s.bv)).toBeLessThanOrEqual(0.005 + 1e-12);
+    }
+    // Half a step of 360 degrees / 2^22 and of 180 degrees / (2^21 - 1): 0.15 arcseconds each, 0.22 together.
+    console.log(`compact: worst position error after a round trip ${(worst / ARCSEC).toFixed(3)} arcseconds`);
+    expect(worst).toBeLessThan(0.25 * ARCSEC);
+  });
+
+  it('keeps every catalogue number, also far apart and out of order', () => {
+    const stars: StarRecord[] = [
+      { id: 0xffffff, raDeg: 10, decDeg: 0, vmag: 7, bv: 0.5 },
+      { id: 1, raDeg: 20, decDeg: 0, vmag: 7, bv: null },
+      { id: 500000, raDeg: 359.9, decDeg: -89.9, vmag: -1, bv: 1.8 },
+    ];
+    const back = parseStars(encodeStarsCompact({ epoch: 2000, magLimit: 8, credit: '', stars }));
+    expect([...back.id]).toEqual([0xffffff, 1, 500000]);
+  });
+});
+
 const builtUrl = new URL('../../../public/data/stars.bin', import.meta.url);
+const faintUrl = new URL('../../../public/data/stars-faint.bin.gz', import.meta.url);
+
+describe('the file of fainter stars that ships (public/data/stars-faint.bin.gz, QA rev)', () => {
+  it('exists, is gzipped, and holds the Hipparcos stars of V above 6.5 to 7.5', () => {
+    expect(existsSync(faintUrl)).toBe(true);
+    const packed = readFileSync(faintUrl);
+    expect(packed[0]).toBe(0x1f);
+    expect(packed[1]).toBe(0x8b);
+    const c = parseStars(gunzipSync(packed));
+    console.log(`stars-faint.bin.gz: ${packed.byteLength} bytes, ${c.count} stars`);
+    // Counted by the build script on 2026-12-05 from hip_main.dat (sha256 58ceabb1...): 16,849.
+    expect(c.count).toBeGreaterThan(16_000);
+    expect(c.count).toBeLessThan(17_500);
+    expect(packed.byteLength).toBeLessThan(130_000);
+    expect(c.version).toBe(STAR_FORMAT_COMPACT);
+    expect(c.magLimit).toBe(7.5);
+    expect(c.credit).toContain('Credit: ESA');
+    expect(c.credit).toContain('CC BY-NC 3.0 IGO');
+    expect(c.credit).toMatch(/fainter than 6\.5, down to 7\.5/);
+    for (let i = 0; i < c.count; i++) {
+      expect(c.vmag[i]!).toBeGreaterThan(6.5);
+      expect(c.vmag[i]!).toBeLessThanOrEqual(7.5);
+    }
+  });
+
+  it('has no star that the bright file has', () => {
+    const bright = parseStars(readFileSync(builtUrl));
+    const faint = parseStars(gunzipSync(readFileSync(faintUrl)));
+    const ids = new Set(bright.id);
+    for (let i = 0; i < faint.count; i++) expect(ids.has(faint.id[i]!)).toBe(false);
+  });
+});
 
 describe('the star file that ships (public/data/stars.bin)', () => {
   // The file is built by hand (scripts/build-stars.mjs) and committed. A checkout without it has

@@ -181,8 +181,49 @@ Measured on 2026-12-05 (`npm run check:task -- T10 --slow`: PASS, 62 ordinary te
 | AT2018hyz | tidal radius 4.60 M, closest approach 7.55 M as wanted (beta 0.61), start 15.2 M out, warp 1e5 |
 | The real app (production build, GPU Chromium, `scripts/shot.mjs` on port 5307) | all 13 new scenes opened through the hook; screenshots in `shots/c1/` (not tracked), including Sagittarius A* before and after the display change, OJ 287 with its orbit drawn, NGC 4258 edge on, and the catalog with the size strip. One page error, once, on the first ASASSN-14li run ("Render layer gas was switched off: Cannot access '_' before initialization"); not seen in two more runs of the disruption scenes, nor in T23's own; the gas layer was being changed by another agent at the time |
 
+### Rev 4 (2026-12-05): visitor QA, holes with no disk, Build your own, Sagittarius A*
+
+- [x] `sky.ts` (new): eight rich star fields (Sagittarius, Carina, Cygnus, Scutum, Centaurus,
+  Perseus, Orion, Auriga) as unit vectors in the scene's axes, and Sagittarius A*'s place on
+  the sky; `aimThroughField(polar)` picks the azimuth that looks through the richest field
+  within 15 degrees of what the polar angle can reach; `lookingAlong(dir)`.
+  `tests/scenarios/sky.test.ts` recomputes every vector with T05's `raDecToDir` and
+  `SKY_TO_SIM`.
+- [x] Known holes with no disk look through a field (the published angle from the axis is
+  kept; only the azimuth, which is not in the data, is chosen): Gaia BH1 Perseus, BH2 Carina,
+  BH3 Scutum, the remnants and the rest Sagittarius. A companion's orbit turns with the view.
+  The blurb says which field and that it is a choice.
+- [x] Sagittarius A*: no disk (`FAINT_FLOW`): fed at about a millionth of the 0.1 Eddington the
+  drawn disks get, a thin disk would be invisible, and its real gas is a faint thick flow.
+  Seen from the Earth's direction (the star clouds of Sagittarius behind it as on our sky), its
+  spin axis 30 degrees from that line of sight (the old chosen angle). M87* keeps its disk at
+  the published 17 degrees, so the two no longer look alike.
+- [x] Build your own: a thin disk (`OWN_DISK`: 0.1 Eddington, 40 M, 9,000 K, the known holes'
+  illustration), the camera 120 M out, 75 degrees off the axis, through Sagittarius.
+- [x] GW150914's remnant blurb points to the scene of its last orbits.
+- [x] Tests and the notes say all of this.
+
+Measured on 2026-12-05 (production build, GPU Chromium, picture only, mean of 255 / local maxima
+above 40): Build your own 0.36 / 1,131 to 12.35 / 15,884 at 1440x900 and 0.64 to 7.79 at
+412x915; Sagittarius A* 25.3 (beige disk) to 1.34 / 4,098 (shadow on the Sagittarius field);
+Gaia BH1 0.38 / 1,269 to 1.62 / 4,740 (with T05 Rev 2 and T06 Rev 5). Screenshots in
+`shots/qa1/before`, `shots/qa1/after`, `-phone` (not tracked).
+
+Not done here: the catalog's GW150914 card still opens this remnant scene. `openHole` (T18,
+`src/ui/catalog/open.ts`, `scenarioForHole`) takes only the 'known' group; the change asked of
+T18 is in the report.
+
 ## Decision log
 
+- 2026-12-05 (Rev 4). A disk-less hole's camera keeps its published (or default) angle from the
+  spin axis and turns about the axis to a rich field: the azimuth is the one free choice, so
+  nothing measured is changed. Disk scenes keep their -y view.
+- 2026-12-05 (Rev 4). Sagittarius A* has no disk rather than a faint one: the renderer draws
+  only thin disks, whose light scales with the feeding rate; at about 1e-7 Eddington
+  (Marrone et al. 2007, quoted from memory) it would be a millionth as bright. The EHT ring is
+  radio light of a thick flow this build does not model; the blurb says so.
+- 2026-12-05 (Rev 4). Sagittarius A*'s place (Reid and Brunthaler 2004) is quoted from memory,
+  unverified; a degree off would not change the picture.
 - 2026-12-05 (Rev 3). Display temperature of supermassive disks 8,000 K (was 5,500). The drawn
   temperature across a 40 M thin disk at spin 0.5 falls to 0.62 of the peak at 20 M and 0.39 at
   the edge (measured with T03's `displayTemperature`), so 5,500 K put the outer half at 2,200 to

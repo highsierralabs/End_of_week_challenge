@@ -17,11 +17,14 @@ import { MOTION_KEYS, held, isFreeRig } from './freecam';
 import { FOV_DEFAULT, FOV_MAX, FOV_MIN, cleanPose, fitDistance, placementOf, poseLookingAt, poseOf, type Placement } from './pose';
 import { axesFromState, projectPoint, rayThroughPoint, type Pinhole } from './project';
 import { axesOf, clamp } from './quat';
+import { viewNotice, type ViewNotice } from './notice';
 import { extentOf, holeSolid, radiusAt, solidsOf } from './solids';
 import { avoid, ease, obstaclesFor, pathPoint, type Obstacle } from './transition';
 
 /** Seconds a focus or a framing takes. */
 export const FOCUS_SECONDS = 1.4;
+/** Seconds a view must stay black (or stop being) before the notice says so: a fast flight past a hole says nothing. */
+export const NOTICE_HOLD_S = 0.6;
 /** Where a scene with no saved camera is first seen from: the -y side, twelve degrees above the xy plane. */
 const HOME_AZIMUTH = -Math.PI / 2;
 const HOME_ELEVATION = 0.21;
@@ -42,6 +45,12 @@ export interface CameraCore extends CameraApi {
   readonly rig: Readable<string>;
   /** Whether the camera may cross a horizon. */
   readonly goInside: Readable<boolean>;
+  /**
+   * Why the picture is black, when physics makes it so: the camera inside a horizon, or a hole's
+   * shadow filling the view (notice.ts). Null otherwise. It changes only after the view has been
+   * so for `NOTICE_HOLD_S`, so the shell can caption each new value as it comes (QA rev).
+   */
+  readonly notice: Readable<ViewNotice | null>;
   /** The rigs with the titles a switch shows, in order. */
   rigList(): readonly { readonly id: string; readonly title: string }[];
   /** Advance by `dt` wall seconds with this frame's input and give the camera for the frame. */
@@ -99,6 +108,10 @@ export function createCameraCore(options: CameraCoreOptions): CameraCore {
   };
   const rigId = signal(first.id);
   const inside = signal(false);
+  const notice = signal<ViewNotice | null>(null);
+  /** The notice the view asks for now, and for how long it has asked, wall seconds. */
+  let wanted: ViewNotice | null = null;
+  let wantedFor = 0;
   let rig = rigOf(first.id);
   let last: CameraState | null = null;
   let lastSnap: SimSnapshot | null = null;
@@ -199,9 +212,30 @@ export function createCameraCore(options: CameraCoreOptions): CameraCore {
     });
   };
 
+  /** Hold the notice the view asks for until it has asked for `NOTICE_HOLD_S`, then publish it. */
+  let sinceLook = 0;
+  const watchView = (state: CameraState, snapshot: SimSnapshot, dt: number): void => {
+    const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0;
+    // Looked at ten times a second, not every frame: the answer allocates a little, and a line of
+    // text need not follow the camera more closely than that.
+    sinceLook += step;
+    if (sinceLook < 0.1) return;
+    const elapsed = sinceLook;
+    sinceLook = 0;
+    // Not during a move the visitor did not make: it is passing through.
+    const now = move ? notice.peek() : viewNotice(state, solidsOf(snapshot, false), width / height, (id) => snapshot.meta.find((m) => m.id === id)?.name ?? 'the hole', inside.peek());
+    const same = (a: ViewNotice | null, b: ViewNotice | null): boolean => (a === null ? b === null : b !== null && a.kind === b.kind && a.holeId === b.holeId);
+    if (!same(now, wanted)) {
+      wanted = now;
+      wantedFor = 0;
+    } else wantedFor += elapsed;
+    if (wantedFor >= NOTICE_HOLD_S && !same(wanted, notice.peek())) notice.value = wanted;
+  };
+
   return {
     rig: rigId,
     goInside: inside,
+    notice,
     rigList: () => defs.map((d) => ({ id: d.id, title: d.title })),
 
     update(dt: number, input: InputFrame, snapshot: SimSnapshot): CameraState {
@@ -234,6 +268,7 @@ export function createCameraCore(options: CameraCoreOptions): CameraCore {
       if (isFreeRig(rig)) rig.setOptions({ goInside: inside.peek(), smooth: !reduced() });
       const state = rig.update(dt, input, snapshot);
       last = move ? { ...state, moving: true } : state;
+      watchView(state, snapshot, dt);
       return last;
     },
 
@@ -308,6 +343,9 @@ export function createCameraCore(options: CameraCoreOptions): CameraCore {
     placeFor(scene: Scene): void {
       endMove();
       inside.value = false;
+      notice.value = null;
+      wanted = null;
+      wantedFor = 0;
       if (scene.camera) {
         cut(scene.camera);
         // The scene itself says where its holes are; the next snapshot may still be the old scene's.

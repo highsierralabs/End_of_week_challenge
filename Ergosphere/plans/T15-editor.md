@@ -143,8 +143,34 @@ field stays, so scenes that carry a probe mass still show it, but its hint says 
 "Only a label: a probe pulls on nothing and its engine sets its acceleration directly, so this
 mass changes nothing in the motion." (`Inspector.tsx`, `ProbeForm`.)
 
+## Rev 4 (2026-12-05): visitor QA, input feedback and a hole that swallows the camera
+
+- [x] `actions.setMass`: a mass above `MASS_MAX` is held there with a sentence ("1 x 10^15 solar
+  masses is more than this simulation can hold: the mass is set to the largest it allows, ...")
+  instead of a refusal; zero, negative and non-numbers are still refused. `setSpinSize`'s notice
+  names the spin typed ("A spin of 1 is more than this simulation allows: it is set to 0.998,
+  ...").
+- [x] The hole's Mass and Spin fields no longer pass `max` to the kit, so the action's sentence is
+  what the visitor reads; `min` stays, and T12's Rev 4 kit refuses negatives and text that is
+  not a number with a marked field and a message (seen working in the app). The hole's mass
+  is shown in solar masses unless the visitor picks a unit (the automatic unit turned a tiny
+  hole into kilograms without a word), with a hint giving the range.
+- [x] A hole whose new mass puts the camera within `REFIT_WITHIN_M` (10) of its gravitational
+  radii takes the camera back to 40 M, or three disk radii with a disk, over 0.8 s, and the
+  notice says so. `ActionServices.camera` may now carry `goTo`.
+- [x] Tests for the held mass, the spin sentence and the refit (it moves only when the hole grew
+  round the camera; disk framing).
+
+Seen in the real app on 2026-12-05 (production build, `shots/qa1/massA`): "-5" and "abc" marked
+in red with their reason and given back; spin 1 set to 0.998 with the sentence; mass 1e15 set to
+1e12 with the sentence, and the camera backed away to 1.2e14 (120 M) with the disk in view.
+
 ## Decision log
 
+- 2026-12-05 (Rev 4). Above the largest mass the action holds and says, rather than refusing:
+  the visitor asked for "very big", and the largest is the closest the scene can give.
+- 2026-12-05 (Rev 4). The refit lives in the editor's action, not the camera: the edit is what
+  knows the hole grew, and the camera's snapshot still has the old mass when it is made.
 - 2026-12-04. Derived radii shown beside the mass and spin controls: the visitor learns what
   spin does by dragging it and watching the innermost orbit move in.
 - 2026-12-04. Three tabs (Bodies, Overlays, Scene), not one long scroll: the inspector alone

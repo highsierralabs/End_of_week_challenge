@@ -11,14 +11,19 @@ export {
   EXPOSURE_KEY,
   EXPOSURE_LIMIT_STOPS,
   EXPOSURE_SKY_STOPS,
+  EXPOSURE_STARS_STOPS,
   METER_RANGE_STOPS,
+  STARFIELD_PATCH_MAX,
   autoExposureStops,
   clampStops,
   easeExposure,
   exposureFactor,
   exposureStops,
   luminance,
+  meterFrame,
   meterLuminance,
+  skyCeilingStops,
+  type MeterReading,
 } from './exposure';
 export { TONEMAP_CHUNK } from './post.glsl';
 export { runPostSelfTest } from './selftest';

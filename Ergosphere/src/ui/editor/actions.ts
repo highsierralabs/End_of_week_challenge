@@ -8,12 +8,14 @@
 // varied with the value would make every frame of a drag its own step. All values are sim units
 // and are read from the live snapshot at the moment of the call, so an edit made while time
 // runs starts from where the body is now.
-import { norm, type Vec3 } from '../../contracts/math';
+import { norm, sub, type Vec3 } from '../../contracts/math';
+import { type CameraPose } from '../../contracts/scene';
 import { SPIN_MAX, type DiskSpec } from '../../contracts/physics';
 import { type BodyPatch } from '../../contracts/sim';
 import { type AppServices } from '../../contracts/ui';
 import { type StarType, inSimUnits } from '../../data/types';
 import { DEFAULT_DISK } from './derived';
+import { showNumber } from './format';
 import {
   type BodyView,
   type ElementKey,
@@ -46,7 +48,18 @@ export type Outcome =
   | { readonly ok: false; readonly reason: string };
 
 /** The part of the services the actions use; the tests hand in a recorder. */
-export type ActionServices = Pick<AppServices, 'snapshot' | 'edit'> & { readonly camera?: Pick<AppServices['camera'], 'pose' | 'state'> };
+export type ActionServices = Pick<AppServices, 'snapshot' | 'edit'> & { readonly camera?: Pick<AppServices['camera'], 'pose' | 'state'> & Partial<Pick<AppServices['camera'], 'goTo'>> };
+
+/**
+ * A hole whose mass grows until the camera is within this many of its new gravitational radii
+ * takes the camera back (QA rev, 2026-12-05): from closer, its shadow fills the view (about 55
+ * degrees across at 10 M) and the picture goes black, which read as a fault.
+ */
+export const REFIT_WITHIN_M = 10;
+/** Where the camera is taken back to, in gravitational radii: as the known holes' scenes frame a hole, 40 M alone and three disk radii with a disk (plan T10). */
+export const REFIT_ALONE_M = 40;
+/** Seconds the camera takes to back away. */
+export const REFIT_SECONDS = 0.8;
 
 const DONE: Outcome = { ok: true };
 const GONE: Outcome = { ok: false, reason: 'That body is no longer in the scene.' };
@@ -125,6 +138,28 @@ export function createActions(app: ActionServices): EditorActions {
     }
   };
 
+  /**
+   * When a hole's new mass puts the camera within `REFIT_WITHIN_M` of it, take the camera back to
+   * frame it at the new size. True when it did. A camera that is not ready, or cannot move, is left.
+   */
+  const refitAround = (b: BodyView, mass: number): boolean => {
+    try {
+      const camera = app.camera;
+      const state = camera?.state();
+      if (!camera?.goTo || !state) return false;
+      const d = norm(sub(state.pos, b.pos));
+      if (!(d < REFIT_WITHIN_M * mass)) return false;
+      const pose = camera.pose();
+      const disk = b.kind === 'blackhole' ? b.disk : null;
+      const distance = (disk ? 3 * disk.outer : REFIT_ALONE_M) * mass;
+      const to: CameraPose = { ...pose, target: b.id, offset: [0, 0, 0], distance };
+      void camera.goTo(to, REFIT_SECONDS);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   /** Send a new position and velocity, the velocity held below light speed. */
   const move = (label: string, id: string, pos: Vec3 | null, vel: Vec3 | null): Outcome => {
     if ((pos && !usable3(pos)) || (vel && !usable3(vel))) return { ok: false, reason: 'That is not a place or a speed the scene can hold.' };
@@ -149,9 +184,15 @@ export function createActions(app: ActionServices): EditorActions {
       if (!b) return GONE;
       // A probe pulls on nothing: its mass may be zero. Everything else must weigh something.
       const least = b.kind === 'probe' ? 0 : MASS_MIN;
-      if (!usable(mass) || mass < least || mass > MASS_MAX) return { ok: false, reason: 'That mass is outside what the scene can hold.' };
-      patch(LABELS.mass, id, { mass });
-      return DONE;
+      if (!usable(mass) || mass < least) return { ok: false, reason: 'That mass is outside what the scene can hold.' };
+      // Above the largest the mass is held there, and the visitor is told so plainly (QA rev).
+      const held = Math.min(mass, MASS_MAX);
+      patch(LABELS.mass, id, { mass: held });
+      const refit = b.kind === 'blackhole' && held > b.mass ? refitAround(b, held) : false;
+      const notes: string[] = [];
+      if (held < mass) notes.push(`${showNumber(mass)} solar masses is more than this simulation can hold: the mass is set to the largest it allows, ${showNumber(MASS_MAX)} solar masses.`);
+      if (refit) notes.push('The hole grew past the camera, so the camera backs away to keep it in view.');
+      return notes.length > 0 ? { ok: true, notice: notes.join(' ') } : DONE;
     },
 
     setRadius(id, radius) {
@@ -183,7 +224,7 @@ export function createActions(app: ActionServices): EditorActions {
       if (!usable(size)) return { ok: false, reason: 'That is not a spin.' };
       const now = spinPolar(b.chi, keep);
       patch(LABELS.spin, id, { chi: chiFromPolar(size, now.tilt, now.turn) });
-      return size > SPIN_MAX ? { ok: true, notice: `Spin is held at ${SPIN_MAX}, the most a hole fed by a disk can reach.` } : DONE;
+      return size > SPIN_MAX ? { ok: true, notice: `A spin of ${showNumber(size)} is more than this simulation allows: it is set to ${SPIN_MAX}, the most a hole fed by a disk can reach.` } : DONE;
     },
 
     setSpinAxis(id, tilt, turn) {

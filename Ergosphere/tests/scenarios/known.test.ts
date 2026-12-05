@@ -11,6 +11,7 @@ import { inSimUnits } from '../../src/data/types';
 import { apoapsisDistance, periapsisDistance, semiMajorAxis } from '../../src/physics/orbits';
 import { DAY, DEG } from '../../src/scenarios/helpers';
 import { decodeShare, encodeShare } from '../../src/state/share';
+import { FIELD_REACH, SGR_A_SKY, SKY_FIELDS } from '../../src/scenarios/sky';
 import { DISK_OUTER_M, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN, TDE_START_TIDAL_RADII, TDE_VIEW_DEG, TDE_VIEW_TIDAL_RADII, buildKnownHole, durationText, knownHoleScenarios, massText, stagingOf } from '../../src/scenarios/known';
 import { allFinite, at, distance, energyOf, orbitAbout, relative, start } from './run';
 
@@ -53,7 +54,10 @@ describe('the scene of each known black hole', () => {
   it('gives a hole with no measured spin the placeholder, and says so in the caption and the blurb', () => {
     expect(KNOWN_HOLES.filter((h) => h.spin === null).map((h) => h.id).sort()).toEqual([...NO_SPIN].sort());
     for (const id of NO_SPIN) {
-      expect(holeOf(id).chi, id).toEqual([0, 0, ILLUSTRATIVE_SPIN]);
+      const chi = holeOf(id).chi;
+      // Sagittarius A*'s spin axis is turned towards our line of sight (QA rev); its size is the placeholder all the same.
+      if (id === 'sgr-a-star') expect(Math.hypot(chi[0], chi[1], chi[2]), id).toBeCloseTo(ILLUSTRATIVE_SPIN, 12);
+      else expect(chi, id).toEqual([0, 0, ILLUSTRATIVE_SPIN]);
       const d = defOf(id);
       expect(d.caption, id).toContain(`Spin not measured: an illustrative ${ILLUSTRATIVE_SPIN} is used.`);
       expect(d.blurb, id).toContain('Its spin is not measured.');
@@ -114,7 +118,10 @@ describe('the scene of each known black hole', () => {
     for (const id of ['gaia-bh1', 'gaia-bh2', 'gaia-bh3']) expect(defOf(id).blurb, id).toContain('No disk is drawn: no gas is seen falling into this hole.');
     for (const id of ['ngc-1277', 'holm-15a', 'omega-cen']) expect(defOf(id).blurb, id).toContain('No disk is drawn: the sources read for this build record no disk of gas around this hole.');
     for (const id of ['asassn-14li', 'at2018hyz']) expect(defOf(id).blurb, id).toContain('No disk is drawn at the start: whatever disk forms is made of the star.');
-    for (const id of ['sgr-a-star', 'm87-star', 'cygnus-x-1', 'v404-cygni', 'grs-1915-105', 'a0620-00', 'lmc-x-3', 'm33-x-7', 'ngc-4258', 'm31-star', 'oj-287']) expect(stagingOf(KNOWN_HOLES.find((h) => h.id === id)!).diskChoice, id).toBe('illustrative');
+    // Sagittarius A*: no disk since the QA rev (2026-12-05); its faint flow is said in words instead.
+    expect(holeOf('sgr-a-star').disk).toBeNull();
+    expect(defOf('sgr-a-star').blurb).toContain('No disk is drawn. The gas falling into this hole is a hot, thick, faint flow');
+    for (const id of ['m87-star', 'cygnus-x-1', 'v404-cygni', 'grs-1915-105', 'a0620-00', 'lmc-x-3', 'm33-x-7', 'ngc-4258', 'm31-star', 'oj-287']) expect(stagingOf(KNOWN_HOLES.find((h) => h.id === id)!).diskChoice, id).toBe('illustrative');
   });
 
   it('starts the view at the published viewing angle where there is one, and says when the angle is a choice', () => {
@@ -131,7 +138,14 @@ describe('the scene of each known black hole', () => {
         expect(scene.camera!.distance, h.id).toBe(TDE_VIEW_TIDAL_RADII * s.tidalRadius);
         continue;
       }
-      if (h.inclination) {
+      if (h.id === 'sgr-a-star') {
+        // Seen from the Earth's direction: the camera's angle from the spin axis, not from +z, is the chosen 30 degrees.
+        const chi = holeOf(h.id).chi;
+        const n = Math.hypot(chi[0], chi[1], chi[2]);
+        expect(Math.acos((back[0] * chi[0] + back[1] * chi[1] + back[2] * chi[2]) / n) / DEG, h.id).toBeCloseTo(30, 9);
+        expect(blurb, h.id).toContain('from the Earth\'s direction');
+        expect(blurb, h.id).toContain('a choice inside the 50 degrees');
+      } else if (h.inclination) {
         expect(fromAxis, h.id).toBeCloseTo(h.inclination.value, 9);
         expect(blurb, h.id).toContain('the published angle');
       } else {
@@ -143,7 +157,37 @@ describe('the scene of each known black hole', () => {
     // M87*: 17 degrees between the jet and the line of sight (Event Horizon Telescope Collaboration 2019, paper VI, section 9.5).
     expect(Math.acos(quatRotate(buildKnownHole('m87-star').camera!.orientation, [0, 0, 1])[2]) / DEG).toBeCloseTo(17, 9);
     // Sagittarius A*: no published angle; the view starts inside the 50 degrees the image disfavours going beyond (plan T09's note).
-    expect(Math.acos(quatRotate(buildKnownHole('sgr-a-star').camera!.orientation, [0, 0, 1])[2]) / DEG).toBeCloseTo(30, 9);
+    // Since the QA rev it looks from the Earth's direction: the camera stands on the far side from
+    // Sagittarius A*'s place on the sky (RA 266.417, Dec -29.008; Reid and Brunthaler 2004).
+    const sgr = buildKnownHole('sgr-a-star').camera!;
+    const sgrBack = quatRotate(sgr.orientation, [0, 0, 1]);
+    const toward = SGR_A_SKY.sim;
+    expect(sgrBack[0] * toward[0] + sgrBack[1] * toward[1] + sgrBack[2] * toward[2]).toBeCloseTo(-1, 9);
+  });
+
+  it('looks through a rich star field when there is no disk, and says so (QA rev)', () => {
+    for (const h of KNOWN_HOLES) {
+      const s = stagingOf(h);
+      if (s.disrupted || s.diskChoice !== 'none' || h.id === 'sgr-a-star') continue;
+      const scene = buildKnownHole(h.id);
+      const sight = quatRotate(scene.camera!.orientation, [0, 0, -1]);
+      const field = SKY_FIELDS.find((f) => f.name === s.field);
+      expect(field, h.id).toBeDefined();
+      const angle = Math.acos(Math.min(1, sight[0] * field!.sim[0] + sight[1] * field!.sim[1] + sight[2] * field!.sim[2])) / DEG;
+      console.log(`${h.id}: through ${field!.name}, ${angle.toFixed(1)} degrees off its middle`);
+      expect(angle, h.id).toBeLessThan(FIELD_REACH / DEG + 1e-6);
+      expect(defOf(h.id).blurb, h.id).toContain(`The camera looks through the stars of ${field!.name} on our sky`);
+    }
+    // The dormant Gaia holes, by their published inclinations (126.6, 34.87 and 110.58 degrees).
+    expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh1')!).field).toBe('Perseus and Cassiopeia');
+    expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh2')!).field).toBe('Carina');
+    expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh3')!).field).toBe('Scutum');
+    // A hole with a disk keeps the view it had.
+    expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'm87-star')!).field).toBeNull();
+  });
+
+  it('points GW150914\'s remnant at the scene of its last orbits', () => {
+    expect(defOf('gw150914').blurb).toContain('The last orbits before the merger are a scene of their own, among the merging pairs.');
   });
 });
 
