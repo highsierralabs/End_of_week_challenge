@@ -264,6 +264,9 @@ Each request is recorded here with who asked, what changed and why.
   well as systems and panels, and the feature ids are `gas` (T23 layer), `gw.grid` and
   `gw.slice` (T26 layers), `waves` (T27 panel), `audio` (T28), `tde` (T22 system), `probe`
   (T19 system), `merger` and `gw` (T25 systems), `tour` and `missions` (T29, T30 panels).
+- **CCR-9, 2026-12-05, from T28. Accepted.** `gw.ts` `sampleQ2` treats a time within a
+  rounding step past either end of the history as the end, so asking for exactly
+  `t0 + (count - 1) dt` no longer returns zeros (T28 heard it as a click every few frames).
 
 ## Decision log
 

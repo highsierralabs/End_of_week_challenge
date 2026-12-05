@@ -32,7 +32,12 @@ export interface GwHistory {
  * false (and zeros) when `t` is outside the history.
  */
 export function sampleQ2(history: GwHistory, t: number, out: Float64Array | number[]): boolean {
-  const x = (t - history.t0) / history.dt;
+  let x = (t - history.t0) / history.dt;
+  // CCR-9 (from T28, 2026-12-05): a time a rounding step past either end still samples the end
+  // value, so asking for exactly t0 + (count - 1) dt never returns zeros.
+  const slack = 1e-9 * Math.max(1, history.count);
+  if (x < 0 && x > -slack) x = 0;
+  if (x > history.count - 1 && x < history.count - 1 + slack) x = history.count - 1;
   if (!(history.count >= 1) || !(x >= 0) || x > history.count - 1) {
     for (let c = 0; c < GW_STRIDE; c++) out[c] = 0;
     return false;

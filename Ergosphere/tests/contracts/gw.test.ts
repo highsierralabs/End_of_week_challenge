@@ -95,3 +95,17 @@ describe('sampleQ2', () => {
     expect(out[0]).toBe(0);
   });
 });
+
+describe('sampleQ2 at the ends (CCR-9)', () => {
+  it('samples the last value at exactly t0 + (count - 1) dt despite rounding', async () => {
+    const { sampleQ2, GW_STRIDE } = await import('../../src/contracts/gw');
+    const count = 1000;
+    const dt = 0.1;
+    const t0 = 12345.678;
+    const q2 = new Float64Array(count * GW_STRIDE).fill(1);
+    const out = new Float64Array(GW_STRIDE);
+    const ok = sampleQ2({ t0, dt, count, q2 } as never, t0 + (count - 1) * dt, out);
+    expect(ok).toBe(true);
+    expect(out[0]).toBe(1);
+  });
+});
