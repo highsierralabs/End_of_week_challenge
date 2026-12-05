@@ -25,6 +25,13 @@ import { avoid, ease, obstaclesFor, pathPoint, type Obstacle } from './transitio
 export const FOCUS_SECONDS = 1.4;
 /** Seconds a view must stay black (or stop being) before the notice says so: a fast flight past a hole says nothing. */
 export const NOTICE_HOLD_S = 0.6;
+/**
+ * Seconds between two publications of the same notice while the view stays black (Rev 5, visitor
+ * QA 2026-12-05). The shell captions each new value, and its caption fades after 7 seconds
+ * (`CAPTION_MS` in src/app/boot.ts), so a notice said once was gone while the screen was still
+ * black; a fresh copy every 4 seconds keeps the caption up for as long as the view stays so.
+ */
+export const NOTICE_REPEAT_S = 4;
 /** Where a scene with no saved camera is first seen from: the -y side, twelve degrees above the xy plane. */
 const HOME_AZIMUTH = -Math.PI / 2;
 const HOME_ELEVATION = 0.21;
@@ -48,7 +55,9 @@ export interface CameraCore extends CameraApi {
   /**
    * Why the picture is black, when physics makes it so: the camera inside a horizon, or a hole's
    * shadow filling the view (notice.ts). Null otherwise. It changes only after the view has been
-   * so for `NOTICE_HOLD_S`, so the shell can caption each new value as it comes (QA rev).
+   * so for `NOTICE_HOLD_S`, so the shell can caption each new value as it comes (QA rev). While the
+   * view stays black a fresh copy (a new object, its distance in the text brought up to date) is
+   * published every `NOTICE_REPEAT_S`, so a caption that fades is said again (Rev 5).
    */
   readonly notice: Readable<ViewNotice | null>;
   /** The rigs with the titles a switch shows, in order. */
@@ -214,6 +223,8 @@ export function createCameraCore(options: CameraCoreOptions): CameraCore {
 
   /** Hold the notice the view asks for until it has asked for `NOTICE_HOLD_S`, then publish it. */
   let sinceLook = 0;
+  /** Wall seconds since the notice was last published (Rev 5). */
+  let sinceSaid = 0;
   const watchView = (state: CameraState, snapshot: SimSnapshot, dt: number): void => {
     const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0;
     // Looked at ten times a second, not every frame: the answer allocates a little, and a line of
@@ -229,7 +240,17 @@ export function createCameraCore(options: CameraCoreOptions): CameraCore {
       wanted = now;
       wantedFor = 0;
     } else wantedFor += elapsed;
-    if (wantedFor >= NOTICE_HOLD_S && !same(wanted, notice.peek())) notice.value = wanted;
+    if (wantedFor >= NOTICE_HOLD_S && !same(wanted, notice.peek())) {
+      notice.value = wanted;
+      sinceSaid = 0;
+    } else if (now !== null && wanted !== null && notice.peek() !== null && same(now, notice.peek())) {
+      // Still black for the same reason: say it again before the shell's caption fades.
+      sinceSaid += elapsed;
+      if (sinceSaid >= NOTICE_REPEAT_S) {
+        notice.value = { ...now };
+        sinceSaid = 0;
+      }
+    }
   };
 
   return {

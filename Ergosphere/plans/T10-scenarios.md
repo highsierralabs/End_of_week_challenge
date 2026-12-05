@@ -248,6 +248,45 @@ slow tests in 2):
 | Jupiter's moons and the hole, 60 days | Io stays, Europa, Ganymede and Callisto end unbound from Jupiter, none taken by the hole; Jupiter still the Sun's; energy 3.3e-10 |
 | The real app (production build in `shots/c5/dist`, GPU Chromium, port 5320) | all 7 opened through the hook; screenshots in `shots/c5/` (not tracked). The moon scene showed "Reaching about 10 hours per second" once, while the slow tests ran on the same machine; run again alone it kept 14 hours a second |
 
+### Rev 6 (2026-12-05): visitor QA 2, companion stars in the picture, disk colours by spin
+
+- [x] Companion stars (`stagingOf`, known.ts). Cygnus X-1's supergiant was never in the opening
+  picture: seen from the published 27.51 degrees, a star in the plane of the equator is at least
+  62.5 degrees off the line of sight (90 less the angle), and the picture is 46 degrees tall. Now a
+  companion star starts on the far side of the hole `starSeparation` degrees off the line of sight:
+  its near limb `COMPANION_GAP_DEG` (8) clear of the hole, a small star no nearer than
+  `COMPANION_MIN_DEG` (15). Where the published angle allows that (LMC X-3, 69.24; M33 X-7, 65) the
+  view keeps it and the star's place round the orbit is chosen; where it does not (Cygnus X-1 and
+  the three Gaia holes) the view is tilted towards the orbit's plane (Cygnus X-1 57.3 degrees, Gaia
+  BH1 and BH3 105, Gaia BH2 75), and the blurb gives the published angle. The star still starts at
+  its farthest point. `Staging` gains `seenDeg` and `starSeparation`; OJ 287's second hole is placed
+  as before. The Gaia holes' rich star fields follow the new angles (Scutum, Sagittarius, Scutum).
+- [x] Disk colours (`LIGHT_KELVIN`, `LIGHT_SHARE`, `displayKelvinFor`; `DISPLAY_KELVIN` is gone).
+  A disk is drawn so that the ring inside which three quarters of its light comes out (T03's
+  temperature, light as T^4 times 2 pi r dr) is at 5,600 K round a supermassive hole and 6,000 K round
+  a smaller one; the hottest ring follows from the spin. Hottest ring drawn at: 9,100 K (stellar,
+  spin 0), 9,400 (0.12), 10,400 (0.5), 12,700 (0.9), 14,200 (0.98), 15,400 (0.998); supermassive
+  spin 0.5, 9,700. `OWN_DISK` is 9,100 K. The note `scenes-known-holes` says so.
+- [x] Looked at in the app (production build, GPU Chromium 1440 by 900, port 5336;
+  `shots/qa2fix/`, not tracked). Before: TON 618 at 8,000 K and M87* sepia; Cygnus X-1 at 9,000 K
+  deep brown outside a cream core. Swept by editing `displayKelvin` live: TON 618 8,000 to 16,000,
+  M87* 8,000 to 12,000, Cygnus X-1 9,000 to 28,000. Spin 0.5 read as a white core and a warm disk
+  at about 9,500 to 10,000 K (12,000 and up went grey and blue); spin 0.998 at about 14,000 to
+  16,000 (22,000 and up blue). After: TON 618, M87*, LMC X-3, M33 X-7 and Cygnus X-1 (star out of
+  view) white inside, warm outside. The lens pass's tone mapping desaturates: an outer edge at
+  3,100 K reads as tan, not orange, at any of these values.
+- [ ] Not reached: with a companion star in the picture the disk is nearly black (Cygnus X-1, LMC
+  X-3, M33 X-7; seen with the view paused). Any part of a star's surface in view, even a corner,
+  closes the automatic exposure by several stops (T06 `exposure.ts` meters against the brightest
+  patch; T04 draws a star's surface far brighter than a display-colour disk), and an exposure trim
+  of 2.5 stops did not bring the disk back. Reported to the orchestrator; it is not a scene choice.
+  As the star moves on (about a minute a turn) the disk comes back.
+- [x] Tests (`tests/scenarios/known.test.ts`): the star's centre at `starSeparation`, its limb
+  clear of the hole and inside the picture's height, for all six stars; which views keep the
+  published angle; the three-quarter-light ring drawn at `LIGHT_KELVIN` within 1.2 percent for six
+  spins; the quoted values. `notes.test.ts` and `scenarios.test.ts` follow the new texts.
+- [x] `npm run check:task -- T10 --slow`: PASS (78 tests in 8 files, 13 slow tests in 2 files).
+
 ## Decision log
 
 - 2026-12-05 (Rev 5). The new systems are in the `orbits` group, not a new one: the scenario
@@ -390,3 +429,5 @@ slow tests in 2):
   9e-5 M a loop, which vanishes when the dwarf's mass is made a million times smaller, so it is
   the Newtonian pull of the dwarf on the hole meeting the geodesic law. Both are stated in the
   notes as artefacts.
+- 2026-12-05 (Rev 6). A disk's display temperature is tied to where its light comes out, not to its hottest ring: how far the temperature falls across a disk depends on the spin (edge 0.39 of the peak at 0.5, 0.13 at 0.998), so one peak temperature made one spin's disk sepia and another's brown. The values were chosen by looking at the app, then written as a rule.
+- 2026-12-05 (Rev 6). A companion star is framed by tilting the view only where the published angle cannot show it, and the text then gives the published angle; its place round its orbit is free, since no phase is in the data.

@@ -12,7 +12,8 @@ import { apoapsisDistance, periapsisDistance, semiMajorAxis } from '../../src/ph
 import { DAY, DEG } from '../../src/scenarios/helpers';
 import { decodeShare, encodeShare } from '../../src/state/share';
 import { FIELD_REACH, SGR_A_SKY, SKY_FIELDS } from '../../src/scenarios/sky';
-import { DISK_OUTER_M, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN, TDE_START_TIDAL_RADII, TDE_VIEW_DEG, TDE_VIEW_TIDAL_RADII, buildKnownHole, durationText, knownHoleScenarios, massText, stagingOf } from '../../src/scenarios/known';
+import { COMPANION_GAP_DEG, COMPANION_MIN_DEG, DISK_OUTER_M, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN, LIGHT_KELVIN, LIGHT_SHARE, TDE_START_TIDAL_RADII, TDE_VIEW_DEG, TDE_VIEW_TIDAL_RADII, buildKnownHole, displayKelvinFor, durationText, knownHoleScenarios, massText, stagingOf } from '../../src/scenarios/known';
+import { diskTemperature, displayTemperature } from '../../src/physics/disk/flux';
 import { allFinite, at, distance, energyOf, orbitAbout, relative, start } from './run';
 
 const defs = knownHoleScenarios();
@@ -99,7 +100,7 @@ describe('the scene of each known black hole', () => {
         expect(blurb, h.id).toContain('No disk is drawn');
       } else {
         expect(body.disk!.outer, h.id).toBe(DISK_OUTER_M);
-        expect(body.disk!.displayKelvin, h.id).toBe(h.kind === 'supermassive' ? 8000 : 9000);
+        expect(body.disk!.displayKelvin, h.id).toBe(displayKelvinFor(h.kind === 'supermassive' ? LIGHT_KELVIN.supermassive : LIGHT_KELVIN.stellar, s.spin));
         if (s.diskChoice === 'published') {
           expect(body.disk!.mdot, h.id).toBe(h.accretion!.value);
           expect(blurb, h.id).toContain('the published estimate; its size is chosen for the picture');
@@ -145,9 +146,15 @@ describe('the scene of each known black hole', () => {
         expect(Math.acos((back[0] * chi[0] + back[1] * chi[1] + back[2] * chi[2]) / n) / DEG, h.id).toBeCloseTo(30, 9);
         expect(blurb, h.id).toContain('from the Earth\'s direction');
         expect(blurb, h.id).toContain('a choice inside the 50 degrees');
-      } else if (h.inclination) {
+      } else if (h.inclination && s.viewPublished) {
         expect(fromAxis, h.id).toBeCloseTo(h.inclination.value, 9);
         expect(blurb, h.id).toContain('the published angle');
+      } else if (h.inclination) {
+        // Tilted so that the companion star shows (QA rev 2); the text gives the published angle.
+        expect(fromAxis, h.id).toBeCloseTo(s.viewDeg, 9);
+        expect(s.seenDeg, h.id).toBe(h.inclination.value);
+        expect(blurb, h.id).toContain('a choice made so that the companion star shows beside the hole');
+        expect(blurb, h.id).toContain(`we see the orbit from about ${Number(h.inclination.value.toPrecision(3))} degrees, the published angle`);
       } else {
         expect(blurb, h.id).toContain('a choice: the angle we see it from is not in the data');
       }
@@ -178,9 +185,10 @@ describe('the scene of each known black hole', () => {
       expect(angle, h.id).toBeLessThan(FIELD_REACH / DEG + 1e-6);
       expect(defOf(h.id).blurb, h.id).toContain(`The camera looks through the stars of ${field!.name} on our sky`);
     }
-    // The dormant Gaia holes, by their published inclinations (126.6, 34.87 and 110.58 degrees).
-    expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh1')!).field).toBe('Perseus and Cassiopeia');
-    expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh2')!).field).toBe('Carina');
+    // The dormant Gaia holes, by the views tilted to show their stars (QA rev 2): 105, 75 and 105
+    // degrees from the axis (published 126.6, 34.87 and 110.58).
+    expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh1')!).field).toBe('Scutum');
+    expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh2')!).field).toBe('Sagittarius, towards the centre of the galaxy');
     expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh3')!).field).toBe('Scutum');
     // A hole with a disk keeps the view it had.
     expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'm87-star')!).field).toBeNull();
@@ -246,6 +254,36 @@ describe('the companion stars', () => {
     expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh3')!).companionPeriod / inSimUnits(KNOWN_HOLES.find((h) => h.id === 'gaia-bh3')!.companion!.period!)).toBeCloseTo(1, 12);
   });
 
+  it('show in the opening picture beside the hole, at the published viewing angle where that allows (QA rev 2)', () => {
+    const HALF_HEIGHT = 0.4 / DEG; // half the default 0.8 radian field of view, degrees
+    for (const id of WITH_STAR) {
+      const h = KNOWN_HOLES.find((x) => x.id === id)!;
+      const s = stagingOf(h);
+      const scene = buildKnownHole(id);
+      const cam = scene.camera!;
+      const hole = scene.bodies.find((b) => b.id === id)!;
+      const star = scene.bodies.find((b) => b.kind === 'star') as StarBody;
+      const back = quatRotate(cam.orientation, [0, 0, 1]);
+      const eye = [0, 1, 2].map((k) => hole.pos[k]! + cam.distance * back[k]!);
+      const to = [0, 1, 2].map((k) => star.pos[k]! - eye[k]!);
+      const far = Math.hypot(to[0]!, to[1]!, to[2]!);
+      const off = Math.acos(-(to[0]! * back[0] + to[1]! * back[1] + to[2]! * back[2]) / far) / DEG;
+      const radius = Math.asin(star.radius / far) / DEG;
+      console.log(`${id}: viewed from ${s.viewDeg.toFixed(1)} degrees (published ${h.inclination!.value}), star ${off.toFixed(1)} degrees off, ${radius.toFixed(2)} in radius`);
+      // The star's centre where the staging says, its near limb clear of the hole and inside the picture's height.
+      expect(off, id).toBeCloseTo(s.starSeparation, 1);
+      expect(off - radius, id).toBeGreaterThan(COMPANION_GAP_DEG - 0.1);
+      expect(off - radius, id).toBeLessThan(HALF_HEIGHT);
+      expect(off, id).toBeGreaterThanOrEqual(COMPANION_MIN_DEG - 0.1);
+    }
+    // The published angle allows it for LMC X-3 (69.24 degrees) and M33 X-7 (65); Cygnus X-1, seen
+    // from 27.51, would have its star 63 degrees off, and the Gaia holes' small stars would sit
+    // 21 to 55 degrees off, so those views are tilted.
+    const viewed = (id: string) => stagingOf(KNOWN_HOLES.find((x) => x.id === id)!);
+    for (const id of ['lmc-x-3', 'm33-x-7']) expect(viewed(id).viewPublished, id).toBe(true);
+    for (const id of ['cygnus-x-1', 'gaia-bh1', 'gaia-bh2', 'gaia-bh3']) expect(viewed(id).viewPublished, id).toBe(false);
+  });
+
   it('stay on their orbits for three turns under the simulation\'s own laws of motion', () => {
     for (const id of WITH_STAR) {
       const scene = buildKnownHole(id);
@@ -276,6 +314,37 @@ describe('the companion stars', () => {
       expect(hi / apoapsisDistance(el), id).toBeLessThan(1.001);
       expect(back, id).toBeLessThan(1e-3);
     }
+  });
+});
+
+describe('the colours of the disks (QA rev 2)', () => {
+  it('draw the ring inside which three quarters of the light comes out at the chosen temperature, whatever the spin', () => {
+    const hole = (spin: number) => ({ mass: 1, chi: [0, 0, spin] as [number, number, number], pos: [0, 0, 0] as [number, number, number], vel: [0, 0, 0] as [number, number, number] });
+    for (const spin of [0, 0.12, 0.5, 0.9, 0.98, SPIN_MAX]) {
+      const shown = displayKelvinFor(LIGHT_KELVIN.stellar, spin);
+      const spec = { mdot: ILLUSTRATIVE_MDOT, outer: DISK_OUTER_M, displayKelvin: shown };
+      // The ring enclosing LIGHT_SHARE of the light (T^4 times 2 pi r dr), found again here more finely.
+      const n = 20000;
+      const lights: number[] = [];
+      let total = 0;
+      for (let i = 0; i < n; i++) {
+        const r = ((i + 0.5) / n) * DISK_OUTER_M;
+        const t = diskTemperature(r, { ...spec, displayKelvin: null }, hole(spin));
+        total += t ** 4 * r;
+        lights.push(total);
+      }
+      const r75 = ((lights.findIndex((x) => x >= LIGHT_SHARE * total) + 0.5) / n) * DISK_OUTER_M;
+      const drawn = displayTemperature(diskTemperature(r75, { ...spec, displayKelvin: null }, hole(spin)), spec, hole(spin));
+      console.log(`spin ${spin}: hottest ring drawn at ${shown} K, the three-quarter-light ring (${r75.toFixed(2)} M) at ${drawn.toFixed(0)} K`);
+      // Rounded to 100 K at the peak, so within about 1 percent of the chosen temperature.
+      expect(Math.abs(drawn / LIGHT_KELVIN.stellar - 1), String(spin)).toBeLessThan(0.012);
+    }
+    // A faster spin's disk falls off more steeply, so its hottest ring is drawn hotter; a big hole's a little cooler.
+    expect(displayKelvinFor(LIGHT_KELVIN.stellar, SPIN_MAX)).toBeGreaterThan(1.4 * displayKelvinFor(LIGHT_KELVIN.stellar, 0.5));
+    expect(displayKelvinFor(LIGHT_KELVIN.supermassive, 0.5)).toBeLessThan(displayKelvinFor(LIGHT_KELVIN.stellar, 0.5));
+    // The values the notes quote and the app was looked at with (shots/qa2fix, not tracked).
+    expect(displayKelvinFor(LIGHT_KELVIN.supermassive, 0.5)).toBe(9700);
+    expect(displayKelvinFor(LIGHT_KELVIN.stellar, SPIN_MAX)).toBe(15400);
   });
 });
 

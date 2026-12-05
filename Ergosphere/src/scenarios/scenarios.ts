@@ -12,7 +12,7 @@ import { type ScenarioDef } from '../contracts/scenario';
 import { type Scene } from '../contracts/scene';
 import { type DiskSpec } from '../contracts/physics';
 import { DEG, START_DATE_TEXT, defaultView, sceneOf, viewFrom } from './helpers';
-import { DISK_OUTER_M, DISPLAY_KELVIN, ILLUSTRATIVE_MDOT, knownHoleScenarios } from './known';
+import { DISK_OUTER_M, ILLUSTRATIVE_MDOT, LIGHT_KELVIN, displayKelvinFor, knownHoleScenarios } from './known';
 import { aimThroughField } from './sky';
 import { buildCloseOrbit, buildSStars } from './orbits';
 import { buildIntruder, buildJupiterAsHole, buildKuiperHole, buildSolarSystem, buildSunAsHole } from './solar';
@@ -25,9 +25,9 @@ export const OWN_HOLE_MASS = 10;
 /**
  * The disk "Build your own" starts with (QA rev, 2026-12-05): the known holes' illustrative thin
  * disk. A hole alone on a dark sky showed a first-time visitor nothing but black; the editor turns
- * the disk off.
+ * the disk off. Its colours are a stellar hole's for its spin of 0 (QA rev 2: `displayKelvinFor`).
  */
-export const OWN_DISK: DiskSpec = { mdot: ILLUSTRATIVE_MDOT, outer: DISK_OUTER_M, displayKelvin: DISPLAY_KELVIN.stellar };
+export const OWN_DISK: DiskSpec = { mdot: ILLUSTRATIVE_MDOT, outer: DISK_OUTER_M, displayKelvin: displayKelvinFor(LIGHT_KELVIN.stellar, 0) };
 /** The view's angle from the spin axis, degrees: low enough to see the top of the disk, high enough that the light bent over the hole shows as a hump. */
 export const OWN_VIEW_DEG = 75;
 

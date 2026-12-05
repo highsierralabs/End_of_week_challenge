@@ -6,7 +6,7 @@ import { KNOWN_HOLES } from '../../src/data/blackholes';
 import { petersDaDt } from '../../src/physics/orbits';
 import { notes as registered } from '../../src/registry/notes';
 import * as door from '../../src/scenarios/index';
-import { DEFAULT_VIEW_DEG, DISK_OUTER_M, DISPLAY_KELVIN, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN } from '../../src/scenarios/known';
+import { DEFAULT_VIEW_DEG, DISK_OUTER_M, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN, LIGHT_KELVIN } from '../../src/scenarios/known';
 import { notes } from '../../src/scenarios/notes';
 import { CLOSE_ORBIT } from '../../src/scenarios/orbits';
 import { INTRUDER, JUPITER_HOLE, KUIPER_HOLE } from '../../src/scenarios/solar';
@@ -41,8 +41,10 @@ describe('notes of src/scenarios', () => {
     }
     expect(KNOWN_HOLES.filter((h) => h.spin === null).length).toBe(14);
     // The display temperatures, as known.ts sets them.
-    expect(n.body).toContain(`drawn at ${DISPLAY_KELVIN.supermassive.toLocaleString('en-US')} K round a supermassive hole and ${DISPLAY_KELVIN.stellar.toLocaleString('en-US')} K round a smaller one`);
-    expect(n.body).toContain('drawn at 8,000 K');
+    expect(n.body).toContain(`drawn at ${LIGHT_KELVIN.supermassive.toLocaleString('en-US')} K round a supermassive hole and ${LIGHT_KELVIN.stellar.toLocaleString('en-US')} K round a smaller one`);
+    // QA rev 2: the hottest ring follows the spin; the two values quoted are known.test.ts's.
+    expect(n.body).toContain('about 9,700 K round a supermassive hole of spin 0.5, about 15,400 K for Cygnus X-1 at 0.998');
+    expect(n.body).toContain('the view is tilted towards the plane of the orbit until the star shows beside the hole');
     // Every merger and both disruption events are named.
     for (const id of ['GW150914', 'GW190521', 'GW190814', 'GW170104', 'GW190412', 'GW200105', 'GW200115', 'ASASSN-14li', 'AT2018hyz', 'OJ 287', 'LMC X-3', 'M33 X-7', 'A0620-00']) expect(n.body, id).toContain(id);
     expect(n.body).toContain(`the scene uses ${ILLUSTRATIVE_SPIN}, a placeholder`);

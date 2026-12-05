@@ -216,6 +216,25 @@ branches are offered at the stop they deepen, each a short tour of its own on th
   branch was started from the start card, and kept on a reused button at a branch's end.
 - `check:task -- T29`: PASS, 4 files, 47 tests.
 
+### Rev 5: the D-shaped shadow shows, and says which side (2026-12-05)
+
+Visitor QA: at "A lopsided shadow" the disk, edge-on, covered the shadow, and the D could not be
+seen; the Spin branch's "A shadow shaped like a D" had the same view.
+
+- [x] Both stops take the disk away (`hole: { disk: null }`) and brighten the stars by 2 stops,
+  as the first stop does; the camera stays 30 M out on +y, 1.5 degrees above the equator, spin
+  0.998 along +z. Seen from there +x is on the left of the picture (the camera's right is z x back
+  = -x), and the spin carries +x towards the camera: the flat side is on the left. The captions
+  now say so and why ("flattened on the left, where the hole turns towards you").
+- [x] The disk is coloured for the spin (plan T10 Rev 6): `TOUR_DISK` is the catalog's stellar
+  colouring at spin 0 (9,100 K), `TOUR_DISK_FAST` at 0.998 (15,400 K), set by the "Spin it up"
+  stop and the Spin branch; "Energy from spin" puts the disk back after the D-shape stop.
+- [x] Looked at in the app (production build, port 5336, `shots/qa2fix/tour-lopsided.png`,
+  `tour-dshape.png`, `tour-penrose.png`, not tracked): the shadow against the Sagittarius star
+  clouds, its left edge straight and about a third as far from the centre as its round right
+  edge; the disk back at the Penrose stop, white inside and warm outside.
+- [x] `npm run check:task -- T29`: PASS (47 tests in 4 files).
+
 ## Progress
 
 - [x] Engine with requirements and restore
@@ -272,3 +291,4 @@ branches are offered at the stop they deepen, each a short tour of its own on th
 - 2026-12-05 (Rev 4). The tour does not play a mission: it shows the mission's brief through T30's controller and opens its panel, and the tour waits at the main stop; T29 now depends on T30.
 - 2026-12-05 (Rev 4). A branch stop may take its numbers from the scenario it opens, because each scenario's owner tests its text against the scene (T10, T19, T23, T25) or the catalogue's sources (T09); the tour does not restate them in notes of its own.
 - 2026-12-05 (Codex review, finding 8). The merger stops' live line (`live.ts`, `mergerLive`) took an eccentric turning point for a circular orbit through T27's `liveNumbers`; mended there (T27 Rev 4), so nothing changed here.
+- 2026-12-05 (Rev 5). The D-shape stops take the disk away rather than turning it faint: an edge-on disk crosses the shadow's middle at any brightness, and the stars behind are what the shadow is seen against.

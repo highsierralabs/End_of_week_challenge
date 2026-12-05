@@ -134,7 +134,8 @@ describe('build your own', () => {
     const scene = buildYourOwn();
     // A disk since the QA rev (2026-12-05): alone on the sky the hole showed a first-time visitor only black.
     expect(scene.bodies).toEqual([{ id: 'hole', kind: 'blackhole', name: 'Black hole', mass: 10, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0], disk: OWN_DISK }]);
-    expect(OWN_DISK).toEqual({ mdot: 0.1, outer: 40, displayKelvin: 9000 });
+    // QA rev 2: a stellar hole's colours for its spin of 0 (known.ts's displayKelvinFor; 9,100 K).
+    expect(OWN_DISK).toEqual({ mdot: 0.1, outer: 40, displayKelvin: 9100 });
     // Framed as the known holes with a disk are, three disk radii out, 75 degrees off the axis,
     // looking through the star clouds of Sagittarius as the blurb says.
     expect(scene.camera!.distance).toBe(3 * 40 * OWN_HOLE_MASS);

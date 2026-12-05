@@ -10,7 +10,7 @@
 import { dot, quatRotate, type Vec3 } from '../contracts/math';
 import { SPIN_MAX } from '../contracts/physics';
 import { mergerLive, tdeLive } from './live';
-import { HOLE_ID, TOUR_DISK } from './scenes';
+import { HOLE_ID, TOUR_DISK, TOUR_DISK_FAST } from './scenes';
 import { type TourStop, type TryContext } from './types';
 
 /** Ids of features the tour waits for that are not built yet, and the plan that will add each. */
@@ -94,16 +94,23 @@ export const STOPS: readonly TourStop[] = [
     title: 'Spin it up',
     caption: 'Spin the hole up to 0.998 of the fastest possible. The disk\'s inner edge moves in almost to the horizon, and the gas turns about 32 percent of its mass into light, not 5.7. Inside the outline, the ergosphere, nothing can stand still.',
     notes: ['disk-inner-edge', 'disk-light', 'kerr-horizon-ergosphere', 'kerr-isco'],
-    hole: { spin: SPIN_MAX },
+    // QA rev 2: the disk is coloured for the new spin (TOUR_DISK_FAST), as the catalog colours one.
+    hole: { spin: SPIN_MAX, disk: TOUR_DISK_FAST },
     overlays: { ergosphere: true },
     camera: [{ target: HOLE_ID, distanceM: 34, azimuthDeg: 90, elevationDeg: 6, seconds: 3 }],
   },
   {
     id: 'lopsided-shadow',
     title: 'A lopsided shadow',
-    caption: 'Spin drags light round with the hole. Seen from the side, the shadow is pushed towards the side turning away from you and flattened on the side turning towards you.',
+    caption: 'Spin drags light round with the hole. Seen edge-on, with the disk taken away, the shadow is flattened on the left, where the hole turns towards you: light going round with the spin can pass closer before it is caught. On the right, going against the spin, light must keep further off.',
     notes: ['lens-shadow', 'kerr-photon-orbit'],
+    // QA rev 2 (visitor QA, 2026-12-05): with the disk in the way the D shape did not show. The
+    // disk is taken away and the stars made brighter, and the camera stands on +y, 1.5 degrees
+    // above the equator, so +x, where the spin (along +z) carries the hole towards the camera, is
+    // on the left of the picture.
+    hole: { disk: null },
     overlays: { ergosphere: false },
+    exposureTrim: 2,
     camera: [{ target: HOLE_ID, distanceM: 30, azimuthDeg: 90, elevationDeg: 1.5, seconds: 3 }],
   },
   {

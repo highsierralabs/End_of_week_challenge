@@ -5,7 +5,7 @@ import { type Vec3 } from '../../src/contracts/math';
 import { type SimEvent } from '../../src/contracts/sim';
 import { startRun } from '../../src/missions/engine';
 import { goal, holeLighter, keptBound, periodHeld, planeTilts, ringHz, status, timeInside } from '../../src/missions/goals';
-import { predictedRingHz, spinForPitch } from '../../src/missions/more';
+import { MORE_MISSIONS, predictedRingHz, spinForPitch } from '../../src/missions/more';
 import { type MissionDef } from '../../src/missions/types';
 import { PROBE_SYSTEM_ID, type ProbeLost, type ProbeReadout } from '../../src/sim/systems/probe/types';
 import { frame, snap, type FakeBody } from './fake';
@@ -141,5 +141,32 @@ describe('a score', () => {
     expect(run.update(frame(snap(0, []))).score).toBeNull();
     expect(run.update(frame(snap(1, []))).score).toBe(2);
     expect(run.update(frame(snap(2, []))).score).toBe(3);
+  });
+});
+
+describe('briefs that quote the set-up (QA rev 2)', () => {
+  const fmt = (v: number) => String(v);
+  const mission = (id: string): MissionDef => MORE_MISSIONS.find((m) => m.id === id)!;
+
+  it('"Hear it" says the mass and the pitch the slider gives, not the starting ones', () => {
+    const m = mission('hear-it');
+    // The starting levers give the brief as listed.
+    expect(m.briefFor!({}, fmt)).toBe(m.brief);
+    expect(m.brief).toContain('about 100,000 suns together');
+    expect(m.brief).toContain('far too slow to hear');
+    // Forty-one suns: the hint's mass for concert A, within hearing (the pitch is the fits', as the goal reads it).
+    const set = m.briefFor!({ total: 41 }, fmt);
+    expect(set).toContain('about 41 suns together');
+    expect(set).toContain(`rings at about ${Math.round(predictedRingHz(41, 1, 0, 0)).toLocaleString('en-US')} Hz: within hearing`);
+    expect(set).not.toContain('100,000');
+    expect(m.briefFor!({ total: 1e6 }, fmt)).toContain('far too slow to hear');
+    expect(m.briefFor!({ total: 3000 }, fmt)).toContain('still too low to hear');
+  });
+
+  it('"Ring the bell" says the pitch the levers give', () => {
+    const m = mission('ring-the-bell');
+    expect(m.briefFor!({}, fmt)).toBe(m.brief);
+    const hz = predictedRingHz(60, 2, 0.5, 0);
+    expect(m.briefFor!({ ratio: 2, spin1: 0.5, spin2: 0 }, fmt)).toContain(`As set, it rings at about ${Math.round(hz)} Hz.`);
   });
 });

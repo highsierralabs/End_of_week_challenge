@@ -187,6 +187,19 @@ a physical reason. The keep-out was not changed.
 - [x] `tests/camera/registered.test.ts`: the camera's list and the registry's are the same ids
   in the same order.
 - [x] `npm run check:task -- T11`: PASS.
+### Rev 5 (2026-12-05): the notice stays up while the view stays black (visitor QA 2)
+
+- [x] `controller.ts`: while the view stays black for the same reason, the notice is published
+  again, as a fresh object with its distance brought up to date, every `NOTICE_REPEAT_S` (4 s).
+  The shell captions each new value and its caption fades after 7 s (`CAPTION_MS`, src/app/boot.ts),
+  so the line said once was gone while the screen was still black. No shell change was needed.
+- [x] Test (`tests/camera/notice.test.ts`): twenty seconds facing a shadow publish the notice
+  1 + floor((20 - 0.6) / 4) times, each a shadow notice; turned away, it clears and is not said again.
+- [x] Seen in the app (production build, port 5336, `shots/qa2fix/fly-black*.png`, not tracked):
+  flown into Sagittarius A* to about 1.9 M, the caption "The shadow of Sagittarius A* fills the
+  view ..." was on the page at every two-second look for 24 s after the screen went black.
+- [x] `npm run check:task -- T11`: PASS (92 tests in 7 files).
+
 ## Decision log
 
 - 2026-12-05 (Rev 2). The camera tells the shell why the view is black instead of refusing to
@@ -252,3 +265,4 @@ a physical reason. The keep-out was not changed.
   Chromium with emulated input, not hand-written rows; its header says how it was made.
 - 2026-12-05 (Rev 3). Trace eight rays with the reference tracer rather than read the lens pass's coverage: the notice runs in the camera core, which has no GPU read-back, and the tracer is the lens pass's oracle.
 - 2026-12-05 (Rev 4). The camera globs the rigs itself, with the registry's literal pattern and `collect`, rather than importing `rigs` from `src/registry/tools.ts`: that module also globs the tools eagerly, and the import kept both tools' code in the first load. A test holds the two lists equal. The cleaner fix, a `src/registry/rigs.ts` of its own, is T00's to make.
+- 2026-12-05 (Rev 5). The camera repeats its notice rather than asking the shell for a caption that does not fade: the shell already captions each new value, so a repeat every 4 s keeps it up with no change outside src/camera. When the view clears, the last caption still fades in up to 7 s.

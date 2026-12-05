@@ -238,6 +238,21 @@ An independent review found "Make it wobble" (and the daily tilt challenge, whic
   the load (every accepted step, same axis) would be exact everywhere but needs the worker to know
   which pair a mission watches; the hand-over axis does not.
 
+## Rev 6 (2026-12-05): briefs that follow the levers (visitor QA 2)
+
+- [x] `MissionDef.briefFor?(levers, format)` (types.ts): a brief that quotes what the set-up does
+  is worked out from the levers as set; `MissionsView` shows it, else `brief`. With the starting
+  levers it gives `brief` word for word (tested).
+- [x] "Hear it": the mass and the pitch follow the slider, the pitch from `predictedRingHz` (the
+  fits the remnant is made by), with where it falls: far too slow to hear (below 1 Hz), still too
+  low, within hearing, too high. It said "a hundred thousand suns" and "a fifth of a hertz"
+  whatever the slider said. "Ring the bell"'s "As set, it rings at about 300 Hz" follows its three
+  levers the same way.
+- [x] Seen in the app (production build, port 5336, `shots/qa2fix/hear-before.png`,
+  `hear-after.png`, not tracked): 100,000 suns, about 0.18 Hz; the slider moved to 399 suns, the
+  brief then said about 45 Hz, within hearing.
+- [x] `npm run check:task -- T30 --slow`: PASS (92 tests in 8 files, 27 slow tests in 2 files).
+
 ## Decision log
 
 - 2026-12-04. Every mission ships with a recorded solution that a test replays: a goal that
@@ -277,3 +292,4 @@ An independent review found "Make it wobble" (and the daily tilt challenge, whic
 - 2026-12-05 (Rev 4). The bell's daily range starts at 315 Hz: the untouched pair rings at 299 Hz, and below about 280 Hz the fits that place the recorded solution and the simulated remnant differ by more than the 2 percent allowed (245 Hz asked, 240 got).
 - 2026-12-05 (Rev 4). An attempt is bound to its load by `SimSnapshot.rev` and the start time, both already in the snapshot, rather than by a load generation the client would have to add.
 - 2026-12-05 (Rev 5). The wobble's tilt is read from L = J - S, not r x v: r x v nods by most of a degree twice an orbit and a coarse look caught that by chance (25.104 against 24.960 degrees, every look against every 32nd). Between looks the precession arc is held at the smaller polar angle so a coarse stream never reads more; no extrapolation to the merger's start (it over-counted).
+- 2026-12-05 (Rev 6). A lever-dependent brief is a function beside the fixed `brief`, not a replacement: every other mission, the tests and the tour's mission links read `brief` as before.

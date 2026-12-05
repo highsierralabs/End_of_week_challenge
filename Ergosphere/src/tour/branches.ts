@@ -10,7 +10,7 @@
 import { indexOfBody, OFF_CHI, vecOf } from '../contracts/sim';
 import { SPIN_MAX } from '../contracts/physics';
 import { companionLive, elapsedLive, feedLive, mergerLive, remnantLive, shadowLive, shipClockLive, shipFallLive, spinLive, tdeLive } from './live';
-import { HOLE_ID, TOUR_DISK } from './scenes';
+import { HOLE_ID, TOUR_DISK_FAST } from './scenes';
 import { type TourBranch, type TryContext } from './types';
 
 /** True once the tour's lone hole spins at less than `below` (the visitor turned it down in the editor). */
@@ -37,7 +37,7 @@ const SPIN: TourBranch = {
       caption: 'A spinning hole drags space round with it. Inside the ergosphere, the outer outline, the dragging is so strong that nothing can stand still: everything is carried round the way the hole turns. It reaches 2 M at the equator and touches the horizon at the poles. It can still be left; the horizon cannot.',
       notes: ['kerr-horizon-ergosphere'],
       scene: { tour: 'hole' },
-      hole: { spin: SPIN_MAX, disk: TOUR_DISK },
+      hole: { spin: SPIN_MAX, disk: TOUR_DISK_FAST },
       overlays: { horizon: true, ergosphere: true, photonOrbit: false, isco: false, labels: false },
       exposureTrim: 0,
       camera: [{ target: HOLE_ID, distanceM: 22, azimuthDeg: 60, elevationDeg: 20, seconds: 4 }],
@@ -46,9 +46,12 @@ const SPIN: TourBranch = {
     {
       id: 'spin-shadow',
       title: 'A shadow shaped like a D',
-      caption: 'Seen edge-on at the fastest spin, the shadow\'s edges are 2 M from the centre on one side and 7 M on the other. Yet its size changes by no more than about 4 percent between no spin and the most spin, so a picture of a shadow weighs a hole well and says little about its spin.',
+      caption: 'Seen edge-on at the fastest spin, the shadow\'s flat left edge, where the hole turns towards you, is about 2 M from the centre, and its round right edge about 7 M. Yet its size changes by no more than about 4 percent between no spin and the most spin, so a shadow weighs a hole well and says little of its spin.',
       notes: ['kerr-photon-orbit', 'data-spin'],
+      // QA rev 2: no disk in the way and brighter stars, so the D shows (see the main tour's 'lopsided-shadow').
+      hole: { disk: null },
       overlays: { horizon: false, ergosphere: false },
+      exposureTrim: 2,
       camera: [{ target: HOLE_ID, distanceM: 30, azimuthDeg: 90, elevationDeg: 1.5, seconds: 3 }],
       tryIt: { prompt: 'Select the hole and turn its spin below 0.5 in the editor: the flat side rounds out.', done: spinLowered(0.5) },
       live: spinLive,
@@ -58,7 +61,10 @@ const SPIN: TourBranch = {
       title: 'Energy from spin',
       caption: 'Inside the ergosphere a body moving against the spin can carry negative energy. When the hole swallows it, the hole gets lighter: energy has been taken out of its spin. This is the Penrose process. The hole spins down as it happens, and its horizon never shrinks.',
       notes: ['motion-when-bodies-meet', 'sph-in-the-scene'],
+      // The disk again, which the stop before took away.
+      hole: { disk: TOUR_DISK_FAST },
       overlays: { ergosphere: true },
+      exposureTrim: 0,
       camera: [{ target: HOLE_ID, distanceM: 16, azimuthDeg: 150, elevationDeg: 35, seconds: 4 }],
       live: spinLive,
     },

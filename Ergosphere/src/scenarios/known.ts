@@ -16,6 +16,7 @@ import { type BlackHoleBody, type Body, type Scene, type StarBody } from '../con
 import { KNOWN_HOLES } from '../data/blackholes';
 import { inSimUnits, type Companion, type KnownHole } from '../data/types';
 import { orbitalPeriod, semiMajorAxisForPeriod } from '../physics/orbits';
+import { diskTemperature, peakTemperature } from '../physics/disk/flux';
 import { mostBoundReturnTime, tidalRadius } from '../physics/tidal/index';
 import { parabolicApproach } from '../sph/orbits';
 import { DAY, DEG, YEAR, atRest, defaultView, orbiting, sceneOf, viewFrom, warpFor } from './helpers';
@@ -28,17 +29,71 @@ export const ILLUSTRATIVE_MDOT = 0.1;
 /** Outer edge of every disk drawn here, in units of the hole's mass. Chosen for the picture: no size is in the data. */
 export const DISK_OUTER_M = 40;
 /**
- * The temperature the hottest ring of a disk is drawn at, kelvin. A display choice: a big hole's
- * disk is cooler than a small hole's, so it is drawn a little warmer in colour than a stellar
- * hole's, but not so warm that it reads as brown. In a thin disk out to 40 M (spin 0.5) the
- * drawn temperature falls to about 0.62 of the peak at 20 M and 0.39 at the edge (measured with
- * T03's `displayTemperature`), so 8,000 K puts the outer half between about 3,100 and 5,000 K,
- * orange to pale yellow; 5,500 K put it at 2,200 to 3,400 K, which at the lens pass's exposure
- * reads as brown (T04 Rev 2). True colour is unaffected: it is the physical temperature.
+ * The temperature, kelvin, that a disk's light as a whole is drawn at (QA rev 2, 2026-12-05): the
+ * ring inside which `LIGHT_SHARE` of the disk's light comes out is drawn at this temperature, about
+ * the Sun's surface, which the eye calls white; the hotter rings inside it are drawn whiter and the
+ * cooler ones outside warmer, every ratio of temperatures kept. A display choice: a big hole's disk
+ * is cooler than a small hole's, so it is drawn a little warmer. True colour is unaffected.
+ *
+ * Why not a fixed temperature for the hottest ring, as before: how far the temperature falls
+ * across a disk depends on the spin. Out to 40 M the edge is 0.39 of the peak at spin 0.5 and 0.13
+ * at 0.998 (T03's `diskTemperature`), so one peak temperature made a disk of spin 0.5 a pale
+ * sepia (8,000 K, edge about 3,100 K) and Cygnus X-1's, at 0.998, a deep brown (9,000 K, edge
+ * about 1,200 K). Looked at in the app (`shots/qa2fix/`, not tracked) the hottest rings that read
+ * as a white core and a warm disk were about 9,500 to 10,000 K at spin 0.5 and about 14,000 to
+ * 16,000 K at 0.998; tying the temperature to where the light comes out gives both.
  */
-export const DISPLAY_KELVIN = { supermassive: 8000, stellar: 9000 } as const;
+export const LIGHT_KELVIN = { supermassive: 5600, stellar: 6000 } as const;
+/** The share of a disk's light inside the ring that `LIGHT_KELVIN` is the temperature of. */
+export const LIGHT_SHARE = 0.75;
+
+const displayKelvinCache = new Map<string, number>();
+
+/**
+ * The display temperature of a disk's hottest ring (`DiskSpec.displayKelvin`), kelvin, rounded to
+ * 100 K: the one that draws the ring inside which `LIGHT_SHARE` of the light comes out at `kelvin`.
+ * The light is summed as T^4 times the ring's area, 2 pi r dr in the hole's coordinates, from T03's
+ * thin-disk temperature at the rate the display view is scaled at; the relativistic corrections to
+ * the area and the light's bending are left out, because this only chooses a colour.
+ */
+export function displayKelvinFor(kelvin: number, spin: number, outerM: number = DISK_OUTER_M): number {
+  const key = `${kelvin}|${spin}|${outerM}`;
+  const known = displayKelvinCache.get(key);
+  if (known !== undefined) return known;
+  const hole = { mass: 1, chi: [0, 0, Math.min(Math.max(spin, -SPIN_MAX), SPIN_MAX)] as Vec3, pos: [0, 0, 0] as Vec3, vel: [0, 0, 0] as Vec3 };
+  const spec: DiskSpec = { mdot: ILLUSTRATIVE_MDOT, outer: outerM, displayKelvin: null };
+  const peak = peakTemperature(spec, hole);
+  const steps = 2000;
+  const dr = outerM / steps;
+  const light = new Float64Array(steps);
+  let total = 0;
+  for (let i = 0; i < steps; i++) {
+    const r = (i + 0.5) * dr;
+    const t = diskTemperature(r, spec, hole) / peak;
+    total += t * t * t * t * r;
+    light[i] = total;
+  }
+  let ratio = 1;
+  for (let i = 0; i < steps; i++) {
+    if (light[i]! >= LIGHT_SHARE * total) {
+      ratio = diskTemperature((i + 0.5) * dr, spec, hole) / peak;
+      break;
+    }
+  }
+  const shown = peak > 0 && ratio > 0 && Number.isFinite(ratio) ? Math.round(kelvin / ratio / 100) * 100 : kelvin;
+  displayKelvinCache.set(key, shown);
+  return shown;
+}
 /** Where the view starts when no viewing angle is published, degrees from the spin axis. Chosen to show both the shadow and the disk's brighter side. */
 export const DEFAULT_VIEW_DEG = 70;
+/**
+ * How far a companion star's limb starts from the hole's centre as the camera sees it, degrees
+ * (QA rev 2). The picture is 46 degrees tall, so a limb 8 degrees off shows on a phone held upright
+ * too, just clear of a disk seen at 60 degrees from its axis from 120 M.
+ */
+export const COMPANION_GAP_DEG = 8;
+/** The least angle between the hole and a companion star too small to show as a disc, degrees: clear of the strongest lensing round a hole seen from 40 M. */
+export const COMPANION_MIN_DEG = 15;
 
 /**
  * Holes drawn with a disk although the data give no accretion rate: the ones known by the light
@@ -109,7 +164,12 @@ export interface Staging {
   readonly periapsis: number;
   /** Degrees from the spin axis the view starts at. */
   readonly viewDeg: number;
+  /** True when `viewDeg` is the published angle we see the hole from. */
   readonly viewPublished: boolean;
+  /** The published angle we see the hole from, degrees from its axis, or null; it differs from `viewDeg` where the view was tilted to show a companion star. */
+  readonly seenDeg: number | null;
+  /** Degrees between the hole and its companion star's centre as the view starts; 0 without a star shown. */
+  readonly starSeparation: number;
   /** Distance of the camera from the hole, sim lengths. */
   readonly cameraDistance: number;
   /** The camera's direction from the hole, as `viewFrom` takes it: polar angle from the scene's +z and azimuth, radians. */
@@ -164,7 +224,7 @@ export function stagingOf(h: KnownHole): Staging {
   const spin = published === null ? ILLUSTRATIVE_SPIN : Math.min(Math.max(published, 0), SPIN_MAX);
 
   const diskChoice: DiskChoice = h.accretion && !FAINT_FLOW.has(h.id) ? 'published' : ILLUSTRATIVE_DISK.has(h.id) ? 'illustrative' : 'none';
-  const displayKelvin = h.kind === 'supermassive' ? DISPLAY_KELVIN.supermassive : DISPLAY_KELVIN.stellar;
+  const displayKelvin = displayKelvinFor(h.kind === 'supermassive' ? LIGHT_KELVIN.supermassive : LIGHT_KELVIN.stellar, spin);
   const disk: DiskSpec | null = diskChoice === 'none' ? null : { mdot: h.accretion ? h.accretion.value : ILLUSTRATIVE_MDOT, outer: DISK_OUTER_M, displayKelvin };
 
   // Where the view stands. Seen from the Earth's direction for a hole in `FROM_EARTH`, with the
@@ -173,8 +233,36 @@ export function stagingOf(h: KnownHole): Staging {
   // the -y side otherwise.
   const chosen = CHOSEN_VIEW_DEG[h.id];
   const disrupting = !!h.disruption;
-  const viewDeg = disrupting ? TDE_VIEW_DEG : h.inclination ? h.inclination.value : chosen ?? DEFAULT_VIEW_DEG;
+  const seenDeg = !disrupting && h.inclination ? h.inclination.value : null;
+  let viewDeg = disrupting ? TDE_VIEW_DEG : seenDeg ?? chosen ?? DEFAULT_VIEW_DEG;
   const sight = FROM_EARTH[h.id];
+
+  // The companion's orbit comes first, because a star's place in the picture can move the view
+  // (QA rev 2). Its semi-major axis is where the source measures it; else from the period by
+  // Kepler's third law.
+  const c = h.companion;
+  const partnerMass = placeable(c) ? inSimUnits(c.mass) : 0;
+  const a = placeable(c) ? (c.semiMajorAxis ? inSimUnits(c.semiMajorAxis) : semiMajorAxisForPeriod(sourcePeriod(h, c), mass + partnerMass)) : 0;
+  const e = c?.eccentricity?.value ?? 0;
+  // A companion star starts on the far side of the hole, `starSeparation` degrees from it as the
+  // camera sees it: its limb `COMPANION_GAP_DEG` clear of the hole, and a small star no nearer than
+  // `COMPANION_MIN_DEG`, where the hole's lensing would break it into arcs. A star in the plane of the
+  // equator can come no nearer to the line of sight than 90 degrees less the view's angle from the
+  // axis, so where the published angle keeps the star out of the picture the view is tilted towards
+  // the equator until it shows (Cygnus X-1, seen from 27.5 degrees, would have its star 63 degrees
+  // off). Its place round the orbit is free: the data give no phase.
+  let starSeparation = 0;
+  let starTurn = 0;
+  const framesStar = placeable(c) && c.kind !== 'blackhole' && !sight && !disrupting;
+  if (framesStar) {
+    const angular = Math.asin(Math.min(1, inSimUnits(c.radius!) / (a * (1 + e)))) / DEG;
+    starSeparation = Math.max(angular + COMPANION_GAP_DEG, COMPANION_MIN_DEG);
+    if (Math.abs(90 - viewDeg) > starSeparation) viewDeg = viewDeg < 90 ? 90 - starSeparation : 90 + starSeparation;
+    // The angle between the line of sight and a direction in the equator at azimuth turn from the
+    // camera's own: cos(separation) = -sin(polar) cos(turn).
+    starTurn = Math.acos(Math.max(-1, Math.min(1, -Math.cos(starSeparation * DEG) / Math.sin(viewDeg * DEG))));
+  }
+
   let axis: Vec3 = [0, 0, 1];
   let cameraPolar = viewDeg * DEG;
   let cameraAzimuth = HOME_AZIMUTH;
@@ -193,12 +281,8 @@ export function stagingOf(h: KnownHole): Staging {
 
   let companion: StarBody | BlackHoleBody | null = null;
   let companionPeriod = 0;
-  const c = h.companion;
   if (placeable(c)) {
-    const partnerMass = inSimUnits(c.mass);
     const mu = mass + partnerMass;
-    // The semi-major axis where the source measures it; else from the period by Kepler's third law.
-    const a = c.semiMajorAxis ? inSimUnits(c.semiMajorAxis) : semiMajorAxisForPeriod(sourcePeriod(h, c), mu);
     companionPeriod = orbitalPeriod(a, mu);
     const base = { id: `${h.id}-companion`, name: c.name.charAt(0).toUpperCase() + c.name.slice(1), mass: partnerMass, pos: [0, 0, 0], vel: [0, 0, 0] } as const;
     const partner: StarBody | BlackHoleBody =
@@ -214,9 +298,12 @@ export function stagingOf(h: KnownHole): Staging {
             polytrope: 3,
           };
     // In the plane of the hole's equator (an assumption the text states), starting at its
-    // farthest point, on the far side of the hole from where the view starts.
-    // Turned with the view, so the companion keeps its place relative to the camera.
-    companion = orbiting(partner, { mass, pos: [0, 0, 0], vel: [0, 0, 0] }, { a, e: c.eccentricity?.value ?? 0, argPeri: -80 * DEG + (cameraAzimuth - HOME_AZIMUTH), meanAnomaly: Math.PI });
+    // farthest point (a mean anomaly of pi, where the true anomaly is pi too), on the far side of
+    // the hole from where the view starts. Turned with the view, so the companion keeps its place
+    // relative to the camera: a star where it shows (above), a second hole 10 degrees past the
+    // point straight behind, as before.
+    const towards = framesStar ? cameraAzimuth - starTurn : cameraAzimuth + Math.PI + 10 * DEG;
+    companion = orbiting(partner, { mass, pos: [0, 0, 0], vel: [0, 0, 0] }, { a, e, argPeri: towards - Math.PI, meanAnomaly: Math.PI });
   }
 
   // A tidal disruption event: the star on the fitted orbit, falling from far away (energy at
@@ -249,7 +336,7 @@ export function stagingOf(h: KnownHole): Staging {
   }
 
   const cameraDistance = disrupted ? TDE_VIEW_TIDAL_RADII * rt : (disk ? 3 * DISK_OUTER_M : 40) * mass;
-  return { spin, spinChoice, disk, diskChoice, companion, companionPeriod, disrupted, tidalRadius: rt, periapsis, viewDeg, viewPublished: !disrupted && !!h.inclination, cameraDistance, cameraPolar, cameraAzimuth, axis, field };
+  return { spin, spinChoice, disk, diskChoice, companion, companionPeriod, disrupted, tidalRadius: rt, periapsis, viewDeg, viewPublished: seenDeg !== null && viewDeg === seenDeg, seenDeg, starSeparation, cameraDistance, cameraPolar, cameraAzimuth, axis, field };
 }
 
 /** The scene of a known black hole. Throws for an id that is not in plan T09's table. */
@@ -319,7 +406,7 @@ function companionText(h: KnownHole, s: Staging): string {
   }
   if (s.companion) {
     const circular = c?.eccentricity ? '' : ' The orbit is taken as a circle: no eccentricity was read.';
-    return `Its companion star goes round on the published orbit, about ${durationText(s.companionPeriod)} a turn, laid in the plane of the hole's equator, which is an assumption.${circular}`;
+    return `Its companion star goes round on the published orbit, about ${durationText(s.companionPeriod)} a turn, laid in the plane of the hole's equator, which is an assumption.${circular} It starts at its farthest from the hole, about ${sig(s.starSeparation, 2)} degrees from it in the picture: where on its orbit it is today is not in the data.`;
   }
   if (c) return 'Its companion star is not shown: the values read for this build do not fix its orbit and its size.';
   return '';
@@ -341,6 +428,9 @@ function viewText(s: Staging): string {
   }
   const through = s.field ? ` The camera looks through the stars of ${s.field} on our sky, so that the hole's bending of their light shows: the direction round the axis is not in the data.` : '';
   if (s.disrupted) return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis and far out, looking down on the orbit so the stream stays in view: a choice.`;
+  if (s.seenDeg !== null && !s.viewPublished) {
+    return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis, a choice made so that the companion star shows beside the hole; from the Earth we see the orbit from about ${sig(s.seenDeg, 3)} degrees, the published angle, and from there the star would be far out of the picture.${through}`;
+  }
   if (s.viewPublished) return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis, the published angle at which we see its orbit or its jet, taking the spin to be lined up with that.${through}`;
   return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis, a choice: the angle we see it from is not in the data.${through}`;
 }

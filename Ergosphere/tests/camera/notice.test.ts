@@ -2,7 +2,7 @@
 // the notice for a camera inside a horizon or facing a shadow that fills the view, and the
 // controller publishing it only after the view has stayed so.
 import { describe, expect, it } from 'vitest';
-import { NOTICE_HOLD_S, createCameraCore } from '../../src/camera/controller';
+import { NOTICE_HOLD_S, NOTICE_REPEAT_S, createCameraCore } from '../../src/camera/controller';
 import { observerState } from '../../src/camera/freecam';
 import { halfDiagonal, shadowAngle, viewNotice } from '../../src/camera/notice';
 import { quatLooking } from '../../src/camera/quat';
@@ -111,6 +111,32 @@ describe('the controller publishes it', () => {
     }
     expect(core.notice.peek()?.kind).toBe('shadow');
     core.placeFor(emptyScene('x'));
+    expect(core.notice.peek()).toBeNull();
+  });
+
+  it('says it again every few seconds while the view stays black, and stops once it is not (Rev 5)', () => {
+    const core = createCameraCore({ rigs });
+    const scene = snap([hole('h', 1)]);
+    core.applyPose(poseLookingAt({ rig: 'orbit', target: 'h', distance: 3.2, azimuth: 0, elevation: 0 }));
+    const dt = 1 / 60;
+    const said: unknown[] = [];
+    let last: unknown = null;
+    // Twenty seconds facing the shadow: the first publication after the hold, then a fresh copy
+    // every NOTICE_REPEAT_S, so the shell's seven-second caption never runs out.
+    for (let t = 0; t < 20; t += dt) {
+      core.update(dt, input(), scene);
+      const n = core.notice.peek();
+      if (n !== last) {
+        said.push(n);
+        last = n;
+      }
+    }
+    expect(NOTICE_REPEAT_S).toBeLessThan(7);
+    expect(said.length).toBe(1 + Math.floor((20 - NOTICE_HOLD_S) / NOTICE_REPEAT_S));
+    for (const n of said) expect((n as { kind: string }).kind).toBe('shadow');
+    // Turned away, the sky shows: the notice clears after the hold and is not said again.
+    core.applyPose(poseLookingAt({ rig: 'orbit', target: 'h', distance: 30, azimuth: 0, elevation: 0 }));
+    for (let t = 0; t < 10; t += dt) core.update(dt, input(), scene);
     expect(core.notice.peek()).toBeNull();
   });
 });

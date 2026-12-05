@@ -156,7 +156,7 @@ function Brief({ app, c, m }: { readonly app: AppServices; readonly c: MissionCo
         {m.id === DAILY_ID ? <DailyMark c={c} /> : <Mark c={c} id={m.id} />}
       </div>
       <h3 class="ms-title">{m.title}</h3>
-      <p class="ms-text">{m.brief}</p>
+      <p class="ms-text">{m.briefFor ? m.briefFor(c.levers.value, app.format) : m.brief}</p>
       <GoalText goals={m.goals} title="Goals" />
       <GoalText goals={m.bonus} title="Bonus" />
       {m.levers.length > 0 && (

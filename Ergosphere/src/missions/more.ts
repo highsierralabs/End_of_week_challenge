@@ -13,6 +13,7 @@ import { SIM_TIME_S } from '../contracts/units';
 import { finalSpin, radiatedFraction } from '../physics/merger/remnant';
 import { ringdownFrequencyHertz } from '../physics/merger/qnm';
 import { AU, DAY, YEAR, warpFor } from '../scenarios/helpers';
+import { massText } from '../scenarios/known';
 import { GW_SYSTEM_ID } from '../sim/systems/gw/wire';
 import { MERGER_ID } from '../sim/systems/merger/wire';
 import { PROBE_SYSTEM_ID } from '../sim/systems/probe/types';
@@ -182,13 +183,33 @@ const pitchGoal = (id: string, text: string, test: (hz: number) => boolean, why:
 /** A frequency as a visitor reads it: "about 0.2 Hz", "about 1,800 Hz". */
 export const hzText = (hz: number): string => (hz >= 10 ? `${Math.round(hz).toLocaleString('en-US')} Hz` : `${hz.toPrecision(2)} Hz`);
 
+/** Where a pitch falls for a listener, in a few words after "rings at about ...: ". */
+function hearingOf(hz: number): string {
+  if (hz < 1) return 'a wave far too slow to hear, which space detectors are being built for';
+  if (hz < HEAR_LOW) return 'still too low to hear';
+  if (hz <= HEAR_HIGH) return 'within hearing';
+  return 'too high to hear';
+}
+
+/**
+ * The brief of "Hear it" for the mass the visitor has set (QA rev 2, 2026-12-05: it said "a
+ * hundred thousand suns" whatever the slider said). The pitch is the fits' prediction for an equal
+ * pair without spin (`predictedRingHz`), which is what the simulation's remnant rings at.
+ */
+function hearBrief(l: Levers): string {
+  const total = num(l, 'total', 1e5);
+  const hz = predictedRingHz(total, 1, 0, 0);
+  return `Two equal black holes are one orbit from merging. As set they weigh about ${massText(total)} suns together, and the hole they make rings at about ${hzText(hz)}: ${hearingOf(hz)}. Choose their mass so that the merger rings at a pitch a human ear can hear. Turn the sound on: a merger that sounds within hearing is played at its own speed, so you hear it at its true pitch.`;
+}
+
 const hearIt: MissionDef = {
   id: 'hear-it',
   title: 'Hear it',
   group: 'merger',
   order: 125,
   needs: [...MERGER_NEEDS, 'audio'],
-  brief: 'Two equal black holes are one orbit from merging. As set they weigh a hundred thousand suns together, and the hole they make rings at a fifth of a hertz: a wave far too slow to hear, which space detectors are being built for. Choose their mass so that the merger rings at a pitch a human ear can hear. Turn the sound on: a merger that sounds within hearing is played at its own speed, so you hear it at its true pitch.',
+  brief: hearBrief({}),
+  briefFor: (l) => hearBrief(l),
   levers: [{ kind: 'slider', id: 'total', label: 'Mass of the pair', min: 10, max: 1e7, scale: 'log', digits: 3, initial: 1e5, text: (v, format) => format(v, 'mass', 2) }],
   build: (l) => buildPairOfMass('Hear it', num(l, 'total', 1e5), 1, 0, 0),
   warp: (l) => (hearTime(l) * SIM_TIME_S <= TRUE_SPEED_S ? 1 : warpFor(hearTime(l), 25)),
@@ -244,13 +265,20 @@ export const bellTime = (l: Levers): number => pairTimeOfMass(BELL_TOTAL, num(l,
 /** A goal: the remnant rings within `tolerance` (a fraction) of `hz`. */
 export const ringsAt = (id: string, text: string, hz: number, tolerance: number): GoalDef => pitchGoal(id, text, (f) => Math.abs(f / hz - 1) <= tolerance, (f) => `It rings at about ${hzText(f)}, ${f < hz ? 'below' : 'above'} ${hzText(hz)}.`);
 
+/** The brief of "Ring the bell", with the pitch the levers as set give (QA rev 2: it said 300 Hz whatever they said). */
+function bellBrief(l: Levers): string {
+  const hz = predictedRingHz(BELL_TOTAL, num(l, 'ratio', 1), num(l, 'spin1', 0), num(l, 'spin2', 0));
+  return `Two black holes of ${BELL_TOTAL} solar masses in all are one orbit from merging. The hole they make rings like a struck bell, at a pitch set by its mass and its spin. Set the pair up so that it rings at ${BELL_HZ} Hz, within ${Math.round(BELL_TOLERANCE * 100)} percent. As set, it rings at about ${hzText(hz)}.`;
+}
+
 const ringBell: MissionDef = {
   id: 'ring-the-bell',
   title: 'Ring the bell',
   group: 'merger',
   order: 130,
   needs: MERGER_NEEDS,
-  brief: `Two black holes of ${BELL_TOTAL} solar masses in all are one orbit from merging. The hole they make rings like a struck bell, at a pitch set by its mass and its spin. Set the pair up so that it rings at ${BELL_HZ} Hz, within ${Math.round(BELL_TOLERANCE * 100)} percent. As set, it rings at about 300 Hz.`,
+  brief: bellBrief({}),
+  briefFor: (l) => bellBrief(l),
   levers: BELL_LEVERS,
   build: bellPair('Ring the bell'),
   warp: (l) => warpFor(bellTime(l), 25),

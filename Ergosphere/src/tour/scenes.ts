@@ -6,10 +6,10 @@
 // `validateScene` with no repairs (tests/tour/scenes.test.ts), because the tour loads it through
 // the same door as a share link. The number a caption quotes (a horizon of about 30 km) follows
 // from HOLE_MASS and is checked by the tests, so change both together.
-import { type DiskSpec } from '../contracts/physics';
+import { SPIN_MAX, type DiskSpec } from '../contracts/physics';
 import { type BlackHoleBody, type Scene } from '../contracts/scene';
 import { DEG, defaultView, sceneOf, viewFrom, warpFor } from '../scenarios/helpers';
-import { DISK_OUTER_M, DISPLAY_KELVIN } from '../scenarios/known';
+import { DISK_OUTER_M, LIGHT_KELVIN, displayKelvinFor } from '../scenarios/known';
 import { type TourSceneId } from './types';
 
 /** The lone hole: ten solar masses, so its horizon is about 30 km in radius (2 M, M = 1.477 km). */
@@ -18,11 +18,14 @@ export const HOLE_ID = 'tour-hole';
 
 /**
  * The disk the tour feeds it: a tenth of the Eddington rate, out to 40 M as in the catalog's
- * scenes, shown with its hottest ring at the catalog's supermassive display temperature (8,000 K, a
- * display choice, the one the catalog makes for TON 618, which the shell opens with; see the note
- * `disk-colour`).
+ * scenes, coloured as the catalog colours a stellar hole's disk of the same spin (plan T10's
+ * `displayKelvinFor`, a display choice; see the note `scenes-known-holes`). The display temperature
+ * follows the spin, so the stops that spin the hole up give it `TOUR_DISK_FAST` (QA rev 2: with one
+ * temperature for both, the fast-spinning disk read brown).
  */
-export const TOUR_DISK: DiskSpec = { mdot: 0.1, outer: DISK_OUTER_M, displayKelvin: DISPLAY_KELVIN.supermassive };
+export const TOUR_DISK: DiskSpec = { mdot: 0.1, outer: DISK_OUTER_M, displayKelvin: displayKelvinFor(LIGHT_KELVIN.stellar, 0) };
+/** The same disk round the hole spun up to `SPIN_MAX`. */
+export const TOUR_DISK_FAST: DiskSpec = { ...TOUR_DISK, displayKelvin: displayKelvinFor(LIGHT_KELVIN.stellar, SPIN_MAX) };
 
 /** A black hole of ten solar masses, alone, no spin, no disk, first seen from far off. */
 export function buildLoneHole(): Scene {

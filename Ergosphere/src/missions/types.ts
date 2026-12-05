@@ -121,8 +121,14 @@ export interface MissionDef {
   readonly order: number;
   /** Feature ids (`AppServices.has`) it needs; the list hides it until all are present. */
   readonly needs: readonly string[];
-  /** A paragraph: the situation and what to do. */
+  /** A paragraph: the situation and what to do, as it reads with the levers at their starting values. */
   readonly brief: string;
+  /**
+   * QA rev 2 (2026-12-05): the brief for the levers as the visitor has set them, for a brief that
+   * quotes what the set-up does ("as set, it rings at about 0.2 Hz"). Without it, `brief` is shown
+   * whatever the levers say. With the starting levers it must give `brief` word for word.
+   */
+  briefFor?(levers: Levers, format: Format): string;
   readonly levers: readonly Lever[];
   /** The starting scene for these lever values. Pure: the same values give the same scene. */
   build(levers: Levers): Scene;
