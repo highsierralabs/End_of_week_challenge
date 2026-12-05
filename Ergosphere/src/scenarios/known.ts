@@ -9,15 +9,17 @@
 // disk. A choice that is not owned up to in `spinText`, `diskText`, `companionText` or
 // `viewText` is a defect. The mass is never chosen: it is `inSimUnits(hole.mass)` and nothing
 // else, which tests/scenarios checks.
-import { add, normalize, scale, type Vec3 } from '../contracts/math';
-import { SPIN_MAX, type DiskSpec } from '../contracts/physics';
+import { add, mat3MulVec, mat3Transpose, normalize, scale, type Vec3 } from '../contracts/math';
+import { SPIN_MAX, type DiskSpec, type HoleParams } from '../contracts/physics';
 import { type ScenarioDef } from '../contracts/scenario';
 import { type BlackHoleBody, type Body, type Scene, type StarBody } from '../contracts/scene';
 import { KNOWN_HOLES } from '../data/blackholes';
 import { inSimUnits, type Companion, type KnownHole } from '../data/types';
+import { geodesicAccelInto, holeFrame, horizonRadius } from '../physics/kerr/index';
 import { orbitalPeriod, semiMajorAxisForPeriod } from '../physics/orbits';
 import { diskTemperature, peakTemperature } from '../physics/disk/flux';
 import { mostBoundReturnTime, tidalRadius } from '../physics/tidal/index';
+import { DEBRIS_VIEW_LEAD, debrisViewDistance } from '../render/gas/scenarios';
 import { parabolicApproach } from '../sph/orbits';
 import { DAY, DEG, YEAR, atRest, defaultView, orbiting, sceneOf, viewFrom, warpFor } from './helpers';
 import { SGR_A_SKY, aimThroughField, lookingAlong } from './sky';
@@ -131,8 +133,70 @@ const FROM_EARTH: Readonly<Record<string, Vec3>> = { 'sgr-a-star': SGR_A_SKY.sim
  * (`WATCH_RADII` in src/sim/systems/tde/system.ts) starts to watch a star, so the encounter is seen from its start.
  */
 export const TDE_START_TIDAL_RADII = 3.3;
-/** Camera distance of a disruption scene, in the star's tidal radii: T23's choice for its beta = 1 scene, far enough that the stream stays in view. */
-export const TDE_VIEW_TIDAL_RADII = 80;
+/**
+ * Rev (2026-12-05, with T23 Rev 8): the camera of a disruption scene stands back as T23's scenes
+ * do, at twice the semi-major axis of debris returning after this many most-bound return times
+ * (T23's `debrisViewDistance`), and looks past the hole along the stream (`debrisDirection`,
+ * `DEBRIS_VIEW_LEAD`). The scenes run three return times in about two minutes (`warpOf`), so
+ * 1.5 is the debris of the first minute. Until this revision the camera stood 80 tidal radii out,
+ * T23's old choice, from which T23 measured the stream leaving the picture within three days.
+ */
+export const TDE_VIEW_RETURNS = 1.5;
+
+/** The star's geodesic is followed out to this many closest approaches to find where the debris goes. */
+const OUTGOING_PERIAPSES = 200;
+
+/**
+ * Where the debris of the star leaves the hole: the direction from the hole of the star's own
+ * geodesic, followed through its closest approach and out to OUTGOING_PERIAPSES times it, with
+ * T02's geodesic acceleration (the classical fourth-order Runge-Kutta scheme with steps of a
+ * fiftieth of sqrt(r^3 / M), as T22's `geodesicPeriapsis` integrates the same orbit). Both known
+ * events pass within about ten gravitational radii, where the orbit turns far more than Newton's
+ * 180 degrees, so T23's Newtonian `debrisDirection` pointed the view away from the stream
+ * (measured: AT2018hyz's gas all off the right of the picture). Null for an orbit that plunges or
+ * does not get back out: the view then looks straight at the hole.
+ */
+export function outgoingDirection(hole: HoleParams, star: Pick<StarBody, 'pos' | 'vel'>, periapsis: number): Vec3 | null {
+  if (!(periapsis > 0) || !(hole.mass > 0)) return null;
+  const frame = holeFrame(hole);
+  const M = frame.hole.mass;
+  const a = frame.hole.a;
+  const x = mat3MulVec(frame.rot, [star.pos[0] - hole.pos[0], star.pos[1] - hole.pos[1], star.pos[2] - hole.pos[2]]);
+  const v = mat3MulVec(frame.rot, [star.vel[0] - hole.vel[0], star.vel[1] - hole.vel[1], star.vel[2] - hole.vel[2]]);
+  const y = new Float64Array([x[0], x[1], x[2], v[0], v[1], v[2]]);
+  const k = [new Float64Array(6), new Float64Array(6), new Float64Array(6), new Float64Array(6)];
+  const tmp = new Float64Array(6);
+  const acc = new Float64Array(3);
+  const rate = (s: Float64Array, out: Float64Array): void => {
+    geodesicAccelInto(acc, 0, s[0]!, s[1]!, s[2]!, s[3]!, s[4]!, s[5]!, M, a);
+    out.set([s[3]!, s[4]!, s[5]!, acc[0]!, acc[1]!, acc[2]!]);
+  };
+  const horizon = horizonRadius(frame.hole);
+  const far = OUTGOING_PERIAPSES * periapsis;
+  let turned = false;
+  for (let step = 0; step < 50_000; step++) {
+    const r = Math.hypot(y[0]!, y[1]!, y[2]!);
+    if (!(r > 1.001 * horizon)) return null;
+    const outward = y[0]! * y[3]! + y[1]! * y[4]! + y[2]! * y[5]! > 0;
+    if (outward) turned = true;
+    if (turned && r >= far) {
+      const back = mat3MulVec(mat3Transpose(frame.rot), [y[0]! / r, y[1]! / r, y[2]! / r]);
+      return [back[0] + 0, back[1] + 0, back[2] + 0];
+    }
+    const h = 0.02 * Math.sqrt((r * r * r) / M);
+    const stage = (from: Float64Array, scaleBy: number, into: Float64Array): void => {
+      for (let i = 0; i < 6; i++) tmp[i] = y[i]! + scaleBy * h * from[i]!;
+      rate(tmp, into);
+    };
+    rate(y, k[0]!);
+    stage(k[0]!, 0.5, k[1]!);
+    stage(k[1]!, 0.5, k[2]!);
+    stage(k[2]!, 1, k[3]!);
+    for (let i = 0; i < 6; i++) y[i] = y[i]! + (h / 6) * (k[0]![i]! + 2 * k[1]![i]! + 2 * k[2]![i]! + k[3]![i]!);
+    if (!Number.isFinite(y[0]! + y[1]! + y[2]!)) return null;
+  }
+  return null;
+}
 /** The camera's angle from the orbit's axis in a disruption scene, degrees: looking down on the orbit, as T23's beta = 1 scene does (0.3 radians). */
 export const TDE_VIEW_DEG = 0.3 / DEG;
 
@@ -172,6 +236,8 @@ export interface Staging {
   readonly starSeparation: number;
   /** Distance of the camera from the hole, sim lengths. */
   readonly cameraDistance: number;
+  /** Where the camera looks, relative to the hole, scene axes, sim lengths: past the hole along the debris in a disruption scene, else zero. */
+  readonly cameraOffset: Vec3;
   /** The camera's direction from the hole, as `viewFrom` takes it: polar angle from the scene's +z and azimuth, radians. */
   readonly cameraPolar: number;
   readonly cameraAzimuth: number;
@@ -335,8 +401,15 @@ export function stagingOf(h: KnownHole): Staging {
     };
   }
 
-  const cameraDistance = disrupted ? TDE_VIEW_TIDAL_RADII * rt : (disk ? 3 * DISK_OUTER_M : 40) * mass;
-  return { spin, spinChoice, disk, diskChoice, companion, companionPeriod, disrupted, tidalRadius: rt, periapsis, viewDeg, viewPublished: seenDeg !== null && viewDeg === seenDeg, seenDeg, starSeparation, cameraDistance, cameraPolar, cameraAzimuth, axis, field };
+  const cameraDistance = disrupted ? debrisViewDistance(mass, disrupted, TDE_VIEW_RETURNS) : (disk ? 3 * DISK_OUTER_M : 40) * mass;
+  // Looking past the hole along the stream by T23's share of the picture's half height (the
+  // scenes' field of view is viewFrom's default, 0.8 radians), so the hole sits near one edge.
+  const along = disrupted ? outgoingDirection({ mass, chi: [0, 0, spin], pos: [0, 0, 0], vel: [0, 0, 0] }, disrupted, periapsis) : null;
+  const lead = along ? DEBRIS_VIEW_LEAD * cameraDistance * Math.tan(0.4) : 0;
+  // `+ 0` turns a negative zero (the orbit's plane has none of z) into zero: a share link writes
+  // -0 as 0, and the scene must come back from one unchanged.
+  const cameraOffset: Vec3 = along ? [along[0] * lead + 0, along[1] * lead + 0, along[2] * lead + 0] : [0, 0, 0];
+  return { spin, spinChoice, disk, diskChoice, companion, companionPeriod, disrupted, tidalRadius: rt, periapsis, viewDeg, viewPublished: seenDeg !== null && viewDeg === seenDeg, seenDeg, starSeparation, cameraDistance, cameraOffset, cameraPolar, cameraAzimuth, axis, field };
 }
 
 /** The scene of a known black hole. Throws for an id that is not in plan T09's table. */
@@ -350,7 +423,7 @@ export function buildKnownHole(id: string): Scene {
   const body: BlackHoleBody = { id: h.id, kind: 'blackhole', name: h.name, mass, pos: [0, 0, 0], vel: [0, 0, 0], chi, disk: s.disk };
   // The disrupted star is far lighter than the hole and starts on the hole's geodesic: the hole stays at rest.
   const bodies: Body[] = s.companion ? atRest<Body>([body, s.companion]) : s.disrupted ? [body, s.disrupted] : [body];
-  const camera = viewFrom({ target: h.id, distance: s.cameraDistance, polar: s.cameraPolar, azimuth: s.cameraAzimuth });
+  const camera = { ...viewFrom({ target: h.id, distance: s.cameraDistance, polar: s.cameraPolar, azimuth: s.cameraAzimuth }), offset: s.cameraOffset };
   // As plan T23's disruption scenes: no orbit paths or trails, which the stream would hide behind.
   const view = s.disrupted ? defaultView(bodies, { orbitPaths: false, trails: false }) : defaultView(bodies);
   return sceneOf(h.name, bodies, h.id, camera, view);
@@ -427,7 +500,7 @@ function viewText(s: Staging): string {
     return `The view looks at it from the Earth's direction, so the stars behind it are the ones round it on our sky, the star clouds of Sagittarius (in truth those stars are far nearer to us than the hole). Its spin axis is set ${sig(s.viewDeg, 3)} degrees from that line of sight, a choice inside the 50 degrees the Event Horizon Telescope's picture allows.`;
   }
   const through = s.field ? ` The camera looks through the stars of ${s.field} on our sky, so that the hole's bending of their light shows: the direction round the axis is not in the data.` : '';
-  if (s.disrupted) return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis and far out, looking down on the orbit so the stream stays in view: a choice.`;
+  if (s.disrupted) return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis and far out, looking down on the orbit so the stream stays in view: a choice. It looks a little past the hole, the way the stream goes.`;
   if (s.seenDeg !== null && !s.viewPublished) {
     return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis, a choice made so that the companion star shows beside the hole; from the Earth we see the orbit from about ${sig(s.seenDeg, 3)} degrees, the published angle, and from there the star would be far out of the picture.${through}`;
   }

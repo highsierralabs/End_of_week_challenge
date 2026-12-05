@@ -455,6 +455,26 @@ the real mount hierarchy as a tree of nodes with a small selector matcher
 (`tests/ui/shell/focus.test.ts`); in GPU Chromium at the phone size with the catalog open, F6 went
 picture > top bar > sheet.
 
+## Rev 10 (2026-12-05): a caption while the swarm prepares (T33 Rev 4)
+
+- The swarm's shared programs are linked and warmed while a scene with a belt or a torn planet
+  loads, with one stall of about 0.4 s (T33 Rev 4), and `swarmPreparing(gfx)` says so but calls no
+  one. `src/app/preparing.ts`: `preparingCaption(minMs)` (pure: 'show' when the flag rises, 'clear'
+  once it has fallen and `SWARM_CAPTION_MIN_MS` 1,500 ms have passed), `SWARM_PREPARING_TEXT`
+  "Preparing the particles...". `boot.ts` polls the flag in `afterFrame` and says the text through
+  the caption, as the lens's preparing caption does; it clears it only if the caption still holds it.
+- Tests: `tests/app/preparing.test.ts` (4).
+- In the app (production build `shots/small3/dist`, port 5341, GPU Chromium 1440 by 900,
+  `shots/small3/run.mjs swarm roche-jupiter`, the caption's text read every animation frame, stopped
+  afterwards): the caption showed from 0.02 s to 1.52 s after the load (62 frames), across the one
+  long frame, 500 ms at 1.05 s, and was then cleared; no other caption, no page error.
+- `npm run check:task -- T14`: see the report.
+
+Decision log of Rev 10:
+
+- 2026-12-05 (Rev 10). Polled each frame rather than a listener added to the swarm: `engine.ts` is T33's, and the flag is a cheap WeakMap read.
+- 2026-12-05 (Rev 10). The caption stays at least 1.5 s: the wait is under a second, and a caption gone as soon as the picture moves again cannot be read.
+
 ## Rev 9 (2026-12-05): visitor QA, sheets that leave the picture, labelled tabs, warp advice, Build your own
 
 With T13 Rev 6, T15 Rev 6, T20 Rev 6 and T12 Rev 7. Before: `shots/qa2pass-keep/` (`ph-port-strip.png`,

@@ -287,7 +287,43 @@ slow tests in 2):
   spins; the quoted values. `notes.test.ts` and `scenarios.test.ts` follow the new texts.
 - [x] `npm run check:task -- T10 --slow`: PASS (78 tests in 8 files, 13 slow tests in 2 files).
 
+### Rev 7 (2026-12-05): the known disruption events framed as T23's scenes (with T23 Rev 8)
+
+- [x] `known.ts`: the camera of ASASSN-14li and AT2018hyz stood 80 tidal radii out (T23's old
+  choice), from which T23 measured the stream leaving the picture within three days. Now T23's
+  `debrisViewDistance(M, star, TDE_VIEW_RETURNS)` (imported from `src/render/gas/scenarios.ts`;
+  `TDE_VIEW_RETURNS` = 1.5 replaces `TDE_VIEW_TIDAL_RADII`), and the camera looks past the hole by
+  T23's `DEBRIS_VIEW_LEAD` of the half height (`Staging.cameraOffset`, passed as the pose's offset).
+- [x] The direction is not T23's Newtonian `debrisDirection`: both events pass within about ten
+  gravitational radii (periapsis about 4.5 and 7.5 M), where the orbit turns far past Newton's, and
+  with it AT2018hyz's gas left the picture on the right while the view looked down. New
+  `outgoingDirection(hole, star, periapsis)`: the star's geodesic (T02's `geodesicAccelInto`, RK4 as
+  T22's `geodesicPeriapsis`) followed through the closest approach out to 200 of them; null for a
+  plunge (no lead). Blurb: "It looks a little past the hole, the way the stream goes."
+- [x] Tests (`known.test.ts`): the camera distance is 2a / tan(0.4) of debris returning after 1.5
+  most-bound return times; the offset is half the half height along `outgoingDirection`; a share
+  link still round-trips (a negative zero in the offset broke it once: `+ 0`); `outgoingDirection`
+  sweeps 281.84 degrees from the start at 1000 M against Newton's 281.4 plus the advance 6 pi M / p
+  = 0.54 (Weinberg 1972, eq. 8.6.11), 366.4 at 8 M; a plunge gives null.
+- [x] In the app (production build `shots/small3/dist` on port 5341, GPU Chromium 1440 by 900, the
+  Disruption panel open, `shots/small3/run.mjs tde`, stopped afterwards), share of live gas
+  particles in view (`gasStats.particles.inView`) at 5, 15, 30, 45, 60, 75, 90 s:
+  - ASASSN-14li, T23's distance with its Newtonian lead: 1, 0.60, 0.44, 0.37, 0.34, 0.32, 0.31 (the
+    stream ran off the top by 15 s; the view had been led the other way). With the geodesic lead: 1.0
+    at every time; the stream crosses most of the picture's height (`li2-60.png`).
+  - AT2018hyz, Newtonian lead: 1, 1, 0.46, 0.44, 0.42, 0.36, 0.32. Geodesic lead: 1, 1, 0.97, 0.48,
+    0.45, 0.41, 0.34: a partial pass, 82 percent stays a star, and the survivor with its leaving tail
+    goes off to the right after about 30 s, as it should.
+  - The old 80 tidal radii was not run here; T23 Rev 8 measured it for its own beta = 1 scene.
+- [ ] Not this plan's: in AT2018hyz the gas that stays in view is not drawn after about 30 s, before
+  and after this change (the gas key's lit cells `cellsLit` fall to 0 and the key stops at 3.3e-11).
+  Reported for T23.
+- [x] `npm run check:task -- T10 --slow`: see the end of this revision.
+
 ## Decision log
+
+- 2026-12-05 (Rev 7). The view's lead follows the star's geodesic, not T23's Newtonian asymptote: the two known events pass at 4.5 and 7.5 M, where the geodesic turns tens to hundreds of degrees further; the distance is T23's rule unchanged.
+- 2026-12-05 (Rev 7). 1.5 return times for both events (T23 used 1 for its partial pass): the scenes run three return times in two minutes, so 1.5 is the first minute's debris, and the gas holds time back in practice (17 days after 60 s in ASASSN-14li), so the stream never outgrows it.
 
 - 2026-12-05 (Rev 5). The new systems are in the `orbits` group, not a new one: the scenario
   contract lists its sections and the tests hold scenes to that list. A heading "Other planetary

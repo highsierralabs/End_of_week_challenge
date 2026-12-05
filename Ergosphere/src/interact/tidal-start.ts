@@ -9,7 +9,7 @@
 // grey wash (visitor QA, 2026-12-05). So the place is moved straight out from the hole, in the
 // working plane, to TIDAL_START_RADII tidal radii, and the read-out says so.
 import { add, norm, scale, sub, type Vec3 } from '../contracts/math';
-import { tidalRadius } from '../physics/tidal/tidal';
+import { tidalApplies, tidalRadius } from '../physics/tidal/tidal';
 import { type BodyView } from '../ui/editor/model';
 import { planeAxes } from './geometry';
 import { dominantAt } from './speed';
@@ -34,7 +34,9 @@ export interface TidalStart {
 export function keepOutsideTidal(point: Vec3, spec: { readonly kind: string; readonly mass: number; readonly radius: number }, bodies: readonly BodyView[], normal: Vec3, exceptId: string | null = null): TidalStart {
   if (spec.kind !== 'star' || !(spec.radius > 0) || !(spec.mass > 0)) return { point, hole: null, tidal: 0 };
   const centre = dominantAt(point, bodies, exceptId);
-  if (!centre || centre.kind !== 'blackhole') return { point, hole: null, tidal: 0 };
+  // Rev 7: a star heavier than a tenth of the hole is not torn by it (T21 `tidalApplies`, the tde
+  // system's own test): no tidal radius to keep out of, and no warning.
+  if (!centre || centre.kind !== 'blackhole' || !tidalApplies(centre.mass, spec.mass)) return { point, hole: null, tidal: 0 };
   const tidal = tidalRadius(centre.mass, spec.mass, spec.radius);
   const least = TIDAL_START_RADII * tidal;
   const rel = sub(point, centre.pos);

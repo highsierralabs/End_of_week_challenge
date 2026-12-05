@@ -15,7 +15,7 @@
 import { norm, sub, type Vec3 } from '../contracts/math';
 import { type Body } from '../contracts/scene';
 import { createDetectors, createIntegrator, geodesicShare, standardForces, type Force } from '../physics/nbody/index';
-import { tidalRadius } from '../physics/tidal/tidal';
+import { tidalApplies, tidalRadius } from '../physics/tidal/tidal';
 import { plungeRadius } from '../sim/core/absorb';
 import { createWorld } from '../sim/core/world';
 import { type BodyView, toBody } from '../ui/editor/model';
@@ -246,8 +246,9 @@ export function createPredictor(now?: () => number): Predictor {
           end = 'captured';
           return true;
         }
-        // Where a star or a cloud starts to be pulled apart: the tidal radius of plan T21.
-        if (!tidalSeen && kj === 'blackhole' && (kNew === 'star' || kNew === 'cloud')) {
+        // Where a star or a cloud starts to be pulled apart: the tidal radius of plan T21. Rev 7: only
+        // where the tde system applies tides at all (T21 `tidalApplies`: the hole ten times the star).
+        if (!tidalSeen && kj === 'blackhole' && (kNew === 'star' || kNew === 'cloud') && tidalApplies(mj, mNew)) {
           const rt = tidalRadius(mj, mNew, world.radius[INDEX_NEW]!);
           if (rt > 0 && dj < rt) {
             tidalSeen = true;

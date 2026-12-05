@@ -12,8 +12,10 @@ import { apoapsisDistance, periapsisDistance, semiMajorAxis } from '../../src/ph
 import { DAY, DEG } from '../../src/scenarios/helpers';
 import { decodeShare, encodeShare } from '../../src/state/share';
 import { FIELD_REACH, SGR_A_SKY, SKY_FIELDS } from '../../src/scenarios/sky';
-import { COMPANION_GAP_DEG, COMPANION_MIN_DEG, DISK_OUTER_M, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN, LIGHT_KELVIN, LIGHT_SHARE, TDE_START_TIDAL_RADII, TDE_VIEW_DEG, TDE_VIEW_TIDAL_RADII, buildKnownHole, displayKelvinFor, durationText, knownHoleScenarios, massText, stagingOf } from '../../src/scenarios/known';
+import { COMPANION_GAP_DEG, COMPANION_MIN_DEG, DISK_OUTER_M, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN, LIGHT_KELVIN, LIGHT_SHARE, TDE_START_TIDAL_RADII, TDE_VIEW_DEG, TDE_VIEW_RETURNS, buildKnownHole, displayKelvinFor, durationText, knownHoleScenarios, massText, outgoingDirection, stagingOf } from '../../src/scenarios/known';
+import { parabolicApproach } from '../../src/sph/orbits';
 import { diskTemperature, displayTemperature } from '../../src/physics/disk/flux';
+import { mostBoundReturnTime } from '../../src/physics/tidal/index';
 import { allFinite, at, distance, energyOf, orbitAbout, relative, start } from './run';
 
 const defs = knownHoleScenarios();
@@ -125,6 +127,32 @@ describe('the scene of each known black hole', () => {
     for (const id of ['m87-star', 'cygnus-x-1', 'v404-cygni', 'grs-1915-105', 'a0620-00', 'lmc-x-3', 'm33-x-7', 'ngc-4258', 'm31-star', 'oj-287']) expect(stagingOf(KNOWN_HOLES.find((h) => h.id === id)!).diskChoice, id).toBe('illustrative');
   });
 
+  it('finds where a disrupted star\'s debris leaves the hole from its geodesic', () => {
+    const hole = { mass: 1, chi: [0, 0, 0] as [number, number, number], pos: [0, 0, 0] as [number, number, number], vel: [0, 0, 0] as [number, number, number] };
+    /** The angle swept from the start to the way out, about the orbit's axis (+z), degrees in [0, 360). */
+    const swept = (rp: number): number => {
+      const st = parabolicApproach(hole, 3 * rp, rp)!;
+      const out = outgoingDirection(hole, st, st.periapsis)!;
+      let d = Math.atan2(out[1], out[0]) - Math.atan2(st.pos[1], st.pos[0]);
+      while (d < 0) d += 2 * Math.PI;
+      return d / DEG;
+    };
+    // Far out the orbit is Newton's parabola, r = 2 rp / (1 + cos nu): it starts at nu = -acos(2/3 - 1)
+    // = -109.5 degrees and is followed out to r = 200 rp, nu = acos(2/200 - 1) = 171.9 degrees: 281.4
+    // swept. The relativistic advance per pass, 6 pi M / p with p = 2 rp for a parabola (the
+    // perihelion advance of Weinberg 1972, eq. 8.6.11), is 0.54 degrees at 1000 M.
+    const far = swept(1000);
+    expect(far).toBeGreaterThan(281.4 + 0.54 - 0.3);
+    expect(far).toBeLessThan(281.4 + 0.54 + 0.3);
+    // Near the hole it turns further, more than Newton's answer by tens of degrees at 8 M.
+    const near = swept(8);
+    console.log(`swept from the start to the way out: ${far.toFixed(2)} degrees at 1000 M, ${near.toFixed(1)} at 8 M`);
+    expect(Math.abs(near - 281.4)).toBeGreaterThan(20);
+    // A plunge has no way out.
+    const plunge = parabolicApproach(hole, 40, 0)!;
+    expect(outgoingDirection(hole, plunge, 0)).toBeNull();
+  });
+
   it('starts the view at the published viewing angle where there is one, and says when the angle is a choice', () => {
     for (const h of KNOWN_HOLES) {
       const scene = buildKnownHole(h.id);
@@ -136,7 +164,23 @@ describe('the scene of each known black hole', () => {
         // A disruption scene looks down on the star's orbit from far out, as plan T23's scenes do.
         expect(fromAxis, h.id).toBeCloseTo(TDE_VIEW_DEG, 9);
         expect(blurb, h.id).toContain('looking down on the orbit so the stream stays in view: a choice');
-        expect(scene.camera!.distance, h.id).toBe(TDE_VIEW_TIDAL_RADII * s.tidalRadius);
+        // Rev (2026-12-05): T23 Rev 8's framing. The camera stands at the distance from which debris
+        // returning after TDE_VIEW_RETURNS most-bound return times, out at twice its semi-major axis
+        // (Kepler's third law), meets the edge of the picture's half height (fovY 0.8).
+        const star = s.disrupted;
+        const period = TDE_VIEW_RETURNS * mostBoundReturnTime(holeOf(h.id).mass, star.mass, star.radius);
+        const a = Math.cbrt(holeOf(h.id).mass * (period / (2 * Math.PI)) ** 2);
+        expect(scene.camera!.distance / ((2 * a) / Math.tan(0.4)), h.id).toBeCloseTo(1, 12);
+        expect(scene.camera!.distance / s.tidalRadius, h.id).toBeGreaterThan(200);
+        // ...and looks past the hole along the outgoing stream by half the half height, in the
+        // direction the star's own geodesic leaves in.
+        const off = scene.camera!.offset;
+        const hb = holeOf(h.id);
+        const out = outgoingDirection(hb, star, s.periapsis)!;
+        expect(out, h.id).not.toBeNull();
+        const lead = 0.5 * scene.camera!.distance * Math.tan(0.4);
+        for (let i = 0; i < 3; i++) expect(off[i]! / lead, `${h.id} ${i}`).toBeCloseTo(out[i]!, 9);
+        expect(s.periapsis / hb.mass, h.id).toBeLessThan(15);
         continue;
       }
       if (h.id === 'sgr-a-star') {

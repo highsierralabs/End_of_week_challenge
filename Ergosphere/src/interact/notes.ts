@@ -65,7 +65,7 @@ export const notes: PhysicsNote[] = [
       'Only the new body and the body it goes round are moved; the rest are frozen where they are, moving along with that body, and at most eight of them are counted.',
       'The path is cut short when it would take too long to compute within one frame; it then simply ends early.',
       'The closest-approach snap is exact about a hole without spin and about right about one with spin; about anything that is not a hole it uses Kepler\'s orbits.',
-      'What the read-out says will happen to a star (unharmed, partly stripped, torn apart, swallowed whole) uses thresholds from simulations of stars passing a hole once on a parabola; a real pass can differ.',
+      'What the read-out says will happen to a star (unharmed, partly stripped, torn apart, swallowed whole) uses thresholds from simulations of stars passing a hole once on a parabola; a real pass can differ. It is the same judgement the simulation makes when the star gets there. A star that falls straight in is called swallowed whole, though the tide stretches it on the way: no stream forms. A star heavier than a tenth of the hole is not torn apart at all here: the two are comparable bodies, and that line is this build\'s choice, not a published limit.',
       'A gas cloud\'s starting mass, size and temperature are round numbers chosen for this build, not a measured cloud.',
     ],
     sources: [REIN_SPIEGEL, BPT_1972, GUILLOCHON_2013],

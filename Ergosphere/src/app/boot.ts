@@ -28,6 +28,7 @@ import { scenarios } from '../registry/scenarios';
 import { type LensDebugView } from '../render/lens/constants';
 import { lensDebugView, setLensDebugView } from '../render/lens/debug';
 import { lensPreparing, onLensPreparing } from '../render/lens/prepare';
+import { swarmPreparing } from '../render/swarm/engine';
 import { linkGas } from '../render/gas/link';
 import { labelAnchors, type LabelAnchor } from '../render/overlays/anchors';
 import { DIAGRAM_NOTE_ID, diagramOverlaysOn, overlayOptions } from '../render/overlays/layer';
@@ -52,6 +53,7 @@ import { FIRST_SCENARIO, firstScenarioId, firstViewPose, pullBackFor } from './f
 import { createLabelLayer } from './labels';
 import { createLoop, runLoop } from './loop';
 import { pickBody, placeLabels, type PlacedLabel } from './pick';
+import { SWARM_PREPARING_TEXT, preparingCaption } from './preparing';
 import { browserPrefStorage, readPrefs, writePrefs, type ShellPrefs } from './prefs';
 import { nextRig, rigOffered, shipInScene, shipInSnapshot } from './rigs';
 
@@ -271,6 +273,19 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
   onLensPreparing((on) => {
     if (on) say('Preparing the picture for several black holes. It may pause for a few seconds.');
   });
+  // Rev 10 (T33 Rev 4): the swarm's programs stall the page briefly while a scene with particles
+  // loads. Polled once a frame (afterFrame below); cleared when done unless something else has
+  // taken the caption meanwhile.
+  const swarmCaption = preparingCaption();
+  const watchSwarm = (): void => {
+    const step = swarmCaption.update(swarmPreparing(gfx), performance.now());
+    if (step === 'show') say(SWARM_PREPARING_TEXT);
+    else if (step === 'clear' && caption.peek() === SWARM_PREPARING_TEXT) {
+      if (captionTimer !== null) clearTimeout(captionTimer);
+      captionTimer = null;
+      caption.value = '';
+    }
+  };
 
   // From the manifest, so `has` is right before any panel's or tool's code has loaded (Rev 5).
   const features = new Set<string>([...registry.systemIds, ...panels.map((p) => p.id), ...tools.map((t) => t.id), ...layers.map((l) => l.id), ...camera.rigList().map((r) => r.id)]);
@@ -554,6 +569,7 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     afterFrame(snapshot, cam) {
       lastSnapshot = snapshot;
       lastCamera = cam;
+      watchSwarm();
       if (++sinceFocus >= FOCUS_EVERY) {
         sinceFocus = 0;
         setFocus(camera.pose().target ?? store.loaded.peek().focus);

@@ -6,7 +6,9 @@ import { R_SUN_M, SIM_LENGTH_M } from '../../src/contracts/units';
 import { kerrHole } from '../../src/physics/kerr/field';
 import { captureImpactParameter, circularOrbit, iscoRadius, marginallyBoundRadius, photonOrbitImpact } from '../../src/physics/kerr/radii';
 import { elementsFromState, periapsisDistance } from '../../src/physics/orbits/kepler';
-import { solveAim, summarize, readoutLines, FATE_WORDS } from '../../src/interact/aim';
+import { solveAim, summarize, readoutLines, FATE_WORDS, COMPARABLE_MEET } from '../../src/interact/aim';
+import { fate } from '../../src/physics/tidal/tidal';
+import { keepOutsideTidal } from '../../src/interact/tidal-start';
 import { captureAim, criticalAngMom, orbitConstants } from '../../src/interact/capture';
 import { specOf } from '../../src/interact/kinds';
 import { createPredictor } from '../../src/interact/predict';
@@ -342,14 +344,89 @@ describe('a throw worked out', () => {
       expect(lines[0]).toMatch(/^Speed /);
       expect(lines[1]).toMatch(/of circular speed, .* of escape speed/);
       if (outcome === 'captured') {
+        // The worker's verdict is still `disrupted` (beta infinite); the read-out says what is seen
+        // (Rev 7): the star falls straight in and no stream forms (T23 Rev 8).
         expect(summary.starFate).toBe('disrupted');
-        expect(lines).toContain(FATE_WORDS.disrupted);
+        expect(summary.starVerdict).toBe('plunge');
+        expect(lines).toContain(FATE_WORDS.plunge);
+        expect(lines).not.toContain(FATE_WORDS.disrupted);
         expect(summary.periapsis).toBeNull();
       } else {
         expect(summary.starFate).toBe('untouched');
         expect(summary.periapsisIsKepler).toBe(false);
       }
     }
+  });
+
+  it('judges a star as the tde system does: comparable masses, swallowed whole, torn apart, stripped (Rev 7)', () => {
+    const predictor = createPredictor();
+    /** A throw from `startM` gravitational radii out along x, with velocity `v` relative to the hole. */
+    const judge = (holeMass: number, spec: typeof sun, startM: number, v: Vec3) => {
+      const views = viewsOf([hole('H', holeMass)]);
+      const pos: Vec3 = [startM * holeMass, 0, 0];
+      const vc = Math.sqrt(1 / startM);
+      const aim = solveAim({ bodies: views, spec, pos, dir: normalize(v), dragPx: (DRAG_CIRCULAR_PX * norm(v)) / vc, normal: [0, 0, 1], snap: 'free', periapsisM: 10 });
+      const prediction = predictor.predict({ bodies: views, thrown: star('new', spec.mass, spec.radius, pos, aim.vel), refId: 'H' });
+      const summary = summarize(aim, spec, prediction, views);
+      return { summary, prediction, lines: readoutLines(aim, summary, format, 'star', null) };
+    };
+    // A star of 2 solar masses at a hole of 10: below T21's TIDAL_MASS_RATIO_MIN (10), so the worker
+    // makes no gas (T22 Rev 7) and the read-out must not promise a disruption.
+    const heavy = { ...sun, mass: 2 };
+    const orbiting = judge(10, heavy, 2e6, [0, Math.sqrt(1 / 2e6), 0]);
+    expect(orbiting.summary.starVerdict).toBe('comparable');
+    expect(orbiting.summary.starFate).toBeNull();
+    expect(orbiting.lines).toContain(FATE_WORDS.comparable);
+    const meeting = judge(10, heavy, 2e6, [-0.01, 0, 0]);
+    expect(['captured', 'collision']).toContain(meeting.summary.outcome);
+    expect(meeting.lines).toContain(COMPARABLE_MEET);
+    expect(meeting.lines.join(' ')).not.toMatch(/torn apart/);
+    // No tidal marker on its path either: the worker applies no tides to it (Codex review: a
+    // 20-solar-mass star by a 10-solar-mass hole was given one).
+    expect(meeting.prediction?.markers.some((m) => m.kind === 'tidal') ?? false).toBe(false);
+    const big = { ...sun, mass: 20, radius: 6 * sun.radius };
+    const bigPath = judge(10, big, 1.2e6, [-0.002, 0, 0]);
+    expect(bigPath.prediction?.markers.some((m) => m.kind === 'tidal') ?? false).toBe(false);
+    // Placement: the Codex review's case, a 20-solar-mass star 2.000 stellar radii from a 10-solar-mass
+    // hole, was moved to 2.381 radii with a warning; it is left where it was put.
+    const place: Vec3 = [2 * big.radius, 0, 0];
+    const kept = keepOutsideTidal(place, { kind: 'star', mass: big.mass, radius: big.radius }, viewsOf([hole('H', 10)]), [0, 0, 1]);
+    expect(kept.point).toEqual(place);
+    expect(kept.hole).toBeNull();
+    // A Sun two of its radii out is still moved out to three tidal radii, about 6.5 (Rev 3).
+    expect(keepOutsideTidal([2 * sun.radius, 0, 0], { kind: 'star', mass: 1, radius: sun.radius }, viewsOf([hole('H', 10)]), [0, 0, 1]).hole).toBe('H');
+    // ...while a Sun at the same hole, thrown in, gets one (the tidal radius, about 1e5 M).
+    expect(judge(10, sun, 3.2e5, [-0.0015, 1e-6, 0]).prediction?.markers.some((m) => m.kind === 'tidal')).toBe(true);
+    // A Sun at a hole of 1e9: above its Hills mass (about 1e8 without spin, Hills 1975), swallowed whole.
+    const giant = judge(1e9, sun, 60, [-0.1, 0, 0]);
+    expect(giant.summary.starVerdict).toBe('swallowed-whole');
+    expect(giant.lines).toContain(FATE_WORDS['swallowed-whole']);
+    // Not a plunge, turning round: the verdict is T21's fate at the path's closest approach,
+    // with the worker's arguments (the hole alone, polytrope 3 for a G dwarf, plunges false).
+    // From 60 M at 0.05 c inward, these tangential speeds turn at about 8.6, 17 and 50 M (measured
+    // here): with the Sun's tidal radius at Sagittarius A* about 18 M, disrupted, partial, untouched.
+    const seen = new Set<string>();
+    for (const tangential of [0.4, 0.5, 0.8]) {
+      const pass = judge(SGR_MASS, sun, 60, [-0.05, tangential * Math.sqrt(2 / 60), 0]);
+      expect(pass.summary.outcome).not.toBe('captured');
+      const rp = pass.summary.periapsis!;
+      const expected = fate({ mass: sun.mass, radius: sun.radius, polytrope: 3 }, kerrHole(SGR_MASS, 0), rp, 1, false);
+      expect(pass.summary.starFate).toBe(expected);
+      expect(pass.summary.starVerdict).toBe(expected);
+      expect(pass.lines).toContain(FATE_WORDS[expected]);
+      seen.add(expected);
+    }
+    expect([...seen].sort()).toEqual(['disrupted', 'partial', 'untouched']);
+    // The Sun at a hole of exactly ten solar masses is still a tidal encounter (the line is inclusive).
+    expect(judge(10, sun, 2e6, [0, Math.sqrt(1 / 2e6), 0]).summary.starVerdict).not.toBe('comparable');
+    // ...and thrown nearly straight at it, it is torn apart, not swallowed whole: off the geodesics
+    // the worker judges by Newton's orbit of the pair (finite beta), and the tidal radius, about
+    // 1e5 M, is far outside the horizon. Seen in the app: a press-and-drag at the 10 solar-mass hole
+    // said "swallowed whole" while the worker resolved the star as `disrupted` with beta 1.9e9.
+    const stellar = judge(10, sun, 3.2e5, [-0.0015, 1e-6, 0]);
+    expect(stellar.summary.starFate).toBe('disrupted');
+    expect(stellar.summary.starVerdict).toBe('disrupted');
+    expect(stellar.lines).toContain(FATE_WORDS.disrupted);
   });
 
   it('falls back on Kepler\'s closest approach, and says so, when there is no predicted path', () => {

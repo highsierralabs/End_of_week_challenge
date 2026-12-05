@@ -373,3 +373,60 @@ Decision log of Rev 6:
 
 - 2026-12-05 (Rev 6). The wait is the first marker, not the periapsis alone: a star that is torn apart or swallowed first does the visible thing then.
 - 2026-12-05 (Rev 6). The tool asks through a method the store adds to the services it spreads (not in the frozen contract) and does without it when absent, so the tool's tests and other hosts need nothing.
+
+### Rev 7 (2026-12-05): the read-out says what the simulation will do to a star (with T21 Rev 4, T22 Rev 7, T23 Rev 8; Codex review)
+
+- **Defect.** The aiming read-out said "The star is torn apart." for a star that falls straight into
+  Sagittarius A* (the worker's verdict there is `disrupted` with beta infinite, and the gas is
+  swallowed before a stream forms, T23 Rev 8), and judged a star heavier than a tenth of the hole by
+  the tidal fates the tde system no longer applies (T21 `tidalApplies`). Placement (`keepOutsideTidal`)
+  and the predicted path's tidal marker also applied those tides: a 20-solar-mass star 2.000 stellar
+  radii from a 10-solar-mass hole was moved to 2.381 with a warning that it would come apart.
+- **Fix** (`aim.ts` `summarize`): judged as the tde system's `decide` judges it. `tidalApplies` first;
+  then T21's `fate` with the hole alone (`holeFrame`, its full spin, the orbit's sense about it) and the
+  worker's polytrope rule (3 only when 3). A star on the hole's geodesics: the predicted path's capture
+  passes `plunges` true, its turning point `plunges` false (T21 Rev 2); off the geodesics: Newton's
+  closest approach of the pair (Kepler's here, the worker's `newtonPeriapsis`), no verdict.
+  `AimSummary.starVerdict` (`StarVerdict` = a `Fate`, `plunge` or `comparable`) chooses the words;
+  `starFate` stays T21's verdict. Words (`FATE_WORDS`, now keyed by verdict): swallowed whole (tidal
+  radius inside the horizon, or a plunge: "it falls straight in, stretched on the way, before a stream
+  can form"), torn apart, "partly stripped", unharmed; `comparable`: "Not torn apart ... comparable
+  bodies", or `COMPARABLE_MEET` ("A collision of comparable bodies ... the hole sinks into it") when
+  the path ends in that hole. `tidal-start.ts` and `predict.ts`'s tidal marker ask `tidalApplies` too.
+  Notes: `throw-predicted-path` says the read-out is the simulation's judgement, the plunge wording and
+  the comparable line.
+- **Checks.** `tests/interact/snaps.test.ts`: the plunge into Sagittarius A* (`plunge`, words, worker
+  fate still `disrupted`); a 2-solar-mass star at a hole of 10 orbiting and meeting it; a Sun at 1e9
+  swallowed whole; passes at Sagittarius A* turning at about 8.6, 17 and 50 M equal to `fate` with the
+  worker's arguments (disrupted, partial, untouched); a Sun at the 10-solar-mass hole (still tidal;
+  thrown in: `disrupted`, not a plunge, as the worker says off the geodesics); the Codex case left in
+  place; no tidal marker for heavy stars, one for the Sun.
+- **In the app** (production build `shots/small3/dist`, served on 5341, GPU Chromium 1440 by 900,
+  `shots/small3/run.mjs`, stopped afterwards): Sun at Sagittarius A*, the QA script's drag: read-out
+  "Falls into Sagittarius A*. The star is swallowed whole: it falls straight in ..."; the worker:
+  `disrupted`, beta infinite, resolved. Sun at "Build your own" (10 solar masses), same drag: first
+  build said "swallowed whole" while the worker said `disrupted`, beta 1.9e9 (Newton's pair orbit);
+  after the off-geodesic rule: "The star is torn apart.", worker the same. White star (A, 2 solar
+  masses) there: "A collision of comparable bodies ..."; the worker: `comparable`, untouched, passed.
+- `npm run check:task -- T20`: PASS (11 files, 132 tests).
+
+Decision log of Rev 7:
+
+- 2026-12-05 (Rev 7). The plunge is told by the worker's own sign (fate `disrupted` with no closest approach, beta infinite), not by a new rule: the panel's wording (T23 Rev 8) keys on the same thing, so the read-out and the panel say the same.
+- 2026-12-05 (Rev 7). The read-out keeps T21's `Fate` as `starFate` and adds `starVerdict`, because T30's goals and the tests key on `Fate`; only the words change.
+- 2026-12-05 (Rev 7). Off the geodesics the fate is read from Kepler's closest approach at any distance (the 50 M floor applies only on geodesics), because that is what the worker reads (`newtonPeriapsis` of the pair).
+
+### Ray tool fix (2026-12-05): a body on the straight part of the ray (final independent review, finding 2; a revision of Rev 5, `src/interact/ray/` only)
+
+In a scene without holes the centre pixel along +z at a planet at z = 10, radius 0.1, said `sky`:
+T02's `traceRay` takes no step in flat space, and bodies were met only inside the replayed steps.
+`trace.ts`: before a ray is called `sky`, the straight escape ray from the last integrated point
+along `traceRay`'s final direction (the whole ray in flat space, the tail past the far radius
+otherwise) is intersected with the solids (`rayFirstSolid`, exported: nearest forward entry, a body
+behind is never hit); a hit ends the path there and the source is `body`. Tests
+(`tests/interact/ray/trace.test.ts`, 2, seen failing first): flat space, the planet met at z = 9.9,
+the nearer of two bodies, one behind the camera ignored; TON 618 at 60 M, an escaping ray ending on
+a body placed on its tail beyond the far radius, at one radius from its centre. `npm run
+check:task -- T20`: PASS (11 files, 134 tests).
+
+- 2026-12-05 (ray tool fix). The straight tail is tested as a ray, not a segment of the drawn length: the drawn tail is only 100 M or so, and a body anywhere along the line is what the pixel shows.

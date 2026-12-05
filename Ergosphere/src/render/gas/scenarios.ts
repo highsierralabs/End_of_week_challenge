@@ -103,7 +103,8 @@ export function debrisDirection(h: Pick<BlackHoleBody, 'mass' | 'pos' | 'vel'>, 
   if (!(rn > 0) || !(h.mass > 0)) return null;
   const e: Vec3 = [0, 1, 2].map((i) => ((v2 - h.mass / rn) * r[i]! - rv * v[i]!) / h.mass) as unknown as Vec3;
   const en = Math.hypot(e[0], e[1], e[2]);
-  return en > 1e-9 ? [-e[0] / en, -e[1] / en, -e[2] / en] : null;
+  // `+ 0` turns a negative zero into zero, so share links round-trip exactly.
+  return en > 1e-9 ? [-e[0] / en + 0, -e[1] / en + 0, -e[2] / en + 0] : null;
 }
 
 /** Rev 8: the share of the picture's half height by which the camera looks past the hole along the debris. */
@@ -114,7 +115,7 @@ function scene(name: string, bodies: readonly Body[], distance: number, polar = 
   const pose = viewFrom({ target: 'hole', distance, polar, azimuth: -Math.PI / 2 });
   // Rev 8: look past the hole along the debris, so the hole sits near the edge and the stream fills the picture.
   const k = DEBRIS_VIEW_LEAD * distance * VIEW_TAN;
-  const camera = lead ? { ...pose, offset: [k * lead[0], k * lead[1], k * lead[2]] as Vec3 } : pose;
+  const camera = lead ? { ...pose, offset: [k * lead[0] + 0, k * lead[1] + 0, k * lead[2] + 0] as Vec3 } : pose;
   return sceneOf(name, bodies, 'hole', camera, defaultView(bodies, { orbitPaths: false, trails: false }));
 }
 
