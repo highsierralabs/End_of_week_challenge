@@ -312,7 +312,7 @@ something heavy enough. Then it is **resolved**: replaced by particles laid down
 Particles are drawn as additive splats coloured by their temperature and Doppler factor. Near a
 hole each splat is moved to where its first lensed image is, by the light-bending approximation
 of Beloborodov (2002) (Schwarzschild, primary image, accurate to about a percent outside two
-Schwarzschild radii). A fully lensed gas volume inside the ray march is a build-out item.
+Schwarzschild radii). Since T04 Rev 7 and T23 Rev 6, within 30 M of the hole the gas is also deposited into a 64-cube emissivity grid that the ray march samples along each bent ray, so the stream shows its second image and a clean edge against the shadow; the gas emits but does not absorb.
 
 ### 5.8 The ship
 
@@ -356,7 +356,7 @@ Every row appears in the notes panel in the visitor's words, attached to the fea
 | Law joins | Kerr-Schild against harmonic coordinates; pairwise PN | One dominant hole, or weak fields |
 | Close pairs | PN series near the last orbits | Separation of many `M` |
 | Merger | Closed-form waveform; fitted remnant; picture of the last orbits is illustrative | Never exact: numerical relativity is the truth here |
-| Fluid | Newtonian forces on exact geodesics; resolution of 16k particles shared between the stars being eaten; per-particle power-of-two time steps (the ring forms somewhat later in gas time than with one global step, cause not found); splats lensed by a first-image formula; cooling either complete (default) or absent, nothing between | Gas far slower than light relative to itself |
+| Fluid | Newtonian forces on exact geodesics; resolution of 16k particles shared between the stars being eaten; per-particle power-of-two time steps (the ring forms somewhat later in gas time than with one global step, cause not found); splats lensed by a first-image formula, and a 64-cube emission grid within 30 M traced along the bent rays (no absorption, cells about 1 M across); cooling either complete (default) or absent, nothing between | Gas far slower than light relative to itself |
 | Fluid and bodies | Gas pulls on bodies only as one mass at its centre of mass; radiation exerts no force | Star intact or far away |
 | Waves | Quadrupole only; no memory, no higher modes | Slow sources |
 | Sound | Pitch shifted into hearing when the true frequency is not audible, by a factor shown | Stellar-mass mergers play at true pitch |

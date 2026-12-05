@@ -409,3 +409,4 @@
 | EOWC-CHG-20261205-219 | Tear Ergosphere planets and moons apart inside their Roche limit into a stream of debris particles, with a scenario of a hole tearing Jupiter apart. |
 | EOWC-FIX-20261205-220 | Caption the Ergosphere worker notices, which were not shown to the visitor. |
 | EOWC-CHG-20261205-221 | Trace Ergosphere debris near the hole through the bent rays from a gas volume grid, so the stream shows its second image and a clean shadow edge. |
+| EOWC-DOC-20261205-222 | Describe the Ergosphere gas volume in the architecture. |
