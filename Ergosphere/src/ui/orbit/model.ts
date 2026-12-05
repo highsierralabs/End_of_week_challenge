@@ -252,6 +252,7 @@ export function angleText(rad: number): string {
 export const VERDICT_TITLE: Readonly<Record<RadialAnalysis['verdict'], string>> = {
   bound: 'Bound',
   circular: 'Circular',
+  unstable: 'Unstable circular',
   plunging: 'Plunging',
   escaping: 'Escaping',
   collides: 'Hits the surface',
@@ -274,6 +275,9 @@ export function verdictText(o: OrbitReady, format: Format): string {
       const edge = near && o.r < near.r * 1.05 ? ' It is close to the innermost stable orbit: a small push inwards and it falls in.' : '';
       return `${VERDICT_TITLE.circular}. ${what} on a circular orbit at ${R(o.r)}: its energy sits at the bottom of the potential well.${edge}`;
     }
+    case 'unstable':
+      // Rev 2 (final review finding 3): exactly on the barrier's top, R has a double root at r.
+      return `${VERDICT_TITLE.unstable}. ${what} on a circular orbit at ${R(o.r)}, balanced on the top of the potential barrier: ${eText} is exactly the barrier's height there. The least push inwards and it falls into the hole; the least push outwards and it moves away.`;
     case 'plunging': {
       const top = barrierTop(o);
       const rise = an.apoapsis !== null && o.outward ? ` It rises to ${R(an.apoapsis)} first, then falls.` : '';
@@ -318,7 +322,8 @@ export function readoutRows(o: OrbitReady, format: Format): ReadoutRow[] {
   rows.push({ label: 'Apoapsis', value: an.apoapsis !== null ? radiusText(an.apoapsis, o.hole, format) : 'none, it leaves' });
   const f = o.frequencies;
   if (f) {
-    const period = (w: number): string => (w > 0 ? format((2 * Math.PI) / Math.abs(w), 'time', 4) : 'none');
+    // Rev 2 (final review finding 4): a retrograde orbit's azimuthal frequency is negative; its period is 2 pi over the size.
+    const period = (w: number): string => (Number.isFinite(w) && w !== 0 ? format((2 * Math.PI) / Math.abs(w), 'time', 4) : 'none');
     rows.push({ label: 'Orbital period', value: period(f.omegaPhi), note: 'once round the spin axis, by a distant clock' });
     rows.push({ label: 'Radial period', value: period(f.omegaR), note: 'periapsis to periapsis' });
     rows.push({ label: 'Vertical period', value: period(f.omegaTheta), note: o.planar ? 'of a small tilt' : 'up through the equator and back' });

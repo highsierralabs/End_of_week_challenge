@@ -164,3 +164,35 @@ describe('the store', () => {
     expect(store.time.value.warp).toBe(1e-3);
   });
 });
+
+describe('an exact tenfold mass edit (Rev 8, final review finding 5)', () => {
+  it('counts as tenfold although the time scales divide to a hair under ten, both ways', () => {
+    const s10 = holeTimeScaleS(10, 0)!;
+    const s100 = holeTimeScaleS(100, 0)!;
+    // The ratio of the two periods is 10 in exact arithmetic (proportional to the mass at fixed spin,
+    // Bardeen, Press and Teukolsky 1972, eqs 2.16 and 2.21) but not always in floating point.
+    expect(rescaleFactor(s10, s100)).toBeCloseTo(10, 12);
+    expect(rescaleFactor(s100, s10)).toBeCloseTo(0.1, 12);
+    expect(rescaleFactor(1, 10 * (1 - 2e-16))).toBeCloseTo(10, 12);
+    expect(rescaleFactor(1, 0.1 * (1 + 2e-16))).toBeCloseTo(0.1, 12);
+    // Still nothing for a change clearly short of ten.
+    expect(rescaleFactor(1, 9.99)).toBeNull();
+    expect(rescaleFactor(1, 0.1001)).toBeNull();
+  });
+
+  it('the store follows a 10 to 100 solar-mass edit, and the edit back', async () => {
+    const { client, store, clock } = make();
+    store.openScenario('own');
+    await tick();
+    frames(client, clock, 6);
+    store.edit('Change mass', { type: 'editBody', id: 'hole', patch: { mass: 100 } });
+    await tick();
+    frames(client, clock, 6);
+    expect(store.warpAdvice.value?.reason).toMatchObject({ kind: 'mass' });
+    expect(store.time.value.warp).toBeCloseTo(1e-2, 12);
+    store.edit('Change mass', { type: 'editBody', id: 'hole', patch: { mass: 10 } });
+    await tick();
+    frames(client, clock, 6);
+    expect(store.time.value.warp).toBeCloseTo(1e-3, 12);
+  });
+});

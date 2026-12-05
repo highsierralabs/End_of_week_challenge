@@ -126,6 +126,17 @@ export interface TurningPoints {
   readonly inner: number | null;
   /** The outer turning point; null when the interval runs to infinity (or past FAR times r). */
   readonly outer: number | null;
+  /**
+   * Rev 2 (final review finding 3): r is an unstable circular orbit to rounding. R has a double
+   * root there (R = 0 and R' = 0) with R'' > 0: the body sits on the top of the potential barrier,
+   * R is positive on both sides, and `inner` and `outer` are both r.
+   */
+  readonly unstable: boolean;
+}
+
+/** R'(r) and R''(r) from the quartic's coefficients. */
+function radialSlopes(r: number, q: readonly [number, number, number, number, number]): { readonly d1: number; readonly d2: number } {
+  return { d1: ((4 * q[0] * r + 3 * q[1]) * r + 2 * q[2]) * r + q[3], d2: (12 * q[0] * r + 6 * q[1]) * r + 2 * q[2] };
 }
 
 /**
@@ -142,7 +153,7 @@ export function turningPoints(r: number, c: RadialConstants, hole: KerrHole): Tu
   const horizon = horizonRadius(hole);
   const here = f(r);
   const tol = 1e-13 * radialScale(r, c, hole);
-  if (here < -tol) return { forbidden: true, inner: null, outer: null };
+  if (here < -tol) return { forbidden: true, inner: null, outer: null, unstable: false };
   let inner: number | null = null;
   let outer: number | null = null;
   if (!(here > tol)) {
@@ -158,14 +169,22 @@ export function turningPoints(r: number, c: RadialConstants, hole: KerrHole): Tu
       if (fi > tol || fo > tol) { inOk = fi > tol; outOk = fo > tol; break; }
       if (fi < -tol && fo < -tol) break;
     }
-    if (!inOk && !outOk) return { forbidden: false, inner: r, outer: r };
+    if (!inOk && !outOk) return { forbidden: false, inner: r, outer: r, unstable: false };
+    if (inOk && outOk) {
+      // R is zero at r to rounding and positive on both sides: a stationary double root. Its
+      // curvature decides: R'' > 0 is the top of the barrier, a circular orbit that a nudge either
+      // way ends (Rev 2). The slope is checked against the same rounding, times the step that
+      // found the two sides, so a simple root (R' clear of zero) cannot pass.
+      const { d1, d2 } = radialSlopes(r, quartic);
+      if (d2 > 0 && Math.abs(d1) * r <= 1e3 * tol) return { forbidden: false, inner: r, outer: r, unstable: true };
+    }
     if (!inOk) inner = r;
     if (!outOk) outer = r;
   }
   const floor = Math.max(horizon, 1e-9 * r);
   if (inner === null && r > floor) inner = firstNegative(f, r, floor * (1 + 1e-12));
   if (outer === null) outer = firstNegative(f, r, r * FAR);
-  return { forbidden: false, inner, outer };
+  return { forbidden: false, inner, outer, unstable: false };
 }
 
 /** The largest value of `f` on [lo, hi], by a scan in log r and a golden-section polish. */
@@ -224,6 +243,8 @@ export type OrbitVerdict =
   | 'bound'
   /** Bound, with turning points within a thousandth of each other. */
   | 'circular'
+  /** On a circular orbit at the top of the potential barrier (Rev 2): the least nudge ends it, inwards or outwards. */
+  | 'unstable'
   /** Nothing between it and the horizon turns it round: it will cross. */
   | 'plunging'
   /** Nothing outside turns it back: it leaves for good. */
@@ -258,6 +279,11 @@ export function analyseRadial(r: number, c: RadialConstants, hole: KerrHole, out
   const horizon = horizonRadius(hole);
   if (surface <= 0 && r <= horizon) return { verdict: 'inside', periapsis: null, apoapsis: null, barrier: null, horizon };
   const tp = turningPoints(r, c, hole);
+  if (tp.unstable) {
+    // The barrier's top is the orbit itself: V(r) = E there (Rev 2). A star or planet's surface outside r takes it first.
+    if (surface > 0 && r <= surface) return { verdict: 'collides', periapsis: r, apoapsis: r, barrier: null, horizon };
+    return { verdict: 'unstable', periapsis: r, apoapsis: r, barrier: surface <= 0 ? { r, energy: effectivePotential(r, c.lz, c.carter, hole) } : null, horizon };
+  }
   const barrier = surface <= 0 ? barrierOf(c, hole, horizon, tp.inner ?? r) : null;
   if (tp.forbidden) return { verdict: 'forbidden', periapsis: null, apoapsis: null, barrier, horizon };
   const { inner, outer } = tp;

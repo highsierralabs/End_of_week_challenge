@@ -37,6 +37,7 @@
   color: var(--c-ok);
 }
 .ob-badge[data-verdict="plunging"],
+.ob-badge[data-verdict="unstable"],
 .ob-badge[data-verdict="collides"],
 .ob-badge[data-verdict="inside"],
 .ob-badge[data-verdict="forbidden"] {

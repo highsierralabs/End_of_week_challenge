@@ -142,3 +142,37 @@ describe('number words', () => {
     expect(angleText((0.1035 / 3600) * (Math.PI / 180))).toBe('0.104 arcseconds');
   });
 });
+
+describe('final review fixes (Rev 2)', () => {
+  it('a body on the circular orbit at 5 M about a hole without spin is unstable circular, with the barrier at its radius (finding 3)', () => {
+    const o = analyseOrbit(holeWithProbe(0, 5), 1) as OrbitReady;
+    expect(o.analysis.verdict).toBe('unstable');
+    // Lengths here are in sim units, the hole is 10 solar masses: 5 M = 50.
+    expect(o.analysis.periapsis!).toBeCloseTo(50, 4);
+    expect(o.analysis.apoapsis!).toBeCloseTo(50, 4);
+    expect(o.analysis.barrier!.r).toBeCloseTo(50, 4);
+    const words = verdictText(o, format);
+    expect(words).toMatch(/^Unstable circular\./);
+    expect(words).not.toMatch(/bottom of the potential well/);
+  });
+
+  it('a retrograde orbit has an orbital period, from the size of its negative frequency (finding 4)', () => {
+    // A retrograde circular orbit at 10 M about a hole without spin: Omega_phi = -sqrt(M / r^3) =
+    // -0.0316228 / M (Bardeen, Press and Teukolsky 1972, eq 2.16 at a = 0), period 2 pi / |Omega| = 198.69 M.
+    const hole = kerrHole(10, 0);
+    const { pos, vel } = circularOrbitState(100, hole, -1, 0.5);
+    const snap = snapshotOf([
+      { id: 'hole', kind: 'blackhole', mass: 10, pos: [0, 0, 0], vel: [0, 0, 0] },
+      { id: 'ship', kind: 'probe', mass: 0, pos, vel: [vel[0], vel[1], vel[2]], piloted: true },
+    ]);
+    const o = analyseOrbit(snap, 1) as OrbitReady;
+    expect(o.sense).toBe(-1);
+    expect(o.frequencies!.omegaPhi).toBeLessThan(0);
+    const rows = readoutRows(o, (v: number) => String(v));
+    const orbital = rows.find((row) => row.label === 'Orbital period')!;
+    expect(orbital.value).not.toBe('none');
+    // 2 pi sqrt(r^3 / M) with r = 100, M = 10: 1986.9 sim time units, the circular read-out's value.
+    expect(Number(orbital.value)).toBeCloseTo(2 * Math.PI * Math.sqrt(100 ** 3 / 10), 0);
+    expect(Number(orbital.value)).toBeCloseTo(Number(rows.find((row) => row.label === 'Circular orbit here')!.value), 3);
+  });
+});

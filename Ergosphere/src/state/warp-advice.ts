@@ -98,9 +98,16 @@ export function holeTimeScaleS(mass: number, spin: number): number | null {
   return ((2 * Math.PI) / omega) * SIM_TIME_S;
 }
 
+/**
+ * How close to RESCALE_FACTOR counts as reaching it (Rev 8, final review finding 5): an exact
+ * tenfold mass edit gives periods whose ratio rounds to a hair under ten (9.999999999999998 for
+ * 10 to 100 solar masses), and the visitor asked for exactly ten.
+ */
+const RESCALE_TOLERANCE = 1e-9;
+
 /** The factor to scale the warp by when a hole's time scale went from `before` to `after`; null below `RESCALE_FACTOR` either way. */
 export function rescaleFactor(before: number, after: number): number | null {
   if (!(before > 0) || !(after > 0)) return null;
   const f = after / before;
-  return f >= RESCALE_FACTOR || f <= 1 / RESCALE_FACTOR ? f : null;
+  return f >= RESCALE_FACTOR * (1 - RESCALE_TOLERANCE) || f <= (1 + RESCALE_TOLERANCE) / RESCALE_FACTOR ? f : null;
 }

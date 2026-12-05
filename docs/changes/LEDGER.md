@@ -425,3 +425,4 @@
 | EOWC-FIX-20261205-235 | Keep torn Ergosphere stars in view: disruption cameras frame the stream, the gas display ignores single bright knots, a star heavier than a tenth of the hole is not resolved into gas, and swarm programs are shared. |
 | EOWC-FIX-20261205-236 | Draw Ergosphere merging holes smoothly: depth from a shadow-sized sphere, a one-output several-hole lens with no freeze on opening, smooth trails, the merged hole named, a faster three-hole scene and a supersampled photon ring on phones. |
 | EOWC-DOC-20261205-237 | Declare the Ergosphere star data and libraries in the third-party notices, state the JPL terms as recorded, and call GW190412 the first higher harmonic seen. |
+| EOWC-FIX-20261205-238 | Fix Ergosphere final review items: one encounter per star and perturber, rays meeting bodies on their straight tail, unstable circular orbits named, retrograde periods shown, and an exact tenfold mass edit adapting the warp. |

@@ -159,3 +159,28 @@ describe('turning points and the verdict', () => {
     expect(analyseRadial(2e5, c, star, true, 2e5 * 0.6).verdict).toBe('collides');
   });
 });
+
+describe('an unstable circular orbit (Rev 2, final review finding 3)', () => {
+  it('a body exactly on a circular orbit between the photon orbit and the innermost stable orbit is unstable circular, not plunging', () => {
+    // Between the photon orbit and the innermost stable orbit a circular orbit sits on the top of
+    // the potential barrier: R(r) has a double root there with R'' > 0 (Bardeen, Press and
+    // Teukolsky 1972, section II: circular orbits exist down to the photon orbit, and are stable
+    // only outside r_ms, eq 2.21). Schwarzschild: photon orbit 3 M, r_ms 6 M; Kerr chi = 0.9
+    // prograde: photon orbit about 1.56 M, r_ms about 2.32 M.
+    for (const [chi, sense, r] of [[0, 1, 5], [0, 1, 4], [0.9, 1, 2], [0.9, -1, 7]] as const) {
+      const hole = kerrHole(1, chi);
+      const exact = circularOrbit(r, hole, sense);
+      for (const c of [{ energy: exact.energy, lz: exact.lz, carter: 0 }, constantsOf(circularOrbitState(r, hole, sense, 0.3).pos, circularOrbitState(r, hole, sense, 0.3).vel, hole)!]) {
+        const an = analyseRadial(r, c, hole, false);
+        expect(an.verdict).toBe('unstable');
+        expect(an.periapsis!).toBeCloseTo(r, 6);
+        expect(an.apoapsis!).toBeCloseTo(r, 6);
+        // The barrier is the orbit itself: its top at r, at the orbit's energy.
+        expect(an.barrier!.r).toBeCloseTo(r, 6);
+        expect(an.barrier!.energy).toBeCloseTo(c.energy, 12);
+      }
+    }
+    // Stable ones stay circular.
+    expect(analyseRadial(8, { energy: circularOrbit(8, kerrHole(1, 0), 1).energy, lz: circularOrbit(8, kerrHole(1, 0), 1).lz, carter: 0 }, kerrHole(1, 0), false).verdict).toBe('circular');
+  });
+});

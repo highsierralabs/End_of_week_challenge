@@ -10,7 +10,7 @@ owns:
   - tests/physics/radial/
   - tests/ui/orbit/
 depends: [T00, T02, T12, T13, T14, T15, T18, T19]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T35 Orbit explorer
@@ -123,7 +123,21 @@ Measured on 2026-12-04 (`npm run check:task -- T35`: 37 tests in 4 files, all pa
 
 ## Revisions
 
-None yet.
+### Rev 2 (2026-12-05): unstable circular orbits and retrograde periods (final independent review, findings 3 and 4)
+
+- `potential.ts`: at a turning point to rounding with R positive on both sides, R'(r) and R''(r)
+  are taken from the quartic; a stationary double root (|R'| r within the rounding scale) with
+  R'' > 0 is an unstable circular orbit. `TurningPoints.unstable`; `OrbitVerdict` gains
+  `unstable` (periapsis = apoapsis = r, the barrier's top at r with V(r) = E). Before, Schwarzschild
+  circular at 5 M said "plunging", no barrier, apoapsis 10 M.
+- `model.ts`: `VERDICT_TITLE.unstable` ("Unstable circular") and its words; the orbit period rows
+  take any finite nonzero frequency and use its size (a retrograde orbit at 10 M has Omega_phi =
+  -0.0316228 / M and showed "none"; now 198.69 M, the circular read-out's value). `orbit.css` styles
+  the new badge as a warning; `notes.ts` names the line on the hump's top.
+- Tests (each seen failing first): `tests/physics/radial/potential.test.ts` (Schwarzschild 4 and
+  5 M, chi 0.9 prograde at 2 M and retrograde at 7 M, from exact constants and from a state;
+  8 M stays circular), `tests/ui/orbit/model.test.ts` (5 M unstable with its barrier and words;
+  retrograde period). `npm run check:task -- T35`: PASS (4 files, 40 tests).
 
 ## Decision log
 
@@ -161,3 +175,4 @@ None yet.
 - 2026-12-04. The primary is the heavier (by ten times) body that pulls hardest (M / d^2), not
   T19's largest M / d among holes: a planet's primary must be its star, and a hole far away must
   not win by its mass alone.
+- 2026-12-05 (Rev 2). An unstable circular orbit is told by R's curvature at a double root, not by a scan for the barrier: the barrier's top is exactly at r there, where the scan looks only strictly inside, and the body is not plunging until something nudges it.

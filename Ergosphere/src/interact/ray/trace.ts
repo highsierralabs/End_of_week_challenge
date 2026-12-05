@@ -178,6 +178,42 @@ export function segmentSphere(ax: number, ay: number, az: number, bx: number, by
   return t >= 0 && t <= 1 ? t : -1;
 }
 
+/**
+ * The nearest body the straight ray from (ax, ay, az) along `d` meets going forward (a ray, not a
+ * segment: it runs on to the sky), and the point where it enters it; null when it meets none.
+ */
+export function rayFirstSolid<B>(ax: number, ay: number, az: number, d: ArrayLike<number>, solids: readonly { readonly b: B; readonly c: Vec3; readonly r: number }[]): { readonly b: B; readonly x: number; readonly y: number; readonly z: number } | null {
+  const len = Math.hypot(d[0]!, d[1]!, d[2]!);
+  if (!(len > 0) || !Number.isFinite(len)) return null;
+  const dx = d[0]! / len;
+  const dy = d[1]! / len;
+  const dz = d[2]! / len;
+  let best = Infinity;
+  let found: B | null = null;
+  for (const sol of solids) {
+    const fx = ax - sol.c[0];
+    const fy = ay - sol.c[1];
+    const fz = az - sol.c[2];
+    const b = fx * dx + fy * dy + fz * dz;
+    const c = fx * fx + fy * fy + fz * fz - sol.r * sol.r;
+    let t: number;
+    if (c <= 0) t = 0;
+    else {
+      const disc = b * b - c;
+      if (!(disc >= 0)) continue;
+      // The nearer root; written as c / (-b + sqrt) to keep its digits when the body is far away and small.
+      const q = -b + Math.sqrt(disc);
+      if (!(q > 0)) continue;
+      t = c / q;
+    }
+    if (t >= 0 && t < best) {
+      best = t;
+      found = sol.b;
+    }
+  }
+  return found === null ? null : { b: found, x: ax + best * dx, y: ay + best * dy, z: az + best * dz };
+}
+
 /** Where the traced ray first meets a disk, as the lens pass would draw it: the crossing's index and the hole's index, or null. */
 function diskHit(result: RayResult, kept: readonly RayHole[], frames: readonly HoleFrame[]): { readonly crossing: number; readonly hole: number; readonly perHole: number } | null {
   const seen = new Array<number>(frames.length).fill(0);
@@ -341,6 +377,22 @@ export function tracePixel(camera: RayToolCamera, px: number, py: number, width:
   if (source === 'sky') {
     const d = result.direction;
     bending += angleBetween(tx, ty, tz, d[0], d[1], d[2]);
+    const lx = pts[(count - 1) * 3]!;
+    const ly = pts[(count - 1) * 3 + 1]!;
+    const lz = pts[(count - 1) * 3 + 2]!;
+    // Rev 6 (final review finding 2): past the last integrated point the ray runs straight on, to
+    // the sky only if no body lies on that line. In flat space (no holes) the tracer takes no step
+    // at all and this is the whole ray; with holes it is the tail beyond the tracer's far radius.
+    const ahead = rayFirstSolid(lx, ly, lz, d, solids);
+    if (ahead) {
+      visit(ahead.x, ahead.y, ahead.z);
+      push(ahead.x, ahead.y, ahead.z);
+      bodyHit = { b: ahead.b };
+      source = 'body';
+    }
+  }
+  if (source === 'sky') {
+    const d = result.direction;
     const lx = pts[(count - 1) * 3]!;
     const ly = pts[(count - 1) * 3 + 1]!;
     const lz = pts[(count - 1) * 3 + 2]!;

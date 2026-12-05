@@ -180,3 +180,47 @@ describe('what the read-out says', () => {
     expect(t.order).toBeNull();
   });
 });
+
+describe('a body on the straight part of the ray (Rev 6, final review finding 2)', () => {
+  it('in a scene without holes, the ray along +z ends on a planet at z = 10 of radius 0.1, at its near surface, z = 9.9', () => {
+    // Flat space: the reference tracer takes no step, so the body must be met on the straight escape ray.
+    const cam = { pos: [0, 0, 0] as Vec3, tetrad: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, -1, 0], [0, 0, 0, 1]] as const, fovY: 0.5 };
+    const planet = { id: 'p', name: 'Planet', kind: 'planet', pos: [0, 0, 10] as Vec3, radius: 0.1 };
+    const t = tracePixel(cam, W / 2, H / 2, W, H, [], [planet]);
+    expect(t.source).toBe('body');
+    expect(t.body?.id).toBe('p');
+    expect(t.sky).toBeNull();
+    const end: Vec3 = [t.path[(t.count - 1) * 3]!, t.path[(t.count - 1) * 3 + 1]!, t.path[(t.count - 1) * 3 + 2]!];
+    expect(end[0]).toBeCloseTo(0, 9);
+    expect(end[1]).toBeCloseTo(0, 9);
+    expect(end[2]).toBeCloseTo(9.9, 9);
+    // The nearer of two bodies on the line is the one seen; one behind the camera is never hit.
+    const near = { ...planet, id: 'near', pos: [0, 0, 5] as Vec3 };
+    const behind = { ...planet, id: 'behind', pos: [0, 0, -3] as Vec3 };
+    expect(tracePixel(cam, W / 2, H / 2, W, H, [], [planet, behind, near]).body?.id).toBe('near');
+    expect(tracePixel(cam, W / 2, H / 2, W, H, [], [behind]).source).toBe('sky');
+  });
+
+  it('a ray bent by a hole that escapes ends on a body lying on its straight tail beyond the tracer\'s far radius', () => {
+    const hole = tonHole();
+    const cam = cameraAt(hole, 60, 75 * DEG, 40 * DEG);
+    const px = W * 0.9;
+    const py = H * 0.2;
+    const free = tracePixel(cam, px, py, W, H, [hole], []);
+    expect(free.source).toBe('sky');
+    // The last integrated point (scene coordinates), and on along the escape direction twice as far again.
+    const i = free.tailFrom - 1;
+    const last: Vec3 = [free.anchor[0] + free.path[i * 3]!, free.anchor[1] + free.path[i * 3 + 1]!, free.anchor[2] + free.path[i * 3 + 2]!];
+    const L = 2 * Math.hypot(free.path[i * 3]!, free.path[i * 3 + 1]!, free.path[i * 3 + 2]!);
+    const d = free.sky!.dir;
+    const radius = 0.01 * L;
+    const body = { id: 'far', name: 'Far star', kind: 'star', pos: [last[0] + d[0] * L, last[1] + d[1] * L, last[2] + d[2] * L] as Vec3, radius };
+    const t = tracePixel(cam, px, py, W, H, [hole], [body]);
+    expect(t.source).toBe('body');
+    expect(t.body?.id).toBe('far');
+    const j = t.count - 1;
+    const end: Vec3 = [t.anchor[0] + t.path[j * 3]!, t.anchor[1] + t.path[j * 3 + 1]!, t.anchor[2] + t.path[j * 3 + 2]!];
+    // The end is on the body's near surface, one radius from its centre (to the tracer's tolerance of the direction).
+    expect(Math.abs(Math.hypot(end[0] - body.pos[0], end[1] - body.pos[1], end[2] - body.pos[2]) / radius - 1)).toBeLessThan(1e-6);
+  });
+});

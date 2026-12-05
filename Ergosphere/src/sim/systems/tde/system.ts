@@ -101,6 +101,9 @@ interface Ghost {
   readonly start: TdeResolving;
 }
 
+/** 2 for a pass that acted on the star, 1 for one still pending, 0 for one that passed (snapshot order). */
+const acted = (w: Watch): number => (w.state === 'resolved' || w.state === 'swallowed' ? 2 : w.state === 'approaching' ? 1 : 0);
+
 const finite3 = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x));
 
 /** Systems made so far in this worker: each load of a scene makes a new one, with the next number. */
@@ -108,8 +111,21 @@ let scenesMade = 0;
 
 function createTdeSystem(world: World): SimSystem {
   const scene = ++scenesMade;
-  /** Stars inside the watch radius of a heavy body, by the star's id: one encounter per star at a time. */
-  const watches = new Map<string, Watch>();
+  /**
+   * Encounters by the star's id, then by the heavy body's id (Rev 8, final review finding 1): one
+   * per star and perturber, so that a pass by one body (a comparable hole, say) cannot hide a real
+   * disruption by another.
+   */
+  const watches = new Map<string, Map<string, Watch>>();
+  const watchOf = (bodyId: string, heavyId: string): Watch | undefined => watches.get(bodyId)?.get(heavyId);
+  const setWatch = (bodyId: string, w: Watch): void => {
+    let mine = watches.get(bodyId);
+    if (!mine) {
+      mine = new Map();
+      watches.set(bodyId, mine);
+    }
+    mine.set(w.heavyId, w);
+  };
   const ghosts = new Map<string, Ghost>();
   /** Holes the gas is feeding, by id (Rev 2). */
   const feeds = new Map<string, Feed>();
@@ -159,6 +175,20 @@ function createTdeSystem(world: World): SimSystem {
     return { heavyId: heavy.id, tidalRadius: rt, periapsis, beta: penetrationFactor(rt, periapsis), fate: outcome, state: 'approaching', t: world.t };
   }
 
+  /**
+   * Of two passes that would both turn a star into gas in the same step, the one that does (Rev 8):
+   * a complete disruption over a partial one, then the deeper pass (larger penetration factor),
+   * then the heavy body whose id sorts first. It compares only the passes, never their order in
+   * the body array, so the choice does not depend on which body the scene lists first.
+   */
+  function stronger(a: Watch | null, b: Watch): Watch {
+    if (a === null) return b;
+    const rank = (w: Watch): number => (w.fate === 'disrupted' ? 1 : 0);
+    if (rank(a) !== rank(b)) return rank(a) > rank(b) ? a : b;
+    if (a.beta !== b.beta) return a.beta > b.beta ? a : b;
+    return a.heavyId < b.heavyId ? a : b;
+  }
+
   /** Turn star `i` into gas: a ghost from now on, and the event the main thread acts on. */
   function resolve(i: number, w: Watch, heavyId: string): void {
     const id = world.meta[i]!.id;
@@ -181,6 +211,9 @@ function createTdeSystem(world: World): SimSystem {
       const mi = world.mass[i]!;
       const ri = world.radius[i]!;
       if (!(mi > 0) || !(ri > 0)) continue;
+      const mine = watches.get(meta.id);
+      // The pass that turns the star into gas this step, if several heavy bodies would (Rev 8).
+      let pick: Watch | null = null;
       for (let j = 0; j < n; j++) {
         if (j === i) continue;
         const heavy = world.meta[j]!;
@@ -197,20 +230,17 @@ function createTdeSystem(world: World): SimSystem {
         if (d2 > near * near) {
           // Outside: forget the pair once it is well clear, so the next approach is judged afresh.
           const far = REARM_RADII * reach;
-          if (d2 > far * far && watches.size > 0 && watches.get(meta.id)?.heavyId === heavy.id) watches.delete(meta.id);
+          if (d2 > far * far && mine !== undefined && mine.delete(heavy.id) && mine.size === 0) watches.delete(meta.id);
           continue;
         }
         const approaching = dx * (world.vel[3 * i]! - world.vel[3 * j]!) + dy * (world.vel[3 * i + 1]! - world.vel[3 * j + 1]!) + dz * (world.vel[3 * i + 2]! - world.vel[3 * j + 2]!) < 0;
-        const seen = watches.get(meta.id);
+        const seen = mine?.get(heavy.id);
         if (seen) {
           // A pass judged before any fluid had said it was ready (the first frames after a load):
           // it becomes gas as soon as one does, if the star is still on its way in.
-          if (seen.state === 'approaching' && seen.heavyId === heavy.id) {
+          if (seen.state === 'approaching') {
             if (!approaching || (heard && !fluidReady)) seen.state = 'passed';
-            else if (fluidReady) {
-              resolve(i, seen, heavy.id);
-              return;
-            }
+            else if (fluidReady) pick = stronger(pick, seen);
           }
           continue;
         }
@@ -223,23 +253,26 @@ function createTdeSystem(world: World): SimSystem {
           const x: Vec3 = [dx, dy, dz];
           const v: Vec3 = [world.vel[3 * i]! - world.vel[3 * j]!, world.vel[3 * i + 1]! - world.vel[3 * j + 1]!, world.vel[3 * i + 2]! - world.vel[3 * j + 2]!];
           const periapsis = newtonPeriapsis(x, v, mi + mj);
-          watches.set(meta.id, { heavyId: heavy.id, tidalRadius: rt, periapsis, beta: penetrationFactor(rt, periapsis), fate: 'untouched', state: 'passed', t: world.t, comparable: true });
+          setWatch(meta.id, { heavyId: heavy.id, tidalRadius: rt, periapsis, beta: penetrationFactor(rt, periapsis), fate: 'untouched', state: 'passed', t: world.t, comparable: true });
           continue;
         }
         const w = decide(i, j, rt);
-        watches.set(meta.id, w);
+        setWatch(meta.id, w);
         if (w.fate === 'swallowed-whole') {
           w.state = 'swallowed';
           world.emit({ type: 'swallowed-whole', t: world.t, bodyId: meta.id, holeId: heavy.id });
         } else if (w.fate === 'partial' || w.fate === 'disrupted') {
-          if (fluidReady) {
-            resolve(i, w, heavy.id);
-            // One star becomes gas at a time in this loop: its entry in `meta` was just replaced.
-            return;
-          }
           // Nobody has said yet whether there is a fluid: wait (above). A fluid that cannot take it: a point it stays.
-          w.state = heard ? 'passed' : 'approaching';
+          if (fluidReady) pick = stronger(pick, w);
+          else w.state = heard ? 'passed' : 'approaching';
         } else w.state = 'passed';
+      }
+      if (pick) {
+        // Every other pass that would have torn the star apart this step is not acted on: the star is gas now.
+        for (const w of watches.get(meta.id)!.values()) if (w !== pick && w.state === 'approaching') w.state = 'passed';
+        resolve(i, pick, pick.heavyId);
+        // One star becomes gas at a time in this loop: its entry in `meta` was just replaced.
+        return;
       }
     }
   }
@@ -263,8 +296,10 @@ function createTdeSystem(world: World): SimSystem {
     }
   }
 
+  /** Set the state of the pass that turned `bodyId` into gas (the ghost's anchor). */
   const stateOf = (bodyId: string, state: TdeState): void => {
-    const w = watches.get(bodyId);
+    const g = ghosts.get(bodyId);
+    const w = g ? watchOf(bodyId, g.start.anchorId) : undefined;
     if (w) w.state = state;
   };
 
@@ -281,7 +316,7 @@ function createTdeSystem(world: World): SimSystem {
     let f = feeds.get(holeId);
     if (!f) {
       const m = world.mass[j]!;
-      const w = watches.get(poolId) ?? watches.get(poolId.replace(/~gas$/, ''));
+      const w = watchOf(poolId, holeId) ?? watchOf(poolId.replace(/~gas$/, ''), holeId);
       const ring = Math.max(w && w.periapsis > 0 ? 2 * w.periapsis : 20 * m, 6 * m);
       f = { rate: 0, pending: 0, since: world.t, tau: 2 * Math.PI * Math.sqrt((ring * ring * ring) / m), ring, own: world.meta[j]!.disk, shown: null };
       feeds.set(holeId, f);
@@ -369,8 +404,8 @@ function createTdeSystem(world: World): SimSystem {
         world.pos[3 * i + c] = r.condensed.pos[c]! + r.condensed.vel[c]! * lag;
         world.vel[3 * i + c] = r.condensed.vel[c]!;
       }
-      release(r.poolId);
       stateOf(r.poolId, 'passed');
+      release(r.poolId);
       return;
     }
     if (r.retired) {
@@ -422,7 +457,7 @@ function createTdeSystem(world: World): SimSystem {
         feeds.delete(cmd.id);
         ghosts.delete(cmd.id);
         watches.delete(cmd.id);
-        for (const [id, w] of [...watches]) if (w.heavyId === cmd.id) watches.delete(id);
+        for (const [id, mine] of [...watches]) if (mine.delete(cmd.id) && mine.size === 0) watches.delete(id);
       }
     },
 
@@ -436,8 +471,8 @@ function createTdeSystem(world: World): SimSystem {
         fluidReady = p.available === true;
       } else if (p.kind === 'refused') {
         if (typeof p.bodyId !== 'string' || !ghosts.has(p.bodyId)) return;
-        release(p.bodyId);
         stateOf(p.bodyId, 'passed');
+        release(p.bodyId);
       } else if (p.kind === 'pools' && Array.isArray(p.reports)) {
         for (const r of p.reports) if (r && typeof r.poolId === 'string') applyPool(r);
       }
@@ -445,8 +480,13 @@ function createTdeSystem(world: World): SimSystem {
 
     snapshot(_w: World, extras: Record<string, unknown>): void {
       const encounters: TdeEncounter[] = [];
-      for (const [bodyId, w] of watches) {
-        encounters.push({ bodyId, heavyId: w.heavyId, tidalRadius: w.tidalRadius, periapsis: w.periapsis, beta: w.beta, fate: w.fate, state: w.state, t: w.t, ...(w.comparable ? { comparable: true } : {}) });
+      for (const [bodyId, mine] of watches) {
+        // A star's encounter that acted (turned into gas, swallowed) is listed first, so that a
+        // reader who takes the first one for a body (`find`) gets it (Rev 8).
+        const list = [...mine.values()].sort((a, b) => acted(b) - acted(a));
+        for (const w of list) {
+          encounters.push({ bodyId, heavyId: w.heavyId, tidalRadius: w.tidalRadius, periapsis: w.periapsis, beta: w.beta, fate: w.fate, state: w.state, t: w.t, ...(w.comparable ? { comparable: true } : {}) });
+        }
       }
       const resolving: TdeResolving[] = [];
       for (const g of ghosts.values()) if (!g.reported) resolving.push(g.start);

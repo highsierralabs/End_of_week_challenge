@@ -191,6 +191,17 @@ Decision log of Rev 6:
 - 2026-12-05 (Rev 6). A rescale is exactly proportional (not rounded to a rung), so the disk turns at the same apparent speed as before the edit.
 - 2026-12-05 (Rev 6). The store, not the shell, watches the mass: it already reads every snapshot and owns the warp; the shell only shows the advice and says when a guide is up.
 
+### Rev 7 (2026-12-05): an exact tenfold mass edit (final independent review, finding 5)
+
+A hole edited from 10 to 100 solar masses gave a time-scale ratio of 9.999999999999998 and no
+warp advice. `rescaleFactor` now counts a ratio within a relative 1e-9 of RESCALE_FACTOR (either
+way) as reaching it (`RESCALE_TOLERANCE`). Tests (`tests/state/warp-advice.test.ts`, 2, seen
+failing first): the ratio of the 100 and 10 solar-mass time scales both ways, a hair under ten and
+over a tenth, still nothing at 9.99; the store following 10 to 100 and back (warp 1e-3 to 1e-2 and
+back). `npm run check:task -- T13`: 179 of 180 passed; the one failure is
+`tests/state/share.registry.test.ts` (a `-0` against `0` in a scenario's camera offset), from an
+uncommitted edit of `src/scenarios/known.ts` (T10) in progress at the time, not this change.
+
 ## Decision log
 
 - 2026-12-04. Undo stores whole exported scenes: a scene is a few kilobytes, and restoring one
@@ -243,3 +254,4 @@ Decision log of Rev 6:
   the batch again: the same rule as every other edit, and exact even if bodies moved meanwhile.
 - 2026-12-05 (Rev 3). The camera source is read at the call too: the worker answers in order, so the bodies it exports are the ones the camera was looking at then.
 - 2026-12-05 (Rev 4). Scenarios behind a light index (`ScenarioSource`): `openScenario` opens at once when the file is in, otherwise when it arrives, unless another load or open came first; the index keeps everything but the blurb and `build`. The default of `createStore` stays the eager registry list until T00's manifest carries a scenario index and T14's boot reads `store.scenarioIndex`.
+- 2026-12-05 (Rev 7). The tenfold rule compares with a relative tolerance of 1e-9, far above rounding and far below any change a visitor would call short of ten.

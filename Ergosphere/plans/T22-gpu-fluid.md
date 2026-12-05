@@ -453,6 +453,21 @@ eccentricity under 0.3.
     comparable and never resolved; a Sun at a hole of 10 is still judged), `tests/sph/driver.test.ts`
     (1: the notice once, by name, nothing resolved, the step not active).
 
+- **Rev 8 (2026-12-05): one encounter per star and perturber (final independent review, finding 1).**
+  The watch was keyed by the star alone, so the first heavy body to come near took the star's only
+  slot: a Sun with holes of 5 and 1e6 solar masses, the small hole first in the body array, got the
+  small hole's `comparable` watch and the massive hole's disruption never fired (swapping the two
+  gave `resolve-star` at beta 3.6). `system.ts` now keeps the watches by star and then by heavy body;
+  each pair is judged, re-armed and forgotten on its own. When two pairs would turn the star into
+  gas in the same step, `stronger` picks one: `disrupted` over `partial`, then the larger beta, then
+  the heavy body's id that sorts first; the others are marked `passed`. The snapshot lists every
+  pair, a star's acting one (resolved or swallowed) first, so readers that take the first encounter
+  for a body (T30's `encounterOf`, T23's panel) get it. The fed disk's ring reads the pair of the
+  hole being fed. Tests (`tests/sim/systems/tde/system.test.ts`, 3, each seen failing first): the
+  Sun with a comparable hole of 5 and a hole of 1e6, both body orders, resolved by the massive one
+  with both encounters listed; two disrupting holes (1e6 and 2e6), both orders, the same anchor.
+  `npm run check:task -- T22`: PASS (13 files, 108 tests).
+
 ## Decision log
 
 - 2026-12-04. All-pairs sums first: exact self-gravity, no sort, no domain, nothing subtle.
@@ -610,3 +625,4 @@ eccentricity under 0.3.
   without a readback the CPU cannot know when nothing changed. A chain of cuts longer than two hops
   is finished when the cut particles are next kicked (they then see neighbours on longer steps and
   wake them), which is Saitoh and Makino's own propagation.
+- 2026-12-05 (Rev 8). Encounters are per star and perturber, and a tie between two disruptions in one step is broken by fate, then penetration factor, then id: never by body order, so a scene saved and loaded with its bodies reordered behaves the same.

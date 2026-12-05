@@ -347,3 +347,62 @@ describe('a star heavier than a tenth of the hole (Rev 7, visitor QA)', () => {
     expect(enc.fate).not.toBe('untouched');
   });
 });
+describe('a star near two heavy bodies at once (Rev 8, final review finding 1)', () => {
+  /**
+   * A Sun inside the watch radius of a hole of a million solar masses, on its way to a pass at
+   * beta = 2, with a hole of 5 solar masses a little way off, closing on it. The small hole is not
+   * ten times the star (T21's TIDAL_MASS_RATIO_MIN), so its pass is 'comparable'; before Rev 8 that
+   * watch took the star's only slot and the real disruption never fired, in one body order only.
+   */
+  function twoHoles(order: 'small-first' | 'big-first', second: { id: string; mass: number; offset: Vec3; relVel: Vec3 }): { core: SimCore; events: SimEvent[] } {
+    const big = 1e6;
+    const tidal = tidalRadius(big, 1, SUN_RADIUS);
+    const s = parabolicApproach({ mass: big, chi: [0, 0, 0], pos: [0, 0, 0], vel: [0, 0, 0] }, 2.9 * tidal, tidal / 2)!;
+    const hole = (id: string, mass: number, pos: Vec3, vel: Vec3): Body => ({ kind: 'blackhole', id, name: id, mass, pos, vel, chi: [0, 0, 0], disk: null });
+    const a = hole('big', big, [0, 0, 0], [0, 0, 0]);
+    const b = hole(second.id, second.mass, [s.pos[0] + second.offset[0], s.pos[1] + second.offset[1], s.pos[2] + second.offset[2]], [s.vel[0] + second.relVel[0], s.vel[1] + second.relVel[1], s.vel[2] + second.relVel[2]]);
+    const star: Body = { kind: 'star', id: 'star', name: 'Star', mass: 1, radius: SUN_RADIUS, pos: s.pos, vel: s.vel, teff: 5772, polytrope: 1.5 };
+    const bodies = order === 'small-first' ? [b, a, star] : [a, b, star];
+    const core = new SimCore({ systems });
+    core.handle({ type: 'load', scene: { ...emptyScene('Test'), bodies } });
+    report(core, { kind: 'ready', available: true });
+    return { core, events: [] };
+  }
+
+  for (const order of ['small-first', 'big-first'] as const) {
+    it(`is torn apart by the massive hole whatever the comparable one does (${order})`, () => {
+      // 1e6 Msun away from the star and closing at 1e-4 c: well inside the small hole's watch radius.
+      const { core, events } = twoHoles(order, { id: 'small', mass: 5, offset: [1e6, 0, 0], relVel: [-1e-4, 0, 0] });
+      let snap = advance(core, 1, events);
+      for (let k = 0; k < 50 && !events.some((e) => e.type === 'resolve-star'); k++) snap = advance(core, snap.t + 0.01 * TD, events);
+      const resolves = events.filter((e) => e.type === 'resolve-star');
+      expect(resolves.length).toBe(1);
+      expect(resolves[0]!.type === 'resolve-star' && resolves[0]!.anchorId).toBe('big');
+      const list = extraOf(snap).encounters.filter((e) => e.bodyId === 'star');
+      // Both passes are listed, the one that acted first.
+      expect(list.map((e) => e.heavyId)).toEqual(['big', 'small']);
+      expect(list[0]!.state).toBe('resolved');
+      expect(list[1]!.comparable).toBe(true);
+    });
+  }
+
+  it('picks the same hole in either body order when two would both tear the star apart', () => {
+    // A second hole of two million solar masses, 2 r_t(1e6) ahead of the star across its path:
+    // both passes disrupt; the choice is by fate, then depth, then id, never by array order.
+    const anchors: string[] = [];
+    for (const order of ['small-first', 'big-first'] as const) {
+      const tidal = tidalRadius(1e6, 1, SUN_RADIUS);
+      const { core, events } = twoHoles(order, { id: 'other', mass: 2e6, offset: [-1.5 * tidal, 1.5 * tidal, 0], relVel: [0, 0, 0] });
+      const snap = advance(core, 1, events);
+      const resolves = events.filter((e) => e.type === 'resolve-star');
+      expect(resolves.length).toBe(1);
+      const list = extraOf(snap).encounters.filter((e) => e.bodyId === 'star');
+      expect(list.length).toBe(2);
+      // Both are real disruptions, so the two compete.
+      for (const e of list) expect(['partial', 'disrupted']).toContain(e.fate);
+      expect(list.filter((e) => e.state === 'resolved').length).toBe(1);
+      anchors.push(resolves[0]!.type === 'resolve-star' ? resolves[0]!.anchorId : '');
+    }
+    expect(anchors[0]).toBe(anchors[1]);
+  });
+});
