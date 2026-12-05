@@ -94,6 +94,9 @@ export interface AppServices extends StoreServices {
   caption(text: string): void;
   /** Ids of the worker systems and panels present, so content can hide what is not built yet. */
   has(featureId: string): boolean;
+  /** Show or hide a panel by its id (CCR-8, from T29, 2026-12-04). Optional: content checks for it. */
+  openPanel?(id: string): void;
+  closePanel?(id: string): void;
 }
 
 export type Dock = 'left' | 'right' | 'bottom' | 'modal';

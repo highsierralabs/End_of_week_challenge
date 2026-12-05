@@ -258,6 +258,12 @@ Each request is recorded here with who asked, what changed and why.
 - **CCR-7, 2026-12-04, from T20. Accepted.** `EditCommand` gains `batch` (several edits in
   order as one step: one undo entry, one snapshot revision), so a shower of thrown bodies undoes
   in one press. T08 applies each in order and settles once; T13 records one history entry.
+- **CCR-8, 2026-12-04, from T29. Accepted.** `AppServices` gains optional `openPanel(id)` and
+  `closePanel(id)`, so the tour and missions can open the waves panel or close themselves. The
+  shell (T14) implements them. Also agreed: `has(id)` answers for render layer and tool ids as
+  well as systems and panels, and the feature ids are `gas` (T23 layer), `gw.grid` and
+  `gw.slice` (T26 layers), `waves` (T27 panel), `audio` (T28), `tde` (T22 system), `probe`
+  (T19 system), `merger` and `gw` (T25 systems), `tour` and `missions` (T29, T30 panels).
 
 ## Decision log
 

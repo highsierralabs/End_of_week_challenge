@@ -353,3 +353,4 @@
 | EOWC-CHG-20261204-163 | Add the Ergosphere throw and select tools: place, aim with a predicted path, fling stars, planets, clouds and holes, showers as one undo step. |
 | EOWC-CHG-20261204-164 | Add the Ergosphere merger and wave systems: hand-over, merger and ringdown, remnant and kick, wave history, and six binary-hole scenes. |
 | EOWC-FIX-20261204-165 | Keep the Ergosphere sky dark: automatic exposure only closes down, so stars stay points. |
+| EOWC-CHG-20261204-166 | Let Ergosphere content open and close panels by id (CCR-8) and fix the feature ids content guards on. |
