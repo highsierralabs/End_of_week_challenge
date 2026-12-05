@@ -364,3 +364,4 @@
 | EOWC-FIX-20261205-174 | Keep Ergosphere bodies visible on GPUs without float targets and show the plain picture when post-processing fails. |
 | EOWC-FIX-20261205-175 | Make the Ergosphere lens map exact for a non-spinning hole, finish ray tails exactly, add the third-order bend, and fix the shadow outline near the spin axis. |
 | EOWC-FIX-20261205-176 | Fix Ergosphere capture, probe mass, head-on mergers, the ship read-out and the capture label after review: negative-energy infall now lightens a hole. |
+| EOWC-CHG-20261205-177 | Add Ergosphere sound: the gravitational-wave chirp played from the computed waveform at true pitch or shifted by a stated power of two, and an ambient bed, with captions. |

@@ -1,0 +1,20 @@
+/* The sound panel and button (plan T28). Colours, spacing and type come from the kit's tokens
+   (src/ui/kit/theme.css). The one thing to know before changing anything: the panel's text is
+   the visitor's only statement that space is silent and the bed is illustration; keep it on
+   screen, not behind a disclosure. */
+.au-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.au-note {
+  margin: 0;
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+.au-reason {
+  margin: 0;
+  color: var(--c-danger);
+  font-size: var(--fs-sm);
+}

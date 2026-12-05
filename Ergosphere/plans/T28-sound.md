@@ -1,9 +1,9 @@
 ---
 id: T28
 title: Sound, the audible chirp and the ambient bed
-status: planned
+status: done
 milestone: build-out
-owner: unassigned
+owner: T28 builder (Claude Code subagent)
 owns:
   - src/audio/
   - tests/audio/
@@ -73,15 +73,99 @@ ambient sound for the scene (architecture §9). No samples, no audio library.
   mute is immediate. Firefox and Chromium both play.
 - `npm run check:task -- T28` passes.
 
+## Interfaces (what this plan exports for others)
+
+- **Panel** `audio` (`src/audio/panel.tsx`, dock right, order 70): so `AppServices.has('audio')`
+  is true and the notes page files the sound's notes under it.
+- **`soundFor(app)`** (`src/audio/controller.ts`): the one sound controller per services object,
+  made on first use; `view` (a readable `SoundView`: state, volume, layers, the engine's last
+  report), `setOn`, `setVolume`, `setLayers`. Volume and mute are the store's `sound` (T13)
+  when the services carry it, as the shell's do.
+- **`SoundControls`** and **`SoundButton`** (`src/audio/SoundView.tsx`): the panel's content (for
+  T27's wave panel too: switch and shift read-out) and a one-press top-bar switch for T14.
+- **Notes** `sound-what-you-hear`, `sound-ambient` (feature 'sound').
+- For tests: `SoundEngine` (engine.ts, the worklet's plain class), `ChirpFeed` (feed.ts),
+  `AmbientTracker` (ambient.ts), `Captioner` (captions.ts), `SoundHost` (host.ts, with a
+  `SoundEnv` of fakes).
+
 ## Progress
 
-- [ ] DSP pieces with tests
-- [ ] Worklet class and host
-- [ ] Chirp path with time mapping and pitch shift
-- [ ] Ambient bed
-- [ ] Captions
-- [ ] Notes
-- [ ] Smoke checks handed to T17
+- [x] DSP pieces with tests
+- [x] Worklet class and host
+- [x] Chirp path with time mapping and pitch shift
+- [x] Ambient bed
+- [x] Captions
+- [x] Notes
+- [x] Smoke checks handed to T17 (below)
+
+Measured 2026-12-04 on the development machine (`npm run check:task -- T28`: PASS, 49 tests in
+8 files; `npm run test:slow` for `tests/audio`: 2 tests pass):
+
+- Resampler: frequency error under 1e-9 at ratios 2, 1/2, sqrt 2 and 1/e; everything else at
+  -99 to -268 dB (wide kernel) and -70 to -267 dB (the chirp's short kernel); gain within 6e-4
+  of 1. A tone above the new Nyquist frequency comes out 60 dB down.
+- Synthetic chirp (40 to 200 Hz), Node: at warp 1 shift 0, worst cycle-by-cycle frequency error
+  0.18 percent; at warp 0.05 shift 4, worst 0.73 percent (stated tolerance 1 percent). 1 mHz at
+  warp 1: shift 15, 32.768 Hz measured and reported. Pause: largest step at the pause and
+  resume equal to the tone's own (2.49e-3); a 2 s suspended context: afterwards 0.72 percent,
+  120 ms behind the scene, step at the resume 1.85e-3 against 1.35e-3 while playing.
+- GW150914 on the real core (T25), Node: warp 1, shift 0, the last 0.2 s before the peak from
+  35 Hz to 209 Hz, 258 Hz at the peak, within 2.8 percent of the wave system's frame-by-frame
+  frequency; warp 0.02, shift 7 (x128), loudness steady to 1 percent between 50 ms windows
+  through the inspiral, pitch wobble at most 4.6 percent cycle to cycle in the last 4 s.
+- `process`: 60 s of audio in 0.76 to 1.3 s (1.3 to 2.2 percent of real time); 1.6 bytes a block
+  (chirp) and 18.8 (all voices) allocated after optimisation, plain Node with the collector
+  exposed.
+- Browser, built worklet: Chromium OfflineAudioContext fed frame by frame (suspend and resume),
+  warp 1 worst 0.10 percent, warp 0.05 worst 2.3 percent at one constant lag (the clock trim
+  moves the lag when the offline context delivers messages late); Firefox running context,
+  warp 1 0.10 percent, warp 0.05 0.72 percent. Chromium's running context in headless
+  Playwright started its audio thread 1.5 s late and stalled its timers, so its live numbers
+  were not usable (`shots/t28/offline.mjs`).
+- The real app, production build (`node scripts/serve.mjs 5296`), `gw150914`, Chromium (GPU)
+  and Firefox (`shots/t28/app.mjs`): no AudioContext after load, after a click on the picture
+  (automation) or after opening the panel; one after the switch; mute: level after the gain
+  0.035 to 0.053, 50 ms after pressing off 1e-6 to 1.3e-5. Warp 1: true pitch, the last 0.2 s
+  before the loudest moment 35 Hz to 210 Hz, ringdown about 270 Hz, in both browsers. Warp 0.02:
+  2^7, captions in order (sound on, shift, merger in about 33 s, ringdown); a 2 s suspension
+  and resume: playing again at about 65 Hz. No page error. `npm run smoke`: 87 passed.
+
+### Smoke checks for T17
+
+- After load, after a click on the picture and after opening the Sound panel, no AudioContext
+  exists (automation never starts sound by itself; `?sound=on` lets it).
+- Pressing the panel's Sound switch makes one AudioContext, `running` within 20 s, and one
+  AudioWorkletNode named `ergosphere-sound`; in `gw150914` at warp 1 the node's output is not
+  silent within 2 s.
+- Pressing the switch off brings the level after the output gain under 1e-4 within 50 ms.
+
+## Revisions
+
+### Departures from the Approach above, made while building (2026-12-04)
+
+- **The pitch shift multiplies the wave's phase; it is not granular.** Grains long enough to
+  carry a few cycles of a wave heard at under 1 Hz span seconds of the picture, and each grain
+  would replay a chirp's whole recent sweep. Instead each polarisation becomes its analytic
+  signal (DESA-2: Maragos, Kaiser and Quatieri 1993) and the output is A cos(2^k phi): the
+  wave's own amplitude and timing, its pitch moved k octaves, no lag beyond the resampler's.
+  At shift 0 the output is the strain itself through the windowed-sinc resampler, as planned.
+  Shifted, both polarisations sound at the stronger one's phase (their separate small phase
+  errors, multiplied by 2^k, beat against each other).
+- **True pitch from 15 Hz, not 30.** GW150914 at warp 1 starts near 18 Hz; at 30 Hz the rule
+  would shift it an octave for the whole merger. A shifted wave still lands in 30 Hz to 3 kHz,
+  and goes back to true pitch once that lies between 30 Hz and 2.5 kHz.
+- **No sound button in the top bar, and no start on the first gesture anywhere**: the shell
+  (T14) is not this plan's, and the registry offers no always-mounted plug-in. The sound lives
+  in a panel; opening it (a gesture) starts sound if it is on. See "Shell change asked for".
+- **Volume is low by default** through the gain curve (0.5 v^2: 0.25 at the store's default 0.7),
+  not by changing T13's default.
+
+### Shell change asked for (T14 owns it)
+
+In `src/app/boot.ts`, after `app` is built: `void import('../audio/controller').then((m) =>
+m.soundFor(app))` (sound then starts on the visitor's first gesture without opening the
+panel); in `src/ui/shell/TopBar.tsx`, before the settings button: `<SoundButton app={shell.app} />`
+from `src/audio/SoundView`.
 
 ## Decision log
 
@@ -89,3 +173,29 @@ ambient sound for the scene (architecture §9). No samples, no audio library.
   imitation: the operator asked for sound "from the actual waveform".
 - 2026-12-04. Shifts are powers of two with the factor on screen: an honest label is easy to
   read as octaves.
+- 2026-12-04. The worklet is loaded the way Afterglow's is (`?worker&url`), behind a dynamic
+  import made after the context exists, so it is not in the first chunk and Node (which loads
+  the panel through the registry) never resolves it.
+- 2026-12-04. The phase between grid samples is a cubic through the samples' unwrapped phases
+  with central-difference slopes, not DESA's measured rates: halved the pitch wobble at x128
+  (9.7 to 4.6 percent, GW150914 at warp 0.02).
+- 2026-12-04. A re-sampled history (T25's new grid) is joined by moving its phases to meet the
+  old ones and fading the small rest out over 0.5 s; the re-sampling's own error, about a
+  percent, would jump by 2^k radians otherwise.
+- 2026-12-04. The newest history sample is asked of `strainAt` a hair inside the history:
+  exactly at t0 + (count - 1) dt, rounding put it past the end and `strainAt` answered zero, a
+  click every few frames at warp 0.02 (found in the real scenario, test in feed.test.ts).
+- 2026-12-04. The read clock starts 0.1 s of wall time plus a grid step behind the newest
+  readable sample, and is trimmed (1 percent) only when the lowest lag of late leaves a band:
+  data arrives in steps, and trimming on the sawtooth wobbled the pitch.
+- 2026-12-04. The first shift is chosen after 0.25 s of measuring, silently; choosing on the
+  first samples of a new scene shifted GW150914 at warp 1 by two octaves.
+- 2026-12-04. Loudness: reference follows the strain (attack 3 s, release 12 s), held while a
+  merger is active and 3 s after a remnant; floor 1e-23, so weaker strains play quieter.
+- 2026-12-04. Automated browsers (navigator.webdriver) never start sound by themselves, so the
+  smoke test runs silent; `?sound=on` and `?sound=off` override.
+- 2026-12-04. Hidden tab or sound off: the gain goes to zero first and the context is suspended
+  50 ms (hidden) or 1.5 s (off) later, so neither the suspension nor the resume makes an edge.
+- 2026-12-04. DSP state lives in typed arrays: in V8 a field that starts as a small integer and
+  later holds a fraction allocates on every write. Measured outside vitest, whose module
+  wrapping boxes numbers a worklet does not.
