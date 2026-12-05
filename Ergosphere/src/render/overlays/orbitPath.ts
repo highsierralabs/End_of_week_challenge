@@ -56,6 +56,133 @@ export interface ConicPath {
   periapsis: number;
 }
 
+/**
+ * How far round a body its path is drawn, for a path whose points reach `extent` from the body
+ * and a camera `viewDistance` from it (both sim lengths): the path is whole out to `inner` from
+ * the body and fades to nothing at `outer` (Rev 4, visitor QA 2026-12-05). A path that fits in
+ * a few views (extent up to PATH_FIT view distances) is drawn whole (a solar system seen from about its own size). One far larger than the
+ * view is, on the screen, a straight line through the body and across the whole picture (the
+ * orbit of Cygnus X-1 about its companion, seen from 120 M, is six thousand times the view; the
+ * escaping planets of the intruder scene run off to eight times their distance): it is drawn
+ * as a short stub round the body that says which way it goes. Between the two the reach shrinks
+ * smoothly, geometrically in the ratio. Infinite `inner` means no fading.
+ */
+export const PATH_FIT = 1.5;
+export const PATH_HUGE = 30;
+export const PATH_INNER_WIDE = 1.5;
+export const PATH_INNER_NARROW = 0.08;
+export const PATH_FADE_SPAN = 3;
+
+export function pathWindow(extent: number, viewDistance: number): { readonly inner: number; readonly outer: number } {
+  if (!(viewDistance > 0) || !(extent > 0) || !Number.isFinite(extent) || extent <= PATH_FIT * viewDistance) return { inner: Infinity, outer: Infinity };
+  const t = Math.min(1, Math.max(0, Math.log(extent / (PATH_FIT * viewDistance)) / Math.log(PATH_HUGE / PATH_FIT)));
+  const inner = viewDistance * PATH_INNER_WIDE * Math.pow(PATH_INNER_NARROW / PATH_INNER_WIDE, t);
+  return { inner, outer: PATH_FADE_SPAN * inner };
+}
+
+/** The opacity of a path point `distance` from its body in the window `pathWindow` gave: 1 inside, a smooth fall to 0 at the outer edge. */
+export function pathFade(distance: number, window: { readonly inner: number; readonly outer: number }): number {
+  if (!(distance > window.inner)) return 1;
+  if (!(distance < window.outer)) return 0;
+  const x = (distance - window.inner) / (window.outer - window.inner);
+  return 1 - x * x * (3 - 2 * x);
+}
+
+/**
+ * The part of the straight piece from `a` to `b` (points relative to the body, sim lengths) that
+ * lies inside the window's outer edge, as parameters t from 0 at `a` to 1 at `b` with the fade at
+ * each, written in pairs into `out`; returns how many pairs. The fade is not linear along a piece
+ * (a path point next to the body and the next one a whole orbit away), so the piece is cut where
+ * it enters and leaves the window and sampled where it fades. A piece that never comes within the
+ * outer edge gives none.
+ */
+export const WINDOW_MAX_PAIRS = 20;
+
+// Scratch for segmentInWindow: the frame loop calls it for every piece of every long path.
+const keys = new Float64Array(5);
+const spanOut = new Float64Array(2);
+
+/** The interval of t in [0, 1] where |a + t d| <= r, into spanOut; false when there is none. */
+function spanWithin(A: number, B: number, aa: number, r: number): boolean {
+  if (!(A > 0)) {
+    spanOut[0] = 0;
+    spanOut[1] = 1;
+    return aa <= r * r;
+  }
+  const disc = B * B - 4 * A * (aa - r * r);
+  if (!(disc >= 0)) return false;
+  const q = Math.sqrt(disc);
+  spanOut[0] = Math.max(0, (-B - q) / (2 * A));
+  spanOut[1] = Math.min(1, (-B + q) / (2 * A));
+  return spanOut[0] <= spanOut[1];
+}
+
+export function segmentInWindow(a: Vec3, b: Vec3, window: { readonly inner: number; readonly outer: number }, out: Float64Array): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const dz = b[2] - a[2];
+  const A = dx * dx + dy * dy + dz * dz;
+  const B = 2 * (a[0] * dx + a[1] * dy + a[2] * dz);
+  const aa = a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
+  if (!spanWithin(A, B, aa, window.outer)) return 0;
+  const lo = spanOut[0]!;
+  const hi = spanOut[1]!;
+  let k = 0;
+  keys[k++] = lo;
+  keys[k++] = hi;
+  if (spanWithin(A, B, aa, window.inner)) {
+    keys[k++] = spanOut[0]!;
+    keys[k++] = spanOut[1]!;
+  }
+  if (A > 0) keys[k++] = Math.min(hi, Math.max(lo, -B / (2 * A)));
+  // Insertion sort of at most five numbers.
+  for (let x = 1; x < k; x++) {
+    const v = keys[x]!;
+    let y = x - 1;
+    while (y >= 0 && keys[y]! > v) {
+      keys[y + 1] = keys[y]!;
+      y--;
+    }
+    keys[y + 1] = v;
+  }
+  let n = 0;
+  for (let x = 0; x < k; x++) {
+    const t = keys[x]!;
+    if (x > 0) {
+      const t0 = keys[x - 1]!;
+      // Where the fade changes between two keys, three samples in between keep it smooth.
+      if (t - t0 > 1e-12 && (fadeOnSegment(a, dx, dy, dz, t0, window) < 1 || fadeOnSegment(a, dx, dy, dz, t, window) < 1)) {
+        for (let j = 1; j <= 3; j++) n = putPair(out, n, t0 + ((t - t0) * j) / 4, a, dx, dy, dz, window);
+      }
+    }
+    n = putPair(out, n, t, a, dx, dy, dz, window);
+  }
+  return n;
+}
+
+function fadeOnSegment(a: Vec3, dx: number, dy: number, dz: number, t: number, window: { readonly inner: number; readonly outer: number }): number {
+  return pathFade(Math.hypot(a[0] + t * dx, a[1] + t * dy, a[2] + t * dz), window);
+}
+
+function putPair(out: Float64Array, n: number, t: number, a: Vec3, dx: number, dy: number, dz: number, window: { readonly inner: number; readonly outer: number }): number {
+  if ((n > 0 && t - out[2 * (n - 1)]! <= 1e-12) || n >= WINDOW_MAX_PAIRS) return n;
+  out[2 * n] = t;
+  out[2 * n + 1] = fadeOnSegment(a, dx, dy, dz, t, window);
+  return n + 1;
+}
+
+/**
+ * How much an orbit seen edge-on is dimmed: `sinElevation` is the sine of the camera's height
+ * above the orbit's plane as seen from the primary. Within a few degrees of the plane the
+ * ellipse collapses to a line through the bodies; it is kept, fainter, so it reads as a path and
+ * not as a cut across the picture.
+ */
+export const EDGE_ON_FLOOR = 0.35;
+export function edgeOnFade(sinElevation: number): number {
+  const x = Math.min(1, Math.max(0, (Math.abs(sinElevation) - 0.02) / (0.15 - 0.02)));
+  return EDGE_ON_FLOOR + (1 - EDGE_ON_FLOOR) * x * x * (3 - 2 * x);
+}
+
 /** Most points a path may have; `out` must hold three numbers for each. */
 export const CONIC_MAX_POINTS = 513;
 /** An open orbit is drawn out to this many times the larger of the body's distance and four times its closest approach. */

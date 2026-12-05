@@ -337,20 +337,75 @@ export function initQuantity(sim: number, unitId: string, config: QuantityConfig
   return { sim, unitId: unit.id, text: textFor(sim, unit, false, config), dirty: false, focused: false, error: null, notice: null };
 }
 
-type Applied = { readonly ok: true; readonly sim: number; readonly unit: QuantityUnit; readonly notice: string | null } | { readonly ok: false; readonly error: string };
+/** What typed text means for a field: the value to apply (clamped, with the note to show), or why it cannot be applied. */
+export type QuantityCheck = { readonly ok: true; readonly sim: number; readonly unit: QuantityUnit; readonly notice: string | null } | { readonly ok: false; readonly error: string };
 
-/** What the typed text means, or why it means nothing. */
-function applyText(state: QuantityState, config: QuantityConfig): Applied {
-  const parsed = parseQuantity(state.text);
-  if (!parsed) return { ok: false, error: 'This is not a number. Type it like 0.25 or 4.3e6.' };
-  let unit = unitOf(config, state.unitId);
+/** The sentence for text that is not a number at all. */
+export const NOT_A_NUMBER_ERROR = 'This is not a number. Type it like 0.25 or 4.3e6.';
+
+/**
+ * Why a number cannot be taken at all, or null: a field whose least value is zero or more (a
+ * mass, a radius, a distance) refuses a negative number, and one whose least value is above zero
+ * refuses zero, as errors rather than clamps (Rev 4, visitor QA 2026-12-05): "-5 solar masses"
+ * is a mistake to mend, not a value to quietly turn into the smallest mass.
+ */
+function signError(sim: number, unit: QuantityUnit, config: QuantityConfig): string | null {
+  const { min } = config;
+  if (min === undefined || !(min >= 0)) return null;
+  if (sim < 0) return `This cannot be negative. The smallest allowed is ${formatQuantity(min, unit, 6)}.`;
+  if (sim === 0 && min > 0) return `This must be above zero. The smallest allowed is ${formatQuantity(min, unit, 6)}.`;
+  return null;
+}
+
+/**
+ * What `text`, typed into a field showing `unitId`, means: the value to apply in sim units
+ * (clamped into range, with the note that says so), or the error to show. The one check the
+ * Quantity control makes on Enter and on leaving the field; a panel with an input of its own
+ * calls it to get the same messages.
+ */
+export function checkQuantityText(text: string, unitId: string, config: QuantityConfig): QuantityCheck {
+  const parsed = parseQuantity(text);
+  if (!parsed) return { ok: false, error: NOT_A_NUMBER_ERROR };
+  let unit = unitOf(config, unitId);
   if (parsed.unit !== null) {
     const named = findUnit(config.units, parsed.unit);
     if (!named) return { ok: false, error: `"${parsed.unit}" is not a unit offered here.` };
     unit = named;
   }
-  const c = clampQuantity(parsed.value * unit.sim, unit, config);
+  const raw = parsed.value * unit.sim;
+  const bad = signError(raw, unit, config);
+  if (bad) return { ok: false, error: bad };
+  const c = clampQuantity(raw, unit, config);
   return { ok: true, sim: c.sim, unit, notice: c.notice };
+}
+
+/**
+ * Text that may still become a number as the visitor goes on typing: empty, a sign, digits with
+ * a point, an exponent being written, or a number followed by the start of a unit's name.
+ */
+const PARTIAL = /^\s*[+\-−]?(?:\.?|(?:\d+\.?\d*|\.\d+)(?:[eE][+\-]?\d*|\s*[x*×]\s*(?:1(?:0\s*(?:\^\s*[+\-]?\d*|[⁰¹²³⁴-⁹⁺⁻]*))?)?)?\s*[A-Za-z°µ/ ]*)$/;
+
+/**
+ * The error to show while text is being typed, or null: only for text that cannot become a
+ * number however it goes on ("abc", "1,000"), and for a sign the field refuses (a minus sign in
+ * a mass). Text that is merely unfinished ("4.3e", "-") waits for Enter or leaving the field.
+ */
+export function typingError(text: string, unitId: string, config: QuantityConfig): string | null {
+  const parsed = parseQuantity(text);
+  if (!parsed) {
+    if (PARTIAL.test(text)) {
+      // A lone minus sign in a field that refuses negatives is already wrong.
+      return /^\s*[\-−]/.test(text) && config.min !== undefined && config.min >= 0 ? signError(-1, unitOf(config, unitId), config) : null;
+    }
+    return NOT_A_NUMBER_ERROR;
+  }
+  const unit = parsed.unit !== null ? findUnit(config.units, parsed.unit) : unitOf(config, unitId);
+  return signError(parsed.value * (unit ?? unitOf(config, unitId)).sim, unit ?? unitOf(config, unitId), config);
+}
+
+/** What the typed text means, or why it means nothing. */
+function applyText(state: QuantityState, config: QuantityConfig): QuantityCheck {
+  return checkQuantityText(state.text, state.unitId, config);
 }
 
 /** The whole behaviour of a Quantity field. Pure: the control only renders the state it returns. */
@@ -362,7 +417,8 @@ export function reduceQuantity(state: QuantityState, action: QuantityAction, con
       return { ...state, focused: true, text: state.dirty ? state.text : textFor(state.sim, unit, true, config) };
 
     case 'input':
-      return { ...state, text: action.text, dirty: true, error: null, notice: null };
+      // Rev 4: text that cannot become a number, or a sign the field refuses, is marked at once.
+      return { ...state, text: action.text, dirty: true, error: typingError(action.text, state.unitId, config), notice: null };
 
     case 'commit': {
       if (!state.dirty) return state;
@@ -376,9 +432,9 @@ export function reduceQuantity(state: QuantityState, action: QuantityAction, con
       if (!state.dirty) return { ...state, focused: false, error: null, text: textFor(state.sim, unit, false, config) };
       const a = applyText(state, config);
       if (!a.ok) {
-        // Leaving a field with text that cannot be applied puts the value back, and says so.
+        // Leaving a field with text that cannot be applied puts the value back, and says why.
         const kept = formatQuantity(state.sim, unit, config.digits ?? SHOWN_DIGITS);
-        return { ...state, focused: false, dirty: false, error: null, text: textFor(state.sim, unit, false, config), notice: `"${state.text.trim()}" is not a value this field can take. It still holds ${kept}.` };
+        return { ...state, focused: false, dirty: false, error: null, text: textFor(state.sim, unit, false, config), notice: `${a.error} It still holds ${kept}.` };
       }
       return { ...state, sim: a.sim, unitId: a.unit.id, focused: false, dirty: false, error: null, text: textFor(a.sim, a.unit, false, config), notice: a.notice };
     }

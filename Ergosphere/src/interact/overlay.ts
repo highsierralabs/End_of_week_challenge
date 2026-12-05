@@ -8,7 +8,24 @@
 // stays the only reader of input (plan T11). It is hidden from assistive technology, because
 // everything it says is also in the palette and in the app's caption line.
 import './interact.css';
-import { type OverlayModel } from './overlay-model';
+import { type Box, type OverlayModel, readoutPlace } from './overlay-model';
+
+/**
+ * What the read-out keeps clear of: the kit's panels and the shell's boxes and title (plan T14's
+ * class names). One the selector does not know is simply not avoided.
+ */
+const CHROME_SELECTOR = '.ek-panel, .eg-box, .eg-title, .eg-caption';
+
+/** The app's panels and bars that are showing, in the overlay's own coordinates. */
+function chromeRects(root: HTMLElement): Box[] {
+  const origin = root.getBoundingClientRect();
+  const out: Box[] = [];
+  for (const e of Array.from(document.querySelectorAll(CHROME_SELECTOR))) {
+    const b = e.getBoundingClientRect();
+    if (b.width > 0 && b.height > 0) out.push({ x: b.left - origin.left, y: b.top - origin.top, w: b.width, h: b.height });
+  }
+  return out;
+}
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -168,19 +185,8 @@ export function createOverlay(model: () => OverlayModel | null, frame?: (nowMs: 
       }
       readout.style.display = 'block';
       const box = readout.getBoundingClientRect();
-      // Above a finger, by more than a fingertip. Otherwise the box's middle is pushed out from
-      // the body along the given direction, far enough that the box clears the body.
-      const reach = Math.abs(m.readout.awayX) * (box.width / 2) + Math.abs(m.readout.awayY) * (box.height / 2) + 22;
-      let x = m.readout.above ? m.readout.x - box.width / 2 : m.readout.x + m.readout.awayX * reach - box.width / 2;
-      let y = m.readout.above ? m.readout.y - box.height - 56 : m.readout.y + m.readout.awayY * reach - box.height / 2;
-      // A finger near the top edge leaves no room above: go beside it instead.
-      if (m.readout.above && y < 4) {
-        y = Math.min(height - box.height - 4, m.readout.y + 56);
-        x = m.readout.x - box.width / 2;
-      }
-      x = Math.max(4, Math.min(width - box.width - 4, x));
-      y = Math.max(4, Math.min(height - box.height - 4, y));
-      readout.style.transform = `translate(${fixed(x)}px, ${fixed(y)}px)`;
+      const at = readoutPlace(m.readout, box.width, box.height, width, height, chromeRects(root));
+      readout.style.transform = `translate(${fixed(at.x)}px, ${fixed(at.y)}px)`;
     } else if (readout.style.display !== 'none') {
       readout.style.display = 'none';
       lastLines = '';

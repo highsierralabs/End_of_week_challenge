@@ -13,10 +13,13 @@
 import { LENSMAP_MIN_RADIUS_M } from '../../physics/kerr/lensmap';
 import { SPH_MAX_POOLS } from '../../sph/index';
 import { LENS_FULL_RADIUS_M, LENS_REACH_M } from '../bodies/apparent';
-import { GAS_ACCUM_SCALE, GAS_DISPLAY_POWER, GAS_KEY_ABOVE, GAS_KEY_BELOW, GAS_KEY_BLEND, GAS_KEY_GRID, GAS_KEY_MIN, GAS_LOG_TOP, SPLAT_AREA, SPLAT_MIN_RADIUS_PX, SPLAT_PROFILE_POWER, SPLAT_SUPPORT_H } from './physics';
+import { GAS_ACCUM_SCALE, GAS_DECADES, GAS_DISPLAY_POWER, GAS_GAMMA, GAS_SHOULDER, GAS_KEY_BLEND, GAS_KEY_GRID, GAS_KEY_MAX, GAS_KEY_MIN, GAS_TOP, SPLAT_AREA, SPLAT_MIN_RADIUS_PX, SPLAT_PROFILE_POWER, SPLAT_SUPPORT_H } from './physics';
 
 // The fragment shader squares twice: the profile's power is written into it as 4.
 if (SPLAT_PROFILE_POWER !== 4) throw new Error('gas.glsl.ts: the splat profile is written for the power 4');
+
+/** f^GAMMA of physics.ts gasTone: the tone curve's floor. */
+const TONE_FLOOR = Math.pow(10, -GAS_DECADES * GAS_GAMMA);
 
 /** A number as a GLSL float literal. */
 const f = (x: number): string => {
@@ -249,7 +252,7 @@ void main() {
 `;
 
 /**
- * The key of the gas picture: the natural logarithm of the brightest debris radiance (times
+ * The key of the gas picture: the natural logarithm of the brightest debris (largest channel, times
  * GAS_ACCUM_SCALE) over a grid of GAS_KEY_GRID samples, written to a 1 by 1
  * target with alpha GAS_KEY_BLEND under alpha blending, so the key follows the picture over a
  * few dozen frames instead of jumping. Where no gas is seen the key is left as it was.
@@ -271,8 +274,11 @@ void main() {
     for (int i = 0; i < ${GAS_KEY_GRID[0]}; i++) {
       vec2 uv = (vec2(float(i), float(j)) + 0.5) / vec2(${f(GAS_KEY_GRID[0])}, ${f(GAS_KEY_GRID[1])});
       vec4 raw = texelFetch(u_gas, ivec2(uv * u_size), 0);
-      float lum = dot(hdrSafe(raw.rgb), vec3(0.2126, 0.7152, 0.0722));
-      float debris = lum - clamp(hdrSafe(raw.a), 0.0, lum);
+      vec3 rgb = hdrSafe(raw.rgb);
+      float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+      // Brightness as the largest channel (physics.ts gasStretch), less the share of stars still whole.
+      float share = lum > 0.0 ? clamp(hdrSafe(raw.a) / lum, 0.0, 1.0) : 0.0;
+      float debris = max(rgb.r, max(rgb.g, rgb.b)) * (1.0 - share);
       if (debris > ${f(GAS_ACCUM_SCALE * GAS_KEY_MIN)}) {
         sum = n > 0.0 ? max(sum, log(debris)) : log(debris);
         n += 1.0;
@@ -286,7 +292,7 @@ void main() {
 /**
  * The pass that lays the gas's own target over the scene with the display stretch of
  * physics.ts (`gasStretch`): the light of stars still whole as it is, and for the debris the
- * larger of its radiance and a logarithmic scale set by the key. Illustrative; the notes say so.
+ * larger of its brightness and a tone curve set by the key. Illustrative; the notes say so.
  */
 export const GAS_COMPOSITE_FRAG = `#version 300 es
 precision highp float;
@@ -303,15 +309,20 @@ void main() {
   vec4 raw = texelFetch(u_gas, ivec2(gl_FragCoord.xy), 0);
   vec3 c = hdrSafe(raw.rgb) * ${f(1 / GAS_ACCUM_SCALE)};
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  // The light of stars still whole (alpha) is kept as it is; the stretch acts on the rest.
-  float plain = clamp(hdrSafe(raw.a) * ${f(1 / GAS_ACCUM_SCALE)}, 0.0, lum);
-  float debris = lum - plain;
-  // physics.ts gasStretch: the floor sits GAS_KEY_BELOW decades under the key.
-  float logKey = texelFetch(u_key, ivec2(0), 0).r - ${f(Math.log(GAS_ACCUM_SCALE))};
-  float logFloor = clamp(logKey, ${f(Math.log(GAS_KEY_MIN))}, ${f(Math.log(GAS_LOG_TOP))}) - ${f(GAS_KEY_BELOW * Math.LN10)};
-  float scaled = ${f(GAS_LOG_TOP / ((GAS_KEY_BELOW + GAS_KEY_ABOVE) * Math.LN10))} * (log(max(debris, 1.0e-30)) - logFloor);
-  float shown = plain + max(debris, clamp(scaled, 0.0, ${f(GAS_LOG_TOP)}));
-  vec3 outc = lum > 1.0e-30 ? c * (shown / lum) : vec3(0.0);
+  // Brightness is the largest channel (physics.ts gasStretch). The light of stars still whole
+  // (alpha, as a share of the luminance) is kept as it is; the stretch acts on the rest.
+  float val = max(c.r, max(c.g, c.b));
+  float share = lum > 1.0e-30 ? clamp(hdrSafe(raw.a) * ${f(1 / GAS_ACCUM_SCALE)} / lum, 0.0, 1.0) : 0.0;
+  float plain = val * share;
+  float debris = val - plain;
+  // physics.ts gasStretch and gasTone: an optically thin tone curve of the debris over the key.
+  float logKey = clamp(texelFetch(u_key, ivec2(0), 0).r - ${f(Math.log(GAS_ACCUM_SCALE))}, ${f(Math.log(GAS_KEY_MIN))}, ${f(Math.log(GAS_KEY_MAX))});
+  float x = debris > 0.0 ? debris * exp(-logKey) : 0.0;
+  float xg = x > 0.0 ? pow(x, ${f(GAS_GAMMA)}) : 0.0;
+  float s = max((xg - ${f(TONE_FLOOR)}) * ${f(1 / (1 - TONE_FLOOR))}, 0.0);
+  float tone = ${f(GAS_TOP)} * s * inversesqrt(1.0 + s * s * ${f(1 / (GAS_SHOULDER * GAS_SHOULDER))});
+  float shown = plain + max(debris, tone);
+  vec3 outc = val > 1.0e-30 ? c * (shown / val) : vec3(0.0);
   o_colour = vec4(hdrSafe(outc), 0.0);
 }
 `;

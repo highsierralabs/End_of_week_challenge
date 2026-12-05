@@ -164,13 +164,23 @@
   box-shadow: inset 0 calc(-2 * var(--rule-w)) 0 var(--c-danger);
 }
 .ek-q__msg {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
   margin-top: var(--sp-2);
   color: var(--c-text-dim);
   font-size: var(--fs-xs);
   line-height: var(--lh-tight);
 }
 .ek-q__msg:empty { margin-top: 0; }
+.ek-q__msgicon { --icon: 14px; }
 .ek-q__msg--error { color: var(--c-danger); }
+/* A value the field changed for the visitor (clamped into range, or put back): said in the accent
+   colour with the field's edge marked, so it is not missed (Rev 4). */
+.ek-q__msg--note { color: var(--c-accent); }
+.ek-q[data-noted] .ek-q__field {
+  box-shadow: inset 0 calc(-2 * var(--rule-w)) 0 var(--c-accent);
+}
 .ek-q__hint {
   margin-top: var(--sp-2);
   color: var(--c-text-faint);

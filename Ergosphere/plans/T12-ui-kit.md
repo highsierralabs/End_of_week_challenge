@@ -228,3 +228,34 @@ Decisions.
 Decision log of Rev 3:
 
 - 2026-12-05 (Rev 3). The key step grows by whole steps rather than jumping to the next rounded value, so Shift (a tenth of a step) still moves by the least amount that shows.
+
+## Rev 4 (2026-12-05): input feedback in Quantity (visitor QA, finding 4)
+
+- **Errors while typing.** `reduceQuantity` marks the field on `input` (not only on Enter) when
+  the text can never become a number ("abc", "1,000"; new `typingError`, which waits on text that
+  is only unfinished, such as "4.3e" or "-"), and when a field refuses the sign.
+- **Sign errors, not clamps.** A field whose `min` is 0 or more refuses a negative number, and
+  one whose `min` is above 0 refuses zero, as errors with the smallest allowed value in the
+  message ("This cannot be negative. The smallest allowed is 1 solar mass."). Values merely out
+  of range are still clamped.
+- **A clear note when a value is changed for the visitor.** A clamp, or invalid text put back on
+  leaving the field (which now says why), shows in the accent colour with an info icon and the
+  field's edge marked (`data-noted`); errors keep the red mark, an alert icon and `aria-invalid`.
+- **One check for everyone.** `checkQuantityText(text, unitId, config)` (exported from the kit,
+  with `typingError`, `NOT_A_NUMBER_ERROR` and the type `QuantityCheck`) is the check Enter and
+  leaving the field make; a panel with an input of its own calls it to get the same messages.
+- **For the editor (T15).** Give every `<Quantity>` the `min` (and `max`) of what it edits, for
+  example `min={MASS_MIN}` for a mass and `min={0}` for a radius or distance: the kit then
+  refuses text, a negative mass and a zero mass with the messages above, notes clamps, and
+  `onChange` only ever receives a valid, in-range value.
+- **Panels.** `.ek-panel__body` has one column `minmax(0, 1fr)` and no sideways scroll, and a
+  segmented choice wraps onto a second row instead of widening its panel (the throw palette
+  scrolled sideways at 1440 px).
+- Checks: `tests/ui/kit/quantity-core.test.ts` (sign errors, typing errors, `checkQuantityText`).
+  `npm run check:task -- T12`: PASS (3 files, 79 tests).
+
+Decision log of Rev 4:
+
+- 2026-12-05 (Rev 4). A negative number in a field whose least value is zero or more is an error, not a clamp: "-5 solar masses" is a mistake to mend, and clamping it to the least mass hid it.
+- 2026-12-05 (Rev 4). Leaving a field with bad text still puts the value back (not an error left on a valid number), but the note now says why and is drawn in the accent colour.
+- 2026-12-05 (Rev 4). Panel bodies are one `minmax(0, 1fr)` column: grid items no longer widen a panel to their min-content width.

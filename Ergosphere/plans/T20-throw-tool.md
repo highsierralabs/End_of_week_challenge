@@ -166,6 +166,30 @@ holds the thing; there is no barrel.
 - **After.** The repro gives captured = false; inward at 0.3 c and outward at 0.1 c (bound) give
   true, and the predictor agrees on both (`tests/interact/snaps.test.ts`).
 
+### Rev 3 (2026-12-05): where a star starts, and the palette's layout (visitor QA, finding 2)
+
+- **Defect.** A Sun-like star thrown at a hole of 10 solar masses from a press 40 M out was pushed
+  only just clear of the hole along the ray (`clearPlacement`, the star's own radius of about
+  48,000 M), so it started inside its own tidal radius (about 103,000 M) with the camera almost
+  inside it: its surface filled the view as a flat grey wash (QA `13-own-t9`; reproduced:
+  `shots/qa2/before-own-t3.png`, star placed 486,351 sim lengths out).
+- **Fix.** `keepOutsideTidal` (`src/interact/tidal-start.ts`) moves a star's start straight out
+  from the hole that pulls hardest there to TIDAL_START_RADII = 3 tidal radii (T21's
+  `tidalRadius`), before the body clearance; the numbers form does the same, but still refuses a
+  place inside a body as typed. The read-out and the caption say "Started 3 tidal radii from ...:
+  any closer, the star would already be coming apart."
+- **Read-out box.** `readoutPlace` (overlay-model.ts) tries places round the body (or round the
+  pointer when the body is off the canvas or under a panel), beside each panel and bar, and takes
+  the one nearest that covers least of the app's panels and bars; it no longer hides under the
+  palette or prints over the title.
+- **Palette.** One `minmax(0, 1fr)` column; with the kit's fix (T12 Rev 4) the segmented choices
+  wrap instead of scrolling the palette sideways.
+- **After** (`shots/qa2/after-own-aiming.png`, `after-own-t9.png`, `after-sgr-aiming.png`,
+  `phone-own-aiming.png`, 1440 by 900 and 412 by 915): the star starts at 3,081,675 sim lengths
+  (3.0 tidal radii) and shows as a disc of about 9 degrees; no wash; the read-out sits by the
+  pointer clear of the palette; the palette fits.
+- `npm run check:task -- T20`: PASS (7 files, 111 tests).
+
 ## Decision log
 
 - 2026-12-04. The predicted path is the simulation's own integrator on a copy of the world with
@@ -225,3 +249,5 @@ holds the thing; there is no barrel.
 - 2026-12-04. Drag length is measured against local circular speed, not in absolute units: the
   same gesture must make sense beside a stellar hole and across a planetary system.
 - 2026-12-05. Rev 2: direction and boundness decide capture below the critical angular momentum; the radial direction is rel . vel (exact without spin, a^2/(2r) off with it).
+- 2026-12-05. Rev 3: a thrown star starts at three tidal radii of the hole, moved straight out in the working plane, not refused: the visitor still gets the throw they aimed, from where it can begin whole.
+- 2026-12-05. Rev 3: the read-out box anchors on the pointer when the body is off the canvas or hidden under a panel, and avoids the kit's panels and the shell's boxes by their class names (`.ek-panel`, `.eg-box`, `.eg-title`, `.eg-caption`).

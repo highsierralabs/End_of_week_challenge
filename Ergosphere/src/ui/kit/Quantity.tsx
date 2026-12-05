@@ -272,7 +272,7 @@ export function Quantity(props: QuantityProps) {
   const offerMenu = unitDisplay === 'menu' && units.length > 1;
 
   return (
-    <div class={cx('ek-q', `ek-q--${layout}`, props.class)} data-invalid={s.error ? 'true' : undefined} data-disabled={disabled ? 'true' : undefined}>
+    <div class={cx('ek-q', `ek-q--${layout}`, props.class)} data-invalid={s.error ? 'true' : undefined} data-noted={!s.error && s.notice ? 'true' : undefined} data-disabled={disabled ? 'true' : undefined}>
       <label
         for={`${id}-i`}
         class={hideLabel ? 'ek-sr' : cx('ek-q__label', canScrub && 'ek-q__label--scrub')}
@@ -334,7 +334,11 @@ export function Quantity(props: QuantityProps) {
             onGesture={setBusy}
           />
         )}
-        <div id={`${id}-m`} class={cx('ek-q__msg', s.error && 'ek-q__msg--error')} role="status">{message}</div>
+        {/* Rev 4: an error (red, the field marked) or a note that the value was changed for the visitor (a clamp, text put back), never quiet. */}
+        <div id={`${id}-m`} class={cx('ek-q__msg', s.error ? 'ek-q__msg--error' : s.notice && 'ek-q__msg--note')} role="status">
+          {message && <Icon name={s.error ? 'alert' : 'info'} class="ek-q__msgicon" />}
+          {message}
+        </div>
         {hint && <div id={`${id}-h`} class="ek-q__hint">{hint}</div>}
       </div>
     </div>

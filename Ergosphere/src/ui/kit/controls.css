@@ -176,12 +176,15 @@
   line-height: var(--lh-tight);
 }
 
-/* Segmented choice. Each item is the full control height, so each is a full touch target. */
+/* Segmented choice. Each item is the full control height, so each is a full touch target.
+   Too many options for the width wrap onto a second row instead of pushing the panel wider
+   (the throw palette scrolled sideways at 1440 px, visitor QA 2026-12-05). */
 .ek-seg {
   display: inline-flex;
+  flex-wrap: wrap;
   box-sizing: border-box;
   max-width: 100%;
-  height: var(--ctl-h);
+  min-height: var(--ctl-h);
   border-radius: var(--r-2);
   background: var(--c-well);
   box-shadow: inset 0 0 0 var(--rule-w) var(--c-rule);
@@ -194,7 +197,8 @@
   gap: var(--sp-3);
   box-sizing: border-box;
   min-width: var(--hit);
-  height: 100%;
+  max-width: 100%;
+  height: var(--ctl-h);
   margin: 0;
   padding: 0 var(--sp-4);
   border: 0;

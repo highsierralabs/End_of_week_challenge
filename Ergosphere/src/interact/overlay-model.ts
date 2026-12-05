@@ -55,9 +55,10 @@ export interface OverlayModel {
   /**
    * The read-out and where it goes. `above` (a finger): over the point, clear of the hand.
    * Otherwise beside the point, on the side (`awayX`, `awayY`, a unit vector) that the throw is
-   * not aimed at, so the box never covers what the visitor is aiming for.
+   * not aimed at, so the box never covers what the visitor is aiming for. `alt` is the pointer,
+   * used instead when the point is off the canvas (`readoutPlace`).
    */
-  readonly readout: (Pt & { readonly lines: readonly string[]; readonly above: boolean; readonly awayX: number; readonly awayY: number }) | null;
+  readonly readout: (Pt & { readonly lines: readonly string[]; readonly above: boolean; readonly awayX: number; readonly awayY: number; readonly alt?: Pt | null }) | null;
   /** The label of the predicted path, shown under the read-out. */
   readonly note: string | null;
 }
@@ -226,13 +227,72 @@ function aimShapes(aim: Aim, prediction: Prediction | null, s: Scene, merging: b
 /** Where the read-out goes: above a finger so the hand does not cover it; else beside the body, away from the arrow. */
 function readoutAt(pointer: { readonly x: number; readonly y: number; readonly touch: boolean } | null, body: Pt | null, arrow: OverlayModel['arrow'], lines: readonly string[]): OverlayModel['readout'] {
   if (lines.length === 0) return null;
-  if (pointer?.touch) return { x: pointer.x, y: pointer.y, lines, above: true, awayX: 0, awayY: -1 };
+  if (pointer?.touch) return { x: pointer.x, y: pointer.y, lines, above: true, awayX: 0, awayY: -1, alt: null };
   const at = body ?? pointer;
   if (!at) return null;
   const n = arrow ? Math.hypot(arrow.x2 - arrow.x1, arrow.y2 - arrow.y1) : 0;
   // With no arrow (a press, a body at rest): below and to the right.
   const away = arrow && n > 0 ? { x: -(arrow.x2 - arrow.x1) / n, y: -(arrow.y2 - arrow.y1) / n } : { x: Math.SQRT1_2, y: Math.SQRT1_2 };
-  return { x: at.x, y: at.y, lines, above: false, awayX: away.x, awayY: away.y };
+  return { x: at.x, y: at.y, lines, above: false, awayX: away.x, awayY: away.y, alt: body && pointer ? { x: pointer.x, y: pointer.y } : null };
+}
+
+/** A box on the canvas, CSS pixels from its top left corner. */
+export interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+const overlapArea = (a: Box, b: Box): number =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+/** Gap between the read-out and the point it describes, CSS pixels; above a finger, more than a fingertip. */
+const READOUT_GAP = 22;
+const READOUT_FINGER_GAP = 56;
+
+/**
+ * Where the read-out box (`w` by `h`) goes on a canvas `width` by `height` (visitor QA,
+ * 2026-12-05: it was laid under the throw palette and, for a body placed off the canvas, over the
+ * app's title). Its anchor is the body, or the pointer when the body is off the canvas. Several
+ * places round the anchor are tried, the preferred first (above a finger; else out along the
+ * given direction, then right, left, below, above), each kept on the canvas, and the one that
+ * covers least of the app's panels and bars (`chrome`) and of the anchor itself is taken.
+ */
+export function readoutPlace(r: NonNullable<OverlayModel['readout']>, w: number, h: number, width: number, height: number, chrome: readonly Box[]): { readonly x: number; readonly y: number } {
+  const on = (p: Pt): boolean => p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height;
+  // A point under a panel cannot be seen either: the box then goes by the pointer.
+  const hidden = (p: Pt): boolean => chrome.some((c) => p.x >= c.x && p.x <= c.x + c.w && p.y >= c.y && p.y <= c.y + c.h);
+  const anchor: Pt = (on(r) && !hidden(r)) || !r.alt ? r : r.alt;
+  const ax = Math.max(0, Math.min(width, anchor.x));
+  const ay = Math.max(0, Math.min(height, anchor.y));
+  const right = { x: ax + READOUT_GAP, y: ay - h / 2 };
+  const left = { x: ax - READOUT_GAP - w, y: ay - h / 2 };
+  const below = { x: ax - w / 2, y: ay + (r.above ? READOUT_FINGER_GAP : READOUT_GAP) };
+  const above = { x: ax - w / 2, y: ay - h - (r.above ? READOUT_FINGER_GAP : READOUT_GAP) };
+  const reach = Math.abs(r.awayX) * (w / 2) + Math.abs(r.awayY) * (h / 2) + READOUT_GAP;
+  const along = { x: ax + r.awayX * reach - w / 2, y: ay + r.awayY * reach - h / 2 };
+  const tries = r.above ? [above, below, right, left] : [along, right, left, below, above];
+  // And beside each panel, at the anchor's height or level: a box pushed just clear of it.
+  for (const c of chrome) {
+    tries.push({ x: c.x + c.w + 8, y: ay - h / 2 }, { x: c.x - w - 8, y: ay - h / 2 }, { x: ax - w / 2, y: c.y + c.h + 8 });
+  }
+  const self: Box = { x: ax - 14, y: ay - 14, w: 28, h: 28 };
+  let best = { x: 4, y: 4 };
+  let bestScore = Infinity;
+  for (const t of tries) {
+    const x = Math.max(4, Math.min(width - w - 4, t.x));
+    const y = Math.max(4, Math.min(height - h - 4, t.y));
+    const boxNow: Box = { x, y, w, h };
+    // Covering a panel or the point itself costs most; among clear places, the nearest wins.
+    let score = 10 * overlapArea(boxNow, self) + 0.5 * Math.hypot(x + w / 2 - ax, y + h / 2 - ay);
+    for (const c of chrome) score += overlapArea(boxNow, c);
+    if (score < bestScore - 1e-9) {
+      best = { x, y };
+      bestScore = score;
+    }
+  }
+  return best;
 }
 
 /** Everything the throw tool draws this frame. */

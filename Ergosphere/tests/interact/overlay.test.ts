@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { type Vec3 } from '../../src/contracts/math';
 import { type AppServices } from '../../src/contracts/ui';
 import { AU_M, SIM_LENGTH_M } from '../../src/contracts/units';
-import { EMPTY_MODEL, PATH_LABEL, arrowShape, gridShapes, lengthUnit, pathShapes, polylines, selectOverlay, throwOverlay } from '../../src/interact/overlay-model';
+import { EMPTY_MODEL, PATH_LABEL, arrowShape, gridShapes, lengthUnit, pathShapes, polylines, readoutPlace, selectOverlay, throwOverlay } from '../../src/interact/overlay-model';
 import { createPredictor } from '../../src/interact/predict';
 import { createSelectSession } from '../../src/interact/select-session';
 import { createThrowSession } from '../../src/interact/session';
@@ -187,5 +187,45 @@ describe('the select tool\'s drawing', () => {
     expect(rest.handle).toBeNull();
     expect(rest.arrow).toBeNull();
     expect(rest.highlights.length).toBe(1);
+  });
+});
+
+describe('where the read-out box goes (visitor QA, 2026-12-05)', () => {
+  const W = 1440;
+  const H = 900;
+  const palette = { x: 86, y: 54, w: 320, h: 506 };
+  const overlaps = (a: { x: number; y: number }, w: number, h: number, b: { x: number; y: number; w: number; h: number }): boolean =>
+    a.x < b.x + b.w && a.x + w > b.x && a.y < b.y + b.h && a.y + h > b.y;
+
+  it('keeps out from under a panel: a body just right of the palette, aimed right, gets its box on the right', () => {
+    // Aimed right, the preferred side is left (away from the arrow), which is under the palette.
+    const r = { x: 440, y: 300, lines: ['Speed'], above: false, awayX: -1, awayY: 0, alt: null };
+    const at = readoutPlace(r, 240, 120, W, H, [palette]);
+    expect(overlaps(at, 240, 120, palette)).toBe(false);
+    expect(at.x).toBeGreaterThan(440);
+  });
+
+  it('follows the pointer when the body is off the canvas, instead of sticking in a corner', () => {
+    const r = { x: -9000, y: -4000, lines: ['Speed'], above: false, awayX: 1, awayY: 0, alt: { x: 700, y: 400 } };
+    const at = readoutPlace(r, 240, 120, W, H, []);
+    // Beside the pointer, not over it, and nowhere near the corner.
+    expect(Math.hypot(at.x + 120 - 700, at.y + 60 - 400)).toBeLessThan(200);
+    expect(overlaps(at, 240, 120, { x: 690, y: 390, w: 20, h: 20 })).toBe(false);
+  });
+
+  it('goes by the pointer when the body is hidden under a panel, and never covers the panel', () => {
+    // As seen at 1440 by 900: a star moved out to three tidal radii lands under the palette.
+    const r = { x: 340, y: 165, lines: ['Speed'], above: false, awayX: -0.99, awayY: -0.16, alt: { x: 620, y: 340 } };
+    const at = readoutPlace(r, 290, 122, W, H, [palette]);
+    expect(overlaps(at, 290, 122, palette)).toBe(false);
+    expect(Math.hypot(at.x + 145 - 620, at.y + 61 - 340)).toBeLessThan(260);
+  });
+
+  it('above a finger first, beside it when the top edge leaves no room', () => {
+    const r = { x: 200, y: 400, lines: ['Speed'], above: true, awayX: 0, awayY: -1, alt: null };
+    const at = readoutPlace(r, 240, 120, 412, 915, []);
+    expect(at.y + 120).toBeLessThanOrEqual(400 - 56 + 1e-9);
+    const top = readoutPlace({ ...r, y: 60 }, 240, 120, 412, 915, []);
+    expect(top.y).toBeGreaterThan(60);
   });
 });

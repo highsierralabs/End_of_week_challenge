@@ -7,7 +7,7 @@ import { STAR_DISC_MEAN } from '../../../src/render/bodies/appearance';
 import { R_SUN_M, SIM_LENGTH_M, T_EFF_SUN_K } from '../../../src/contracts/units';
 import { fluidUnits, internalEnergyFromKelvin, sampleStar, sphKernel } from '../../../src/physics/tidal/index';
 import {
-  EMISSIVITY, GAS_KEY_ABOVE, GAS_KEY_BELOW, GAS_LOG_TOP, gasDisplayKelvin, gasDoppler, gasEmissivity, gasGravityShift, gasKelvin, gasStretch,
+  EMISSIVITY, GAS_DECADES, GAS_TOP, gasDisplayKelvin, gasTone, gasDoppler, gasEmissivity, gasGravityShift, gasKelvin, gasStretch,
   particleFlux, poolReference, sphereFlux, splatProfile, SPLAT_AREA, SPLAT_SUPPORT_H, starSurfaceLuminance,
 } from '../../../src/render/gas/physics';
 
@@ -110,13 +110,22 @@ describe('the splat', () => {
 });
 
 describe('the display stretch', () => {
-  it('keeps the light of stars still whole and lifts faint debris on a log scale set by the key', () => {
+  it('keeps the light of stars still whole and shows debris as optically thin light under the key', () => {
     expect(gasStretch(8, 8, 1e-3)).toBeCloseTo(8, 12);
     expect(gasStretch(0, 0, 1)).toBe(0);
-    // Debris at the key shows at TOP * BELOW / (BELOW + ABOVE).
-    expect(gasStretch(1e-4, 0, 1e-4)).toBeCloseTo((GAS_LOG_TOP * GAS_KEY_BELOW) / (GAS_KEY_BELOW + GAS_KEY_ABOVE), 9);
-    // Below the floor nothing is added; brighter than the top, the radiance itself.
-    expect(gasStretch(1e-9, 0, 1e-4)).toBeCloseTo(1e-9, 15);
+    // At the key the curve is near its top but below it: dense knots saturate, they do not clip.
+    const atKey = gasStretch(1e-4, 0, 1e-4);
+    expect(atKey).toBeGreaterThan(0.6 * GAS_TOP);
+    expect(atKey).toBeLessThan(GAS_TOP);
+    // A hundredth of the key (thin gas round the stream) adds well under a third of the top:
+    // the stars and the hole's shadow show through it (visitor QA, 2026-12-05).
+    expect(gasStretch(1e-6, 0, 1e-4)).toBeLessThan(0.33 * GAS_TOP);
+    // GAS_DECADES under the key nothing is added; brighter than the curve, the radiance itself.
+    expect(gasTone(10 ** -GAS_DECADES)).toBeCloseTo(0, 12);
+    // Half the column (the gas in front of the hole; the rest is hidden behind it) shows clearly
+    // darker than the whole column round it, so the shadow reads through the gas.
+    expect(gasTone(0.5) / gasTone(1)).toBeLessThan(0.8);
+    expect(gasStretch(1e-4 * 10 ** -(GAS_DECADES + 0.1), 0, 1e-4)).toBeCloseTo(1e-4 * 10 ** -(GAS_DECADES + 0.1), 12);
     expect(gasStretch(5, 0, 1e-4)).toBe(5);
     let last = 0;
     for (let e = -12; e <= 1; e += 0.25) {
@@ -124,5 +133,16 @@ describe('the display stretch', () => {
       expect(v).toBeGreaterThanOrEqual(last);
       last = v;
     }
+  });
+
+  it('keeps a lone splat soft: no flat top and no rim', () => {
+    // Under the logarithmic stretch used until Rev 4 a splat whose peak sat at the key was
+    // shown above half its peak out to 0.85 of its reach (a flat disc with a rim). Now the
+    // half-brightness radius stays inside 0.7 of the reach (the kernel's own is 0.4).
+    const peak = gasTone(1);
+    let half = 0;
+    for (let x = 0; x < 1; x += 1e-3) if (gasTone(splatProfile(x)) >= 0.5 * peak) half = x;
+    console.log(`lone splat at the key: half brightness at ${half.toFixed(3)} of its reach`);
+    expect(half).toBeLessThan(0.7);
   });
 });

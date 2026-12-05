@@ -122,7 +122,7 @@ export function DisruptionView({ app }: { readonly app: AppServices }) {
   return (
     <div class="tde">
       <PanelSection title={name(bodyId)}>
-        {encounter && <p class="tde-text" role="status">{fateText(encounter)}</p>}
+        {encounter && <p class="tde-text" role="status">{fateText(encounter, budget && budget.total > 0 ? { whole: budget.shares.core, passed: sinceClosest !== null && sinceClosest > 0 } : null)}</p>}
         <DataList label="The encounter">
           {rt > 0 && <DataRow label="Tidal radius" value={app.format(rt, 'length')} note={holeMass > 0 ? `about ${(rt / holeMass).toFixed(0)} M` : undefined} />}
           {encounter && <DataRow label="Penetration factor" value={betaText(encounter.beta)} note="tidal radius over closest approach" />}

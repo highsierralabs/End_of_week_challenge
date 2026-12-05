@@ -10,6 +10,8 @@ import { elementsFromState } from '../../src/physics/orbits/kepler';
 import { tools as selectTools } from '../../src/interact/select/tool';
 import { SHOWER_LABEL, THROW_LABEL, createThrowSession, showerPattern, throwSessionFor } from '../../src/interact/session';
 import { DRAG_CIRCULAR_PX } from '../../src/interact/speed';
+import { TIDAL_START_RADII } from '../../src/interact/tidal-start';
+import { tidalRadius } from '../../src/physics/tidal/tidal';
 import { tools as throwTools } from '../../src/interact/throw/tool';
 import { tools as registered } from '../../src/registry/tools';
 import { FLUID_FEATURE } from '../../src/interact/kinds';
@@ -150,6 +152,8 @@ describe('a throw by pointer', () => {
   it('never places a body inside the horizon: it is moved out along the line of sight, and says so', () => {
     const t = sgr();
     const s = createThrowSession(t.app);
+    // A planet: a star this close is first moved out to a few tidal radii (the next test).
+    s.choice.value = { kind: 'planet', type: 'earth-like' };
     s.pointer(hoverAt(401, 300));
     expect(s.hover.peek()?.pushedBy).toBe('Sagittarius A*');
     s.pointer(pointer('down', 401, 300));
@@ -160,6 +164,29 @@ describe('a throw by pointer', () => {
     expect(norm(p.aim.pos)).toBeGreaterThan(2 * M + p.spec.radius);
     expect(p.aim.pos[2]).toBeGreaterThan(0);
     expect(p.aim.pos[0]).toBeCloseTo(SCALE, 3);
+    s.cancel();
+  });
+
+  it('starts a star outside three of its tidal radii, straight out from the hole, and says so (visitor QA, 2026-12-05)', () => {
+    const t = sgr();
+    const s = createThrowSession(t.app);
+    // 20 pixels right of the hole: 10 M out, inside the Sun's tidal radius about Sgr A*
+    // (r_t = R (M / m)^(1/3), physics/tidal/tidal.ts: about 18 M here).
+    s.pointer(pointer('down', 420, 300));
+    const p = s.preview.peek()!;
+    const rt = tidalRadius(M, p.spec.mass, p.spec.radius);
+    expect(rt / M).toBeGreaterThan(15);
+    expect(norm(p.aim.pos)).toBeCloseTo(TIDAL_START_RADII * rt, 0);
+    // Straight out along +x, in the working plane (z = 0).
+    expect(p.aim.pos[1]).toBeCloseTo(0, 3);
+    expect(p.aim.pos[2]).toBeCloseTo(0, 3);
+    expect(p.tidalBy).toBe('Sagittarius A*');
+    expect(p.lines.join(' ')).toMatch(/Started 3 tidal radii from Sagittarius A\*/);
+    s.cancel();
+    // A press far enough out is left where it is.
+    s.pointer(pointer('down', 560, 300));
+    expect(s.preview.peek()!.tidalBy).toBeNull();
+    expect(s.preview.peek()!.aim.pos[0]).toBeCloseTo(80 * M, 3);
     s.cancel();
   });
 

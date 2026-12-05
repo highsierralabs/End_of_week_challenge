@@ -23,7 +23,7 @@ import { lensingHoles } from '../bodies/pack';
 import { apparentRadiusPx, createFlatView, pixelScale, projectRel, setFlatView } from '../bodies/view';
 import { anchorOf, createAnchor } from './anchors';
 import { DASH_SLOTS, LineBatch, writeDash } from './lines';
-import { CONIC_MAX_POINTS, conicPath, primaryOf, type ConicPath } from './orbitPath';
+import { CONIC_MAX_POINTS, PATH_INNER_WIDE, WINDOW_MAX_PAIRS, conicPath, edgeOnFade, pathWindow, primaryOf, segmentInWindow, type ConicPath } from './orbitPath';
 import { circlePoints, ergosphereMesh, ergosphereWire, holeRings, horizonWire, planGrid, tidalRing, type HoleRings, type Wire } from './overlayGeometry';
 import { DASH_STYLES, LINE_FRAG, LINE_VERT, SHELL_FRAG, SHELL_VERT } from './overlays.glsl';
 
@@ -60,6 +60,8 @@ export const BACK_FADE = 0.3;
 export const MAX_DIAGRAM_HOLES = 2 * MAX_HOLES;
 /** Bodies smaller than this many pixels get a marker ring of this radius (CSS pixels). */
 const MARKER_RING_PX = 7;
+/** Radius in CSS pixels of the dot that marks a planet too small to see (Rev 4). */
+export const PLANET_DOT_PX = 3;
 const SOLID = 0;
 
 const styleOf = (key: OverlayKey): number => OVERLAY_KEYS.indexOf(key) + 1;
@@ -121,6 +123,9 @@ function createOverlays(gfx: Gfx): RenderLayer {
   const normal: [number, number, number] = [0, 0, 1];
   const relPos: [number, number, number] = [0, 0, 0];
   const relVel: [number, number, number] = [0, 0, 0];
+  const segA: [number, number, number] = [0, 0, 0];
+  const segB: [number, number, number] = [0, 0, 0];
+  const segPairs = new Float64Array(2 * WINDOW_MAX_PAIRS);
   let seenRev = -1;
 
   const diagramOf = (id: string, hole: Parameters<typeof holeFrame>[0]): HoleDiagram => {
@@ -440,8 +445,64 @@ function createOverlays(gfx: Gfx): RenderLayer {
           }
           conicPath(relPos, relVel, mu, conic, conicInfo);
           if (conicInfo.count < 2) continue;
-          pen('orbitPaths', selected ? 1 : 0.6, half);
-          drawPoints(conic, conicInfo.count, (s[b + OFF_POS] ?? 0) - view.cx, (s[b + OFF_POS + 1] ?? 0) - view.cy, (s[b + OFF_POS + 2] ?? 0) - view.cz);
+          // Rev 4: a path far larger than the view is a stub round the body, and one seen edge-on is fainter (orbitPath.ts).
+          const bx = (s[a + OFF_POS] ?? 0) - view.cx;
+          const by = (s[a + OFF_POS + 1] ?? 0) - view.cy;
+          const bz = (s[a + OFF_POS + 2] ?? 0) - view.cz;
+          let extent = 0;
+          for (let q = 0; q < conicInfo.count; q++) {
+            extent = Math.max(extent, Math.hypot(conic[q * 3]! - relPos[0], conic[q * 3 + 1]! - relPos[1], conic[q * 3 + 2]! - relPos[2]));
+          }
+          // Measured against the nearer of the body and what the camera looks at: a body flung far
+          // off is still drawn at the scale of the picture, not of its own distance.
+          const viewed = Math.hypot(ctx.frame.origin[0] - view.cx, ctx.frame.origin[1] - view.cy, ctx.frame.origin[2] - view.cz);
+          let scaleOf = viewed > 0 ? Math.min(Math.hypot(bx, by, bz), viewed) : Math.hypot(bx, by, bz);
+          // An open path (the body is leaving, or only passing its primary) is drawn round the
+          // body at the scale of its own distance from the primary: its arms are near-straight
+          // lines that would otherwise run across the whole picture (the planets swung by the
+          // intruding hole, visitor QA 2026-12-05).
+          if (!conicInfo.closed) scaleOf = Math.min(scaleOf, Math.hypot(relPos[0], relPos[1], relPos[2]) / PATH_INNER_WIDE);
+          const reachWin = pathWindow(extent, scaleOf);
+          const px = (s[b + OFF_POS] ?? 0) - view.cx;
+          const py = (s[b + OFF_POS + 1] ?? 0) - view.cy;
+          const pz = (s[b + OFF_POS + 2] ?? 0) - view.cz;
+          const hx = relPos[1] * relVel[2] - relPos[2] * relVel[1];
+          const hy = relPos[2] * relVel[0] - relPos[0] * relVel[2];
+          const hz = relPos[0] * relVel[1] - relPos[1] * relVel[0];
+          const hl = Math.hypot(hx, hy, hz);
+          const pl = Math.hypot(px, py, pz);
+          const sinElevation = hl > 0 && pl > 0 ? (hx * px + hy * py + hz * pz) / (hl * pl) : 1;
+          pen('orbitPaths', (selected ? 1 : 0.6) * edgeOnFade(selected ? 1 : sinElevation), half);
+          if (!Number.isFinite(reachWin.outer)) {
+            drawPoints(conic, conicInfo.count, px, py, pz);
+            continue;
+          }
+          // A long path: each piece cut to the window round the body, faded by true distance
+          // (the vertices of a huge orbit lie far apart, so a fade per vertex would not show).
+          const u = view.unit;
+          let open = false;
+          for (let q = 0; q + 1 < conicInfo.count; q++) {
+            for (let c = 0; c < 3; c++) {
+              segA[c] = conic[q * 3 + c]! - relPos[c]!;
+              segB[c] = conic[(q + 1) * 3 + c]! - relPos[c]!;
+            }
+            const pairs = segmentInWindow(segA, segB, reachWin, segPairs);
+            if (pairs === 0) {
+              open = false;
+              continue;
+            }
+            for (let k = 0; k < pairs; k++) {
+              const t = segPairs[2 * k]!;
+              const fade = segPairs[2 * k + 1]!;
+              const x = (px + relPos[0] + segA[0] + t * (segB[0] - segA[0])) / u;
+              const y = (py + relPos[1] + segA[1] + t * (segB[1] - segA[1])) / u;
+              const z = (pz + relPos[2] + segA[2] + t * (segB[2] - segA[2])) / u;
+              // Carry on from the last piece when this one starts where that one ended, so the dashes run on.
+              if (k === 0 && !(open && t <= 1e-12)) batch.moveTo(x, y, z, fade);
+              else batch.lineTo(x, y, z, fade);
+            }
+            open = segPairs[2 * (pairs - 1)]! >= 1 - 1e-12;
+          }
         }
       }
 
@@ -457,8 +518,17 @@ function createOverlays(gfx: Gfx): RenderLayer {
         const g = linearToSrgb(tint[1]!);
         const b = linearToSrgb(tint[2]!);
         if (small && anchor.radiusPx < PLANET_MIN_PX) {
-          batch.pen(r, g, b, 0.8, SOLID, Math.max(0.5, 0.6 * scale));
-          batch.circle2(anchor.px, anchor.py, MARKER_RING_PX * scale, 24);
+          if (meta.kind === 'planet') {
+            // Rev 4 (visitor QA, 2026-12-05): a planet reads as a small filled dot of its colour,
+            // not a hollow ring; the ring is for the selection. A circle of half the dot's radius
+            // drawn with a stroke as wide as the dot fills it.
+            const dot = PLANET_DOT_PX * scale;
+            batch.pen(r, g, b, 1, SOLID, dot / 2);
+            batch.circle2(anchor.px, anchor.py, dot / 2, 12);
+          } else {
+            batch.pen(r, g, b, 0.8, SOLID, Math.max(0.5, 0.6 * scale));
+            batch.circle2(anchor.px, anchor.py, MARKER_RING_PX * scale, 24);
+          }
         }
         if (meta.kind === 'probe') {
           const size = 5 * scale;

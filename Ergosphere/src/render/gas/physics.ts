@@ -289,41 +289,59 @@ export function splatProfile(x: number): number {
 export const GAS_ACCUM_SCALE = 2048;
 
 /**
- * The display stretch of the debris's radiance L (luminance, scene units): the larger of L
- * itself and a logarithmic scale from 0 at a floor to GAS_LOG_TOP. The published pictures of
- * disruptions are column density on a logarithmic scale spanning a few decades (Price et al.
- * 2024, arXiv:2404.09381, fig. 1: three decades in the main panel); this is that, in the
- * picture's light. The scale follows the gas like an exposure: its floor sits GAS_KEY_BELOW
- * decades under the key (the brightest debris over a grid of samples of the picture, taken each
- * frame and eased over a few dozen frames) and its top GAS_KEY_ABOVE decades over it, so a thin
- * stream far out and the hot cloud round the hole are both shown with their contrast, at any
- * distance. A fixed floor was tried first (2026-12-04): one that showed the stream far out
- * turned the faint hot gas round the hole into a flat glowing ball; so did a key taken as the
- * mean over the picture, which the wide faint cloud dominates. The light of stars still
- * whole is kept as it is, so a star turned into gas looks as the sphere did. ILLUSTRATIVE (the
- * numbers chosen by eye on 2026-12-04): the notes say the gas is shown far brighter than it
- * would look.
+ * The display stretch of the debris's brightness V (the largest of its red, green and blue,
+ * scene units): the larger of V itself and a tone curve of V over the key K (the brightest
+ * debris over a grid of samples of the picture, taken each frame and eased over a few dozen
+ * frames, like an exposure):
+ *
+ *   s = max((x^GAMMA - f^GAMMA) / (1 - f^GAMMA), 0),   x = V / K,   f = 10^-GAS_DECADES
+ *   shown = GAS_TOP s / sqrt(1 + (s / GAS_SHOULDER)^2)
+ *
+ * The gas is an emitting, optically thin medium laid over the scene by adding: where its column
+ * is low it adds a little light and the stars, the hole and its shadow show through. Up to the
+ * key the curve stays close to a power of the column, so gas in front of the shadow (about half
+ * the column round it, the rest is hidden behind the hole) shows the shadow as a darker disc;
+ * only knots brighter than the key run into the shoulder, which approaches GAS_TOP times
+ * GAS_SHOULDER instead of clipping. The power (not a logarithm) keeps each splat's soft
+ * profile: under the logarithmic scale used until Rev 4 every splat became a flat disc with a
+ * rim, and the large splats of thin gas far from the stream (smoothing lengths of hundreds of M)
+ * piled up into an opaque salmon blob over the hole (visitor QA, 2026-12-05). The brightness is
+ * the largest channel, not the luminance: scaling a deep red to a luminance near 1 asked for a
+ * red channel of about 4, which the tone mapping clipped into flat, opaque-looking red (seen in
+ * the real app the same day). GAS_DECADES of contrast are shown, as the published
+ * column-density pictures show about three (Price et al. 2024, arXiv:2404.09381, fig. 1). The
+ * light of stars still whole is kept as it is, so a star turned into gas looks as the sphere
+ * did. ILLUSTRATIVE (the numbers chosen by eye on 2026-12-05): the notes say the gas is shown
+ * far brighter than it would look.
  */
-export const GAS_LOG_TOP = 2;
-export const GAS_KEY_BELOW = 4.5;
-export const GAS_KEY_ABOVE = 0;
-/** Debris fainter than this is left out of the key, and the key never falls below it. */
+export const GAS_TOP = 0.85;
+export const GAS_GAMMA = 0.55;
+export const GAS_SHOULDER = 1.5;
+export const GAS_DECADES = 3.5;
+/** Debris fainter than this is left out of the key, and the key never falls below it or above GAS_KEY_MAX. */
 export const GAS_KEY_MIN = 1e-12;
+export const GAS_KEY_MAX = 64;
 /** Samples of the key (columns, rows) and the share of a new frame's key in the eased one. */
 export const GAS_KEY_GRID: readonly [number, number] = [64, 40];
 export const GAS_KEY_BLEND = 0.08;
 
+/** The tone curve of debris at `x` times the key (see GAS_TOP). Twin of the composite shader's arithmetic. */
+export function gasTone(x: number): number {
+  if (!(x > 0) || !Number.isFinite(x)) return 0;
+  const f = Math.pow(10, -GAS_DECADES * GAS_GAMMA);
+  const s = Math.max((Math.pow(x, GAS_GAMMA) - f) / (1 - f), 0);
+  return (GAS_TOP * s) / Math.sqrt(1 + (s / GAS_SHOULDER) * (s / GAS_SHOULDER));
+}
+
 /**
- * The stretch applied to a pixel's gas radiance `lum` (luminance), of which `plain` comes from
- * stars still whole and is kept as it is, with the picture's key `key` (radiance). Twin of the
- * composite shader's arithmetic.
+ * The stretch applied to a pixel's gas brightness `lum` (its largest channel), of which `plain`
+ * comes from stars still whole and is kept as it is, with the picture's key `key` (the same
+ * measure). Twin of the composite shader's arithmetic.
  */
 export function gasStretch(lum: number, plain: number, key: number): number {
   if (!(lum > 0) || !Number.isFinite(lum)) return 0;
   const kept = Math.min(Math.max(plain, 0), lum);
   const debris = lum - kept;
-  const k = Math.min(Math.max(key > 0 ? key : GAS_KEY_MIN, GAS_KEY_MIN), GAS_LOG_TOP);
-  const floor = k * Math.pow(10, -GAS_KEY_BELOW);
-  const scaled = debris > 0 ? (GAS_LOG_TOP * Math.log10(debris / floor)) / (GAS_KEY_BELOW + GAS_KEY_ABOVE) : 0;
-  return kept + Math.max(debris, Math.min(GAS_LOG_TOP, Math.max(0, scaled)));
+  const k = Math.min(Math.max(key > 0 ? key : GAS_KEY_MIN, GAS_KEY_MIN), GAS_KEY_MAX);
+  return kept + Math.max(debris, gasTone(debris / k));
 }

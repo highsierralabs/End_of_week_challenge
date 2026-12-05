@@ -12,7 +12,7 @@ owns:
   - dev/bodies.html
   - dev/bodies.ts
 depends: [T00, T01, T02, T03]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T16 Bodies, trails and science overlays
@@ -352,3 +352,29 @@ removes the jump; changing stars to g^4 would have to be done in both stages tog
 - 2026-12-04 (Rev 2). The hand-over check uses T04's real lens layer inside the dev page's own
   pipeline (the stand-in lens layer hands its draw to it for the hand-over scene), so the two
   sides are compared in one scene target in linear light.
+
+### Rev 4 (2026-12-05): orbit paths that do not cross the picture, planet dots (visitor QA, finding 3)
+
+- **Long and open paths.** A path whose points reach far more than the view (PATH_FIT view
+  distances) is drawn whole only out to a window round the body that shrinks, geometrically in
+  the ratio, from 1.5 view distances to 0.08 for a path thirty times the view or more, and fades
+  to nothing over three times that (`pathWindow`, `pathFade`, `orbitPath.ts`). The view distance
+  is the nearer of the body and what the camera looks at; an open path uses at most its own
+  distance from the primary. Each straight piece is cut where it enters and leaves the window and
+  sampled where it fades (`segmentInWindow`), because the vertices of a huge orbit lie a whole
+  orbit apart. An orbit seen within a few degrees of edge-on is drawn at 35 percent
+  (`edgeOnFade`), the selected body's at full strength.
+- **Planet markers.** A planet too small to see is a filled dot of its colour (radius
+  PLANET_DOT_PX = 3 CSS px); the ring is for the selection. Holes keep their ring marker.
+- **Seen in the real app** (`shots/qa2/after-cyg.png`, `after-intruder-b.png`, `after-solar.png`
+  at 1440 by 900): Cygnus X-1's path is a short fading stub through the hole, not a line across
+  the screen; the intruder's swung planets show short stubs; the solar system's orbits stay whole.
+- The edge-on view of a spinning hole in QA's `09-edge-spin998` shows a horizontal orange band
+  across the screen: that is the lens pass's disk, not an overlay (reported to the orchestrator).
+- `npm run check:task -- T16`: PASS (8 files, 81 tests).
+
+Decision log of Rev 4:
+
+- 2026-12-05 (Rev 4). Long paths are cut by true distance from the body, not by a fade per vertex: Cygnus X-1's orbit has its vertices 2e5 sim lengths apart against a view of 2,544, so a per-vertex fade left the line bright across the screen.
+- 2026-12-05 (Rev 4). An open path is scaled by its own distance from the primary: the planets the intruder swings by have hyperbolic osculating orbits about it whose arms ran across the whole view.
+- 2026-12-05 (Rev 4). A planet marker is a filled dot, drawn as a circle stroked as wide as its radius with the line batch (no new geometry).

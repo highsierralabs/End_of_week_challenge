@@ -8,7 +8,10 @@ import {
   type QuantityConfig,
   type QuantityState,
   NOT_A_NUMBER,
+  NOT_A_NUMBER_ERROR,
   autoUnit,
+  checkQuantityText,
+  typingError,
   findUnit,
   formatNumber,
   formatQuantity,
@@ -374,6 +377,46 @@ describe('the Quantity reducer', () => {
       const cancelled = run(s, mass, { type: 'cancel' });
       expect(cancelled).toMatchObject({ sim: 5, text: '5', dirty: false, error: null, notice: null });
     }
+  });
+
+  it('refuses a negative mass, and zero where zero is not allowed, as errors (Rev 4, visitor QA 2026-12-05)', () => {
+    const start = initQuantity(5, 'msun', mass);
+    const neg = run(start, mass, { type: 'focus' }, { type: 'input', text: '-3' });
+    // Marked while typing, before Enter.
+    expect(neg.error).toMatch(/cannot be negative/);
+    const committed = run(neg, mass, { type: 'commit' });
+    expect(committed.error).toMatch(/cannot be negative.*smallest allowed is 1 solar mass/);
+    expect(committed.sim).toBe(5);
+    const zero = run(start, mass, { type: 'input', text: '0' }, { type: 'commit' });
+    expect(zero.error).toMatch(/above zero/);
+    expect(zero.sim).toBe(5);
+    // Leaving the field puts the value back and says why.
+    const left = run(neg, mass, { type: 'blur' });
+    expect(left).toMatchObject({ sim: 5, text: '5', error: null });
+    expect(left.notice).toMatch(/cannot be negative.*It still holds 5 solar masses/);
+    // A field with no lower limit, or a negative one, takes negative numbers.
+    const free: QuantityConfig = { units: unitsFor('length') };
+    expect(run(initQuantity(1, 'km', free), free, { type: 'input', text: '-2 km' }, { type: 'commit' }).sim).toBeLessThan(0);
+    // A distance may be zero (its least is 0), not negative.
+    const dist: QuantityConfig = { units: unitsFor('length'), min: 0 };
+    expect(run(initQuantity(1, 'km', dist), dist, { type: 'input', text: '0' }, { type: 'commit' }).sim).toBe(0);
+    expect(run(initQuantity(1, 'km', dist), dist, { type: 'input', text: '-1' }).error).toMatch(/negative/);
+  });
+
+  it('marks text that can never be a number while it is typed, and waits on text that is only unfinished', () => {
+    for (const text of ['abc', '1,000', 'x5', '5..', '4.3e6!']) expect(typingError(text, 'msun', mass), text).toBe(NOT_A_NUMBER_ERROR);
+    for (const text of ['', '4', '4.', '.', '4.3e', '4.3e-', '4.3 x 10^', '4.3 sol', '3 au', '+']) expect(typingError(text, 'msun', mass), text).toBeNull();
+    // A lone minus sign in a mass is already wrong.
+    expect(typingError('-', 'msun', mass)).toMatch(/negative/);
+  });
+
+  it('checkQuantityText is the one check, for panels with an input of their own', () => {
+    expect(checkQuantityText('abc', 'msun', mass)).toEqual({ ok: false, error: NOT_A_NUMBER_ERROR });
+    const clamped = checkQuantityText('0.5', 'msun', mass);
+    expect(clamped.ok && clamped.sim).toBe(1);
+    expect(clamped.ok && clamped.notice).toBe('The smallest allowed is 1 solar mass.');
+    const fine = checkQuantityText('40', 'msun', mass);
+    expect(fine).toMatchObject({ ok: true, sim: 40, notice: null });
   });
 
   it('clamps a value out of range, with a notice', () => {

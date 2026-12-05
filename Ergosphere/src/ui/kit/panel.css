@@ -74,10 +74,14 @@
 .ek-panel[data-collapsed="false"] .ek-panel__collapse .ek-icon { transform: rotate(180deg); }
 .ek-panel__body {
   display: grid;
+  /* One column no wider than the panel: content that cannot shrink wraps or ellipses inside it
+     rather than widening the column and scrolling the panel sideways (visitor QA, 2026-12-05). */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--sp-5);
   min-height: 0;
   padding: var(--sp-5);
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;

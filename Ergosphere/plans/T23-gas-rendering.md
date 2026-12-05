@@ -144,6 +144,38 @@ winds into a disk, and a panel that shows what the debris is doing against what 
   - Scenario `tde-tight-orbit`: caption and blurb for eating (cooling shown, the other choice
     named); warp ten orbits of the star in 60 s.
 
+- **Rev 4 (2026-12-05): debris as see-through glowing gas, and the fate in measured words (visitor
+  QA finding 1; orchestrator's finding on `fateText`).**
+  - Defect (QA `14-tde-3`, `14-tde-4`; reproduced in `shots/qa2/before-tde-3.png`): the debris of
+    "A star torn apart" was an opaque salmon blob of overlapping discs over the hole and its label.
+    Two causes, both in the composite: the logarithmic stretch (4.5 decades, top 2) made every
+    splat a flat disc with a rim and lifted the large splats of thin gas (smoothing lengths of
+    hundreds of M) to full brightness; and the colour was scaled to a luminance near 1, which for
+    deep red asks for a red channel of about 4, clipped flat by the tone mapping.
+  - Fix (`physics.ts` `gasTone`, `gasStretch`; `gas.glsl.ts` key and composite): brightness is the
+    largest channel; the debris goes through a power of its brightness over the key (gamma 0.55,
+    3.5 decades) with a soft shoulder (`GAS_TOP s / sqrt(1 + (s / 1.5)^2)`, top 0.85), added over
+    the scene. Thin gas adds a little light and the stars and the shadow show through; up to the
+    key the curve keeps contrast, so the gas in front of the shadow (half the column round it)
+    shows it darker; only knots above the key reach the shoulder. Splat size is unchanged: the
+    kernel's 2h support with a profile whose half-maximum matches the projected kernel's
+    (tests/render/gas/physics.test.ts); a lone splat at the key now reaches half brightness at
+    0.56 of its reach (0.85 under the old stretch).
+  - Seen in the real app at 1440 by 900 (`shots/qa2/b1-t30.png`, `b1-t45.png`, `b1-d6000000000.png`,
+    `tight-t25.png`, `tight-rad-t70.png`, `tight-adi-t70.png`), against Price et al. (2024) figs 1
+    and 6 and Bonnerot et al. (2016) figs 5 and 10: a thin bright stream, a returning arc and a
+    translucent red cloud round the hole through which stars, the hole's glow and its label show;
+    radiating, a thin stream winding round the hole; keeping its heat, a faint blue-grey cloud.
+    Not matched: the stream is beaded (16,384 particles against the papers' millions), and in the
+    tight orbit the hole's fed disk (T22, drawn by the lens pass) is far brighter than the gas,
+    and the picture's exposure then dims the gas.
+  - `fateText` follows the measured fractions (the budget's share still a star): before the
+    closest pass "It will come apart" (or "will lose its outer layers") with the share still a
+    star; after it "Still a star: about 96% ...", "Partly torn: about 60% ... about 40% is still
+    a star" or "Torn apart: about 98% ..."; without a measurement the depth's verdict, said as one.
+  - `npm run check:task -- T23`: PASS (5 files, 25 tests). The GPU forms of the two open checks
+    are still not run.
+
 ## Decision log
 
 - 2026-12-04. Splats with a first-image displacement before a lensed volume: it shows the
@@ -195,3 +227,5 @@ winds into a disk, and a panel that shows what the debris is doing against what 
   `holes` array used earlier in it (tsc reported TS2448 at that moment; renamed `holeList`). A
   scan of value imports found no import cycle through `src/render/gas`, `src/sph` or
   `src/ui/tde`, and the production chunks import `main` only from lazily loaded ones.
+- 2026-12-05. Rev 4: a power of the brightness with a shoulder, not a logarithm: the logarithm turned each splat into a flat disc and lifted thin gas to full brightness (the opaque blob of visitor QA). Brightness is the largest channel, not the luminance, so deep red gas is not scaled into clipping.
+- 2026-12-05. Rev 4: the panel's fate sentence follows the measured share still a star, not the verdict of the depth; the verdict is said only before the closest pass or before the gas is measured.

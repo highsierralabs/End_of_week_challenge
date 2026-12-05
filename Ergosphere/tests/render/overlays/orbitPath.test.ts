@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createRng, cross, dot, norm, scale, sub, type Vec3 } from '../../../src/contracts/math';
 import { AU_M, GM_EARTH_M3_S2, GM_SUN_M3_S2, SIM_LENGTH_M } from '../../../src/contracts/units';
 import { elementsFromClassical, stateFromElements } from '../../../src/physics/orbits/kepler';
-import { CONIC_MAX_POINTS, OPEN_REACH, conicPath, primaryOf, type ConicPath } from '../../../src/render/overlays/orbitPath';
+import { CONIC_MAX_POINTS, EDGE_ON_FLOOR, OPEN_REACH, PATH_FIT, PATH_HUGE, PATH_INNER_NARROW, WINDOW_MAX_PAIRS, conicPath, edgeOnFade, pathFade, pathWindow, primaryOf, segmentInWindow, type ConicPath } from '../../../src/render/overlays/orbitPath';
 import { makeSnapshot } from '../bodies/helpers';
 
 const info = (): ConicPath => ({ count: 0, closed: false, bodyAt: 0, e: 0, periapsis: 0 });
@@ -154,5 +154,67 @@ describe('the primary', () => {
     ]);
     expect(primaryOf(pair, 0)).toBe(1);
     expect(primaryOf(pair, 1)).toBe(0);
+  });
+});
+
+describe('how much of a long path is drawn (Rev 4, visitor QA 2026-12-05)', () => {
+  it('draws a path that fits in a few views whole', () => {
+    const w = pathWindow(PATH_FIT * 100, 100);
+    expect(w.inner).toBe(Infinity);
+    expect(pathFade(1e30, w)).toBe(1);
+  });
+
+  it('shrinks to a short stub round the body for a path far larger than the view, smoothly', () => {
+    // Cygnus X-1: the hole's orbit about its companion (about 1.6e7 sim lengths) from a camera
+    // 2,544 away, as the scenario opens.
+    const w = pathWindow(3.2e7, 2544);
+    expect(w.inner).toBeCloseTo(PATH_INNER_NARROW * 2544, 6);
+    expect(pathFade(0.5 * w.inner, w)).toBe(1);
+    expect(pathFade(w.outer, w)).toBe(0);
+    expect(pathFade(0.5 * (w.inner + w.outer), w)).toBeCloseTo(0.5, 9);
+    // The reach never grows as the path grows against the view.
+    let last = Infinity;
+    for (let ratio = PATH_FIT * 1.0001; ratio < 2 * PATH_HUGE; ratio *= 1.1) {
+      const inner = pathWindow(ratio * 10, 10).inner;
+      expect(inner).toBeLessThanOrEqual(last);
+      last = inner;
+    }
+    // Just past the fit the whole path is still inside the window: no jump at the edge.
+    const edge = pathWindow(PATH_FIT * 10 * 1.0001, 10);
+    expect(edge.inner).toBeGreaterThanOrEqual(PATH_FIT * 10 * 0.999);
+  });
+
+  it('cuts a piece that runs from the body to a vertex far away where it leaves the window, fading by true distance', () => {
+    // The vertices of a huge orbit lie far apart: the piece from the body to the next vertex
+    // crosses the whole window, so a fade per vertex would leave it bright across the picture.
+    const w = { inner: 100, outer: 300 };
+    const out = new Float64Array(2 * WINDOW_MAX_PAIRS);
+    const n = segmentInWindow([0, 0, 0], [2e5, 0, 0], w, out);
+    expect(n).toBeGreaterThan(2);
+    expect(out[0]).toBe(0);
+    expect(out[1]).toBe(1);
+    expect(out[2 * (n - 1)]! * 2e5).toBeCloseTo(300, 6);
+    expect(out[2 * (n - 1) + 1]).toBeCloseTo(0, 9);
+    for (let k = 1; k < n; k++) {
+      expect(out[2 * k]!).toBeGreaterThan(out[2 * (k - 1)]!);
+      expect(out[2 * k + 1]!).toBeLessThanOrEqual(out[2 * (k - 1) + 1]! + 1e-12);
+    }
+    // A piece passing by on the far side, never within the outer edge, gives nothing.
+    expect(segmentInWindow([-1e4, 500, 0], [1e4, 500, 0], w, out)).toBe(0);
+    // One passing through: in, brightest at its closest, out.
+    const m = segmentInWindow([-1e3, 50, 0], [1e3, 50, 0], w, out);
+    let best = 0;
+    for (let k = 0; k < m; k++) best = Math.max(best, out[2 * k + 1]!);
+    expect(best).toBe(1);
+    expect(out[1]).toBeCloseTo(0, 9);
+    expect(out[2 * (m - 1) + 1]).toBeCloseTo(0, 9);
+  });
+
+  it('dims an orbit seen edge-on but keeps it', () => {
+    expect(edgeOnFade(0)).toBeCloseTo(EDGE_ON_FLOOR, 12);
+    expect(edgeOnFade(1)).toBe(1);
+    expect(edgeOnFade(-0.5)).toBe(1);
+    expect(edgeOnFade(0.08)).toBeGreaterThan(EDGE_ON_FLOOR);
+    expect(edgeOnFade(0.08)).toBeLessThan(1);
   });
 });

@@ -20,6 +20,7 @@ import { type CaptureAim, captureAim } from './capture';
 import { type ThrownSpec } from './kinds';
 import { type Prediction } from './predict';
 import { type Snap, applySnap } from './snaps';
+import { tidalStartLine } from './tidal-start';
 import { dominantAt, localSpeeds, speedFromDrag } from './speed';
 
 export interface AimInput {
@@ -186,7 +187,7 @@ export type Format = (value: number, dimension: Dimension, digits?: number) => s
 const ratio = (x: number): string => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
 
 /** The read-out's lines, shortest first use: speed, its measure against the local speeds, the closest approach, what happens. */
-export function readoutLines(aim: Aim, summary: AimSummary, format: Format, kind: BodyKind, pushedBy: string | null): string[] {
+export function readoutLines(aim: Aim, summary: AimSummary, format: Format, kind: BodyKind, pushedBy: string | null, tidalBy: string | null = null): string[] {
   const lines: string[] = [`Speed ${format(aim.speed, 'speed', 3)}`];
   if (aim.centre && aim.circular > 0) {
     const perCircular = aim.speed / aim.circular;
@@ -205,6 +206,7 @@ export function readoutLines(aim: Aim, summary: AimSummary, format: Format, kind
   if (summary.starFate && summary.outcome !== 'collision') lines.push(FATE_WORDS[summary.starFate]);
   if (aim.note) lines.push(aim.note);
   if (aim.capped) lines.push('Held just below light speed.');
+  if (tidalBy) lines.push(tidalStartLine(tidalBy));
   if (pushedBy) lines.push(`Moved out of ${pushedBy}.`);
   return lines;
 }

@@ -100,6 +100,19 @@ describe('words', () => {
   it('says what happens', () => {
     expect(fateText({ fate: 'swallowed-whole', beta: 0.1, state: 'swallowed' })).toMatch(/horizon/);
     expect(fateText({ fate: 'partial', beta: 0.8, state: 'resolved' })).toMatch(/core/);
+  });
+
+  it('follows the measured fractions, and predicts only before the pass (orchestrator finding, 2026-12-05)', () => {
+    const torn = { fate: 'disrupted', beta: 1, state: 'resolved' } as const;
+    // Before the closest pass: the prediction, with what is measured now.
+    expect(fateText({ ...torn, state: 'approaching' })).toMatch(/^It will come apart/);
+    expect(fateText(torn, { whole: 0.96, passed: false })).toMatch(/^It will come apart.*about 96% of it is still a star/);
+    // After it: the fractions, not the verdict.
+    expect(fateText(torn, { whole: 0.96, passed: true })).toMatch(/^Still a star: about 96%/);
+    expect(fateText(torn, { whole: 0.4, passed: true })).toMatch(/^Partly torn: about 60% .* about 40% is still a star/);
+    expect(fateText(torn, { whole: 0.02, passed: true })).toMatch(/^Torn apart: about 98%/);
+    expect(fateText(torn)).not.toMatch(/^Torn apart completely/);
+    expect(fateText({ fate: 'swallowed-whole', beta: 0.1, state: 'resolved' }, { whole: 1, passed: true })).toMatch(/horizon/);
     expect(betaText(Infinity)).toBe('straight in');
     expect(betaText(1.04)).toBe('about 1.0');
   });

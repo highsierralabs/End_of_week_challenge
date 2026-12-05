@@ -272,15 +272,49 @@ export function logPlace(value: number, lo: number, hi: number): number {
   return Math.log(value / lo) / Math.log(hi / lo);
 }
 
-/** The encounter in a visitor's words. */
-export function fateText(e: Pick<TdeEncounter, 'fate' | 'beta' | 'state'>): string {
+/** What has been measured of a star turned into gas, for `fateText`. */
+export interface FateMeasure {
+  /** Share of the gas still held together as a star, 0 to 1 (the mass budget's core share). */
+  readonly whole: number;
+  /** True once the gas has passed closest to its hole. */
+  readonly passed: boolean;
+}
+
+/** A share as "about 96%". */
+const percent = (x: number): string => `about ${Math.round(Math.min(1, Math.max(0, x)) * 100)}%`;
+
+/** Above this share still a star, the star is said to be whole; below the lower one, torn apart. */
+export const WHOLE_ABOVE = 0.9;
+export const TORN_BELOW = 0.1;
+
+/**
+ * The encounter in a visitor's words. Before the closest pass it says what the depth predicts
+ * ("It will come apart"); once the gas is measured it says what the fractions show, with the
+ * percentages, not the verdict: a star that is still 96 percent whole is "still a star" whatever
+ * the depth predicted (orchestrator's finding, 2026-12-05: "Torn apart completely" was shown as
+ * soon as the star was turned into gas).
+ */
+export function fateText(e: Pick<TdeEncounter, 'fate' | 'beta' | 'state'>, measure: FateMeasure | null = null): string {
+  if (e.fate === 'swallowed-whole') return 'Swallowed whole: the tidal radius is inside the horizon, so the star crosses it before the tide can pull it apart.';
+  const m = measure && Number.isFinite(measure.whole) ? measure : null;
+  const before = e.state === 'approaching' || (m !== null && !m.passed);
+  if (before) {
+    const now = m ? ` For now ${percent(m.whole)} of it is still a star.` : '';
+    if (e.fate === 'disrupted') return `It will come apart: it comes in deep enough to be torn apart completely.${now}`;
+    if (e.fate === 'partial') return `It will lose its outer layers: it comes in deep enough to be partly torn, but not all of itself.${now}`;
+    return `Passing too far out to lose any gas.${now}`;
+  }
+  if (m) {
+    if (m.whole >= WHOLE_ABOVE) return `Still a star: ${percent(m.whole)} of its mass holds together${e.fate === 'untouched' ? '.' : ', so far.'}`;
+    if (m.whole > TORN_BELOW) return `Partly torn: ${percent(1 - m.whole)} of the star has been pulled away and ${percent(m.whole)} is still a star.`;
+    return `Torn apart: ${percent(1 - m.whole)} of the star is now loose gas.`;
+  }
+  // No measurement yet: the verdict of the depth, said as one.
   switch (e.fate) {
-    case 'swallowed-whole':
-      return 'Swallowed whole: the tidal radius is inside the horizon, so the star crosses it before the tide can pull it apart.';
     case 'disrupted':
-      return e.state === 'approaching' ? 'Coming in deep enough to be torn apart completely.' : 'Torn apart completely.';
+      return 'Deep enough to be torn apart completely; the gas has not been measured yet.';
     case 'partial':
-      return e.state === 'approaching' ? 'Coming in deep enough to lose its outer layers, but not all of itself.' : 'Partly torn: the outer layers stream away and a core may survive.';
+      return 'Deep enough to lose its outer layers while a core may survive; the gas has not been measured yet.';
     default:
       return 'Passing too far out to lose any gas.';
   }

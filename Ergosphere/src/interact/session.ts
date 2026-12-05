@@ -20,6 +20,7 @@ import { type ThrowChoice, type ThrownSpec, DEFAULT_CHOICE, FLUID_FEATURE, makeT
 import { type Prediction, type Predictor, createPredictor } from './predict';
 import { type Snap, planarDirection } from './snaps';
 import { DRAG_CIRCULAR_PX, dominantAt } from './speed';
+import { keepOutsideTidal } from './tidal-start';
 
 /** The undo labels: what the visitor reads beside Undo after a throw. */
 export const THROW_LABEL = 'Throw body';
@@ -52,6 +53,8 @@ export interface ThrowPreview {
   readonly aim: Aim;
   /** Name of the body the placement was pushed out of, or null. */
   readonly pushedBy: string | null;
+  /** Name of the hole a star's place was moved away from, to a few tidal radii (tidal-start.ts), or null. */
+  readonly tidalBy: string | null;
   /** The drag's length in CSS pixels (for the numbers form, the length that would give its speed). */
   readonly dragPx: number;
   /** Where the pointer is on the canvas, CSS pixels; null for the numbers form. */
@@ -64,6 +67,7 @@ export interface ThrowPreview {
 export interface Hover {
   readonly pos: Vec3;
   readonly pushedBy: string | null;
+  readonly tidalBy: string | null;
   readonly plane: WorkingPlane;
 }
 
@@ -113,6 +117,7 @@ interface Gesture {
   readonly y0: number;
   readonly pos: Vec3;
   readonly pushedBy: string | null;
+  readonly tidalBy: string | null;
   readonly plane: WorkingPlane;
   x: number;
   y: number;
@@ -221,15 +226,17 @@ export function createThrowSession(app: AppServices, options: SessionOptions = {
     const hit = rayPlane(ray, plane);
     if (!hit) return null;
     const spec = specOf(choice.peek());
-    const cleared = clearPlacement(hit.point, ray, obstaclesFor(list, ownReach(spec, plane)));
-    return { pos: cleared.point, pushedBy: cleared.pushedBy, plane };
+    // A star starts outside a few tidal radii of the hole first, then clear of every body.
+    const start = keepOutsideTidal(hit.point, spec, list, plane.normal);
+    const cleared = clearPlacement(start.point, ray, obstaclesFor(list, ownReach(spec, plane)));
+    return { pos: cleared.point, pushedBy: cleared.pushedBy, tidalBy: start.hole, plane };
   };
 
-  const makePreview = (origin: 'pointer' | 'numbers', list: readonly BodyView[], plane: WorkingPlane, pos: Vec3, dir: Vec3 | null, px: number, pushedBy: string | null, pointer: ThrowPreview['pointer'], snapNow: Snap): ThrowPreview => {
+  const makePreview = (origin: 'pointer' | 'numbers', list: readonly BodyView[], plane: WorkingPlane, pos: Vec3, dir: Vec3 | null, px: number, pushedBy: string | null, tidalBy: string | null, pointer: ThrowPreview['pointer'], snapNow: Snap): ThrowPreview => {
     const spec = specOf(choice.peek());
     const aim = solveAim({ bodies: list, spec, pos, dir, dragPx: px, normal: plane.normal, snap: snapNow, periapsisM: periapsisM.peek() });
     const summary = summarize(aim, spec, null, list);
-    return { origin, spec, plane, aim, pushedBy, dragPx: px, pointer, prediction: null, summary, lines: readoutLines(aim, summary, app.format, spec.kind, pushedBy) };
+    return { origin, spec, plane, aim, pushedBy, tidalBy, dragPx: px, pointer, prediction: null, summary, lines: readoutLines(aim, summary, app.format, spec.kind, pushedBy, tidalBy) };
   };
 
   const bodyFor = (p: ThrowPreview, list: readonly BodyView[]): Body => makeThrown(p.spec, list, p.aim.pos, p.aim.vel, p.plane.normal);
@@ -239,24 +246,29 @@ export function createThrowSession(app: AppServices, options: SessionOptions = {
     const thrown = bodyFor(p, list);
     const prediction = predictor.predict({ bodies: list, thrown, refId: p.aim.centre?.id ?? null }, now ? { budgetMs: PREDICT_BUDGET_MS } : {});
     const summary = summarize(p.aim, p.spec, prediction, list);
-    return { ...p, prediction, summary, lines: readoutLines(p.aim, summary, app.format, p.spec.kind, p.pushedBy) };
+    return { ...p, prediction, summary, lines: readoutLines(p.aim, summary, app.format, p.spec.kind, p.pushedBy, p.tidalBy) };
   };
 
   const pointerPreview = (list: readonly BodyView[]): ThrowPreview | null => {
     if (!gesture) return null;
     const g = gesture;
-    return makePreview('pointer', list, g.plane, g.pos, g.dir, g.px, g.pushedBy, { x: g.x, y: g.y, touch: g.kind === 'touch' }, heldSnap ?? snap.peek());
+    return makePreview('pointer', list, g.plane, g.pos, g.dir, g.px, g.pushedBy, g.tidalBy, { x: g.x, y: g.y, touch: g.kind === 'touch' }, heldSnap ?? snap.peek());
   };
 
   /** The numbers form as a place, a direction and a drag length; or why it cannot be thrown. */
-  const numbersAim = (list: readonly BodyView[]): { readonly plane: WorkingPlane; readonly pos: Vec3; readonly dir: Vec3; readonly px: number } | { readonly reason: string } => {
+  const numbersAim = (list: readonly BodyView[]): { readonly plane: WorkingPlane; readonly pos: Vec3; readonly dir: Vec3; readonly px: number; readonly tidalBy: string | null } | { readonly reason: string } => {
     const plane = planeNow(list);
     const form = numbers.peek();
     const distance = form.distance ?? defaultDistance(list, plane);
     if (!(distance > 0) || !Number.isFinite(distance)) return { reason: 'Give a distance above zero.' };
     const [ex, ey] = planeAxes(plane.normal);
-    const pos = add(plane.point, add(scale(ex, distance * Math.cos(form.bearing)), scale(ey, distance * Math.sin(form.bearing))));
+    const asked = add(plane.point, add(scale(ex, distance * Math.cos(form.bearing)), scale(ey, distance * Math.sin(form.bearing))));
     const spec = specOf(choice.peek());
+    // A place inside a body is refused as typed; one merely too close for a star is moved out (tidal-start.ts).
+    const within = obstaclesFor(list, 0).find((o) => norm(sub(asked, o.pos)) < o.clearance);
+    if (within) return { reason: `That place is inside ${within.name}. Give a larger distance.` };
+    const start = keepOutsideTidal(asked, spec, list, plane.normal);
+    const pos = start.point;
     const inside = obstaclesFor(list, ownReach(spec, plane)).find((o) => norm(sub(pos, o.pos)) < o.clearance);
     if (inside) return { reason: `That place is inside ${inside.name}. Give a larger distance.` };
     const centre = dominantAt(pos, list);
@@ -264,7 +276,7 @@ export function createThrowSession(app: AppServices, options: SessionOptions = {
     const tangent = tangentAbout(plane.normal, rHat);
     const dir = add(scale(tangent, Math.cos(form.heading)), scale(rHat, Math.sin(form.heading)));
     const speed = Number.isFinite(form.speed) ? Math.max(0, form.speed) : 0;
-    return { plane, pos, dir, px: speed * DRAG_CIRCULAR_PX };
+    return { plane, pos, dir, px: speed * DRAG_CIRCULAR_PX, tidalBy: start.hole };
   };
 
   /** A first distance for the numbers form: a quarter of the way from the plane's centre to the camera, and clear of the centre. */
@@ -285,7 +297,7 @@ export function createThrowSession(app: AppServices, options: SessionOptions = {
   const numbersPreview = (list: readonly BodyView[]): ThrowPreview | null => {
     const at = numbersAim(list);
     if ('reason' in at) return null;
-    return makePreview('numbers', list, at.plane, at.pos, at.px > 0 ? at.dir : null, at.px, null, null, snap.peek());
+    return makePreview('numbers', list, at.plane, at.pos, at.px > 0 ? at.dir : null, at.px, null, at.tidalBy, null, snap.peek());
   };
 
   /** Add the bodies of a preview to the scene. The only place the tool changes the world. */
@@ -393,7 +405,7 @@ export function createThrowSession(app: AppServices, options: SessionOptions = {
           return false;
         }
         hover.value = null;
-        gesture = { pointerId: ev.pointerId, kind: ev.pointerType, x0: ev.x, y0: ev.y, pos: at.pos, pushedBy: at.pushedBy, plane: at.plane, x: ev.x, y: ev.y, dir: null, px: 0 };
+        gesture = { pointerId: ev.pointerId, kind: ev.pointerType, x0: ev.x, y0: ev.y, pos: at.pos, pushedBy: at.pushedBy, tidalBy: at.tidalBy, plane: at.plane, x: ev.x, y: ev.y, dir: null, px: 0 };
         preview.value = pointerPreview(list);
         dirty = true;
         return true;
@@ -491,7 +503,7 @@ export function createThrowSession(app: AppServices, options: SessionOptions = {
         return { ok: false, reason: at.reason };
       }
       if (numbers.peek().distance === null) numbers.value = { ...numbers.peek(), distance: norm(sub(at.pos, at.plane.point)) };
-      const p = makePreview('numbers', list, at.plane, at.pos, at.px > 0 ? at.dir : null, at.px, null, null, snap.peek());
+      const p = makePreview('numbers', list, at.plane, at.pos, at.px > 0 ? at.dir : null, at.px, null, at.tidalBy, null, snap.peek());
       const result = commit(withPrediction(p, list));
       dirty = true;
       return result;
