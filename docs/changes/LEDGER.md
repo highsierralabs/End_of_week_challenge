@@ -420,3 +420,4 @@
 | EOWC-FIX-20261205-230 | Frame Ergosphere companion stars in view, colour disks by the ring that gives most of their light, make mission texts follow their levers, show the D-shaped shadow in the tour, and keep the near-horizon notice up. |
 | EOWC-FIX-20261205-231 | Open Ergosphere phone sheets small with the picture visible, give every tab its own icon and label, adapt the time warp after a throw or a large mass edit with undo, and open the editor on Build your own. |
 | EOWC-FIX-20261205-232 | Keep the Ergosphere disk visible beside a bright companion star: in the display view the meter lets small bright surfaces clip and caps their glare. |
+| EOWC-DOC-20261205-233 | Draft the Ergosphere README and bring the merger and wave notes up to date with spin precession and the overtones in the strain panel. |
