@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Ergosphere GPU fluid (dev)</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; background: #05060a; color: #e8e6df; font: 14px/1.45 ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 72rem; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.25rem; margin: 0 0 0.25rem; }
+  h2 { font-size: 1rem; margin: 1.25rem 0 0.5rem; }
+  p { margin: 0.25rem 0 0.75rem; max-width: 52rem; }
+  .stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  @media (min-width: 60rem) { .stage { grid-template-columns: minmax(0, 720px) minmax(16rem, 1fr); } }
+  canvas { display: block; width: 100%; max-width: 720px; aspect-ratio: 1 / 1; background: #000; border: 1px solid #2a2d3a; }
+  .bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.75rem 0; }
+  label { display: inline-flex; align-items: center; gap: 0.35rem; }
+  button, select, input { min-height: 40px; padding: 0 0.7rem; border: 1px solid #4a4f63; border-radius: 6px; background: #12141d; color: inherit; font: inherit; }
+  button { cursor: pointer; }
+  input[type="number"] { width: 5.5rem; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #8fc7ff; outline-offset: 2px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; vertical-align: top; padding: 0.2rem 0.75rem 0.2rem 0; border-bottom: 1px solid #1c1f2a; }
+  th { font-weight: 600; white-space: nowrap; }
+  td.pass { color: #8fe3a2; white-space: nowrap; }
+  td.fail { color: #ff9a8a; white-space: nowrap; font-weight: 600; }
+  pre { margin: 0; padding: 0.6rem; background: #0c0e15; border: 1px solid #1c1f2a; overflow-x: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+  #status { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <h1>GPU fluid</h1>
+  <p>A star as self-gravitating gas particles, stepped in fragment shaders. Each dot is one particle, seen along the orbit's axis; warmer dots are hotter gas. This is a test view, not the picture the app draws.</p>
+  <div class="bar">
+    <label>Scene
+      <select id="scene">
+        <option value="disrupt">A star passes a hole</option>
+        <option value="lone">A star alone</option>
+        <option value="collide">Two stars collide</option>
+        <option value="two">Two stars pass a hole</option>
+        <option value="compact">Compact star, fast return</option>
+      </select>
+    </label>
+    <label>Penetration <input id="beta" type="number" min="0.3" max="6" step="0.1" value="1"></label>
+    <label>Particles
+      <select id="count">
+        <option>2048</option><option>4096</option><option>8192</option><option selected>16384</option>
+      </select>
+    </label>
+    <label>Model
+      <select id="model"><option value="1.5">n = 1.5</option><option value="3">n = 3</option></select>
+    </label>
+    <label>Spin <input id="spin" type="number" min="0" max="0.998" step="0.1" value="0"></label>
+    <button id="start" type="button">Start</button>
+    <button id="pause" type="button">Pause</button>
+    <button id="view" type="button">Show the hole too</button>
+    <button id="selftest" type="button">Compare with the reference</button>
+  </div>
+  <div class="stage">
+    <canvas id="view-canvas" aria-label="Gas particles"></canvas>
+    <div>
+      <span id="status" role="status" aria-live="polite">Starting.</span>
+      <h2>Read-outs</h2>
+      <table id="readouts" aria-label="Read-outs"></table>
+      <h2>Checks</h2>
+      <table id="checks" aria-label="Checks"></table>
+    </div>
+  </div>
+  <h2>Last check, in full</h2>
+  <pre id="log" aria-label="Check output"></pre>
+</main>
+<script type="module" src="./sph.ts"></script>
+</body>
+</html>

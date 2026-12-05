@@ -1,0 +1,312 @@
+// The worker half of tidal disruption (plan T22, architecture.md section 5.7): it watches every
+// star and cloud against every hole and heavy star, decides once per approach what the pass
+// will do (T21's `fate`), asks the main thread to turn the body into gas (`resolve-star`), and
+// from then on keeps a *ghost* body where the gas's reports say its mass is, so that planets
+// and other stars still feel it. It never sees a particle.
+//
+// The one thing to know before changing anything: a ghost is claimed (taken out of the ordinary
+// laws and out of capture and collision) only from its first report onward. Between the
+// `resolve-star` event and that report the body is still an ordinary point on its orbit, which
+// is exactly where the gas is seeded; claiming it earlier would freeze it in place for the few
+// frames the upload takes. Mass a hole swallows does not pass through here: the main-thread
+// half sends the contract's `accrete` command for that, and this file only handles what the
+// contract has no command for (a star or planet the gas fell onto, the core that becomes a
+// star again, the pool that is gone). `afterStep` allocates nothing unless a body has just
+// crossed a watch radius. No star becomes a ghost until a main-thread fluid has said `ready`
+// since the scene was loaded: without one the fate is still judged and shown, and the star
+// flies on as a point.
+import { mat3MulVec, type Vec3 } from '../../../contracts/math';
+import { lawWeights } from '../../../contracts/physics';
+import { type BodyMeta, type SimCommand, type SimSystem, type SimSystemDef, type World } from '../../../contracts/sim';
+import { holeFrame } from '../../../physics/kerr/field';
+import { betaThresholds, fate, penetrationFactor, tidalRadius, type Fate } from '../../../physics/tidal/index';
+import { geodesicPeriapsis, newtonPeriapsis } from './encounter';
+import { TDE_SYSTEM_ID, type TdeEncounter, type TdeExtra, type TdePayload, type TdePoolReport, type TdeResolving, type TdeState } from './protocol';
+
+/** A star is looked at when it comes within this many tidal radii of something heavy. */
+export const WATCH_RADII = 3;
+/** ...and may be looked at again only after it has gone back out beyond this many. */
+export const REARM_RADII = 3.6;
+/**
+ * A hole is watched from at least this many of its gravitational radii, however small the tidal
+ * radius: above the Hills mass three tidal radii are inside the horizon, and the star must be
+ * judged (swallowed whole) before the core's capture rule takes it at the horizon.
+ */
+export const WATCH_MIN_M = 8;
+/** Something that is not a hole pulls a star apart only if it is at least this many times heavier. */
+export const HEAVY_RATIO = 10;
+/** The system's place among the worker's systems: after the probe's, before nothing that needs it. */
+export const TDE_ORDER = 60;
+
+interface Watch {
+  heavyId: string;
+  tidalRadius: number;
+  periapsis: number;
+  beta: number;
+  fate: Fate;
+  state: TdeState;
+  t: number;
+}
+
+interface Ghost {
+  /** True once a report has said where the gas is. */
+  reported: boolean;
+  readonly com: [number, number, number];
+  readonly vel: [number, number, number];
+  t: number;
+  /** The star's state when it was turned into gas, for the main thread (`TdeExtra.resolving`). */
+  readonly start: TdeResolving;
+}
+
+const finite3 = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x));
+
+/** Systems made so far in this worker: each load of a scene makes a new one, with the next number. */
+let scenesMade = 0;
+
+function createTdeSystem(world: World): SimSystem {
+  const scene = ++scenesMade;
+  /** Stars inside the watch radius of a heavy body, by the star's id: one encounter per star at a time. */
+  const watches = new Map<string, Watch>();
+  const ghosts = new Map<string, Ghost>();
+  /** A main-thread fluid has said it can take stars (a `ready` report), and whether anything has said anything. */
+  let fluidReady = false;
+  let heard = false;
+
+  const setGhost = (i: number, ghost: boolean): void => {
+    const meta: BodyMeta = world.meta[i]!;
+    if (meta.ghost !== ghost) world.meta[i] = { ...meta, ghost };
+  };
+
+  /** Decide what the pass of star `i` by heavy body `j` will do. Runs once per approach. */
+  function decide(i: number, j: number, rt: number): Watch {
+    const x: Vec3 = [world.pos[3 * i]! - world.pos[3 * j]!, world.pos[3 * i + 1]! - world.pos[3 * j + 1]!, world.pos[3 * i + 2]! - world.pos[3 * j + 2]!];
+    const v: Vec3 = [world.vel[3 * i]! - world.vel[3 * j]!, world.vel[3 * i + 1]! - world.vel[3 * j + 1]!, world.vel[3 * i + 2]! - world.vel[3 * j + 2]!];
+    const mi = world.mass[i]!;
+    const mj = world.mass[j]!;
+    const meta = world.meta[i]!;
+    const heavy = world.meta[j]!;
+    const d = Math.hypot(x[0], x[1], x[2]);
+    // A cloud has no stellar model; it comes apart like the less centrally packed of the two.
+    const polytrope = meta.kind === 'star' && meta.polytrope === 3 ? 3 : 1.5;
+    const star = { mass: mi, radius: world.radius[i]!, polytrope } as const;
+    let periapsis: number;
+    let outcome: Fate;
+    if (heavy.kind === 'blackhole') {
+      const frame = holeFrame({ mass: mj, chi: [world.chi[3 * j]!, world.chi[3 * j + 1]!, world.chi[3 * j + 2]!], pos: [0, 0, 0], vel: [0, 0, 0] });
+      const xh = mat3MulVec(frame.rot, x);
+      const vh = mat3MulVec(frame.rot, v);
+      const onGeodesics = lawWeights(mi, meta.kind, mj, 'blackhole', d).geodesic > 0.5;
+      periapsis = onGeodesics ? geodesicPeriapsis(xh, vh, frame.hole.mass, frame.hole.a) : newtonPeriapsis(x, v, mi + mj);
+      const sense = xh[0] * vh[1] - xh[1] * vh[0] >= 0 ? 1 : -1;
+      outcome = fate(star, frame.hole, periapsis, sense);
+    } else {
+      // A heavy star: Newton's orbit and the same thresholds; a pass that would hit its surface is a collision, which is the core's business.
+      periapsis = newtonPeriapsis(x, v, mi + mj);
+      const beta = penetrationFactor(rt, periapsis);
+      const { onset, full } = betaThresholds(polytrope);
+      const collides = periapsis <= world.radius[j]! + world.radius[i]!;
+      outcome = collides || beta < onset ? 'untouched' : beta < full ? 'partial' : 'disrupted';
+    }
+    return { heavyId: heavy.id, tidalRadius: rt, periapsis, beta: penetrationFactor(rt, periapsis), fate: outcome, state: 'approaching', t: world.t };
+  }
+
+  /** Turn star `i` into gas: a ghost from now on, and the event the main thread acts on. */
+  function resolve(i: number, w: Watch, heavyId: string): void {
+    const id = world.meta[i]!.id;
+    w.state = 'resolved';
+    setGhost(i, true);
+    const start: TdeResolving = {
+      bodyId: id, anchorId: heavyId, t: world.t,
+      pos: [world.pos[3 * i]!, world.pos[3 * i + 1]!, world.pos[3 * i + 2]!],
+      vel: [world.vel[3 * i]!, world.vel[3 * i + 1]!, world.vel[3 * i + 2]!],
+    };
+    ghosts.set(id, { reported: false, com: [0, 0, 0], vel: [0, 0, 0], t: world.t, start });
+    world.emit({ type: 'resolve-star', t: world.t, bodyId: id, anchorId: heavyId });
+  }
+
+  function watch(): void {
+    const n = world.count;
+    for (let i = 0; i < n; i++) {
+      const meta = world.meta[i]!;
+      if ((meta.kind !== 'star' && meta.kind !== 'cloud') || meta.ghost) continue;
+      const mi = world.mass[i]!;
+      const ri = world.radius[i]!;
+      if (!(mi > 0) || !(ri > 0)) continue;
+      for (let j = 0; j < n; j++) {
+        if (j === i) continue;
+        const heavy = world.meta[j]!;
+        const mj = world.mass[j]!;
+        const isHole = heavy.kind === 'blackhole';
+        if (!isHole && !(heavy.kind === 'star' && !heavy.ghost && mj >= HEAVY_RATIO * mi)) continue;
+        const dx = world.pos[3 * i]! - world.pos[3 * j]!;
+        const dy = world.pos[3 * i + 1]! - world.pos[3 * j + 1]!;
+        const dz = world.pos[3 * i + 2]! - world.pos[3 * j + 2]!;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        const rt = tidalRadius(mj, mi, ri);
+        const reach = isHole ? Math.max(rt, (WATCH_MIN_M / WATCH_RADII) * mj) : rt;
+        const near = WATCH_RADII * reach;
+        if (d2 > near * near) {
+          // Outside: forget the pair once it is well clear, so the next approach is judged afresh.
+          const far = REARM_RADII * reach;
+          if (d2 > far * far && watches.size > 0 && watches.get(meta.id)?.heavyId === heavy.id) watches.delete(meta.id);
+          continue;
+        }
+        const approaching = dx * (world.vel[3 * i]! - world.vel[3 * j]!) + dy * (world.vel[3 * i + 1]! - world.vel[3 * j + 1]!) + dz * (world.vel[3 * i + 2]! - world.vel[3 * j + 2]!) < 0;
+        const seen = watches.get(meta.id);
+        if (seen) {
+          // A pass judged before any fluid had said it was ready (the first frames after a load):
+          // it becomes gas as soon as one does, if the star is still on its way in.
+          if (seen.state === 'approaching' && seen.heavyId === heavy.id) {
+            if (!approaching || (heard && !fluidReady)) seen.state = 'passed';
+            else if (fluidReady) {
+              resolve(i, seen, heavy.id);
+              return;
+            }
+          }
+          continue;
+        }
+        if (!approaching) continue;
+        const w = decide(i, j, rt);
+        watches.set(meta.id, w);
+        if (w.fate === 'swallowed-whole') {
+          w.state = 'swallowed';
+          world.emit({ type: 'swallowed-whole', t: world.t, bodyId: meta.id, holeId: heavy.id });
+        } else if (w.fate === 'partial' || w.fate === 'disrupted') {
+          if (fluidReady) {
+            resolve(i, w, heavy.id);
+            // One star becomes gas at a time in this loop: its entry in `meta` was just replaced.
+            return;
+          }
+          // Nobody has said yet whether there is a fluid: wait (above). A fluid that cannot take it: a point it stays.
+          w.state = heard ? 'passed' : 'approaching';
+        } else w.state = 'passed';
+      }
+    }
+  }
+
+  /** Put each reported ghost where its gas is now: the reported centre of mass, carried forward in a straight line. */
+  function moveGhosts(): void {
+    for (const [id, g] of ghosts) {
+      if (!g.reported) continue;
+      const i = world.indexOf(id);
+      if (i < 0) continue;
+      const lag = world.t - g.t;
+      for (let c = 0; c < 3; c++) {
+        world.pos[3 * i + c] = g.com[c]! + g.vel[c]! * lag;
+        world.vel[3 * i + c] = g.vel[c]!;
+      }
+    }
+  }
+
+  const stateOf = (bodyId: string, state: TdeState): void => {
+    const w = watches.get(bodyId);
+    if (w) w.state = state;
+  };
+
+  function release(id: string): void {
+    ghosts.delete(id);
+    const i = world.indexOf(id);
+    if (i >= 0) setGhost(i, false);
+  }
+
+  function applyPool(r: TdePoolReport): void {
+    for (const a of r.absorbed ?? []) {
+      const i = world.indexOf(a.bodyId);
+      if (i < 0 || !(a.mass > 0) || !finite3(a.momentum)) continue;
+      const m = world.mass[i]!;
+      // The gas that fell onto a star or planet brings its mass and its momentum.
+      for (let c = 0; c < 3; c++) world.vel[3 * i + c] = (m * world.vel[3 * i + c]! + a.momentum[c]!) / (m + a.mass);
+      world.mass[i] = m + a.mass;
+    }
+    const g = ghosts.get(r.poolId);
+    if (!g) return;
+    const i = world.indexOf(r.poolId);
+    if (i < 0) {
+      ghosts.delete(r.poolId);
+      return;
+    }
+    if (r.condensed && r.condensed.mass > 0 && finite3(r.condensed.pos) && finite3(r.condensed.vel)) {
+      // The core came through: the body is that star again, a point from here on.
+      const lag = world.t - r.t;
+      world.mass[i] = r.condensed.mass;
+      for (let c = 0; c < 3; c++) {
+        world.pos[3 * i + c] = r.condensed.pos[c]! + r.condensed.vel[c]! * lag;
+        world.vel[3 * i + c] = r.condensed.vel[c]!;
+      }
+      release(r.poolId);
+      stateOf(r.poolId, 'passed');
+      return;
+    }
+    if (r.retired) {
+      // Nothing is left of it but what the holes took and what flew away.
+      ghosts.delete(r.poolId);
+      watches.delete(r.poolId);
+      world.removeBody(i);
+      return;
+    }
+    if (!finite3(r.com) || !finite3(r.comVel)) return;
+    g.reported = true;
+    g.t = Number.isFinite(r.t) ? r.t : world.t;
+    for (let c = 0; c < 3; c++) {
+      g.com[c] = r.com[c]!;
+      g.vel[c] = r.comVel[c]!;
+    }
+    const left = r.bound + r.unbound;
+    if (left > 0 && Number.isFinite(left)) world.mass[i] = left;
+    moveGhosts();
+  }
+
+  return {
+    afterStep(): void {
+      if (ghosts.size > 0) moveGhosts();
+      watch();
+    },
+
+    claims(w: World, index: number): boolean {
+      if (ghosts.size === 0) return false;
+      const g = ghosts.get(w.meta[index]!.id);
+      return g !== undefined && g.reported;
+    },
+
+    onCommand(cmd: SimCommand): void {
+      if (cmd.type === 'load') {
+        watches.clear();
+        ghosts.clear();
+      } else if (cmd.type === 'removeBody') {
+        ghosts.delete(cmd.id);
+        watches.delete(cmd.id);
+        for (const [id, w] of [...watches]) if (w.heavyId === cmd.id) watches.delete(id);
+      }
+    },
+
+    onReport(payload: unknown): void {
+      const p = payload as TdePayload | null;
+      if (!p || typeof p !== 'object') return;
+      // A report about gas of a scene loaded before this one: its pool ids may be this scene's body ids.
+      if ((p.kind === 'pools' || p.kind === 'refused') && p.scene !== scene) return;
+      if (p.kind === 'ready') {
+        heard = true;
+        fluidReady = p.available === true;
+      } else if (p.kind === 'refused') {
+        if (typeof p.bodyId !== 'string' || !ghosts.has(p.bodyId)) return;
+        release(p.bodyId);
+        stateOf(p.bodyId, 'passed');
+      } else if (p.kind === 'pools' && Array.isArray(p.reports)) {
+        for (const r of p.reports) if (r && typeof r.poolId === 'string') applyPool(r);
+      }
+    },
+
+    snapshot(_w: World, extras: Record<string, unknown>): void {
+      const encounters: TdeEncounter[] = [];
+      for (const [bodyId, w] of watches) {
+        encounters.push({ bodyId, heavyId: w.heavyId, tidalRadius: w.tidalRadius, periapsis: w.periapsis, beta: w.beta, fate: w.fate, state: w.state, t: w.t });
+      }
+      const resolving: TdeResolving[] = [];
+      for (const g of ghosts.values()) if (!g.reported) resolving.push(g.start);
+      const extra: TdeExtra = { scene, encounters, resolving, fluid: fluidReady, heard };
+      extras[TDE_SYSTEM_ID] = extra;
+    },
+  };
+}
+
+export const systems: SimSystemDef[] = [{ id: TDE_SYSTEM_ID, order: TDE_ORDER, create: createTdeSystem }];
