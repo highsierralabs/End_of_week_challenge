@@ -14,8 +14,8 @@ Throw a star at it, or several, and watch the gas tear, fall back and wind into 
 and let them merge: the gravitational wave is drawn as a rippling grid, plotted as a detector would record it, and
 played as sound.
 
-Nothing on screen is painted on. For every pixel the shader follows a ray of light backwards through the curved
-spacetime of the hole, so the shadow, the photon ring and the lopsided, Doppler-shifted disk come out of the
+Nothing on screen is painted on. For every pixel of the lens image (drawn at a lower resolution and scaled up
+where the GPU needs it) the shader follows a ray of light backwards through the curved spacetime of the hole, so the shadow, the photon ring and the lopsided, Doppler-shifted disk come out of the
 equations. The planets, stars and holes move under an integrator in double precision; a star that comes too close
 becomes thousands of gas particles on the graphics card; a merger follows formulas fitted to supercomputer
 simulations. Every number has a source, and every shortcut is listed, in the app's physics notes and below.
@@ -222,7 +222,8 @@ source; the plans in [plans/](plans/) hold the equations, tables and pages used.
   frozen at each frame: good when they are far apart, only a picture in the last orbits, and not a valid metric at all
   between close holes (below about 8 M apart for equal masses), where the frame falls back to the heavier hole.
 - **The picture is a frozen scene.** Each frame sees the scene as it is now: light travel time is left out, so fast
-  bodies are drawn slightly out of place. Single rays in single precision, not ray bundles.
+  bodies are drawn slightly out of place. Single rays in single precision, not ray bundles. For the first few seconds
+  after the page opens the photon ring gets fewer rays, until the full lens program has been built.
 - **The disk** is thin, steady and opaque, dark inside the innermost orbit, with no light falling back on itself. The
   default colours map the peak temperature to a display temperature.
 - **Motion.** Post-Newtonian forces are applied pair by pair, without the three-body cross terms, and fade out between
@@ -241,7 +242,8 @@ source; the plans in [plans/](plans/) hold the equations, tables and pages used.
   (16,384 at most at the ultra tier, 2,048 on a phone), shared between all the stars being eaten, so the ring is a few
   particles thick. Cooling is all or nothing: heat radiated at once (default) or kept, nothing between, and radiated
   light pushes on nothing. Per-particle time steps keep momentum and energy only approximately, and the ring forms
-  somewhat later in gas time than with one global step (cause not found). The gas emits but does not absorb. The
+  somewhat later in gas time than with one global step (cause not found). The gas emits but does not absorb, and in a
+  scene with several holes it is drawn as soft points round its particles, not traced through the bent light. The
   rest of the scene feels the gas as one body at its centre of mass.
 - **Swarms** pull on nothing and feel at most four holes and twelve other bodies.
 - **Sound.** A wave outside hearing is moved by powers of two; the factor is shown. Two polarisations are panned, not
@@ -249,7 +251,7 @@ source; the plans in [plans/](plans/) hold the equations, tables and pages used.
 
 ## How it was checked
 
-- **Unit tests** (`npm run check`: typecheck, lint, the GLSL rules, the plans' ownership, then the tests): 2,857 tests
+- **Unit tests** (`npm run check`: typecheck, lint, the GLSL rules, the plans' ownership, then the tests): 2,868 tests
   in 264 files, in about 15 s, in Node in double precision. A physics test asserts a published number and cites where it
   is from. Long runs (a thousand orbits, a century of the solar system, a whole inspiral) are in `npm run test:slow`.
 - **Published values the tests reproduce**, among them:
@@ -279,14 +281,14 @@ source; the plans in [plans/](plans/) hold the equations, tables and pages used.
   planets move; the editor; a share link; the controls; the frame time; touch flying; a merger; the ship's clock
   (38.2 percent of the far clock's rate on a circular orbit at 2.37 M round a hole of spin 0.9, against Bardeen, Press
   and Teukolsky's 0.3826); a throw; a star torn apart; the tour; the missions; a 4K photo and a clip. And on every
-  page, no error and no request outside the folder. Its last run recorded in the plans passed all 142 checks.
-- **Four independent Codex reviews** read the code without changing it. The first found four serious and seven
+  page, no error and no request outside the folder. Its last run recorded in the plans passed all 143 checks.
+- **Six independent Codex reviews** read the code without changing it. The first found four serious and seven
   medium defects (a horizon capture that could give a hole an absurd mass, a ringdown lost from the wave history in a
   large step, a probe with mass pulling on planets, and others); ten were fixed and one, a save during a merger, is
   documented as an approximation ([docs/reviews/](docs/reviews/)). It also checked the post-Newtonian coefficients and
-  all 24 ringdown coefficients against the papers and found them right. The other three read the fluid, the missions
-  and the later features; their findings were fixed in the plans' revisions.
-- **Two visitor QA passes** in the browser by agents that had built none of the views, acting only through visible
+  all 24 ringdown coefficients against the papers and found them right. The other five read the fluid, the missions,
+  the later features and the last changes before release; their findings were fixed in the plans' revisions.
+- **Three visitor QA passes** in the browser by agents that had built none of the views, acting only through visible
   controls, at desktop and phone sizes, and an **accessibility audit** (keyboard focus, regions, reflow at 400 percent
   zoom, forced colours, announcements), in Chromium and partly in Firefox. What each changed is in the plans.
 - **Performance** was measured per pass and per tier on one desktop GPU ([docs/performance.md](docs/performance.md)).
