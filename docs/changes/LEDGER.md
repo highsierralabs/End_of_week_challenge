@@ -360,3 +360,4 @@
 | EOWC-CHG-20261205-170 | Add Ergosphere touch controls for phones and tablets: a fly stick, ship pads and throttle, first-use help and haptics, with a web manifest. |
 | EOWC-CHG-20261205-171 | Add the Ergosphere wave visuals: a spacetime grid rippling with the quadrupole strain at retarded time and a coloured wavefront slice through the orbit. |
 | EOWC-CHG-20261205-172 | Add the Ergosphere wave panel: a detector-style strain trace and spectrogram at a chosen distance and inclination, the remnant card, and the wave display switches. |
+| EOWC-FIX-20261205-173 | Keep the Ergosphere ringdown in the wave history across large steps, give probes no wave mass, and spread the merger peak search over steps. |

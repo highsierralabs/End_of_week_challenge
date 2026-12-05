@@ -13,6 +13,9 @@
 // even grid. For that to hold, this system's `order` must stay above every system that adds a
 // force. The wave of a merger being played is not in the bodies' motion at all: the merger
 // system's model supplies it (link.ts), and it is added on the grid directly.
+//
+// Probes have no active gravitational mass (they pull on nothing), so every sum here reads the
+// masses through `sourceMasses`, which gives a probe zero whatever mass its scene gave it.
 import { GW_STRIDE } from '../../../contracts/gw';
 import { type Vec3 } from '../../../contracts/math';
 import { type SimSystem, type SimSystemDef, type World } from '../../../contracts/sim';
@@ -85,6 +88,18 @@ export function createWaveSystem(world: World, capacity = GW_CAPACITY): WaveSyst
   let sentEpoch = -1;
   let sentPushed = -1;
 
+  /** The masses that make waves, one per body: a probe's is zero. Filled by `sourceMasses`. */
+  const source = new Float64Array(world.capacity);
+
+  /** Copy the bodies' masses into `source`, a probe's as zero, and return it. */
+  function sourceMasses(): Float64Array {
+    const n = world.count;
+    const mass = world.mass;
+    const meta = world.meta;
+    for (let i = 0; i < n; i++) source[i] = meta[i]!.kind === 'probe' ? 0 : mass[i]!;
+    return source;
+  }
+
   // Totals of the massive bodies, filled by `barycentre`.
   let total = 0;
   let bx = 0;
@@ -96,7 +111,7 @@ export function createWaveSystem(world: World, capacity = GW_CAPACITY): WaveSyst
 
   function barycentre(): void {
     const n = world.count;
-    const mass = world.mass;
+    const mass = sourceMasses();
     const pos = world.pos;
     const vel = world.vel;
     total = 0;
@@ -131,7 +146,8 @@ export function createWaveSystem(world: World, capacity = GW_CAPACITY): WaveSyst
    */
   function pointQ2(acc: Float64Array, node: number): void {
     const out = nodeViews[node]!;
-    const mass = world.mass;
+    // Filled by `barycentre` below.
+    const mass = source;
     const pos = world.pos;
     const vel = world.vel;
     barycentre();
@@ -198,7 +214,7 @@ export function createWaveSystem(world: World, capacity = GW_CAPACITY): WaveSyst
    */
   function measure(t: number): void {
     const n = world.count;
-    const mass = world.mass;
+    const mass = sourceMasses();
     const pos = world.pos;
     const vel = world.vel;
     const models = sources.models;

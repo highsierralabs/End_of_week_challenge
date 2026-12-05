@@ -36,6 +36,13 @@ export const MERGER_ORDER = 500;
 const WATCH_RADII = 2 / (HANDOVER_SPEED * HANDOVER_SPEED) + 1;
 /** Points along the model at which its power is looked at for the peak. */
 const POWER_POINTS = 2048;
+/**
+ * Of those, how many are looked at after each step while the pair is held. The search used to
+ * run whole at hand-over, beside plan T24's `mergerWaveform` in the same step, and that step's
+ * advance already runs over the worker's 8 ms (measured 10 to 16 ms in plan T25 Rev 2); spread
+ * out it costs a few hundredths of a millisecond a step, and whatever is left runs at the peak.
+ */
+const POWER_SLICE = 128;
 
 /**
  * Below this, what the post-Newtonian and geodesic laws add to Newton's pull between a held hole
@@ -88,31 +95,51 @@ interface Held {
   readonly wave: MergerWaveform;
   readonly model: WaveModel;
   readonly info: RemnantInfo;
-  readonly peakLuminosity: number;
+  /** The search for the largest power, a slice at a time (`searchPower`). */
+  readonly power: PowerSearch;
   readonly cause: string;
   stage: Stage;
   /** World time at which the two were made one; the model's own peak time until then. */
   tPeak: number;
+  /** The ringdown's end has been passed, and the wave system has sampled the step that passed it: the model can go. */
+  expired: boolean;
 }
 
 const vecAt = (a: Float64Array, i: number): Vec3 => [a[3 * i]!, a[3 * i + 1]!, a[3 * i + 2]!];
 
-/** The largest power of the model's wave: (8/5) Omega^2 A^2 + (2/5) (dA/dt)^2 for a quadrupole of amplitude A turning at Omega, which is (1/5) of its third derivative squared (plan T24's waveform.ts uses the same form for the energy). */
-function peakPower(wave: MergerWaveform): number {
+/** Where the search for the model's largest power has got to. */
+interface PowerSearch {
+  k: number;
+  best: number;
+  before: number;
+  here: number;
+}
+
+function startPowerSearch(wave: MergerWaveform): PowerSearch {
+  const a = wave.amplitudeAt(0);
+  return { k: 0, best: 0, before: a, here: a };
+}
+
+/**
+ * Look at up to `count` more of the `POWER_POINTS` points for the largest power of the model's
+ * wave: (8/5) Omega^2 A^2 + (2/5) (dA/dt)^2 for a quadrupole of amplitude A turning at Omega,
+ * which is (1/5) of its third derivative squared (plan T24's waveform.ts uses the same form for
+ * the energy). Returns the largest found so far; once every point was looked at, the answer.
+ */
+function searchPower(wave: MergerWaveform, s: PowerSearch, count: number): number {
   const step = wave.duration / POWER_POINTS;
-  let best = 0;
-  let before = wave.amplitudeAt(0);
-  let here = before;
-  for (let k = 0; k < POWER_POINTS; k++) {
+  const stop = Math.min(POWER_POINTS, s.k + count);
+  for (; s.k < stop; s.k++) {
+    const k = s.k;
     const after = wave.amplitudeAt((k + 1) * step);
-    const slope = (after - before) / (k === 0 ? step : 2 * step);
+    const slope = (after - s.before) / (k === 0 ? step : 2 * step);
     const omega = wave.omegaAt(k * step);
-    const p = 1.6 * omega * omega * here * here + 0.4 * slope * slope;
-    if (p > best) best = p;
-    before = here;
-    here = after;
+    const p = 1.6 * omega * omega * s.here * s.here + 0.4 * slope * slope;
+    if (p > s.best) s.best = p;
+    s.before = s.here;
+    s.here = after;
   }
-  return Number.isFinite(best) ? best : 0;
+  return Number.isFinite(s.best) ? s.best : 0;
 }
 
 export interface MergerSystem extends SimSystem {
@@ -311,10 +338,11 @@ export function createMergerSystem(world: World): MergerSystem {
       wave,
       model,
       info,
-      peakLuminosity: peakPower(wave),
+      power: startPowerSearch(wave),
       cause,
       stage: 'pair',
       tPeak: t0 + wave.peakTime,
+      expired: false,
     };
     active.push(h);
     sources.models.push(model);
@@ -366,7 +394,7 @@ export function createMergerSystem(world: World): MergerSystem {
       remnant: h.info,
       spin: rem.spin,
       kickSpeed: rem.kickSpeed,
-      peakLuminosity: h.peakLuminosity,
+      peakLuminosity: searchPower(h.wave, h.power, POWER_POINTS),
       ringdownOmega: h.wave.ringdown.omega,
       ringdownTau: h.wave.ringdown.tau,
       tHandOver: h.t0,
@@ -503,8 +531,10 @@ export function createMergerSystem(world: World): MergerSystem {
         if (!(m > 0)) continue;
         // The rest of the scene pulls the pair as one body: its pull on each hole, shared by mass.
         pull[0] = pull[1] = pull[2] = 0;
+        const meta = world.meta;
         for (let j = 0; j < n; j++) {
-          if (j === a || j === b || !(mass[j]! > 0)) continue;
+          // A probe has no active gravitational mass: it pulls on nothing, whatever mass it was given.
+          if (j === a || j === b || !(mass[j]! > 0) || meta[j]!.kind === 'probe') continue;
           pullOf(0, a, j, ma / m);
           pullOf(1, b, j, mb / m);
         }
@@ -537,9 +567,17 @@ export function createMergerSystem(world: World): MergerSystem {
           // One of the two is gone without a command saying so: nothing is left to play.
           if (!resolveHeld(world, h.model)) forget(h);
           else if (t - h.t0 >= h.wave.peakTime) peak(h);
-          else place(h, t - h.t0);
-        } else if (!(t < h.model.tEnd)) {
+          else {
+            place(h, t - h.t0);
+            searchPower(h.wave, h.power, POWER_SLICE);
+          }
+        } else if (h.expired) {
           forget(h);
+        } else if (!(t < h.model.tEnd)) {
+          // Not dropped yet: the wave system (order 900) samples the step just taken after this
+          // hook, and that step may reach back into the ringdown. A long step across the end
+          // would otherwise erase the ringdown from the history. It goes after the next step.
+          h.expired = true;
         }
       }
       watch();
@@ -574,6 +612,7 @@ export function createMergerSystem(world: World): MergerSystem {
     snapshot(_world: World, extras: Record<string, unknown>): void {
       const list: MergerActive[] = [];
       for (const h of active) {
+        if (h.expired) continue;
         const tau = world.t - h.t0;
         let pos1: Vec3 = [0, 0, 0];
         let pos2: Vec3 = [0, 0, 0];

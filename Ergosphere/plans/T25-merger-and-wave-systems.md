@@ -212,6 +212,58 @@ all passing):
 - **Below a mass ratio of 1e-3** the event is the core's own `capture`; this system adds no
   text to it.
 
+### Rev 2 (2026-12-04): the stall after a merger scene opens, a review's findings
+
+Asked for by the orchestrator, with four findings of an independent review added on the way.
+
+- [x] **The stall is not in the worker.** Measured in the production build (`serve.mjs`, GPU
+  Chromium, the page's messages to and from the worker timed, and CPU profiles of the page and
+  the worker). Two different stalls, neither from a system of this plan:
+  - *About 3 s* (every merger scene, and any scene, when it happens): the worker answers the
+    `load` in 1 to 8 ms and is then sent no `advance` for 2,984 to 3,000 ms, while animation
+    frames run on. The frame loop (T14's `src/app/loop.ts`, about line 97) takes one answer
+    off `awaiting` per frame, not one per answer: when the answer to the advance in flight and
+    the answer to the `load` land between two frames, it waits for one that already came,
+    until `STALL_S` (3 s) gives up. The loop saw one snapshot fewer than were on the wire each
+    time. The same as the review's finding (d).
+  - *About 3 to 5 s, the first scene with two holes after the page opened* (the scene that
+    happened to be opened first: `gw150914` 4.5 s, `merger-planet` 4.7 and 3.1 s): no
+    animation frame at all, the page's script idle and the worker's longest busy stretch 3 ms.
+    A Chrome trace puts the whole time in one `D3DCompile` on the GPU process (4,658 ms, a
+    48,978-character fragment shader with `uKerrHoleCount`, `u_sphere...`, `u_maxSteps`: the
+    lens march, T04), compiled when the picture first needs it.
+- [x] **The worker's own costs, headless, as the app asks** (`advance` every 1/60 s at the
+  scene's warp with the 8 ms budget, every registered system): the first advance after a
+  load 0.3 to 8 ms, building a scene 8 to 31 ms on the main thread the first time (`skipTo`,
+  kept afterwards), the advance that hands a pair over 10 to 16 ms before this revision and 7
+  to 14 ms after it (noisy: other agents share the machine), the peak 0.4 to 1.7 ms. Of the
+  hand-over, T24's `mergerWaveform` is 3 to 5 ms warm and about 11 ms the first time; it is one
+  call and is not sliced here. The search for the peak luminosity (0.3 to 1.9 ms, 2,048 points)
+  now runs 128 points after each held step and finishes at the peak.
+- [x] **A step across the end of a ringdown no longer erases it** (review (a), reproduced:
+  one advance over the rest of the ringdown left the history zero where the model is not). The
+  merger system runs before the wave system after a step, and dropped the model in that
+  `afterStep`. It now marks it and drops it one step later; `extras.merger.active` leaves it
+  out from the moment it ended. Test: `tests/sim/systems/merger/rev2.test.ts` (history against
+  the model 3e-8 of its largest value).
+- [x] **Probes make no waves and pull on no held hole** (review (b), reproduced: a probe given
+  a mass of 5 changed a pair's history by 2.7 percent; now 2.7e-6, the remainder being its pull
+  on the pair through the laws of motion, another plan's). The wave system reads every mass
+  through `sourceMasses`, a probe's as zero; the merger system skips probes in the pull on a
+  held pair.
+- [x] **Saving in the middle of a merger** (review (c)): not fixed; written into the notes'
+  approximations ("saved or shared"). A save while a pair is held reloads as a pair that is
+  taken over afresh (the review saw the peak move from 4063.9153 to 4067.7246); a save in the
+  ringdown keeps only the remnant. The smallest real fix is a contract change (an optional
+  merger checkpoint in the scene) and is left to the orchestrator.
+- [x] **Head-on pairs** (item 2): T24's `mergerWaveform` still gives `peakTime` 2.372e8 M for
+  a pair with no angular momentum, at any separation from 4 to 20 M and any closing speed up to
+  escape (30 + 30; measured with the current `src/physics/merger/`). The plunge workaround
+  stays: with it the peak comes 14 to 108 M after hand-over. The cause is reported to T24.
+- [x] **Total momentum in the app** (item 3): no panel shows `diag.momentum`. It reaches a
+  reader only through the hook's `diag` probe (`src/app/boot.ts`, `probes.diag`), which returns
+  the snapshot's `diag` as it is. Reported, not changed.
+
 ## Decision log
 
 - 2026-12-04. The wave history is kept by the worker for every scene, merger or not, so the
@@ -264,3 +316,14 @@ all passing):
   scenes add 0 to every component.
 - 2026-12-04. Peak luminosity is read off T24's `amplitudeAt` and `omegaAt` at 2,048 points
   when the model takes over, by the same (8/5) Omega^2 A^2 + (2/5) (dA/dt)^2 its energy uses.
+- 2026-12-04 (Rev 2). A ringdown that has ended is dropped one step later, not at once: the
+  wave system samples a step after the merger system has looked at it, and a long step reaching
+  back into the ringdown must still find the model. Splitting the step at the end was the other
+  choice; it would need the core's integrator to stop there, which this plan does not own.
+- 2026-12-04 (Rev 2). The peak-luminosity search is spread over the held steps (128 of its
+  2,048 points a step) instead of run at hand-over, the one advance of a merger that already
+  runs over the worker's budget. Its answer is the same number: the search finishes at the peak.
+- 2026-12-04 (Rev 2). A probe's mass is zero to both systems, whatever its scene says: probes
+  have no active gravitational mass (orchestrator's ruling after the review).
+- 2026-12-04 (Rev 2). The plunge workaround stays: the current T24 model still puts the peak
+  of a head-on pair 2.4e8 M away.

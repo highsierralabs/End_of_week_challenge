@@ -49,6 +49,7 @@ export const notes: PhysicsNote[] = [
       'Two holes that fall together without orbiting, or pass each other faster than escape speed and closer than four times their combined mass, are handed to the same model, which was made for pairs that spiral in. Its early part is then given the time the fall itself would take, and the remnant is marked as outside what the formulas were made for.',
       'The spins of the holes keep their directions during the inspiral: the equations of motion do not yet turn them.',
       'If the wave of the model cannot be made to carry exactly the energy the formulas say is radiated, a notice says so, and the wave\'s loudness is then approximate.',
+      'A scene saved or shared while a merger is being played does not keep the model. Opened again, the two holes are taken over afresh from where they were drawn, so the merger comes a little sooner or later than it would have; saved during the ringing afterwards, it keeps only the remnant, and the rest of the ringing is not in the wave.',
     ],
     sources: [MCWILLIAMS, BARAUSSE],
   },

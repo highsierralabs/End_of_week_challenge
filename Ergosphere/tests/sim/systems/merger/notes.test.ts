@@ -30,8 +30,8 @@ describe('notes of src/sim/systems/merger', () => {
     const all = notes.flatMap((n) => n.approximations).join(' ');
     // The drawn path and the pull inside a step, the centre of mass, the mass and the kick at
     // once, the end of the step, the books, no swallowing, plunges, spins, the energy notice,
-    // and the three of skipping ahead.
-    for (const phrase of ['illustrative path', 'spring-like pull', 'one rigid body', 'all at once at the peak of the wave', 'end of the calculation step', 'separate book', 'not booked', 'cannot swallow', 'without orbiting', 'keep their directions', 'loudness is then approximate', 'as if it were alone', 'lowest-order formula', 'nearly circular orbit']) {
+    // a save in the middle of a merger, and the three of skipping ahead.
+    for (const phrase of ['illustrative path', 'spring-like pull', 'one rigid body', 'all at once at the peak of the wave', 'end of the calculation step', 'separate book', 'not booked', 'cannot swallow', 'without orbiting', 'keep their directions', 'loudness is then approximate', 'saved or shared', 'as if it were alone', 'lowest-order formula', 'nearly circular orbit']) {
       expect(all, phrase).toContain(phrase);
     }
   });
