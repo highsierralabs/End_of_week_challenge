@@ -394,3 +394,4 @@
 | EOWC-CHG-20261205-204 | Wire Ergosphere photo mode and embed mode into the pipeline and shell: tiled windows of a larger picture, a held frame, and the embed flag. |
 | EOWC-FIX-20261205-205 | Hold Ergosphere merging spins inside every force evaluation, use the eccentric countdown away from circular orbits, base the shadow notice on traced corner rays, and refuse infinite quantities. |
 | EOWC-CHG-20261205-206 | Add TRAPPIST-1, WASP-12, Kepler-16 and the large moons to Ergosphere with holes passing through, and three more wave events, each value from its source. |
+| EOWC-CHG-20261205-207 | Add Ergosphere swarms: the asteroid and Kuiper belts, Saturn rings and a star cluster as GPU test particles that a passing hole visibly rakes. |

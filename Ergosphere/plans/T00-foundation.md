@@ -267,6 +267,9 @@ Each request is recorded here with who asked, what changed and why.
 - **CCR-9, 2026-12-05, from T28. Accepted.** `gw.ts` `sampleQ2` treats a time within a
   rounding step past either end of the history as the end, so asking for exactly
   `t0 + (count - 1) dt` no longer returns zeros (T28 heard it as a click every few frames).
+- **CCR-10, 2026-12-05, from T33. Declined.** A `swarms` field on `Scene` would also need the
+  worker's export and the store to carry it through undo, share links and saves; T33 keeps its
+  belts and clusters keyed by a marker body, which already survives all three.
 
 ## Rev 2 (2026-12-05): lazy plug-ins (backlog D6)
 

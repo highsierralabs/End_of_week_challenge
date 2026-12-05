@@ -1,0 +1,111 @@
+// The swarm on the GPU (plan T33): the particle textures, the step pass and the points, for the
+// layer and the dev page. It knows nothing of scenes or snapshots: it is handed particles in L
+// relative to the anchor, step uniforms and draw uniforms.
+//
+// The one thing to know before changing anything: the state is two RGBA32F attachments in a
+// ping-pong pair (position and population code; velocity and lag) and nothing else, so a
+// readback of both is the whole swarm. Without RGBA32F colour targets there is no engine
+// (`createSwarmEngine` returns null): half floats cannot hold a position in a belt to a
+// kilometre. After a lost context the textures are empty; the layer lays the swarm out again.
+import { FULLSCREEN_VERT, type DoubleTarget, type Geometry, type Gfx, type Program } from '../../gfx/index';
+import { KERR_CHUNK, LENSMAP_CHUNK } from '../../physics/kerr/kerr.glsl';
+import { HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK } from '../pipeline/pipeline.glsl';
+import { type StepUniforms } from './pack';
+import { SWARM_LENS_CHUNK, SWARM_POINT_FRAG, SWARM_POINT_VERT, SWARM_STEP_FRAG, SWARM_TEX_WIDTH } from './swarm.glsl';
+
+export interface PointUniforms {
+  u_cam: Float32Array;
+  u_toRender: number;
+  u_right: Float32Array;
+  u_up: Float32Array;
+  u_fwd: Float32Array;
+  u_tan: Float32Array;
+  u_holeCount: number;
+  u_hole: Float32Array;
+  u_look: Float32Array;
+}
+
+export function createPointUniforms(): PointUniforms {
+  return { u_cam: new Float32Array(3), u_toRender: 1, u_right: new Float32Array(3), u_up: new Float32Array(3), u_fwd: new Float32Array(3), u_tan: new Float32Array(2), u_holeCount: 0, u_hole: new Float32Array(16), u_look: new Float32Array(32) };
+}
+
+export interface SwarmEngine {
+  /** Texels: a multiple of the texture width. */
+  readonly capacity: number;
+  /** True once both programs have linked. */
+  readonly ready: boolean;
+  /** Replace the particles: 4 floats each (x, y, z, code) and (vx, vy, vz, lag), `capacity` of them. */
+  seed(pos: Float32Array, vel: Float32Array): void;
+  /** Carry every particle through one frame. Leaves the GL state as the kit's default. */
+  step(u: StepUniforms): void;
+  /** Draw the first `count` particles as points into whatever target is bound. */
+  draw(u: PointUniforms, count: number): void;
+  /** The whole state, read back without stalling. */
+  read(): Promise<{ pos: Float32Array; vel: Float32Array }>;
+  dispose(): void;
+}
+
+function registerChunks(gfx: Gfx): void {
+  const want: [string, string][] = [
+    ['kerr', KERR_CHUNK],
+    ['lensmap', LENSMAP_CHUNK],
+    ['scenedepth', SCENE_DEPTH_CHUNK],
+    ['hdrsafe', HDR_SAFE_CHUNK],
+    ['swarmlens', SWARM_LENS_CHUNK],
+  ];
+  for (const [name, text] of want) if (!gfx.hasChunk(name)) gfx.registerChunk(name, text);
+}
+
+/** An engine for `capacity` particles (rounded up to whole rows), or null where RGBA32F cannot be rendered to. */
+export function createSwarmEngine(gfx: Gfx, capacity: number): SwarmEngine | null {
+  if (!gfx.caps.colorFloat32) return null;
+  registerChunks(gfx);
+  const width = SWARM_TEX_WIDTH;
+  const height = Math.max(1, Math.ceil(capacity / width));
+  const texels = width * height;
+  const stepProgram: Program = gfx.program(FULLSCREEN_VERT, SWARM_STEP_FRAG, { name: 'swarm step' });
+  const pointProgram: Program = gfx.program(SWARM_POINT_VERT, SWARM_POINT_FRAG, { name: 'swarm points' });
+  let ready = false;
+  // Settled either way: a program of ours that failed throws at its first use, and the pipeline then turns the layer off with the error.
+  gfx.compile().then(() => { ready = true; }, () => { ready = true; });
+  const state: DoubleTarget = gfx.doubleTarget({ width, height, format: 'rgba32f', count: 2 });
+  const index = new Float32Array(texels);
+  for (let i = 0; i < texels; i++) index[i] = i;
+  const points: Geometry = gfx.points({ a_index: { data: index, size: 1 } });
+  const stepValues: Record<string, unknown> = {};
+
+  return {
+    capacity: texels,
+    get ready() { return ready; },
+    seed(pos, vel) {
+      state.read.write(0, pos);
+      state.read.write(1, vel);
+    },
+    step(u) {
+      Object.assign(stepValues, u);
+      stepValues.u_pos = state.read.textures[0]!;
+      stepValues.u_vel = state.read.textures[1]!;
+      gfx.state();
+      gfx.pass(stepProgram, state.write, stepValues as Parameters<Gfx['pass']>[2]);
+      state.swap();
+    },
+    draw(u, count) {
+      if (count <= 0) return;
+      gfx.state({ blend: 'add', depthTest: true, depthWrite: false });
+      gfx.uniforms(pointProgram, { ...u, u_pos: state.read.textures[0]!, u_texWidth: width });
+      points.draw(pointProgram, Math.min(count, texels));
+      gfx.state();
+    },
+    async read() {
+      const pos = await gfx.readFloatsAsync(state.read, undefined, 0);
+      const vel = await gfx.readFloatsAsync(state.read, undefined, 1);
+      return { pos, vel };
+    },
+    dispose() {
+      points.dispose();
+      state.dispose();
+      stepProgram.dispose();
+      pointProgram.dispose();
+    },
+  };
+}

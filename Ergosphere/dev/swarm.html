@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Ergosphere swarm checks (dev)</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; background: #05060a; color: #e8e6df; font: 14px/1.45 ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
+  button { min-height: 40px; padding: 0 0.7rem; border: 1px solid #4a4f63; border-radius: 6px; background: #12141d; color: inherit; font: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid #8fc7ff; outline-offset: 2px; }
+  pre { padding: 0.6rem; background: #0c0e15; border: 1px solid #1c1f2a; white-space: pre-wrap; font: 12px/1.4 ui-monospace, Consolas, monospace; }
+  canvas { width: 64px; height: 64px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Swarm checks</h1>
+  <p>The GPU step of plan T33 against its Float64 reference in frozen potentials, and its cost. Drive it with <code>window.swarmDev.run(name)</code> or <code>?check=name</code>.</p>
+  <p>
+    <button type="button" data-check="kepler">Kepler energy</button>
+    <button type="button" data-check="jacobi">Jacobi constant</button>
+    <button type="button" data-check="pass">Close pass</button>
+    <button type="button" data-check="cost">Cost</button>
+  </p>
+  <canvas id="c" aria-label="Unused drawing surface"></canvas>
+  <pre id="log" aria-live="polite">Ready.</pre>
+</main>
+<script type="module" src="./swarm.ts"></script>
+</body>
+</html>
