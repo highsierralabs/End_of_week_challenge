@@ -1,0 +1,117 @@
+/*
+ * The "Trace a ray" tool's marks and palette (plan T20 Rev 5). Colours come from the theme's
+ * tokens; each ray's colour is one token (RAY_TOKENS in session.ts), handed to its marks as
+ * --ray-colour, and every ray also carries its number, so colour is never the only cue.
+ *
+ * The one thing to know before changing anything: the marks sit in the tools' overlay, which
+ * never takes a pointer event.
+ */
+.rx-mark .rx-ring,
+.rx-mark .rx-cross {
+  fill: none;
+  stroke: var(--ray-colour, var(--c-text));
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.rx-mark--current .rx-ring,
+.rx-mark--current .rx-cross {
+  stroke-width: 2.5;
+}
+
+.rx-label {
+  fill: var(--ray-colour, var(--c-text));
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
+  paint-order: stroke;
+  stroke: var(--c-ground);
+  stroke-width: 3;
+}
+
+.rx-cursor-ring,
+.rx-cursor-cross {
+  fill: none;
+  stroke: var(--c-focus);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+.rx-pad {
+  display: grid;
+  gap: var(--sp-2);
+  min-height: 40px;
+  padding: var(--sp-4);
+  border: var(--rule-w) dashed var(--c-edge);
+  border-radius: var(--r-2);
+  background: var(--c-well);
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+  cursor: crosshair;
+}
+
+.rx-pad:focus-visible,
+.rx-pad:focus {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: 2px;
+  color: var(--c-text);
+}
+
+.rx-list {
+  display: grid;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rx-ray {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: var(--rule-w) solid var(--c-rule);
+  border-left: 4px solid var(--ray-colour, var(--c-edge));
+  border-radius: var(--r-2);
+  background: var(--c-well);
+}
+
+.rx-ray--current {
+  border-color: var(--ray-colour, var(--c-edge));
+  background: var(--c-raise);
+}
+
+.rx-ray-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--c-text);
+  font-weight: var(--fw-strong);
+  font-size: var(--fs-sm);
+}
+
+.rx-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--r-round);
+  background: var(--ray-colour, var(--c-edge));
+  color: var(--c-ground);
+  font-weight: var(--fw-strong);
+}
+
+.rx-teach {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-2);
+  background: var(--c-accent-wash);
+  color: var(--c-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+
+@media (pointer: coarse) {
+  .rx-pad {
+    min-height: 48px;
+  }
+}

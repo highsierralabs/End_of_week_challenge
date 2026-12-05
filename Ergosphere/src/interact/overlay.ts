@@ -40,6 +40,11 @@ export function setToolOverlayHost(element: HTMLElement | null): void {
   host = element;
 }
 
+/** The element tool coordinates are measured from: the one `setToolOverlayHost` named, else the largest canvas. Null without a page. */
+export function toolCanvas(): HTMLElement | null {
+  return typeof document === 'undefined' ? null : findCanvas();
+}
+
 function findCanvas(): HTMLElement | null {
   if (host && host.isConnected) return host;
   let best: HTMLCanvasElement | null = null;

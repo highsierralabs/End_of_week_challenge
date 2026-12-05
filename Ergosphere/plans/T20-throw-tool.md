@@ -261,3 +261,93 @@ holds the thing; there is no barrel.
 Decision log of Rev 4:
 
 - 2026-12-05 (Rev 4). The caption was kept as the one voice, not the palette line: the palette goes away when the tool stands down after a throw, the caption does not.
+
+### Rev 5 (2026-12-05): the "Trace a ray" tool
+
+**Goal.** Click, tap or aim a keyboard cursor at a point of the picture; the light arriving in
+that pixel is followed back through the Kerr spacetime and its path drawn in the scene, with a
+read-out of where it came from, how far round the hole it went, its closest approach, b, Q and
+the bending angle. Up to 8 rays kept and compared; near the photon ring the winding count and a
+line pointing at the photon sub-rings (backlog B6). The ray-path render layer is plan T16 Rev 6.
+
+**As built** (all in `src/interact/ray/`, inside this plan's `src/interact/`):
+
+- `trace.ts`: `tracePixel(camera, px, py, width, height, holes, bodies, options)` gives a
+  `RayTrace` (source `sky` / `disk` / `horizon` / `body` / `unresolved`; RA and Dec; disk radius,
+  temperature, g and g T; nearest hole, closest approach, sweep, orbits, image order n, b, Q,
+  bending, the camera's energy factor; the path as Float64 points relative to an anchor hole,
+  with a straight tail for the sky). Also `pixelOffsets`, `pixelDirection`, `lensTetrad`,
+  `keptHoles`, `segmentSphere`, `replayEnd` (for the test).
+- `stars.ts` (`buildStarIndex`, `nearestStars`, `loadStarIndex`), `readout.ts` (`rayLines`,
+  `sourceLine`, `rayCaption`, `raText`, `decText`, `degreesText`, `isSubring`, `circledIn`),
+  `session.ts` (`raySessionFor`, `createRaySession`, `MAX_RAYS` = 8, `RAY_TOKENS`, `tokenRgb`,
+  `CLICK_SLOP`, `FOLLOW_BUDGET_MS`), `marks.ts` (`createRayMarks`), `palette.tsx` (`RayPalette`,
+  `CURSOR_STEPS`), `tool.ts` (`tools`: id `ray`, "Trace a ray", order 30, icon `search`),
+  `notes.ts` (`ray-photon-subrings`, `ray-trace-tool`, feature `picture`), `ray.css`.
+- `overlay.ts` gains `toolCanvas()` (the element tool coordinates are measured from).
+- Tests: `tests/interact/ray/` (`trace.test.ts`, `session.test.ts`, `readout.test.ts`, `helpers.ts`).
+
+**How it works.** The pixel's direction is T04's (`forward + x tan(fovX/2) right + y tan(fovY/2)
+up`, x and y from -1 to 1 with y up), in T04's own lens coordinates (`lensSetup`: centred on the
+holes, lengths in their total mass), through the camera's tetrad turned into lens axes; the ray
+is T02's `traceRay` (rtol 1e-9, at most 60,000 steps, 64 plane crossings). The path is the same
+integration replayed step for step (traceRay returns no path); the first disk crossing between
+the prograde innermost stable orbit and the outer edge (the lens pass's disk), or the first
+body sphere, ends it. Disk: g = `diskRedshift(r, a, b)` / E (T03, as `lensDisk` in the shader),
+T from T03's `diskTemperature`. Sky: T02's final direction, turned to the equatorial frame by
+T05's `SKY_TO_SIM` transposed, RA and Dec by T05's `dirToRaDec`, the nearest star of T05's
+`stars.bin` and of `STAR_NAMES`.
+
+**Checks and results** (2026-12-05):
+
+- Replay against `traceRay`: the same last point bit for bit, for a disk, a sky, a shadow and a
+  wound ray (`trace.test.ts`).
+- Against T04's Float64 mirror `lensRay` (`march.ts`, 4,000-step cap, the shader's disk edges),
+  32 by 20 pixels of a TON 618-like hole (6.6e10 solar masses, spin 0.5, disk to 40 M): outcome
+  640 of 640 at 60 M / 75 degrees, 25 M / 85 degrees and 200 M / 30 degrees; sky direction
+  medians 1.0e-5, 3.7e-5 and 1.5e-4 rad (95th percentiles 2.8e-5, 1.2e-3, 2.7e-4; the 200 M
+  case is the pass's closed form for unmarched rays, about 2.6e-4 by T04's plan); disk radius
+  medians 2e-5 to 2e-4 relative. Worst single pixels (2.1e-2 rad, 9e-2 relative) graze the
+  photon orbit, where the mirror's fixed-order steps stray.
+- Physics: sub-ring boundaries near a hole without spin, face-on, shrink by 24.63, 23.22 and
+  23.15 per order against e^pi = 23.14 (Johnson et al. 2020: gamma = pi for Schwarzschild);
+  a face-on disk without spin has g = sqrt(1 - 3M/r) times the camera's factor (Luminet 1979);
+  the ecliptic pole is at RA 18h, Dec 90 degrees less the IAU 2006 obliquity; a radial ray has
+  Q = -a^2 cos^2 i (Carter 1968), b measured 1.35e-4 M (not 0: the slice observer and
+  Kerr-Schild's twist).
+- Time per trace in Node: 0.6 to 2.7 ms for ordinary pixels, 2 to 5 ms for rays wound up to
+  5 times round (880 steps); a "Next sub-ring" press runs about a hundred traces.
+- Browser (`shots/ray/run.mjs`, production build in `shots/ray/dist` served on port 5333,
+  Chromium on ANGLE D3D11, stopped afterwards; screenshots `shots/ray/out/`), TON 618, 1440 by
+  900: shadow ("From TON 618's horizon", went 0.55 times round), disk (r = 22.74 M, about
+  10,400 K, g = 1.110, seen at about 11,600 K), sky (RA 7h 39m 19s, Dec +19 deg 08', about 9
+  degrees from Pollux), the first lit pixel beside the shadow (n = 1, 1.42 times round), then
+  "Next sub-ring" three times: n = 2 (0.33 px further in, 1.67 times round, from the disk), n = 3
+  (0.067 px, 2.29 times), n = 4 (0.0042 px, 2.90 times, from the sky). "From the side" turned the
+  camera square to the path; the paths show depth-tested behind the shadow. Keyboard: the cursor
+  pad moved by Shift and Alt steps, Enter traced, the caption (live region) read it. Follow camera
+  re-traced 7 rays after a drag; Clear all left none. No page error, 0 bad texels. Phone, 412 by
+  915 with touch: a tap traced, no palette control under 40 px.
+- `npm run check:task -- T20`: PASS (typecheck 0, lint clean, 10 files, 128 tests).
+
+**Not done / unsure.** Firefox, Safari and a real phone: not run. A screen reader: not run (names
+and the caption were read from the page). The order n follows a stated proxy (below), not
+Johnson et al.'s count of polar turning points. Bodies are hit as plain spheres, not the lens
+pass's sphere list (`lensSpheres`), which may leave out a body the picture draws as a point.
+The end label of a path is placed with the camera's flat `project`, the path itself with T16's
+camera optics: near a hole the label can sit a little off the line.
+
+Decision log of Rev 5:
+
+- 2026-12-05 (Rev 5). The path is T02's integration run twice, not a second integrator: traceRay has no path output, and asking T02 for a callback was not possible from here; a test pins the replay to traceRay's last point, so a change to traceRay's start shows at once.
+- 2026-12-05 (Rev 5). Traced in T04's lens coordinates with T04's `lensSetup`, so the pixel's ray is the lens pass's to rounding (same holes kept, same centre and unit, same tetrad).
+- 2026-12-05 (Rev 5). rtol 1e-9, not T02's default 1e-10: about a tenth of the steps for a path that looks the same; the mirror comparison passes at either.
+- 2026-12-05 (Rev 5). A click is recognised on release, under the camera's own slop; the press is not taken, so a drag still turns the view, and the release is taken so the shell does not also select a body.
+- 2026-12-05 (Rev 5). Image order n: for the disk, the crossings of its plane before the one it came from; for the sky and a body, the bending in half turns, rounded down. Both match Johnson et al.'s half-orbits for wound rays (the e^pi test) and are said in the notes to differ by one at most for grazing rays.
+- 2026-12-05 (Rev 5). "Next sub-ring" bisects the shadow's edge on the line from the hole's projected middle through the ray's pixel, halves the distance to it until the order grows by one, and puts the new ray in the geometric middle of that order's band; the ray it starts from is pinned, so the two stay to compare. Pixels are fractional (the n = 4 ray sat 0.004 px from the n = 3).
+- 2026-12-05 (Rev 5). The keyboard cursor steps 1, 10, 0.1 and 0.01 px: the sub-rings beyond n = 1 are thinner than a pixel at every zoom the first view offers.
+- 2026-12-05 (Rev 5). Up to 8 rays in all; a new trace replaces the unpinned one; with eight pinned a trace is refused and says so.
+- 2026-12-05 (Rev 5). Follow camera re-traces within 10 ms a frame, the rest on the next frames; off, the paths stay in the scene and the pixel crosses are hidden once the camera has moved (the pixel no longer means that ray).
+- 2026-12-05 (Rev 5). Ray colours are eight theme tokens (six of the overlay palette, its neutral, `--c-ok`), read from the page for the GL layer; each ray carries its number on the canvas and in the palette, so colour is never the only cue.
+- 2026-12-05 (Rev 5). Stars: the tool fetches `./data/stars.bin` itself and parses it with T05's `parseStars` (a tool is handed only `AppServices`, not the sky); "at" a star within 0.5 degrees, a named star mentioned within 15 degrees.
+- 2026-12-05 (Rev 5). The brief said the path should be depth-tested "like T16's overlays"; T16's overlays are drawn after tone mapping and not depth-tested, so the path is drawn like T16's trails (scene stage, tested, writing no depth). Recorded in T16 Rev 6.

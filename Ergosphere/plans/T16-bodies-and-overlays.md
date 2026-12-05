@@ -398,3 +398,28 @@ Decision log of Rev 5:
 
 - 2026-12-05 (Rev 5). A step within the tolerance is not an edit at any elapsed time, including zero; an edit while paused moves a body much farther than half a pixel and still restarts its trail.
 - 2026-12-05 (Rev 5). Why the two sources disagree at one instant is upstream (the trail recorder against the snapshot, plan T08); reported, not changed here.
+
+### Rev 6 (2026-12-05): the paths of traced light rays (for plan T20 Rev 5)
+
+- **New** `src/render/overlays/rayStore.ts` (`rayPaths`, `setRayPaths`, `RayPathDraw`: plain data,
+  the meeting point of the lazily loaded ray tool and this eagerly loaded layer) and
+  `src/render/overlays/rays.ts` (`createRayPaths`, `RAY_CORE_RADIANCE` 0.9,
+  `RAY_CURRENT_RADIANCE` 1.3, `RAY_HALO_RADIANCE` 0.35, `RAY_HALO_HALF_PX` 4,
+  `RAY_CORE_HALF_PX` 1.1). `layer.ts` exports a second layer, `overlays.rays` (scene stage,
+  order 30).
+- **How.** Each path is drawn with this plan's trail shaders (`TRAIL_VERT`, `TRAIL_FRAG`): a soft
+  halo pass, then a core, premultiplied, depth-tested against the lens picture, writing no
+  depth; the straight tail of a sky ray fades out. Every point goes through the camera's optics
+  (`apparentRel`, Rev 2), so seen from the camera it was traced from a path starts on the clicked
+  pixel. Paths are kept relative to an anchor hole and drawn at that hole's position in the newest
+  snapshot. The program is compiled on the first frame that has a ray, not at boot.
+- **Seen** (T20 Rev 5's browser run, `shots/ray/out/`): paths in their colours after tone mapping
+  (at a radiance of 3.2 a yellow ray came out white), hidden where they pass behind the shadow,
+  no bad texels.
+- Test changed: `tests/render/overlays/anchors.test.ts` now expects the two layers.
+  `npm run check:task -- T16`: PASS (8 files, 82 tests).
+
+Decision log of Rev 6:
+
+- 2026-12-05 (Rev 6). The ray paths are in the scene stage like the trails, not in the overlay stage like the diagrams: depth-tested against the picture they read as being in the scene, and their radiance blooms. They are still diagrams (coordinate positions, straight lines between points), and the tool's palette says so with a link to `overlays-diagram`.
+- 2026-12-05 (Rev 6). Lazy compile: a layer added to the first load must not add a program to the startup compile while the startup freeze is being worked on (T14, T06).

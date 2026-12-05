@@ -24,6 +24,7 @@ import { apparentRadiusPx, createFlatView, pixelScale, projectRel, setFlatView }
 import { anchorOf, createAnchor } from './anchors';
 import { DASH_SLOTS, LineBatch, writeDash } from './lines';
 import { CONIC_MAX_POINTS, PATH_INNER_WIDE, WINDOW_MAX_PAIRS, conicPath, edgeOnFade, pathWindow, primaryOf, segmentInWindow, type ConicPath } from './orbitPath';
+import { createRayPaths } from './rays';
 import { circlePoints, ergosphereMesh, ergosphereWire, holeRings, horizonWire, planGrid, tidalRing, type HoleRings, type Wire } from './overlayGeometry';
 import { DASH_STYLES, LINE_FRAG, LINE_VERT, SHELL_FRAG, SHELL_VERT } from './overlays.glsl';
 
@@ -598,4 +599,8 @@ function createOverlays(gfx: Gfx): RenderLayer {
   };
 }
 
-export const layers: RenderLayerDef[] = [{ id: 'overlays', stage: 'overlay', order: 10, create: (gfx: Gfx) => createOverlays(gfx) }];
+export const layers: RenderLayerDef[] = [
+  { id: 'overlays', stage: 'overlay', order: 10, create: (gfx: Gfx) => createOverlays(gfx) },
+  // Rev 6: traced light rays (rays.ts), in the scene stage after the trails, depth-tested like them.
+  { id: 'overlays.rays', stage: 'scene', order: 30, create: (gfx: Gfx) => createRayPaths(gfx) },
+];

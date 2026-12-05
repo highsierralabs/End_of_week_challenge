@@ -73,8 +73,8 @@ describe('label anchors', () => {
 });
 
 describe('the overlay layer', () => {
-  it('is one layer of the overlay stage', () => {
-    expect(layers.map((l) => [l.id, l.stage])).toEqual([['overlays', 'overlay']]);
+  it('is one layer of the overlay stage, and (Rev 6) the traced rays in the scene stage', () => {
+    expect(layers.map((l) => [l.id, l.stage])).toEqual([['overlays', 'overlay'], ['overlays.rays', 'scene']]);
     expect(MAX_DIAGRAM_HOLES).toBeGreaterThanOrEqual(4);
   });
 
