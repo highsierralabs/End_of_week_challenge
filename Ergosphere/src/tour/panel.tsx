@@ -21,7 +21,7 @@ function reducedMotion(): boolean {
 
 /** On a phone every panel is one sheet, so a panel the tour opened would hide the tour's own card. */
 function wideWindow(): boolean {
-  return typeof matchMedia !== 'function' || !matchMedia('(max-width: 899px)').matches;
+  return typeof matchMedia !== 'function' || !matchMedia('(max-width: 899px), (pointer: coarse) and (max-height: 500px)').matches;
 }
 
 /** The one tour of this app. */

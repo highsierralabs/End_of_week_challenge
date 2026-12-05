@@ -274,7 +274,7 @@
 }
 
 /* Two steps of one sheet. */
-@media (max-width: 899px) {
+@media (max-width: 899px), (pointer: coarse) and (max-height: 500px) {
   .ed-bodies[data-step="list"] .ed-inspectorpane,
   .ed-bodies[data-step="inspector"] .ed-listpane { display: none; }
   .ed-bodies[data-step="inspector"] .ed-inspectorpane {

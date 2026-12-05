@@ -375,3 +375,5 @@
 | EOWC-DOC-20261205-185 | Keep the first Codex review of Ergosphere in its docs, with the status of each finding. |
 | EOWC-FIX-20261205-186 | Remove the Ergosphere chirp click at the polarisation handoff, stop the worklet allocating, and restore pause and warp after the tour. |
 | EOWC-FIX-20261205-187 | Integrate Ergosphere: no stall after a load, the camera placed from the new scene, touch controls mounted, foldable sheets, clickable bottom panels, sound wired, stricter smoke checks and a better first view. |
+| EOWC-CHG-20261205-188 | Add thirteen more known black holes to Ergosphere, each value from its paper, with two tidal disruption events as scenes, and show them in the catalog. |
+| EOWC-FIX-20261205-189 | Use the Ergosphere phone layout in the editor and tour when a phone is held sideways. |
