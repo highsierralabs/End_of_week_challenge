@@ -431,3 +431,4 @@
 | EOWC-DOC-20261205-241 | Keep the final Codex review of Ergosphere before release, with the status of each finding. |
 | EOWC-FIX-20261205-242 | Keep faint Ergosphere debris above the half-float floor by scaling the gas accumulation with its key, and colour a disrupted star like the other stars. |
 | EOWC-FIX-20261205-243 | Swallow an Ergosphere plunge whole with no fed disk, let fed disks fade, frame companion stars fully, carry warp in share links, and word the Roche caption, orbit hint and size strip better. |
+| EOWC-FIX-20261205-244 | Word the Ergosphere disruption mission verdict for a star swallowed whole by a plunge as well as above the Hills mass. |

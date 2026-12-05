@@ -253,7 +253,7 @@ export function fateIs(opts: { readonly id: string; readonly text: string; reado
       if (verdict) return verdict;
       for (const e of f.events) {
         if (e.type === 'swallowed-whole' && e.bodyId === opts.body && !opts.wanted.includes('swallowed-whole')) {
-          verdict = status(0, false, 'The star was swallowed whole: the hole is too heavy for its tides to win.', 'Swallowed whole');
+          verdict = status(0, false, 'The star was swallowed whole before its tides could tear it: the hole is above its Hills mass, or the star fell straight in.', 'Swallowed whole');
           return verdict;
         }
       }
