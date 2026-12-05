@@ -10,7 +10,7 @@ owns:
   - dev/kit.html
   - dev/kit.tsx
 depends: [T00]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T12 UI kit
@@ -212,3 +212,19 @@ Decisions.
   `onCommit` for Enter; it does not buffer text as `Quantity` does, because any text is valid.
 - 2026-12-04. Preact types an `<input>` by its literal `type`; a prop that may be 'text' or
   'search' is spread from one of two constant objects.
+
+## Rev 3 (2026-12-05)
+
+- **Hover only where there is hover.** The `.ek-btn` hover rules are under `@media (hover:
+  hover)`: on a touch screen the last button tapped kept its hover colour (T31).
+- **A key press always moves a slider.** New pure `keyStepValue` in `scale.ts`: an arrow or page
+  step that rounds back to the value shown (a log slider with 2 digits from 0.1 to 10 at 1.0)
+  steps further until the value changes or an end is reached. `Slider` uses it.
+- **Narrow test.** `theme.css` and `panel.css` use the shell's narrow query, `(max-width: 899px),
+  (pointer: coarse) and (max-height: 500px)`.
+- **Fold labels.** The collapse button is "Fold <title> to its title" / "Unfold <title>": "Hide
+  <title>" was also the name of the shell's tab that closes the same panel.
+
+Decision log of Rev 3:
+
+- 2026-12-05 (Rev 3). The key step grows by whole steps rather than jumping to the next rounded value, so Shift (a tenth of a step) still moves by the least amount that shows.

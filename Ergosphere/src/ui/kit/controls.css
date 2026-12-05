@@ -61,7 +61,6 @@
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
 }
-.ek-btn:hover { background: var(--c-raise-hover); }
 .ek-btn:disabled {
   opacity: 0.45;
   cursor: default;
@@ -72,26 +71,33 @@
   color: var(--c-accent-ink);
   font-weight: var(--fw-strong);
 }
-.ek-btn--primary:hover { background: var(--c-accent-strong); }
 .ek-btn--quiet {
   border-color: transparent;
   background: transparent;
   color: var(--c-text-dim);
-}
-.ek-btn--quiet:hover {
-  background: var(--c-well-hover);
-  color: var(--c-text);
 }
 .ek-btn--danger {
   border-color: var(--c-danger);
   background: transparent;
   color: var(--c-danger);
 }
-.ek-btn--danger:hover { background: var(--c-danger-wash); }
-.ek-btn:disabled:hover { background: var(--c-raise); }
-.ek-btn--quiet:disabled:hover,
-.ek-btn--danger:disabled:hover { background: transparent; }
-.ek-btn--primary:disabled:hover { background: var(--c-accent); }
+/*
+ * Hover colours only where a pointer can hover (Rev 3): on a touch screen the last button
+ * tapped would otherwise keep its hover colour until something else is touched.
+ */
+@media (hover: hover) {
+  .ek-btn:hover { background: var(--c-raise-hover); }
+  .ek-btn--primary:hover { background: var(--c-accent-strong); }
+  .ek-btn--quiet:hover {
+    background: var(--c-well-hover);
+    color: var(--c-text);
+  }
+  .ek-btn--danger:hover { background: var(--c-danger-wash); }
+  .ek-btn:disabled:hover { background: var(--c-raise); }
+  .ek-btn--quiet:disabled:hover,
+  .ek-btn--danger:disabled:hover { background: transparent; }
+  .ek-btn--primary:disabled:hover { background: var(--c-accent); }
+}
 .ek-btn--icon {
   width: var(--ctl-h);
   padding: 0;

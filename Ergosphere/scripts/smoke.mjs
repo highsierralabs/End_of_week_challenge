@@ -6,7 +6,7 @@
 //          switched off), and runs the checks it finds in scripts/smoke/checks/, one file per
 //          subject: the GPU self-tests, the shadow's size in the picture, the disk's bright
 //          side, the dynamics, the editor, a share link, the controls, the frame time, touch,
-//          and the build-out features (merger, ship, throw, fluid), each skipped while its
+//          and the build-out features (merger, ship, throw, fluid, tour, missions), each skipped while its
 //          feature is absent. A feature adds its checks by adding a file there; see "Adding a check".
 // USAGE:   npm run build && node scripts/smoke.mjs
 //          node scripts/smoke.mjs --list                 the checks, in the order they run
@@ -20,6 +20,9 @@
 //   0.1  2026-12-04  Scaffold: boot checks only.
 //   1.0  2026-12-04  The checks of architecture.md section 10, one file each in scripts/smoke/checks/;
 //                    the build is copied to a temporary folder and served from there.
+//   1.1  2026-12-05  Plan T17 Rev 2: 94-tour and 95-missions added; 93-fluid needs the real ids
+//                    and plays a disruption; 80-frametime counts the app's own frames; 60-share
+//                    compares the whole scene; 85-touch flies with the stick and fires a pad.
 //
 // Adding a check: put a file in scripts/smoke/checks/ whose name starts with two digits (they
 // run in name order) and which exports

@@ -141,7 +141,7 @@
 }
 
 /* Below this width a panel is a sheet that rises from the bottom (architecture.md section 8). */
-@media (max-width: 899px) {
+@media (max-width: 899px), (pointer: coarse) and (max-height: 500px) {
   :root {
     --panel-w: 100%;
     --dialog-w: 100%;

@@ -5,7 +5,7 @@ import { OFF_POS, OFF_VEL, indexOfBody, vecOf } from '../../src/contracts/sim';
 import { circularOrbitState, kerrHole } from '../../src/physics/kerr/index';
 import { orbitFacts } from '../../src/physics/probe/orbit';
 import { accelFromG } from '../../src/physics/probe/units';
-import { attachPilot, enginesOff, holdShip, launchShip, leaveShip, pilotedId, shipAt, shipReadout, throttleAccel } from '../../src/ship/link';
+import { attachPilot, enginesOff, ensurePilotLink, holdShip, launchShip, leaveShip, pilotedId, shipAt, shipReadout, throttleAccel } from '../../src/ship/link';
 import { createPilot } from '../../src/ship/pilot';
 import { fakeApp, hole, probe } from './helpers';
 
@@ -45,6 +45,25 @@ describe('the pilot link', () => {
     expect(shipReadout(f.app)!.engine).toBe('off');
     stop();
     pilot.lock.value = 'normal';
+    expect(thrusts(f.sent)).toHaveLength(3);
+  });
+
+  it('shares one link between callers, so the panel and the touch controls send each command once (Rev 3)', () => {
+    const f = fakeApp([hole(M), probe(orbit.pos, orbit.vel)]);
+    const pilot = createPilot();
+    const first = attachPilot(f.app, pilot);
+    const second = attachPilot(f.app, pilot);
+    ensurePilotLink(f.app, pilot);
+    pilot.lock.value = 'prograde';
+    expect(thrusts(f.sent)).toHaveLength(1);
+    // One caller lets go: the link stays for the others.
+    first();
+    first();
+    pilot.lock.value = 'inward';
+    expect(thrusts(f.sent)).toHaveLength(2);
+    second();
+    // `ensurePilotLink` still holds it, for the life of the page.
+    pilot.lock.value = 'outward';
     expect(thrusts(f.sent)).toHaveLength(3);
   });
 

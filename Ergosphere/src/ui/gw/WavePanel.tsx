@@ -31,6 +31,7 @@ import { colormapCss } from './colormap';
 import { type WaveEngine, createWaveEngine } from './engine';
 import { angleBetween, gwExtraOf, knownHoleOf, mergerExtraOf, observerDirection, observerFromCamera, orbitAxis, strongestPair } from './model';
 import { pitchShift } from './sound-link';
+import { soundFor, type SoundView } from '../../audio/controller';
 import { type Readout, readout } from './text';
 import './gw.css';
 
@@ -56,8 +57,22 @@ const SKIP_CHOICES: readonly ChoiceOption<string>[] = ['2', '5', '10', '20', '50
 /** What the store adds to the services beyond the contract, read only where present (the shell spreads the store into `app`). */
 interface StoreExtras {
   readonly scenario?: Readable<string | null>;
-  readonly sound?: Readable<{ readonly muted: boolean; readonly volume: number }>;
-  setSound?(patch: { muted?: boolean }): void;
+}
+
+/** The line under the sound switch: what the sound is doing, and the pitch shift while it plays. */
+export function soundHint(v: Pick<SoundView, 'state' | 'reason'>, shift: number | null): string {
+  switch (v.state) {
+    case 'unavailable':
+      return v.reason ? `Sound is not available here: ${v.reason}` : 'Sound is not available in this browser.';
+    case 'starting':
+      return 'Starting the sound.';
+    case 'ready':
+      return 'On: it starts with your next click or key.';
+    case 'on':
+      return shift !== null ? `Playing, pitch shifted by ${formatNumber(shift, 3)} times to be heard.` : 'On: playing when there is a wave to hear.';
+    default:
+      return 'The strain, played as sound.';
+  }
 }
 
 const NO_SCENARIO: Readable<string | null> = { value: null, peek: () => null, subscribe: (fn) => { fn(null); return () => undefined; } };
@@ -120,7 +135,9 @@ export function WaveView({ app, scenarios = registeredScenarios }: WaveViewProps
   const observer = useReadable(app.observer);
   const view = useReadable(app.view);
   const scenarioId = useReadable(extras.scenario ?? NO_SCENARIO);
-  const sound = useReadable(extras.sound ?? null);
+  const soundCtl = useMemo(() => soundFor(app), [app]);
+  const soundView = useReadable(soundCtl.view);
+  const soundOn = useReadable(soundCtl.on);
   const shift = useReadable(pitchShift);
   const known = useMemo(() => knownHoleOf(scenarioId, scenarios, KNOWN_HOLES), [scenarioId, scenarios]);
 
@@ -282,14 +299,14 @@ export function WaveView({ app, scenarios = registeredScenarios }: WaveViewProps
             <Button onClick={doSkip} disabled={!canSkip}>Skip ahead</Button>
           </div>
           <p class="gw-hint">{canSkip ? 'Moves the pair of holes to that many orbits before the merger model takes over.' : 'Works on two holes in orbit, before their merger starts.'}</p>
-          {sound && extras.setSound && (
-            <Toggle
-              label="Sound of the chirp"
-              hint={shift !== null ? `Pitch shifted by ${formatNumber(shift, 3)} times to be heard.` : 'The strain, played as sound.'}
-              checked={!sound.muted}
-              onChange={(on) => extras.setSound?.({ muted: !on })}
-            />
-          )}
+          {/* Rev 2: the switch is the sound's own (plan T28), turned on inside the press so the browser lets it play. */}
+          <Toggle
+            label="Sound of the chirp"
+            hint={soundHint(soundView, shift)}
+            checked={soundOn}
+            disabled={soundView.state === 'unavailable'}
+            onChange={(on) => soundCtl.setOn(on)}
+          />
           <div class="gw-row">
             <Button icon="copy" onClick={exportCsv}>Trace as CSV</Button>
             <Button icon="copy" onClick={exportPng}>Spectrogram as PNG</Button>

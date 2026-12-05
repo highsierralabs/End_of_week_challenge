@@ -8,7 +8,7 @@ owns:
   - src/ui/gw/
   - tests/ui/gw/
 depends: [T00, T12, T13, T25]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T27 Wave panel, strain trace, spectrogram, remnant
@@ -127,6 +127,17 @@ Measured 2026-12-04 (`npm run check:task -- T27`: PASS, 37 tests in 6 files; the
 - `data-draw-ms` on `.gw-root` stays under 2 (on the development machine).
 - The panel's controls have names (`unnamedControls`), and "From the camera" works by Enter.
 
+## Rev 2 (2026-12-05)
+
+- **The pair that radiates leaves probes out** (`strongestPair`), the worker's rule: a ship's
+  cosmetic mass could become one of the pair.
+- **The sound switch is the sound's.** It calls T28's shared controller (`soundFor(app).setOn`)
+  in the press and shows its live state; the pitch shift comes from the controller's
+  `shiftFactor` (the boot hands it to `sound-link`).
+- **Wide layout.** The `:has()` work-round is gone (the shell docks bottom panels and gives them
+  the pointer). On a wide window the two plots sit side by side at 104 px and the read-out
+  scrolls beside them, so the panel is about a third of a 900 px window.
+
 ## Decision log
 
 - 2026-12-04. Detector bands on the frequency axis: it answers "could we detect this?" without
@@ -158,3 +169,4 @@ Measured 2026-12-04 (`npm run check:task -- T27`: PASS, 37 tests in 6 files; the
 - 2026-12-04. Wide-screen workaround in `gw.css`: the shell gives a bottom panel no dock mark and
   no pointer events on a wide screen, so the panel widens itself and takes the pointer with a
   `:has()` rule until the shell does it (reported to the orchestrator).
+- 2026-12-05 (Rev 2). The switch reads the controller's `on`, not the store's mute flag: the flag said on while nothing had been started.

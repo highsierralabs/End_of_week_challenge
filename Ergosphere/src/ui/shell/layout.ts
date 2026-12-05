@@ -12,8 +12,18 @@ import { type Dock } from '../../contracts/ui';
 /** Below this many CSS pixels of window width the layout is the narrow one (architecture.md section 8; the kit's CSS uses the same number). */
 export const NARROW_PX = 900;
 
-export function isNarrow(width: number): boolean {
-  return width < NARROW_PX;
+/**
+ * The narrow test as a media query (Rev 3): a narrow window, or a phone held sideways (a coarse
+ * pointer in a short window), which at 915 by 412 would otherwise get the wide layout. The CSS of
+ * the shell and the kit uses the same query.
+ */
+export const NARROW_QUERY = '(max-width: 899px), (pointer: coarse) and (max-height: 500px)';
+/** The height below which a window with a coarse pointer is laid out narrow. */
+export const SHORT_PX = 501;
+
+/** The narrow test without `matchMedia`: by width, or by height with a coarse pointer. */
+export function isNarrow(width: number, height = Infinity, coarse = false): boolean {
+  return width < NARROW_PX || (coarse && height < SHORT_PX);
 }
 
 export interface PanelInfo {
@@ -45,15 +55,17 @@ export type LayoutAction =
 export const FIRST_PANEL_ID = 'catalog';
 
 /**
- * The layout a visit starts with. A first visit to a wide window has the catalog open; on a
- * phone nothing is open, because a sheet would cover the picture the visitor came to see.
+ * The layout a visit starts with. A first visit to a wide window with a fine pointer has the
+ * catalog open; on a phone or tablet nothing is open, because a sheet would cover the picture
+ * the visitor came to see.
  */
-export function initialLayout(panels: readonly PanelInfo[], firstVisit: boolean, saved: Partial<LayoutState> | null = null): LayoutState {
+export function initialLayout(panels: readonly PanelInfo[], firstVisit: boolean, saved: Partial<LayoutState> | null = null, finePointer = true): LayoutState {
   const known = (id: unknown, dock: Dock): string | null => (typeof id === 'string' && panels.some((p) => p.id === id && p.dock === dock) ? id : null);
   if (saved && !firstVisit) {
     return { left: known(saved.left, 'left'), right: known(saved.right, 'right'), bottom: known(saved.bottom, 'bottom'), modal: null, sheet: null };
   }
-  const first = panels.find((p) => p.id === FIRST_PANEL_ID);
+  // Rev 3: on a touch screen the catalog is not opened by itself; the picture comes first.
+  const first = finePointer ? panels.find((p) => p.id === FIRST_PANEL_ID) : undefined;
   if (!first || first.dock === 'modal') return EMPTY_LAYOUT;
   return { ...EMPTY_LAYOUT, [first.dock]: first.id };
 }

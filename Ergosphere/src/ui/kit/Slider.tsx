@@ -8,7 +8,7 @@
 // aria-valuetext says it with its unit. The arithmetic is in scale.ts and is tested there.
 import { useId, useRef } from 'preact/hooks';
 import { formatNumber } from './quantity-core';
-import { type SliderScale, decadesOf, roundSig, sliderFraction, sliderValue } from './scale';
+import { type SliderScale, decadesOf, keyStepValue, roundSig, sliderFraction, sliderValue } from './scale';
 import { cx } from './util';
 import './controls.css';
 
@@ -63,16 +63,19 @@ export function Slider({ value, onChange, min, max, scale = 'linear', label, hid
   const onKeyDown = (e: KeyboardEvent) => {
     if (disabled) return;
     const fine = e.shiftKey ? 0.1 : 1;
-    let to: number | null = null;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') to = f + KEY_STEP * fine;
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') to = f - KEY_STEP * fine;
-    else if (e.key === 'PageUp') to = f + KEY_STEP * 10;
-    else if (e.key === 'PageDown') to = f - KEY_STEP * 10;
-    else if (e.key === 'Home') to = 0;
-    else if (e.key === 'End') to = 1;
-    if (to === null) return;
+    // A step always changes the value (Rev 3): `keyStepValue` steps further where rounding would land on the same number.
+    const by = (dir: 1 | -1, size: number): void => {
+      const next = keyStepValue(value, dir, size, min, max, scale, digits);
+      if (next !== value) onChange(next);
+    };
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') by(1, KEY_STEP * fine);
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') by(-1, KEY_STEP * fine);
+    else if (e.key === 'PageUp') by(1, KEY_STEP * 10);
+    else if (e.key === 'PageDown') by(-1, KEY_STEP * 10);
+    else if (e.key === 'Home') set(0);
+    else if (e.key === 'End') set(1);
+    else return;
     e.preventDefault();
-    set(to);
   };
 
   return (

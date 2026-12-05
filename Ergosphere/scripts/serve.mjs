@@ -7,6 +7,7 @@
 // VERSION HISTORY:
 //   1.0  2026-12-04  Initial release.
 //   1.1  2026-12-04  close() also drops idle keep-alive connections; the folder may be absolute (plan T17).
+//   1.2  2026-12-05  The web manifest's media type (plan T17 Rev 2, asked by T31).
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, isAbsolute, join, normalize, sep } from 'node:path';
@@ -19,6 +20,7 @@ const TYPES = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',

@@ -6,7 +6,10 @@
 // The one thing to know before changing anything: the loop sends an `advance` only when every
 // answer it is waiting for has arrived, so the worker never holds two. A `load` is answered by
 // a snapshot too, so whoever loads a scene calls `expectAnswer()`; without that the snapshot of
-// the load would be taken for the answer to an advance still on its way. Work that belongs to a
+// the load would be taken for the answer to an advance still on its way. Answers are counted as
+// the client receives them (`answered()`, Rev 3), not once per frame: two can arrive between two
+// frames (an advance and a load), and counting one left the loop waiting STALL_S for a phantom.
+// Work that belongs to a
 // snapshot (its events, the time bar's read-outs) is done once when the snapshot arrives, while
 // the picture is drawn every frame from the newest one, because the camera moves between them.
 import { type CameraState } from '../contracts/render';
@@ -26,6 +29,12 @@ export interface LoopDeps {
   onSnapshot?(snapshot: SimSnapshot): void;
   /** Called after each drawn frame. */
   afterFrame?(snapshot: SimSnapshot, camera: CameraState, dt: number): void;
+  /**
+   * True when the caller tells the loop of every answer as it arrives, with `answered()` (Rev 3).
+   * Left out, the loop counts a new newest snapshot at a frame as one answer, which undercounts
+   * when two answers arrive between two frames.
+   */
+  answersCounted?: boolean;
 }
 
 export interface LoopStats {
@@ -45,6 +54,8 @@ export interface Loop {
   frame(dt: number): void;
   /** A command that is answered by a snapshot was just sent by someone else (a `load`). */
   expectAnswer(): void;
+  /** One answer (a snapshot) has just been received. Used when `answersCounted` is set. */
+  answered(): void;
   /** Answers the loop is still waiting for. */
   readonly awaiting: number;
   readonly stats: Readonly<LoopStats>;
@@ -87,7 +98,16 @@ export function createLoop(deps: LoopDeps): Loop {
     }
   };
 
+  const countAnswer = (): void => {
+    if (awaiting > 0) awaiting--;
+    waited = 0;
+    for (const w of waiters) if (w.answers > 0) w.answers--;
+  };
+
   return {
+    answered() {
+      if (deps.answersCounted === true) countAnswer();
+    },
     frame(rawDt) {
       const dt = Number.isFinite(rawDt) && rawDt > 0 ? Math.min(rawDt, MAX_FRAME_S) : 0;
       stats.dt = dt;
@@ -98,9 +118,7 @@ export function createLoop(deps: LoopDeps): Loop {
       if (snapshot !== null && snapshot !== seen) {
         seen = snapshot;
         stats.snapshots++;
-        if (awaiting > 0) awaiting--;
-        waited = 0;
-        for (const w of waiters) if (w.answers > 0) w.answers--;
+        if (deps.answersCounted !== true) countAnswer();
         deps.onSnapshot?.(snapshot);
       }
 

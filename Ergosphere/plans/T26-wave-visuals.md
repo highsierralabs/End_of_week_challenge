@@ -10,7 +10,7 @@ owns:
   - dev/gw.html
   - dev/gw.ts
 depends: [T00, T01, T06, T25]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T26 Wave visuals, the rippling grid and the wavefront slice
@@ -130,6 +130,17 @@ and both displays fade out there with a note.
 - `dev/gw.html`: `gwDev.selfTest()` passes; `gwDev.display().exaggeration` equals the number in
   the label.
 
+## Rev 2 (2026-12-05)
+
+- **A well-defined exaggeration from the first frame.** The scales start again when the history
+  does (a new epoch, fewer samples, or time gone back), so nothing glides from the last scene's
+  factor and spacing (GW150914 after TON 618 printed "1.0 x 10^13 times larger, squares 480 au").
+  Until the first light reaches the radius where the displays are whole, the strongest wave of
+  the history stands in for the peak. With no factor yet nothing is drawn or printed (it printed
+  "drawn 0 times larger").
+- **Probes do not tip the plane.** `orbitNormal` takes the bodies' kinds and leaves probes out,
+  as the worker's `activeMass` does: a ship of unit mass turned the normal by 88 degrees.
+
 ## Decision log
 
 - 2026-12-04. Displace each cell about its own centre: displacing about the source would show
@@ -160,3 +171,4 @@ and both displays fade out there with a note.
   panel is open. `waveDisplay` carries the same number for T27.
 - 2026-12-04. Layer ids `gw.grid` and `gw.slice` at the orchestrator's request (the tour and the
   missions ask for them with `has()`).
+- 2026-12-05 (Rev 2). Probes are left out by kind, the worker's rule, rather than by a mass threshold: a probe's mass is cosmetic whatever its size.

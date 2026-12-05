@@ -60,6 +60,8 @@ interface Shared {
   lastHistory: unknown;
   lastKey: { snapshot: unknown; time: number; view: unknown; camera: unknown };
   normal: [number, number, number];
+  /** What the scales were last worked out for (Rev 2): a new history starts them again. */
+  scalesFor: { epoch: unknown; count: number; time: number };
 }
 
 /** The automatic exaggeration never magnifies more than it would a wave this fraction of the history's strongest. */
@@ -92,6 +94,7 @@ function createShared(gfx: Gfx): Shared {
     lastHistory: null,
     lastKey: { snapshot: null, time: NaN, view: null, camera: null },
     normal: [0, 0, 1],
+    scalesFor: { epoch: null, count: 0, time: -Infinity },
   };
 }
 
@@ -116,8 +119,12 @@ export function releaseShared(gfx: Gfx): void {
 /**
  * The direction of the total orbital angular momentum of the massive bodies about their
  * barycentre: the normal of "the orbit's plane". Keeps `prev` when there is none (one body).
+ * Rev 2: with `kinds`, a probe counts for nothing, as in the worker's force loops (its mass is
+ * cosmetic: `activeMass` in src/physics/nbody/weights.ts), so a ship launched near the pair does
+ * not tip the plane the waves are drawn in.
  */
-export function orbitNormal(state: Float64Array, n: number, prev: [number, number, number]): [number, number, number] {
+export function orbitNormal(state: Float64Array, n: number, prev: [number, number, number], kinds?: readonly { readonly kind: string }[]): [number, number, number] {
+  const massOf = (i: number): number => (kinds?.[i]?.kind === 'probe' ? 0 : state[i * BODY_STRIDE + OFF_MASS]!);
   let m = 0;
   let x = 0;
   let y = 0;
@@ -127,7 +134,7 @@ export function orbitNormal(state: Float64Array, n: number, prev: [number, numbe
   let vz = 0;
   for (let i = 0; i < n; i++) {
     const k = i * BODY_STRIDE;
-    const mi = state[k + OFF_MASS]!;
+    const mi = massOf(i);
     if (!(mi > 0)) continue;
     m += mi;
     x += mi * state[k + OFF_POS]!;
@@ -150,7 +157,7 @@ export function orbitNormal(state: Float64Array, n: number, prev: [number, numbe
   let scale = 0;
   for (let i = 0; i < n; i++) {
     const k = i * BODY_STRIDE;
-    const mi = state[k + OFF_MASS]!;
+    const mi = massOf(i);
     if (!(mi > 0)) continue;
     const rx = state[k + OFF_POS]! - x;
     const ry = state[k + OFF_POS + 1]! - y;
@@ -211,6 +218,15 @@ export function updateWaveFrame(gfx: Gfx, ctx: FrameContext): WaveFrame {
     packHistory(fr.tex, h);
     s.texture.update(fr.tex.data, fr.tex.cols, fr.tex.rows);
   }
+  // Rev 2: a history that starts again (a new scene, a reset, an undo: a new epoch, fewer samples
+  // or time gone back) starts the scales again too, so nothing glides from the old scene's factor
+  // and spacing (GW150914 opened after TON 618 once printed squares of 480 au).
+  const epoch = (h as { epoch?: unknown }).epoch;
+  const was = s.scalesFor;
+  if (epoch !== was.epoch || h.count < was.count || ctx.time < was.time) fr.scales = createScales();
+  was.epoch = epoch;
+  was.count = h.count;
+  was.time = ctx.time;
   const scales = fr.scales;
   // When nothing orbits any more (after a merger's ringdown has died away) the waves already
   // sent are still on their way out: keep the last wavelength and go on drawing them.
@@ -222,8 +238,14 @@ export function updateWaveFrame(gfx: Gfx, ctx: FrameContext): WaveFrame {
   const before = radiiOf(scales.spacing > 0 ? scales.spacing : wavelength / 4);
   // Floored at a twentieth of the strongest wave in the history: once a merger's wave has left
   // the grid the factor would otherwise climb without end, magnifying the ringdown's faint tail.
-  const qPeak = Math.max(peakQdd(h, ctx.time, before.full, before.outer), PEAK_FLOOR * fr.tex.scale);
+  // Rev 2: before the first light has reached the radius where the displays are whole, nothing
+  // is drawn there yet to measure; the strongest wave of the history stands in, so the first
+  // factor is already the right size instead of one twenty times too large.
+  const reached = ctx.time - h.t0 >= before.full;
+  const qPeak = reached ? Math.max(peakQdd(h, ctx.time, before.full, before.outer), PEAK_FLOOR * fr.tex.scale) : fr.tex.scale;
   stepScales(scales, wavelength, qPeak, waves.exaggeration, Math.max(0, Math.min(ctx.dt, 1)), reducedMotion());
+  // No factor yet (an empty history): nothing is drawn or printed, rather than "0 times larger".
+  if (!(scales.exaggeration > 0) || !(scales.spacing > 0)) return fr;
   const radii = radiiOf(scales.spacing);
 
   const unit = ctx.frame.unit > 0 ? ctx.frame.unit : 1;
@@ -231,7 +253,7 @@ export function updateWaveFrame(gfx: Gfx, ctx: FrameContext): WaveFrame {
   const c = ctx.camera.pos;
   // Source minus camera, Float64, then scaled: the frame's origin cancels.
   set3(fr.src, (o[0] - c[0]) / unit, (o[1] - c[1]) / unit, (o[2] - c[2]) / unit);
-  const nrm = orbitNormal(ctx.snapshot.state, Math.min(ctx.snapshot.n, Math.floor(ctx.snapshot.state.length / BODY_STRIDE)), s.normal);
+  const nrm = orbitNormal(ctx.snapshot.state, Math.min(ctx.snapshot.n, Math.floor(ctx.snapshot.state.length / BODY_STRIDE)), s.normal, ctx.snapshot.meta);
   // Axes in the orbit's plane: the x axis made perpendicular to the normal (as basisFromAxis does).
   const ref = Math.abs(nrm[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];
   const d = ref[0]! * nrm[0] + ref[1]! * nrm[1] + ref[2]! * nrm[2];

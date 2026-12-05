@@ -85,7 +85,7 @@
 }
 .ek-panel__body[hidden] { display: none; }
 
-@media (max-width: 899px) {
+@media (max-width: 899px), (pointer: coarse) and (max-height: 500px) {
   .ek-panel--sheet {
     position: fixed;
     right: 0;

@@ -1,7 +1,7 @@
 // The layout reducer at both widths: one panel per side on a wide window, one sheet at a time
 // on a narrow one, and one state shared by the two.
 import { describe, expect, it } from 'vitest';
-import { EMPTY_LAYOUT, NARROW_PX, initialLayout, isNarrow, isOpen, reduceLayout, savedLayout, visiblePanels, type LayoutAction, type LayoutState, type PanelInfo } from '../../../src/ui/shell/layout';
+import { EMPTY_LAYOUT, NARROW_PX, NARROW_QUERY, initialLayout, isNarrow, isOpen, reduceLayout, savedLayout, visiblePanels, type LayoutAction, type LayoutState, type PanelInfo } from '../../../src/ui/shell/layout';
 
 const PANELS: readonly PanelInfo[] = [
   { id: 'catalog', dock: 'left' },
@@ -27,6 +27,13 @@ describe('the width', () => {
     expect(isNarrow(412)).toBe(true);
     expect(isNarrow(1440)).toBe(false);
   });
+
+  it('is narrow for a phone held sideways: a coarse pointer in a short window (Rev 3)', () => {
+    expect(NARROW_QUERY).toBe('(max-width: 899px), (pointer: coarse) and (max-height: 500px)');
+    expect(isNarrow(915, 412, true)).toBe(true);
+    expect(isNarrow(915, 412, false)).toBe(false);
+    expect(isNarrow(1280, 800, true)).toBe(false);
+  });
 });
 
 describe('a first visit', () => {
@@ -35,6 +42,10 @@ describe('a first visit', () => {
     expect(start.left).toBe('catalog');
     expect(visiblePanels(start, WIDE)).toEqual(['catalog']);
     expect(visiblePanels(start, NARROW)).toEqual([]);
+  });
+
+  it('opens nothing by itself on a touch screen (Rev 3)', () => {
+    expect(initialLayout(PANELS, true, null, false)).toEqual(EMPTY_LAYOUT);
   });
 
   it('copes with a build that has no catalog', () => {

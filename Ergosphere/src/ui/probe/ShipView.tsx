@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { type AppServices, type Readable } from '../../contracts/ui';
 import { accelFromG } from '../../physics/probe/units';
-import { attachPilot, boardShip, enginesOff, holdShip, launchShip, leaveShip, tellProbe, throttleAccel } from '../../ship/link';
+import { boardShip, enginesOff, ensurePilotLink, holdShip, launchShip, leaveShip, pilotedId, tellProbe, throttleAccel } from '../../ship/link';
 import { SHIP_RIG_ID, THROTTLE_MAX, THROTTLE_MIN, pilot as sharedPilot, type LookAt, type Pilot, type ThrustLock } from '../../ship/pilot';
 import { probeExtraOf, type ProbeExtra, type ProbeReadout } from '../../sim/systems/probe/types';
 import { derive } from '../editor/live';
@@ -23,9 +23,6 @@ import { useReadable } from '../kit/util';
 import { Live, ShipHud } from './Hud';
 import { lostLines, shipLines, throttleNow, throttleShort, type ShipLines } from './model';
 import './probe.css';
-
-/** The apps whose pilot link is attached: once per app, for as long as the page lives. */
-const linked = new WeakSet<object>();
 
 const LOCKS: readonly { readonly lock: ThrustLock; readonly label: string; readonly hint: string }[] = [
   { lock: 'prograde', label: 'Prograde', hint: 'Push along the motion' },
@@ -74,12 +71,9 @@ export interface ShipViewProps {
 }
 
 export function ShipView({ app, pilot = sharedPilot }: ShipViewProps) {
-  // The link from the pilot store to the worker, attached the first time the panel shows.
-  useEffect(() => {
-    if (linked.has(app)) return;
-    linked.add(app);
-    attachPilot(app, pilot);
-  }, [app, pilot]);
+  // The link from the pilot store to the worker, attached the first time the panel shows; once
+  // per app and pilot store however many views ask (Rev 3: the touch controls ask too).
+  useEffect(() => ensurePilotLink(app, pilot), [app, pilot]);
 
   const live = useMemo(() => {
     const extra = derive(app.snapshot, () => extraOf(app));
@@ -98,7 +92,12 @@ export function ShipView({ app, pilot = sharedPilot }: ShipViewProps) {
     return {
       line,
       // What decides which parts are drawn at all, and (its last part) when the sliders' ranges are worth redoing: every five percent of radius.
-      shape: derive(extra, (e) => `${e === null ? 'none' : e.ship ? (e.ship.inside ? 'inside' : 'ship') : e.lost ? 'lost' : 'empty'}|${e?.ship?.engine ?? ''}|${e?.ship?.holeId ?? ''}|${e?.ship && e.ship.holeMass > 0 ? Math.round(20 * Math.log(e.ship.radius / e.ship.holeMass)) : ''}`),
+      // Rev 3: the snapshot's own list of bodies counts too, so a scene's ship whose read-out has not come yet is not offered a second launch.
+      shape: derive(app.snapshot, () => {
+        const e = extraOf(app);
+        const waiting = !e?.ship && pilotedId(app) !== null;
+        return `${e === null ? 'none' : e.ship ? (e.ship.inside ? 'inside' : 'ship') : waiting ? 'waiting' : e.lost ? 'lost' : 'empty'}|${e?.ship?.engine ?? ''}|${e?.ship?.holeId ?? ''}|${e?.ship && e.ship.holeMass > 0 ? Math.round(20 * Math.log(e.ship.radius / e.ship.holeMass)) : ''}`;
+      }),
       farClock: derive(lines, (l) => l?.farClock ?? ''),
       inside: derive(ship, (s) => s?.inside ?? false),
       rig: derive(app.snapshot, () => app.camera.pose().rig),
@@ -122,6 +121,14 @@ export function ShipView({ app, pilot = sharedPilot }: ShipViewProps) {
     return (
       <PanelSection>
         <p class="tp-text">The ship needs the simulation's probe system, which is not running.</p>
+      </PanelSection>
+    );
+  }
+
+  if (!ship && kind === 'waiting') {
+    return (
+      <PanelSection>
+        <p class="tp-text" role="status">The scene's ship is on its way in.</p>
       </PanelSection>
     );
   }

@@ -1,7 +1,9 @@
 // Picking a body with a click, laying names beside bodies, the tall-window pull-back and the
 // scene a first visit opens.
 import { describe, expect, it } from 'vitest';
-import { COMPOSED_ASPECT, FIRST_SCENARIO, MAX_PULL_BACK, firstScenarioId, pullBackFor } from '../../src/app/firstView';
+import { COMPOSED_ASPECT, FIRST_SCENARIO, FIRST_VIEW, MAX_PULL_BACK, firstScenarioId, firstViewPose, pullBackFor } from '../../src/app/firstView';
+import { axesOf } from '../../src/camera/quat';
+import { emptyScene } from '../../src/contracts/scene';
 import { scenarios } from '../../src/scenarios/scenarios';
 import { LABEL_LINE_PX, MAX_LABELS, PICK_MIN_PX, PICK_MIN_TOUCH_PX, pickBody, placeLabels, type Place } from '../../src/app/pick';
 
@@ -132,5 +134,33 @@ describe('the first scene', () => {
     expect(firstScenarioId([{ id: 'solar-system' }, { id: 'known-sgr-a-star' }])).toBe('known-sgr-a-star');
     expect(firstScenarioId([{ id: 'solar-system' }])).toBe('solar-system');
     expect(firstScenarioId([])).toBeNull();
+  });
+});
+
+describe('the first view (Rev 3)', () => {
+  const hole = (chi: [number, number, number]) => ({ id: 'h', kind: 'blackhole' as const, name: 'H', mass: 10, pos: [0, 0, 0] as [number, number, number], vel: [0, 0, 0] as [number, number, number], chi, disk: null });
+  const sceneWith = (chi: [number, number, number]) => ({ ...emptyScene('x'), bodies: [hole(chi)] });
+
+  it('stands 72 M out, 80 degrees from the spin axis, with the spin pointing down in the picture', () => {
+    const pose = firstViewPose(sceneWith([0, 0, 0.5]))!;
+    expect(pose.target).toBe('h');
+    expect(pose.distance).toBeCloseTo(FIRST_VIEW.distanceM * 10, 9);
+    const a = axesOf(pose.orientation);
+    // back is the direction from the hole to the camera; its angle from the spin axis is 80 degrees.
+    const fromAxis = Math.acos(-a.forward[2]);
+    expect(Math.min(fromAxis, Math.PI - fromAxis)).toBeCloseTo(FIRST_VIEW.inclination, 9);
+    // The spin (+z) points down the picture, which puts a prograde disk's approaching side on the right.
+    expect(a.up[2]).toBeLessThan(0);
+    // A disk turning with the spin: the point at the picture's right moves towards the camera.
+    const right = a.right;
+    const vel = [-right[1], right[0], 0];
+    const toCamera = [-a.forward[0], -a.forward[1], -a.forward[2]];
+    expect(vel[0]! * toCamera[0]! + vel[1]! * toCamera[1]! + vel[2]! * toCamera[2]!).toBeGreaterThan(0);
+  });
+
+  it('turns over for a spin along -z, and leaves a tilted spin to the scenario', () => {
+    expect(axesOf(firstViewPose(sceneWith([0, 0, -0.5]))!.orientation).up[2]).toBeGreaterThan(0);
+    expect(firstViewPose(sceneWith([0.3, 0, 0.3]))).toBeNull();
+    expect(firstViewPose(emptyScene('nothing'))).toBeNull();
   });
 });

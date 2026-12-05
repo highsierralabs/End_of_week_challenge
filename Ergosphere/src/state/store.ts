@@ -298,8 +298,13 @@ export function buildStore(client: SimClientLike, options: StoreOptions): Store 
   }
 
   async function exportScene(): Promise<Scene> {
-    const live = await client.exportScene();
+    // Everything kept here is read at the call, not when the worker answers (Rev 3): a load in
+    // between would otherwise put one scene's name, view and camera on another scene's bodies.
     const source = cameraSource?.();
+    const name = loaded.peek().name;
+    const viewNow = view.peek();
+    const observerNow = observer.peek();
+    const live = await client.exportScene();
     const ids = new Set(live.bodies.map((b) => b.id));
     const focus = source ? source.focus : live.focus;
     const camera = source ? source.camera : live.camera;
@@ -308,9 +313,9 @@ export function buildStore(client: SimClientLike, options: StoreOptions): Store 
     // swallowed is dropped, because a scene that points at a missing body is not a valid scene.
     return {
       ...live,
-      name: loaded.peek().name,
-      view: view.peek(),
-      observer: observer.peek(),
+      name,
+      view: viewNow,
+      observer: observerNow,
       focus: focus !== null && ids.has(focus) ? focus : null,
       camera: camera && (camera.target === null || ids.has(camera.target)) ? camera : null,
     };

@@ -6,9 +6,10 @@
 // The one thing to know before changing anything: the controller outlives its panel. It is made
 // once per app (`controllerFor`) and listens from then on, so closing the panel does not stop an
 // attempt. Two things it reads are not in the contract: the store's `history` (to see an edit
-// by hand and undo it) and `loaded` (to see that another scene was opened). Both are read only
-// if present, and without them a mission still plays; it just cannot refuse an edit. Asking
-// for them in the contract is in the plan's report.
+// by hand and undo it) and `onLoad` (Rev 2: to see that another scene was opened, by its load and
+// not its name; `loaded` and the name stand in where `onLoad` is missing). Each is read only if
+// present, and without them a mission still plays; it just cannot refuse an edit. Asking for them
+// in the contract is in the plan's report.
 import { signal, type ReadonlySignal } from '@preact/signals';
 import { type Scene } from '../contracts/scene';
 import { type SimSnapshot } from '../contracts/sim';
@@ -54,6 +55,8 @@ export interface MissionController {
 interface StoreExtras {
   readonly history?: Readable<{ readonly undoCount: number }>;
   readonly loaded?: Readable<Scene>;
+  /** Every load with its reason (the store's `onLoad`): 'reset', 'undo', 'file', 'scenario', ... */
+  onLoad?(fn: (scene: Scene, reason: string) => void): () => void;
 }
 
 const isReadable = (x: unknown): x is Readable<unknown> => typeof x === 'object' && x !== null && 'peek' in x && 'subscribe' in x && typeof (x as Readable<unknown>).subscribe === 'function';
@@ -84,6 +87,13 @@ export function createController(app: AppServices, missions: readonly MissionDef
   const extras = app as unknown as StoreExtras;
   const history = isReadable(extras.history) ? extras.history : null;
   const loaded = isReadable(extras.loaded) ? extras.loaded : null;
+  const onLoad = typeof extras.onLoad === 'function' ? extras.onLoad.bind(app) : null;
+  /**
+   * Loads of the attempt's own still to be announced (Rev 2): its launch, and the undos it asks
+   * for. With the store's `onLoad` an attempt is bound to its own load: every other load but the
+   * time bar's reset of the same scene ends it, whatever the scene is called.
+   */
+  let ownAnnounced = 0;
 
   const stop = (): void => {
     run = null;
@@ -137,12 +147,31 @@ export function createController(app: AppServices, missions: readonly MissionDef
     unsubs.push(history.subscribe((h) => {
       if (!run || view.peek() !== 'play' || !(h.undoCount > 0)) return;
       ownLoads++;
+      ownAnnounced++;
       app.undo();
       notice.value = EDIT_REFUSED;
       app.caption(EDIT_REFUSED);
     }));
   }
-  if (loaded) {
+  const abandonForeign = (): void => {
+    const m = mission.peek();
+    if (!run || !scene || !m || view.peek() !== 'play') return;
+    status.value = run.abandon('Another scene was opened, so the attempt stopped.');
+    finish(status.peek()!, m);
+  };
+  if (onLoad) {
+    unsubs.push(onLoad((_sc, reason) => {
+      if (!run || view.peek() !== 'play') return;
+      if (ownAnnounced > 0) {
+        ownAnnounced--;
+        return;
+      }
+      // The time bar's reset reloads the attempt's own scene: the snapshots restart the attempt.
+      if (reason === 'reset') return;
+      abandonForeign();
+    }));
+  } else if (loaded) {
+    // Without `onLoad` the scene's name is all there is to go by.
     unsubs.push(loaded.subscribe((sc) => {
       const m = mission.peek();
       if (!run || !scene || !m || view.peek() !== 'play' || sc.name === scene.name) return;
@@ -198,6 +227,7 @@ export function createController(app: AppServices, missions: readonly MissionDef
       status.value = run.status;
       notice.value = null;
       view.value = 'play';
+      ownAnnounced = onLoad ? 1 : 0;
       app.loadScene(built);
       app.setWarp(m.warp(l));
       app.setPaused(false);

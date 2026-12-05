@@ -46,7 +46,8 @@ export function Panel({ title, icon, dock, children, collapsed = false, onCollap
           <IconButton
             icon="chevron"
             class="ek-panel__collapse"
-            label={collapsed ? `Show ${title}` : `Hide ${title}`}
+            // Rev 3: not "Show" and "Hide", which name the shell's tab that opens and closes the same panel.
+            label={collapsed ? `Unfold ${title}` : `Fold ${title} to its title`}
             expanded={!collapsed}
             controls={`${id}-b`}
             onClick={() => onCollapse(!collapsed)}

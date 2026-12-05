@@ -39,6 +39,27 @@ export function sliderValue(f: number, min: number, max: number, scale: SliderSc
   return Math.min(max, Math.max(min, rounded));
 }
 
+/**
+ * The value one key press moves to: `step` of the track in direction `dir` (+1 or -1) from
+ * `value`, rounded as `sliderValue` rounds. Where that rounds back to the value shown (a log
+ * slider with 2 digits near 1 moves 0.01 of the track to the same two figures), the step grows
+ * until the value changes or the end is reached, so a key press always moves (Rev 3).
+ */
+export function keyStepValue(value: number, dir: 1 | -1, step: number, min: number, max: number, scale: SliderScale = 'linear', digits = 3): number {
+  if (!(max > min)) return Number.isFinite(min) ? min : 0;
+  const v = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min;
+  const shown = roundSig(v, digits);
+  const f = sliderFraction(v, min, max, scale);
+  const size = Number.isFinite(step) && step > 0 ? step : 0.01;
+  for (let k = 1; k <= 1000; k++) {
+    const t = f + dir * size * k;
+    const next = sliderValue(t, min, max, scale, digits);
+    if (dir * (next - v) > 0 && next !== shown) return next;
+    if (t <= 0 || t >= 1) return next;
+  }
+  return dir > 0 ? max : min;
+}
+
 /** How many powers of ten a logarithmic range spans (0 for a linear or unusable one). */
 export function decadesOf(min: number, max: number, scale: SliderScale): number {
   return scale === 'log' && usableLog(min, max) && max > min ? Math.log10(max / min) : 0;

@@ -11,7 +11,7 @@ owns:
   - scripts/shot.mjs
   - scripts/clip.mjs
 depends: [T00, T14]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T17 Smoke test and capture scripts
@@ -123,6 +123,23 @@ run 61 to 81 s (84 checks pass, the fluid's skipped).
 - [x] `shot.mjs`, `clip.mjs`
 - [x] Deliberate-break trial recorded
 
+## Rev 2 (2026-12-05): the build-out checks
+
+- `serve.mjs` serves `.webmanifest` as `application/manifest+json` (T31).
+- `93-fluid` needs `tde` and `gas` (it needed `sph`, which nothing registers, so it always
+  skipped); checks the fluid's self-test rows, then plays `tde-star-torn-apart`: disrupted, live
+  gas, GPU substeps rising, the gas layer drawing, no bad texel, swallowed and lost mass within the
+  star's.
+- `80-frametime` times the frames the app drew (the hook's `loop` probe) and asserts they advance;
+  the browser's own animation frames went on with the renderer stopped.
+- `60-share` sets a camera, the observer, view settings and a planet's radius, then compares the
+  whole normalized scene, value by value.
+- `85-touch` chooses Fly and pushes the stick (the camera moves), then aboard `ship-low-orbit`
+  presses Prograde (the worker's engine goes to thrust) and Engines off.
+- New `94-tour` (one stop beyond the first: no page error, lit picture, a scene) and
+  `95-missions` ("Swallowed whole" set by keyboard to about 1.6e8 solar masses, played to
+  "Mission complete").
+
 ## Decision log
 
 - 2026-12-04. The smoke test measures physics in the picture (the shadow's size, the bright
@@ -162,3 +179,5 @@ run 61 to 81 s (84 checks pass, the fluid's skipped).
   a lazily loaded chunk answered 404 to a page that had booted from the old ones.
 - 2026-12-04. A page that answers 404 (no build) fails at once instead of after the boot timeout;
   a control that is not there fails after 10 s, not Playwright's 30.
+- 2026-12-05 (Rev 2). The missions check plays "Swallowed whole": its warp makes the fall about 20 wall seconds; the orbit missions take minutes.
+- 2026-12-05 (Rev 2). The tour check enters one stop beyond the first, as the integration brief asked; T29's own script walks them all.

@@ -26,6 +26,16 @@ import {
 } from '../../../src/ui/gw/model';
 import { circularPair, fakeGw, fakeMerger, fakeSnapshot, fakeSummary } from './fixtures';
 
+describe('the pair that radiates (Rev 2)', () => {
+  it('leaves a probe out, whose mass the worker does not count', () => {
+    // A probe of 50 solar masses (a cosmetic mass, heavier than either hole) flying past the pair.
+    const probe = { id: 'ship', kind: 'probe' as const, mass: 50, pos: [0, 400, 300] as Vec3, vel: [0.3, 0, 0] as Vec3 };
+    const pair = strongestPair(fakeSnapshot([...circularPair(30, 20, 600), probe]))!;
+    expect(pair.ids).toEqual(['primary', 'secondary']);
+    expect(orbitAxis(pair)[2]).toBeCloseTo(1, 12);
+  });
+});
+
 describe('the observer', () => {
   it('"from the camera" gives the camera\'s angle to the orbital axis', () => {
     const snap = fakeSnapshot(circularPair(30, 20, 600));

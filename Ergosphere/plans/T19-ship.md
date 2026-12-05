@@ -132,6 +132,15 @@ horizon, with your clock against a distant clock and the tidal stretch read out
 - Tests: `tests/sim/systems/probe/system.test.ts` ("follows an edit of the hole"),
   `tests/physics/probe/orbit.test.ts` ("a velocity no body can have").
 
+### Rev 3 (2026-12-05): one pilot link, and no launch beside a scene's ship
+
+- `attachPilot` is idempotent per app and pilot store: callers share one link (reference
+  counted), so the ship panel and the touch controls no longer send each engine command twice.
+  New `ensurePilotLink(app, pilot?)` holds a link for the life of the page; `ShipView` uses it.
+  T31's `TouchControls` needs no change (its own `attachPilot` call now shares the link).
+- The panel shows "The scene's ship is on its way in." instead of "Launch a ship here" while the
+  snapshot lists a piloted probe whose read-out has not arrived.
+
 ## Decision log
 
 - 2026-12-04. The ship is a body of the simulation under the same law as any light body, plus
@@ -172,3 +181,4 @@ horizon, with your clock against a distant clock and the tidal stretch read out
 - 2026-12-04. A launch from inside a horizon is taken as it is, at rest (the visitor went there
   on purpose with the free camera); one from just outside is moved out to 1.2 horizon radii.
 - 2026-12-05. Rev 2: the cache key includes every input of the slow read-out rather than invalidating on edits, because systems do not hear every edit command.
+- 2026-12-05 (Rev 3). Idempotence lives in `attachPilot` itself rather than in a second function only, so a caller in another plan's paths (the touch controls) is fixed without an edit there.

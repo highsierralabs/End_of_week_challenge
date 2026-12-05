@@ -11,7 +11,8 @@
 //   'stats'    the pipeline's statistics (tier, sizes, lens scale, layers, disabled layers)
 //   'loop'     frames drawn, snapshots seen, advances sent, mean frame time in seconds
 //   'time'     the store's time state and the newest snapshot's time
-//   'diag'     the newest snapshot's diagnostics (energy, momentum, steps)
+//   'diag'     the newest snapshot's diagnostics (energy, momentum, steps), with the momentum the
+//              merger model booked as radiated and the sum of the two (`momentumWithRadiated`)
 //   'pose'     the camera's pose; with args (a CameraPose) cuts to that pose first
 //   'lookAt'   args { target, distance, azimuth, elevation, fovY? }: cuts the camera there
 //   'anchors'  where each body is drawn (plan T16's label anchors), as plain objects
@@ -20,6 +21,9 @@
 //              the debug picture and returns the view in force (plan T04)
 //   'fluid'    the gas (plan T22): whether it sets the pace of time, its time, and its statistics
 //   'features' ids `AppServices.has` answers true for
+//   'extra'    args: a system's id ('tde', 'merger', ...): that system's payload in the newest snapshot, or null
+//   'view'     args: a patch of the view settings, applied first; returns the view settings
+//   'observer' args: a patch of the wave observer, applied first; returns the observer
 //   'settle'   waits for undo and redo to finish and for a frame drawn after every command sent
 //   'frames'   args: a count; waits for that many frames to be drawn
 //   'tier'     args: a tier name or 'auto'; sets the quality tier

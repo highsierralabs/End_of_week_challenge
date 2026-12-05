@@ -8,7 +8,7 @@ owns:
   - src/state/
   - tests/state/
 depends: [T00]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T13 State, the store, undo, persistence, share links
@@ -122,6 +122,12 @@ Asked for by the orchestrator for T20's throw tool, which sends "Throw shower".
 - Checks: 6 new tests (5 in `history.test.ts`, 1 in `store.test.ts`); 161 tests in all;
   `npm run check:task -- T13` passes. Not run against T08's worker, which is being written.
 
+### Rev 3 (2026-12-05): export taken at the call
+
+`exportScene` reads the name, the view, the observer and the shell's camera when it is called,
+not when the worker answers. A load in between gave a scene named "A black hole" with TON 618's
+bodies. New test in `tests/state/store.test.ts`.
+
 ## Decision log
 
 - 2026-12-04. Undo stores whole exported scenes: a scene is a few kilobytes, and restoring one
@@ -172,3 +178,4 @@ Asked for by the orchestrator for T20's throw tool, which sends "Throw shower".
   that undoes nothing would only puzzle, and it would discard what could still be redone.
 - 2026-12-04 (Rev 2). Redo of a batch loads the scene exported after it rather than sending
   the batch again: the same rule as every other edit, and exact even if bodies moved meanwhile.
+- 2026-12-05 (Rev 3). The camera source is read at the call too: the worker answers in order, so the bodies it exports are the ones the camera was looking at then.

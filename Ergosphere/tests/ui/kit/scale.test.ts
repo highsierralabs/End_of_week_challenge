@@ -3,7 +3,7 @@
 // src/ui/kit/scale.ts and src/ui/kit/vector.ts.
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/contracts/math';
-import { decadesOf, roundSig, sliderFraction, sliderValue, sparklineRuns } from '../../../src/ui/kit/scale';
+import { decadesOf, keyStepValue, roundSig, sliderFraction, sliderValue, sparklineRuns } from '../../../src/ui/kit/scale';
 import { fromPolar, toPolar, wrapTurn } from '../../../src/ui/kit/vector';
 
 describe('slider scale', () => {
@@ -135,5 +135,34 @@ describe('a vector as size and direction', () => {
     expect(down[2]).toBeCloseTo(-2, 12);
     for (const n of fromPolar({ size: Number.NaN, tilt: Number.NaN, turn: Number.NaN })) expect(n).toBe(0);
     expect(fromPolar({ size: -3, tilt: 1, turn: 1 })).toEqual([0, 0, 0]);
+  });
+});
+
+describe('a key press on a slider (Rev 3)', () => {
+  it('always moves a two-digit log slider, where one hundredth of the track rounds back to the same figures', () => {
+    // From 0.1 to 10 is 2 decades; 0.01 of the track is a factor 10^0.02 = 1.047, which from
+    // 1.0 lands on 1.047 and rounds back to 1.0 at two figures: the plain step is stuck there.
+    const min = 0.1;
+    const max = 10;
+    expect(sliderValue(sliderFraction(1, min, max, 'log') + 0.01, min, max, 'log', 2)).toBe(1);
+    expect(keyStepValue(1, 1, 0.01, min, max, 'log', 2)).toBe(1.1);
+    // Down from 1.0 is 0.955, which rounds to 0.95 and is not stuck.
+    expect(keyStepValue(1, -1, 0.01, min, max, 'log', 2)).toBe(0.95);
+    // Arrow up from each of a run of values: the value always grows, and down always shrinks.
+    let v = min;
+    for (let i = 0; i < 400 && v < max; i++) {
+      const up = keyStepValue(v, 1, 0.01, min, max, 'log', 2);
+      expect(up).toBeGreaterThan(v);
+      expect(keyStepValue(up, -1, 0.01, min, max, 'log', 2)).toBeLessThan(up);
+      v = up;
+    }
+    expect(v).toBe(max);
+  });
+
+  it('stays at an end, and steps a fine shift-arrow too', () => {
+    expect(keyStepValue(100, 1, 0.01, 0.01, 100, 'log', 2)).toBe(100);
+    expect(keyStepValue(0.01, -1, 0.01, 0.01, 100, 'log', 2)).toBe(0.01);
+    // One thousandth of a 0..10 linear track is 0.01, which at two figures cannot change 5.0.
+    expect(keyStepValue(5, 1, 0.001, 0, 10, 'linear', 2)).toBeGreaterThan(5);
   });
 });

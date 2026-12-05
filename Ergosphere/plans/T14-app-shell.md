@@ -12,7 +12,7 @@ owns:
   - tests/ui/shell/
   - public/favicon.svg
 depends: [T00, T06, T08, T11, T12, T13]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T14 App shell
@@ -185,6 +185,38 @@ TON 618). A scene with a star torn into gas was not available to try the gas pat
 - [x] Test hook
 - [x] Browser checks at both sizes
 
+## Rev 3 (2026-12-05): integration and polish
+
+Cross-cutting fixes collected from many builders' reports (the orchestrator's integration unit).
+
+- **Loop stall.** `createLoop` takes `answersCounted` and `answered()`; the boot calls it for every
+  snapshot the client receives. Before, a new newest snapshot at a frame counted as one answer,
+  so an advance's and a load's answer arriving between two frames left the loop waiting STALL_S
+  (3 s, 180 frames) for one it already had.
+- **Camera after a load.** Until the new scene's first snapshot arrives the camera is not moved
+  against the old one (`answersBeforeScene`; the old frame is drawn with the camera as it was,
+  for at most 240 frames). GW150914 opened after TON 618 was placed at about 1.28e11; now 2,524,
+  the scenario's own distance.
+- **Touch, manifest, sound.** `TouchControls` (T31) mounted first in the foot; the web manifest
+  and the apple-touch-icon linked in `index.html`; T28's sound made after the boot (dynamic import,
+  its pitch shift handed to the wave panel's `sound-link`) and its `SoundButton` in the top bar on
+  a wide window (a phone has the Sound tab, and the bar had no room: the scene's name was gone).
+- **Narrow layout.** `NARROW_QUERY` = `(max-width: 899px), (pointer: coarse) and (max-height:
+  500px)` in `layout.ts`, the boot and the CSS: a phone held sideways (915 by 412) gets the narrow
+  layout. The catalog opens on a first visit on a fine pointer only.
+- **Sheets fold.** Each narrow sheet, and a bottom panel on a wide window, folds to its title bar;
+  a folded sheet sits in the foot's flow, above the bars and below the camera switch and touch
+  controls. The ship's sheet went from 659 px of 915 to 54 px folded.
+- **Bottom dock.** A bottom panel is marked `dock="bottom"` at every width and takes the pointer
+  back (`.eg-bottom > .ek-panel`), at most 76rem wide and 32dvh tall. Waves at 1440 by 900: 234 px
+  tall (was about 430), the side panel 476 px (was about 270).
+- **Time bar.** T31's wrap of the rate text on a phone: no overlap with "+" at 412 px.
+- **Hook.** `selfTest` adds T22's fluid rows (`fluid: <quantity>`); `diag` adds
+  `radiatedMomentum` and `momentumWithRadiated`; new probes `extra`, `view`, `observer` for the
+  smoke checks.
+- **First view.** On a first visit TON 618 opens 80 degrees from the spin axis at 72 M, with the
+  spin pointing down in the picture so the disk's approaching side is on the right (`firstViewPose`).
+
 ## Decision log
 
 - 2026-12-04. Panels float over a full-window canvas rather than shrinking it: the picture is
@@ -254,3 +286,8 @@ TON 618). A scene with a star torn into gas was not available to try the gas pat
 - 2026-12-04 (Rev 2). The tour's offer waits until the first-visit hint is gone, so a first
   visit never has two boxes over the picture, and it stays until answered: a visitor who
   ignores it sees it again next time; one who answers never does.
+- 2026-12-05 (Rev 3). Answers are counted by the client's snapshot signal, not per frame: only the client sees every reply.
+- 2026-12-05 (Rev 3). The camera is held, not the snapshot dropped, while a load's answer is on its way: the loop still has to draw a frame, and the old scene from the old camera is what was on screen.
+- 2026-12-05 (Rev 3). The approaching side cannot be put on the right by azimuth: with the spin up it is on the left from every azimuth and both sides of the disk (measured, left third twice as bright as the right). The first view turns the picture so the spin points down, seen from 10 degrees on the far side of the disk, which looks like the usual view from above.
+- 2026-12-05 (Rev 3). The top bar's sound button is left out on a narrow window: the Sound panel's tab is in the tab bar, and with it the scene's name had no room at 412 px.
+- 2026-12-05 (Rev 3). A folded narrow sheet leaves the fixed layer for the foot's flow; fixed, it covered the camera switch.

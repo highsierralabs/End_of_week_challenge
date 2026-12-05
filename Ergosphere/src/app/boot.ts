@@ -36,15 +36,17 @@ import { chooseFrame, createFrame, createPipeline, runPipelineSelfTest } from '.
 import { postControls, runPostSelfTest } from '../render/post/index';
 import { loadSky, type Sky } from '../render/sky/index';
 import { createSimClient } from '../sim/core/client';
+import { isMergerExtra } from '../sim/systems/merger/wire';
 import { createFluid, createTdeDriver, fluidFrameBudgetMs } from '../sph/index';
 import { createStore, type TierChoice } from '../state/index';
 import { dismissToast, toast } from '../ui/kit/Toast';
 import { formatNumber } from '../ui/kit/quantity-core';
+import { setPitchShift } from '../ui/gw/sound-link';
 import { requestNote } from '../ui/notes/request';
-import { initialLayout, isNarrow, reduceLayout, savedLayout, type LayoutState } from '../ui/shell/layout';
+import { NARROW_QUERY, initialLayout, isNarrow, reduceLayout, savedLayout, type LayoutState } from '../ui/shell/layout';
 import { type BootState, type Fault, type HudInfo, type ShellContext, type ShellDialog } from './context';
 import { eventLine, layerLine } from './events';
-import { firstScenarioId, pullBackFor } from './firstView';
+import { FIRST_SCENARIO, firstScenarioId, firstViewPose, pullBackFor } from './firstView';
 import { createLabelLayer } from './labels';
 import { createLoop, runLoop } from './loop';
 import { pickBody, placeLabels, type PlacedLabel } from './pick';
@@ -57,6 +59,8 @@ const CAPTION_MS = 7000;
 const SKY_WAIT_MS = 6000;
 /** Frames between two looks at which body the camera follows. */
 const FOCUS_EVERY = 12;
+/** Frames the camera waits for a new scene's first snapshot before it moves against what it has. */
+const HOLD_FRAMES_MAX = 240;
 
 export class BootError extends Error {}
 
@@ -168,11 +172,13 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
   }
 
   // --- The shell's own state ------------------------------------------------------------------
-  const narrowQuery = typeof matchMedia === 'function' ? matchMedia('(max-width: 899px)') : null;
-  const narrow = signal(narrowQuery ? narrowQuery.matches : isNarrow(window.innerWidth));
+  // Rev 3: a phone held sideways is narrow too (NARROW_QUERY), and the CSS uses the same query.
+  const narrowQuery = typeof matchMedia === 'function' ? matchMedia(NARROW_QUERY) : null;
+  const finePointer = typeof matchMedia === 'function' ? !matchMedia('(pointer: coarse)').matches : true;
+  const narrow = signal(narrowQuery ? narrowQuery.matches : isNarrow(window.innerWidth, window.innerHeight, !finePointer));
   narrowQuery?.addEventListener('change', () => { narrow.value = narrowQuery.matches; });
 
-  const layout = signal<LayoutState>(initialLayout(panels, !startPrefs.visited, startPrefs.panels));
+  const layout = signal<LayoutState>(initialLayout(panels, !startPrefs.visited, startPrefs.panels, finePointer));
   const caption = signal('');
   const fault = signal<Fault | null>(null);
   const activeTool = signal<string | null>(null);
@@ -220,6 +226,12 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     },
   };
 
+  // The sound (plan T28), made once the app exists; it waits for the visitor's gesture to play.
+  // What it shifts the chirp's pitch by is handed to the wave panel's read-out (Rev 3).
+  void import('../audio/controller').then((m) => {
+    m.soundFor(app).shiftFactor.subscribe(setPitchShift);
+  });
+
   // --- Tools ----------------------------------------------------------------------------------
   // The tool contract hands a tool no element, so the tools' drawing layer is told where the
   // picture is (plan T20). `app` above is the one object given to both `ToolDef.create` here and
@@ -257,14 +269,32 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     pipeline.setFocus(id);
   };
 
+  /**
+   * Answers still to come before the one to the newest load (Rev 3). Until it arrives the newest
+   * snapshot is the old scene's, and a camera moved against it would keep out of the old scene's
+   * bodies: GW150914 opened after TON 618 was placed about 1.3e11 away instead of about 3,600.
+   */
+  let answersBeforeScene = 0;
+  /** The first visit's first scenario while it is being opened: it gets `firstViewPose` (Rev 3). */
+  let firstViewFor: string | null = null;
+  let heldFrames = 0;
   store.onLoad((scene, reason) => {
     tde.reset();
+    // Answers already owed come first (the worker answers in order); the load's comes after them.
+    answersBeforeScene = loop.awaiting + 1;
     loop.expectAnswer();
     if (reason !== 'undo' && reason !== 'redo') {
       camera.placeFor(scene);
       // A scene with no ship cannot be seen from the ship's rig (rigs.ts): back to orbit.
       if (!rigOffered(camera.rig.peek(), shipInScene(scene.bodies))) camera.setRig('orbit');
       if (reason === 'scenario') {
+        // The first visit's first scene gets the first view's camera (Rev 3, firstView.ts).
+        if (firstViewFor !== null) {
+          const due = store.scenario.peek() === firstViewFor;
+          firstViewFor = null;
+          const first = due ? firstViewPose(scene, camera.pose().fovY) : null;
+          if (first) camera.applyPose(first);
+        }
         // A scenario's view is composed for a wide picture; stand back in a tall window.
         const pull = pullBackFor(canvas.clientHeight > 0 ? canvas.clientWidth / canvas.clientHeight : 1);
         if (pull > 1) {
@@ -361,7 +391,14 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     send: (command) => client.send(command),
     snapshot: () => client.snapshot.peek(),
     budgetMs: () => TIER_BUDGET[tier.peek().tier].workerMs,
-    updateCamera: (dt, snapshot) => camera.update(dt, snapshot),
+    updateCamera: (dt, snapshot) => {
+      // The camera waits for the new scene's first snapshot; the old scene is drawn as it was.
+      // An answer the loop gave up on (STALL_S) never comes: stop waiting after as many frames.
+      if (answersBeforeScene > 0 && ++heldFrames > HOLD_FRAMES_MAX) answersBeforeScene = 0;
+      const held = answersBeforeScene > 0 ? camera.state() : null;
+      if (held === null) heldFrames = 0;
+      return held ?? camera.update(dt, snapshot);
+    },
     render: (snapshot, cam, dt) => pipeline.render(snapshot, cam, store.view.peek(), dt),
     onSnapshot(snapshot) {
       if (snapshot.rev !== namesRev) {
@@ -387,6 +424,14 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
         labelsShown = false;
       }
     },
+    answersCounted: true,
+  });
+  // Every answer is counted as the client receives it (Rev 3): an advance's and a load's can
+  // both arrive between two frames, and the loop must not wait for one it already has.
+  client.snapshot.subscribe((snap) => {
+    if (snap === null) return;
+    loop.answered();
+    if (answersBeforeScene > 0) answersBeforeScene--;
   });
 
   const runner = runLoop(
@@ -421,7 +466,10 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
 
   const openFirst = (): void => {
     const id = firstScenarioId(scenarios.filter((d) => d.needs.every((n) => features.has(n))));
-    if (id !== null) store.openScenario(id);
+    if (id === null) return;
+    // The first view is the first scene's alone; the next load of any scenario takes the mark off.
+    firstViewFor = id === FIRST_SCENARIO ? id : null;
+    store.openScenario(id);
   };
   const link = await store.loadFromLocation();
   if (link !== null && !link.ok) toast(`The link could not be opened: ${link.reason}`, { tone: 'danger', timeout: 0 });
@@ -474,6 +522,12 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     const sph = await import('../physics/tidal/selftest');
     const sphReport = await sph.runSphSelfTest(gfx);
     out.push({ name: 'sph kernel (GLSL against TypeScript)', cases: sphReport.count, worstError: sphReport.worst.error, tolerance: sph.SPH_SELF_TEST_TOLERANCE, pass: sphReport.pass });
+
+    // Plan T22's GPU fluid against its CPU reference, one result per quantity (Rev 3).
+    const fluidReport = await (await import('../sph/selftest')).runFluidSelfTest(gfx);
+    for (const row of fluidReport.rows) {
+      out.push({ name: `fluid: ${row.name}`, cases: fluidReport.particles, worstError: row.worst, tolerance: row.tolerance, pass: row.pass });
+    }
     return out;
   };
 
@@ -584,7 +638,20 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
       stats: () => pipeline.stats(),
       loop: () => ({ ...loop.stats, awaiting: loop.awaiting }),
       time: () => ({ ...store.time.peek(), t: client.snapshot.peek()?.t ?? 0, seconds: (client.snapshot.peek()?.t ?? 0) * SIM_TIME_S, loadedT: store.loaded.peek().t }),
-      diag: () => client.snapshot.peek()?.diag ?? null,
+      diag() {
+        // Rev 3: the momentum the merger model booked as radiated (plan T25), and the sum of it
+        // and the bodies' momentum, which is what a merger conserves, as totals of their own.
+        const snap = client.snapshot.peek();
+        if (!snap) return null;
+        const merger = snap.extras.merger;
+        const radiated = isMergerExtra(merger) ? merger.books.radiatedMomentum : null;
+        const m = snap.diag.momentum;
+        return {
+          ...snap.diag,
+          radiatedMomentum: radiated,
+          momentumWithRadiated: radiated ? [m[0] + radiated[0], m[1] + radiated[1], m[2] + radiated[2]] : m,
+        };
+      },
       pose(args) {
         if (isPoseLike(args)) camera.applyPose(args);
         return camera.pose();
@@ -612,6 +679,20 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
       },
       fluid: () => ({ pacing: fluidPacing.peek(), time: fluid.time, unavailable: fluid.unavailableReason, ...fluid.stats }),
       features: () => [...features].sort(),
+      // Rev 3: one system's payload in the newest snapshot (args: its id, such as 'tde'), for the smoke checks.
+      extra(args) {
+        const extras = client.snapshot.peek()?.extras;
+        return typeof args === 'string' && extras ? extras[args] ?? null : null;
+      },
+      // Rev 3, for the share check: change and read the view settings and the observer.
+      view(args) {
+        if (typeof args === 'object' && args !== null) store.setView(args as Parameters<typeof store.setView>[0]);
+        return store.view.peek();
+      },
+      observer(args) {
+        if (typeof args === 'object' && args !== null) store.setObserver(args as Parameters<typeof store.setObserver>[0]);
+        return store.observer.peek();
+      },
       tier(args) {
         if (args === 'auto' || (typeof args === 'string' && (QUALITY_TIERS as readonly string[]).includes(args))) store.setTier(args as TierChoice);
         return tier.peek();

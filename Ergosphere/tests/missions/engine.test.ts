@@ -199,4 +199,28 @@ describe('the controller', () => {
     expect(c.view.value).toBe('result');
     expect(c.status.value).toMatchObject({ state: 'lost', reason: 'Another scene was opened, so the attempt stopped.' });
   });
+
+  it('binds the attempt to its own load: a scene of the same name opened later stops it; its own reset and undo do not (Rev 2)', () => {
+    const { app, snapshot } = fakeApp();
+    const loads = new Set<(scene: Scene, reason: string) => void>();
+    const announce = (scene: Scene, reason: string) => { for (const fn of [...loads]) fn(scene, reason); };
+    const withLoads = Object.assign(app, {
+      onLoad: (fn: (scene: Scene, reason: string) => void) => { loads.add(fn); return () => { loads.delete(fn); }; },
+      loadScene: (sc: Scene) => announce(sc, 'scene'),
+      undo: () => { announce(emptyScene('Mission: Test'), 'undo'); },
+    });
+    const c = createController(withLoads, [mission], memory());
+    c.choose('test');
+    c.launch();
+    snapshot.value = at(0);
+    // The time bar's reset of the mission's own scene, and an undo the controller asked for.
+    announce(emptyScene('Mission: Test'), 'reset');
+    expect(c.status.value?.state).toBe('running');
+    app.edit('Throw a star', { type: 'removeBody', id: 'rock' });
+    expect(c.status.value?.state).toBe('running');
+    // A file of the same name, opened by the visitor, is another scene.
+    announce(emptyScene('Mission: Test'), 'file');
+    expect(c.view.value).toBe('result');
+    expect(c.status.value).toMatchObject({ state: 'lost', reason: 'Another scene was opened, so the attempt stopped.' });
+  });
 });

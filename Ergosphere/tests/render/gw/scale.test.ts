@@ -178,6 +178,26 @@ describe('the orbit plane', () => {
     expect(orbitNormal(one, 1, [0, 0, 1])).toEqual([0, 0, 1]);
   });
 
+  it('leaves a probe out, so a ship of unit mass does not tip the plane (Rev 2)', () => {
+    // A pair of 2 + 2 in the x-y plane, and a probe of mass 1 far out moving along z: counted,
+    // its angular momentum would turn the normal by most of a right angle.
+    const state = new Float64Array(3 * BODY_STRIDE);
+    state[OFF_MASS] = 2;
+    state[OFF_POS] = 1;
+    state[OFF_VEL + 1] = 0.5;
+    state[BODY_STRIDE + OFF_MASS] = 2;
+    state[BODY_STRIDE + OFF_POS] = -1;
+    state[BODY_STRIDE + OFF_VEL + 1] = -0.5;
+    state[2 * BODY_STRIDE + OFF_MASS] = 1;
+    state[2 * BODY_STRIDE + OFF_POS + 1] = 400;
+    state[2 * BODY_STRIDE + OFF_VEL + 2] = 0.5;
+    const kinds = [{ kind: 'blackhole' }, { kind: 'blackhole' }, { kind: 'probe' }];
+    const tipped = orbitNormal(state, 3, [0, 0, 1]);
+    expect(Math.abs(tipped[2])).toBeLessThan(0.5);
+    const n = orbitNormal(state, 3, [0, 0, 1], kinds);
+    expect(n[2]).toBeCloseTo(1, 12);
+  });
+
   it('packs a history into a texture the shader can index', () => {
     const h = circularBinaryHistory({ m1: 1, m2: 1, a: 10, dt: 1, count: 1500 });
     const t = packHistory(createGwTexture(), h);

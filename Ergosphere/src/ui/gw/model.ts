@@ -95,7 +95,7 @@ export interface Pair {
 }
 
 /**
- * The two heaviest bodies of the snapshot. For a scene of two holes that is the pair that
+ * The two heaviest bodies of the snapshot, probes left out. For a scene of two holes that is the pair that
  * merges; for the solar system it is the Sun and Jupiter, which radiate most of its (tiny)
  * waves. Null with fewer than two bodies of mass.
  */
@@ -103,7 +103,9 @@ export function strongestPair(snapshot: SimSnapshot | null): Pair | null {
   if (!snapshot || snapshot.n < 2) return null;
   let a = -1;
   let b = -1;
-  const mass = (i: number) => snapshot.state[i * BODY_STRIDE + OFF_MASS] ?? 0;
+  // Rev 2: a probe's mass is cosmetic and the worker leaves it out of every force (`activeMass`
+  // in src/physics/nbody/weights.ts), so it is never one of the pair that radiates.
+  const mass = (i: number) => (snapshot.meta[i]?.kind === 'probe' ? 0 : snapshot.state[i * BODY_STRIDE + OFF_MASS] ?? 0);
   for (let i = 0; i < snapshot.n; i++) {
     const m = mass(i);
     if (!(m > 0)) continue;

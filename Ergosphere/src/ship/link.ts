@@ -52,11 +52,54 @@ export function throttleAccel(throttle: number, ship: Pick<ProbeReadout, 'localG
   return throttle * (ship.localGravity > 0 ? ship.localGravity : accelFromG(1));
 }
 
+/** The links attached, per app and pilot store, with how many callers hold each (Rev 3). */
+const links = new WeakMap<object, Map<Pilot, { holders: number; readonly stop: () => void }>>();
+
 /**
  * Keep the worker's engine in step with the pilot store until the function returned is called.
- * Attach once per app: the panel does when it first shows.
+ * Idempotent (Rev 3): a second call for the same app and pilot store shares the link already
+ * there, so the ship panel and the touch controls can each attach one and every engine command
+ * is still sent once. The link stops when every caller has let go.
  */
 export function attachPilot(app: AppServices, pilot: Pilot = sharedPilot): () => void {
+  let perApp = links.get(app);
+  if (!perApp) {
+    perApp = new Map();
+    links.set(app, perApp);
+  }
+  const map = perApp;
+  let entry = map.get(pilot);
+  if (!entry) {
+    entry = { holders: 0, stop: linkPilot(app, pilot) };
+    map.set(pilot, entry);
+  }
+  const held = entry;
+  held.holders++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    if (--held.holders > 0) return;
+    held.stop();
+    if (map.get(pilot) === held) map.delete(pilot);
+  };
+}
+
+/** Attach the pilot link for the life of the page, once per app and pilot store, however often it is called. */
+export function ensurePilotLink(app: AppServices, pilot: Pilot = sharedPilot): void {
+  let kept = ensured.get(app);
+  if (!kept) {
+    kept = new Set();
+    ensured.set(app, kept);
+  }
+  if (kept.has(pilot)) return;
+  kept.add(pilot);
+  attachPilot(app, pilot);
+}
+/** The app and pilot pairs `ensurePilotLink` holds a link for, never let go. */
+const ensured = new WeakMap<object, Set<Pilot>>();
+
+function linkPilot(app: AppServices, pilot: Pilot): () => void {
   let sent: Wish | null = null;
   let sentFor: string | null = null;
   let limitSent: number | null | undefined;

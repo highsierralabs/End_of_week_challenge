@@ -8,7 +8,7 @@ owns:
   - src/missions/
   - tests/missions/
 depends: [T00, T10, T12, T13, T14]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T30 Scenario missions
@@ -127,6 +127,17 @@ approach". The recorded solutions in `list.ts` give the values.
   delete during a mission was undone with the refusal shown; swallowed whole lost as expected
   with a light hole.
 
+## Rev 2 (2026-12-05)
+
+- **An attempt is bound to its own load.** With the store's `onLoad`, every load other than the
+  attempt's launch, its own undos and the time bar's reset ends it, whatever the scene is called
+  (a file of the same name could win a mission). The name check stays only where `onLoad` is
+  missing.
+- **Steal Neptune judged on the way out.** `captured` waits for the thief to be leaving
+  (separation growing) and past the radius; a launch at 30 au and 60 km/s starts the hole 196.6 au
+  out, coming in, and was lost at once.
+- **`geodesicFacts`** returns null for a state that is not timelike (`orbitFacts(...).timelike`).
+
 ## Decision log
 
 - 2026-12-04. Every mission ships with a recorded solution that a test replays: a goal that
@@ -156,3 +167,4 @@ approach". The recorded solutions in `list.ts` give the values.
   `untouched.slow.test.ts`; the ordinary suite replays the winning solutions (about 2 s).
 - 2026-12-04. Sliders use three significant figures: with two, one arrow key on a log slider
   (1 percent of its track) rounds back to the same value and keyboard users are stuck.
+- 2026-12-05 (Rev 2). Departure is judged by the sign of the radial velocity, not by a crossing: a launch that starts beyond the radius on its way out is judged at once, as it should be.

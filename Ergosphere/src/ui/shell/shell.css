@@ -28,6 +28,9 @@
   --eg-wide-small: 0.16em;
   /* Tallest a tool's sheet may be on a phone: the picture above it must stay in reach. */
   --eg-toolsheet-max: 40dvh;
+  /* Widest and tallest a panel at the foot of a wide window may be (the waves): the side panels keep their height. */
+  --eg-bottom-w: 76rem;
+  --eg-bottom-max: 32dvh;
   /* How long the boot screen takes to clear. */
   --eg-reveal: 600ms;
 }
@@ -377,9 +380,19 @@ body {
   gap: var(--sp-3);
   max-width: 100%;
 }
+/*
+ * A panel docked at the foot of a wide window (the waves): it takes the pointer back from the
+ * shell, and stays low so the side panels and the middle of the picture keep their room (Rev 3).
+ */
+.eg-bottom > .ek-panel {
+  width: min(100%, var(--eg-bottom-w));
+  max-height: var(--eg-bottom-max);
+  pointer-events: auto;
+}
 .eg-time { max-width: 100%; }
 .eg-time__warp {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1 1 auto;
   justify-items: center;
   min-width: var(--eg-warp-w);
@@ -388,6 +401,7 @@ body {
   text-align: center;
 }
 .eg-time__rate {
+  max-width: 100%;
   color: var(--c-text);
   font-size: var(--fs-md);
   font-weight: var(--fw-strong);
@@ -530,7 +544,7 @@ body {
 }
 
 /* The narrow layout: one column of chrome at the top and bottom, nothing at the sides. */
-@media (max-width: 899px) {
+@media (max-width: 899px), (pointer: coarse) and (max-height: 500px) {
   /* A tool is used by pressing on the picture, so its sheet stays low. */
   .eg-toolsheet { --sheet-max: var(--eg-toolsheet-max); }
   .eg-top { padding: var(--sp-3); gap: var(--sp-3); }
@@ -551,6 +565,10 @@ body {
   }
   .eg-time { justify-content: center; }
   .eg-time__warp { min-width: 0; }
+  /* A sheet folded to its title bar sits in the foot's flow, full width, above the bars. */
+  .eg-bottom > .ek-panel { align-self: stretch; width: auto; border-width: var(--rule-w) 0 0; border-radius: var(--r-3) var(--r-3) 0 0; }
+  /* "Paused (1 second = 50 microseconds)" wraps rather than running under the + button (Rev 3, from T31). */
+  .eg-time__rate { white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
   .eg-tabs { padding-top: 0; padding-bottom: 0; border-top: 0; }
   .eg-form__grid { grid-template-columns: minmax(0, 1fr); }
 }

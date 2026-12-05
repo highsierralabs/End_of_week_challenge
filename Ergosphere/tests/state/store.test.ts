@@ -360,6 +360,26 @@ describe('view, observer and other settings', () => {
     store.setCameraSource(() => ({ camera: { ...pose, target: 'ghost' }, focus: 'ghost' }));
     expect(await store.exportScene()).toMatchObject({ camera: null, focus: null });
   });
+
+  it('takes the name, view and camera at the call, so a load before the answer cannot mix two scenes (Rev 3)', async () => {
+    const { client, store } = make();
+    store.loadScene({ ...small, name: 'First' });
+    store.setView({ bloom: true });
+    const pose = { ...everything.camera!, target: null, distance: 42 };
+    let cam = pose;
+    store.setCameraSource(() => ({ camera: cam, focus: null }));
+    client.hold = true;
+    const asked = store.exportScene();
+    store.loadScene({ ...everything, name: 'Second' });
+    store.setView({ bloom: false });
+    cam = { ...pose, distance: 9 };
+    client.release();
+    const scene = await asked;
+    expect(scene.name).toBe('First');
+    expect(scene.bodies.map((b) => b.id)).toEqual(small.bodies.map((b) => b.id));
+    expect(scene.view.bloom).toBe(true);
+    expect(scene.camera?.distance).toBe(42);
+  });
 });
 
 describe('time', () => {

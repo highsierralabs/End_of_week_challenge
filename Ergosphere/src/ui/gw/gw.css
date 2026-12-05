@@ -114,24 +114,25 @@
 }
 
 /*
- * A wide screen. The shell (plan T14) gives a bottom panel no dock mark and no pointer events
- * on a wide screen (reported as a defect, 2026-12-04), so the panel widens itself here and takes
- * the pointer, until the shell does both for every bottom panel.
+ * A wide screen, where the panel sits at the foot of the window under the picture (Rev 2). The
+ * shell gives it back the pointer and holds it low (src/ui/shell/shell.css); here the two plots
+ * go side by side and the read-out beside them scrolls on its own, so the whole panel is about a
+ * third of a 900 px window and the plots stay in sight. The query is the shell's narrow test
+ * turned round: a phone held sideways keeps the narrow layout.
  */
-@media (min-width: 900px) {
+@media (min-width: 900px) and (not ((pointer: coarse) and (max-height: 500px))) {
   .gw-root {
-    grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
-    gap: var(--sp-6);
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+    gap: var(--sp-5);
   }
-  .gw-canvas { height: 128px; }
+  .gw-plots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-4); }
+  .gw-status,
+  .gw-summary { grid-column: 1 / -1; }
+  .gw-canvas { height: 104px; }
   .gw-side {
-    max-height: calc(2 * 128px + 7 * var(--sp-6));
+    max-height: calc(104px + 4 * var(--sp-6));
     overflow-y: auto;
     padding-right: var(--sp-2);
     scrollbar-width: thin;
-  }
-  .ek-panel:has(> .ek-panel__body > .gw-root):not(.ek-panel[data-dock="bottom"]) {
-    width: min(100%, 76rem);
-    pointer-events: auto;
   }
 }

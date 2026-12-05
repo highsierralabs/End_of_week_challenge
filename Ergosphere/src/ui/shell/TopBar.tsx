@@ -9,6 +9,7 @@
 import { type ShellContext } from '../../app/context';
 import { guidesIn } from '../../app/guides';
 import { rigOffered } from '../../app/rigs';
+import { SoundButton } from '../../audio/SoundView';
 import { Button, IconButton } from '../kit/Button';
 import { Segmented, type ChoiceOption } from '../kit/Choice';
 import { isIconName, type IconName } from '../kit/icons';
@@ -90,6 +91,8 @@ export function TopBar({ shell }: { readonly shell: ShellContext }) {
         <IconButton icon="redo" label={history.redoLabel ? `Redo: ${history.redoLabel}` : 'Redo'} disabled={history.redoCount === 0} onClick={() => store.redo()} />
         <IconButton icon="link" label="Copy a link to this scene" onClick={() => { void shell.share(); }} />
         <span class="eg-rule" aria-hidden="true" />
+        {/* On a phone the bar has no room to spare, and the Sound panel's tab is in the tab bar. */}
+        {!narrow && <SoundButton app={shell.app} />}
         <IconButton icon="more" label="Settings" onClick={() => { shell.dialog.value = 'settings'; }} />
         <IconButton icon="help" label="Help and keyboard shortcuts" onClick={() => { shell.dialog.value = 'help'; }} />
       </div>

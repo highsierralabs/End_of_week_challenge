@@ -132,6 +132,27 @@ describe('advances', () => {
     expect(r.loop.awaiting).toBe(1);
   });
 
+  it('counts two answers that arrive between two frames as two when the client reports each (Rev 3)', () => {
+    let current: SimSnapshot | null = null;
+    const sent: SimCommand[] = [];
+    const loop = createLoop({
+      targetTime: () => 0, send: (c) => sent.push(c), snapshot: () => current, budgetMs: () => 8,
+      updateCamera: () => CAMERA, render: () => {}, answersCounted: true,
+    });
+    loop.frame(FRAME);
+    loop.expectAnswer();
+    expect(loop.awaiting).toBe(2);
+    // The advance's answer and the load's both come in before the next frame.
+    current = snapshotAt(1);
+    loop.answered();
+    current = snapshotAt(0);
+    loop.answered();
+    loop.frame(FRAME);
+    // Without per-reply counting the loop would still owe one answer and send nothing for STALL_S.
+    expect(sent.filter((c) => c.type === 'advance')).toHaveLength(2);
+    expect(loop.awaiting).toBe(1);
+  });
+
   it('asks again when an answer never comes', () => {
     const r = rig();
     r.loop.frame(FRAME);

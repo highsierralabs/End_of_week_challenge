@@ -217,4 +217,15 @@ describe('captured', () => {
     const s = stream(def, [at(0, 101, 10)]);
     expect(s[0]!.failed).toBe('Neptune stayed behind.');
   });
+
+  it('does not judge a thief that starts outside the radius on its way in; it judges the way out (Rev 2)', () => {
+    // The hole starts 196.6 units out (the allowed 30 au, 60 km/s launch of the mission starts its
+    // hole about 196.6 au from the Sun against a 150 au radius), coming in; Neptune is not yet
+    // bound to it. Then it passes the Sun and leaves with Neptune bound.
+    const inbound = (t: number, d: number) => snap(t, [sun, { id: 'hole', mass: 10, pos: [d, 0, 0], vel: [-1, 0, 0] }, { id: 'neptune', mass: 1e-4, pos: [30, 0, 0], vel: [0, 0.18, 0] }]);
+    const s = stream(def, [inbound(0, 196.6), inbound(10, 150), inbound(100, 40), at(200, 60, Math.sqrt(10)), at(300, 101, Math.sqrt(10))]);
+    expect(s.slice(0, 4).map((x) => x.failed)).toEqual([null, null, null, null]);
+    expect(s.slice(0, 4).map((x) => x.met)).toEqual([false, false, false, false]);
+    expect(s[4]!.met).toBe(true);
+  });
 });

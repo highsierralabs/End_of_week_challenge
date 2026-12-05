@@ -80,7 +80,10 @@ export function geodesicFacts(s: SimSnapshot, body: string, hole: string): Orbit
   const j = indexOfBody(s, hole);
   if (!rel || j < 0) return null;
   const mass = numOf(s, j, OFF_MASS);
-  return orbitFacts(rel.r, rel.v, kerrHole(mass, vecOf(s, j, OFF_CHI)[2]));
+  const facts = orbitFacts(rel.r, rel.v, kerrHole(mass, vecOf(s, j, OFF_CHI)[2]));
+  // Rev 2: a state that is not a timelike geodesic (a speed at or past light's against the local
+  // observer, which a coarse Newtonian body can reach near a horizon) has no turning points to read.
+  return facts.timelike ? facts : null;
 }
 
 /**
@@ -358,14 +361,17 @@ export function clockHeld(opts: { readonly id: string; readonly text: string; re
 }
 
 /**
- * Once `away` is farther than `distance` from `from`: `body` must be bound to `to` and, with
- * `notWith`, `from` must not be bound to `to` (the thief left alone). Bound means a negative
- * two-body energy, which at these distances is the weak field's own test.
+ * Once the thief `to` is on its way out from `from` and farther than `distance`: `body` must be
+ * bound to `to`, and `from` must not be (the thief left alone). Bound means a negative two-body
+ * energy, which at these distances is the weak field's own test. Rev 2: the verdict waits for
+ * the way out (the separation growing), so a thief that starts beyond `distance` on its way in
+ * is judged after its closest approach, not at once.
  */
 export function captured(opts: { readonly id: string; readonly text: string; readonly body: string; readonly to: string; readonly from: string; readonly distance: number; readonly names: Readonly<Record<string, string>> }): GoalDef {
   return goal(opts.id, opts.text, () => {
     let verdict: GoalStatus | null = null;
-    let start: number | null = null;
+    /** The least separation seen so far: the closest approach, once the thief is leaving. */
+    let closest: number | null = null;
     return tracker((f) => {
       if (verdict) return verdict;
       const s = f.snapshot;
@@ -378,15 +384,19 @@ export function captured(opts: { readonly id: string; readonly text: string; rea
       const sep = relative(s, opts.to, opts.from);
       if (!sep) return status(0, false);
       const d = Math.hypot(sep.r[0], sep.r[1], sep.r[2]);
-      if (start === null) start = d;
+      closest = closest === null ? d : Math.min(closest, d);
+      const leaving = dot(sep.r, sep.v) > 0;
       const bodyToThief = pairEnergy(s, opts.body, opts.to);
       const fromToThief = pairEnergy(s, opts.from, opts.to);
       if (bodyToThief === null) return status(0, false);
       const held = bodyToThief < 0;
       const detail = `${opts.names[opts.body]} is ${held ? 'bound to' : 'free of'} the ${opts.names[opts.to]?.toLowerCase()}`;
-      // Until the thief is far away nothing is settled: half the bar for holding on so far, the
-      // rest for how far it has gone.
-      if (d < opts.distance) return status((held ? 0.5 : 0) + 0.5 * clamp01((d - start) / Math.max(1e-30, opts.distance - start)), false, null, detail);
+      // Until the thief is leaving and far away nothing is settled: half the bar for holding on so
+      // far, the rest for how far it has gone out from its closest approach.
+      if (!leaving || d < opts.distance) {
+        const out = leaving ? clamp01((d - closest) / Math.max(1e-30, opts.distance - closest)) : 0;
+        return status((held ? 0.5 : 0) + 0.5 * out, false, null, detail);
+      }
       const alone = fromToThief === null || fromToThief > 0;
       verdict = held && alone
         ? status(1, true, null, detail)

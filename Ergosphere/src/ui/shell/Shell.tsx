@@ -24,6 +24,7 @@ import { cx, useReadable } from '../kit/util';
 import '../kit/theme.css';
 import { ShellDialogs } from './Dialogs';
 import { isOpen } from './layout';
+import { TouchControls } from '../touch/index';
 import { TimeBar } from './TimeBar';
 import { RigSwitch, ToolButtons, TopBar } from './TopBar';
 import './shell.css';
@@ -63,12 +64,36 @@ function PanelContent({ def, app }: { readonly def: PanelDef; readonly app: AppS
   return h(def.component as FunctionComponent<{ readonly app: AppServices }>, { app });
 }
 
-function DockedPanel({ shell, def }: { readonly shell: ShellContext; readonly def: PanelDef }) {
+/**
+ * A registered panel in the kit's frame. Rev 3: a bottom panel is marked as docked at the bottom
+ * at every width (the shell gives it back the pointer, and the kit's rule falls on its top edge),
+ * and a sheet in the narrow layout, or a panel at the foot of a wide window, folds to its title
+ * bar (`fold`), so a ship can be flown or the picture seen with the sheet out of the way. A
+ * folded sheet leaves the fixed layer and sits in the foot's flow, so the camera switch and the
+ * touch controls stay above it.
+ */
+function DockedPanel({ shell, def, fold }: { readonly shell: ShellContext; readonly def: PanelDef; readonly fold?: { readonly folded: boolean; readonly set: (folded: boolean) => void } }) {
+  const narrow = shell.narrow.value;
+  const folded = fold?.folded ?? false;
   return (
-    <Panel title={def.title} icon={def.icon} dock={shell.narrow.value ? 'bottom' : undefined} onClose={() => shell.panel({ type: 'close', id: def.id })}>
+    <Panel
+      title={def.title}
+      icon={def.icon}
+      dock={narrow || def.dock === 'bottom' ? 'bottom' : undefined}
+      sheet={!(narrow && folded)}
+      collapsed={folded}
+      onCollapse={fold?.set}
+      onClose={() => shell.panel({ type: 'close', id: def.id })}
+    >
       <PanelContent def={def} app={shell.app} />
     </Panel>
   );
+}
+
+/** Which panels are folded to their title bars, by id, for the life of the page (Rev 3). */
+function useFolds(): (id: string) => { readonly folded: boolean; readonly set: (folded: boolean) => void } {
+  const [folds, setFolds] = useState<Readonly<Record<string, boolean>>>({});
+  return (id) => ({ folded: folds[id] === true, set: (folded) => setFolds((now) => ({ ...now, [id]: folded })) });
 }
 
 function PanelTab({ shell, def }: { readonly shell: ShellContext; readonly def: PanelDef }) {
@@ -351,6 +376,8 @@ function ShellView({ shell }: { readonly shell: ShellContext }) {
   const bottom = narrow ? undefined : docked.find((p) => p.dock === 'bottom' && p.id === layout.bottom);
   const modal = shell.panels.find((p) => p.dock === 'modal' && p.id === layout.modal);
   const bottomTabs = narrow ? docked : docked.filter((p) => p.dock === 'bottom');
+  const foldOf = useFolds();
+  const sheetFolded = sheet !== undefined && foldOf(sheet.id).folded;
 
   return (
     <>
@@ -369,6 +396,7 @@ function ShellView({ shell }: { readonly shell: ShellContext }) {
         </div>
         {!narrow && <Side shell={shell} side="right" />}
         <footer class="eg-bottom">
+          <TouchControls app={shell.app} camera={shell.camera} toolActive={shell.activeTool.value !== null} />
           {narrow && (
             <div class="eg-float">
               <ToolButtons shell={shell} iconsOnly />
@@ -376,7 +404,8 @@ function ShellView({ shell }: { readonly shell: ShellContext }) {
             </div>
           )}
           <div class="eg-caption" role="status" aria-live="polite">{shell.caption.value}</div>
-          {bottom && <DockedPanel key={bottom.id} shell={shell} def={bottom} />}
+          {bottom && <DockedPanel key={bottom.id} shell={shell} def={bottom} fold={foldOf(bottom.id)} />}
+          {sheet && sheetFolded && <DockedPanel key={`folded-${sheet.id}`} shell={shell} def={sheet} fold={foldOf(sheet.id)} />}
           <div class="eg-bars" ref={bars}>
             <TimeBar shell={shell} />
             {bottomTabs.length > 0 && (
@@ -387,7 +416,7 @@ function ShellView({ shell }: { readonly shell: ShellContext }) {
           </div>
         </footer>
       </div>
-      {sheet && <DockedPanel key={sheet.id} shell={shell} def={sheet} />}
+      {sheet && !sheetFolded && <DockedPanel key={sheet.id} shell={shell} def={sheet} fold={foldOf(sheet.id)} />}
       {narrow && !sheet && <ToolPalette shell={shell} narrow />}
       {modal && (
         <Dialog open title={modal.title} onClose={() => shell.panel({ type: 'close', id: modal.id })}>
