@@ -291,6 +291,51 @@ winds into a disk, and a panel that shows what the debris is doing against what 
     - `npm run check:task -- T23`: PASS (7 files, 38 tests). Smoke `--only fluid` on the build: 16
       passed, 0 failed; the gas layer 0.31 ms.
 
+- **Rev 9 (2026-12-05): the gas of "AT2018hyz" stopped being drawn after about 30 s (orchestrator's
+  defect, seen by two agents from two camera directions), and the display scale of a star's surface
+  at the hand-over (orchestrator, with T16 Rev 8).**
+  - Taken apart in the real app (production build `shots/hyz/dist`, port 5343, GPU Chromium on
+    Direct3D 11, 1440 x 900, driver `shots/hyz/run.mjs`, `globalThis.ergosphereGasDebug`; a
+    check-only `gasStats.debugPools` now shows each pool's ids and uniforms). Ruled out: the pool
+    (after the core condensed at 2 s it was `at2018hyz-star~gas`, body `at2018hyz-star`, fade 1,
+    stretch share 1, flux factor 1.89: drawn, not skipped), framing (0.97 of the 1,280 live particles
+    in view at 30 s), the splat fade and culling (the vertex shader ran for them). Cause: the gas
+    target is half float and the gas was added up at a fixed 2,048. The key fell from 7.6e-8 at 2 s
+    to 3.4e-11 at 28 s and then froze there with no key cell lit: 3.4e-11 times 2,048 is the half
+    float's smallest subnormal (6e-8), so every splat's light rounded to zero. A partial disruption
+    leaves a sixth of the particles, and the far camera round a hole of millions of suns makes them
+    faint; a full disruption sat nearer the floor than thought too (key 1e-8 at 40 to 90 s in
+    `tde-star-torn-apart`, accumulated about 2e-5, in the subnormals).
+  - Fix (`physics.ts` `gasAccumScale`, `GAS_ACCUM_KEY_LEVEL` 0.25, `GAS_ACCUM_MAX`; `layer.ts`;
+    `gas.glsl.ts`; `deposit.ts`; `volume.ts`): the scale follows the key, read back without stalling
+    every 6 frames and set at the end of a frame for the next, so the deposit into the lens volume
+    (drawn first) and the splats of one frame share it. It holds the key at 0.25 in the target: the
+    tone curve's floor is a normal half float and knots 250,000 times the key fit. Never below 2,048,
+    and exactly 2,048 while a star still whole adds its own light (a star's centre needs it); on the
+    frame that turns on, the lens volume's light is rescaled (`GAS_LENS_FRAG` `u_rescale`). The key
+    texel is now in scene units. `GAS_KEY_MIN` 1e-12 to 1e-16: the AT2018hyz key reached 2e-14.
+  - Display scale: in the display view the fading sphere is multiplied by T16's `starDisplayScale`,
+    and so is the splats' flux factor (`pack.ts`), since the splats are pinned to the sphere's
+    light; true colour and clouds unchanged. Tested in Node (15,500 K star); not looked at in the app
+    (the disruption scenes' stars are Sun-like or cooler, factor 1).
+  - Results (same build and driver; share of drawn particles in view and key cells lit, sampled at
+    wall seconds; screenshots `shots/hyz/before-t*.png`, `after-t*.png`, `final-t*.png`, not tracked):
+    - AT2018hyz before: lit cells 11 at 10 s, 0 from 28 s to 95 s (nothing drawn; in view 0.97 at
+      30 s, 0.42 at 60 s, 0.31 at 90 s). After: lit 24 / 459 / 1,558 / 1,671 at 10 / 30 / 60 / 90 s,
+      in view 1.0 / 1.0 / 0.45 / 0.39, key 7e-10 / 2.7e-12 / 1.4e-13 / 9e-14: the stream from the hole
+      across the picture at every mark, and from about 40 s the returning gas as wide red lobes round
+      the hole (large smoothing lengths, as in the other scenes' returning cloud).
+    - `tde-partial` (core condensed, 381 particles left): drawn throughout, lit 7 to 766, key 1e-4 to
+      1.3e-9. `tde-red-giant`: drawn throughout, lit 30 to 1,051, key 5e-7 to 6e-11. Neither went
+      dark before (Rev 8 measured both), but both now run below where the fixed scale had precision.
+    - `tde-star-torn-apart` (full, no core): lit 41 / 255 / 574 / 612 at 10 / 30 / 60 / 90 s, key
+      1.2e-4 to 2e-8, in view 1.0 to 0.36; the thin stream and the translucent returning cloud as
+      in Rev 8.
+  - Tests: `tests/render/gas/accumulation.test.ts` (4: the measured key rounds to zero at the fixed
+    scale and not at the new one, the floor and headroom, the fixed scale for bright keys and whole
+    stars, the deposit scaled alike), `tests/render/gas/pack.test.ts` (the display factor).
+    `npm run check:task -- T23`: PASS (8 files, 43 tests). Smoke not run.
+
 ## Decision log
 
 - 2026-12-04. Splats with a first-image displacement before a lensed volume: it shows the
@@ -353,4 +398,6 @@ winds into a disk, and a panel that shows what the debris is doing against what 
 - 2026-12-05. Rev 8: a camera standing far back, set from the debris's own orbits, rather than a minimum on-screen size for the gas: the stream was not too small or too faint, it was outside the picture (0 particles in view from day 3). A minimum size would not have brought it back; the far camera costs the close-up of the pass, which the panel's camera buttons give.
 - 2026-12-05. Rev 8: splats wider than a share of the screen fade out instead of being capped in size: a capped splat keeps its light on a smaller disc and is brighter there, the opposite of what a particle beside the camera should look like; the light those particles carry is left out and the notes say so.
 - 2026-12-05. Rev 8: the key from every pixel (cells keeping their brightest) and a percentile-like statistic, not the brightest sample: one sample grid missed thin streams, and the brightest anything is an outlier by construction. The dimming of a covered screen is a separate number in the same texel, so a sky full of faint gas cannot become a sheet even when the key is right for it.
+- 2026-12-05. Rev 9: a scale that follows the key, not a float32 gas target: float32 blending needs EXT_float_blend (not on every phone) and would not help the lens volume's half-float atlas and T04's gathered-light target, which the same scale now keeps in range. The CPU sets it from an async read of the key a few frames old (the key moves under a tenth of an e-fold a frame) rather than a GPU texel, so the deposit's scale stays a plain uniform.
+- 2026-12-05. Rev 9: the scale stays at 2,048 while a star still whole draws its own light: its centre (about 8, beamed to 30) overflows the half float at any larger scale; the debris of that moment is then as limited as before Rev 9.
 - 2026-12-05. Rev 8: the deep plunge's camera has no lead: its debris direction is turned by tens of degrees from the Newtonian one at a periapsis of 16 M; centred, 57 to 91 percent of the particles stayed in view through 90 s.

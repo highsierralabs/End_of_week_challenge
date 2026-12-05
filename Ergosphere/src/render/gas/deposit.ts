@@ -8,7 +8,7 @@
 // leave the blend state off when it returns (the lens layer binds its own target again). Nothing
 // is read back. The atlas is two RGBA16F attachments with linear filtering; sums of many small
 // contributions are added by blending, so the emission is kept in the gas layer's accumulated
-// units (times GAS_ACCUM_SCALE), the range its own half-float target already holds.
+// units (times the frame's accumulation scale, Rev 9), the range its own half-float target holds.
 import { type FluidTextures } from '../../contracts/sph';
 import { type Geometry, type Gfx, type Target } from '../../gfx/index';
 import { lensGasTiles, type LensGasFrame, type LensGasVolume } from '../lens/volume';
@@ -19,7 +19,7 @@ import { GAS_VOLUME_SLICES, packGasVolume, type GasVolumeState } from './volume'
 
 export interface GasDeposit {
   /** Fill the volume from this frame's particles; null when it cannot be (no unit, a failed program). */
-  deposit(frame: LensGasFrame, fluid: FluidTextures, uniforms: GasUniforms, state: GasVolumeState): LensGasVolume | null;
+  deposit(frame: LensGasFrame, fluid: FluidTextures, uniforms: GasUniforms, state: GasVolumeState, accumScale: number): LensGasVolume | null;
   dispose(): void;
 }
 
@@ -35,11 +35,11 @@ export function createGasDeposit(gfx: Gfx, maxParticles: number): GasDeposit {
   const atlasSize = new Float32Array(2);
 
   return {
-    deposit(frame, fluid, uniforms, state) {
+    deposit(frame, fluid, uniforms, state, accumScale) {
       state.on = false;
       if (program.status === 'failed' || program.status === 'disposed') return null;
       const tiles = lensGasTiles(frame.grid.cells);
-      if (!packGasVolume(frame, fluid, tiles, state)) return null;
+      if (!packGasVolume(frame, fluid, tiles, state, accumScale)) return null;
       const side = tiles * frame.grid.cells;
       if (!atlas || atlas.width !== side) {
         atlas?.dispose();

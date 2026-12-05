@@ -65,8 +65,10 @@ export interface GasVolumeState {
   /** Rotation from the scene's axes to the grid's (lens) axes, row-major (the kit transposes it for GLSL; Rev 8). */
   readonly rot: Float32Array;
   /**
-   * Light per particle into emission per lens unit of path: GAS_ACCUM_SCALE s^2 / c^3, with s the
-   * lens units per fluid unit and c a cell in lens units (kernel values come per cell^3).
+   * Light per particle into emission per lens unit of path: A s^2 / c^3, with A the gas layer's
+   * accumulation scale of this frame (GAS_ACCUM_SCALE by default; Rev 9, physics.ts
+   * gasAccumScale), s the lens units per fluid unit and c a cell in lens units (kernel values come
+   * per cell^3).
    */
   depositScale: number;
 }
@@ -80,7 +82,7 @@ export function createGasVolumeState(): GasVolumeState {
  * from lens coordinates to the scene and then to the fluid's anchor-relative unit. False when the
  * numbers cannot be used (no unit, a degenerate grid).
  */
-export function packGasVolume(frame: LensGasFrame, fluid: FluidTextures, tiles: number, out: GasVolumeState): boolean {
+export function packGasVolume(frame: LensGasFrame, fluid: FluidTextures, tiles: number, out: GasVolumeState, accumScale: number = GAS_ACCUM_SCALE): boolean {
   out.on = false;
   const { grid, rot, origin, unit } = frame;
   const fu = fluid.unit;
@@ -102,6 +104,6 @@ export function packGasVolume(frame: LensGasFrame, fluid: FluidTextures, tiles: 
   for (let i = 0; i < 9; i++) out.rot[i] = rot[i]!;
   const s = fu / unit;
   const cellLens = (2 * grid.halfSize) / grid.cells;
-  out.depositScale = (GAS_ACCUM_SCALE * s * s) / (cellLens * cellLens * cellLens);
+  out.depositScale = (accumScale * s * s) / (cellLens * cellLens * cellLens);
   return Number.isFinite(out.depositScale) && Number.isFinite(out.halfSize);
 }

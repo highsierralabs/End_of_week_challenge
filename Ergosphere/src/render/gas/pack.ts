@@ -15,6 +15,7 @@ import { type FluidTextures } from '../../contracts/sph';
 import { T_EFF_SUN_K } from '../../contracts/units';
 import { dynamicalTime } from '../../physics/tidal/index';
 import { TDE_SYSTEM_ID } from '../../sim/systems/tde/protocol';
+import { starDisplayScale } from '../bodies/appearance';
 import { bodyRedshift } from '../lens/shift';
 import { GAS_MAX_HOLES, GAS_MAX_POOLS } from './gas.glsl';
 import { type GasSource } from './link';
@@ -255,7 +256,11 @@ export function packGas(out: GasUniforms, memory: GasMemory, input: PackInput): 
     const radiusTex = known.body.radius / unit;
     out.u_poolRef[4 * s.slot] = r.rhoRef;
     out.u_poolRef[4 * s.slot + 1] = r.uRef;
-    out.u_poolRef[4 * s.slot + 2] = r.weight > 0 ? (r.flux * radiusTex * radiusTex) / r.weight : 0;
+    // Rev 9 (with T16 Rev 8): in the display view a star's light is held at the Sun's surface
+    // luminance by `starDisplayScale`, as the bodies layer and the fading sphere draw it; the
+    // splats, pinned to the sphere's light, carry the same factor so the hand-over does not pop.
+    const display = !input.trueColour && known.body.polytrope !== null ? starDisplayScale(known.body.kelvin) : 1;
+    out.u_poolRef[4 * s.slot + 2] = r.weight > 0 ? (r.flux * display * radiusTex * radiusTex) / r.weight : 0;
     out.u_poolRef[4 * s.slot + 3] = r.displayScale;
     out.u_poolShift[4 * s.slot] = own > 0 ? g / own : 1;
     out.u_poolShift[4 * s.slot + 1] = fade;

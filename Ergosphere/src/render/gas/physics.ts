@@ -289,6 +289,32 @@ export function splatProfile(x: number): number {
 export const GAS_ACCUM_SCALE = 2048;
 
 /**
+ * Rev 9: the scale the gas is added up at follows the picture's key (`gasAccumScale`), because a
+ * fixed 2,048 left faint debris under the half float's smallest number. In "AT2018hyz" (a partial
+ * disruption seen from far out round a hole of millions of suns) the key fell from 8e-8 at 2 s of
+ * wall time to 3.4e-11 at 28 s, which is the half float's smallest subnormal (6e-8) over 2,048:
+ * every splat's light then rounded to zero, the accumulation target was black and the gas was gone
+ * while the fluid still held it. The scale holds the key at GAS_ACCUM_KEY_LEVEL in the target, so
+ * the tone curve's floor (GAS_DECADES under the key, 7.9e-5) is a normal half float (from 6.1e-5)
+ * and knots up to about 250,000 times the key fit under its largest (65,504). Never below GAS_ACCUM_SCALE, the scale
+ * every frame had before, and exactly that while a star still whole adds its own unstretched light
+ * (a star's centre is about 8, beamed up to 30, in scene units: it would not fit at a larger scale).
+ */
+export const GAS_ACCUM_KEY_LEVEL = 0.25;
+export const GAS_ACCUM_MAX = 1e15;
+
+/**
+ * The scale to add the gas up at, from the key the last frames found (`key`, scene units, the
+ * largest channel; 0 or not a number before one is known) and whether a star still whole is among
+ * the splats (`plain`). See GAS_ACCUM_KEY_LEVEL.
+ */
+export function gasAccumScale(key: number, plain: boolean): number {
+  if (plain || !(key > 0) || !Number.isFinite(key)) return GAS_ACCUM_SCALE;
+  const k = Math.min(Math.max(key, GAS_KEY_MIN), GAS_KEY_MAX);
+  return Math.min(Math.max(GAS_ACCUM_KEY_LEVEL / k, GAS_ACCUM_SCALE), GAS_ACCUM_MAX);
+}
+
+/**
  * The display stretch of the debris's brightness V (the largest of its red, green and blue,
  * scene units): the larger of V itself and a tone curve of V over the key K (the brightest
  * debris over a grid of samples of the picture, taken each frame and eased over a few dozen
@@ -318,8 +344,13 @@ export const GAS_TOP = 0.85;
 export const GAS_GAMMA = 0.55;
 export const GAS_SHOULDER = 1.5;
 export const GAS_DECADES = 3.5;
-/** Debris fainter than this is left out of the key, and the key never falls below it or above GAS_KEY_MAX. */
-export const GAS_KEY_MIN = 1e-12;
+/**
+ * Debris fainter than this is left out of the key, and the key never falls below it or above
+ * GAS_KEY_MAX. Rev 9: 1e-16, from 1e-12, now that the accumulation scale follows the key: the
+ * key of a partial disruption seen from far out round a hole of millions of suns fell to about
+ * 2e-14 by 90 s of wall time (measured in "AT2018hyz", see GAS_ACCUM_KEY_LEVEL).
+ */
+export const GAS_KEY_MIN = 1e-16;
 export const GAS_KEY_MAX = 64;
 /**
  * Rev 8: the key is found from cells, not from points. The picture is cut into at most

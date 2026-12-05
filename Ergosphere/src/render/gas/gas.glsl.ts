@@ -15,7 +15,7 @@ import { LENSMAP_MIN_RADIUS_M } from '../../physics/kerr/lensmap';
 import { SPH_MAX_POOLS } from '../../sph/passes.glsl';
 import { LENS_FULL_RADIUS_M, LENS_REACH_M } from '../bodies/apparent';
 import {
-  GAS_ACCUM_SCALE, GAS_CELL_LOOP, GAS_COVER_LEVEL, GAS_COVER_REF, GAS_DECADES, GAS_DISPLAY_POWER, GAS_GAMMA, GAS_SHOULDER, GAS_KEY_BLEND, GAS_KEY_CELLS, GAS_KEY_MAX, GAS_KEY_MIN, GAS_KEY_SIGMA,
+  GAS_CELL_LOOP, GAS_COVER_LEVEL, GAS_COVER_REF, GAS_DECADES, GAS_DISPLAY_POWER, GAS_GAMMA, GAS_SHOULDER, GAS_KEY_BLEND, GAS_KEY_CELLS, GAS_KEY_MAX, GAS_KEY_MIN, GAS_KEY_SIGMA,
   GAS_KEY_SPAN, GAS_TOP, SPLAT_AREA, SPLAT_FADE_FROM, SPLAT_FADE_TO, SPLAT_MIN_RADIUS_PX, SPLAT_PROFILE_POWER, SPLAT_SUPPORT_H,
 } from './physics';
 import { GAS_VOLUME, GAS_VOLUME_SLICES } from './volume';
@@ -258,7 +258,7 @@ void main() {
 
 /**
  * Fragment shader of the splats: a Gaussian in units of its standard deviation, added into the
- * gas's own target times GAS_ACCUM_SCALE. A splat farther than what the lens stage hit at this
+ * gas's own target times the frame's accumulation scale (Rev 9, physics.ts gasAccumScale). A splat farther than what the lens stage hit at this
  * pixel (the shadow, the disk, a body it drew) adds nothing.
  */
 export const GAS_FRAG = `#version 300 es
@@ -269,6 +269,8 @@ precision highp int;
 #include <hdrsafe>
 
 uniform highp sampler2D u_lensDistance;
+// Rev 9: the scale the gas is added up at this frame (physics.ts gasAccumScale).
+uniform float u_accum;
 
 in vec2 v_q;
 in vec3 v_colour;
@@ -282,7 +284,7 @@ void main() {
   float t = max(1.0 - dot(v_q, v_q), 0.0);
   float t2 = t * t;
   float shown = v_dist < hit ? t2 * t2 : 0.0;
-  vec3 c = hdrSafe(v_colour * (shown * ${f(GAS_ACCUM_SCALE)}));
+  vec3 c = hdrSafe(v_colour * (shown * u_accum));
   // Alpha carries the part of the light that is not to be stretched: a star still whole.
   o_colour = vec4(c, dot(c, vec3(0.2126, 0.7152, 0.0722)) * (1.0 - v_stretch));
 }
@@ -338,7 +340,8 @@ const KEY_LOOP_Y = GAS_KEY_CELLS[1] + 1;
 
 /**
  * The key of the gas picture (Rev 8: from the cells of `GAS_CELLS_FRAG`). Red: the natural
- * logarithm of the key in accumulated units, physics.ts `gasKeyLog` over the lit cells' brightest
+ * logarithm of the key in scene units (Rev 9: in accumulated units until then, when the scale the
+ * gas is added up at was fixed), physics.ts `gasKeyLog` over the lit cells' brightest
  * debris. Green: one less the tone curve's top for the share of cells lit to GAS_COVER_LEVEL of the
  * key (physics.ts `gasCoverTop`), so that a cleared texel means the full top. Written to a 1 by 1
  * target with alpha GAS_KEY_BLEND under alpha blending, so the key follows the picture over a few
@@ -350,9 +353,13 @@ precision highp int;
 
 uniform highp sampler2D u_cells;
 uniform ivec2 u_grid;
+// Rev 9: the scale the gas was added up at this frame; the key is kept in scene units.
+uniform float u_accum;
 out vec4 o_key;
 
 void main() {
+  float accum = max(u_accum, 1.0e-30);
+  float logAccum = log(accum);
   float s1 = 0.0;
   float s2 = 0.0;
   float n = 0.0;
@@ -362,8 +369,8 @@ void main() {
     for (int i = 0; i < ${KEY_LOOP_X}; i++) {
       if (i >= u_grid.x) break;
       float v = texelFetch(u_cells, ivec2(i, j), 0).r;
-      if (v > ${f(GAS_ACCUM_SCALE * GAS_KEY_MIN)} && v < 1.0e30) {
-        float l = log(v);
+      if (v > accum * ${f(GAS_KEY_MIN)} && v < 1.0e30) {
+        float l = log(v) - logAccum;
         s1 += l;
         s2 += l * l;
         topLog = max(topLog, l);
@@ -378,8 +385,8 @@ void main() {
   float mean = s1 / n;
   float sd = sqrt(max(s2 / n - mean * mean, 0.0));
   float keyLog = min(topLog, max(mean + ${f(GAS_KEY_SIGMA)} * sd, topLog - ${f(GAS_KEY_SPAN * Math.LN10)}));
-  // The share of cells whose mean debris is lit to GAS_COVER_LEVEL of this key.
-  float level = exp(keyLog) * ${f(GAS_COVER_LEVEL)};
+  // The share of cells whose mean debris is lit to GAS_COVER_LEVEL of this key (cells are in accumulated units).
+  float level = exp(keyLog + logAccum) * ${f(GAS_COVER_LEVEL)};
   float lit = 0.0;
   for (int j = 0; j < ${KEY_LOOP_Y}; j++) {
     if (j >= u_grid.y) break;
@@ -407,22 +414,25 @@ precision highp int;
 
 uniform highp sampler2D u_gas;
 uniform highp sampler2D u_key;
+// Rev 9: the scale the gas was added up at this frame (physics.ts gasAccumScale).
+uniform float u_accum;
 in vec2 v_uv;
 out vec4 o_colour;
 
 void main() {
   vec4 raw = texelFetch(u_gas, ivec2(gl_FragCoord.xy), 0);
-  vec3 c = hdrSafe(raw.rgb) * ${f(1 / GAS_ACCUM_SCALE)};
+  float inv = 1.0 / max(u_accum, 1.0e-30);
+  vec3 c = hdrSafe(raw.rgb) * inv;
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
   // Brightness is the largest channel (physics.ts gasStretch). The light of stars still whole
   // (alpha, as a share of the luminance) is kept as it is; the stretch acts on the rest.
   float val = max(c.r, max(c.g, c.b));
-  float share = lum > 1.0e-30 ? clamp(hdrSafe(raw.a) * ${f(1 / GAS_ACCUM_SCALE)} / lum, 0.0, 1.0) : 0.0;
+  float share = lum > 0.0 ? clamp(hdrSafe(raw.a) * inv / lum, 0.0, 1.0) : 0.0;
   float plain = val * share;
   float debris = val - plain;
   // physics.ts gasStretch and gasTone: an optically thin tone curve of the debris over the key.
   vec4 key = texelFetch(u_key, ivec2(0), 0);
-  float logKey = clamp(key.r - ${f(Math.log(GAS_ACCUM_SCALE))}, ${f(Math.log(GAS_KEY_MIN))}, ${f(Math.log(GAS_KEY_MAX))});
+  float logKey = clamp(key.r, ${f(Math.log(GAS_KEY_MIN))}, ${f(Math.log(GAS_KEY_MAX))});
   // Rev 8: the top, lowered when gas covers much of the picture (physics.ts gasCoverTop).
   float top = clamp(1.0 - key.g, 0.0, 1.0);
   float x = debris > 0.0 ? debris * exp(-logKey) : 0.0;
@@ -430,7 +440,7 @@ void main() {
   float s = max((xg - ${f(TONE_FLOOR)}) * ${f(1 / (1 - TONE_FLOOR))}, 0.0);
   float tone = top * ${f(GAS_TOP)} * s * inversesqrt(1.0 + s * s * ${f(1 / (GAS_SHOULDER * GAS_SHOULDER))});
   float shown = plain + max(debris, tone);
-  vec3 outc = val > 1.0e-30 ? c * (shown / val) : vec3(0.0);
+  vec3 outc = val > 0.0 ? c * (shown / val) : vec3(0.0);
   o_colour = vec4(hdrSafe(outc), 0.0);
 }
 `;
@@ -594,11 +604,14 @@ precision highp int;
 
 uniform highp sampler2D u_lensGas;
 uniform vec2 u_size;
+// Rev 9: this frame's accumulation scale over the one the deposit used (1 but on the frame a star
+// still whole makes the splats fall back to the fixed scale).
+uniform float u_rescale;
 out vec4 o_colour;
 
 void main() {
   vec3 c = textureLod(u_lensGas, gl_FragCoord.xy / max(u_size, vec2(1.0)), 0.0).rgb;
-  o_colour = vec4(hdrSafe(c), 0.0);
+  o_colour = vec4(hdrSafe(c * u_rescale), 0.0);
 }
 `;
 

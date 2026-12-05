@@ -10,6 +10,7 @@ import { dynamicalTime } from '../../../src/physics/tidal/index';
 import { snapshotOf } from '../../../src/sph/index';
 import { CROSSFADE_DYNAMICAL_TIMES, createGasMemory, createGasUniforms, forgetGas, packGas, stretchShare } from '../../../src/render/gas/pack';
 import { EMISSIVITY } from '../../../src/render/gas/physics';
+import { starDisplayScale } from '../../../src/render/bodies/appearance';
 
 const R = R_SUN_M / SIM_LENGTH_M;
 // A hole far from the scene's origin, so that Float32 would lose the star if anything were subtracted late.
@@ -96,5 +97,21 @@ describe('gas uniforms', () => {
     expect(stretchShare(0.9, 0)).toBe(0);
     expect(stretchShare(0.1, 0)).toBe(1);
     expect(stretchShare(0.575, 0)).toBeCloseTo(0.5, 6);
+  });
+
+  it('holds a hot star\'s splats at the display view\'s surface scale, as T16 draws its sphere (Rev 9)', () => {
+    // A 15,500 K star: T16 Rev 8's starDisplayScale is well under 1 there; the splats, pinned to the
+    // sphere's light, must carry the same factor in the display view and none in true colour.
+    const hot: Body[] = [bodies[0]!, { ...(bodies[1] as Body & { teff: number }), teff: 15500 } as Body];
+    const flux = (trueColour: boolean) => {
+      const u = createGasUniforms();
+      packGas(u, createGasMemory(), { textures, camera, frame, snapshot: snapshotOf(100, hot, [], new Set(['star'])), law: EMISSIVITY, trueColour, source: null, resolvedAt: () => 100 });
+      return u.u_poolRef[2]!;
+    };
+    const k = starDisplayScale(15500);
+    expect(k).toBeLessThan(0.5);
+    expect(flux(false) / flux(true)).toBeCloseTo(k, 6);
+    // The Sun keeps 1 in both views.
+    expect(starDisplayScale(T_EFF_SUN_K)).toBe(1);
   });
 });
