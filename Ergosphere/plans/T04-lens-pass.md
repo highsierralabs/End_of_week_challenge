@@ -108,6 +108,8 @@ As built (2026-12-04), all in `src/render/lens/`:
 - Rev 9: `lens.glsl.ts` `LENS_PACK_CHUNK` (chunk `lenspack`), `LENS_UNPACK_FRAG`,
   `LENS_UNPACK_TEXTURE`; `march.ts` `lensShadowFront`; `constants.ts` `LENS.shadowSphereM`,
   `LENS.ringSamplesBound`, `LENS.ringSweep`, `LENS_RING_SAMPLES`.
+- Rev 11: `LENS_FRAG` defines `LENS_GAS`, `LENS_GAS_ONLY`, `LENS_RING_BOUND`; `LENS_UNPACK_FRAG` has
+  three outputs; `buildTime` on the dev page takes any set of defines.
 
 ## Checks
 
@@ -741,3 +743,66 @@ Decision log of Rev 10:
 
 - 2026-12-05 (Rev 10). Intervals of equal spacing from the piece's start, not a lattice fixed along the whole ray: a fixed lattice needs the distance marched so far carried into every step; equal intervals weighted by length already make even gas independent of the cuts, and smooth gas agrees to the sampling error of a cell.
 - 2026-12-05 (Rev 10). After an empty block the next interval starts at the block's far side; the part of an interval before a sample found empty is taken as empty too: the occupancy grid marks a block empty only when it and the cell round it hold no gas.
+
+## Rev 11 (2026-12-05): the first picture in about 4 s (release QA: 12 to 14 s)
+
+**Found** (scratch probe `shots/boot/measure.mjs`, not tracked: every link, its completion and every
+first draw per set of attachments timed in the page; production build, a new GPU Chromium with a
+fresh profile per run, ANGLE Direct3D 11, 1440 x 900). The boot waited for one program: the one-hole
+lens, 65 kB with the gas volume and the ring's extra rays, linked in 5.8 s, then its warm-up draw
+into four attachments (T06 Rev 8) stopped the GPU process for another 5.9 s. Every other program at
+boot had linked by 0.8 s. Link times of the shader's variants alone (`dev/lens.html` `buildTime`,
+fresh browser each, two runs): one hole with the gas, four outputs 6.3 s; one hole packed, no gas
+4.9 to 5.1 s; the same with one ray a pixel 3.8 to 3.9 s; the gas alone (below) 1.4 s; several holes
+packed 5.9 to 6.1 s. Dropping the sphere code did not help (7.1 s with the ring's rays, 3.3 s without:
+the compiler's choices, not the code's size, decide).
+
+**Change.**
+- Every march program writes one output, so no first-draw build anywhere: the one-hole march is
+  packed too (`LENS_PACKED`) and spread by the unpacking pass, now three outputs straight into the
+  lens target (the `r8` stand-in and the layer's four-attachment framebuffer are gone).
+- `LENS_GAS` compiles the gas volume; without it the shader has none. `LENS_GAS_ONLY` makes the gas
+  program: one ray a pixel, writes the gas's light alone into `gasOut` (one output), drawn after
+  the colour march in frames with gas near a marched hole. `LENS_RING_BOUND` overrides the ring's
+  ray count.
+- Programs: the first view's (`LENS_SINGLE`, `LENS_PACKED`, `LENS_RING_BOUND` 1), the only one the
+  boot waits for; then, one at a time in the background where the GPU compiles in parallel, the
+  one-hole program with the ring's rays (from the 10th lens draw; it takes over once linked), the
+  gas program (tiers with a volume), the several-hole one (from the 120th draw). A scene that needs
+  one starts it at once; until the gas program is ready the gas is drawn as splats alone. Without
+  parallel compile (Firefox) the ringed program is made at once and drawn from the first picture.
+- Fallbacks where the packed target cannot be made: `LENS_SINGLE` or several, three outputs, no gas.
+
+**Measured** (production builds `shots/boot/dist-before` and `shots/boot/dist`, served on 5345;
+fresh browser per run; ready = the first picture, page time):
+
+| | before | after |
+|---|---|---|
+| First picture, desktop, 4 runs | 11.7 to 12.0 s, median 11.8 | 3.65 to 3.91 s, median 3.78 (an earlier build: 3.77 to 4.30, median 3.97) |
+| Largest frame gap, 10 s after it | 84 to 113 ms | 85 to 89 ms (85 to 109 in the earlier build's four) |
+| First picture, phone window, 2 runs | 11.8, 12.1 s | 3.67, 3.67 s |
+| Firefox (headless, 2 runs) | 14.1, 17.9 s | 6.8, 7.8 s |
+| Open `gw150914` 1 to 6 s after: largest gap | 14, 29 ms | 11 to 27 ms |
+| Open `tde-star-torn-apart` 6 or 15 s after | 267 to 404 ms | 259 to 400 ms (T22's gas preparation, as before) |
+| Lens pass with the gas volume, `tde-tight-orbit` near 4.2 h, desktop | 3.9 to 5.0 ms | 3.6 to 3.9 ms (colour and gas programs together) |
+
+The gas volume engages (`ergosphereGas.volume` true, 8,192 particles) and looks as before at the
+same moment (`shots/boot/look-before-off.png`, `look-after-off.png`, with `-splats` for the splats
+alone). The gap of about 88 ms just after the first picture is in both builds (the first frames).
+In Firefox the frame interval itself is 50 to 170 ms headless, in both builds.
+
+**Gate.** `npm run check:task -- T04`: PASS (8 files, 84 tests). `npm run smoke` on this build
+(port 5345): 143 passed, 0 failed.
+
+**Not done.** The first view draws one ray a pixel near the photon ring for about 5 s after the
+first picture (the ring's dots on the phone tier come back for that time). The ring program's link
+competes with the gas and several-hole ones only in turn, so a two-hole scene opened in the first
+10 s or so shows the heaviest hole alone a little longer than before. Not measured: other ANGLE back
+ends, a real phone.
+
+Decision log of Rev 11:
+
+- 2026-12-05 (Rev 11). One output per march program rather than warming four-output ones later: a warm-up after the first picture is a multi-second freeze (Rev 8), and the link of a one-output program is the whole cost and runs off the page's path.
+- 2026-12-05 (Rev 11). The gas in a program of its own rather than packed with the colour: colour, distance and the sky's direction already fill the 128-bit texel, and the pipeline reads the colour in sky-only texels too (Catmull-Rom neighbours). Measured: two programs together cost less than the one before (3.6 to 3.9 against 3.9 to 5.0 ms).
+- 2026-12-05 (Rev 11). One ray a pixel for the first view only where the GPU compiles in parallel: there the ringed program takes over without a stall; without parallel compile its link would block the page then, so it is made before the first picture.
+- 2026-12-05 (Rev 11). Background links one at a time: started together they slowed a scene's own compiles (the fluid's) when it opened in the first seconds (one gap of 545 ms seen, against 260 to 400 with them in turn).

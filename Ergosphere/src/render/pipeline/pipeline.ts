@@ -833,10 +833,14 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
       for (let i = 0; i < 256; i++) {
         try {
           await gfx.compile(onProgress);
-          // Rev 8 (backlog D4): every program that writes several attachments (the lens among
-          // them) is also drawn once into a probe now, while the page still shows its progress
-          // line. On ANGLE's Direct3D 11 back end that first draw rebuilds the shader and stalls
-          // the GPU process; done here, it is not a frozen first picture (gfx/warm.ts).
+          // Rev 8 (backlog D4): every program that writes several attachments is also drawn once
+          // into a probe now, while the page still shows its progress line. On ANGLE's Direct3D 11
+          // back end that first draw rebuilds the shader and stalls the GPU process; done here, it
+          // is not a frozen first picture (gfx/warm.ts). Rev 11: what is made by now is what the
+          // first picture draws, and the lens's march programs write one output each (T04 Rev
+          // 11), so this is only small programs (the lens's unpacking pass, the gas deposit):
+          // about 0.1 s. Programs made later (the lens's others, the gas, the swarm) are linked in
+          // the background and prepared by their owners.
           await gfx.prepare();
           return failures;
         } catch (error) {

@@ -736,3 +736,12 @@ frames and never after.
 Decision log of Rev 10:
 
 - 2026-12-05 (Rev 10). The pipeline reads the lens's own flag rather than the contract gaining a "not settled" field on `RenderLayer`: the contracts are frozen, and the flag already exists for the app shell.
+
+## Rev 11 (2026-12-05): what `compile()` waits for (with T04 Rev 11)
+
+No change of behaviour: `compile()` still links every program made so far and warms those with
+several outputs. Since T04 Rev 11 that is the first view's programs only, and the lens's march
+programs write one output each, so the warm-ups are the small ones (the lens's unpacking pass, the
+gas deposit: about 0.1 s together, measured). The first picture went from 11.8 s to 3.8 s (median of
+four cold loads; numbers in T04 Rev 11). Comment in `pipeline.ts` updated. `npm run check:task --
+T06`: PASS (8 files, 160 tests).

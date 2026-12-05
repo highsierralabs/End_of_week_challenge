@@ -13,13 +13,74 @@
 // So warm one program per frame, after `ready()`, and only programs the scene is about to use.
 
 /**
+ * The value of a preprocessor condition built from `defined`: `X` after #ifdef or #ifndef, or
+ * `defined(X)`, `defined X`, `!defined(X)` after #if and #elif. Null for anything else: the caller
+ * then counts every branch (Rev 4).
+ */
+function conditionOf(word: string, rest: string, defined: ReadonlySet<string>): boolean | null {
+  const text = rest.replace(/\/\/.*$/, '').trim();
+  if (word === 'ifdef' || word === 'ifndef') {
+    const m = /^(\w+)$/.exec(text);
+    if (!m) return null;
+    return defined.has(m[1]!) === (word === 'ifdef');
+  }
+  const m = /^(!?)\s*defined\s*(?:\(\s*(\w+)\s*\)|\s(\w+))$/.exec(text);
+  if (!m) return null;
+  return defined.has((m[2] ?? m[3])!) !== (m[1] === '!');
+}
+
+/**
  * How many colour attachments a fragment shader writes: one past the highest
  * `layout(location = n) out`, or 1 for a shader with outputs but no locations (or none at all).
+ * Rev 4: outputs in a branch the preprocessor leaves out do not count (`#ifdef`, `#ifndef`, and
+ * `#if` / `#elif` of `defined(X)`, from the `#define` lines above them); a branch whose condition
+ * it cannot read counts, as every line did before. One shader text with variants chosen by
+ * defines (the lens's) would otherwise be warmed with attachments its variant never writes.
  */
 export function countOutputs(fragmentText: string): number {
+  const defined = new Set<string>();
+  // Per open #if: whether the lines round it are kept, and whether a branch has been taken
+  // ('taken'), none yet ('open'), or a condition could not be read ('unknown': all kept).
+  const stack: { parent: boolean; state: 'taken' | 'open' | 'unknown' }[] = [];
+  let active = true;
   let highest = -1;
-  for (const m of fragmentText.matchAll(/layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*out\b/g)) {
-    highest = Math.max(highest, Number(m[1]));
+  for (const raw of fragmentText.split('\n')) {
+    const directive = /^\s*#\s*(\w+)(.*)$/.exec(raw);
+    if (directive) {
+      const word = directive[1]!;
+      const rest = directive[2] ?? '';
+      const top = stack[stack.length - 1];
+      if (word === 'define' || word === 'undef') {
+        const name = /^\s+(\w+)/.exec(rest)?.[1];
+        if (active && name) {
+          if (word === 'define') defined.add(name);
+          else defined.delete(name);
+        }
+      } else if (word === 'if' || word === 'ifdef' || word === 'ifndef') {
+        const c = conditionOf(word, rest, defined);
+        stack.push({ parent: active, state: c === null ? 'unknown' : c ? 'taken' : 'open' });
+        active = active && c !== false;
+      } else if (word === 'elif' && top) {
+        if (top.state === 'unknown') active = top.parent;
+        else if (top.state === 'taken') active = false;
+        else {
+          const c = conditionOf('if', rest, defined);
+          if (c !== false) top.state = c === null ? 'unknown' : 'taken';
+          active = top.parent && c !== false;
+        }
+      } else if (word === 'else' && top) {
+        active = top.parent && top.state !== 'taken';
+        if (top.state === 'open') top.state = 'taken';
+      } else if (word === 'endif' && top) {
+        stack.pop();
+        active = top.parent;
+      }
+      continue;
+    }
+    if (!active) continue;
+    for (const m of raw.matchAll(/layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*out\b/g)) {
+      highest = Math.max(highest, Number(m[1]));
+    }
   }
   return highest >= 0 ? highest + 1 : 1;
 }

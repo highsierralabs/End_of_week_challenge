@@ -537,4 +537,35 @@ Decision log of Rev 9:
 - 2026-12-05 (Rev 9). Held sideways the small sheet is a column reaching the window's foot, with the bars beside it, not above the bars: 412 px tall left about 250 px of sheet otherwise.
 - 2026-12-05 (Rev 9). A scroll hint and an arrow rather than a "More" tab: every tab stays one press away and nothing new has to be learnt.
 - 2026-12-05 (Rev 9). Panel icons are overridden by id in the shell because the panels' files belong to T30 and T32, which were being worked on; they may take `flag` and `camera` themselves.
+
+## Rev 11 (2026-12-05): release QA, the boot, the diagram note, captions under notices
+
+- **The boot** (with T04 Rev 11, T01 Rev 4, T06 Rev 11): no change in `src/app`; the first picture
+  is 3.8 s instead of 11.8 s on a cold load (median of four), because the lens's first view program
+  is the only long link left and no program needs a first-draw build. Numbers in T04 Rev 11.
+- **The diagram note** (`shots/qa3/q3-ph-land-gw-6s.png`: on a phone held sideways it ran on under
+  the Waves column). `.eg-mid` keeps clear of a side column (`:root[data-eg-sheet="side"]`), the
+  text wraps (`.eg-tag__text`), and a close button ("Hide this note") puts it away until diagram
+  lines are next switched on. Checked at 915 by 412 with Waves open on `gw150914`: the note spans
+  6 to 493 px, the column starts at 499 px (before: 236 to 679 px, under it); after the close button
+  it is gone (`shots/boot/ui-after-land-gw*.png`, scratch `shots/boot/ui.mjs`).
+- **Captions and notices** (`shots/qa3/q3-thrsgr-three-5s.png`: the throw's caption behind the gas
+  notice). The toasts' floor (`--toast-bottom`) is now the caption's top while it has text, else
+  the bars' (`toastFloor` in `layout.ts`; the caption is watched for size). Checked at 1440 by 900
+  after a throw: before, the toast covered the caption (738 to 776 px over 713 to 778); after, the
+  toast stack ends at 705 px with a caption from 713 px, at 743 with a one-line caption at 751, and
+  at the bars (776) with none. The gas notice itself did not come in the after run: another plan's
+  change since, in the working tree (`isPlunge` in `src/sim/systems/tde/system.ts`), swallows a
+  plunging star whole.
+- Tests: `tests/ui/shell/sheet.test.ts` (`toastFloor`, 3). `npm run check:task -- T14`: PASS (13
+  files, 148 tests).
+
+Reported, not done: the wave grid's legend drawn in the picture (T26) still takes about a third of
+a phone's picture held sideways.
+
+Decision log of Rev 11:
+
+- 2026-12-05 (Rev 11). The diagram note stays at the top of the picture: at the foot it would sit under a half sheet held upright; beside a column it now keeps to the picture's visible part.
+- 2026-12-05 (Rev 11). The note's dismissal is not saved: it says something new each time diagram lines are switched on.
+- 2026-12-05 (Rev 11). Notices stack above the caption by moving the toasts' floor (a CSS variable the kit already reads) rather than putting the caption into the kit's toast stack: the caption is a live region of its own, in the foot's flow.
 - 2026-12-05 (Rev 9). The warp note sits inside the measured bars: outside, the camera's toast covered its Undo (seen at 1440 by 900).

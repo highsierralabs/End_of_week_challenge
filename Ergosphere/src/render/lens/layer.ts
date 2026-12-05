@@ -7,15 +7,17 @@
 // The one thing to know before changing anything: the layer keeps nothing in lens or render
 // units from one frame to the next except behind an exact identity check (the same snapshot,
 // camera and view objects and the same target size mean the same picture, which is what the
-// pipeline's still-frame average relies on). Two programs come from the one shader: one for
-// at most one hole, which marches in that hole's own frame, and one for two to four, compiled
-// in the background after the first picture and first drawn only when a scene needs it. The
-// one-hole march draws through the layer's own four-attachment framebuffer, gas or not, so that
-// the gas never asks for a second build of it (Rev 8). The several-hole march writes one packed
-// integer texel into a target of the layer's own, spread over the lens attachments by a small
-// unpacking pass (Rev 9): a one-output program is built for its draw at link time, off the page's
-// path, where a four-output one stalls the browser for seconds at its first draw on Direct3D 11
-// (src/gfx/warm.ts). The kit's GL handles are read from its wrappers every frame, never kept; the
+// pipeline's still-frame average relies on). Every march program writes ONE output (Rev 11): a
+// one-output program is built for its draw at link time, on the GPU's compiler threads, where a
+// program writing several attachments is built again at its first draw on Direct3D 11 and stops
+// the whole browser for seconds (src/gfx/warm.ts). So the colour, the hit distance and the sky
+// go out packed in one integer texel into a target of the layer's own, and a small unpacking pass
+// spreads them over the lens attachments (Rev 9); the gas volume's light has a program of its own
+// (Rev 11). Programs, from the one shader: the first view's (one hole, one ray a pixel, no gas: the
+// only one the first picture waits for), the one-hole program with the photon ring's extra rays
+// (linked in the background after the first picture and used once ready), the several-hole one
+// (linked in the background, first drawn when a scene needs it), the gas program (linked once
+// there is a fluid). The kit's GL handles are read from its wrappers every frame, never kept; the
 // packed target's own handles are dropped on a restored context.
 import { MAX_HOLES } from '../../contracts/physics';
 import { type FrameContext, type RenderLayer, type RenderLayerDef } from '../../contracts/render';
@@ -41,10 +43,23 @@ const TILE_ROWS = 4;
 
 /**
  * The program for several holes starts compiling after the lens pass has drawn this many frames
- * (Rev 8), where the GPU compiles in parallel: the link then costs the page nothing, and a scene
+ * (Rev 8; since Rev 11 also only after the ring's and the gas's programs), where the GPU compiles
+ * in parallel: the link then costs the page nothing, and a scene
  * with two holes opened later has only the first draw left to wait for.
  */
 const LINK_AFTER_DRAWS = 120;
+/**
+ * Rev 11: the one-hole program with the photon ring's extra rays starts compiling after the lens
+ * pass has drawn this many frames, so that the first picture is on screen before it starts.
+ */
+const RING_AFTER_DRAWS = 10;
+/**
+ * Rev 11: the first view's program (one hole, packed, no gas volume, one ray a pixel). Its link is
+ * the one wait of the first picture: about 3.8 s against 4.9 s with the ring's extra rays and 6.3 s
+ * for the program with the gas volume as well (measured on the development GPU, Direct3D 11, link
+ * alone; the four-output program then added about 6 s at its first draw).
+ */
+const FIRST_VIEW_DEFINES: Readonly<Record<string, number | boolean>> = { LENS_SINGLE: true, LENS_PACKED: true, LENS_RING_BOUND: 1 };
 /**
  * How long the "preparing" flag is up before the program for several holes is first drawn
  * (Rev 8), milliseconds: long enough for the shell's caption to be painted before the stall.
@@ -69,7 +84,58 @@ function registerChunks(gfx: Gfx): void {
 
 function createLens(gfx: Gfx): RenderLayer {
   registerChunks(gfx);
-  const single: Program = gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, one hole', defines: { LENS_SINGLE: true } });
+  // Rev 11 (the first picture took 12 to 14 s): the boot waits for every program made so far, and
+  // the one-hole program then was one with four outputs and the gas volume: about 6 s to link and
+  // 6 s more for its first-draw build (measured on the development GPU, Direct3D 11). The first
+  // view's program is now packed (one output: no first-draw build), has no gas volume (a program of
+  // its own, below) and, where the GPU compiles in parallel, takes one ray a pixel: the photon
+  // ring's extra rays cost about a second of link (LENS_RING_BOUND). The program with them links in
+  // the background once the first picture is up and takes over when it is ready. Without parallel
+  // compile every link blocks the page, so there it is made at once and the first view uses it.
+  const parallel = gfx.caps.parallelCompile;
+  const firstView: Program | null = parallel ? gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, one hole, first view', defines: FIRST_VIEW_DEFINES }) : null;
+  let single: Program | null = null;
+  const singleProgram = (): Program => {
+    single ??= gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, one hole', defines: { LENS_SINGLE: true, LENS_PACKED: true } });
+    return single;
+  };
+  if (!parallel) singleProgram();
+  /** True once the program with the ring's extra rays has taken over from the first view's. */
+  let ringed = !parallel;
+  /** The program for one hole this frame: the ringed one once it has linked, the first view's until then. */
+  const singleNow = (): Program => {
+    if (!ringed && single !== null && single.status !== 'failed' && single.ready()) {
+      // `use` reads the link's result; one that failed keeps the first view's program, which works.
+      try {
+        single.use();
+        ringed = true;
+      } catch {
+        // The error stays on the program.
+      }
+    }
+    // A first view's program that failed to build gives way to the other at once (its link then blocks).
+    if (!ringed && firstView !== null && firstView.status === 'failed') ringed = true;
+    return ringed || firstView === null ? singleProgram() : firstView;
+  };
+  /** The gas program when it has linked and built (Rev 11), else null: the gas is then drawn as splats alone. */
+  const gasUsable = (): Program | null => {
+    const p = gasProgramNow();
+    if (p.status === 'failed' || !p.ready()) return null;
+    try {
+      p.use();
+      return p;
+    } catch {
+      return null;
+    }
+  };
+  // Rev 11: the gas volume's light, from a program that writes it alone (LENS_GAS_ONLY), into a
+  // target of its own. Linked once the scene has a fluid (in the background where the GPU compiles
+  // in parallel; until it has linked, the gas is drawn as splats alone) and used once ready.
+  let gasProgram: Program | null = null;
+  const gasProgramNow = (): Program => {
+    gasProgram ??= gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, gas volume', defines: { LENS_SINGLE: true, LENS_GAS: true, LENS_GAS_ONLY: true } });
+    return gasProgram;
+  };
   // The program for two to four holes takes twice as long to compile (measured: 6.1 s against
   // 3.2 s on the development GPU's Direct3D compiler), and most scenes have one hole. So it is
   // not part of the first batch the page waits for.
@@ -98,13 +164,18 @@ function createLens(gfx: Gfx): RenderLayer {
     several ??= gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, several holes', defines: { LENS_PACKED: true } });
     return several;
   };
+  // Rev 11: three outputs, drawn straight into the lens target. Its first-draw build is about a
+  // tenth of a second; the pipeline's compile makes it before the first picture (T06 Rev 8).
   const unpack: Program = gfx.program(FULLSCREEN_VERT, LENS_UNPACK_FRAG, { name: 'lens, unpack' });
   const unpackValues: Record<string, WebGLTexture | null> = {};
-  // Only where the packed target cannot be made: the program with the four attachments (Rev 8).
+  // Only where the packed target cannot be made (seen nowhere): programs that write the lens
+  // attachments themselves, with the first-draw build of Rev 8.
+  let singlePlain: Program | null = null;
   let severalPlain: Program | null = null;
-  const severalPlainProgram = (): Program => {
-    severalPlain ??= gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, several holes, unpacked' });
-    return severalPlain;
+  const plainProgram = (one: boolean): Program => {
+    if (one) singlePlain ??= gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, one hole, unpacked', defines: { LENS_SINGLE: true } });
+    else severalPlain ??= gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, several holes, unpacked' });
+    return one ? singlePlain! : severalPlain!;
   };
   let drawsBeforeLink = 0;
   /** When the flag went up for the present wait (performance.now()), or null. */
@@ -169,32 +240,23 @@ function createLens(gfx: Gfx): RenderLayer {
 
   const drawBand = (): void => gfx.drawFullscreen();
 
-  // Rev 7: the gas volume. The march writes the gas's light into a fourth attachment, which only
-  // this layer's own framebuffer has: the pipeline's lens textures at their places and the gas
-  // target at 3. Rebuilt whenever a handle changes (a resize keeps them, a restored context does not).
+  // Rev 7: the gas volume. Rev 11: its light is marched by the gas program (LENS_GAS_ONLY) into a
+  // target of its own, which the gas layer takes (publishLensGas).
   const gl = gfx.gl;
   let lastSetup: LensSetup | null = null;
   let gasOut: Target | null = null;
-  let gasFbo: WebGLFramebuffer | null = null;
-  let gasFboBroken = false;
-  const fboHandles: (WebGLTexture | null)[] = [null, null, null, null];
   const gasGrid = new Float32Array(4);
   const gasAtlas = new Float32Array(4);
-  const gasClear = new Float32Array(4);
-  // Rev 8: the fourth attachment when there is no gas, one byte a texel. Only which attachments are
-  // bound decides the build on Direct3D 11, not their formats (gfx/warm.ts).
-  let gasSpare: Target | null = null;
-  const fourAttachments = (): boolean => gfx.caps.maxDrawBuffers >= 4 && !gasFboBroken;
   const coarse: Program = gfx.program(FULLSCREEN_VERT, LENS_GAS_COARSE_FRAG, { name: 'lens, gas occupancy' });
   let occupancy: Target | null = null;
   const blockLayout = new Float32Array(4);
   const gasBlockAtlas = new Float32Array(2);
   const offRestore = gfx.onRestore(() => {
-    gasFbo = null;
-    fboHandles.fill(null);
     resetLensGas();
-    // A restored context builds every program again, first draws included.
+    // A restored context builds every program again, first draws included; the first view's
+    // program links first again, so it draws until the ringed one is ready.
     severalDrawn = false;
+    ringed = firstView === null;
     packedFbo = null;
     packedTex = null;
     packedW = 0;
@@ -229,8 +291,8 @@ function createLens(gfx: Gfx): RenderLayer {
     const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
     if (!ok && !gl.isContextLost()) {
-      // Seen nowhere (RGBA32UI is colour-renderable in every WebGL 2): fall back to the program's
-      // four attachments, with the first-draw build of Rev 8.
+      // Seen nowhere (RGBA32UI is colour-renderable in every WebGL 2): fall back to programs that
+      // write the lens attachments themselves, with the first-draw build of Rev 8.
       packedBroken = true;
       return null;
     }
@@ -238,39 +300,12 @@ function createLens(gfx: Gfx): RenderLayer {
     packedH = h;
     return packedFbo;
   };
-  const gasFramebuffer = (target: FrameContext['targets']['lens'], out: Target): WebGLFramebuffer | null => {
-    const textures = target.textures;
-    const want = [textures[0] ?? null, textures[1] ?? null, textures[2] ?? null, out.textures[0] ?? null];
-    if (gasFbo && want.every((t, i) => t === fboHandles[i])) return gasFbo;
-    if (gasFbo) gl.deleteFramebuffer(gasFbo);
-    gasFbo = gl.createFramebuffer();
-    if (!gasFbo) return null;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, gasFbo);
-    const buffers: number[] = [];
-    for (let i = 0; i < 4; i++) {
-      const t = want[i] ?? null;
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0);
-      buffers.push(t ? gl.COLOR_ATTACHMENT0 + i : gl.NONE);
-      fboHandles[i] = t;
-    }
-    gl.drawBuffers(buffers);
-    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-    if (!ok && !gl.isContextLost()) {
-      // Seen nowhere; if a GPU refuses the mix of formats, the gas is drawn as splats alone.
-      gasFboBroken = true;
-      gl.deleteFramebuffer(gasFbo);
-      gasFbo = null;
-      return null;
-    }
-    return gasFbo;
-  };
 
   /** The grid round the hole the fluid is anchored on, or null (no fluid, no tier volume, a hole not marched). */
   const gasGridOf = (ctx: FrameContext, setup: LensSetup): LensGasGrid | null => {
     const fluid = ctx.fluid;
     const cells = LENS_GAS_CELLS[ctx.tier] ?? 0;
-    if (!fluid || fluid.count <= 0 || !(cells > 0) || gasFboBroken || setup.holes.length === 0 || gfx.caps.maxDrawBuffers < 4) return null;
+    if (!fluid || fluid.count <= 0 || !(cells > 0) || setup.holes.length === 0) return null;
     if (lensDebugView() === 'splats') return null;
     const m = setup.rot;
     const a = fluid.anchor;
@@ -289,6 +324,67 @@ function createLens(gfx: Gfx): RenderLayer {
     const halfSize = Math.min(ctx.budget.farLimitM * best.mass, best.far);
     if (!(halfSize > 0) || !Number.isFinite(halfSize)) return null;
     return { centre: [best.pos[0], best.pos[1], best.pos[2]], halfSize, cells };
+  };
+
+  /**
+   * Rev 7, Rev 11: this frame's gas into the volume (by the gas layer's source), the occupancy grid
+   * from it, and the gas program's march of its light into `gasOut`, handed to the gas layer. Does
+   * nothing while there is no fluid near a marched hole or the gas program is not ready (the gas is
+   * then drawn as splats alone). Leaves the lens target bound as the pipeline bound it.
+   */
+  const drawGas = (ctx: FrameContext, target: Target, width: number, height: number): void => {
+    const source = lensGasSource();
+    const grid = source && lastSetup ? gasGridOf(ctx, lastSetup) : null;
+    if (!source || !grid || !lastSetup) return;
+    const program = gasUsable();
+    if (!program) return;
+    const volume = source.volume({ ctx, origin: lastSetup.origin, unit: lastSetup.unit, rot: lastSetup.rot, grid });
+    if (volume) {
+      // The occupancy grid the march skips empty space by, from the atlas just filled.
+      const blocks = lensGasBlocks(grid.cells);
+      const blockTiles = lensGasTiles(blocks);
+      const side = blocks * blockTiles;
+      if (!occupancy) occupancy = gfx.target({ width: side, height: side, format: 'rgba16f' });
+      else occupancy.resize(side, side);
+      blockLayout[0] = grid.cells;
+      blockLayout[1] = volume.tiles;
+      blockLayout[2] = blocks;
+      blockLayout[3] = blockTiles;
+      gasBlockAtlas[0] = blocks;
+      gasBlockAtlas[1] = blockTiles;
+      gfx.state();
+      gfx.pass(coarse, occupancy, { u_fine: volume.emission, u_layout: blockLayout });
+      if (!gasOut) gasOut = gfx.target({ width, height, format: 'rgba16f', filter: 'linear' });
+      else gasOut.resize(width, height);
+      gasGrid[0] = grid.centre[0];
+      gasGrid[1] = grid.centre[1];
+      gasGrid[2] = grid.centre[2];
+      gasGrid[3] = (2 * grid.halfSize) / grid.cells;
+      gasAtlas[0] = grid.cells;
+      gasAtlas[1] = volume.tiles;
+      gasAtlas[2] = volume.width;
+      gasAtlas[3] = volume.height;
+      values[S.gasOn] = 1;
+      values[S.gasEmission] = volume.emission;
+      values[S.gasColour] = volume.colour;
+      values[S.gasGrid] = gasGrid;
+      values[S.gasAtlas] = gasAtlas;
+      values[S.gasBlocks] = occupancy.textures[0]!;
+      values[S.gasBlockAtlas] = gasBlockAtlas;
+      // Every texel is written (no discard), so the target needs no clearing.
+      gfx.bind(gasOut);
+      gfx.state();
+      gfx.uniforms(program, values);
+      gfx.drawTiled(TILE_ROWS, drawBand);
+      values[S.gasOn] = 0;
+      values[S.gasEmission] = null;
+      values[S.gasColour] = null;
+      values[S.gasBlocks] = null;
+      publishLensGas(gasOut.textures[0]!, width, height);
+    }
+    // The source may have drawn into targets of its own: the lens target is bound again as the pipeline bound it.
+    gfx.bind(target);
+    gfx.state();
   };
 
   return {
@@ -361,123 +457,52 @@ function createLens(gfx: Gfx): RenderLayer {
         preparingSince = null;
         setLensPreparing(false);
       }
-      // Rev 8: link the program for several holes in the background once the first picture has
-      // settled, where that costs the page nothing (no parallel compile: it waits for a scene).
-      if (several === null && gfx.caps.parallelCompile && ++drawsBeforeLink >= LINK_AFTER_DRAWS) severalProgram();
-      // Rev 9: several holes are marched into the packed target and spread over the lens
-      // attachments by the unpacking pass. That path has one output, so it has no gas volume: the
-      // gas round several holes is drawn as splats alone, as it was before Rev 7.
-      if (!isSingle) {
-        const packed = packedFramebuffer(target, width, height);
-        if (packed) {
-          values[S.gasOn] = 0;
-          values[S.gasEmission] = null;
-          values[S.gasColour] = null;
-          values[S.gasBlocks] = null;
-          gfx.uniforms(severalProgram(), values);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, packed);
-          gfx.drawTiled(TILE_ROWS, drawBand);
-          let spread: WebGLFramebuffer | null = null;
-          if (fourAttachments()) {
-            if (!gasSpare) gasSpare = gfx.target({ width, height, format: 'r8' });
-            else gasSpare.resize(width, height);
-            spread = gasFramebuffer(target, gasSpare);
-          }
-          gl.bindFramebuffer(gl.FRAMEBUFFER, spread ?? target.framebuffer);
-          unpackValues[LENS_UNPACK_TEXTURE] = packedTex;
-          gfx.uniforms(unpack, unpackValues);
-          gfx.drawFullscreen();
-          gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-          return;
+      // Rev 8, Rev 11: link the other programs in the background once the first picture is up,
+      // where that costs the page nothing (no parallel compile: each waits until it is needed).
+      if (parallel) {
+        // One at a time (Rev 11), so that the GPU's compiler threads are not all busy with them
+        // when a scene's own programs (the fluid's, the swarm's) are compiled: the ring's first, as
+        // it improves the picture on screen; then the gas program (about 1.4 s), on a tier with a
+        // volume; then the several-hole one (about 6 s). A scene that needs one starts it at once.
+        drawsBeforeLink++;
+        const settled = (p: Program | null): boolean => p !== null && (p.status === 'failed' || p.ready());
+        const gasWanted = lensGasSource() !== null && (LENS_GAS_CELLS[ctx.tier] ?? 0) > 0;
+        if (single === null) {
+          if (drawsBeforeLink >= RING_AFTER_DRAWS) singleProgram();
+        } else if (settled(single)) {
+          if (gasProgram === null && gasWanted) gasProgramNow();
+          else if (several === null && (settled(gasProgram) || !gasWanted) && drawsBeforeLink >= LINK_AFTER_DRAWS) severalProgram();
         }
       }
-      // Rev 7: this frame's gas into the volume, by the gas layer's source, before the march.
-      const source = lensGasSource();
-      const grid = source && lastSetup ? gasGridOf(ctx, lastSetup) : null;
-      const volume = grid && lastSetup ? source!.volume({ ctx, origin: lastSetup.origin, unit: lastSetup.unit, rot: lastSetup.rot, grid }) : null;
-      let fbo: WebGLFramebuffer | null = null;
-      if (volume && grid) {
-        // The occupancy grid the march skips empty space by, from the atlas just filled.
-        const blocks = lensGasBlocks(grid.cells);
-        const blockTiles = lensGasTiles(blocks);
-        const side = blocks * blockTiles;
-        if (!occupancy) occupancy = gfx.target({ width: side, height: side, format: 'rgba16f' });
-        else occupancy.resize(side, side);
-        blockLayout[0] = grid.cells;
-        blockLayout[1] = volume.tiles;
-        blockLayout[2] = blocks;
-        blockLayout[3] = blockTiles;
-        gasBlockAtlas[0] = blocks;
-        gasBlockAtlas[1] = blockTiles;
-        gfx.state();
-        gfx.pass(coarse, occupancy, { u_fine: volume.emission, u_layout: blockLayout });
-      }
-      if (grid) {
-        // The source may have drawn into targets of its own: the lens target is bound again as the pipeline bound it.
-        gfx.bind(target as Target);
-        gfx.state();
-      }
-      // Rev 8: the march always goes through the four-attachment framebuffer, with a one-byte
-      // stand-in for the gas's attachment while there is no gas, so that the gas arriving does not
-      // build the program again (on Direct3D 11 a new set of attachments means a new build).
-      const gasNow = Boolean(volume && grid);
-      if (gasNow || fourAttachments()) {
-        let out: Target;
-        if (gasNow) {
-          if (!gasOut) gasOut = gfx.target({ width, height, format: 'rgba16f', filter: 'linear' });
-          else gasOut.resize(width, height);
-          out = gasOut;
-        } else {
-          if (!gasSpare) gasSpare = gfx.target({ width, height, format: 'r8' });
-          else gasSpare.resize(width, height);
-          out = gasSpare;
-        }
-        fbo = gasFramebuffer(target, out);
-      }
-      if (fbo && gasNow && volume && grid) {
-        gasGrid[0] = grid.centre[0];
-        gasGrid[1] = grid.centre[1];
-        gasGrid[2] = grid.centre[2];
-        gasGrid[3] = (2 * grid.halfSize) / grid.cells;
-        gasAtlas[0] = grid.cells;
-        gasAtlas[1] = volume.tiles;
-        gasAtlas[2] = volume.width;
-        gasAtlas[3] = volume.height;
-        values[S.gasOn] = 1;
-        values[S.gasEmission] = volume.emission;
-        values[S.gasColour] = volume.colour;
-        values[S.gasGrid] = gasGrid;
-        values[S.gasAtlas] = gasAtlas;
-        values[S.gasBlocks] = occupancy ? occupancy.textures[0]! : null;
-        values[S.gasBlockAtlas] = gasBlockAtlas;
-      } else {
-        values[S.gasOn] = 0;
-        values[S.gasEmission] = null;
-        values[S.gasColour] = null;
-        values[S.gasBlocks] = null;
-      }
-      gfx.uniforms(isSingle ? single : severalPlainProgram(), values);
-      if (fbo) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-        if (gasNow) gl.clearBufferfv(gl.COLOR, 3, gasClear);
+      // Rev 9, Rev 11: every march goes into the packed target and is spread over the lens
+      // attachments by the unpacking pass.
+      const packed = packedFramebuffer(target, width, height);
+      if (packed) {
+        gfx.uniforms(isSingle ? singleNow() : severalProgram(), values);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, packed);
         gfx.drawTiled(TILE_ROWS, drawBand);
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-        if (gasNow && gasOut) publishLensGas(gasOut.textures[0]!, width, height);
+        unpackValues[LENS_UNPACK_TEXTURE] = packedTex;
+        gfx.uniforms(unpack, unpackValues);
+        gfx.drawFullscreen();
       } else {
+        gfx.uniforms(plainProgram(isSingle), values);
         gfx.drawTiled(TILE_ROWS, drawBand);
       }
+      // The gas round several holes is drawn as splats alone, as it was before Rev 7.
+      if (isSingle) drawGas(ctx, target as Target, width, height);
     },
     dispose(): void {
       offRestore();
-      if (gasFbo && !gfx.lost) gl.deleteFramebuffer(gasFbo);
-      gasFbo = null;
       gasOut?.dispose();
-      gasSpare?.dispose();
       occupancy?.dispose();
       coarse.dispose();
       if (preparingSince !== null) setLensPreparing(false);
-      single.dispose();
+      firstView?.dispose();
+      single?.dispose();
       several?.dispose();
+      gasProgram?.dispose();
+      singlePlain?.dispose();
       severalPlain?.dispose();
       unpack.dispose();
       if (!gfx.lost) {

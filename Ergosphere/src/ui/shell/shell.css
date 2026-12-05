@@ -285,6 +285,12 @@ body {
   color: var(--c-text-dim);
   font-size: var(--fs-sm);
 }
+/* Rev 11: the note wraps within the picture's visible width rather than running under a sheet. */
+.eg-tag__text {
+  min-width: 0;
+  line-height: var(--lh-tight);
+  overflow-wrap: anywhere;
+}
 .eg-fault {
   flex: none;
   flex-wrap: wrap;
@@ -727,6 +733,9 @@ body {
     border-radius: var(--r-3) 0 0 0;
   }
   :root[data-eg-sheet="side"] .eg-bottom { padding-right: var(--eg-sheet-w, 0px); }
+  /* Rev 11 (visitor QA): the notices at the top of the picture keep to its visible part too; the
+     diagram note ran on under the column. */
+  :root[data-eg-sheet="side"] .eg-mid { padding-right: calc(var(--eg-sheet-w, 0px) + var(--sp-3)); }
 }
 
 /*

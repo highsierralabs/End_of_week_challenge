@@ -162,6 +162,15 @@ rejects. Programs are marked warmed; a restored context clears the mark.
 **Gate.** `npm run check:task -- T01`: PASS (7 test files, 101 tests; `tests/gfx/warm.test.ts`
 new). Measurements are in T04 Rev 8; `npm run smoke` on the build: 142 passed, 0 failed.
 
+### Rev 4 (2026-12-05): outputs counted per variant (with T04 Rev 11)
+
+**Observed** (scratch probe, production build, Direct3D 11): `countOutputs` read every
+`layout(location = n) out` in the text, also those in a branch the preprocessor drops, so the lens's
+packed one-output variant counted as four and `prepare` warmed it into a four-attachment probe.
+**Change.** `countOutputs` follows `#define`, `#undef`, `#ifdef`, `#ifndef`, `#if` / `#elif` of
+`defined(X)` / `!defined(X)`, `#else`, `#endif`; a condition it cannot read keeps every branch, as
+before. **Gate.** `npm run check:task -- T01`: PASS (7 files, 103 tests; `warm.test.ts` 2 new).
+
 ## Decision log
 
 - 2026-12-04. Our own kit rather than a library: the build needs float multi-target passes,

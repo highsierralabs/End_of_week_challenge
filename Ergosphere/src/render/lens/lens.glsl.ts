@@ -131,8 +131,8 @@ void lensUnpack(uvec4 p, out vec3 colour, out float distance, out vec4 sky) {
 
 /**
  * Rev 9: the unpacking pass. One texel of the packed target per lens pixel, spread over the
- * pipeline's lens attachments as the one-hole program writes them (no gas: the packed path has no
- * volume). Small, so its own first-draw build on Direct3D 11 is short.
+ * pipeline's lens attachments (Rev 11: the three of them, drawn straight into the lens target; the
+ * gas has a program of its own). Small, so its own first-draw build on Direct3D 11 is short.
  */
 export const LENS_UNPACK_FRAG = `#version 300 es
 precision highp float;
@@ -145,7 +145,6 @@ uniform highp usampler2D ${LENS_UNPACK_TEXTURE};
 layout(location = 0) out vec4 o_color;
 layout(location = 1) out vec4 o_distance;
 layout(location = 2) out vec4 o_sky;
-layout(location = 3) out vec4 o_gas;
 
 void main() {
   vec3 colour;
@@ -155,7 +154,6 @@ void main() {
   o_color = vec4(colour, 1.0);
   o_distance = vec4(distance, 0.0, 0.0, 1.0);
   o_sky = sky;
-  o_gas = vec4(0.0);
 }
 `;
 
@@ -165,7 +163,10 @@ const S = LENS_SCENE_UNIFORMS;
 /**
  * The fragment shader. Defines: `LENS_SINGLE` for exactly one hole (the lens axes are then that
  * hole's own frame and no rotation is done per step); `LENS_PACKED` (Rev 9) for one output, the
- * `lenspack` texel, in place of four. Chunks: kerr, disk, blackbody, hdrsafe, scenedepth (for
+ * `lenspack` texel, in place of three. Rev 11: `LENS_GAS` compiles the gas volume (a fourth output
+ * without LENS_PACKED); `LENS_GAS_ONLY` with it writes the gas's light alone, as its one output;
+ * `LENS_RING_BOUND` sets the most rays a pixel near the photon ring takes (default
+ * LENS.ringSamplesBound; 1 for the first view's program, whose link it shortens). Chunks: kerr, disk, blackbody, hdrsafe, scenedepth (for
  * LENS_SKY_DISTANCE), planetsurface, lenspack.
  */
 export const LENS_FRAG = `#version 300 es
@@ -203,7 +204,11 @@ const float LENS_DISK_EDGE_FADE = ${f(LENS.diskEdgeFade)};
 const float LENS_IMAGE_DEMAG = ${f(LENS.imageDemagnification)};
 const float LENS_LIMB = ${f(STAR_LIMB_U)};
 const float LENS_SHADOW_SPHERE = ${f(LENS.shadowSphereM)};
+#ifdef LENS_RING_BOUND
+const int LENS_RING_SAMPLES = LENS_RING_BOUND;
+#else
 const int LENS_RING_SAMPLES = ${LENS.ringSamplesBound};
+#endif
 const float LENS_RING_SWEEP = ${f(LENS.ringSweep)};
 // Where the extra samples of a pixel near the photon ring fall, in texels from its centre (Rev 9).
 const vec2 LENS_RING_OFFSETS[3] = vec2[3](vec2(0.0, 0.4), vec2(-0.35, -0.2), vec2(0.35, -0.2));
@@ -261,7 +266,11 @@ const float LENS_GAS_BLOCK = ${f(LENS_GAS_BLOCK)};
 // Emission below this (gas layer units per lens unit of path) is empty space.
 const float LENS_GAS_FLOOR = 1.0e-7;
 
-#ifdef LENS_PACKED
+#if defined(LENS_GAS_ONLY)
+// Rev 11: the gas program writes the gas volume's light alone, as its one output, so that its
+// first draw needs no second build on Direct3D 11 (see o_gas below).
+layout(location = 0) out vec4 o_gas;
+#elif defined(LENS_PACKED)
 // Rev 9: everything below in one integer texel (the chunk lenspack), for the unpacking pass.
 layout(location = 0) out highp uvec4 o_packed;
 #else
@@ -274,8 +283,10 @@ layout(location = 1) out vec4 o_distance;
 layout(location = 2) out vec4 o_sky;
 // The light of the gas volume this ray passed through (Rev 7, volume.ts), in the gas layer's
 // accumulated units, for the gas layer to add to its splats. Only the lens layer's own
-// framebuffer has a fourth attachment; every other target drops it.
+// framebuffer has a fourth attachment; every other target drops it. Only with LENS_GAS (Rev 11).
+#ifdef LENS_GAS
 layout(location = 3) out vec4 o_gas;
+#endif
 #endif
 
 // ---- the holes, in lens coordinates ----
@@ -609,6 +620,9 @@ vec3 lensSkyColour(vec3 dir, float gCam) {
 }
 
 // ---- the gas volume (Rev 7, volume.ts) ----
+// Rev 11: compiled only with LENS_GAS. The first view's program leaves it out, which makes its
+// build on the GPU's compiler shorter; the gas has a program of its own (LENS_GAS_ONLY).
+#ifdef LENS_GAS
 
 // dtau/dt of gas at x moving at v (lens axes, units of c), from the hole it is nearest to (the
 // Kerr chunk's properTimeRate; shift.ts bodyClockRate does the same on the CPU).
@@ -724,6 +738,7 @@ void lensGasStep(vec3 x0, vec3 x1, vec3 q0, vec3 q1, float tEnd, float tDisk, fl
     gas += (ts < tDisk ? transPre : transPost) * colour * (e.x * g2 * g2 * ds);
   }
 }
+#endif
 
 vec3 lensRamp(float t) {
   float x = clamp(t, 0.0, 1.0);
@@ -867,9 +882,12 @@ LensSample lensTrace(vec2 sub, bool gasOn, float dither) {
         lensRhs(x, q, dx1, dq1);
         if (dot(x, dx1) > 0.0 && lensDoomed(x, q, uKerrHoleMassSpin[0].x, uKerrHoleMassSpin[0].y, ${U.holeAux}[0].y)) {
           vec4 d0 = ${S.disk}[0];
+#ifdef LENS_GAS
           if (gasOn) {
             doomed = true;
-          } else if (d0.z > d0.y) {
+          } else
+#endif
+          if (d0.z > d0.y) {
             guard[0] = max(guard[0], d0.y * uKerrHoleMassSpin[0].x);
           } else {
             outcome = LENS_CAPTURED;
@@ -982,12 +1000,14 @@ LensSample lensTrace(vec2 sub, bool gasOn, float dither) {
           radius[k] = r;
           zPrev[k] = z1;
         }
+#ifdef LENS_GAS
         if (gasOn) {
           // The gas in front of whatever ends this step: a body, an opaque disk, or nothing.
           float tEnd = min(tS, 1.0);
           if (stopped && outcome == LENS_DISK) tEnd = min(tEnd, tDisk);
           lensGasStep(x, xn, q, qn, tEnd, tDisk, transPre, trans, gCam, dither, gas);
         }
+#endif
         if (stopped) break;
         if (sphere >= 0) {
           sphereIdx = sphere;
@@ -1063,6 +1083,11 @@ void main() {
   // Rev 7: a fixed per-pixel offset of the gas volume's samples along each step (interleaved
   // gradient noise), so that the samples' spacing does not show as bands.
   float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+#ifdef LENS_GAS_ONLY
+  // Rev 11: the gas program. One ray a pixel, the centre one, as the colour's program gathers
+  // gas on its first ray only; everything but the gas is left to that program.
+  o_gas = vec4(hdrSafe(lensTrace(vec2(0.0), true, dither).gas), 0.0);
+#else
   // Rev 9: a pixel whose ray passed close to the photon orbit (swept more than LENS_RING_SWEEP
   // round a hole without being lost) lies on or beside the thin rings of light there, which one
   // ray a pixel draws as dots at a coarse lens scale. It takes up to u_ringSamples rays, averaged.
@@ -1075,7 +1100,12 @@ void main() {
   bool allSky = true;
   for (int i = 0; i < LENS_RING_SAMPLES; i++) {
     if (i > 0 && (!ring || i >= ${S.ringSamples})) break;
-    LensSample s = lensTrace(i == 0 ? vec2(0.0) : LENS_RING_OFFSETS[i - 1], ${S.gasOn} > 0 && i == 0, dither);
+#ifdef LENS_GAS
+    bool gasHere = ${S.gasOn} > 0 && i == 0;
+#else
+    bool gasHere = false;
+#endif
+    LensSample s = lensTrace(i == 0 ? vec2(0.0) : LENS_RING_OFFSETS[i - 1], gasHere, dither);
     if (i == 0) {
       first = s;
       ring = s.marched && s.outcome != LENS_CAPTURED && s.sweep > LENS_RING_SWEEP;
@@ -1120,7 +1150,10 @@ void main() {
   o_color = vec4(colour, ${S.debugView} == ${view('direction')} ? branch : 1.0);
   o_distance = vec4(written, 0.0, 0.0, 1.0);
   o_sky = sky;
+#ifdef LENS_GAS
   o_gas = vec4(hdrSafe(gas), 0.0);
+#endif
+#endif
 #endif
 }
 `;

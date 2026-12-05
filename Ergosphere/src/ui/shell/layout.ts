@@ -129,6 +129,17 @@ export function viewShift(sheet: { readonly left: number; readonly top: number; 
   return { dx: 0, dy: Math.min(0, middle - height / 2), side: false };
 }
 
+/**
+ * Rev 11: how high above the window's foot the toasts start, CSS px: above the bars (`barsHeight`,
+ * from their top to the foot), and above the caption too while it has text (`captionTop`, its top
+ * edge from the window's top, null when it is empty), so that a notice never covers a caption.
+ */
+export function toastFloor(barsHeight: number, captionTop: number | null, windowHeight: number): number {
+  const bars = Math.max(0, barsHeight);
+  if (captionTop === null || !Number.isFinite(captionTop) || !Number.isFinite(windowHeight)) return bars;
+  return Math.max(bars, Math.ceil(windowHeight - captionTop));
+}
+
 /** What of a layout is worth remembering between visits. */
 export function savedLayout(state: LayoutState): Pick<LayoutState, 'left' | 'right' | 'bottom'> {
   return { left: state.left, right: state.right, bottom: state.bottom };

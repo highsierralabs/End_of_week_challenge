@@ -24,7 +24,7 @@ import { cx, useReadable } from '../kit/util';
 import '../kit/theme.css';
 import { ShellDialogs } from './Dialogs';
 import { SHEET_REGION, focusRegion, installFocusGuard } from './focus';
-import { isOpen, tabOverflow, viewShift } from './layout';
+import { isOpen, tabOverflow, toastFloor, viewShift } from './layout';
 import { lazyView } from './lazy';
 import { TimeBar, WarpNote } from './TimeBar';
 import { readEmbed } from '../../capture/embed';
@@ -285,12 +285,19 @@ function TourOffer({ shell, done }: { readonly shell: ShellContext; readonly don
 
 function DiagramTag({ shell }: { readonly shell: ShellContext }) {
   const on = useReadable(shell.diagram);
-  if (!on) return null;
+  // Rev 11 (visitor QA): the visitor may put it away; it comes back the next time diagram lines
+  // are switched on, since then it says something new again.
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => {
+    if (!on) setDismissed(false);
+  }, [on]);
+  if (!on || dismissed) return null;
   const note = shell.diagramNote;
   return (
     <div class="eg-box eg-tag">
-      <span>Diagram lines are drawn straight: gravity does not bend them here.</span>
+      <span class="eg-tag__text">Diagram lines are drawn straight: gravity does not bend them here.</span>
       {note !== null && <IconButton icon="info" label="Why the diagram lines are not bent" onClick={() => shell.app.openNote(note)} />}
+      <IconButton icon="close" label="Hide this note" tooltip={false} onClick={() => setDismissed(true)} />
     </div>
   );
 }
@@ -443,7 +450,11 @@ function useBarsHeight(shell: ShellContext): (el: HTMLElement | null) => void {
     // On a wide window nothing is a sheet.
     const narrow = shell.narrow.peek();
     root.style.setProperty('--sheet-bottom', narrow ? `${height}px` : '0px');
-    root.style.setProperty('--toast-bottom', `calc(${height}px + var(--sp-4))`);
+    // Rev 11 (visitor QA: a throw's caption was hidden behind a notice): toasts stack above the
+    // caption while it says something, not over it.
+    const caption = el.parentElement?.querySelector('.eg-caption');
+    const captionTop = caption && caption.textContent ? caption.getBoundingClientRect().top : null;
+    root.style.setProperty('--toast-bottom', `calc(${toastFloor(height, captionTop, window.innerHeight)}px + var(--sp-4))`);
     // Rev 4: a sheet never covers the top bar. Its tallest is the kit's (72 percent of the window)
     // or the room between the top bar's foot and the bars, whichever is less: a phone held
     // sideways, 412 px tall, has about 240 px for it, and the scene's name and the undo, share and
@@ -474,6 +485,9 @@ function useBarsHeight(shell: ShellContext): (el: HTMLElement | null) => void {
     observer.current.observe(document.documentElement);
     const top = document.querySelector('.eg-top');
     if (top) observer.current.observe(top);
+    // Rev 11: the caption grows from nothing when it has text, which moves the toasts above it.
+    const caption = el.parentElement?.querySelector('.eg-caption');
+    if (caption) observer.current.observe(caption);
     write();
   }, [write]);
 }

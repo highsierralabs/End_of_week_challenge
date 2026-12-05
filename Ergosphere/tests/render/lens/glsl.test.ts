@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { MAX_SPHERES } from '../../../src/contracts/physics';
 import { ChunkRegistry, expandShader } from '../../../src/gfx/chunks';
+import { countOutputs } from '../../../src/gfx/warm';
 import { BLACKBODY_CHUNK, DISK_CHUNK } from '../../../src/physics/disk/disk.glsl';
 import { KERR_CHUNK, KERR_UNIFORMS } from '../../../src/physics/kerr/kerr.glsl';
 import { PLANET_SURFACE_CHUNK } from '../../../src/render/bodies/bodies.glsl';
@@ -55,19 +56,45 @@ describe('the lens shader', () => {
     expect(unpack.sources.map((s) => s.name)).toEqual(['unpack', 'lenspack']);
   });
 
-  it('Rev 9: the packed program has one output, and the unpacking pass writes the four the others write', () => {
+  it('Rev 9: the packed program has one output, and the unpacking pass writes the three the others write', () => {
     // One output: ANGLE's Direct3D 11 back end builds it for its draw at link time (plan T04 Rev 9).
-    const packed = LENS_FRAG.split('#ifdef LENS_PACKED')[1]!.split('#else')[0]!;
+    const packed = LENS_FRAG.split('#elif defined(LENS_PACKED)')[1]!.split('#else')[0]!;
     expect(packed.match(/layout\(location = \d\) out/g)).toEqual(['layout(location = 0) out']);
     expect(packed).toContain('out highp uvec4 o_packed;');
-    for (const [i, name] of ['o_color', 'o_distance', 'o_sky', 'o_gas'].entries()) expect(LENS_UNPACK_FRAG).toContain(`layout(location = ${i}) out vec4 ${name};`);
+    for (const [i, name] of ['o_color', 'o_distance', 'o_sky'].entries()) expect(LENS_UNPACK_FRAG).toContain(`layout(location = ${i}) out vec4 ${name};`);
+    expect(countOutputs(expandShader(LENS_UNPACK_FRAG, registry(), { name: 'unpack' }).text)).toBe(3);
     expect(LENS_UNPACK_FRAG).toContain(`uniform highp usampler2D ${LENS_UNPACK_TEXTURE};`);
     expect(LENS_FRAG).toContain('o_packed = lensPack(colour, written, sky);');
   });
 
+  it('Rev 11: the outputs of each variant the layer makes, as the kit counts them for a warm-up', () => {
+    const outputs = (defines: Record<string, number | boolean>): number => countOutputs(expandShader(LENS_FRAG, registry(), { name: 'lens', defines }).text);
+    // Every program the layer draws with writes one output (no first-draw build on Direct3D 11).
+    expect(outputs({ LENS_SINGLE: true, LENS_PACKED: true, LENS_RING_BOUND: 1 })).toBe(1);
+    expect(outputs({ LENS_SINGLE: true, LENS_PACKED: true })).toBe(1);
+    expect(outputs({ LENS_PACKED: true })).toBe(1);
+    expect(outputs({ LENS_SINGLE: true, LENS_GAS: true, LENS_GAS_ONLY: true })).toBe(1);
+    // The fallbacks where the packed target cannot be made, and the dev page's program with the gas.
+    expect(outputs({ LENS_SINGLE: true })).toBe(3);
+    expect(outputs({})).toBe(3);
+    expect(outputs({ LENS_SINGLE: true, LENS_GAS: true })).toBe(4);
+  });
+
+  it('Rev 11: the gas volume is compiled only with LENS_GAS, and the first view takes one ray a pixel', () => {
+    const text = (defines: Record<string, number | boolean>): string => expandShader(LENS_FRAG, registry(), { name: 'lens', defines }).text;
+    // The gas functions sit inside one #ifdef LENS_GAS (comments between are allowed).
+    expect(LENS_FRAG).toMatch(/#ifdef LENS_GAS\n(?:\n|\/\/[^\n]*\n)*float lensGasClock/);
+    expect(LENS_FRAG).toMatch(/gas \+= \(ts < tDisk \? transPre : transPost\)[^\n]*\n {2}\}\n\}\n#endif\n/);
+    expect(LENS_FRAG).toContain('#ifdef LENS_RING_BOUND\nconst int LENS_RING_SAMPLES = LENS_RING_BOUND;');
+    expect(text({ LENS_SINGLE: true, LENS_PACKED: true, LENS_RING_BOUND: 1 })).toContain('#define LENS_RING_BOUND 1');
+    expect(LENS_FRAG).toContain('o_gas = vec4(hdrSafe(lensTrace(vec2(0.0), true, dither).gas), 0.0);');
+  });
+
   it('Rev 9: takes extra rays only near the photon ring, from one call site, and writes a lost ray at its shadow sphere', () => {
     expect(LENS_FRAG).toContain(`const int LENS_RING_SAMPLES = ${LENS.ringSamplesBound};`);
-    expect(LENS_FRAG.match(/lensTrace\(/g)!.length).toBe(2); // the definition and the one call
+    // The definition, the ring loop's one call, and the gas program's one call (Rev 11): no
+    // program has two call sites.
+    expect(LENS_FRAG.match(/lensTrace\(/g)!.length).toBe(3);
     expect(LENS_FRAG).toContain('s.marched && s.outcome != LENS_CAPTURED && s.sweep > LENS_RING_SWEEP');
     expect(LENS.shadowSphereM).toBeCloseTo(Math.sqrt(27), 12);
     expect(LENS_FRAG).toContain('float front = lensShadowFront(lostTo, closest, along, v);');

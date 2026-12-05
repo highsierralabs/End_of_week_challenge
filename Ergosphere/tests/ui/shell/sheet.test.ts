@@ -1,7 +1,24 @@
 // Rev 9 (visitor QA): an open sheet leaves the picture in view, and the picture moves so its
 // middle is in the part left; a tab bar wider than the window says there is more.
 import { describe, expect, it } from 'vitest';
-import { tabOverflow, viewShift } from '../../../src/ui/shell/layout';
+import { tabOverflow, toastFloor, viewShift } from '../../../src/ui/shell/layout';
+
+// Rev 11 (visitor QA): a notice covered a throw's caption; toasts now stack above it.
+describe('toastFloor', () => {
+  it('is the bars alone while the caption is empty', () => {
+    expect(toastFloor(120, null, 900)).toBe(120);
+    expect(toastFloor(-3, null, 900)).toBe(0);
+  });
+
+  it('is above the caption while it has text (1440 by 900, caption top at 715.3 px)', () => {
+    expect(toastFloor(108, 715.3, 900)).toBe(185);
+  });
+
+  it('never goes below the bars', () => {
+    expect(toastFloor(120, 850, 900)).toBe(120);
+    expect(toastFloor(120, Number.NaN, 900)).toBe(120);
+  });
+});
 
 describe('viewShift', () => {
   it('moves the picture up to the middle of the room above a half-height sheet (412 by 915)', () => {

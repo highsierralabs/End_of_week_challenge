@@ -650,20 +650,24 @@ interface BuildTime {
  * kit nor the browser's shader cache knows it). Uniforms are left at zero: the build does not
  * depend on them.
  */
-async function buildTime(variant: 'single' | 'several' | 'packed'): Promise<BuildTime> {
+async function buildTime(variant: 'single' | 'several' | 'packed' | Record<string, number | boolean>): Promise<BuildTime> {
   busy = true;
   const gl = gfx.gl;
   try {
     const defines: Record<string, number | boolean> = { LENS_BUILD_NONCE: 1 + Math.floor(Math.random() * 1e9) };
     if (variant === 'single') defines['LENS_SINGLE'] = true;
     if (variant === 'packed') defines['LENS_PACKED'] = true;
+    // Rev 11: any set of the shader's defines (LENS_SINGLE, LENS_PACKED, LENS_GAS, LENS_GAS_ONLY, LENS_RING_BOUND).
+    if (typeof variant === 'object') Object.assign(defines, variant);
+    const packed = variant === 'packed' || (typeof variant === 'object' && variant['LENS_PACKED'] === true);
+    const gasOnly = typeof variant === 'object' && variant['LENS_GAS_ONLY'] === true;
     gl.finish();
     const t0 = performance.now();
-    const program = gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: `lens build ${variant}`, defines });
+    const program = gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: `lens build ${JSON.stringify(variant)}`, defines });
     while (program.status === 'pending' && !program.ready()) await nextFrame();
     const t1 = performance.now();
-    // The packed program writes one integer texel; the others the lens's four attachments.
-    const target = variant === 'packed' ? null : gfx.target({ width: 1, height: 1, format: ['rgba16f', 'r32f', 'rgba32f', 'r8'] });
+    // The packed program writes one integer texel; the gas program one float texel; the others the lens's four attachments.
+    const target = packed ? null : gfx.target({ width: 1, height: 1, format: gasOnly ? 'rgba16f' : ['rgba16f', 'r32f', 'rgba32f', 'r8'] });
     let texture: WebGLTexture | null = null;
     let fbo: WebGLFramebuffer | null = null;
     if (target) {
@@ -693,7 +697,7 @@ async function buildTime(variant: 'single' | 'several' | 'packed'): Promise<Buil
     if (fbo) gl.deleteFramebuffer(fbo);
     if (texture) gl.deleteTexture(texture);
     program.dispose();
-    return { variant, link: t1 - t0, firstDraw: t3 - t2, secondDraw: t4 - t3 };
+    return { variant: typeof variant === 'object' ? JSON.stringify(variant) : variant, link: t1 - t0, firstDraw: t3 - t2, secondDraw: t4 - t3 };
   } finally {
     busy = false;
   }
