@@ -93,7 +93,8 @@ As built (2026-12-04), all in `src/render/lens/`:
   and its parts (`lensRayBase`, `lensFarSky`, `lensMarchWeight`, `lensMomentum`, `lensEntry`,
   `lensStep`, `lensDoomed`, `lensCrossing`).
 - `scene.ts`: `packLensDisks`, `packLensSpheres`, `packLensFrames`, `diskLogExposure`,
-  `starLogExposure`, `skyLod`.
+  `starLogExposure`, `skyLod`, and since Rev 2 `diskDisplayScale(params)` (the display view's
+  brightness factor of one disk).
 - `shift.ts`: `bodyRedshift(camera, holes, pos, vel)`: the shift factor the lens pass gives a
   body's light, for the bodies layer (T16) to use so that a star keeps its brightness at the
   hand-over.
@@ -177,10 +178,82 @@ Firefox and Safari; the several-hole picture against a reference (revision 2).
 
 ## Revisions
 
-- **Rev 2 (build-out, with T25):** the several-hole picture: tune step rule and termination
+- **Rev 2 (done 2026-12-04): the disk's brightness scale.** See the section below.
+- **Several-hole picture (build-out, with T25; planned as "rev 2" before the revision above was
+  made, and so named in `BACKLOG.md` A8 and plan T25):** tune step rule and termination
   for two to four holes, the hand-over to one remnant term during merger, and the label shown
   with it. Check against T02's superposed reference.
-- **Rev 3 (build-out):** lensed gas volume inside the march (see `BACKLOG.md`).
+- **Lensed gas volume (build-out, "rev 3" in `BACKLOG.md`):** inside the march.
+
+### Rev 2 (2026-12-04): the disk's brightness scale
+
+**Why.** The operator asked for a "physically rendered", rich and detailed picture. In the app
+the disk read as a flat, evenly saturated orange saucer (`shots/t06-after-known-ton-618.png`):
+no fall-off from the inner edge, little Doppler asymmetry, the lensed far side hard to read.
+The physics was right (the shader matches the reference in every ratio); the scale was not.
+T06 measured TON 618's exposure at 0.00 stops, so the post pass was passing the lens pass's
+own numbers straight to its tone curve, which is linear to 0.76 and then a shoulder.
+
+**What was wrong, measured.** The display view drew the unshifted hottest ring at radiance 4
+(`LENS.peakRadiance`), whatever the view and the spin. For TON 618's disk (spin 0.5, 40 M,
+5,500 K) seen from 120 M at 70 degrees, the luminance along the line through the hole was
+8.3, 11.1, 5.3, 2.2, 0.73, 0.36 and 0.21 at 6, 8, 12, 17, 25, 32 and 38 M on the approaching
+side and 0.10 to 0.44 on the receding side: with the colour's largest channel at 1.1 to 2.4
+times its luminance, everything inside about 20 M was on or past the shoulder, so the hot
+inner disk, the beamed side and the middle of the disk all came out the same bright orange.
+The colour mapping does not clip (the tone curve keeps hue), and the flux is normalised per
+disk correctly; the constant was the fault. A second fault showed when it was lowered: a disk
+round a fast-spinning hole has its hottest ring deep in the hole's pull, and seen from along
+the axis its brightest ring is at flux g^4 = 0.023 of the unshifted peak at spin 0.998 against
+0.364 at spin 0.5, so one constant made Cygnus X-1's disk all but vanish.
+
+**What changed.**
+
+- The display view's scale is now per disk: `diskDisplayScale` in `scene.ts` puts the brightest
+  ring of the disk *as seen from far along its axis* (flux times g^4 with g = 1/u^t, the gas's
+  clock alone, no Doppler) at `LENS.faceOnRadiance` = 0.5. It is uploaded in the disk's float
+  13, which was a flag (0 now still means true colour). Every ratio within a disk is kept;
+  any view differs from the face-on one by the physics alone. Cached per hole slot so the frame
+  does not redo the 257-radius search.
+- True colour keeps the old rule with `LENS.peakRadiance` = 0.5 (was 4). Its visible light
+  goes about as g T, a span of a few times, and at 4 all of it was past the shoulder.
+- Notes `lens-disk` say how the scale is set and that a fast-spinning hole's disk is not
+  drawn darker for it.
+
+**Measured after** (lens output, `dev/lens.html`, spin 0.5, 40 M disk, from 120 M): largest
+luminance 4.4 at 70 degrees, 5.3 at 85, 1.4 at 30; the lit pixels' median 0.07 in all three.
+Spin 0.998 from 120 M: largest 69 at 80 degrees, 16 at 60, 2.4 at 30, median of the lit
+pixels 0.015. The checks of the first version, run again on the GPU after the change, gave the
+same numbers to every printed digit: shadow 10.3627 M (0.29 percent small, as before), spin
+0.998 edges -2.127 and 6.982 M, outcome agreement 99.8 to 100 percent in the six grids with
+the mirror agreeing to a median 1e-7 rad, approaching over receding 30.665, 12.969 and 7.632
+against the reference's 30.680, 12.972 and 7.635, and no bad pixels in the eight NaN scenes.
+
+**Looked at** (`shots/t04r2/`, not tracked; production build in GPU Chromium at 1440 by 900):
+`before-*` and `after-*` for `known-ton-618` at 30, 60, 70, 80 and 85 degrees,
+`known-sgr-a-star` at 30, 60 and 80, `known-cygnus-x-1` at 30, 60, 80 and 85, and the first
+visit (`*-app-first-visit.png`); `after-ton-618-70-close`, `-85-close` (from 36 M),
+`after-ton-618-75-d72M`, `-80-d72M` (from 72 M); dev page `d-*`, `e-*` (exposure trims tried
+before choosing), `f-true-70-t0` (true colour before), `y-true-*` (true colour after),
+`after-dev-*`. Against Luminet 1979 and the Doppler-and-beaming panels of James et al. 2015
+(figure 15): the approaching inner edge is now the one near-white region, the disk falls off
+outwards and the receding side is darker and redder; the photon ring is a crisp thin line
+with a dark gap inside the far side's inner edge; the far side arching over the shadow shows
+its own bright inner edge and darker outside; at 85 degrees the image of the far disk's
+underside wraps below the shadow. `build-your-own` has no disk until one is added in the
+editor, so it was not shot.
+
+**Not changed, and why.**
+
+- The supermassive display temperature (5,500 K, `src/scenarios/known.ts`, not this plan's)
+  makes the outer two thirds of the disk 2,000 to 3,500 K in colour, which at the right
+  brightness is brown. The stellar holes' 9,000 K reads as a white core and an orange disk.
+  Reported to the orchestrator; not a lens-pass change.
+- Bloom (T06) spreads the beamed spot of a spin-0.998 disk at 80 degrees and more (radiance
+  70 to 95) over the shadow as a faint grey-blue haze, which goes with bloom switched off.
+  T06's bloom conserves light by design; reported, not changed.
+- The disk is still smooth: it is a thin Novikov-Thorne disk, and the pattern is T03's at
+  8 percent.
 
 ## Decision log
 
@@ -279,3 +352,17 @@ Firefox and Safari; the several-hole picture against a reference (revision 2).
   or far limit changed (identity and time), so the pipeline's 32 still frames reuse them. A
   moving frame allocates about a hundred small arrays in the set-up; the shader's inputs are
   preallocated.
+- 2026-12-04 (Rev 2). The display view's brightness is scaled per disk so that its brightest
+  ring seen face-on (flux g^4 with g = 1/u^t) is radiance 0.5 (`LENS.faceOnRadiance`,
+  `diskDisplayScale`). Anchoring on the unshifted peak at 4 put everything inside about 20 M
+  on the tone curve's shoulder; anchoring it at 1 fixed spin 0.5 but left a spin-0.998 disk
+  16 times dimmer, because its hottest ring sits deep in the hole's pull. The face-on view is
+  camera-independent, and every view differs from it by the physics. The equivalents of 1.46,
+  0.73, 0.51 and 0.36 were looked at first through the exposure trim (0, -1, -1.5 and -2 stops
+  on the old scale); 0.5 keeps the beamed edge white at 60 degrees and more and the outer disk
+  on the linear part of the curve, and at 0.36 the disk began to read as dull brown.
+- 2026-12-04 (Rev 2). True colour keeps the unshifted-peak rule at 0.5 (was 4). Its span is a
+  few times (visible light goes about as g T), so the peak sits at the shoulder and the span
+  below it shows.
+- 2026-12-04 (Rev 2). The disk's float 13 carries the display scale instead of a 0/1 flag; 0
+  still means true colour. Nothing outside this plan reads it.

@@ -48,8 +48,26 @@ export const LENS = {
   blendBand: 0.25,
   /** A hole whose shadow is narrower than this many lens pixels is not marched. */
   skipPixels: 0.5,
-  /** Scene radiance of the hottest ring of the brightest disk, seen without any shift. */
-  peakRadiance: 4,
+  /**
+   * True colour: scene radiance of the hottest ring of the brightest disk, seen without any
+   * shift. The visible light of a disk this hot goes about as g T, so a disk spans only a few
+   * times in brightness; at 0.5 (its bluest channel near the post pass's shoulder at 0.76) that
+   * span shows. It was 4 until Rev 2, which drew a true-colour disk as one flat blue-white plate.
+   */
+  peakRadiance: 0.5,
+  /**
+   * The display view: scene radiance of a disk's brightest ring as seen from far away along its
+   * axis, where the light is shifted by the gas's clock alone (g = 1/u^t, no Doppler). Each
+   * disk's brightness scale is this over the largest flux g^4 of that view (`diskDisplayScale`).
+   * The post pass's tone curve is linear to 0.76, then a shoulder. Measured at spin 0.5 from
+   * 120 M: the beamed inner edge of the approaching side reaches 4.4 at 70 degrees and 5.3 at 85,
+   * past the shoulder and near white, while the outer edge at 40 M is about a twentieth of the
+   * face-on peak, on the linear part. Until Rev 2 the unshifted peak was drawn at 4 whatever the
+   * spin: everything inside about 20 M sat on the shoulder (a flat saucer), and a disk round a
+   * hole of spin 0.998, whose hottest ring is deep in the hole's pull, came out 16 times dimmer
+   * face-on than one round a hole of spin 0.5.
+   */
+  faceOnRadiance: 0.5,
   /** The disk's outer edge fades over this fraction of its outer radius. */
   diskEdgeFade: 0.03,
   /**

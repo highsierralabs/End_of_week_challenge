@@ -29,7 +29,7 @@ export const LENS_SCENE_UNIFORMS = {
   jitter: 'u_jitter',
   /** int: the step cap of this frame. */
   maxSteps: 'u_maxSteps',
-  /** vec4 x 4 per hole: the disk's 16 floats (`diskParamsInto`), with float 13 set to 1 for the display view; all zero for no disk. */
+  /** vec4 x 4 per hole: the disk's 16 floats (`diskParamsInto`), with float 13 the display view's brightness scale (0 for true colour); all zero for no disk. */
   disk: 'u_disk',
   /** vec4 per hole: the pattern's phase (`diskModulationPhase`). */
   diskPhase: 'u_diskPhase',
@@ -106,7 +106,6 @@ const float LENS_BLEND_BAND = ${f(LENS.blendBand)};
 const float LENS_BEND_THIRD = ${f(LENS.bendThird)};
 const float LENS_SPHERE_PAD = ${f(LENS.spherePadM)};
 const float LENS_DISK_EDGE_FADE = ${f(LENS.diskEdgeFade)};
-const float LENS_PEAK_RADIANCE = ${f(LENS.peakRadiance)};
 const float LENS_LIMB = ${f(STAR_LIMB_U)};
 
 const int LENS_SKY = ${LENS_OUTCOME.sky};
@@ -386,13 +385,15 @@ vec3 lensDisk(int k, vec3 xh, float lz, float gCam, out float w, out float g) {
   float flux = pageThorneFluxNorm(r, spin, ${S.disk}[4 * k + 1], ${S.disk}[4 * k + 2]) * diskModulation(xh.xy * im, diskOmega(r, spin), ${S.diskPhase}[k], ${S.disk}[4 * k + 3].x);
   g = diskRedshift(r, spin, b) * gCam;
   float kelvin = g * diskTemperatureShown(flux, d0.w);
-  if (${S.disk}[4 * k + 3].y > 0.5) {
+  float displayScale = ${S.disk}[4 * k + 3].y;
+  if (displayScale > 0.0) {
     // The display view: the colour of the display temperature shifted by g, at the disk's
     // total brightness over all wavelengths, g^4 times the flux it sends out (the law of
-    // Luminet's 1979 picture). The visible band of a surface this cool would swing far more
-    // steeply with g than any real disk's does, and drown the picture in its bright side.
+    // Luminet's 1979 picture), on the disk's own scale (scene.ts, diskDisplayScale). The
+    // visible band of a surface this cool would swing far more steeply with g than any real
+    // disk's does, and drown the picture in its bright side.
     float g2 = g * g;
-    return blackbodyLookup(${S.blackbody}, kelvin).rgb * (LENS_PEAK_RADIANCE * flux * g2 * g2);
+    return blackbodyLookup(${S.blackbody}, kelvin).rgb * (displayScale * flux * g2 * g2);
   }
   // True colour: what the eye's band receives from a blackbody at g T.
   return blackbodyRadiance(${S.blackbody}, kelvin, ${S.logExposure});

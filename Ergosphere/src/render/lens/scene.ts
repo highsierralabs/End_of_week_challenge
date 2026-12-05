@@ -3,9 +3,10 @@
 // Pure and Float64 until the last step.
 //
 // The one thing to know before changing anything: the disk's brightness scale is set here, not
-// in the disk module. The hottest ring of the brightest disk, seen without any shift, is drawn
-// at `LENS.peakRadiance`; every ratio inside a disk and between disks is the physics of plan
-// T03. Stars and planets use the bodies layer's scale and look (plan T16), so a body that
+// in the disk module. In the display view each disk's brightest ring as seen from far along its
+// axis is drawn at `LENS.faceOnRadiance` (`diskDisplayScale`); in true colour the hottest ring
+// of the brightest disk, seen without any shift, is drawn at `LENS.peakRadiance`. Every ratio
+// inside a disk is the physics of plan T03. Stars and planets use the bodies layer's scale and look (plan T16), so a body that
 // crosses into the lens zone does not change as it does.
 import { mat3MulVec, sub, scale, type Mat3, type Vec3 } from '../../contracts/math';
 import { MAX_HOLES, MAX_SPHERES, type DiskSpec, type HoleParams } from '../../contracts/physics';
@@ -15,7 +16,8 @@ import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_VEL, type SimSnapshot }
 import { T_EFF_SUN_K } from '../../contracts/units';
 import { blackbodyLookup } from '../../physics/disk/blackbody';
 import { diskModulationPhase } from '../../physics/disk/modulation';
-import { DISK_PARAM_FLOATS, diskParamsInto, diskShaderParams } from '../../physics/disk/params';
+import { DISK_PARAM_FLOATS, diskParamsInto, diskShaderParams, pageThorneFluxNorm, type DiskShaderParams } from '../../physics/disk/params';
+import { diskRedshift } from '../../physics/disk/redshift';
 import { STAR_SUN_RADIANCE, bodyTint, planetLook } from '../bodies/appearance';
 import { lampOf } from '../bodies/pack';
 import { createFlatView, setFlatView } from '../bodies/view';
@@ -34,6 +36,8 @@ export interface LensHoleInput {
 export interface LensSceneData {
   readonly disk: Float32Array;
   readonly diskPhase: Float32Array;
+  /** Per hole: spin, inner edge, outer edge and the display scale worked out for them, so it is found once, not every frame. */
+  readonly diskScaleCache: Float64Array;
   logExposure: number;
   logExposureStar: number;
   sphereCount: number;
@@ -53,6 +57,7 @@ export function createLensSceneData(): LensSceneData {
   return {
     disk: new Float32Array(DISK_PARAM_FLOATS * MAX_HOLES),
     diskPhase: new Float32Array(4 * MAX_HOLES),
+    diskScaleCache: new Float64Array(4 * MAX_HOLES),
     logExposure: 0,
     logExposureStar: starLogExposure(),
     sphereCount: 0,
@@ -86,6 +91,42 @@ export function diskLogExposure(shownPeakKelvin: number): number {
   return blackbodyLookup(shownPeakKelvin)[3] - Math.log(LENS.peakRadiance);
 }
 
+/** Radii sampled, evenly in log r from the inner to the outer edge, to find a disk's brightest ring seen face-on. */
+const FACE_ON_SAMPLES = 256;
+
+/**
+ * The display view's brightness scale of one disk: the factor on `flux g^4` (flux relative to
+ * the disk's hottest ring) that draws its brightest ring, seen from far along its axis, at
+ * `LENS.faceOnRadiance`. Seen that way a photon leaves with no angular momentum about the axis,
+ * so g = 1/u^t of the gas (`diskRedshift` with b = 0, plan T03), which is what dims the inner
+ * disk of a fast-spinning hole. Any view then differs from that one by the physics alone. Zero
+ * for a disk with no light.
+ */
+export function diskDisplayScale(p: Pick<DiskShaderParams, 'spin' | 'inner' | 'outer' | 'roots' | 'coef'>): number {
+  if (!(p.outer > p.inner) || !(p.inner > 0)) return 0;
+  const span = Math.log(p.outer / p.inner);
+  let best = 0;
+  for (let i = 0; i <= FACE_ON_SAMPLES; i++) {
+    const r = p.inner * Math.exp((span * i) / FACE_ON_SAMPLES);
+    const g = diskRedshift(r, p.spin, 0);
+    const v = pageThorneFluxNorm(r, p.spin, p.roots, p.coef) * g * g * g * g;
+    if (v > best) best = v;
+  }
+  return best > 0 && Number.isFinite(best) ? LENS.faceOnRadiance / best : 0;
+}
+
+/** `diskDisplayScale` for hole slot k, worked out again only when the disk's spin or edges changed. */
+function cachedDisplayScale(cache: Float64Array, k: number, p: DiskShaderParams): number {
+  const o = 4 * k;
+  if (cache[o] !== p.spin || cache[o + 1] !== p.inner || cache[o + 2] !== p.outer || !(cache[o + 3]! > 0)) {
+    cache[o] = p.spin;
+    cache[o + 1] = p.inner;
+    cache[o + 2] = p.outer;
+    cache[o + 3] = diskDisplayScale(p);
+  }
+  return cache[o + 3]!;
+}
+
 /** A rotation matrix (row-major) transposed into a Float32Array. */
 function transposeInto(out: Float32Array, m: Mat3): void {
   out[0] = m[0];
@@ -117,9 +158,10 @@ export function packLensDisks(out: LensSceneData, setup: LensSetup, inputs: read
     if (!(params.outer > params.inner) || !(params.shownPeakKelvin > 0)) continue;
     diskParamsInto(out.disk, DISK_PARAM_FLOATS * k, params);
     if (!view.diskTexture) out.disk[DISK_PARAM_FLOATS * k + 12] = 0;
-    // Float 13 (unused by the disk module): 1 for the display view, whose brightness is the
-    // disk's total brightness; 0 for true colour, which is the visible band of the real temperature.
-    out.disk[DISK_PARAM_FLOATS * k + 13] = spec.displayKelvin === null ? 0 : 1;
+    // Float 13 (unused by the disk module): the display view's brightness scale, whose brightness
+    // is the disk's total brightness (`diskDisplayScale`, always above 0); 0 for true colour,
+    // which is the visible band of the real temperature.
+    out.disk[DISK_PARAM_FLOATS * k + 13] = spec.displayKelvin === null ? 0 : cachedDisplayScale(out.diskScaleCache, k, params);
     hottest = Math.max(hottest, params.shownPeakKelvin);
     // The pattern's clock runs in the hole's own M; simulation time is in the same length unit as its mass.
     const phase = diskModulationPhase(time / input.hole.mass, LENS.patternPeriodM);

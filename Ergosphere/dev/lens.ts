@@ -18,6 +18,7 @@ import { diskShaderParams, pageThorneFluxNorm } from '../src/physics/disk/params
 import { diskRedshift } from '../src/physics/disk/redshift';
 import { circularOrbitState, kerrHole, shadowCurve, sliceObserver, traceRay } from '../src/physics/kerr/index';
 import { LENS, LENS_DEBUG_VIEWS, LENS_OUTCOME, type LensDebugView } from '../src/render/lens/constants';
+import { diskDisplayScale } from '../src/render/lens/scene';
 import { setLensDebugView } from '../src/render/lens/debug';
 import { layers as lensLayers } from '../src/render/lens/layer';
 import { lensRay } from '../src/render/lens/march';
@@ -561,8 +562,8 @@ async function diskPairs(offsetsM: readonly number[]): Promise<DiskPair[]> {
       if (r < shader.inner || r > shader.outer * (1 - LENS.diskEdgeFade)) continue;
       const b = (c.pos[0] * c.momentum[2] - c.pos[1] * c.momentum[1]) / energy / MASS;
       const g = diskRedshift(r, a / MASS, b) / energy;
-      // The display view: total brightness, g^4 times the flux, the hottest ring at the peak radiance.
-      return LENS.peakRadiance * pageThorneFluxNorm(r, shader.spin, shader.roots, shader.coef) * g ** 4;
+      // The display view: total brightness, g^4 times the flux, on the disk's own scale (scene.ts).
+      return diskDisplayScale(shader) * pageThorneFluxNorm(r, shader.spin, shader.roots, shader.coef) * g ** 4;
     }
     return 0;
   };

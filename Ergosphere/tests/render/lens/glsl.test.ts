@@ -73,7 +73,7 @@ describe('the lens shader', () => {
 
   it('draws the display view at the total brightness of the disk and true colour through the blackbody table', () => {
     // g^4 times the flux, the law of Luminet 1979 (A&A 75, 228) for the bolometric picture.
-    expect(LENS_FRAG).toContain('LENS_PEAK_RADIANCE * flux * g2 * g2');
+    expect(LENS_FRAG).toContain('displayScale * flux * g2 * g2');
     expect(LENS_FRAG).toContain(`blackbodyRadiance(${LENS_SCENE_UNIFORMS.blackbody}, kelvin, ${LENS_SCENE_UNIFORMS.logExposure})`);
   });
 

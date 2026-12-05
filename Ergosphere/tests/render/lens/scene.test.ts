@@ -6,11 +6,12 @@ import { MAX_HOLES, MAX_SPHERES, type DiskSpec } from '../../../src/contracts/ph
 import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_VEL, type BodyMeta, type SimSnapshot } from '../../../src/contracts/sim';
 import { T_EFF_SUN_K } from '../../../src/contracts/units';
 import { blackbodyRadiance } from '../../../src/physics/disk/blackbody';
-import { DISK_PARAM_FLOATS, diskShaderParams } from '../../../src/physics/disk/params';
+import { DISK_PARAM_FLOATS, diskShaderParams, pageThorneFluxNorm } from '../../../src/physics/disk/params';
+import { diskRedshift } from '../../../src/physics/disk/redshift';
 import { STAR_SUN_RADIANCE } from '../../../src/render/bodies/appearance';
 import { LENS } from '../../../src/render/lens/constants';
 import { LENS_SCENE_UNIFORMS } from '../../../src/render/lens/lens.glsl';
-import { createLensSceneData, diskLogExposure, lensSceneValues, packLensDisks, packLensFrames, packLensSpheres, skyLod, starLogExposure } from '../../../src/render/lens/scene';
+import { createLensSceneData, diskDisplayScale, diskLogExposure, lensSceneValues, packLensDisks, packLensFrames, packLensSpheres, skyLod, starLogExposure } from '../../../src/render/lens/scene';
 import { lensSetup } from '../../../src/render/lens/setup';
 import { bodyRedshift } from '../../../src/render/lens/shift';
 import { EQUATORIAL_TO_ECLIPTIC } from '../../../src/render/sky/frame';
@@ -72,8 +73,8 @@ describe('packLensDisks', () => {
     expect(out.logExposure).toBe(diskLogExposure(4500));
     // The phase weights add to 1.
     expect(out.diskPhase[1]! + out.diskPhase[3]!).toBeCloseTo(1, 6);
-    // The display view is flagged: its brightness is the disk's total brightness.
-    expect(out.disk[13]).toBe(1);
+    // The display view carries its brightness scale: the disk's total brightness, on the disk's own scale.
+    expect(out.disk[13]).toBeCloseTo(diskDisplayScale(p), 3);
 
     packLensDisks(out, setup, [{ hole, disk: null }], VIEW, 0);
     expect(Array.from(out.disk.slice(0, 16)).every((x) => x === 0)).toBe(true);
@@ -92,6 +93,36 @@ describe('packLensDisks', () => {
     expect(out.disk[3]).toBe(4500);
   });
 
+});
+
+describe('diskDisplayScale', () => {
+  const faceOnPeak = (spin: number, outer = 40): number => {
+    const p = diskShaderParams({ mdot: 0.1, outer, displayKelvin: 5500 }, holeAt([0, 0, spin], 10));
+    const scale = diskDisplayScale(p);
+    // Brute force on a finer grid than the function's own: the brightest ring seen along the axis.
+    let best = 0;
+    for (let i = 0; i <= 20000; i++) {
+      const r = p.inner + ((p.outer - p.inner) * i) / 20000;
+      best = Math.max(best, pageThorneFluxNorm(r, p.spin, p.roots, p.coef) * diskRedshift(r, p.spin, 0) ** 4);
+    }
+    return scale * best;
+  };
+
+  it('draws the brightest ring seen face-on at the face-on radiance, whatever the spin', () => {
+    for (const spin of [0, 0.5, 0.9, 0.998]) expect(faceOnPeak(spin)).toBeCloseTo(LENS.faceOnRadiance, 3);
+    // A disk cut off inside its natural peak too.
+    expect(faceOnPeak(0.5, 6)).toBeCloseTo(LENS.faceOnRadiance, 3);
+  });
+
+  it('lifts the disk of a fast-spinning hole, whose hottest ring is dimmed by the pull', () => {
+    const scaleOf = (spin: number): number => diskDisplayScale(diskShaderParams({ mdot: 0.1, outer: 40, displayKelvin: 5500 }, holeAt([0, 0, spin], 10)));
+    // Seen along the axis, g = 1/u^t (Bardeen, Press and Teukolsky 1972, eq. 2.12 and 2.13, with
+    // b = 0). At spin 0.998 the hottest ring is near 3.5 M, deep in the pull, against 11 M at
+    // spin 0, so the same face-on brightness needs a scale many times larger (measured: about 20).
+    expect(scaleOf(0)).toBeGreaterThan(0);
+    expect(scaleOf(0.998) / scaleOf(0)).toBeGreaterThan(10);
+    expect(diskDisplayScale({ spin: 0, inner: 6, outer: 6, roots: [0, 0, 0, 0], coef: [0, 0, 0, 0] })).toBe(0);
+  });
 });
 
 describe('packLensSpheres', () => {

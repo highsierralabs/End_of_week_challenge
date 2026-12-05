@@ -355,3 +355,4 @@
 | EOWC-FIX-20261204-165 | Keep the Ergosphere sky dark: automatic exposure only closes down, so stars stay points. |
 | EOWC-CHG-20261204-166 | Let Ergosphere content open and close panels by id (CCR-8) and fix the feature ids content guards on. |
 | EOWC-CHG-20261204-167 | Add the Ergosphere ship: a probe on a real geodesic with proper time against a distant clock, tidal readouts, thrust, autopilot and the fall through the horizon. |
+| EOWC-FIX-20261204-168 | Scale each Ergosphere disk so its brightest ring sits below the tone curve shoulder: the disk now falls off from a near-white inner edge. |
