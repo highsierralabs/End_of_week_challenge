@@ -79,7 +79,7 @@ export interface Tour {
   goTo(index: number): void;
   /** Leave the tour with the scene as it stands. */
   leave(): void;
-  /** Load the scene the visitor had before the tour, if it was kept. */
+  /** Load the scene the visitor had before the tour, if it was kept, with the pause and warp they had. */
   returnToSaved(): void;
   dispose(): void;
 }
@@ -175,6 +175,8 @@ export function createTour(app: AppServices, stops: readonly TourStop[], deps: T
   const openedPanels = new Set<string>();
   let stopWatch: (() => void) | null = null;
   let saved: Scene | null = null;
+  /** The visitor's pause and requested warp when their scene was kept: a scene carries neither, and the tour's stops change both. */
+  let savedTime: { readonly paused: boolean; readonly warp: number } | null = null;
 
   const set = (patch: Partial<TourState>): void => {
     state.value = { ...state.peek(), ...patch };
@@ -434,12 +436,16 @@ export function createTour(app: AppServices, stops: readonly TourStop[], deps: T
       // the scene's name, view and camera when the worker answers, so the tour waits for the
       // answer before it changes any of them.
       const gen = ++generation;
+      // Read at the call, as the scene is (the store reads it at the call too): nothing the tour
+      // does has touched time yet.
+      const time0 = app.time.peek();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), EXPORT_WAIT_MS); });
       return Promise.race([app.exportScene().catch(() => null), late]).then((scene) => {
         clearTimeout(timer);
         if (scene) {
           saved = scene;
+          savedTime = { paused: time0.paused, warp: time0.warp };
           set({ canReturn: true });
         }
         if (gen === generation) go();
@@ -484,7 +490,15 @@ export function createTour(app: AppServices, stops: readonly TourStop[], deps: T
       if (!saved) return;
       stopRunning();
       app.loadScene(saved);
+      // In the same call as the load, so no frame advances the visitor's scene at the last stop's
+      // warp, or plays it when they had it paused (review 2026-12-05). After the load, so nothing
+      // the load does to time can undo it.
+      if (savedTime) {
+        app.setWarp(savedTime.warp);
+        app.setPaused(savedTime.paused);
+      }
       saved = null;
+      savedTime = null;
       loadedKey = null;
       set({ phase: 'idle', index: -1, tried: false, canReturn: false, resumeAt: -1 });
     },

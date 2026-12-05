@@ -166,6 +166,23 @@ describe('tour engine: state and restore', async () => {
     expect(t.tour.state.peek()).toMatchObject({ phase: 'idle', canReturn: false });
   });
 
+  it('gives back the pause and the warp the visitor had with their scene (review 2026-12-05)', async () => {
+    const t = setup();
+    t.replaceScene(sceneA);
+    t.app.setWarp(64);
+    t.app.setPaused(true);
+    await t.tour.start();
+    await flush();
+    // The first stop plays its own scene at its own warp.
+    expect(t.app.time.peek()).toMatchObject({ paused: false });
+    expect(t.app.time.peek().warp).not.toBe(64);
+    // Restored in the same call as the load, so no frame advances the visitor's scene at the
+    // tour's warp, or plays it when they had it paused.
+    t.tour.returnToSaved();
+    expect(t.log.loads.at(-1)).toBe('Scenario A');
+    expect(t.app.time.peek()).toMatchObject({ paused: true, warp: 64 });
+  });
+
   it('opens the panels a stop asks for and closes them when no longer wanted', async () => {
     const fake = fakeApp(['waves', 'merger'], {});
     const stops: TourStop[] = [

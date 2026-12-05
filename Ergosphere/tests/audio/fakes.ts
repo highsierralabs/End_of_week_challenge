@@ -7,7 +7,7 @@
 import { signal, type Signal } from '@preact/signals';
 import { type SoundPage } from '../../src/audio/controller';
 import { type SoundEnv } from '../../src/audio/host';
-import { type ToSound } from '../../src/audio/protocol';
+import { type FromSound, type ToSound } from '../../src/audio/protocol';
 import { type GwHistory } from '../../src/contracts/gw';
 import { type DiskSpec } from '../../src/contracts/physics';
 import { DEFAULT_OBSERVER, type GwObserver } from '../../src/contracts/scene';
@@ -20,6 +20,8 @@ export interface FakeAudio {
   readonly posted: ToSound[];
   /** Resolve the pending worklet load. */
   finishLoad(): Promise<void>;
+  /** Deliver a message from the worklet to the host, as the newest node's port would. */
+  report(msg: FromSound): void;
 }
 
 export interface FakeContext {
@@ -33,6 +35,7 @@ export interface FakeContext {
 export function fakeAudio(): FakeAudio {
   const contexts: FakeContext[] = [];
   const posted: ToSound[] = [];
+  const ports: { onmessage: ((e: { data: FromSound }) => void) | null }[] = [];
   let release: (() => void) | null = null;
   const env: SoundEnv = {
     createContext() {
@@ -83,8 +86,10 @@ export function fakeAudio(): FakeAudio {
       });
     },
     createNode() {
+      const port = { postMessage: (m: ToSound) => posted.push(m), onmessage: null };
+      ports.push(port);
       const node = {
-        port: { postMessage: (m: ToSound) => posted.push(m), onmessage: null },
+        port,
         onprocessorerror: null,
         connect() {},
         disconnect() {},
@@ -99,6 +104,9 @@ export function fakeAudio(): FakeAudio {
     async finishLoad() {
       release?.();
       for (let i = 0; i < 5; i++) await Promise.resolve();
+    },
+    report(msg) {
+      ports[ports.length - 1]?.onmessage?.({ data: msg });
     },
   };
 }

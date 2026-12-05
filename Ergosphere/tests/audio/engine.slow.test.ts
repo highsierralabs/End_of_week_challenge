@@ -56,15 +56,24 @@ describe('the engine in the audio thread', () => {
     try {
       const file = join(dir, 'probe.mjs');
       await build({ input: join(import.meta.dirname, 'alloc-probe.ts'), platform: 'node', output: { file, format: 'esm' }, logLevel: 'silent' });
-      for (const which of ['chirp', 'bed', 'all']) {
+      const measured = new Map<string, number>();
+      for (const which of ['chirp', 'bed', 'all', 'worklet-quiet', 'worklet-report', 'worklet-mono']) {
         const run = spawnSync(process.execPath, ['--expose-gc', file, which], { encoding: 'utf8' });
         const m = /bytes-per-block (\S+)/.exec(run.stdout);
         expect(m, run.stderr).not.toBeNull();
         const bytes = Number(m![1]);
-        console.log(`engine (${which}): ${bytes.toFixed(1)} bytes allocated a block of 128 samples`);
-        // One boxed number a block is 16 bytes; anything per sample would be 2,000 or more.
+        measured.set(which, bytes);
+        console.log(`${which.startsWith('worklet') ? which : `engine (${which})`}: ${bytes.toFixed(1)} bytes allocated a call (128 samples; 128 to 384 for worklet-mono)`);
+        // One boxed number a block is 16 bytes; anything per sample would be 2,000 or more. The
+        // one-channel calls average two blocks (about 34 bytes now); a new scratch array per call,
+        // as before the review of 2026-12-05, measured 244.
         expect(bytes).toBeLessThan(64);
       }
+      // The wrapper adds nothing to the engine's own figure. Before the review of 2026-12-05 a new
+      // status object about ten times a second added about 4 bytes a block (21.7 against 17.5),
+      // quiet or not; the same-run figures agree to about 0.1 byte, so 2 bytes is a wide margin.
+      expect(measured.get('worklet-report')! - measured.get('all')!).toBeLessThan(2);
+      expect(measured.get('worklet-quiet')! - measured.get('all')!).toBeLessThan(2);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

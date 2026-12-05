@@ -82,26 +82,39 @@ export function chooseShift(heard: number): number {
 
 /** One channel's multiplied phase psi. */
 class Shifter {
-  /** [psi, the previous phi, 1 once started]. A typed array, so writing it allocates nothing (dsp/filters.ts says why). */
-  readonly st = new Float64Array(3);
+  /**
+   * [psi, the previous phi, 1 once started, psi's advance on the last step (0 on a fresh start)].
+   * A typed array, so writing it allocates nothing (dsp/filters.ts says why).
+   */
+  readonly st = new Float64Array(4);
   get psi(): number {
     return this.st[0]!;
   }
+  /** How far psi moved on the last step, radians; 0 when that step started afresh. */
+  get advance(): number {
+    return this.st[3]!;
+  }
+
   /**
    * Advance psi by s times the wave's phase advance. `phi` is continuous (unwrapped, joined across
    * re-sampled grids by the player); `dPred` is the advance expected, used while the clock holds.
+   * Returns true when this step started afresh on the wave's own phase.
    */
-  step(phi: number, dPred: number, s: number, moving: boolean): void {
+  step(phi: number, dPred: number, s: number, moving: boolean): boolean {
     const st = this.st;
+    const before = st[0]!;
     if (!moving) {
-      st[0] = wrapAngle(st[0]! + s * dPred);
-      return;
+      st[0] = wrapAngle(before + s * dPred);
+      st[3] = wrapAngle(st[0] - before);
+      return false;
     }
-    let psi = st[0]!;
+    let psi = before;
+    let fresh = false;
     if (st[2] === 0) {
       // The first sample: start on the wave's own phase.
       psi = wrapAngle(phi);
       st[2] = 1;
+      fresh = true;
     } else {
       const d = phi - st[1]!;
       if (Number.isFinite(d)) psi = wrapAngle(psi + s * d);
@@ -109,6 +122,8 @@ class Shifter {
     if (s === 1) psi = wrapAngle(psi + LOCK * wrapAngle(phi - psi));
     st[0] = psi;
     st[1] = phi;
+    st[3] = fresh ? 0 : wrapAngle(psi - before);
+    return fresh;
   }
   /** Start afresh on the next sample. */
   reset(): void {
@@ -171,6 +186,13 @@ export class ChirpPlayer {
   private readonly sx = new Shifter();
   /** True while the cross polarisation is the stronger by a margin (hysteresis): its phase is the one shifted. */
   private crossLeads = false;
+  /**
+   * The one phase both shifted channels sound at: [psi out]. It advances by the leading
+   * polarisation's own psi advance, so when the lead changes over (plus and cross are often a
+   * quarter turn apart) only the rate it follows changes, never its value: no click. It is set
+   * to the leading psi when the shifters start afresh, and at shift 0 drawn gently onto it.
+   */
+  private readonly out = new Float64Array(1);
   /** 1 plays the resampled strain, 0 the shifted wave; moves towards 1 at shift 0. */
   private blend = 1;
   private readonly blendStep: number;
@@ -552,14 +574,22 @@ export class ChirpPlayer {
         const jr = this.join[4]!;
         if (jr > 0) this.join[4] = jr > this.joinStep ? jr - this.joinStep : 0;
         const stepNow = moving ? step : this.lastStep;
-        this.sp.step(phP, oP * stepNow, s, moving);
-        this.sx.step(phX, oX * stepNow, s, moving);
+        const freshP = this.sp.step(phP, oP * stepNow, s, moving);
+        const freshX = this.sx.step(phX, oX * stepNow, s, moving);
         if (this.blend < blendTarget) this.blend = Math.min(blendTarget, this.blend + this.blendStep);
         else if (this.blend > blendTarget) this.blend = Math.max(blendTarget, this.blend - this.blendStep);
         // Shifted, both polarisations sound at the stronger one's phase: each channel's own small
         // phase errors, multiplied by 2^k, would make the two beat against each other.
         if (this.crossLeads ? aP > 1.2 * aX : aX > 1.2 * aP) this.crossLeads = !this.crossLeads;
-        const c = Math.cos(this.crossLeads ? this.sx.psi : this.sp.psi);
+        const lead = this.crossLeads ? this.sx : this.sp;
+        const out = this.out;
+        if (freshP || freshX) out[0] = lead.psi;
+        else {
+          let o = out[0]! + lead.advance;
+          if (s === 1) o += LOCK * wrapAngle(lead.psi - o);
+          out[0] = wrapAngle(o);
+        }
+        const c = Math.cos(out[0]!);
         const outP = this.blend * p + (1 - this.blend) * aP * c;
         const outX = this.blend * x + (1 - this.blend) * aX * c;
         this.gain += (gainTarget - this.gain) * this.gainA;

@@ -3,9 +3,10 @@
 // sample for sample, as an earlier build of this repository does.
 //
 // The one thing to know before changing anything: `handle` takes messages (it may allocate;
-// they come from the port), `process` fills one block and allocates nothing, and the status the
-// host shows is read from fields when `statusDue` says a report is due, so that the worklet, not
-// the engine, makes the one object a report needs.
+// they come from the port), `process` fills one block and allocates nothing, and `status()`
+// fills one record kept for the engine's life when `statusDue` says a report is due, so the
+// audio thread builds no object for a report (postMessage clones it). `right` may be null for a
+// one-channel output, so the worklet needs no scratch array of the output's length.
 import { AmbientBed } from './bed';
 import { ChirpPlayer } from './chirp';
 import { DcBlocker, Smoother, softLimit } from './dsp/filters';
@@ -16,6 +17,8 @@ export const KNEE = 0.6;
 export const CEILING = 0.95;
 /** Seconds between two status reports. */
 const STATUS_S = 0.1;
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 export class SoundEngine {
   readonly sampleRate: number;
@@ -32,8 +35,13 @@ export class SoundEngine {
   private readonly bufL = new Float32Array(128);
   private readonly bufR = new Float32Array(128);
   private sinceStatus = 0;
-  /** True when a status report is due; `status()` clears it. */
+  /** True when a status report is due; `status()` or `skipStatus()` clears it. */
   statusDue = false;
+  /**
+   * The one status record, refilled by every `status()`. Its numbers start as fractions so V8
+   * gives the fields a double representation from the first write (dsp/filters.ts says why).
+   */
+  private readonly report: Mutable<SoundStatus> = { type: 'status', shift: 0.5, heardHz: 0.5, outHz: 0.5, level: 0.5, strain: 0.5, state: 'idle' };
 
   constructor(sampleRate: number, seed = 1) {
     this.sampleRate = sampleRate;
@@ -68,16 +76,17 @@ export class SoundEngine {
     }
   }
 
-  /** Fill `left` and `right` (any length; worked in blocks of up to 128). */
-  process(left: Float32Array, right: Float32Array): void {
-    const n = Math.min(left.length, right.length);
+  /**
+   * Fill `left` and `right` (any length; worked in blocks of up to 128). With `right` null the
+   * output has one channel and gets the left side of the mix.
+   */
+  process(left: Float32Array, right: Float32Array | null): void {
+    const n = right ? Math.min(left.length, right.length) : left.length;
     for (let off = 0; off < n; off += 128) {
       const m = Math.min(128, n - off);
       this.block(m);
-      for (let i = 0; i < m; i++) {
-        left[off + i] = this.bufL[i]!;
-        right[off + i] = this.bufR[i]!;
-      }
+      for (let i = 0; i < m; i++) left[off + i] = this.bufL[i]!;
+      if (right) for (let i = 0; i < m; i++) right[off + i] = this.bufR[i]!;
     }
   }
 
@@ -107,11 +116,27 @@ export class SoundEngine {
     }
   }
 
-  /** The report the host shows (a new object: call it outside `process`). */
+  /**
+   * The report the host shows. The same record every call, refilled: post it (the port clones it)
+   * or copy what you keep before the next call.
+   */
   status(): SoundStatus {
     this.statusDue = false;
     const c = this.chirp;
     const heard = c.state === 'playing' && c.audible && c.shiftReady ? c.heardHz : 0;
-    return { type: 'status', shift: c.shift, heardHz: heard, outHz: heard * Math.pow(2, c.shift), level: c.takeLevel(), strain: c.strain, state: c.state };
+    const r = this.report;
+    r.shift = c.shift;
+    r.heardHz = heard;
+    r.outHz = heard * Math.pow(2, c.shift);
+    r.level = c.takeLevel();
+    r.strain = c.strain;
+    r.state = c.state;
+    return r;
+  }
+
+  /** A report fell due and nobody will read it (a quiet worklet): clear it, and restart the level's average. */
+  skipStatus(): void {
+    this.statusDue = false;
+    this.chirp.takeLevel();
   }
 }

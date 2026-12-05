@@ -8,7 +8,7 @@ owns:
   - src/audio/
   - tests/audio/
 depends: [T00, T13, T25]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T28 Sound, the audible chirp and the ambient bed
@@ -79,7 +79,9 @@ ambient sound for the scene (architecture §9). No samples, no audio library.
   is true and the notes page files the sound's notes under it.
 - **`soundFor(app)`** (`src/audio/controller.ts`): the one sound controller per services object,
   made on first use; `view` (a readable `SoundView`: state, volume, layers, the engine's last
-  report), `setOn`, `setVolume`, `setLayers`. Volume and mute are the store's `sound` (T13)
+  report), `on` (readable boolean: the switch's position), `status` (readable `SoundStatus | null`,
+  the engine's last report), `shiftFactor` (readable `number | null`: 2^shift while a chirp
+  sounds, null otherwise; Rev 2), `setOn`, `setVolume`, `setLayers`. Volume and mute are the store's `sound` (T13)
   when the services carry it, as the shell's do.
 - **`SoundControls`** and **`SoundButton`** (`src/audio/SoundView.tsx`): the panel's content (for
   T27's wave panel too: switch and shift read-out) and a one-press top-bar switch for T14.
@@ -167,6 +169,27 @@ m.soundFor(app))` (sound then starts on the visitor's first gesture without open
 panel); in `src/ui/shell/TopBar.tsx`, before the settings button: `<SoundButton app={shell.app} />`
 from `src/audio/SoundView`.
 
+### Rev 2: fixes from the independent review (2026-12-05)
+
+- **No click when the stronger polarisation changes.** Shifted, the output used the leading
+  polarisation's own shifted phase and switched to the other's at once when the lead changed;
+  plus and cross are often a quarter turn apart. Reproduced (`tests/audio/chirp.test.ts`, 4 Hz
+  plus and cross in quadrature at warp 1, shift 3, cross rising from half to twice the plus):
+  largest step 0.334 at 1.54 s against 0.00099 while steady, 315 times what the tone's own level
+  makes. Now one output phase advances by the leading polarisation's own advance, so a handoff
+  changes the rate it follows and never its value: largest step 1.01 times the tone's own. Every
+  other chirp measurement in the suite is unchanged to the printed digit.
+- **No allocation in the worklet wrapper.** `engine.status()` refills one record (the port clones
+  it), a quiet worklet neither builds nor posts a report (`skipStatus`), and a one-channel output
+  goes to the engine with no right channel instead of a scratch array of its length. The
+  allocation probe now runs the wrapper itself in plain Node (`tests/audio/worklet-globals.ts`
+  stands in for the worklet scope). Bytes per call, before then after: quiet 21.3 to 17.6,
+  reporting 21.7 to 17.5 (the engine alone: 17.5, all of it the ambient bed's, unchanged here), one
+  channel with the block length changing between 128, 256 and 384 243.8 to 33.8 a call (two blocks
+  on average: the engine's own figure). `tests/audio/worklet.test.ts` checks the behaviour.
+- **Controller API for the shell's Waves switch:** `on`, `status` and `shiftFactor` readables
+  beside `view` (Interfaces above).
+
 ## Decision log
 
 - 2026-12-04. The chirp is the computed strain itself, resampled, never a synthesized
@@ -199,3 +222,11 @@ from `src/audio/SoundView`.
 - 2026-12-04. DSP state lives in typed arrays: in V8 a field that starts as a small integer and
   later holds a fraction allocates on every write. Measured outside vitest, whose module
   wrapping boxes numbers a worklet does not.
+- 2026-12-05. Shifted, both channels sound at one continuous output phase that advances by the
+  leading polarisation's own advance (and is drawn onto it at shift 0); a change of lead changes
+  its rate, never its value. Switching phase accumulators clicked (review; Rev 2).
+- 2026-12-05. The status is one record the engine refills; a quiet worklet skips reports; a mono
+  output passes `right = null` to the engine. The wrapper is in the plain-Node allocation probe,
+  and the slow test holds its figure within 2 bytes a block of the engine's own (Rev 2).
+- 2026-12-05. `shiftFactor` is null, not 1, while no chirp sounds, so the shell can tell "true
+  pitch" from "nothing playing" (Rev 2).

@@ -172,6 +172,47 @@ describe('the engine is safe', () => {
     // A paused simulation is silent, once the 20 ms fade and the DC blocker's 20 ms settling are over.
     expect(quiet).toBeLessThan(1e-3);
   });
+
+  it('does not click when the stronger polarisation changes while shifted (review 2026-12-05)', () => {
+    // A 4 Hz wave at warp 1 is shifted up three octaves (32 Hz). Plus and cross are in quadrature;
+    // the cross amplitude rises from half the plus to twice it, so the leading polarisation (whose
+    // phase both channels sound at) changes over to cross at about 1.4 s, a quarter turn away.
+    const f = 4;
+    const T = 3;
+    const crossAmp = (t: number): number => 0.5 + (1.5 * Math.min(Math.max(t, 0), T)) / T;
+    const strain = (tSim: number): [number, number] => {
+      const t = tSim * SIM_TIME_S;
+      const ph = 2 * Math.PI * f * t;
+      return [1e-21 * Math.cos(ph), 1e-21 * crossAmp(t) * Math.sin(ph)];
+    };
+    const run = render({ strain, dt: 1 / (32 * f) / SIM_TIME_S, tStart: 0, prefill: 200, warp: 1, seconds: 3 });
+    const playing = (i: number): boolean => run.started[Math.floor(i / 128)] === 1 && run.shift[Math.floor(i / 128)] === 3;
+    // The steady step is measured on the left channel (mostly plus) before the handoff; the right
+    // (mostly cross) grows louder with the cross amplitude, so each channel is held to the largest
+    // step its own level makes, with a margin: 2 pi f_out A / fs, A its peak in the window.
+    let worstRatio = 0;
+    let worstAt = 0;
+    for (const ch of [run.left, run.right]) {
+      for (let w = Math.floor(0.8 * FS); w + 4800 < Math.floor(2.9 * FS); w += 4800) {
+        let peak = 0;
+        let step = 0;
+        for (let i = w; i < w + 4800; i++) {
+          if (!playing(i) || !playing(i - 1)) continue;
+          peak = Math.max(peak, Math.abs(ch[i]!));
+          step = Math.max(step, Math.abs(ch[i]! - ch[i - 1]!));
+        }
+        if (peak === 0) continue;
+        const expected = (2 * Math.PI * f * 8 * peak) / FS;
+        if (step / expected > worstRatio) {
+          worstRatio = step / expected;
+          worstAt = w / FS;
+        }
+      }
+    }
+    console.log(`polarisation handoff at x8: largest step ${worstRatio.toFixed(2)} times what the tone's own level makes (window at ${worstAt.toFixed(1)} s)`);
+    expect(run.shift[run.shift.length - 1]).toBe(3);
+    expect(worstRatio).toBeLessThan(1.5);
+  });
 });
 
 describe('the shift prefers the true pitch', () => {

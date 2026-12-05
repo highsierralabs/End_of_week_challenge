@@ -9,7 +9,7 @@
 // is made inside the gesture's own handler (or at once when the page has already had one and the
 // sound is on). Volume and mute are the store's `sound` preferences (plan T13) when the services
 // carry them, which the shell's services do; the two layer switches are remembered here.
-import { signal, type Signal } from '@preact/signals';
+import { computed, signal, type Signal } from '@preact/signals';
 import { type GwObserver } from '../contracts/scene';
 import { type SimSnapshot } from '../contracts/sim';
 import { type AppServices, type Readable } from '../contracts/ui';
@@ -45,6 +45,16 @@ export interface SoundView {
 
 export interface SoundController {
   readonly view: Readable<SoundView>;
+  /** The switch's position: true while sound is on, starting, or on and waiting for the first click or key (`view`'s state says which). */
+  readonly on: Readable<boolean>;
+  /** The engine's last report (about ten a second while running), or null before one. */
+  readonly status: Readable<SoundStatus | null>;
+  /**
+   * The pitch shift applied to the chirp now, as a factor (2^shift: 128 means raised 2^7 times,
+   * 1 unshifted); null while no chirp is sounding (sound off, paused, no wave yet). For words,
+   * `shiftPhrase(status.shift, warp)` in captions.ts.
+   */
+  readonly shiftFactor: Readable<number | null>;
   /** Switch sound on or off; on starts it (call from the gesture's handler). */
   setOn(on: boolean): void;
   setVolume(volume: number): void;
@@ -182,6 +192,16 @@ export function createSoundController(app: AppServices, page: SoundPage): SoundC
   const refresh = (): void => {
     view.value = viewOf();
   };
+  const on = computed(() => {
+    const st = view.value.state;
+    return st === 'on' || st === 'starting' || st === 'ready';
+  });
+  const statusOut = computed(() => view.value.status);
+  const shiftFactor = computed(() => {
+    const v = view.value;
+    const s = v.status;
+    return v.state === 'on' && s && s.state === 'playing' && s.heardHz > 0 ? Math.pow(2, s.shift) : null;
+  });
 
   const say = (text: string | null): void => {
     if (text && layers.chirp && stateOf() === 'on') app.caption(text);
@@ -306,9 +326,12 @@ export function createSoundController(app: AppServices, page: SoundPage): SoundC
 
   return {
     view,
-    setOn(on) {
-      setPrefs({ muted: !on });
-      if (on) {
+    on,
+    status: statusOut,
+    shiftFactor,
+    setOn(next) {
+      setPrefs({ muted: !next });
+      if (next) {
         asked = true;
         if (host.state === 'running') applyOutput();
         else start();

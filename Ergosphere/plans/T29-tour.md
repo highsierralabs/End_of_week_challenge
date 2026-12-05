@@ -8,7 +8,7 @@ owns:
   - src/tour/
   - tests/tour/
 depends: [T00, T10, T11, T12, T13, T14]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T29 Guided tour
@@ -123,6 +123,17 @@ Playwright, scratch scripts `shots/t29-*.mjs`:
 | 412 by 915 with touch, stops 1 to 5 by tap | no control under 40 px, no page error; card is a sheet 446 to 537 px tall |
 | `prefers-reduced-motion: reduce` | the first move is a cut (distance exact after 1.5 s), fade seen |
 
+## Revisions
+
+### Rev 2: return keeps the visitor's pause and warp (2026-12-05)
+
+The independent review found that from a paused scene at warp 64, entering the first stop and
+then `returnToSaved()` gave the visitor their scene back playing at warp 0.0005 (the last stop's
+time; a scene carries no time). Reproduced in `tests/tour/engine.test.ts` with those numbers.
+`start` now keeps the pause and the requested warp at the call, beside the scene, and
+`returnToSaved` sets both right after the load, in the same call, so no frame advances in
+between. `check:task -- T29`: 29 tests pass.
+
 ## Progress
 
 - [x] Engine with requirements and restore
@@ -170,3 +181,6 @@ Playwright, scratch scripts `shots/t29-*.mjs`:
 - 2026-12-04. "Try it" checks are plain functions of the services (camera turned 40 degrees from
   where the stop left it; warp raised twice), evaluated on each snapshot and time change, and
   fire once per visit to the stop.
+- 2026-12-05. The visitor's pause and requested warp are kept with their scene, read when `start`
+  is called, and set after the load in `returnToSaved`: the store's load leaves time alone, so
+  the last stop's would stand (review; Rev 2).
