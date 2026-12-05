@@ -377,3 +377,4 @@
 | EOWC-FIX-20261205-187 | Integrate Ergosphere: no stall after a load, the camera placed from the new scene, touch controls mounted, foldable sheets, clickable bottom panels, sound wired, stricter smoke checks and a better first view. |
 | EOWC-CHG-20261205-188 | Add thirteen more known black holes to Ergosphere, each value from its paper, with two tidal disruption events as scenes, and show them in the catalog. |
 | EOWC-FIX-20261205-189 | Use the Ergosphere phone layout in the editor and tour when a phone is held sideways. |
+| EOWC-CHG-20261205-190 | Let Ergosphere debris radiate its heat and settle into a ring, feed the hole disk from the measured accretion, plot a light curve, and fix five fluid defects from review. |

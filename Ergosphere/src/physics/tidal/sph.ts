@@ -173,6 +173,15 @@ export interface SphOptions {
   readonly balsara?: boolean;
   /** Include self-gravity. Default true. */
   readonly selfGravity?: boolean;
+  /**
+   * The share of the artificial viscosity's heating the gas keeps, 0 to 1. Default 1: adiabatic,
+   * energy conserved. 0 is the "efficient cooling" limit (Rev 2, 2026-12-05): the heat a shock makes
+   * is radiated at once, so every particle keeps the entropy it started with, the role the locally
+   * isothermal equation of state plays in Bonnerot, Rossi, Lodato and Price (2016,
+   * arXiv:1501.04635, section 2: "every increase of thermal energy is instantaneously radiated
+   * away"). The reversible p dV heating is kept in both cases.
+   */
+  readonly shockHeating?: number;
   /** Relaxation: a drag -damping * v on every particle. Default 0 (off); not physics. */
   readonly damping?: number;
   /** Newton iterations of the h-rho relation per particle; 0 keeps h as it is. Default 30. */
@@ -441,6 +450,7 @@ export function sphViscosity(state: SphState, options: SphOptions = {}): void {
   const beta = options.beta ?? SPH_BETA;
   if (!(alpha > 0) && !(beta > 0)) return;
   const useBalsara = options.balsara ?? true;
+  const kept = Number.isFinite(options.shockHeating) ? Math.min(1, Math.max(0, options.shockHeating!)) : 1;
   const n = state.count;
   const { pos, vel, mass, h, rho, soundSpeed, balsara, acc, dudt } = state;
   for (let a = 0; a < n; a++) {
@@ -472,7 +482,7 @@ export function sphViscosity(state: SphState, options: SphOptions = {}): void {
       acc[3 * b] = acc[3 * b]! - ma * pair * dx;
       acc[3 * b + 1] = acc[3 * b + 1]! - ma * pair * dy;
       acc[3 * b + 2] = acc[3 * b + 2]! - ma * pair * dz;
-      const heat = (0.5 * pi * grad * vdotr) / r;
+      const heat = (kept * 0.5 * pi * grad * vdotr) / r;
       dudt[a] = dudt[a]! + mb * heat;
       dudt[b] = dudt[b]! + ma * heat;
     }

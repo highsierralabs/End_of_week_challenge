@@ -5,10 +5,11 @@
 // and other stars still feel it. It never sees a particle.
 //
 // The one thing to know before changing anything: a ghost is claimed (taken out of the ordinary
-// laws and out of capture and collision) only from its first report onward. Between the
-// `resolve-star` event and that report the body is still an ordinary point on its orbit, which
-// is exactly where the gas is seeded; claiming it earlier would freeze it in place for the few
-// frames the upload takes. Mass a hole swallows does not pass through here: the main-thread
+// laws and out of capture and collision) from the moment it is asked for (Rev 2, 2026-12-05).
+// Until its first report it flies on in a straight line from the state it had then, which is
+// the state the gas is seeded from (`TdeExtra.resolving`); before Rev 2 it stayed an ordinary
+// point until the first report and one advance could capture it first. Mass a hole swallows
+// does not pass through here: the main-thread
 // half sends the contract's `accrete` command for that, and this file only handles what the
 // contract has no command for (a star or planet the gas fell onto, the core that becomes a
 // star again, the pool that is gone). `afterStep` allocates nothing unless a body has just
@@ -16,8 +17,9 @@
 // since the scene was loaded: without one the fate is still judged and shown, and the star
 // flies on as a point.
 import { mat3MulVec, type Vec3 } from '../../../contracts/math';
-import { lawWeights } from '../../../contracts/physics';
+import { lawWeights, type DiskSpec } from '../../../contracts/physics';
 import { type BodyMeta, type SimCommand, type SimSystem, type SimSystemDef, type World } from '../../../contracts/sim';
+import { eddingtonAccretionRate } from '../../../physics/disk/flux';
 import { holeFrame } from '../../../physics/kerr/field';
 import { betaThresholds, fate, penetrationFactor, tidalRadius, type Fate } from '../../../physics/tidal/index';
 import { geodesicPeriapsis, newtonPeriapsis } from './encounter';
@@ -37,6 +39,37 @@ export const WATCH_MIN_M = 8;
 export const HEAVY_RATIO = 10;
 /** The system's place among the worker's systems: after the probe's, before nothing that needs it. */
 export const TDE_ORDER = 60;
+
+/**
+ * The disk is fed by the gas (Rev 2, backlog B4): a hole gains a disk, or its own disk brightens,
+ * once the gas it swallows, smoothed over one orbit at the ring, reaches this many times its
+ * Eddington rate...
+ */
+export const FEED_ON = 0.01;
+/** ...and loses what it gained when the smoothed rate has fallen below this. */
+export const FEED_OFF = 0.003;
+/** The disk is rewritten only when its rate has changed by more than this factor (each rewrite is a new revision of the bodies). */
+export const FEED_STEP = 1.1;
+/** The display temperature of a disk the gas made (the editor's default for a new disk is about this; a display choice, not physics). */
+export const FED_DISK_KELVIN = 6500;
+/** The largest accretion rate a scene may hold (contracts/scene.ts's validator), Eddington units. */
+const MDOT_MAX = 100;
+
+/** What a hole has been fed. Sim units. */
+interface Feed {
+  /** Smoothed rate at which it swallows gas, rest mass per sim time. */
+  rate: number;
+  /** Swallowed since `since`, not yet in `rate`. */
+  pending: number;
+  since: number;
+  /** Smoothing time: one orbit at `ring`. */
+  readonly tau: number;
+  /** Where the gas settles: about twice the closest approach (Bonnerot et al. 2016, eq. 12: (1 + e) r_p). */
+  readonly ring: number;
+  /** The hole's own disk before the gas came, and the disk shown now (null: none of the feed's). */
+  own: DiskSpec | null;
+  shown: DiskSpec | null;
+}
 
 interface Watch {
   heavyId: string;
@@ -68,6 +101,10 @@ function createTdeSystem(world: World): SimSystem {
   /** Stars inside the watch radius of a heavy body, by the star's id: one encounter per star at a time. */
   const watches = new Map<string, Watch>();
   const ghosts = new Map<string, Ghost>();
+  /** Holes the gas is feeding, by id (Rev 2). */
+  const feeds = new Map<string, Feed>();
+  /** The earliest time any feed is due for an update, so that most steps do not look at them. */
+  let feedsDue = Infinity;
   /** A main-thread fluid has said it can take stars (a `ready` report), and whether anything has said anything. */
   let fluidReady = false;
   let heard = false;
@@ -98,7 +135,9 @@ function createTdeSystem(world: World): SimSystem {
       const onGeodesics = lawWeights(mi, meta.kind, mj, 'blackhole', d).geodesic > 0.5;
       periapsis = onGeodesics ? geodesicPeriapsis(xh, vh, frame.hole.mass, frame.hole.a) : newtonPeriapsis(x, v, mi + mj);
       const sense = xh[0] * vh[1] - xh[1] * vh[0] >= 0 ? 1 : -1;
-      outcome = fate(star, frame.hole, periapsis, sense);
+      // On geodesics the integration itself says whether the orbit plunges (periapsis 0) or
+      // turns round: an unbound orbit may turn inside the marginally bound radius (Rev 2).
+      outcome = fate(star, frame.hole, periapsis, sense, onGeodesics ? !(periapsis > 0) : undefined);
     } else {
       // A heavy star: Newton's orbit and the same thresholds; a pass that would hit its surface is a collision, which is the core's business.
       periapsis = newtonPeriapsis(x, v, mi + mj);
@@ -184,16 +223,21 @@ function createTdeSystem(world: World): SimSystem {
     }
   }
 
-  /** Put each reported ghost where its gas is now: the reported centre of mass, carried forward in a straight line. */
+  /**
+   * Put each ghost where its gas is now: the reported centre of mass, carried forward in a
+   * straight line; before the first report, the star's state at the moment it was turned into
+   * gas, carried forward the same way (the gas starts from that state, whatever the point did).
+   */
   function moveGhosts(): void {
     for (const [id, g] of ghosts) {
-      if (!g.reported) continue;
       const i = world.indexOf(id);
       if (i < 0) continue;
-      const lag = world.t - g.t;
+      const lag = world.t - (g.reported ? g.t : g.start.t);
+      const pos = g.reported ? g.com : g.start.pos;
+      const vel = g.reported ? g.vel : g.start.vel;
       for (let c = 0; c < 3; c++) {
-        world.pos[3 * i + c] = g.com[c]! + g.vel[c]! * lag;
-        world.vel[3 * i + c] = g.vel[c]!;
+        world.pos[3 * i + c] = pos[c]! + vel[c]! * lag;
+        world.vel[3 * i + c] = vel[c]!;
       }
     }
   }
@@ -209,7 +253,72 @@ function createTdeSystem(world: World): SimSystem {
     if (i >= 0) setGhost(i, false);
   }
 
+  /** Note what a hole swallowed; the first time, remember its own disk and where the gas will settle. */
+  function feed(holeId: string, mass: number, poolId: string): void {
+    const j = world.indexOf(holeId);
+    if (j < 0 || world.meta[j]!.kind !== 'blackhole' || !(mass > 0)) return;
+    let f = feeds.get(holeId);
+    if (!f) {
+      const m = world.mass[j]!;
+      const w = watches.get(poolId) ?? watches.get(poolId.replace(/~gas$/, ''));
+      const ring = Math.max(w && w.periapsis > 0 ? 2 * w.periapsis : 20 * m, 6 * m);
+      f = { rate: 0, pending: 0, since: world.t, tau: 2 * Math.PI * Math.sqrt((ring * ring * ring) / m), ring, own: world.meta[j]!.disk, shown: null };
+      feeds.set(holeId, f);
+    }
+    f.pending += mass;
+    feedsDue = Math.min(feedsDue, f.since + f.tau / 16);
+  }
+
+  /**
+   * Fold what each fed hole swallowed into its smoothed rate (an exponential average over one
+   * orbit at the ring: the disk's own response time, which a thin disk's viscosity would make far
+   * longer; a labelled choice, Rev 2) and show it as the hole's disk.
+   */
+  function updateFeeds(): void {
+    if (!(world.t >= feedsDue)) return;
+    feedsDue = Infinity;
+    for (const [holeId, f] of feeds) {
+      const dt = world.t - f.since;
+      if (!(dt >= f.tau / 16)) {
+        feedsDue = Math.min(feedsDue, f.since + f.tau / 16);
+        continue;
+      }
+      const j = world.indexOf(holeId);
+      if (j < 0) {
+        feeds.delete(holeId);
+        continue;
+      }
+      f.rate += (f.pending / dt - f.rate) * (1 - Math.exp(-dt / f.tau));
+      f.pending = 0;
+      f.since = world.t;
+      feedsDue = Math.min(feedsDue, f.since + f.tau / 16);
+      const m = world.mass[j]!;
+      const chi = Math.hypot(world.chi[3 * j]!, world.chi[3 * j + 1]!, world.chi[3 * j + 2]!);
+      const edd = eddingtonAccretionRate(m, chi);
+      const fed = edd > 0 ? f.rate / edd : 0;
+      const meta = world.meta[j]!;
+      if (f.shown === null && !(fed >= FEED_ON)) {
+        if (!(fed > 0.01 * FEED_OFF)) feeds.delete(holeId);
+        continue;
+      }
+      if (f.shown !== null && fed < FEED_OFF) {
+        // The meal is over: the hole goes back to the disk it had (none, or its own).
+        world.meta[j] = { ...meta, disk: f.own };
+        f.shown = null;
+        continue;
+      }
+      const mdot = Math.min(MDOT_MAX, (f.own ? f.own.mdot : 0) + fed);
+      if (f.shown && mdot < FEED_STEP * f.shown.mdot && mdot > f.shown.mdot / FEED_STEP) continue;
+      const disk: DiskSpec = f.own
+        ? { ...f.own, mdot }
+        : { mdot, outer: Math.min(1e6, Math.max(12, f.ring / m)), displayKelvin: FED_DISK_KELVIN };
+      world.meta[j] = { ...meta, disk };
+      f.shown = disk;
+    }
+  }
+
   function applyPool(r: TdePoolReport): void {
+    for (const a of r.accreted ?? []) if (a && typeof a.holeId === 'string' && Number.isFinite(a.mass)) feed(a.holeId, a.mass, r.poolId);
     for (const a of r.absorbed ?? []) {
       const i = world.indexOf(a.bodyId);
       if (i < 0 || !(a.mass > 0) || !finite3(a.momentum)) continue;
@@ -259,20 +368,31 @@ function createTdeSystem(world: World): SimSystem {
   return {
     afterStep(): void {
       if (ghosts.size > 0) moveGhosts();
+      if (feeds.size > 0) updateFeeds();
       watch();
     },
 
     claims(w: World, index: number): boolean {
-      if (ghosts.size === 0) return false;
-      const g = ghosts.get(w.meta[index]!.id);
-      return g !== undefined && g.reported;
+      // From the moment it is asked for (Rev 2): an unclaimed ghost could be captured or collide
+      // in the same advance, before the main thread has seeded its gas from `resolving`.
+      return ghosts.size > 0 && ghosts.has(w.meta[index]!.id);
     },
 
     onCommand(cmd: SimCommand): void {
       if (cmd.type === 'load') {
         watches.clear();
         ghosts.clear();
+        feeds.clear();
+        feedsDue = Infinity;
+      } else if (cmd.type === 'editBody' && cmd.patch.disk !== undefined) {
+        // The visitor set this hole's disk: that is its own disk from now on, fed or not.
+        const f = feeds.get(cmd.id);
+        if (f) {
+          f.own = cmd.patch.disk;
+          f.shown = null;
+        }
       } else if (cmd.type === 'removeBody') {
+        feeds.delete(cmd.id);
         ghosts.delete(cmd.id);
         watches.delete(cmd.id);
         for (const [id, w] of [...watches]) if (w.heavyId === cmd.id) watches.delete(id);

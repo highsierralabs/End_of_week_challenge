@@ -7,7 +7,7 @@
 // the budget are taken from one moment and add up. The bound and unbound gas outside the core
 // are the live mass outside the core split in the proportion the particles' orbital energies
 // give, so a readback whose energies lag its masses by a particle still sums exactly.
-import { type PoolView } from '../../sph/index';
+import { type AccretionHistory, type PoolView } from '../../sph/index';
 import { type TdeEncounter } from '../../sim/systems/tde/protocol';
 import { DAY_S, SIM_TIME_S, YEAR_S } from '../../contracts/units';
 import { eddingtonAccretionRate } from '../../physics/disk/flux';
@@ -158,6 +158,111 @@ export function ratePlot(curve: FallbackCurve | null, holeMass: number, holeSpin
     nowDays: sinceClosest !== null && sinceClosest > 0 ? sinceClosest * SIM_TO_DAYS : null,
     days: [dMin, dMax],
     rates: [rMin, rMax],
+  };
+}
+
+/**
+ * Sim time since the gas passed closest to its hole, or null when not known or not yet past it.
+ * The fluid's own measurement about the pool's hole wins (PoolView.closestAt, Rev 2, review
+ * finding 7); the layer's history (link.ts) stands in before the fluid has one.
+ */
+export function sinceClosestPass(pool: Pick<PoolView, 'closestAt' | 't'> | null, history: { readonly closest: number; readonly closestAt: number; readonly lastSeen: number } | null, now: number): number | null {
+  if (pool && Number.isFinite(pool.closestAt) && pool.closestAt < pool.t) return now - pool.closestAt;
+  if (history && Number.isFinite(history.closest) && history.closestAt < history.lastSeen) return now - history.closestAt;
+  return null;
+}
+
+/** The light curve: the rate at which the hole swallows the gas, in Eddington units, against days since the closest pass. */
+export interface LightCurve extends RatePlot {
+  /** Rest mass swallowed so far, sim units. */
+  readonly totalSim: number;
+  /** The highest measured rate, Eddington units. */
+  readonly peak: number;
+}
+
+/** Bins of the light curve, spread evenly in log time. */
+export const LIGHT_CURVE_BINS = 24;
+
+/** The cumulative mass of a history at time t, by straight lines between its points. */
+function massAt(t: readonly number[], m: readonly number[], at: number): number {
+  if (at <= t[0]!) return m[0]!;
+  const n = t.length;
+  if (at >= t[n - 1]!) return m[n - 1]!;
+  let lo = 0;
+  let hi = n - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (t[mid]! <= at) lo = mid;
+    else hi = mid;
+  }
+  const f = (at - t[lo]!) / (t[hi]! - t[lo]! || 1);
+  return m[lo]! + f * (m[hi]! - m[lo]!);
+}
+
+/**
+ * The light curve of a pool from T22's accretion history (`Fluid.accretion`): the swallowed mass
+ * differenced over bins even in log time since the closest pass (`closestAt`, sim time), divided by
+ * the hole's Eddington accretion rate (T03's `eddingtonAccretionRate`, rest mass per sim time). The
+ * line is t^(-5/3) through the highest bin, the slope of the fallback law (Rees 1988; Phinney 1989):
+ * a disk fed as fast as gas returns shines like that. Empty bins are left out (a log axis has no 0).
+ * Null before anything has been swallowed. No first-return mark: the parabolic estimate is wrong for
+ * a star that was already bound (the tight-orbit scene), and the fallback plot above carries it.
+ */
+export function lightCurve(history: AccretionHistory | null, holeMass: number, holeSpin: number, closestAt: number, now: number): LightCurve | null {
+  if (!history || history.t.length < 2 || !(holeMass > 0)) return null;
+  const { t, mass } = history;
+  const total = mass[mass.length - 1]!;
+  if (!(total > 0)) return null;
+  const edd = eddingtonAccretionRate(holeMass, holeSpin);
+  if (!(edd > 0)) return null;
+  // From the first time anything had been swallowed (the readback before it) to the last reading.
+  let first = 0;
+  while (first < mass.length - 1 && !(mass[first + 1]! > 0)) first++;
+  // Time is counted from the closest pass, unless gas was swallowed before the centre of the gas
+  // got there (a deep pass: the head of the stream plunges first); then from the reading before
+  // the first swallowing, and the first bin starts half a reading later.
+  const origin = Number.isFinite(closestAt) && closestAt < t[first]! ? closestAt : t[first]!;
+  const hi = t[t.length - 1]! - origin;
+  const lo = Math.max(t[first]! - origin, 0.5 * (t[first + 1]! - origin), 1e-4 * hi);
+  if (!(hi > lo)) return null;
+  const measured: RatePoint[] = [];
+  let peak: RatePoint | null = null;
+  for (let k = 0; k < LIGHT_CURVE_BINS; k++) {
+    const a = lo * Math.pow(hi / lo, k / LIGHT_CURVE_BINS);
+    const b = lo * Math.pow(hi / lo, (k + 1) / LIGHT_CURVE_BINS);
+    const dm = massAt(t, mass, origin + b) - massAt(t, mass, origin + a);
+    if (!(dm > 0) || !(b > a)) continue;
+    const point = { days: Math.sqrt(a * b) * SIM_TO_DAYS, rate: dm / (b - a) / edd };
+    measured.push(point);
+    if (!peak || point.rate > peak.rate) peak = point;
+  }
+  if (!peak) return null;
+  const law: RatePoint[] = [];
+  const lastDays = hi * SIM_TO_DAYS * 3;
+  for (let i = 0; i <= 32; i++) {
+    const days = peak.days * Math.pow(lastDays / peak.days, i / 32);
+    law.push({ days, rate: peak.rate * Math.pow(days / peak.days, -5 / 3) });
+  }
+  let rMax = 1;
+  let rMin = 1;
+  for (const p of measured) {
+    rMax = Math.max(rMax, p.rate);
+    rMin = Math.min(rMin, p.rate);
+  }
+  rMax *= 2;
+  rMin = Math.max(rMin / 2, rMax * 1e-6);
+  const dMin = Math.min(lo * SIM_TO_DAYS, measured[0]!.days) / 1.5;
+  const dMax = Math.max(lastDays, dMin * 10);
+  return {
+    measured,
+    law,
+    firstReturnDays: NaN,
+    eddington: 1,
+    nowDays: now > origin ? (now - origin) * SIM_TO_DAYS : null,
+    days: [dMin, dMax],
+    rates: [rMin, rMax],
+    totalSim: total,
+    peak: peak.rate,
   };
 }
 

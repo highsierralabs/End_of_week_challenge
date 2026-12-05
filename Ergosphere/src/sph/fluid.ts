@@ -22,8 +22,11 @@ import { KERR_CHUNK, KERR_UNIFORMS } from '../physics/kerr/kerr.glsl';
 import { SPH_ALPHA, SPH_BETA, fallbackFromParticles, tidalRadius, type FallbackCurve, type FallbackOptions, type ParticleSet } from '../physics/tidal/index';
 import { SPH_KERNEL_CHUNK } from '../physics/tidal/sph.glsl';
 import { type TdePoolReport } from '../sim/systems/tde/protocol';
+import { createBandPass, drawBands, tilesOf as bandsFor, type BandPass } from './bands';
 import { type FluidBody, type FluidField, type FluidHole } from './external';
 import { allocateRange, fluidLayout, fluidScale, packPool, type FluidLayout, type FluidScale, type PoolRange } from './layout';
+import { createRemovalMask, type MaskUse } from './mask';
+import { createSlotTable } from './slots';
 import {
   SPH_DEAD_BODY_BASE, SPH_DEBUG_FRAG, SPH_DEBUG_VERT, SPH_DENSITY_FRAG, SPH_DRIFT_FRAG, SPH_FORCE_FRAG, SPH_MAX_BODIES, SPH_MAX_POOLS, SPH_SEED_FRAG,
 } from './passes.glsl';
@@ -41,8 +44,8 @@ const READBACK_FRAMES = 3;
 const MAX_SUBSTEPS_PER_FRAME = 16;
 /** No more substeps than this on one reading of the stable time step: the gas waits for a readback rather than run on a stale one. */
 const MAX_STALE_SUBSTEPS = 24;
-/** A band of a heavy pass is sized to take about this long, so that no draw call comes near the 50 ms limit. */
-const TILE_MS = 10;
+/** Points of a pool's accretion history kept; older ones are thinned by half when it is full. */
+export const ACCRETION_HISTORY_MAX = 512;
 /** A pool whose live mass has fallen below this fraction of its first mass is retired. */
 export const RETIRE_FRACTION = 0.005;
 /** A core must hold at least this fraction of the star's first mass to be turned back into a star. */
@@ -103,6 +106,11 @@ export interface FluidOptions {
   readonly now?: () => number;
   /** False keeps cores as gas for ever (the dev page's lone star). Default true. */
   readonly condenseCores?: boolean;
+  /**
+   * The share of the artificial viscosity's (shock) heating the gas keeps, 0 to 1: 1 adiabatic,
+   * 0 the efficient-cooling limit (T21's `shockHeating`). Default 1; `setShockHeating` changes it.
+   */
+  readonly shockHeating?: number;
 }
 
 /** What `resolve` answers. */
@@ -164,6 +172,34 @@ export interface PoolView {
   readonly angMomBound: Vec3;
   /** Simulation time these numbers were read at. */
   readonly t: number;
+  /**
+   * The closest the gas's centre of mass has come to `holeId` (sim lengths) and the simulation
+   * time it did, as measured at the readbacks; Infinity and NaN before the first. Reset when the
+   * pool's hole changes (Rev 2: the panel took this from the heaviest hole, not the pool's).
+   */
+  readonly closest: number;
+  readonly closestAt: number;
+}
+
+/** A pool's accretion so far: simulation times and the rest mass swallowed by holes up to each (sim units), one point per readback, thinned when long. */
+export interface AccretionHistory {
+  readonly holeId: string | null;
+  readonly holeMass: number;
+  readonly t: readonly number[];
+  readonly mass: readonly number[];
+}
+
+/** The bound gas about a pool's hole, for checks: is it a ring? Sim units. */
+export interface RingShape {
+  /** Bound gas outside the core, and the share of it on near-circular orbits (eccentricity under 0.3). */
+  readonly mass: number;
+  readonly circular: number;
+  /** Mass-weighted mean eccentricity of the Newtonian osculating orbits, and the median circularisation radius h^2 / M. */
+  readonly eccentricity: number;
+  readonly circularisationRadius: number;
+  /** Median distance from the hole, and the rms height above the bound gas's mean plane over it. */
+  readonly radius: number;
+  readonly thickness: number;
 }
 
 export interface FluidStats {
@@ -187,6 +223,14 @@ export interface FluidStats {
   readonly lostMass: number;
   /** Context restores survived. */
   readonly restores: number;
+  /** The share of shock heating kept: 1 adiabatic, 0 efficient cooling. */
+  readonly shockHeating: number;
+  /** Rest mass swallowed by holes, all pools, since the last scene (sim units). */
+  readonly accreted: number;
+  /** For checks: the shape of the largest pool's bound gas (`ring`), worked out when the statistics are read. */
+  readonly ring: RingShape | null;
+  /** For checks: the particle that set the last stable step: distance from its pool's hole (sim), smoothing length (sim), speed (c), specific internal energy (c^2), signal speed (c). */
+  readonly stepSetBy: { readonly r: number; readonly h: number; readonly speed: number; readonly u: number; readonly vsig: number } | null;
 }
 
 /** Every texture of the fluid, read back for a check. `used` is the position and smoothing length the density and force sums were taken at. */
@@ -238,6 +282,12 @@ export interface Fluid {
   fallback(poolId: string, options?: FallbackOptions): FallbackCurve | null;
   /** The radius about a pool's centre of mass holding a fraction of its live particles, sim lengths (last readback). */
   radiusOf(poolId: string, fraction: number): number;
+  /** What the holes have swallowed of a pool over time (a copy), or null. */
+  accretion(poolId: string): AccretionHistory | null;
+  /** For checks: the shape of a pool's bound gas about its hole at the last readback, or null. */
+  ring(poolId: string): RingShape | null;
+  /** The share of shock heating the gas keeps from the next substep on: 1 adiabatic, 0 efficient cooling. */
+  setShockHeating(kept: number): void;
   /** Take a pool out now. */
   retire(poolId: string): void;
   /** Take every pool out and forget the scale: a new scene. */
@@ -299,6 +349,11 @@ interface Pool {
   coreReads: number;
   closest: number;
   closestTime: number;
+  /** The hole `closest` is about. */
+  closestHole: string | null;
+  /** Times and cumulative rest mass swallowed by holes, one point per readback (thinned). */
+  readonly accretionT: number[];
+  readonly accretionM: number[];
   coreSettled: boolean;
   isCondensed: boolean;
   /** Deltas for the next report, by body id. */
@@ -312,8 +367,14 @@ interface Work {
   forces: boolean;
   /** 0: drift next; 1: density bands; 2: force bands. */
   phase: number;
-  band: number;
+  /** The bands of each heavy pass, their count fixed when the pass starts (bands.ts). */
+  readonly density: BandPass;
+  readonly force: BandPass;
+  /** The removal marks the drift applied, for the end of the substep (mask.ts). */
+  mask: MaskUse | null;
 }
+
+const newWork = (dt: number, forces: boolean): Work => ({ dt, forces, phase: 0, density: createBandPass(), force: createBandPass(), mask: null });
 
 const UNAVAILABLE = 'This device cannot draw into 32-bit float textures, so gas cannot be simulated here: a star that would be pulled apart stays a point.';
 
@@ -328,7 +389,10 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
   const alpha = options.alpha ?? SPH_ALPHA;
   const beta = options.beta ?? SPH_BETA;
   const condenseCores = options.condenseCores ?? true;
+  const keptOf = (x: number | undefined): number => (x !== undefined && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 1);
+  let shockHeating = keptOf(options.shockHeating);
   const texels = layout.capacity;
+  const tilesOf = (ms: number): number => bandsFor(ms, layout.height);
 
   // GPU resources, made on first use.
   let programs: { drift: Program; density: Program; force: Program; seed: Program; debug: Program } | null = null;
@@ -343,7 +407,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
   const seedPosData = new Float32Array(4 * texels);
   const seedVelData = new Float32Array(4 * texels);
   const infoData = new Float32Array(4 * texels);
-  const maskData = new Float32Array(4 * texels);
+  const removal = createRemovalMask(texels);
 
   const pools: (Pool | null)[] = new Array<Pool | null>(SPH_MAX_POOLS).fill(null);
   const pending: { spec: SphPoolSpec; particles: ParticleSet; range: PoolRange; slot: number; at: number | null }[] = [];
@@ -371,7 +435,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
   let dtStable = 0;
   let dtLast = 0;
   let damping = 0;
-  let useMask = false;
+  let accretedAll = 0;
   let framesSinceReadback = READBACK_FRAMES;
   let substepsSinceReadback = 0;
   /** Substeps taken since the stable step in use was read. */
@@ -380,6 +444,8 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
   let readbackWaiters: (() => void)[] = [];
   let lastInput: ReduceInput | null = null;
   let lastInputTime = 0;
+  /** Who held each slot when lastInput was read. */
+  let lastField: FluidField | null = null;
   let calibrated = false;
   let densityMs = GUESS_DENSITY_MS * (texels / 16384) ** 2;
   let forceMs = GUESS_FORCE_MS * (texels / 16384) ** 2;
@@ -388,8 +454,9 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
   const counters = { substeps: 0, lastFrame: 0, readbacks: 0, dropped: 0, lostMass: 0, restores: 0, particles: 0 };
 
   // The heavy bodies of the substep being drawn, and the uniform arrays they are packed into.
-  const holeSlots: (string | null)[] = new Array<string | null>(MAX_HOLES).fill(null);
-  const bodySlots: (string | null)[] = new Array<string | null>(SPH_MAX_BODIES).fill(null);
+  // A slot keeps the body that left it until a later readback is counted (slots.ts).
+  const holeTable = createSlotTable<FluidHole>(MAX_HOLES);
+  const bodyTable = createSlotTable<FluidBody>(SPH_MAX_BODIES);
   let field: FluidField = { holes: new Array<FluidHole | null>(MAX_HOLES).fill(null), bodies: new Array<FluidBody | null>(SPH_MAX_BODIES).fill(null) };
   const uHolePos = new Float32Array(3 * MAX_HOLES);
   const uHoleMassSpin = new Float32Array(2 * MAX_HOLES);
@@ -425,7 +492,8 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     seedPos = gfx.dataTexture({ ...size, data: seedPosData });
     seedVel = gfx.dataTexture({ ...size, data: seedVelData });
     infoTex = gfx.dataTexture({ ...size, data: infoData });
-    maskTex = gfx.dataTexture({ ...size, data: maskData });
+    maskTex = gfx.dataTexture({ ...size, data: removal.data });
+    removal.uploaded();
     debugPoints = gfx.points({ a_index: { data: new Float32Array(texels), size: 1 } });
   }
 
@@ -505,33 +573,18 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     }
     holes.sort((a, b) => b.weight - a.weight);
     others.sort((a, b) => b.weight - a.weight);
-    assign(holeSlots, holes.slice(0, MAX_HOLES).map((h) => h.id));
-    assign(bodySlots, others.slice(0, SPH_MAX_BODIES).map((h) => h.id));
 
-    const fHoles: (FluidHole | null)[] = new Array<FluidHole | null>(MAX_HOLES).fill(null);
-    const fBodies: (FluidBody | null)[] = new Array<FluidBody | null>(SPH_MAX_BODIES).fill(null);
-    uHolePos.fill(0);
-    uHoleMassSpin.fill(0);
-    uHoleVel.fill(0);
-    uHoleRot.fill(0);
-    uBodyPos.fill(0);
-    uBodyMass.fill(0);
     const v3: [number, number, number] = [0, 0, 0];
     const chi: [number, number, number] = [0, 0, 0];
-    for (let k = 0; k < MAX_HOLES; k++) {
-      uHoleRot[9 * k] = 1;
-      uHoleRot[9 * k + 4] = 1;
-      uHoleRot[9 * k + 8] = 1;
-      const entry = holeSlots[k] === null ? undefined : holes.find((h) => h.id === holeSlots[k]);
-      if (!entry) continue;
-      const i = entry.index;
+    const makeHole = (id: string): FluidHole => {
+      const i = holes.find((h) => h.id === id)!.index;
       bodyAt(snapshot, i, OFF_POS, tau, p3);
       bodyAt(snapshot, i, OFF_VEL, 0, v3);
       bodyAt(snapshot, i, OFF_CHI, 0, chi);
       const massSim = snapshot.state[i * BODY_STRIDE + OFF_MASS]!;
       const frame = holeFrame({ mass: massSim, chi: [chi[0], chi[1], chi[2]], pos: [0, 0, 0], vel: [0, 0, 0] });
-      const hole: FluidHole = {
-        id: entry.id,
+      return {
+        id,
         pos: [(p3[0] - anchor[0]) / s.unit, (p3[1] - anchor[1]) / s.unit, (p3[2] - anchor[2]) / s.unit],
         vel: [v3[0], v3[1], v3[2]],
         mass: frame.hole.mass / s.unit,
@@ -539,7 +592,37 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
         rot: frame.rot,
         massSim,
       };
-      fHoles[k] = hole;
+    };
+    const makeBody = (id: string): FluidBody => {
+      const i = others.find((h) => h.id === id)!.index;
+      bodyAt(snapshot, i, OFF_POS, tau, p3);
+      bodyAt(snapshot, i, OFF_VEL, 0, v3);
+      return {
+        id,
+        pos: [(p3[0] - anchor[0]) / s.unit, (p3[1] - anchor[1]) / s.unit, (p3[2] - anchor[2]) / s.unit],
+        vel: [v3[0], v3[1], v3[2]],
+        radius: (snapshot.state[i * BODY_STRIDE + OFF_RADIUS] ?? 0) / s.unit,
+        mass: snapshot.state[i * BODY_STRIDE + OFF_MASS]! / s.unit,
+      };
+    };
+    holeTable.assign(holes.slice(0, MAX_HOLES).map((h) => h.id), makeHole);
+    bodyTable.assign(others.slice(0, SPH_MAX_BODIES).map((h) => h.id), makeBody);
+
+    // Only the bodies in their slots now pull on the gas; a slot held for a body that left is empty here.
+    const fHoles: (FluidHole | null)[] = holeTable.ids.map((id, k) => (id === null ? null : holeTable.attribution()[k] ?? null));
+    const fBodies: (FluidBody | null)[] = bodyTable.ids.map((id, k) => (id === null ? null : bodyTable.attribution()[k] ?? null));
+    uHolePos.fill(0);
+    uHoleMassSpin.fill(0);
+    uHoleVel.fill(0);
+    uHoleRot.fill(0);
+    uBodyPos.fill(0);
+    uBodyMass.fill(0);
+    for (let k = 0; k < MAX_HOLES; k++) {
+      uHoleRot[9 * k] = 1;
+      uHoleRot[9 * k + 4] = 1;
+      uHoleRot[9 * k + 8] = 1;
+      const hole = fHoles[k];
+      if (!hole) continue;
       uHolePos.set(hole.pos, 3 * k);
       uHoleVel.set(hole.vel, 3 * k);
       uHoleMassSpin[2 * k] = hole.mass;
@@ -547,19 +630,8 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       uHoleRot.set(hole.rot, 9 * k);
     }
     for (let k = 0; k < SPH_MAX_BODIES; k++) {
-      const entry = bodySlots[k] === null ? undefined : others.find((h) => h.id === bodySlots[k]);
-      if (!entry) continue;
-      const i = entry.index;
-      bodyAt(snapshot, i, OFF_POS, tau, p3);
-      bodyAt(snapshot, i, OFF_VEL, 0, v3);
-      const body: FluidBody = {
-        id: entry.id,
-        pos: [(p3[0] - anchor[0]) / s.unit, (p3[1] - anchor[1]) / s.unit, (p3[2] - anchor[2]) / s.unit],
-        vel: [v3[0], v3[1], v3[2]],
-        radius: (snapshot.state[i * BODY_STRIDE + OFF_RADIUS] ?? 0) / s.unit,
-        mass: snapshot.state[i * BODY_STRIDE + OFF_MASS]! / s.unit,
-      };
-      fBodies[k] = body;
+      const body = fBodies[k];
+      if (!body) continue;
       uBodyPos.set([body.pos[0], body.pos[1], body.pos[2], body.radius], 4 * k);
       uBodyMass[k] = body.mass;
     }
@@ -584,16 +656,6 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       p.holeId = hole ? hole.id : null;
       p.holeMass = hole ? hole.massSim : 0;
       uPoolGeodesic[p.slot] = mask;
-    }
-  }
-
-  /** Keep each id in the slot it has; give the new ids the free slots. */
-  function assign(slots: (string | null)[], ids: string[]): void {
-    for (let k = 0; k < slots.length; k++) if (slots[k] !== null && !ids.includes(slots[k]!)) slots[k] = null;
-    for (const id of ids) {
-      if (slots.includes(id)) continue;
-      const free = slots.indexOf(null);
-      if (free >= 0) slots[free] = id;
     }
   }
 
@@ -639,12 +701,15 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     work = null;
   }
 
-  const tilesOf = (ms: number): number => Math.max(1, Math.min(layout.height, Math.ceil(ms / TILE_MS)));
-
   function runDrift(w: Work): void {
     const p = programs!;
     const src = particles!.read;
     setCommon();
+    if (removal.dirty) {
+      maskTex!.update(removal.data);
+      removal.uploaded();
+    }
+    w.mask = removal.beginDrift();
     uniforms.u_pos = src.textures[0]!;
     uniforms.u_vel = src.textures[1]!;
     uniforms.u_acc = src.textures[2]!;
@@ -652,7 +717,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     uniforms.u_mask = maskTex!.texture;
     uniforms.u_dt = w.dt;
     uniforms.u_shift = uShift;
-    uniforms.u_useMask = useMask ? 1 : 0;
+    uniforms.u_useMask = w.mask.apply ? 1 : 0;
     gfx.state();
     gfx.pass(p.drift, predicted!, uniforms);
   }
@@ -686,6 +751,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     uniforms.u_G = scale!.G;
     uniforms.u_viscosity = [alpha, beta, damping];
     uniforms.u_fluidForces = w.forces ? 1 : 0;
+    uniforms.u_shockHeat = shockHeating;
     uniforms.u_poolGeodesic = uPoolGeodesic;
     uniforms.u_accMax = 1e12;
     gfx.state();
@@ -704,7 +770,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     density!.swap();
     particles!.swap();
     gathered = false;
-    useMask = false;
+    if (w.mask) removal.finish(w.mask);
     uShift.fill(0);
     forcesCurrent = w.forces;
     time += w.dt * scale!.unit;
@@ -766,7 +832,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
         initialMass: spec.mass, anchorId: spec.anchorId, bodyMass: spec.mass, bodyRadius: spec.radius, cloud: spec.polytrope === null, seq: seq++,
         sums: createPoolSums(MAX_HOLES, SPH_MAX_BODIES), seen: false, seenAt: time,
         com: [(spec.pos[0] - anchor[0]) / scale.unit, (spec.pos[1] - anchor[1]) / scale.unit, (spec.pos[2] - anchor[2]) / scale.unit],
-        comScene: [placed.pos[0], placed.pos[1], placed.pos[2]], holeSlot: -1, geodesicMask: 0, holeId: null, holeMass: 0, accreted: 0, absorbed: 0, escaped: 0, lost: 0, condensed: 0, coreRefMass: -1, coreLeast: Infinity, coreRegrew: false, coreRefTime: time, coreReads: 0, closest: Infinity, closestTime: time, coreSettled: false, isCondensed: false,
+        comScene: [placed.pos[0], placed.pos[1], placed.pos[2]], holeSlot: -1, geodesicMask: 0, holeId: null, holeMass: 0, accreted: 0, absorbed: 0, escaped: 0, lost: 0, condensed: 0, coreRefMass: -1, coreLeast: Infinity, coreRegrew: false, coreRefTime: time, coreReads: 0, closest: Infinity, closestTime: time, closestHole: null, accretionT: [], accretionM: [], coreSettled: false, isCondensed: false,
         pendingHole: new Map(), pendingBody: new Map(),
       };
       pools[q.slot] = pool;
@@ -826,14 +892,23 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     substepsSinceReadback = 0;
     // While a seeding is still being settled the forces, potentials and stable steps in the
     // textures are not those of the present state: such a readback says nothing and is dropped.
-    const at = { current: forcesCurrent, epoch, time, anchor: [anchor[0], anchor[1], anchor[2]] as [number, number, number], field, list: livePools(), reduce: reducePoolList() };
+    // Deaths are read against who held each slot (slots.ts): the bodies there now, and a body that
+    // left a slot still held for it. The two tables count readbacks in step.
+    const number = holeTable.requested();
+    bodyTable.requested();
+    const deaths: FluidField = { holes: holeTable.attribution().slice(), bodies: bodyTable.attribution().slice() };
+    const at = { current: forcesCurrent, epoch, time, anchor: [anchor[0], anchor[1], anchor[2]] as [number, number, number], field: deaths, list: livePools(), reduce: reducePoolList() };
     const src = particles.read;
     Promise.all([gfx.readFloatsAsync(src, undefined, 0), gfx.readFloatsAsync(src, undefined, 1), gfx.readFloatsAsync(src, undefined, 3)]).then(
       ([pos, vel, aux]) => {
         readbackInFlight = false;
         if (disposed) return;
         if (at.epoch !== epoch || !at.current) counters.dropped++;
-        else digest({ pos: pos!, vel: vel!, aux: aux! }, at.time, at.anchor, at.field, at.list, at.reduce);
+        else {
+          digest({ pos: pos!, vel: vel!, aux: aux! }, at.time, at.anchor, at.field, at.list, at.reduce);
+          holeTable.counted(number);
+          bodyTable.counted(number);
+        }
         flushWaiters();
       },
       () => {
@@ -853,6 +928,25 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
 
   const sceneOf = (rel: readonly number[], origin: readonly number[]): Vec3 => [origin[0]! + rel[0]! * scale!.unit, origin[1]! + rel[1]! * scale!.unit, origin[2]! + rel[2]! * scale!.unit];
 
+  /** One point of a pool's accretion history: time and rest mass swallowed by holes so far. Thinned by half when full. */
+  function noteAccretion(p: Pool, t: number): void {
+    const n = p.accretionT.length;
+    if (n > 0 && !(t > p.accretionT[n - 1]!)) return;
+    p.accretionT.push(t);
+    p.accretionM.push(p.accreted);
+    if (p.accretionT.length > ACCRETION_HISTORY_MAX) {
+      // Keep the first point and every other one after it: the shape survives, the length halves.
+      let w = 1;
+      for (let r = 2; r < p.accretionT.length; r += 2) {
+        p.accretionT[w] = p.accretionT[r]!;
+        p.accretionM[w] = p.accretionM[r]!;
+        w++;
+      }
+      p.accretionT.length = w;
+      p.accretionM.length = w;
+    }
+  }
+
   /** Reduce a readback, count what was swallowed, decide what becomes of each pool, and queue the reports. */
   function digest(input: ReduceInput, t: number, origin: [number, number, number], at: FluidField, list: Pool[], reduce: ReducePool[]): void {
     const s = scale;
@@ -860,6 +954,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     counters.readbacks++;
     lastInput = input;
     lastInputTime = t;
+    lastField = at;
     const sums = list.map((p) => p.sums);
     reducePools(input, reduce, at, s, scratch, sums);
     let dt = Infinity;
@@ -881,6 +976,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
         const hole = at.holes[h];
         if (!(got.rest > 0) || !hole) continue;
         p.accreted += got.rest;
+        accretedAll += got.rest;
         const acc = p.pendingHole.get(hole.id) ?? { mass: 0, angMom: [0, 0, 0] as [number, number, number] };
         acc.mass += got.mass;
         for (let c = 0; c < 3; c++) acc.angMom[c] = acc.angMom[c]! + got.vector[c]!;
@@ -897,6 +993,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
         p.pendingBody.set(body.id, acc);
       }
       if (p.isCondensed) p.condensed += sum.removedSim;
+      noteAccretion(p, t);
     }
     counters.particles = alive;
     if (Number.isFinite(dt) && dt > 0) {
@@ -924,6 +1021,11 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       }
       if (hole) {
         const d = Math.hypot(sum.com[0] - hole.pos[0], sum.com[1] - hole.pos[1], sum.com[2] - hole.pos[2]);
+        if (hole.id !== p.closestHole) {
+          // Another hole: the closest pass so far was about the old one (Rev 2, review finding 7).
+          p.closestHole = hole.id;
+          p.closest = Infinity;
+        }
         if (d < p.closest) {
           p.closest = d;
           p.closestTime = t;
@@ -943,10 +1045,8 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
         const far = Math.hypot(rx, ry, rz) * s.unit > CONDENSE_RADII * tidalRadius(hole.massSim, p.bodyMass, p.bodyRadius);
         if (outward > 0 && far && p.coreSettled) {
           condensed = { mass: sum.coreMassSim, pos: sceneOf(sum.corePos, origin), vel: [sum.coreVel[0], sum.coreVel[1], sum.coreVel[2]] };
-          maskData.fill(0);
-          for (let i = p.first; i < p.first + p.count; i++) maskData[4 * i] = scratch.core[i]!;
-          maskTex!.update(maskData);
-          useMask = true;
+          // Added to whatever is still marked: two cores may condense in one readback (mask.ts, Rev 2).
+          removal.mark(p.first, p.count, scratch.core.subarray(p.first, p.first + p.count));
           p.isCondensed = true;
           p.id = `${p.bodyId}~gas`;
         }
@@ -986,19 +1086,13 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     for (let i = p.first; i < p.first + p.count; i++) scratch.seenAlive[i] = 0;
     // A core taken out of this pool may still be marked for removal (the drift that clears the
     // mask has not run): the marks must not fall on whatever is seeded in these texels next.
-    if (useMask) {
-      let left = false;
-      for (let i = 0; i < texels; i++) {
-        if (i >= p.first && i < p.first + p.count) maskData[4 * i] = 0;
-        else if (maskData[4 * i]! > 0) left = true;
-      }
-      if (left) maskTex!.update(maskData);
-      else useMask = false;
-    }
+    removal.clearRange(p.first, p.count);
     packPools();
     epoch++;
     abandon();
     if (!anyPool()) {
+      holeTable.reset();
+      bodyTable.reset();
       scale = null;
       anchorSet = false;
       anchorId = null;
@@ -1029,8 +1123,58 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       angMom: [sum.angMom[0] * toSim * s.unit, sum.angMom[1] * toSim * s.unit, sum.angMom[2] * toSim * s.unit],
       angMomBound: [sum.angMomBound[0] * toSim * s.unit, sum.angMomBound[1] * toSim * s.unit, sum.angMomBound[2] * toSim * s.unit],
       t: p.seenAt,
+      closest: Number.isFinite(p.closest) && p.closestHole === p.holeId ? p.closest * s.unit : Infinity,
+      closestAt: Number.isFinite(p.closest) && p.closestHole === p.holeId ? p.closestTime : NaN,
     };
   };
+
+  /** The shape of a pool's bound gas about its hole (RingShape), from the last readback. Allocates: for checks. */
+  function ringOf(p: Pool): RingShape | null {
+    const input = lastInput;
+    const s = scale;
+    const hole = p.holeSlot >= 0 && lastField ? lastField.holes[p.holeSlot] ?? null : null;
+    if (!input || !s || !hole || !p.seen) return null;
+    const m = hole.mass;
+    const rows: { r: number; e: number; rc: number; x: Vec3; l: Vec3 }[] = [];
+    const lSum: [number, number, number] = [0, 0, 0];
+    for (let i = p.first; i < p.first + p.count; i++) {
+      const at = 4 * i;
+      if (!(input.pos[at + 3]! > 0) || scratch.core[i] === 1 || !(scratch.energy[i]! < 0)) continue;
+      const x: Vec3 = [input.pos[at]! - hole.pos[0], input.pos[at + 1]! - hole.pos[1], input.pos[at + 2]! - hole.pos[2]];
+      const v: Vec3 = [input.vel[at]! - hole.vel[0], input.vel[at + 1]! - hole.vel[1], input.vel[at + 2]! - hole.vel[2]];
+      const r = Math.hypot(x[0], x[1], x[2]);
+      if (!(r > 0)) continue;
+      const l: Vec3 = [x[1] * v[2] - x[2] * v[1], x[2] * v[0] - x[0] * v[2], x[0] * v[1] - x[1] * v[0]];
+      const l2 = l[0] * l[0] + l[1] * l[1] + l[2] * l[2];
+      const energy = 0.5 * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) - m / r;
+      // Newtonian osculating orbit: e^2 = 1 + 2 E h^2 / M^2; circularisation radius h^2 / M.
+      const e = Math.sqrt(Math.max(0, 1 + (2 * energy * l2) / (m * m)));
+      rows.push({ r, e, rc: l2 / m, x, l });
+      for (let c = 0; c < 3; c++) lSum[c] = lSum[c]! + l[c]!;
+    }
+    if (rows.length === 0) return { mass: 0, circular: 0, eccentricity: 0, circularisationRadius: 0, radius: 0, thickness: 0 };
+    const ln = Math.hypot(lSum[0], lSum[1], lSum[2]) || 1;
+    const n: Vec3 = [lSum[0] / ln, lSum[1] / ln, lSum[2] / ln];
+    let eSum = 0;
+    let round = 0;
+    let z2 = 0;
+    for (const q of rows) {
+      eSum += q.e;
+      if (q.e < 0.3) round++;
+      const z = q.x[0] * n[0] + q.x[1] * n[1] + q.x[2] * n[2];
+      z2 += z * z;
+    }
+    const median = (xs: number[]): number => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+    const radius = median(rows.map((q) => q.r));
+    return {
+      mass: rows.length * p.particleMassSim,
+      circular: round / rows.length,
+      eccentricity: eSum / rows.length,
+      circularisationRadius: median(rows.map((q) => q.rc)) * s.unit,
+      radius: radius * s.unit,
+      thickness: Math.sqrt(z2 / rows.length) / radius,
+    };
+  }
 
   const findPool = (id: string): Pool | null => pools.find((p) => p !== null && p.id === id) ?? null;
 
@@ -1066,7 +1210,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
   function calibrate(): void {
     // One timed evaluation in place, where the GPU has no timer queries: a single stall of one
     // substep's length, once per seeding.
-    const w: Work = { dt: 0, forces: true, phase: 0, band: 0 };
+    const w: Work = newWork(0, true);
     sync();
     const start = now();
     runWhole(w);
@@ -1093,30 +1237,13 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     if (w.phase === 0) {
       runDrift(w);
       w.phase = 1;
-      w.band = 0;
     }
+    // Each pass keeps the band count it started with until it is finished (bands.ts, Rev 2).
     if (w.phase === 1) {
-      const bands = tilesOf(densityMs);
-      const cost = densityMs / bands;
-      while (w.band < bands) {
-        if (budget.did > 0 && budget.left < cost) return false;
-        runDensity(w.band, bands);
-        w.band++;
-        budget.left -= cost;
-        budget.did++;
-      }
+      if (!drawBands(w.density, layout.height, densityMs, budget, runDensity)) return false;
       w.phase = 2;
-      w.band = 0;
     }
-    const bands = tilesOf(forceMs);
-    const cost = w.forces ? forceMs / bands : 0.02;
-    while (w.band < bands) {
-      if (budget.did > 0 && budget.left < cost) return false;
-      runForce(w, w.band, bands);
-      w.band++;
-      budget.left -= cost;
-      budget.did++;
-    }
+    if (!drawBands(w.force, layout.height, forceMs, budget, (band, bands) => runForce(w, band, bands), w.forces ? undefined : 0.02)) return false;
     finishSubstep(w);
     return true;
   }
@@ -1195,7 +1322,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
             gather(snapshot, time);
             if (settleLeft > 0) {
               settleLeft--;
-              work = { dt: 0, forces: false, phase: 0, band: 0 };
+              work = newWork(0, false);
             } else if (!calibrated && !gfx.timers.gpu) {
               calibrate();
               needForces = false;
@@ -1203,7 +1330,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
               continue;
             } else {
               needForces = false;
-              work = { dt: 0, forces: true, phase: 0, band: 0 };
+              work = newWork(0, true);
             }
           } else {
             if (!(dtStable > 0)) {
@@ -1223,7 +1350,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
             dt = Math.min(dt, room);
             if (budget.did > 0 && budget.left < densityMs / tilesOf(densityMs)) break;
             gather(snapshot, time + dt * scale.unit);
-            work = { dt, forces: true, phase: 0, band: 0 };
+            work = newWork(dt, true);
           }
         }
         const w: Work = work;
@@ -1244,16 +1371,16 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       while (settleLeft > 0) {
         settleLeft--;
         gather(snapshot, time);
-        runWhole({ dt: 0, forces: false, phase: 0, band: 0 });
+        runWhole(newWork(0, false));
       }
       if (needForces) {
         needForces = false;
         gather(snapshot, time);
-        runWhole({ dt: 0, forces: true, phase: 0, band: 0 });
+        runWhole(newWork(0, true));
       }
       abandon();
       gather(snapshot, time + dt);
-      runWhole({ dt: dt / scale.unit, forces: true, phase: 0, band: 0 });
+      runWhole(newWork(dt / scale.unit, true));
     },
 
     setDamping(perTime) {
@@ -1272,7 +1399,40 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
         available, capacity: texels, pools: livePools().length, particles: counters.particles, dt: scale ? DT_SAFETY * dtStable * scale.unit : 0,
         substeps: counters.substeps, substepsLastFrame: counters.lastFrame, densityMs, forceMs, tiles: Math.max(tilesOf(densityMs), tilesOf(forceMs)),
         readbacks: counters.readbacks, droppedReadbacks: counters.dropped, lostMass: counters.lostMass, restores: counters.restores,
+        shockHeating, accreted: accretedAll,
+        stepSetBy: (() => {
+          const input = lastInput;
+          if (!input || !scale || !lastField) return null;
+          let best: Pool | null = null;
+          for (const p of livePools()) if (p.sums.dtMinAt >= 0 && (!best || p.sums.dtMin < best.sums.dtMin)) best = p;
+          if (!best) return null;
+          const i = best.sums.dtMinAt;
+          const hole = best.holeSlot >= 0 ? lastField.holes[best.holeSlot] ?? null : null;
+          const x = input.pos[4 * i]! - (hole ? hole.pos[0] : 0);
+          const y = input.pos[4 * i + 1]! - (hole ? hole.pos[1] : 0);
+          const z = input.pos[4 * i + 2]! - (hole ? hole.pos[2] : 0);
+          return { r: Math.hypot(x, y, z) * scale.unit, h: input.pos[4 * i + 3]! * scale.unit, speed: Math.hypot(input.vel[4 * i]!, input.vel[4 * i + 1]!, input.vel[4 * i + 2]!), u: input.vel[4 * i + 3]!, vsig: input.aux[4 * i + 3]! };
+        })(),
+        ring: (() => {
+          const largest = livePools().sort((a, b) => b.count - a.count)[0];
+          return largest ? ringOf(largest) : null;
+        })(),
       };
+    },
+
+    accretion(poolId) {
+      const p = findPool(poolId);
+      if (!p) return null;
+      return { holeId: p.holeId, holeMass: p.holeMass, t: p.accretionT.slice(), mass: p.accretionM.slice() };
+    },
+
+    ring(poolId) {
+      const p = findPool(poolId);
+      return p ? ringOf(p) : null;
+    },
+
+    setShockHeating(kept) {
+      shockHeating = keptOf(kept);
     },
 
     pools() {
@@ -1315,6 +1475,10 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       for (const p of livePools()) free(p);
       outReports.length = 0;
       outRefusals.length = 0;
+      accretedAll = 0;
+      removal.reset();
+      holeTable.reset();
+      bodyTable.reset();
       epoch++;
     },
 

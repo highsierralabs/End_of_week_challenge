@@ -8,7 +8,7 @@ owns:
   - src/physics/tidal/
   - tests/physics/tidal/
 depends: [T00, T02, T03, T09]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T21 Stellar structure and tidal physics
@@ -158,7 +158,26 @@ PASS (1 slow test).
 - [x] GLSL kernel chunk
 - [x] Notes
 
+## Revisions
+
+- **Rev 2 (2026-12-05, build-out unit on star disruption with T22 Rev 3 and T23 Rev 3).**
+  - `fate(star, hole, periapsis, sense?, plunges?)`: a fifth argument, what an integration of the
+    real orbit found (true: reached the horizon; false: turned round at `periapsis`). Given, it
+    replaces the marginally-bound test, which holds only for orbits with E = 1. Fixes the second
+    review's finding 4: a unit hole and a body at x = 8, v = (-0.6547, 0.5770, 0) turns at 3.5 M
+    and was called `swallowed-whole`. Test in `tests/physics/tidal/tidal.test.ts`.
+  - `SphOptions.shockHeating` (0 to 1, default 1): the share of the artificial viscosity's heating
+    kept. 0 is the efficient-cooling limit of Bonnerot, Rossi, Lodato and Price (2016,
+    arXiv:1501.04635, section 2: "every increase of thermal energy is instantaneously radiated
+    away"). The GPU twin is T22's `u_shockHeat`; T22's self-test compares the two (case 3).
+    Test: same accelerations, du/dt equal to the inviscid one, energy lost, half kept is half.
+
 ## Decision log
+
+- 2026-12-05. Rev 2: the efficient-cooling limit is made by dropping the viscous heating, not by
+  holding each particle's thermal energy (their locally isothermal equation of state): the gas
+  then keeps the entropy it started with, needs no per-particle store and leaves the reversible
+  p dV heating, so an undisturbed star is exactly as before.
 
 - 2026-12-04. A Float64 SPH reference exists beside the shader version: a fluid that merely
   looks plausible is the likeliest way for this build to be quietly wrong.

@@ -14,6 +14,7 @@ import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_VEL, holesOf, type SimS
 import { type FluidTextures } from '../../contracts/sph';
 import { T_EFF_SUN_K } from '../../contracts/units';
 import { dynamicalTime } from '../../physics/tidal/index';
+import { TDE_SYSTEM_ID } from '../../sim/systems/tde/protocol';
 import { bodyRedshift } from '../lens/shift';
 import { GAS_MAX_HOLES, GAS_MAX_POOLS } from './gas.glsl';
 import { type GasSource } from './link';
@@ -65,13 +66,39 @@ export interface GasPool {
   readonly fade: number;
 }
 
-/** What the layer keeps between frames: pool references by pool id. */
+/** What the layer keeps between frames: pool references by pool id, and the worker's scene number they belong to. */
 export interface GasMemory {
   readonly refs: Map<string, { readonly body: GasBody; readonly ref: PoolReference; readonly law: EmissivityLaw }>;
+  scene: number | null;
 }
 
 export function createGasMemory(): GasMemory {
-  return { refs: new Map() };
+  return { refs: new Map(), scene: null };
+}
+
+/** The worker's scene number (T22's `TdeExtra.scene`), or null without the tde system. */
+export function gasSceneOf(snapshot: SimSnapshot): number | null {
+  const extra = snapshot.extras[TDE_SYSTEM_ID] as { readonly scene?: unknown } | undefined;
+  return extra && typeof extra.scene === 'number' ? extra.scene : null;
+}
+
+/**
+ * Drop references that belong to another scene: pool ids are body ids, the same from one load of
+ * a scenario to the next, so without this a new scene's star kept the last one's reference (Rev 2,
+ * review finding 6). True when the scene changed.
+ */
+function followScene(memory: GasMemory, snapshot: SimSnapshot): boolean {
+  const scene = gasSceneOf(snapshot);
+  if (scene === null || scene === memory.scene) return false;
+  memory.scene = scene;
+  memory.refs.clear();
+  return true;
+}
+
+/** A frame with no gas: nothing is live, so every reference goes (Rev 2). */
+export function forgetGas(memory: GasMemory, snapshot: SimSnapshot): void {
+  followScene(memory, snapshot);
+  memory.refs.clear();
 }
 
 /** A body of the snapshot as the gas needs it, or null. */
@@ -160,6 +187,7 @@ export interface PackInput {
  */
 export function packGas(out: GasUniforms, memory: GasMemory, input: PackInput): GasPool[] {
   const { textures, camera, frame, snapshot, law } = input;
+  followScene(memory, snapshot);
   const unit = textures.unit > 0 ? textures.unit : 1;
   const a = textures.anchor;
   out.u_cam[0] = (camera.pos[0] - a[0]) / unit;

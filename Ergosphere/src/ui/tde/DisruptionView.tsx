@@ -11,13 +11,38 @@ import { BODY_STRIDE, OFF_CHI, OFF_RADIUS, type SimSnapshot } from '../../contra
 import { type AppServices } from '../../contracts/ui';
 import { tidalRadius } from '../../physics/tidal/index';
 import { gasHistories, gasHistory, gasSource } from '../../render/gas/link';
-import { TDE_SYSTEM_ID, type PoolView, type TdeEncounter, type TdeExtra } from '../../sph/index';
+import { TDE_SYSTEM_ID, coolingMode, setCoolingMode, type CoolingMode, type PoolView, type TdeEncounter, type TdeExtra } from '../../sph/index';
 import { Button } from '../kit/Button';
+import { Segmented } from '../kit/Choice';
 import { PanelSection } from '../kit/Panel';
 import { DataList, DataRow } from '../kit/Readouts';
-import { BUDGET_LABELS, BUDGET_PARTS, betaText, fateText, massBudget, ratePlot } from './model';
+import { BUDGET_LABELS, BUDGET_PARTS, betaText, fateText, lightCurve, massBudget, ratePlot, sinceClosestPass } from './model';
 import { RatePlot } from './RatePlot';
 import './tde.css';
+
+const COOLING_OPTIONS = [
+  { value: 'efficient', label: 'Radiates its heat' },
+  { value: 'adiabatic', label: 'Keeps its heat' },
+] as const;
+
+/** The visitor's choice of how the gas treats the heat of its shocks (T22 Rev 2, cooling.ts), with what each shows. */
+function CoolingChoice() {
+  const [mode, setMode] = useState<CoolingMode>(coolingMode());
+  const choose = (m: CoolingMode): void => {
+    setCoolingMode(m);
+    setMode(m);
+  };
+  return (
+    <PanelSection title="The gas's heat">
+      <Segmented<CoolingMode> label="How the gas treats the heat of its shocks" value={mode} onChange={choose} options={COOLING_OPTIONS} />
+      <p class="tde-note">
+        {mode === 'efficient'
+          ? 'Shown now: the heat made where the stream strikes itself is radiated at once, so the returning gas settles into a thin ring at about twice the closest distance and feeds the hole. This is one limit of what simulations find; real gas lies between the two.'
+          : 'Shown now: the gas keeps every bit of the heat its shocks make, so it puffs up into a thick, hot cloud round the hole instead of a ring. This is the other limit; real gas lies between the two.'}
+      </p>
+    </PanelSection>
+  );
+}
 
 /** Redraws per second while the panel is open. */
 const REDRAWS_PER_SECOND = 4;
@@ -66,6 +91,7 @@ export function DisruptionView({ app }: { readonly app: AppServices }) {
             <Button variant="quiet" icon="notes" onClick={() => app.openNote('tidal-radius')}>When a star is pulled apart</Button>
           </div>
         </PanelSection>
+        <CoolingChoice />
       </div>
     );
   }
@@ -82,10 +108,15 @@ export function DisruptionView({ app }: { readonly app: AppServices }) {
   const starRadius = bodyRadius > 0 ? bodyRadius : pool && holeMass > 0 && starMass > 0 ? pool.tidalRadius / Math.cbrt(holeMass / starMass) : 0;
   const spin = s && holeIndex >= 0 ? Math.hypot(s[holeIndex * BODY_STRIDE + OFF_CHI] ?? 0, s[holeIndex * BODY_STRIDE + OFF_CHI + 1] ?? 0, s[holeIndex * BODY_STRIDE + OFF_CHI + 2] ?? 0) : 0;
   const history = gasHistory(bodyId);
-  const sinceClosest = history && snapshot && Number.isFinite(history.closest) && history.closestAt < history.lastSeen ? snapshot.t - history.closestAt : null;
+  // About the pool's own hole, as the fluid measured it (Rev 2, review finding 7).
+  const sinceClosest = snapshot ? sinceClosestPass(pool, history, snapshot.t) : null;
   const budget = pool ? massBudget(pool, source?.energies(pool.id) ?? null) : null;
   const curve = pool && source ? source.fallback(pool.id, { bins: 28, tMin: undefined }) : null;
   const plot = pool && holeMass > 0 && starRadius > 0 ? ratePlot(curve, holeMass, spin, starMass, starRadius, sinceClosest) : null;
+  const closestAt = sinceClosest !== null && snapshot ? snapshot.t - sinceClosest : NaN;
+  const light = pool && source && snapshot && holeMass > 0 ? lightCurve(source.accretion(pool.id), holeMass, spin, closestAt, snapshot.t) : null;
+  // What the worker made of it: the hole's disk, fed by the gas (T22 Rev 2, the tde system).
+  const fedDisk = holeIndex >= 0 ? snapshot?.meta[holeIndex]?.disk ?? null : null;
   const rt = encounter?.tidalRadius ?? (holeMass > 0 && starMass > 0 && starRadius > 0 ? tidalRadius(holeMass, starMass, starRadius) : 0);
 
   return (
@@ -128,6 +159,24 @@ export function DisruptionView({ app }: { readonly app: AppServices }) {
           <p class="tde-note">Days since the closest pass across, solar masses a year up, both on log scales. Each point is gas whose orbit brings it back at that time; the grey line marks now.</p>
         </PanelSection>
       )}
+
+      {light && (
+        <PanelSection title="How fast the hole eats">
+          <RatePlot plot={light} label={`Rate at which the hole swallows the gas, in units of its Eddington rate, against days since the closest pass (${light.measured.length} points), with a t to the -5/3 line through the highest. At most about ${light.peak >= 10 ? light.peak.toFixed(0) : light.peak.toPrecision(2)} times the Eddington rate.`} />
+          <ul class="tde-legend">
+            <li><span class="tde-swatch tde-swatch--measured" />Swallowed, measured from the gas</li>
+            <li><span class="tde-swatch tde-swatch--law" />A t^-5/3 fall from the highest point</li>
+            <li><span class="tde-swatch tde-swatch--eddington" />The Eddington rate (1)</li>
+          </ul>
+          <DataList label="What the hole has eaten">
+            <DataRow label="Swallowed so far" value={app.format(light.totalSim, 'mass')} note={starMass > 0 ? `${(100 * light.totalSim / starMass).toFixed(1)} percent of the star` : undefined} />
+            {fedDisk && <DataRow label="Its disk is fed at" value={`about ${fedDisk.mdot >= 10 ? fedDisk.mdot.toFixed(0) : fedDisk.mdot.toPrecision(2)} times Eddington`} />}
+          </DataList>
+          <p class="tde-note">Gas that crosses the horizon, binned in time, over the rate at which the hole's light would reach the Eddington limit. The hole's disk is fed at this rate, smoothed over about one orbit at the ring. Days and rate on log scales.</p>
+        </PanelSection>
+      )}
+
+      <CoolingChoice />
 
       <PanelSection title="Camera">
         <div class="tde-row">

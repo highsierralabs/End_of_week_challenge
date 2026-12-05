@@ -10,7 +10,7 @@ owns:
   - tests/render/gas/
   - tests/ui/tde/
 depends: [T00, T01, T02, T03, T06, T12, T21, T22]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T23 Gas rendering and the disruption panel
@@ -102,6 +102,19 @@ winds into a disk, and a panel that shows what the debris is doing against what 
   by construction (`massBudget`) and read 50/50 bound and unbound in the run.
 - `npm run check:task -- T23`: PASS (5 files, 17 tests).
 
+## Check results, Rev 3 (2026-12-05)
+
+- `npm run check:task -- T23`: PASS (5 files, 23 tests).
+- Real app, `tde-tight-orbit`, screenshots in `shots/tde2/final-eff` (radiating) and
+  `shots/tde2/final-adi` (keeping its heat), looked at against Bonnerot et al. (2016) figs 2
+  (RI5e.8, thin narrow ring) and 5 and 8 (RA5e.8, thick torus): radiating, the stream winds into
+  thin red loops round the hole that close towards a ring at about 2 r_p; keeping its heat, the
+  gas turns blue-white and fills a cloud of about 65 M round the hole. The panel's light curve
+  shows the swallowing rate at about 1e3 to 1e4 times Eddington with its t^-5/3 line, "Swallowed
+  so far" about 1 percent of the star, and the hole's fed disk at 100 times Eddington (the cap).
+- Gas layer GPU time `scene:gas`: 0.2 to 0.5 ms radiating; 3 to 4.7 ms keeping its heat with the
+  camera inside the hot cloud (over the 2 ms of the Checks; it was not over before because no run
+  had filled the view with gas).
 ## Smoke checks for T17
 
 - Open `tde-star-torn-apart`; within 20 s the layer `gas` is enabled, `scene:gas` has a GPU time,
@@ -112,7 +125,24 @@ winds into a disk, and a panel that shows what the debris is doing against what 
 ## Revisions
 
 - **Rev 2 (build-out):** gas as a lensed volume in the ray march, with T04 rev 3. See
-  `BACKLOG.md`.
+  `BACKLOG.md`. (Not started.)
+
+- **Rev 3 (2026-12-05): the light curve, the cooling choice, the eating scene, and the second
+  review's findings 6 and 7.** With T22 Rev 3 (cooling, disk feed, accretion history) and T21 Rev 2.
+  - Panel (`DisruptionView.tsx`): "The gas's heat" (a segmented choice, `setCoolingMode`:
+    "Radiates its heat", the default, or "Keeps its heat") with a sentence saying which is shown;
+    "How fast the hole eats": the light curve (`lightCurve` in `model.ts`: T22's cumulative
+    swallowed mass differenced over 24 bins even in log time since the closest pass, over T03's
+    Eddington accretion rate, and a t^-5/3 line through the highest bin), the mass swallowed and
+    the hole's fed disk rate as the worker set it. `RatePlot` skips a first-return mark that is
+    not a number.
+  - Finding 6: the layer's pool references and the link's histories follow the worker's scene
+    number (`gasSceneOf`, `forgetGas`, `noteScene`) and are emptied on a frame without gas. Test:
+    two scenes with a body `star` of different radii; the second gets the fresh reference.
+  - Finding 7: the time since the closest pass is the fluid's own measurement about the pool's hole
+    (`PoolView.closestAt`, `sinceClosestPass`); the layer's history notes each pool's own hole.
+  - Scenario `tde-tight-orbit`: caption and blurb for eating (cooling shown, the other choice
+    named); warp ten orbits of the star in 60 s.
 
 ## Decision log
 
@@ -152,3 +182,16 @@ winds into a disk, and a panel that shows what the debris is doing against what 
   bound star's stream winds round the hole within hours of sim time.
 - 2026-12-04. Scenario orbits from T22's `parabolicApproach` (imported from `src/sph/orbits.ts`,
   which `src/sph/index.ts` does not export).
+- 2026-12-05. Rev 3: the light curve is drawn with the same plot as the return rate (`RatePlot`),
+  in Eddington units with the Eddington line at 1, and its t^-5/3 line through the highest bin,
+  not T21's fallback prediction: the scene that shows eating has a star that was already bound,
+  for which the parabolic prediction (first return after 41 days) does not hold.
+- 2026-12-05. Rev 3: the cooling choice lives in the panel, not in the scene: neither `Scene` nor
+  `ScenarioDef` (frozen) can carry it, so it is a page-wide choice (`src/sph/cooling.ts`) that
+  starts at "radiates its heat" for every scene and is kept across scene loads.
+- 2026-12-05. Rev 3: the "Render layer gas was switched off: Cannot access '_' before
+  initialization" seen once by the data agent: the likeliest cause is this unit's own mid-edit
+  layer.ts, where for a few minutes a `const holes` declared later in `draw` shadowed the layer's
+  `holes` array used earlier in it (tsc reported TS2448 at that moment; renamed `holeList`). A
+  scan of value imports found no import cycle through `src/render/gas`, `src/sph` or
+  `src/ui/tde`, and the production chunks import `main` only from lazily loaded ones.

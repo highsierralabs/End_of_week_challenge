@@ -348,6 +348,29 @@ describe('the artificial viscosity', () => {
     expect(Array.from(parting.acc)).toEqual(Array.from(quiet.acc));
   });
 
+  it('with shock heating radiated (Rev 2, efficient cooling) still pushes the pair apart but heats it only by p dV', () => {
+    // Bonnerot, Rossi, Lodato and Price (2016, arXiv:1501.04635, section 2): in the efficient
+    // cooling limit "every increase of thermal energy is instantaneously radiated away". Here the
+    // viscosity's heating is dropped; its force, and the reversible heating, are not.
+    const cooled = pair(0.4);
+    sphAccelerations(cooled, { selfGravity: false, hIterations: 0, shockHeating: 0 });
+    const adiabatic = pair(0.4);
+    sphAccelerations(adiabatic, { selfGravity: false, hIterations: 0 });
+    const inviscid = pair(0.4);
+    sphAccelerations(inviscid, { selfGravity: false, hIterations: 0, alpha: 0, beta: 0 });
+    expect(Array.from(cooled.acc)).toEqual(Array.from(adiabatic.acc));
+    expect(cooled.dudt[0]).toBeCloseTo(inviscid.dudt[0]!, 14);
+    expect(adiabatic.dudt[0]!).toBeGreaterThan(cooled.dudt[0]!);
+    // Energy: conserved by the adiabatic pair, lost (radiated) by the cooled one.
+    const rate = (s: SphState): number => s.mass[0]! * (s.vel[0]! * s.acc[0]! + s.dudt[0]!) + s.mass[1]! * (s.vel[3]! * s.acc[3]! + s.dudt[1]!);
+    expect(rate(adiabatic)).toBeCloseTo(0, 12);
+    expect(rate(cooled)).toBeLessThan(0);
+    // Half kept is half the shock heating.
+    const half = pair(0.4);
+    sphAccelerations(half, { selfGravity: false, hIterations: 0, shockHeating: 0.5 });
+    expect(half.dudt[0]! - inviscid.dudt[0]!).toBeCloseTo(0.5 * (adiabatic.dudt[0]! - inviscid.dudt[0]!), 14);
+  });
+
   it('is switched off by the Balsara factor in a pure rotation and left on in a compression', () => {
     // Springel 2005 (arXiv:astro-ph/0505010), eq. 17: f = |div v| / (|div v| + |curl v|).
     const spin = lattice(7, (x, y) => [-0.2 * y, 0.2 * x, 0]);

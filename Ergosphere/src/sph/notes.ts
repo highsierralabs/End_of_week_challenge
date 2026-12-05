@@ -10,6 +10,9 @@ import { type PhysicsNote, type Source } from '../contracts/notes';
 const TEJEDA_2017: Source = { cite: 'Tejeda, Gafton, Rosswog and Miller 2017', where: 'Monthly Notices of the Royal Astronomical Society 469, 4483', arxiv: '1701.00303' };
 const GUILLOCHON_2013: Source = { cite: 'Guillochon and Ramirez-Ruiz 2013', where: 'Astrophysical Journal 767, 25', arxiv: '1206.2350' };
 const PRICE_2012: Source = { cite: 'Price 2012', where: 'Journal of Computational Physics 231, 759', arxiv: '1012.1885' };
+const LODATO_2009: Source = { cite: 'Lodato, King and Pringle 2009', where: 'Monthly Notices of the Royal Astronomical Society 392, 332', arxiv: '0810.1288' };
+const BONNEROT_2016: Source = { cite: 'Bonnerot, Rossi, Lodato and Price 2016', where: 'Monthly Notices of the Royal Astronomical Society 455, 2253, sections 2 and 3.2', arxiv: '1501.04635' };
+const PRICE_2024: Source = { cite: 'Price, Liptai, Mandel, Shepherd, Lodato and Levin 2024', where: 'Astrophysical Journal Letters (2024), arXiv:2404.09381', arxiv: '2404.09381' };
 
 export const notes: PhysicsNote[] = [
   {
@@ -29,5 +32,39 @@ export const notes: PhysicsNote[] = [
       'Whether a core survives is judged by an estimate of which gas is bound to itself, so a core of a few percent of the star may be called destroyed when it is not.',
     ],
     sources: [TEJEDA_2017, PRICE_2012, GUILLOCHON_2013],
+  },
+  {
+    id: 'gas-cooling',
+    feature: 'fluid',
+    title: 'Does the gas keep its heat?',
+    order: 61,
+    body: [
+      'Where the returning stream strikes the gas still falling in, the collision turns motion into heat. What the gas does with that heat decides what the hole is fed. Simulations bracket it with two limits, and the disruption panel lets you pick one.',
+      'Radiates its heat (shown unless you choose otherwise): the heat a shock makes is radiated at once, so each bit of gas keeps the entropy it started with. The collisions then only take motion away, the orbits shrink and round off, and the gas winds into a thin ring at about twice the closest distance, from which it is eaten. This is the choice that shows how a hole comes to eat a star, which is why it is the default.',
+      'Keeps its heat: every bit of shock heat stays in the gas, as in the first version of this fluid. The gas then puffs up into a thick, hot cloud round the hole instead of a ring.',
+      'Real gas lies between the two, closer to radiating when it is dense and opaque enough to glow but not so opaque that the light is trapped. In both, a ring needs several orbits of the star to settle, and the collisions force such small time steps that the gas takes many minutes to get there here.',
+    ].join('\n\n'),
+    approximations: [
+      'Radiated heat is simply removed: no light is followed, it pushes on nothing and it heats nothing else.',
+      'The two choices are the limits simulations use, not a model of how fast real debris cools.',
+      'With 16,384 particles at most, the ring is a few particles thick, so how thin it gets is set by the resolution, not by the physics.',
+    ],
+    sources: [BONNEROT_2016, PRICE_2024],
+  },
+  {
+    id: 'gas-feeds-disk',
+    feature: 'fluid',
+    title: 'How fast the hole eats, and its disk',
+    order: 62,
+    body: [
+      'Every particle that crosses the horizon is counted. The disruption panel turns the count into a rate and divides it by the Eddington rate, the rate whose light would push on the gas as hard as the hole pulls. Fed straight from returning gas, the rate falls about as t to the -5/3 after its peak, the same law the returning gas follows.',
+      'The hole\'s disk follows that rate, smoothed over about one orbit at the ring: a hole that had no disk gains one while it eats at more than 1 percent of its Eddington rate and loses it again below 0.3 percent; a hole with a disk has it fed above its own rate. Its outer edge is put at the ring, about twice the closest distance.',
+    ].join('\n\n'),
+    approximations: [
+      'The disk is the thin, steady disk of the picture, made brighter by the rate; the real flow round a freshly fed hole is thick and far from steady.',
+      'The disk is not fed through a viscous disk: it follows what crosses the horizon, smoothed over one orbit, so it rises and falls faster than a real one would.',
+      'Rates above 100 times Eddington are shown as 100, the most a scene can hold.',
+    ],
+    sources: [BONNEROT_2016, LODATO_2009],
   },
 ];

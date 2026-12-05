@@ -149,12 +149,19 @@ export type Fate = (typeof FATES)[number];
  * Approximate throughout: the thresholds are for parabolic orbits and Newtonian tides, and a
  * giant, whose dense core no single polytrope describes, in truth always keeps its core
  * (MacLeod, Guillochon and Ramirez-Ruiz 2012).
+ *
+ * `plunges`, when given, is what an integration of the real orbit found: true when it reached
+ * the horizon, false when it turned round at `periapsis`. It replaces the marginally-bound test,
+ * which holds only for orbits that come from rest far away: an unbound orbit (energy above its
+ * rest mass) can turn round inside that radius (Rev 2, 2026-12-05: a unit hole and a body at
+ * x = 8, v = (-0.6547, 0.5770, 0) turns at 3.5 M and was called swallowed).
  */
-export function fate(star: TidalStar, hole: KerrHole, periapsis: number, sense: Sense = 1): Fate {
+export function fate(star: TidalStar, hole: KerrHole, periapsis: number, sense: Sense = 1, plunges?: boolean): Fate {
   const rt = tidalRadius(hole.mass, star.mass, star.radius);
   if (!(rt > 0)) return 'untouched';
   const rp = periapsis > 0 ? periapsis : 0;
-  if (rp <= marginallyBoundRadius(hole, sense)) return rt > horizonRadius(hole) ? 'disrupted' : 'swallowed-whole';
+  const plunge = plunges === undefined ? rp <= marginallyBoundRadius(hole, sense) : plunges || !(rp > 0);
+  if (plunge) return rt > horizonRadius(hole) ? 'disrupted' : 'swallowed-whole';
   const beta = rt / rp;
   const { onset, full } = betaThresholds(star.polytrope);
   if (beta < onset) return 'untouched';

@@ -10,7 +10,7 @@
 // history is written by the layer, once per frame, because the layer sees every snapshot and
 // the panel may be closed.
 import { type Vec3 } from '../../contracts/math';
-import { type FluidScale, type PoolView } from '../../sph/index';
+import { type AccretionHistory, type FluidScale, type PoolView } from '../../sph/index';
 import { type FallbackCurve, type FallbackOptions } from '../../physics/tidal/index';
 
 /** The part of T22's `Fluid` the gas needs: it is that object, narrowed. */
@@ -20,6 +20,8 @@ export interface GasSource {
   pools(): PoolView[];
   energies(poolId: string): { energy: Float64Array; mass: Float64Array; holeMass: number } | null;
   fallback(poolId: string, options?: FallbackOptions): FallbackCurve | null;
+  /** What the holes have swallowed of a pool over time (T22 Rev 2), for the light curve. */
+  accretion(poolId: string): AccretionHistory | null;
 }
 
 let source: GasSource | null = null;
@@ -63,6 +65,19 @@ export function gasHistories(): GasHistory[] {
 /** Forget everything: a new scene. */
 export function clearGasHistory(): void {
   histories.clear();
+}
+
+let historyScene: number | null = null;
+
+/**
+ * The worker's scene number (T22's `TdeExtra.scene`) of the frame being drawn: when it changes,
+ * every history goes. Pool ids are body ids, the same from one load to the next, and a reload
+ * need not run time backwards (Rev 2, review finding 6). Null (no tde system) changes nothing.
+ */
+export function noteScene(scene: number | null): void {
+  if (scene === null || scene === historyScene) return;
+  if (historyScene !== null) histories.clear();
+  historyScene = scene;
 }
 
 /**

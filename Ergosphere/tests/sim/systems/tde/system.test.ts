@@ -10,7 +10,8 @@ import { R_SUN_M, SIM_LENGTH_M } from '../../../../src/contracts/units';
 import { tidalRadius } from '../../../../src/physics/tidal/index';
 import { SimCore } from '../../../../src/sim/core/core';
 import { TDE_SYSTEM_ID, type TdeExtra, type TdePayload, type TdePoolReport } from '../../../../src/sim/systems/tde/protocol';
-import { WATCH_RADII, systems } from '../../../../src/sim/systems/tde/system';
+import { FED_DISK_KELVIN, FEED_STEP, WATCH_RADII, systems } from '../../../../src/sim/systems/tde/system';
+import { eddingtonAccretionRate } from '../../../../src/physics/disk/flux';
 import { parabolicApproach } from '../../../../src/sph/orbits';
 
 const SUN_RADIUS = R_SUN_M / SIM_LENGTH_M;
@@ -154,6 +155,28 @@ describe('a star thrown at a hole of a million solar masses at beta = 1', () => 
     expect(ghostOf(snap, 'star')).toBe(false);
   });
 
+  it('is held from the moment it is asked for, so an advance that crosses the hole cannot capture it before the gas starts (Rev 2, review finding 1)', () => {
+    // A star falling straight in (beta = 0): one advance runs from outside the watch radius to
+    // well past the hole. Before Rev 2 the reply carried both `resolve-star` and `capture`, and
+    // the main thread then found no body to seed.
+    const { core, events, tidal } = coreWith(1e6, 0);
+    report(core, { kind: 'ready', available: true });
+    let snap = advance(core, 0.01 * TD, events);
+    snap = advance(core, snap.t + 40 * TD, events);
+    expect(events.some((x) => x.type === 'resolve-star')).toBe(true);
+    expect(events.some((x) => x.type === 'capture' && x.bodyId === 'star')).toBe(false);
+    expect(indexOfBody(snap, 'star')).toBeGreaterThanOrEqual(0);
+    const waiting = extraOf(snap).resolving.find((r) => r.bodyId === 'star');
+    expect(waiting).toBeDefined();
+    // The seed state is from the moment of resolution, inside the watch radius and outside the horizon.
+    expect(Math.hypot(...waiting!.pos)).toBeLessThan(WATCH_RADII * tidal * 1.01);
+    expect(Math.hypot(...waiting!.pos)).toBeGreaterThan(2e6);
+    // Refused: let go again, an ordinary point once more.
+    report(core, { kind: 'refused', scene: extraOf(snap).scene, bodyId: 'star', reason: 'no room' });
+    snap = advance(core, snap.t + 0.01 * TD, events);
+    expect(extraOf(snap).resolving.length).toBe(0);
+  });
+
   it('is never turned into gas by a fluid that says it cannot take stars', () => {
     const { core, events, tidal } = coreWith(1e6, 1);
     report(core, { kind: 'ready', available: false });
@@ -161,6 +184,89 @@ describe('a star thrown at a hole of a million solar masses at beta = 1', () => 
     expect(extraOf(snap).heard).toBe(true);
     expect(extraOf(snap).fluid).toBe(false);
     expect(events.some((x) => x.type === 'resolve-star')).toBe(false);
+  });
+});
+
+describe('a gas cloud thrown at a hole (backlog A12)', () => {
+  it('is watched like a star and turned into gas when it comes within the watch radius', () => {
+    // The throw tool's starting cloud (src/interact/kinds.ts DEFAULT_CLOUD): 1e-5 solar masses, 50 au, 1e4 K.
+    const AU = 1.495978707e11 / SIM_LENGTH_M;
+    const holeMass = 4.3e6;
+    const cloud = { mass: 1e-5, radius: 50 * AU };
+    const tidal = tidalRadius(holeMass, cloud.mass, cloud.radius);
+    const s = parabolicApproach({ mass: holeMass, chi: [0, 0, 0], pos: [0, 0, 0], vel: [0, 0, 0] }, 3.3 * tidal, tidal / 2)!;
+    const bodies: Body[] = [
+      { kind: 'blackhole', id: 'hole', name: 'Hole', mass: holeMass, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0], disk: null },
+      { kind: 'cloud', id: 'cloud', name: 'Gas cloud', mass: cloud.mass, radius: cloud.radius, pos: s.pos, vel: s.vel, temperature: 1e4 },
+    ];
+    const core = new SimCore({ systems });
+    core.handle({ type: 'load', scene: { ...emptyScene('Test'), bodies } });
+    report(core, { kind: 'ready', available: true });
+    const events: SimEvent[] = [];
+    const step = 0.002 * Math.sqrt(tidal ** 3 / holeMass);
+    let snap = advance(core, step, events);
+    for (let k = 0; k < 2000 && !events.some((e) => e.type === 'resolve-star'); k++) snap = advance(core, snap.t + step, events);
+    const e = extraOf(snap).encounters.find((x) => x.bodyId === 'cloud')!;
+    expect(e.fate).toBe('disrupted');
+    expect(events.filter((x) => x.type === 'resolve-star' && x.bodyId === 'cloud').length).toBe(1);
+    expect(ghostOf(snap, 'cloud')).toBe(true);
+    expect(extraOf(snap).resolving.some((r) => r.bodyId === 'cloud')).toBe(true);
+  });
+});
+
+describe('the hole\'s disk fed by the gas (Rev 2, backlog B4)', () => {
+  it('appears on a hole without one while it swallows gas, follows the rate in Eddington units, and goes when the meal is over', () => {
+    const { core, events, tidal } = coreWith(1e6, 1);
+    report(core, { kind: 'ready', available: true });
+    let snap = runToWatch(core, events, tidal);
+    const holeIndex = (s: SimSnapshot) => indexOfBody(s, 'hole');
+    expect(snap.meta[holeIndex(snap)]!.disk).toBeNull();
+    // The smoothing time is one orbit at twice the closest approach (Bonnerot et al. 2016, eq. 12,
+    // (1 + e) r_p, with e = 1): r = 2 r_t at beta = 1.
+    const ring = 2 * tidal;
+    const tau = 2 * Math.PI * Math.sqrt(ring ** 3 / 1e6);
+    const edd = eddingtonAccretionRate(1e6, 0);
+    const scene = extraOf(snap).scene;
+    const step = tau / 20;
+    // Fed at 50 times the Eddington rate for four smoothing times.
+    for (let k = 0; k < 80; k++) {
+      const r: TdePoolReport = { poolId: 'star', t: snap.t, accreted: [{ holeId: 'hole', mass: 50 * edd * step, angMom: [0, 0, 0] }], bound: 0.5, unbound: 0.4, com: [tidal, 0, 0], comVel: [0, 0, 0], retired: false, absorbed: [], condensed: null, coreMass: 0 };
+      report(core, { kind: 'pools', scene, reports: [r] });
+      snap = advance(core, snap.t + step, events);
+    }
+    const disk = snap.meta[holeIndex(snap)]!.disk!;
+    expect(disk).not.toBeNull();
+    // An exponential average after four of its times holds 1 - e^-4 = 0.98 of the rate; rewrites come in steps of 10 percent.
+    expect(disk.mdot).toBeGreaterThan(50 * 0.98 / FEED_STEP);
+    expect(disk.mdot).toBeLessThan(50 * FEED_STEP);
+    // Twice the geodesic periapsis, which the scene set to the tidal radius to about 1e-4.
+    expect(Math.abs(disk.outer / (ring / 1e6) - 1)).toBeLessThan(1e-3);
+    expect(disk.displayKelvin).toBe(FED_DISK_KELVIN);
+    // Nothing more is swallowed: the rate falls as e^(-t / tau) and the gained disk goes below FEED_OFF.
+    for (let k = 0; k < 40 && snap.meta[holeIndex(snap)]!.disk !== null; k++) snap = advance(core, snap.t + tau / 2, events);
+    expect(snap.meta[holeIndex(snap)]!.disk).toBeNull();
+  });
+
+  it('brightens a hole\'s own disk and gives it back unchanged afterwards', () => {
+    const { core, events, tidal } = coreWith(1e6, 1);
+    const own = { mdot: 0.1, outer: 30, displayKelvin: 5500 };
+    core.handle({ type: 'editBody', id: 'hole', patch: { disk: own } });
+    report(core, { kind: 'ready', available: true });
+    let snap = runToWatch(core, events, tidal);
+    const tau = 2 * Math.PI * Math.sqrt((2 * tidal) ** 3 / 1e6);
+    const edd = eddingtonAccretionRate(1e6, 0);
+    const scene = extraOf(snap).scene;
+    for (let k = 0; k < 60; k++) {
+      const r: TdePoolReport = { poolId: 'star', t: snap.t, accreted: [{ holeId: 'hole', mass: 5 * edd * (tau / 20), angMom: [0, 0, 0] }], bound: 0.5, unbound: 0.4, com: [tidal, 0, 0], comVel: [0, 0, 0], retired: false, absorbed: [], condensed: null, coreMass: 0 };
+      report(core, { kind: 'pools', scene, reports: [r] });
+      snap = advance(core, snap.t + tau / 20, events);
+    }
+    const fed = snap.meta[indexOfBody(snap, 'hole')]!.disk!;
+    expect(fed.mdot).toBeGreaterThan(4);
+    expect(fed.outer).toBe(30);
+    expect(fed.displayKelvin).toBe(5500);
+    for (let k = 0; k < 40; k++) snap = advance(core, snap.t + tau / 2, events);
+    expect(snap.meta[indexOfBody(snap, 'hole')]!.disk).toEqual(own);
   });
 });
 

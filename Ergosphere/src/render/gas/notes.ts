@@ -23,13 +23,13 @@ export const notes: PhysicsNote[] = [
     order: 60,
     body: [
       'When a star is pulled apart its gas is drawn as glowing particles. At first they still sit together as the star. As it passes the hole they stretch into a long, thin stream: the half nearer the hole is bound to it and swings out and back, the far half leaves for good, so the stream grows longer by the hour.',
-      'The bound gas comes back to the hole first at its head, then the rest along the stream. Close to the hole its orbit is swung round, because the hole\'s gravity there is stronger than Newton\'s law gives, so the returning gas crosses the stream that is still falling in and crashes into it. That is where the gas heats up and turns from orange to blue. Over many returns the heated gas winds round the hole into a thick, hot cloud and ring.',
+      'The bound gas comes back to the hole first at its head, then the rest along the stream. Close to the hole its orbit is swung round, because the hole\'s gravity there is stronger than Newton\'s law gives, so the returning gas crosses the stream that is still falling in and crashes into it. That is where the gas heats up. What happens next depends on the gas\'s heat (the choice in the disruption panel, explained in the note on it): if it radiates that heat, the stream winds into thin loops that close into a ring at about twice the closest distance; if it keeps it, the gas turns from orange to blue and puffs up into a thick, hot cloud.',
       'For a star like the Sun and a hole of a million solar masses the first gas comes back about a month after the pass. In the scene "A star on a tight orbit" the star was already bound to the hole, so its gas comes back within hours and the winding can be watched in a visit.',
       'The disruption panel shows how fast the gas is coming back against the simple law that the rate falls off as the time to the power -5/3, and where the star\'s mass has gone: still a star, coming back, leaving, or swallowed.',
     ].join('\n\n'),
     approximations: [
       'Each particle is drawn as a soft round spot the size of the gas it stands for; the real stream is far thinner than 16,384 particles can show, so the stream looks beaded and too wide.',
-      'The gas is not cooled by its own light. Gas that is heated where the stream strikes itself stays hot and puffs up into a cloud, as in simulations without cooling; real gas that cools settles into a thinner ring.',
+      'Cooling is one of two limits, chosen in the panel: all the heat of a collision radiated at once, or none of it. Real gas lies between.',
       'The return rate is worked out as if every particle now moved freely on a closed orbit about the hole.',
     ],
     sources: [PRICE_2024, BONNEROT_2016, HAYASAKI_2013, LODATO_2009],
@@ -74,11 +74,11 @@ export const notes: PhysicsNote[] = [
     title: 'What the gas simulation leaves out',
     order: 90,
     body: [
-      'The gas here feels its own pressure, its own gravity and the exact gravity of the hole. It does not feel light: in a real disruption the light of the hot gas pushes on it and can blow much of it away, and the gas cools by shining. It has no magnetic fields, which in a real disk let gas fall inwards. And the gas is not drawn as a volume that bends light itself.',
+      'The gas here feels its own pressure, its own gravity and the exact gravity of the hole. It does not feel light: in a real disruption the light of the hot gas pushes on it and can blow much of it away. Its cooling by shining is one of two limits you choose (all the heat of a collision radiated at once, or none), not a model of the light. It has no magnetic fields, which in a real disk let gas fall inwards. And the gas is not drawn as a volume that bends light itself.',
       'So the picture shows how the debris moves, not how a real disruption looks through a telescope, which is a flare of ultraviolet and X-ray light that rises over weeks and fades over months.',
     ].join('\n\n'),
     approximations: [
-      'No radiation pressure, no cooling by radiation, no magnetic fields.',
+      'No radiation pressure and no magnetic fields; cooling only as one of two limits.',
       'Gas particles are drawn as splats over the picture, not ray traced as a volume (a later version may).',
     ],
     sources: [PRICE_2024, BONNEROT_2016],

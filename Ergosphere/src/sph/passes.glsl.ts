@@ -307,6 +307,9 @@ uniform float u_G;
 // Artificial viscosity strengths and the relaxation drag.
 uniform vec3 u_viscosity;
 uniform int u_fluidForces;
+// The share of the artificial viscosity's heating the gas keeps: 1 is adiabatic, 0 radiates all
+// of it at once (Rev 2, the "efficient cooling" limit; sphViscosity's shockHeating option).
+uniform float u_shockHeat;
 // Bit k set: this pool is light enough to move on hole k's geodesics.
 uniform int u_poolGeodesic[SPH_MAX_POOLS];
 uniform float u_accMax;
@@ -385,6 +388,7 @@ void main() {
   vec3 accH = vec3(0.0);
   vec3 accG = vec3(0.0);
   float dudt = 0.0;
+  float dudtShock = 0.0;
   float phi = 0.0;
   if (u_fluidForces == 1) {
     for (int k = 0; k < SPH_MAX_POOLS; k++) {
@@ -432,7 +436,7 @@ void main() {
               visc *= 0.5 * (coefA.w + coefB.w);
               float grad = 0.5 * (dWa + dWb);
               pair -= visc * grad * ir;
-              dudt += mb * 0.5 * visc * grad * vdotr * ir;
+              dudtShock += mb * 0.5 * visc * grad * vdotr * ir;
               vsig = max(vsig, alphaSignal * ca - beta * vr);
             }
             accH += (mb * pair) * d;
@@ -447,6 +451,8 @@ void main() {
     }
     phi += ma * sphGravPotential(0.0, ha);
   }
+  // The reversible (p dV) heating always; the shock heating as far as the gas keeps it.
+  dudt += u_shockHeat * dudtShock;
   vec3 accFluid = accH + u_G * accG - u_viscosity.z * va.xyz;
   phi *= u_G;
 
@@ -467,7 +473,13 @@ void main() {
   vec3 vNew = vh.xyz + half_dt * acc;
   float uNew = max(0.0, vh.w + half_dt * dudt);
   float hNew = clamp(densA.z, u_hLimits.x, u_hLimits.y);
-  if (!sphFinite(acc) || !sphFinite(vNew) || isnan(dudt) || isinf(dudt) || isnan(uNew) || isnan(hNew) || isnan(phi) || isinf(phi)) {
+  // A particle pushed to light speed or past it (Rev 3): only the Newtonian pressure of very hot gas
+  // can do that, no timelike geodesic outside the horizon has a Kerr-Schild coordinate speed of 1
+  // or more, and T02's geodesic acceleration is not defined there. It is buried and counted as
+  // lost, as a number that stopped being finite is; left alive it heated its neighbours past
+  // light speed in turn (seen in tde-tight-orbit with the gas keeping its heat, 2026-12-05).
+  bool superluminal = dot(vNew, vNew) >= 1.0;
+  if (superluminal || !sphFinite(acc) || !sphFinite(vNew) || isnan(dudt) || isinf(dudt) || isnan(uNew) || isnan(hNew) || isnan(phi) || isinf(phi)) {
     o_pos = vec4(pa.xyz, float(${DEAD_NOT_FINITE}));
     o_vel = vh;
     o_acc = vec4(0.0);

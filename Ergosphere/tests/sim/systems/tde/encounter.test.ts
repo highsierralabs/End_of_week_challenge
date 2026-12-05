@@ -49,6 +49,14 @@ describe('the geodesic periapsis', () => {
     const s = parabolicApproach({ mass: 1, chi: [0, 0, 0], pos: [0, 0, 0], vel: [0, 0, 0] }, 300, 0)!;
     expect(geodesicPeriapsis([300, 0, 0], [s.vel[0], s.vel[1], s.vel[2]], 1, 0)).toBe(0);
   });
+  it('of an unbound orbit can lie inside the marginally bound radius and still turn round (Rev 2, review finding 4)', () => {
+    // The reviewer's case: unit hole, x = 8, v = (-0.6546799153, 0.5769614465, 0). Speed 0.873 c,
+    // far above escape at 8 M, so the marginally bound radius (4 M, Bardeen, Press and Teukolsky
+    // 1972, which is for orbits with E = 1) does not bound its turning point.
+    const rp = geodesicPeriapsis([8, 0, 0], [-0.6546799153, 0.5769614465, 0], 1, 0);
+    expect(rp).toBeGreaterThan(3.4);
+    expect(rp).toBeLessThan(3.6);
+  });
   it('is close to Kepler\'s far from the hole', () => {
     const s = parabolicApproach({ mass: 1, chi: [0, 0, 0.9], pos: [0, 0, 0], vel: [0, 0, 0] }, 2e4, 2000)!;
     const newton = newtonPeriapsis(s.pos, s.vel, 1);

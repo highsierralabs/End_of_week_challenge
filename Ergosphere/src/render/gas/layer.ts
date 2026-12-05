@@ -23,8 +23,8 @@ import { createBodyInstances, lensingHoles } from '../bodies/pack';
 import { createFlatView, setFlatView } from '../bodies/view';
 import { HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK } from '../pipeline/index';
 import { GAS_CHUNK, GAS_COMPOSITE_FRAG, GAS_FRAG, GAS_KEY_FRAG, GAS_VERT } from './gas.glsl';
-import { gasSource, noteGas, gasHistory } from './link';
-import { createGasMemory, createGasUniforms, packGas, type GasPool } from './pack';
+import { gasSource, noteGas, noteScene, gasHistory } from './link';
+import { createGasMemory, createGasUniforms, forgetGas, gasSceneOf, packGas, type GasPool } from './pack';
 import { KELVIN_PER_C2, emissivityLaw } from './physics';
 
 /** The id other features ask `has()` about. */
@@ -129,7 +129,10 @@ function createGas(gfx: Gfx): RenderLayer {
     draw(ctx: FrameContext): void {
       const fluid = ctx.fluid;
       gasStats.drawn = false;
+      // A new scene of the worker: the last one's histories and references go (Rev 2, review finding 6).
+      noteScene(gasSceneOf(ctx.snapshot));
       if (!fluid || fluid.count <= 0) {
+        forgetGas(memory, ctx.snapshot);
         gasStats.splats = 0;
         gasStats.pools = 0;
         return;
@@ -148,11 +151,16 @@ function createGas(gfx: Gfx): RenderLayer {
         source,
         resolvedAt: (id) => gasHistory(id)?.resolvedAt ?? null,
       });
-      // The history the panel reads: when each body became gas and when it passed closest to
-      // the heaviest hole.
-      const heaviest = holesOf(ctx.snapshot)[0] ?? null;
-      const hole = heaviest ? { id: heaviest.id, pos: heaviest.hole.pos } : null;
-      for (const p of pools) noteGas(p.bodyId, ctx.snapshot.t, p.com, hole);
+      // The history the panel reads: when each body became gas and when it passed closest to its
+      // own hole (the fluid's pool says which; the heaviest only without the link; Rev 2, review
+      // finding 7). The panel prefers the fluid's own measurement (PoolView.closestAt).
+      const holeList = holesOf(ctx.snapshot);
+      const views = source ? source.pools() : [];
+      for (const p of pools) {
+        const holeId = views.find((v) => v.id === p.poolId)?.holeId ?? holeList[0]?.id ?? null;
+        const h = holeList.find((x) => x.id === holeId) ?? null;
+        noteGas(p.bodyId, ctx.snapshot.t, p.com, h ? { id: h.id, pos: h.hole.pos } : null);
+      }
       gasStats.pools = pools.length;
       gasStats.splats = fluid.count;
       if (pools.length === 0) return;

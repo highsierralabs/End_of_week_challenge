@@ -163,12 +163,14 @@ export const scenarios: ScenarioDef[] = [
   {
     id: 'tde-tight-orbit',
     title: 'A star on a tight orbit',
-    caption: 'A star already bound to the hole is torn apart, and its stream winds into a ring within hours.',
-    blurb: 'A star like the Sun on a stretched orbit round a hole of a million solar masses, passing at about 9 gravitational radii, a fifth of its tidal radius. Stars do not usually arrive on such orbits; simulations use this one (after Bonnerot and colleagues, 2016) because the gas comes back within hours instead of a month. So close in, each pass swings the stream round by most of a right angle, the returning gas crashes into the gas still falling in, glows where it strikes, and within a few orbits gathers into a thick, hot ring round the hole. The hole and the star are not real objects.',
+    caption: 'How a hole eats a star: a bound star is torn apart, and its stream winds round the hole and feeds it.',
+    blurb: 'A star like the Sun on a stretched orbit round a hole of a million solar masses, passing at about 9 gravitational radii, a fifth of its tidal radius. Stars do not usually arrive on such orbits; simulations use this one (after Bonnerot and colleagues, 2016) because the gas comes back within hours instead of a month. So close in, each pass swings the stream round by most of a right angle, and the returning gas crashes into the gas still falling in. Shown with the gas radiating the heat of those collisions, so the stream winds into thin loops round the hole that close towards a ring at about twice the closest distance, and the hole starts to eat: the disruption panel shows the rate against the Eddington rate, and the hole gains a disk while it feeds. Choose "keeps its heat" in the panel to see the gas puff up into a hot cloud instead. The collisions need tiny time steps, so time runs slowly once they begin. The hole and the star are not real objects.',
     group: 'disruption',
     order: 105,
     needs: ['tde'],
-    warp: warpOver(8 * 2 * Math.PI * Math.sqrt(Math.pow(tidalRadius(1e6, 1, SUN_RADIUS) / 5 / 0.2, 3) / 1e6), 120),
+    // Ten orbits of the star in about a minute (Rev 2): the ring of Bonnerot et al.'s model RI5e.8
+    // settles by about eight. The gas holds time back below this while it needs small steps.
+    warp: warpOver(10 * 2 * Math.PI * Math.sqrt(Math.pow(tidalRadius(1e6, 1, SUN_RADIUS) / 5 / 0.2, 3) / 1e6), 60),
     build: buildEccentric,
   },
   {

@@ -76,8 +76,9 @@ export interface PoolSums {
   /** Angular momentum about the pool's hole (or the anchor), all gas and bound gas outside the core. */
   readonly angMom: [number, number, number];
   readonly angMomBound: [number, number, number];
-  /** The largest stable step of any of its particles. */
+  /** The largest stable step of any of its particles, and the texel that sets it (-1: none). */
   dtMin: number;
+  dtMinAt: number;
   /** The self-bound core: particles, mass in sim units, centre and velocity. */
   coreCount: number;
   coreMassSim: number;
@@ -97,7 +98,7 @@ const tally = (): Tally => ({ rest: 0, mass: 0, vector: [0, 0, 0] });
 export function createPoolSums(holeSlots: number, bodySlots: number): PoolSums {
   return {
     alive: 0, massSim: 0, boundSim: 0, unboundSim: 0, com: [0, 0, 0], comVel: [0, 0, 0], kinetic: 0, thermal: 0, potential: 0,
-    momentum: [0, 0, 0], angMom: [0, 0, 0], angMomBound: [0, 0, 0], dtMin: Infinity, coreCount: 0, coreMassSim: 0, corePos: [0, 0, 0], coreVel: [0, 0, 0],
+    momentum: [0, 0, 0], angMom: [0, 0, 0], angMomBound: [0, 0, 0], dtMin: Infinity, dtMinAt: -1, coreCount: 0, coreMassSim: 0, corePos: [0, 0, 0], coreVel: [0, 0, 0],
     byHole: Array.from({ length: holeSlots }, tally), byBody: Array.from({ length: bodySlots }, tally), escapedSim: 0, lostSim: 0, removedSim: 0,
   };
 }
@@ -111,6 +112,7 @@ function clearSums(s: PoolSums): void {
   s.thermal = 0;
   s.potential = 0;
   s.dtMin = Infinity;
+  s.dtMinAt = -1;
   s.coreCount = 0;
   s.coreMassSim = 0;
   s.escapedSim = 0;
@@ -241,7 +243,10 @@ export function reducePools(input: ReduceInput, pools: readonly ReducePool[], fi
         deepest = i;
       }
       const dt = aux[at]!;
-      if (dt < s.dtMin) s.dtMin = dt;
+      if (dt < s.dtMin) {
+        s.dtMin = dt;
+        s.dtMinAt = i;
+      }
       // Orbital energy and angular momentum about the pool's hole (the anchor when there is none).
       const rx = x - hx;
       const ry = y - hy;

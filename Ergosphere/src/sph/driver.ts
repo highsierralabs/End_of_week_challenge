@@ -11,6 +11,7 @@ import { type SimCommand, type SimSnapshot, BODY_STRIDE, OFF_MASS, OFF_POS, OFF_
 import { type SphPoolSpec } from '../contracts/sph';
 import { sampleCloud, sampleStar, type ParticleSet } from '../physics/tidal/index';
 import { TDE_SYSTEM_ID, type TdeExtra, type TdePayload, type TdeResolving } from '../sim/systems/tde/protocol';
+import { coolingMode, shockHeatingOf, type CoolingMode } from './cooling';
 import { type Fluid, type StepResult } from './fluid';
 import { particlesFor } from './layout';
 
@@ -31,6 +32,8 @@ export interface TdeDriverOptions {
   readonly seed?: number;
   /** Particles to ask for when a body is resolved. Default: `particlesFor` the fluid's capacity and the scene's stars and clouds. */
   readonly particles?: (snapshot: SimSnapshot, bodyId: string) => number;
+  /** Where the cooling choice comes from (Rev 2). Default: the shared choice of cooling.ts, which the disruption panel sets. */
+  readonly cooling?: () => CoolingMode;
 }
 
 export interface TdeDriver {
@@ -133,6 +136,8 @@ export function createTdeDriver(fluid: Fluid, send: (command: SimCommand) => voi
           }
         }
       }
+      // The visitor's cooling choice (cooling.ts), from the next substep on.
+      fluid.setShockHeating(shockHeatingOf((options.cooling ?? coolingMode)()));
       const result = fluid.step(snapshot, wallBudgetMs, until);
       for (const refusal of fluid.refusals()) {
         const payload: TdePayload = { kind: 'refused', scene: scene ?? -1, bodyId: refusal.bodyId, reason: refusal.reason };

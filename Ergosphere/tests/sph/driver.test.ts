@@ -12,7 +12,8 @@ const bodies: Body[] = [
   { kind: 'star', id: 'star', name: 'Star', mass: 1, radius: 4.7e5, pos: [1e8, 0, 0], vel: [0, 0.1, 0], teff: 5772, polytrope: 1.5 },
 ];
 
-function stub(available = true): { fluid: Fluid; resolved: SphPoolSpec[]; queue: TdePoolReport[]; resets: number[] } {
+function stub(available = true): { fluid: Fluid; resolved: SphPoolSpec[]; queue: TdePoolReport[]; resets: number[]; kept: number[] } {
+  const kept: number[] = [];
   const resolved: SphPoolSpec[] = [];
   const queue: TdePoolReport[] = [];
   const resets: number[] = [];
@@ -30,8 +31,9 @@ function stub(available = true): { fluid: Fluid; resolved: SphPoolSpec[]; queue:
     pools: () => [],
     retire: () => undefined,
     reset: () => { resets.push(1); },
+    setShockHeating: (k: number) => { kept.push(k); },
   } as unknown as Fluid;
-  return { fluid, resolved, queue, resets };
+  return { fluid, resolved, queue, resets, kept };
 }
 
 const withExtra = (t: number, events: SimEvent[], extra: TdeExtra | undefined) => {
@@ -110,6 +112,32 @@ describe('the driver', () => {
     driver.frame(withExtra(10, [], undefined), 10);
     driver.frame(withExtra(3, [], undefined), 10);
     expect(resets.length).toBe(1);
+  });
+});
+
+describe('the driver, Rev 2', () => {
+  it('applies the cooling choice to the fluid every frame: efficient by default, adiabatic when chosen', () => {
+    const { fluid, kept } = stub();
+    let mode: 'efficient' | 'adiabatic' = 'efficient';
+    const driver = createTdeDriver(fluid, () => undefined, { cooling: () => mode });
+    driver.frame(withExtra(1, [], undefined), 10);
+    mode = 'adiabatic';
+    driver.frame(withExtra(2, [], undefined), 10);
+    expect(kept).toEqual([0, 1]);
+    // The shared default (cooling.ts) is efficient cooling.
+    const plain = stub();
+    createTdeDriver(plain.fluid, () => undefined).frame(withExtra(1, [], undefined), 10);
+    expect(plain.kept).toEqual([0]);
+  });
+
+  it('turns a gas cloud thrown at a hole into gas with its own temperature and no stellar model (backlog A12)', () => {
+    const cloudy: Body[] = [bodies[0]!, { kind: 'cloud', id: 'cloud', name: 'Gas cloud', mass: 1e-5, radius: 1.5e9, pos: [1e12, 0, 0], vel: [-0.01, 0.001, 0], temperature: 1e4 }];
+    const { fluid, resolved } = stub();
+    const driver = createTdeDriver(fluid, () => undefined);
+    const snap = { ...snapshotOf(3, cloudy, []), extras: { [TDE_SYSTEM_ID]: { scene: 1, encounters: [], resolving: [{ bodyId: 'cloud', anchorId: 'hole', t: 3, pos: [1e12, 0, 0] as [number, number, number], vel: [-0.01, 0.001, 0] as [number, number, number] }], fluid: true, heard: true } satisfies TdeExtra } };
+    driver.frame(snap, 10);
+    expect(resolved.length).toBe(1);
+    expect(resolved[0]!).toMatchObject({ id: 'cloud', polytrope: null, temperature: 1e4, mass: 1e-5, radius: 1.5e9 });
   });
 });
 

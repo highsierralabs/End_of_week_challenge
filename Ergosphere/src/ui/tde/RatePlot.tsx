@@ -80,11 +80,13 @@ export function RatePlot({ plot, label, height = 168 }: RatePlotProps) {
     ctx.moveTo(left, y(plot.eddington));
     ctx.lineTo(left + w, y(plot.eddington));
     ctx.stroke();
-    ctx.strokeStyle = tone('--tde-first');
-    ctx.beginPath();
-    ctx.moveTo(x(plot.firstReturnDays), top);
-    ctx.lineTo(x(plot.firstReturnDays), top + h);
-    ctx.stroke();
+    if (Number.isFinite(x(plot.firstReturnDays))) {
+      ctx.strokeStyle = tone('--tde-first');
+      ctx.beginPath();
+      ctx.moveTo(x(plot.firstReturnDays), top);
+      ctx.lineTo(x(plot.firstReturnDays), top + h);
+      ctx.stroke();
+    }
     ctx.setLineDash([]);
     if (plot.nowDays !== null && plot.nowDays > plot.days[0] && plot.nowDays < plot.days[1]) {
       ctx.strokeStyle = tone('--tde-now');

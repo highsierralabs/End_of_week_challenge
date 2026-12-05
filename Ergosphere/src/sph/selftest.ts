@@ -73,7 +73,7 @@ interface Compared {
 }
 
 /** Run the reference on what the shaders used and compare everything the passes wrote. */
-function compare(dump: FluidDump, count: number, particleMass: number, g: number, radius: number, label: string): Compared {
+function compare(dump: FluidDump, count: number, particleMass: number, g: number, radius: number, label: string, shockHeating = 1): Compared {
   const pos = new Float64Array(3 * count);
   const vel = new Float64Array(3 * count);
   const mass = new Float64Array(count).fill(particleMass * g);
@@ -88,7 +88,7 @@ function compare(dump: FluidDump, count: number, particleMass: number, g: number
     u[i] = dump.vel[4 * i + 3]!;
   }
   const state = createSphState({ count, pos, vel, mass, u, h });
-  sphAccelerations(state, { hIterations: 0 });
+  sphAccelerations(state, { hIterations: 0, shockHeating });
   const surfaceGravity = (g * count * particleMass) / (radius * radius);
   const speed = Math.sqrt((g * count * particleMass) / radius);
   let maxZeta = 0;
@@ -202,6 +202,22 @@ export async function runFluidSelfTest(gfx: Gfx, count = 2048): Promise<FluidSel
     const stepError = Math.abs(stepMin - wantStep) / wantStep;
     rows.push({ name: 'near a hole: stable step, over itself', worst: stepError, tolerance: t.step, pass: stepError <= t.step });
     rows.push({ name: 'near a hole: the pool moves on the hole\'s geodesics (1 means yes)', worst: (geodesic[pool.slot] ?? 0) & 1 ? 0 : 1, tolerance: 0, pass: ((geodesic[pool.slot] ?? 0) & 1) === 1 });
+    fluid.dispose();
+  }
+
+  // Case 3 (Rev 2): the star alone with the shock heating radiated (efficient cooling): the
+  // viscosity still acts on the motion, its heat is dropped, in the shader as in the reference.
+  {
+    const fluid = createFluid(gfx, { fluidParticles: count }, { condenseCores: false, shockHeating: 0 });
+    const empty = snapshotOf(0, []);
+    fluid.resolve({ id: 'star', anchorId: 'none', polytrope: 1.5, mass: 1, radius: SUN_RADIUS, pos: [0, 0, 0], vel: [0, 0, 0], temperature: null, count }, set);
+    fluid.substepExact(empty, 0);
+    const dump = await fluid.debugRead();
+    const pool = fluid.pools()[0];
+    const scale = fluid.scale;
+    if (!dump || !pool || !scale) throw new Error('The fluid self-test could not read its particles back.');
+    const keep = new Set(['du/dt, over surface gravity times the star\'s speed', 'acceleration, over surface gravity']);
+    rows.push(...compare(dump, pool.count, pool.particleMass / scale.massUnit, scale.G, 1, 'shock heat radiated', 0).rows.filter((r) => [...keep].some((k) => r.name.endsWith(k))));
     fluid.dispose();
   }
 

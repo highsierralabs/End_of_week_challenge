@@ -17,9 +17,10 @@
 // `snapshot.extras[TDE_SYSTEM_ID]` (`TdeExtra`: tidal radius, penetration factor and fate of
 // every star near a hole).
 export {
-  CONDENSE_RADII, CORE_DECIDE_TIMES, CORE_FRACTION, CORE_REGROWTH, CORE_SETTLED, CORE_SETTLED_READS, CORE_SETTLED_TIMES, DT_SAFETY, FLUID_ALL_PAIRS_MAX, RETIRE_FRACTION, SETTLE_ITERATIONS, createFluid,
-  type Fluid, type FluidDump, type FluidOptions, type FluidStats, type PoolView, type ResolveResult, type StepResult,
+  ACCRETION_HISTORY_MAX, CONDENSE_RADII, CORE_DECIDE_TIMES, CORE_FRACTION, CORE_REGROWTH, CORE_SETTLED, CORE_SETTLED_READS, CORE_SETTLED_TIMES, DT_SAFETY, FLUID_ALL_PAIRS_MAX, RETIRE_FRACTION, SETTLE_ITERATIONS, createFluid,
+  type AccretionHistory, type Fluid, type FluidDump, type FluidOptions, type FluidStats, type PoolView, type ResolveResult, type RingShape, type StepResult,
 } from './fluid';
+export { COOLING_MODES, DEFAULT_COOLING, coolingMode, onCoolingMode, setCoolingMode, shockHeatingOf, type CoolingMode } from './cooling';
 export { FLUID_FRAME_SHARE, createTdeDriver, fluidFrameBudgetMs, type TdeDriver, type TdeDriverOptions } from './driver';
 export { POOL_MIN_PARTICLES, allocateRange, fluidLayout, fluidScale, packPool, particlesFor, type FluidLayout, type FluidScale, type PackedPool, type PoolRange } from './layout';
 export { EMPTY_FIELD, sphExternalAccel, type FluidBody, type FluidField, type FluidHole } from './external';

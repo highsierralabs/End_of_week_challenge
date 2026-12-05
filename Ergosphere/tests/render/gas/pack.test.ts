@@ -8,7 +8,7 @@ import { type FluidTextures } from '../../../src/contracts/sph';
 import { R_SUN_M, SIM_LENGTH_M, T_EFF_SUN_K } from '../../../src/contracts/units';
 import { dynamicalTime } from '../../../src/physics/tidal/index';
 import { snapshotOf } from '../../../src/sph/index';
-import { CROSSFADE_DYNAMICAL_TIMES, createGasMemory, createGasUniforms, packGas, stretchShare } from '../../../src/render/gas/pack';
+import { CROSSFADE_DYNAMICAL_TIMES, createGasMemory, createGasUniforms, forgetGas, packGas, stretchShare } from '../../../src/render/gas/pack';
 import { EMISSIVITY } from '../../../src/render/gas/physics';
 
 const R = R_SUN_M / SIM_LENGTH_M;
@@ -52,6 +52,33 @@ describe('gas uniforms', () => {
     // g of the centre: the star moves across the line of sight at 0.1 c: about 1 / gamma.
     expect(pools[0]!.g).toBeGreaterThan(0.98);
     expect(pools[0]!.g).toBeLessThan(1.0);
+  });
+
+  it('forgets the references of the last scene when the worker loads another (Rev 2, review finding 6)', () => {
+    // Two scenes whose star has the same body id but not the same size. Before Rev 2 the second
+    // kept the first's reference density and display scale.
+    const inScene = (scene: number, radius: number) => {
+      const own: Body[] = [bodies[0]!, { ...(bodies[1] as Body & { radius: number }), radius } as Body];
+      const snap = snapshotOf(100, own, [], new Set(['star']));
+      return { ...snap, extras: { tde: { scene } } };
+    };
+    const memory = createGasMemory();
+    const input = (snapshot: ReturnType<typeof inScene>) => ({ textures, camera, frame, snapshot, law: EMISSIVITY, trueColour: false, source: null, resolvedAt: () => 100 });
+    packGas(createGasUniforms(), memory, input(inScene(1, R)));
+    const second = packGas(createGasUniforms(), memory, input(inScene(2, 3 * R)));
+    const fresh = packGas(createGasUniforms(), createGasMemory(), input(inScene(2, 3 * R)));
+    expect(second[0]!.ref.rhoRef).toBe(fresh[0]!.ref.rhoRef);
+    expect(second[0]!.ref.displayScale).toBe(fresh[0]!.ref.displayScale);
+    expect(second[0]!.body.radius).toBe(3 * R);
+  });
+
+  it('empties its memory on a frame without gas (Rev 2, review finding 6)', () => {
+    const memory = createGasMemory();
+    const snap = snapshotOf(100, bodies, [], new Set(['star']));
+    packGas(createGasUniforms(), memory, { textures, camera, frame, snapshot: snap, law: EMISSIVITY, trueColour: false, source: null, resolvedAt: () => 100 });
+    expect(memory.refs.size).toBe(1);
+    forgetGas(memory, snap);
+    expect(memory.refs.size).toBe(0);
   });
 
   it('fades the sphere out over the first moments and then lets the stretch act', () => {

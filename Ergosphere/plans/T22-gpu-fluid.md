@@ -12,7 +12,7 @@ owns:
   - dev/sph.html
   - dev/sph.ts
 depends: [T00, T01, T02, T08, T21]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T22 GPU fluid, self-gravitating SPH
@@ -181,6 +181,29 @@ solar masses without spin unless said; td is the star's dynamical time sqrt(R^3 
   td each time with all 16,384 particles alive and nothing lost.
 - **Ten-minute run** (`soak`): 600 s, 103 disruptions one after another (beta 1, 1.5 and 2 in turn, 16,384 particles, 6 td each), 54,289 substeps, no lost context, no mass lost to bad numbers.
 
+## Results of Rev 3 (2026-12-05, development GPU, ANGLE D3D11, production build on port 5306)
+
+- `npm run check:task -- T22`: PASS (10 files, 70 tests; no slow tests). GPU self-test in the
+  app (`selfTest`): 23 rows, none failing; the new case "shock heat radiated" du/dt 2.7e-7
+  (tolerance 5e-4), acceleration 5.8e-6 (2e-4).
+- `tde-tight-orbit` (Bonnerot et al. 2016's RI5e.8 and RA5e.8 orbit, 16,384 particles, geodesic
+  periapsis 7.0 M, beta 6.7), bound gas outside the core read by `stats.ring` after 240 s of wall
+  time (sim time about 6.4 h radiating, 10 h keeping its heat; the first gas returns at about 4.1 h):
+  - radiates its heat: 78 percent of the bound gas on orbits of eccentricity under 0.3, mean
+    eccentricity 0.24 (0.79 at the start), median radius 13.6 M = 1.9 r_p, circularisation radius
+    13.6 M, thickness H/R 0.031; 1.0 percent of the star swallowed, nothing lost.
+  - keeps its heat: 22 percent near-circular, eccentricity 0.55, median radius 65 M (beyond the
+    star's semi-major axis, 47 M), H/R 0.79: a thick, extended torus; 10.5 percent swallowed.
+  These are the two outcomes of their section 3.2 (thin ring at the circularisation radius
+  against a thick torus between it and the semi-major axis); the ring here is still settling
+  (their RI5e.8 settles by about 8 periods of the star, 22 h).
+- Pace: once the stream strikes itself the step falls to 0.04 to 0.3 s (stepSetBy: neighbours
+  closing at 0.4 c at 7 to 24 M), 10 to 60 simulated seconds per wall second, so a settled ring is
+  not reached in a minute (see the Decision log). Cost while it runs: density 2.2 to 3.7 ms, forces
+  2.9 to 4.5 ms per substep, 1 to 2 substeps per frame, frame 10 to 15 ms (mean of the pipeline).
+- Before the light-speed guard the run that keeps its heat blew up at 4.6 h (particles at 7e6 c,
+  u 1e14 c^2, the step 2e-8 s, the pool emptied by 11 h); with it, two particles (0.00024 of a
+  solar mass) were removed in 240 s and the run went on.
 ## Smoke checks for T17 (`93-fluid`)
 
 - `10-selftest`: add the fluid's rows (`runFluidSelfTest(gfx)` from `src/sph/index.ts`, 2,048
@@ -196,7 +219,42 @@ solar masses without spin unless said; td is the star's dynamical time sqrt(R^3 
 ## Revisions
 
 - **Rev 2 (build-out):** hashed-grid neighbour search and grid-pyramid gravity for 100,000 or
-  more particles behind the same interface. See `BACKLOG.md`.
+  more particles behind the same interface. See `BACKLOG.md`. (Not started.)
+
+- **Rev 3 (2026-12-05): cooling, the fed disk, the light curve's data, cloud check, and the
+  second review's fixes.** Done by a build-out agent; T21 Rev 2 and T23 Rev 3 hold the other halves.
+  - Review fixes, each with a test written first and seen failing (finding 4's test documents the
+    old answer through `fate` without the new flag):
+    1. A star is claimed by the worker from the moment it is asked for (`claims` holds every
+       ghost; an unreported ghost flies on in a straight line from its `resolving` state). Test:
+       a radial fall through the hole in one advance has `resolve-star`, no `capture`, the star
+       still listed (`tests/sim/systems/tde/system.test.ts`).
+    2. A heavy pass keeps the band count it started with across frames (`src/sph/bands.ts`,
+       `drawBands`). Test with the reviewer's 30.1 then 29.9 ms: every row drawn once.
+    3. Core-removal marks only accumulate; a drift records what it applied and only the end of
+       that substep clears it, and only if nothing was marked since (`src/sph/mask.ts`).
+    4. The tde system passes the geodesic integration's plunge/turn verdict to T21's `fate`.
+    5. Hole and body slots are held for a body that left until a readback requested after it left
+       has been counted; deaths in the slot are read against that body's last state
+       (`src/sph/slots.ts`; `requestReadback` passes the attribution field).
+  - **Cooling** (`FluidOptions.shockHeating`, `Fluid.setShockHeating`, `src/sph/cooling.ts`): the
+    force pass splits du/dt into the reversible p dV part and the viscous (shock) part and keeps
+    `u_shockHeat` of the second. The driver applies the visitor's choice every frame
+    (`coolingMode`, default `efficient` = 0; `adiabatic` = 1). GPU self-test case 3 compares with
+    T21's `shockHeating: 0`.
+  - **Feeding the disk** (worker, `system.ts`): `pools` reports' `accreted` are summed per hole
+    into an exponential average over one orbit at the ring (2 r_p); in Eddington units (T03's
+    `eddingtonAccretionRate`) it is written into the hole's `meta.disk` (a new meta entry, so a
+    new snapshot revision) when it moves by more than 10 percent: a hole without a disk gains one
+    (outer edge at the ring, display 6,500 K) above 0.01 and loses it below 0.003; a hole with a
+    disk gets its own rate plus the fed one and gets its own disk back afterwards; capped at 100.
+  - **For the panel and checks** (`fluid.ts`): `accretion(poolId)` (cumulative swallowed mass per
+    readback, thinned to 512 points), `PoolView.closest`/`closestAt` about the pool's own hole,
+    `stats.accreted`, `stats.shockHeating`, check-only `ring(poolId)` and `stats.ring` (shape of
+    the bound gas: circular share, eccentricity, circularisation radius, H/R) and
+    `stats.stepSetBy` (which particle set the time step).
+  - **Gas clouds (backlog A12)**: the throw tool's cloud is already resolved by this system and
+    seeded by the driver with T21's `sampleCloud`; tests added (worker and driver).
 
 ## Decision log
 
@@ -270,3 +328,28 @@ solar masses without spin unless said; td is the star's dynamical time sqrt(R^3 
 - 2026-12-04. `reduce.ts` asks T02's `isTimelikeVelocity` before `momentumFromVelocity` (T02 Rev 2
   returns NaN for a velocity at or past light speed); the fallback (rest mass, x cross v) was
   already there for a NaN.
+- 2026-12-05. Rev 3, cooling: the efficient-cooling limit drops the viscous heating (T21's
+  `shockHeating` = 0) rather than relaxing toward a floor temperature on a dynamical time. It
+  needs no per-particle store and no stellar-entropy estimate, an undisturbed star is exactly as
+  before, and it is Bonnerot et al.'s (2016) "every increase of thermal energy is instantaneously
+  radiated away" in its entropy form. The fluid's own default stays adiabatic (the checks above
+  were run that way); the app's default, through the driver, is efficient.
+- 2026-12-05. Rev 3, measured in the real app (`tde-tight-orbit`, 16,384 particles): with either
+  choice the global step falls from about 100 s to 0.04 to 0.3 s once the stream strikes itself:
+  the particle that sets it (`stats.stepSetBy`) sits at 7 to 24 M with neighbours closing at 0.35
+  to 0.5 c (signal speed 0.7 to 1.0 c, h 0.04 to 0.2 M). That is the shock, resolved, not a fault;
+  with one time step for all particles it holds the whole gas to 10 to 60 simulated seconds per
+  wall second through the first crossings. Individual (block) time steps would lift it; the
+  neighbour grid (Rev 2) would not. Recorded as a backlog item for the orchestrator.
+- 2026-12-05. Rev 3, the disk feed is smoothed over one orbit at 2 r_p, not over a viscous time:
+  the picture should answer within a visit, and Bonnerot et al. (2016, section 4.4) estimate a
+  viscous time shorter than the circularisation time when cooling is inefficient. The notes say
+  the disk follows the horizon crossings faster than a real disk would.
+- 2026-12-05. Rev 3, slots: a body that wants a slot while every slot is held for one that left
+  waits unfelt for a readback (a few frames); with MAX_HOLES and 8 body slots this needs more
+  heavy bodies near the gas than the scenes have.
+- 2026-12-05. Rev 3: a particle whose speed reaches c is buried as not finite (counted as lost).
+  Newtonian pressure has no speed limit; hot gas near the hole pushed particles past c, the
+  geodesic acceleration of a superluminal particle is meaningless and the error spread through its
+  neighbours. No timelike geodesic outside the horizon has a Kerr-Schild coordinate speed of 1
+  (ingoing light has exactly 1), so the guard touches nothing physical.

@@ -236,6 +236,21 @@ describe('the fate of a star', () => {
     expect(fate({ ...sun, radius: sun.radius / 10 }, fast, 5e6, -1)).toBe('disrupted');
   });
 
+  it('follows the integrated orbit when told whether it plunges (Rev 2, review finding 4)', () => {
+    // A unit hole and a body at x = 8 M moving at (-0.6547, 0.5770, 0) c: the geodesic integration
+    // (plan T22's geodesicPeriapsis) turns round at 3.5 M, inside the marginally bound 4 M, because
+    // the orbit is unbound. A star whose tidal radius is 1 M passes it at beta = 0.29: untouched.
+    const unit = kerrHole(1, 0);
+    const small: TidalStar = { mass: 1, radius: 1, polytrope: 1.5 };
+    expect(tidalRadius(1, 1, 1)).toBe(1);
+    // Without the flag the radius test alone calls it a plunge (the old answer).
+    expect(fate(small, unit, 3.500004)).toBe('swallowed-whole');
+    expect(fate(small, unit, 3.500004, 1, false)).toBe('untouched');
+    expect(fate(small, unit, 3.500004, 1, true)).toBe('swallowed-whole');
+    // A periapsis of 0 is a plunge whatever the flag says.
+    expect(fate(small, unit, 0, 1, false)).toBe('swallowed-whole');
+  });
+
   it('is untouched when there is no star or no hole to speak of', () => {
     expect(fate({ mass: 0, radius: 1, polytrope: 3 }, million, 10)).toBe('untouched');
     expect(fate(sun, kerrHole(0, 0), 10)).toBe('untouched');
