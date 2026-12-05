@@ -9,7 +9,7 @@
 // data's own note in the data's own words, and a field added to `KnownHole` shows up here only
 // when it is given a label below; the test that counts rows against the data fails until it is.
 import { type DataSource, source } from '../../data/sources';
-import { type Companion, type HoleKind, type KnownHole, type Measured, type MeasuredStatus, type MergerComponent } from '../../data/types';
+import { type Companion, type DisruptionRecord, type HoleKind, type KnownHole, type Measured, type MeasuredStatus, type MergerComponent } from '../../data/types';
 import { type SourceLink, STATUS_LABEL, formatMeasured, hrefOf, linksOf, shortCite } from './measured';
 
 export interface ValueRow {
@@ -101,6 +101,14 @@ function withNote(row: ValueRow, summary: string | undefined): ValueRow {
   return { ...row, note: row.note ? `${summary} ${row.note}` : summary };
 }
 
+/**
+ * A hole's name as it reads inside a sentence: a name the data writes as a phrase ("The black
+ * hole in Omega Centauri") loses its capital, a proper name ("TON 618") is left alone.
+ */
+export function nameInSentence(name: string): string {
+  return /^The\s/.test(name) ? `t${name.slice(1)}` : name;
+}
+
 const present = <T,>(x: T | null | undefined): x is T => x !== null && x !== undefined;
 
 function companionRows(c: Companion): ValueRow[] {
@@ -109,8 +117,30 @@ function companionRows(c: Companion): ValueRow[] {
     c.radius && rowOf('companion.radius', 'Radius', c.radius),
     c.teff && rowOf('companion.teff', 'Temperature', c.teff),
     c.semiMajorAxis && rowOf('companion.semiMajorAxis', 'Orbit size', c.semiMajorAxis),
-    c.period && rowOf('companion.period', 'Orbit period', c.period),
+    // A period seen from the Earth is stretched by the expansion of the universe; the label says so.
+    c.period && rowOf('companion.period', c.periodIsObserved ? 'Orbit period, as seen from the Earth' : 'Orbit period', c.period),
     c.eccentricity && rowOf('companion.eccentricity', 'Eccentricity', c.eccentricity),
+  ].filter(present);
+}
+
+/** The title of the companion's group: a second black hole (OJ 287) is not called a star. */
+export function companionTitle(c: Companion): string {
+  return c.kind === 'blackhole' ? 'Its companion black hole' : 'Its companion star';
+}
+
+/**
+ * The star a tidal disruption tore at, as the fit to the event's light gives it. The polytropic
+ * index is not a row: it is a modelling choice with no source, and the data's description of
+ * the star already says what it is.
+ */
+function disruptionRows(d: DisruptionRecord): ValueRow[] {
+  return [
+    rowOf('disruption.starMass', 'Mass of the star', d.starMass),
+    // The label stays short enough not to wrap on a phone; what the number is goes first in its note.
+    withNote(rowOf('disruption.beta', 'How close it passed', d.beta), 'The distance at which the star comes apart, divided by its closest approach: above about 1, all of it comes apart.'),
+    d.impactParameter && rowOf('disruption.impactParameter', 'How fully it was torn apart', d.impactParameter),
+    rowOf('disruption.starRadius', 'Radius of the star', d.starRadius),
+    rowOf('disruption.starTeff', 'Temperature of the star', d.starTeff),
   ].filter(present);
 }
 
@@ -157,7 +187,10 @@ export function holeCard(hole: KnownHole): HoleCard {
 
   const groups: RowGroup[] = [{ title: hole.kind === 'merger' ? 'The hole that was left' : 'The black hole', about: null, rows: own }];
   if (hole.companion) {
-    groups.push({ title: 'Its companion star', about: hole.companion.description, rows: companionRows(hole.companion) });
+    groups.push({ title: companionTitle(hole.companion), about: hole.companion.description, rows: companionRows(hole.companion) });
+  }
+  if (hole.disruption) {
+    groups.push({ title: 'The star it tore at', about: hole.disruption.description, rows: disruptionRows(hole.disruption) });
   }
   if (hole.merger) {
     const g = hole.merger;

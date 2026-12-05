@@ -4,8 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import { KNOWN_HOLES } from '../../../src/data/blackholes';
 import { notes as dataNotes } from '../../../src/data/notes';
-import { type KnownHole, type Measured } from '../../../src/data/types';
-import { absentHeadline, groupHoles, holeCard, matchesNames, searchWords } from '../../../src/ui/catalog/cards';
+import { HOLE_KINDS, type KnownHole, type Measured } from '../../../src/data/types';
+import { absentHeadline, companionTitle, groupHoles, holeCard, matchesNames, nameInSentence, searchWords } from '../../../src/ui/catalog/cards';
 import { formatMeasured } from '../../../src/ui/catalog/measured';
 
 /** Every measured value anywhere in a hole's record, found by shape, as src/data/audit.ts does. */
@@ -27,12 +27,18 @@ function measuredIn(hole: KnownHole): Measured[] {
 const same = (a: Measured, b: Measured): boolean =>
   a.value === b.value && a.plus === b.plus && a.minus === b.minus && a.unit === b.unit && a.source === b.source && a.status === b.status;
 
-/** The holes the data gives no spin for (plan T09's report): the card must not show one. */
-const NO_SPIN = ['sgr-a-star', 'm87-star', 'v404-cygni', 'gaia-bh1', 'gaia-bh2', 'gaia-bh3', 'ton-618'];
+// Counts and lists come from the data, never from this file: T09 adds holes, and a card test
+// that hardcodes the table fails for the wrong reason (it did, at 11 holes, on 2026-12-05).
+const byId = (id: string): KnownHole => {
+  const hole = KNOWN_HOLES.find((h) => h.id === id);
+  if (!hole) throw new Error(`no hole ${id} in the data`);
+  return hole;
+};
 
 describe('a card for every known hole', () => {
   it('covers the whole table', () => {
-    expect(KNOWN_HOLES.length).toBe(11);
+    expect(KNOWN_HOLES.length).toBeGreaterThan(0);
+    expect(new Set(KNOWN_HOLES.map((h) => h.id)).size).toBe(KNOWN_HOLES.length);
     expect(KNOWN_HOLES.map((h) => holeCard(h).id)).toEqual(KNOWN_HOLES.map((h) => h.id));
   });
 
@@ -92,10 +98,10 @@ describe('a card for every known hole', () => {
   });
 
   it('shows no spin where the data has none', () => {
-    const without = KNOWN_HOLES.filter((h) => h.spin === null).map((h) => h.id);
-    expect(without.sort()).toEqual([...NO_SPIN].sort());
-    for (const id of NO_SPIN) {
-      const card = holeCard(KNOWN_HOLES.find((h) => h.id === id)!);
+    const without = KNOWN_HOLES.filter((h) => h.spin === null);
+    expect(without.length).toBeGreaterThan(0);
+    for (const hole of without) {
+      const card = holeCard(hole);
       const spinRows = card.groups[0]!.rows.filter((r) => r.key === 'spin');
       expect(spinRows).toHaveLength(1);
       expect(spinRows[0]!.measured).toBeNull();
@@ -104,7 +110,7 @@ describe('a card for every known hole', () => {
   });
 
   it('says a merger’s unmeasured component spins are not measured', () => {
-    const gw = holeCard(KNOWN_HOLES.find((h) => h.id === 'gw150914')!);
+    const gw = holeCard(byId('gw150914'));
     const rows = gw.groups.find((g) => g.title === 'The merger')!.rows;
     const first = rows.find((r) => r.key === 'merger.primary.spin')!;
     expect(first.measured).toBeNull();
@@ -112,6 +118,46 @@ describe('a card for every known hole', () => {
     // The remnant's mass is shown once, above, not a second time in the merger's rows.
     expect(rows.some((r) => r.key === 'merger.remnant.mass')).toBe(false);
     expect(gw.groups[0]!.rows[0]!.label).toBe('Final mass');
+  });
+
+  it('shows a tidal disruption’s star: its description and every fitted value with its source', () => {
+    const torn = KNOWN_HOLES.filter((h) => h.disruption);
+    expect(torn.length).toBeGreaterThan(0);
+    for (const hole of torn) {
+      const d = hole.disruption!;
+      const group = holeCard(hole).groups.find((g) => g.rows.some((r) => r.key.startsWith('disruption.')));
+      expect(group, hole.id).toBeDefined();
+      expect(group!.about).toBe(d.description);
+      const shown = (m: Measured | undefined, key: string): void => {
+        if (!m) return;
+        const row = group!.rows.find((r) => r.key === key)!;
+        expect(row.measured, `${hole.id} ${key}`).toBe(m);
+        expect(row.value).toBe(formatMeasured(m));
+        expect(row.statusLabel).not.toBeNull();
+        expect(row.href).toMatch(/^https:\/\/(doi\.org\/10\.|arxiv\.org\/abs\/)\S+$/);
+      };
+      shown(d.starMass, 'disruption.starMass');
+      shown(d.beta, 'disruption.beta');
+      shown(d.impactParameter, 'disruption.impactParameter');
+      shown(d.starRadius, 'disruption.starRadius');
+      shown(d.starTeff, 'disruption.starTeff');
+      // The star's assumed radius and temperature say so on the card.
+      expect(group!.rows.find((r) => r.key === 'disruption.starRadius')!.status).toBe(d.starRadius.status);
+    }
+  });
+
+  it('calls a companion black hole a black hole, and an observed period observed', () => {
+    for (const hole of KNOWN_HOLES.filter((h) => h.companion)) {
+      const c = hole.companion!;
+      const card = holeCard(hole);
+      const group = card.groups.find((g) => g.about === c.description)!;
+      expect(group.title).toBe(companionTitle(c));
+      expect(group.title).toMatch(c.kind === 'blackhole' ? /black hole$/ : /star$/);
+      const period = group.rows.find((r) => r.key === 'companion.period');
+      if (period) expect(/seen from the Earth/.test(period.label)).toBe(c.periodIsObserved === true);
+    }
+    expect(companionTitle({ name: 'x', kind: 'blackhole', description: 'y' })).toBe('Its companion black hole');
+    expect(companionTitle({ name: 'x', description: 'y' })).toBe('Its companion star');
   });
 
   it('takes the line under the name from the data’s blurb, whole', () => {
@@ -138,10 +184,23 @@ describe('words for a missing value', () => {
   });
 });
 
+describe('a name inside a sentence', () => {
+  it('drops the capital of a name written as a phrase, and only that', () => {
+    expect(nameInSentence('The black hole in Omega Centauri')).toBe('the black hole in Omega Centauri');
+    expect(nameInSentence('TON 618')).toBe('TON 618');
+    expect(nameInSentence('Theia')).toBe('Theia');
+    for (const hole of KNOWN_HOLES) expect(nameInSentence(hole.name)).not.toMatch(/^The\s/);
+  });
+});
+
 describe('grouping and search', () => {
   it('groups the holes by kind in a fixed order', () => {
     const groups = groupHoles(KNOWN_HOLES);
-    expect(groups.map((g) => [g.kind, g.holes.length])).toEqual([['stellar', 6], ['supermassive', 3], ['merger', 2]]);
+    // The order of the data's kinds, smallest to largest then mergers, each kind the data has once.
+    const expected = HOLE_KINDS.map((k) => [k, KNOWN_HOLES.filter((h) => h.kind === k).length] as const).filter(([, n]) => n > 0);
+    expect(groups.map((g) => [g.kind, g.holes.length])).toEqual(expected);
+    expect(groups.flatMap((g) => g.holes)).toHaveLength(KNOWN_HOLES.length);
+    for (const g of groups) expect(g.title.length).toBeGreaterThan(0);
   });
 
   it('finds a hole by its name or another name it goes by, whatever the punctuation', () => {
@@ -153,7 +212,7 @@ describe('grouping and search', () => {
     expect(names('gaia')).toEqual(['gaia-bh1', 'gaia-bh2', 'gaia-bh3']);
     expect(names('gw 150914')).toEqual(['gw150914']);
     expect(names('no such hole')).toEqual([]);
-    expect(names('   ')).toHaveLength(11);
+    expect(names('   ')).toHaveLength(KNOWN_HOLES.length);
   });
 
   it('reduces a search to letters and digits', () => {

@@ -8,7 +8,8 @@ import { KNOWN_HOLES } from '../../src/data/blackholes';
 import { PLANETS } from '../../src/data/solarsystem';
 import { S_STARS, sStarOrbit } from '../../src/data/sstars';
 import { STAR_TYPES } from '../../src/data/stars';
-import { HOLE_KINDS, inSimUnits, type KnownHole } from '../../src/data/types';
+import { HOLE_KINDS, HOLE_METHODS, inSimUnits, type KnownHole } from '../../src/data/types';
+import { notes as dataNotes } from '../../src/data/notes';
 
 const hole = (id: string): KnownHole => {
   const h = KNOWN_HOLES.find((x) => x.id === id);
@@ -17,8 +18,12 @@ const hole = (id: string): KnownHole => {
 };
 
 describe('known black holes', () => {
-  it('are the eleven of architecture section 5.9, with unique ids', () => {
-    expect(KNOWN_HOLES.map((h) => h.id)).toEqual(['sgr-a-star', 'm87-star', 'cygnus-x-1', 'v404-cygni', 'grs-1915-105', 'gaia-bh1', 'gaia-bh2', 'gaia-bh3', 'ton-618', 'gw150914', 'gw190521']);
+  it('are the eleven of architecture section 5.9 and the thirteen of backlog C1 (T09 Rev 3), with unique ids', () => {
+    expect(KNOWN_HOLES.map((h) => h.id)).toEqual([
+      'sgr-a-star', 'm87-star', 'cygnus-x-1', 'v404-cygni', 'grs-1915-105', 'gaia-bh1', 'gaia-bh2', 'gaia-bh3', 'ton-618', 'gw150914', 'gw190521',
+      'a0620-00', 'lmc-x-3', 'm33-x-7', 'omega-cen', 'ngc-4258', 'm31-star', 'ngc-1277', 'holm-15a', 'oj-287', 'asassn-14li', 'at2018hyz', 'gw190814', 'gw170104',
+    ]);
+    expect(new Set(KNOWN_HOLES.map((h) => h.id)).size).toBe(KNOWN_HOLES.length);
     for (const h of KNOWN_HOLES) {
       expect(HOLE_KINDS).toContain(h.kind);
       expect(h.name.length).toBeGreaterThan(0);
@@ -33,6 +38,10 @@ describe('known black holes', () => {
       if (h.kind === 'stellar') {
         expect(h.mass.value, h.id).toBeGreaterThan(3);
         expect(h.mass.value, h.id).toBeLessThan(100);
+      }
+      if (h.kind === 'intermediate') {
+        expect(h.mass.value, h.id).toBeGreaterThan(100);
+        expect(h.mass.value, h.id).toBeLessThan(1e5);
       }
       if (h.kind === 'supermassive') {
         expect(h.mass.value, h.id).toBeGreaterThan(1e5);
@@ -52,7 +61,10 @@ describe('known black holes', () => {
       expect(h.spin.unit, h.id).toBe('1');
       expect(h.spin.value, h.id).toBeGreaterThanOrEqual(0);
       expect(h.spin.value, h.id).toBeLessThanOrEqual(1);
-      expect(h.spin.value - (h.spin.minus ?? 0), h.id).toBeGreaterThanOrEqual(0);
+      // The lower end may go below zero: a negative spin turns against the orbit, which continuum
+      // fitting cannot rule out for a slow spinner (Gou et al. 2010: A0620-00 between -0.59 and
+      // 0.49 at 3 sigma; Steiner et al. 2014: LMC X-3 0.21 +0.18/-0.22 at 90 percent).
+      expect(h.spin.value - (h.spin.minus ?? 0), h.id).toBeGreaterThanOrEqual(-1);
       expect(h.spin.value + (h.spin.plus ?? 0), h.id).toBeLessThanOrEqual(1);
     }
     // Spin is not measured for Sagittarius A* (plan T09): the entry must say so, not guess.
@@ -76,6 +88,9 @@ describe('known black holes', () => {
     expect(d('sgr-a-star')).toBeLessThan(d('m87-star'));
     expect(d('m87-star')).toBeLessThan(d('gw150914'));
     expect(d('gw150914')).toBeLessThan(d('gw190521'));
+    // T09 Rev 3: our galaxy, the Local Group, then ever farther galaxies.
+    const order = ['a0620-00', 'omega-cen', 'lmc-x-3', 'm31-star', 'm33-x-7', 'ngc-4258', 'm87-star', 'ngc-1277', 'asassn-14li', 'at2018hyz', 'gw190814', 'holm-15a', 'gw170104', 'oj-287'];
+    for (let i = 1; i < order.length; i++) expect(d(order[i - 1]!), order[i]).toBeLessThan(d(order[i]!));
   });
 
   it('have inclinations between 0 and 180 degrees and companions that make sense', () => {
@@ -111,13 +126,15 @@ describe('known black holes', () => {
 
   it('carry both holes and the remnant for each merger, with an energy budget that closes', () => {
     const mergers = KNOWN_HOLES.filter((h) => h.kind === 'merger');
-    expect(mergers.map((h) => h.id)).toEqual(['gw150914', 'gw190521']);
+    expect(mergers.map((h) => h.id)).toEqual(['gw150914', 'gw190521', 'gw190814', 'gw170104']);
     for (const h of mergers) {
       const m = h.merger;
       expect(m, h.id).toBeDefined();
       if (!m) continue;
       for (const part of [m.primary, m.secondary]) {
-        expect(part.mass.value, h.id).toBeGreaterThan(3);
+        // GW190814's secondary is 2.59 (+0.08, -0.09) solar masses (Abbott et al. 2020, table 1):
+        // the lightest black hole or the heaviest neutron star known in such a pair.
+        expect(part.mass.value, h.id).toBeGreaterThan(part === m.secondary ? 2 : 3);
         expect(part.mass.value, h.id).toBeLessThan(100);
         if (part.spin === null) expect(part.spinNote?.length ?? 0, h.id).toBeGreaterThan(10);
         else expect(part.spin.value, h.id).toBeLessThanOrEqual(1);
@@ -142,6 +159,71 @@ describe('known black holes', () => {
     expect(first.peakStrain?.value).toBeGreaterThan(1e-22);
     expect(first.peakStrain?.value).toBeLessThan(1e-20);
     expect(first.peakLuminosity?.unit).toBe('erg/s');
+  });
+});
+
+describe('the holes added in T09 Rev 3', () => {
+  it('each name a way of weighing that has its own note', () => {
+    const ids = new Set(dataNotes.map((n) => n.id));
+    for (const h of KNOWN_HOLES) {
+      expect(HOLE_METHODS, h.id).toContain(h.method);
+      expect(ids.has(`data-${h.method}`), h.id).toBe(true);
+    }
+  });
+
+  it('carry spot values as read from their papers', () => {
+    // Cantrell et al. 2010, section 7; Gou et al. 2010, abstract.
+    expect(hole('a0620-00').mass.value).toBe(6.61);
+    expect(hole('a0620-00').spin?.value).toBe(0.12);
+    // Orosz et al. 2014, table 10; Steiner et al. 2014, table 1.
+    expect(hole('lmc-x-3').mass.value).toBe(6.98);
+    expect(hole('lmc-x-3').spin?.value).toBe(0.21);
+    // Ramachandran et al. 2022, table 4 (the latest dynamical mass, not the discovery's 15.65).
+    expect(hole('m33-x-7').mass.value).toBe(11.4);
+    // Reid, Pesce and Riess 2019, table 2 and abstract.
+    expect(hole('ngc-4258').mass.value).toBe(3.98e7);
+    expect(hole('ngc-4258').distance.value).toBe(7.576);
+    // Haberle et al. 2024, abstract: a lower limit, and marked as one.
+    expect(hole('omega-cen').mass.value).toBe(8200);
+    expect(hole('omega-cen').mass.status).toBe('lower-limit');
+    // Dey et al. 2018, table 2.
+    expect(hole('oj-287').mass.value).toBe(1.8348e10);
+    expect(hole('oj-287').companion?.mass?.value).toBe(1.5013e8);
+    // Abbott et al. 2020 (GW190814), table 1; GWTC-1 table III (GW170104).
+    expect(hole('gw190814').merger?.secondary.mass.value).toBe(2.59);
+    expect(hole('gw170104').mass.value).toBe(48.9);
+  });
+
+  it('give OJ 287 a second hole, not a star, on an orbit whose period is the observed one', () => {
+    const c = hole('oj-287').companion!;
+    expect(c.kind).toBe('blackhole');
+    expect(c.radius).toBeUndefined();
+    expect(c.teff).toBeUndefined();
+    expect(c.mass!.value).toBeLessThan(hole('oj-287').mass.value / 100);
+    expect(c.periodIsObserved).toBe(true);
+    expect(hole('oj-287').redshift?.value).toBe(0.306);
+  });
+
+  it('describe each tidal disruption with the fitted star and penetration factor', () => {
+    const tdes = KNOWN_HOLES.filter((h) => h.disruption);
+    expect(tdes.map((h) => h.id)).toEqual(['asassn-14li', 'at2018hyz']);
+    for (const h of tdes) {
+      const d = h.disruption!;
+      expect(h.method, h.id).toBe('light-curve');
+      expect(d.starMass.unit).toBe('msun');
+      expect(d.starMass.value, h.id).toBeGreaterThan(0.08);
+      expect(d.starMass.value, h.id).toBeLessThan(1);
+      expect(d.beta.value, h.id).toBeGreaterThan(0.3);
+      expect(d.beta.value, h.id).toBeLessThan(3);
+      // The radius is not from the fit: it is an assumption and says so.
+      expect(d.starRadius.status, h.id).toBe('assumed');
+      expect(d.starRadius.unit).toBe('rsun');
+    }
+    // Mockler et al. 2019, table 2: beta 0.90 and a 0.2 solar-mass star; Gomez et al. 2020,
+    // table 2: beta 0.61 (a partial disruption) and 0.100.
+    expect(hole('asassn-14li').disruption!.beta.value).toBe(0.9);
+    expect(hole('at2018hyz').disruption!.beta.value).toBe(0.61);
+    expect(hole('at2018hyz').disruption!.starMass.value).toBe(0.1);
   });
 });
 

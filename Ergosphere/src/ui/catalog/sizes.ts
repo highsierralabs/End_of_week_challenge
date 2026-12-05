@@ -12,6 +12,7 @@ import { AU_M, R_SUN_M, SIM_LENGTH_M } from '../../contracts/units';
 import { planet } from '../../data/solarsystem';
 import { type KnownHole, inSimUnits } from '../../data/types';
 import { horizonRadius } from '../../physics/kerr/radii';
+import { nameInSentence } from './cards';
 
 /** Width of the stand-in for a large city, in km. A round figure for scale, not a measurement. */
 export const CITY_KM = 30;
@@ -132,7 +133,7 @@ export function sizeStrip(holes: readonly KnownHole[], selectedId: string | null
     references: refs.map((r) => ({ id: r.id, label: r.label, km: r.km, x: place(r.km) })),
     holes: widths.map((w) => ({ id: w.hole.id, label: w.hole.name, km: w.km, x: place(w.km), selected: w.hole.id === selectedId })),
     sentence: chosen
-      ? [`Without spin, the horizon of ${chosen.hole.name} is about ${aboutKm(chosen.km)} across: ${comparison(chosen.km, refs)}.`, spunSentence(chosen.hole)].filter(Boolean).join(' ')
+      ? [`Without spin, the horizon of ${nameInSentence(chosen.hole.name)} is about ${aboutKm(chosen.km)} across: ${comparison(chosen.km, refs)}.`, spunSentence(chosen.hole)].filter(Boolean).join(' ')
       : null,
   };
 }

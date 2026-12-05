@@ -11,6 +11,7 @@ import { type ScenarioDef } from '../../contracts/scenario';
 import { type Scene, emptyScene } from '../../contracts/scene';
 import { type AppServices } from '../../contracts/ui';
 import { type KnownHole, inSimUnits } from '../../data/types';
+import { nameInSentence } from './cards';
 
 /** The part of the services opening needs; the tests hand in a recorder. */
 export type OpenServices = Pick<AppServices, 'openScenario' | 'loadScene' | 'caption' | 'has'>;
@@ -52,9 +53,9 @@ export function blankScene(): Scene {
 
 /** What the visitor is told after a hole was opened from the plain scene. */
 export function fallbackCaption(hole: KnownHole): string {
-  if (!hole.spin) return `Opened ${hole.name}: the hole alone. Its spin is not measured, so it starts with none.`;
-  if (hole.spin.value > SPIN_MAX) return `Opened ${hole.name}: the hole alone, with its measured mass. Its spin is held at ${SPIN_MAX}, the most the simulation allows.`;
-  return `Opened ${hole.name}: the hole alone, with its measured mass and spin.`;
+  if (!hole.spin) return `Opened ${nameInSentence(hole.name)}: the hole alone. Its spin is not measured, so it starts with none.`;
+  if (hole.spin.value > SPIN_MAX) return `Opened ${nameInSentence(hole.name)}: the hole alone, with its measured mass. Its spin is held at ${SPIN_MAX}, the most the simulation allows.`;
+  return `Opened ${nameInSentence(hole.name)}: the hole alone, with its measured mass and spin.`;
 }
 
 /** Open a known hole: by its scenario when one is available, else as the plain scene. Says which was used. */

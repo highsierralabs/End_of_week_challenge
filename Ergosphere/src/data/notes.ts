@@ -72,7 +72,7 @@ export const notes: PhysicsNote[] = [
     approximations: [
       'The companion orbits listed are single ellipses; the build does not model the gas that flows from star to hole in the close pairs.',
     ],
-    sources: cite('miller-jones2021', 'khargharia2010', 'miller-jones2009', 'reid2014', 'el-badry2023a', 'el-badry2023b', 'gaia2024-bh3'),
+    sources: cite('miller-jones2021', 'khargharia2010', 'miller-jones2009', 'reid2014', 'el-badry2023a', 'el-badry2023b', 'gaia2024-bh3', 'cantrell2010', 'orosz2014', 'orosz2007', 'ramachandran2022', 'liu2008'),
   },
   {
     id: 'data-waveform',
@@ -87,8 +87,9 @@ export const notes: PhysicsNote[] = [
     approximations: [
       'A merger scene starts from the middle values of the published masses; any pair within the published ranges fits the signal about as well.',
       'For GW190521 a later re-analysis of the same signal gives a heavier first hole and a lighter second one; the catalogue lists the discovery paper\'s values.',
+      'The smaller body of GW190814, 2.6 solar masses, may be a neutron star rather than a black hole: the signal cannot tell.',
     ],
-    sources: cite('abbott2016-gw150914', 'gwtc1', 'abbott2020-gw190521', 'gwosc'),
+    sources: cite('abbott2016-gw150914', 'gwtc1', 'abbott2020-gw190521', 'abbott2020-gw190814', 'abbott2017-gw170104', 'gwosc'),
   },
   {
     id: 'data-line-width',
@@ -111,19 +112,77 @@ export const notes: PhysicsNote[] = [
     order: 6,
     body: [
       'Mass is felt far away: a star a thousand times farther out than the horizon still orbits according to the hole\'s mass. Spin changes things only very close in. Even the size of the shadow changes by no more than about 4 percent between no spin and the most spin possible.',
-      'The usual way to measure spin needs a disk of gas. The disk\'s inner edge sits at the closest stable orbit, which moves from 6 to 1 times G M / c^2 as the spin goes from none to the most possible, and a closer edge means a hotter disk. Reading that from the disk\'s X-ray spectrum needs the mass, the distance and the tilt, and it trusts a model of the disk. That is how the high spins of Cygnus X-1 and GRS 1915+105 were found, and why they are marked as model-dependent or as a lower limit.',
+      'The usual way to measure spin needs a disk of gas. The disk\'s inner edge sits at the closest stable orbit, which moves from 6 to 1 times G M / c^2 as the spin goes from none to the most possible, and a closer edge means a hotter disk. Reading that from the disk\'s X-ray spectrum needs the mass, the distance and the tilt, and it trusts a model of the disk. That is how the high spins of Cygnus X-1 and GRS 1915+105 were found, and why they are marked as model-dependent or as a lower limit. The same method finds A0620-00 and LMC X-3 spinning slowly, at about 0.1 and 0.2.',
       'A quiet hole with no disk, like the three found by Gaia, gives no such handle, and its spin is simply not known. For Sagittarius A* and M87* the images rule some spins out but do not give a value. In a merger the wave fixes one combination of the two spins far better than either spin alone.',
     ].join('\n\n'),
     approximations: [
       'The simulation caps spin at 0.998 of the largest possible value, so Cygnus X-1, whose published lower limit is 0.9985, is run at the cap.',
     ],
-    sources: cite('miller-jones2021', 'zhao2021', 'reid2014', 'eht2019-m87-vi', 'eht2022-sgra-i'),
+    sources: cite('miller-jones2021', 'zhao2021', 'reid2014', 'gou2010', 'steiner2014', 'eht2019-m87-vi', 'eht2022-sgra-i'),
+  },
+  {
+    id: 'data-star-motions',
+    feature: 'data',
+    title: 'Weighing a black hole by the motions of many stars',
+    order: 7,
+    body: [
+      'In other galaxies single stars cannot be followed round a hole. Their light blends, and the spectrum shows how fast the stars near the centre move as a crowd. Computer models of the galaxy, with and without a black hole, are fitted to those motions and to the galaxy\'s light; the hole\'s mass is the one the best models need. That is how M31*, NGC 1277 and Holmberg 15A were weighed.',
+      'In the star cluster Omega Centauri, images taken years apart follow single stars. A few near the centre move faster than the cluster could hold without a black hole, so their speed sets a least mass: at least about 8,200 solar masses, more with the stars\' accelerations.',
+    ].join('\n\n'),
+    approximations: [
+      'These masses depend on the models of the galaxy\'s stars and of its dark matter, and on the distance; repeated with better spectra, NGC 1277\'s fell to about a third of its first value.',
+      'The scene of Omega Centauri\'s hole uses the least mass, 8,200 solar masses; the true mass is probably several times that.',
+    ],
+    sources: cite('bender2005', 'walsh2016', 'mehrgan2019', 'haberle2024', 'henault-brunet2026'),
+  },
+  {
+    id: 'data-maser',
+    feature: 'data',
+    title: 'Weighing a black hole by its masers',
+    order: 8,
+    body: [
+      'In the galaxy NGC 4258 water molecules in a thin disk round the hole amplify microwaves like a laser: a maser. Radio telescopes spread across the Earth locate each bright spot, and its spectrum gives its speed.',
+      'The disk turns as the planets do, faster close in, exactly as a single central mass requires. The speeds give the mass, about 40 million solar masses, and the slow drift of the spots across the sky, against their change of speed, gives the galaxy\'s distance to about one and a half percent.',
+    ].join('\n\n'),
+    approximations: [
+      'The maser disk is warped; its tilt, 87 degrees, is the one measured at one radius, and the scene uses it for its whole thin disk.',
+    ],
+    sources: cite('reid2019'),
+  },
+  {
+    id: 'data-flare-timing',
+    feature: 'data',
+    title: 'Weighing a pair of black holes by the timing of flares',
+    order: 9,
+    body: [
+      'The blazar OJ 287 brightens in flares whose dates one model explains with a pair of black holes: a smaller hole on a stretched 12 year orbit round a larger one, whose orbit turns by about 39 degrees a turn as general relativity requires. Fitting the dates of the flares gives the masses, about 18 billion and 150 million solar masses, and even a spin for the larger hole, 0.38.',
+    ].join('\n\n'),
+    approximations: [
+      'The masses and spin hold only if the model is right, and the small uncertainties quoted are the spread of the model\'s solutions. Other astronomers dispute it: a precursor flare the model predicted for 2021 was not seen.',
+      'The 12 year period is as seen from the Earth; at the source it is about 9.2 years, and the scene uses that.',
+    ],
+    sources: cite('dey2018', 'komossa2023'),
+  },
+  {
+    id: 'data-light-curve',
+    feature: 'data',
+    title: 'Weighing a black hole by a star it tore apart',
+    order: 10,
+    body: [
+      'When a star passes too close to a black hole of a few million solar masses it is torn apart, and about half its gas falls back and shines for months. How fast the light rises, how bright it gets and how fast it fades depend on the hole\'s mass, the star\'s mass and how deep the star went. A fit to the light curve gives all three.',
+      'For ASASSN-14li the fit gives a hole of about 9 million solar masses and a star of about 0.2; for AT2018hyz a hole of about 5 million and a star of a tenth of a solar mass, on a pass too wide to destroy it completely.',
+    ].join('\n\n'),
+    approximations: [
+      'The fits\' systematic uncertainties are large: a factor of about 1.6 in the hole\'s mass and of about 4.6 in the star\'s. Weighing the same holes by their galaxies\' stars gives masses several times smaller.',
+      'The fits do not print the size of the star they assume; the scenes use a main-sequence star of about the fitted mass from a standard table.',
+    ],
+    sources: cite('mockler2019', 'gomez2020', 'holoien2016', 'wevers2017', 'short2020', 'mamajek2022'),
   },
   {
     id: 'data-solar-system',
     feature: 'data',
     title: 'Where the planets are',
-    order: 7,
+    order: 11,
     body: [
       'The planets are placed with the Jet Propulsion Laboratory\'s approximate formulae: six numbers that describe each orbit in the year 2000, and how each number drifts per century. They are meant for 1800 to 2050.',
       'They are approximate on purpose. In that span the positions are good to about 15 arcseconds for Mercury and about 600 arcseconds, a sixth of a degree, for Saturn. Once a scene starts, the planets move under the simulation\'s own gravity, not by the formulae.',
@@ -141,7 +200,7 @@ export const notes: PhysicsNote[] = [
     id: 'data-star-types',
     feature: 'data',
     title: 'The stars you can throw',
-    order: 8,
+    order: 12,
     body: [
       'The ordinary stars, from hot blue to cool red, use the average mass, radius and temperature of their spectral type from a standard table. Real stars of one type are spread around the average.',
       'The red giant, the red supergiant and the white dwarf are three real stars standing in for their kind: Arcturus, Betelgeuse and Sirius B. The brown dwarf\'s size and temperature are from the table; its mass is a round number chosen for this build.',

@@ -10,7 +10,7 @@ owns:
   - tests/ui/catalog/
   - tests/ui/notes/
 depends: [T00, T09, T12, T13]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T18 Catalog browser and physics notes
@@ -105,6 +105,34 @@ As built (2026-12-04):
   at both sizes: opened a hole and a note, no error. Not done: the panels inside the real app
   shell (T14 does not exist yet), and a screen reader.
 
+## Revisions
+
+### Rev 2: the catalog at 24 holes (2026-12-05)
+
+T09 added 13 holes (24 in all), an intermediate-mass kind, a companion that is a black hole
+(OJ 287), a companion period seen from the Earth, and a `disruption` record for a star torn
+apart (ASASSN-14li, AT2018hyz). `tests/ui/catalog/cards.test.ts` failed 6 tests.
+
+- `cards.ts`: a group "The star it tore at" for `disruption` (the data's description of the
+  star, then its mass, the penetration factor, the impact parameter where given, and the
+  assumed radius and temperature, each with status and source); the companion's group is
+  titled from `companion.kind` (`companionTitle`: "Its companion black hole" for OJ 287); a
+  period with `periodIsObserved` is labelled "as seen from the Earth"; `nameInSentence` puts
+  "The black hole in Omega Centauri" in lower case inside a sentence (`sizes.ts`, `open.ts`).
+- Tests derive every count and list from the data; new tests for the disruption group, the
+  companion title and the observed period, and `nameInSentence`.
+- `src/tour/scenes.ts` (T29, by the brief): `TOUR_DISK` imports `DISPLAY_KELVIN.supermassive`
+  (8,000 K) instead of 5,500 K. A note is in T29's plan.
+- Checks: `npm run check:task -- T18` PASS, 142 tests in 7 files; `-- T29` PASS, 29 tests (one
+  earlier run printed FAIL, cause not seen; two runs after passed). Production build on port
+  5308, Chromium at 1440 by 900 and at 412 by 915 with touch (`shots/t18-rev2.mjs`): 24 cards
+  in four groups in kind order; no sideways overflow before or after opening cards; at the
+  phone size no control under 40 px; the chosen hole's name stays inside the strip for Holmberg
+  15A, Omega Centauri, OJ 287 and ASASSN-14li; no page error. Screenshots
+  `shots/t18r2-*.png` looked at.
+- Not done: the data have no event date for a disruption, so the card shows none of its own;
+  the year is in the data's blurb ("seen in 2014"), which the card shows.
+
 ## Decision log
 
 - 2026-12-04. Notes are written by the plan that owns the physics and collected here, so the
@@ -166,3 +194,16 @@ As built (2026-12-04):
 - 2026-12-04. Inside the notes panel the kit's disclosure button may grow taller than one
   control (never shorter), because note titles are sentences that wrap in a 320 px panel and
   the kit's button has a fixed height.
+- 2026-12-05 (Rev 2). Card tests take every count, list and grouping from the data, because T09
+  adds holes and a hardcoded table fails for the wrong reason.
+- 2026-12-05 (Rev 2). A disruption's star is its own group titled "The star it tore at", not
+  "torn apart": AT2018hyz's star was only partly disrupted. The polytropic index is not a row:
+  it is a modelling choice with no source, and the description says what the star is.
+- 2026-12-05 (Rev 2). The penetration factor's label is "How close it passed" and its meaning
+  opens its note: the longer label wrapped to four lines at phone width (seen in a screenshot).
+- 2026-12-05 (Rev 2). No event date is shown for a disruption: `DisruptionRecord` has no date
+  field, and a year read from the name (ASASSN-14li) would be a number the card states on its
+  own. If T09 adds one as a `Measured`, the test that every value is on the card fails until it
+  is given a label here.
+- 2026-12-05 (Rev 2). A name the data write as a phrase ("The black hole in Omega Centauri")
+  is lower-cased inside a sentence; proper names are left alone.

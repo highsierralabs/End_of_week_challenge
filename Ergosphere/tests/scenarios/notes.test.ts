@@ -6,7 +6,7 @@ import { KNOWN_HOLES } from '../../src/data/blackholes';
 import { petersDaDt } from '../../src/physics/orbits';
 import { notes as registered } from '../../src/registry/notes';
 import * as door from '../../src/scenarios/index';
-import { DEFAULT_VIEW_DEG, DISK_OUTER_M, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN } from '../../src/scenarios/known';
+import { DEFAULT_VIEW_DEG, DISK_OUTER_M, DISPLAY_KELVIN, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN } from '../../src/scenarios/known';
 import { notes } from '../../src/scenarios/notes';
 import { CLOSE_ORBIT } from '../../src/scenarios/orbits';
 import { INTRUDER, JUPITER_HOLE, KUIPER_HOLE } from '../../src/scenarios/solar';
@@ -34,10 +34,17 @@ describe('notes of src/scenarios', () => {
 
   it('name every hole whose spin is a placeholder, and every choice made for a known hole\'s scene', () => {
     const n = note('scenes-known-holes');
-    // The seven holes with no spin in plan T09's table, by the names the note uses.
-    const named = ['Sagittarius A*', 'M87*', 'V404 Cygni', 'the three Gaia black holes', 'TON 618'];
-    for (const name of named) expect(n.body).toContain(name);
-    expect(KNOWN_HOLES.filter((h) => h.spin === null).map((h) => h.name)).toEqual(['Sagittarius A*', 'M87*', 'V404 Cygni', 'Gaia BH1', 'Gaia BH2', 'Gaia BH3', 'TON 618']);
+    // Every hole with no spin in plan T09's table is named, the Gaia holes as one phrase.
+    for (const h of KNOWN_HOLES.filter((x) => x.spin === null)) {
+      const name = h.id.startsWith('gaia-') ? 'the three Gaia black holes' : h.id === 'omega-cen' ? 'the hole in Omega Centauri' : h.name;
+      expect(n.body, h.id).toContain(name);
+    }
+    expect(KNOWN_HOLES.filter((h) => h.spin === null).length).toBe(14);
+    // The display temperatures, as known.ts sets them.
+    expect(n.body).toContain(`drawn at ${DISPLAY_KELVIN.supermassive.toLocaleString('en-US')} K round a supermassive hole and ${DISPLAY_KELVIN.stellar.toLocaleString('en-US')} K round a smaller one`);
+    expect(n.body).toContain('drawn at 8,000 K');
+    // Every merger and both disruption events are named.
+    for (const id of ['GW150914', 'GW190521', 'GW190814', 'GW170104', 'ASASSN-14li', 'AT2018hyz', 'OJ 287', 'LMC X-3', 'M33 X-7', 'A0620-00']) expect(n.body, id).toContain(id);
     expect(n.body).toContain(`the scene uses ${ILLUSTRATIVE_SPIN}, a placeholder`);
     expect(n.body).toContain(`a thin disk at ${ILLUSTRATIVE_MDOT} of the Eddington limit, an illustration`);
     expect(n.body).toContain(`Every disk ends ${DISK_OUTER_M} gravitational radii out`);
@@ -88,6 +95,6 @@ describe('the door of src/scenarios', () => {
     for (const name of ['scenarios', 'buildKnownHole', 'orbiting', 'flyby', 'atDate', 'defaultView', 'buildSolarSystem', 'buildSunAsHole', 'buildIntruder', 'buildJupiterAsHole', 'buildKuiperHole', 'buildSStars', 'buildCloseOrbit', 'buildYourOwn', 'viewFrom', 'warpFor'] as const) {
       expect(typeof door[name] === 'function' || Array.isArray(door[name]), name).toBe(true);
     }
-    expect(door.scenarios.length).toBe(19);
+    expect(door.scenarios.length).toBe(32);
   });
 });

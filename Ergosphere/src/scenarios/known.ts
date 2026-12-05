@@ -15,6 +15,8 @@ import { type BlackHoleBody, type Body, type Scene, type StarBody } from '../con
 import { KNOWN_HOLES } from '../data/blackholes';
 import { inSimUnits, type Companion, type KnownHole } from '../data/types';
 import { orbitalPeriod, semiMajorAxisForPeriod } from '../physics/orbits';
+import { mostBoundReturnTime, tidalRadius } from '../physics/tidal/index';
+import { parabolicApproach } from '../sph/orbits';
 import { DAY, DEG, YEAR, atRest, defaultView, orbiting, sceneOf, viewFrom, warpFor } from './helpers';
 
 /** The spin given to a hole whose spin nobody has measured. A placeholder: half way, so the picture shows what spin does without claiming an extreme. */
@@ -23,8 +25,16 @@ export const ILLUSTRATIVE_SPIN = 0.5;
 export const ILLUSTRATIVE_MDOT = 0.1;
 /** Outer edge of every disk drawn here, in units of the hole's mass. Chosen for the picture: no size is in the data. */
 export const DISK_OUTER_M = 40;
-/** The temperature the hottest ring of a disk is drawn at, kelvin. A display choice: a big hole's disk is cooler than a small hole's, so it is drawn warmer in colour. */
-export const DISPLAY_KELVIN = { supermassive: 5500, stellar: 9000 } as const;
+/**
+ * The temperature the hottest ring of a disk is drawn at, kelvin. A display choice: a big hole's
+ * disk is cooler than a small hole's, so it is drawn a little warmer in colour than a stellar
+ * hole's, but not so warm that it reads as brown. In a thin disk out to 40 M (spin 0.5) the
+ * drawn temperature falls to about 0.62 of the peak at 20 M and 0.39 at the edge (measured with
+ * T03's `displayTemperature`), so 8,000 K puts the outer half between about 3,100 and 5,000 K,
+ * orange to pale yellow; 5,500 K put it at 2,200 to 3,400 K, which at the lens pass's exposure
+ * reads as brown (T04 Rev 2). True colour is unaffected: it is the physical temperature.
+ */
+export const DISPLAY_KELVIN = { supermassive: 8000, stellar: 9000 } as const;
 /** Where the view starts when no viewing angle is published, degrees from the spin axis. Chosen to show both the shadow and the disk's brighter side. */
 export const DEFAULT_VIEW_DEG = 70;
 
@@ -32,7 +42,21 @@ export const DEFAULT_VIEW_DEG = 70;
  * Holes drawn with a disk although the data give no accretion rate: the ones known by the light
  * of infalling gas. The disk is then an illustration, and the text says so.
  */
-const ILLUSTRATIVE_DISK: ReadonlySet<string> = new Set(['sgr-a-star', 'm87-star', 'cygnus-x-1', 'v404-cygni', 'grs-1915-105']);
+const ILLUSTRATIVE_DISK: ReadonlySet<string> = new Set(['sgr-a-star', 'm87-star', 'cygnus-x-1', 'v404-cygni', 'grs-1915-105', 'a0620-00', 'lmc-x-3', 'm33-x-7', 'ngc-4258', 'm31-star', 'oj-287']);
+
+/** Holes the data call dormant: no infalling gas is seen. Others without a disk simply have none on record. */
+const DORMANT: ReadonlySet<string> = new Set(['gaia-bh1', 'gaia-bh2', 'gaia-bh3']);
+
+/**
+ * Where the star of a tidal disruption event starts, in its tidal radii from the hole: the value
+ * of T23's `START_TIDAL_RADII`, just outside the 3 tidal radii at which the disruption system
+ * (`WATCH_RADII` in src/sim/systems/tde/system.ts) starts to watch a star, so the encounter is seen from its start.
+ */
+export const TDE_START_TIDAL_RADII = 3.3;
+/** Camera distance of a disruption scene, in the star's tidal radii: T23's choice for its beta = 1 scene, far enough that the stream stays in view. */
+export const TDE_VIEW_TIDAL_RADII = 80;
+/** The camera's angle from the orbit's axis in a disruption scene, degrees: looking down on the orbit, as T23's beta = 1 scene does (0.3 radians). */
+export const TDE_VIEW_DEG = 0.3 / DEG;
 
 /**
  * Viewing angles chosen here because none is published. Sagittarius A*: plan T09's note on its
@@ -50,13 +74,21 @@ export interface Staging {
   readonly spinChoice: SpinChoice;
   readonly disk: DiskSpec | null;
   readonly diskChoice: DiskChoice;
-  /** The companion star on its orbit, or null when there is none or the data do not fix it. */
-  readonly companion: StarBody | null;
+  /** The companion (a star, or a second hole for OJ 287) on its orbit, or null when there is none or the data do not fix it. */
+  readonly companion: StarBody | BlackHoleBody | null;
   /** Period of the companion's orbit in the scene, sim times; 0 without one. */
   readonly companionPeriod: number;
+  /** For a tidal disruption event, the star on its way in on the fitted orbit; else null. */
+  readonly disrupted: StarBody | null;
+  /** The tidal radius of that star, sim lengths; 0 without one. */
+  readonly tidalRadius: number;
+  /** The closest approach of that star's orbit as found on the hole's geodesics (a Kerr-Schild radius), sim lengths; 0 without one. */
+  readonly periapsis: number;
   /** Degrees from the spin axis the view starts at. */
   readonly viewDeg: number;
   readonly viewPublished: boolean;
+  /** Distance of the camera from the hole, sim lengths. */
+  readonly cameraDistance: number;
 }
 
 function hole(id: string): KnownHole {
@@ -65,9 +97,16 @@ function hole(id: string): KnownHole {
   return h;
 }
 
-/** A star's worth of data: enough to draw it and to place its orbit. */
-function placeable(c: Companion | undefined): c is Companion & Required<Pick<Companion, 'mass' | 'radius' | 'teff'>> {
-  return !!c && !!c.mass && !!c.radius && !!c.teff && (!!c.semiMajorAxis || !!c.period);
+/** A companion's worth of data: enough to draw it and to place its orbit. A star needs a size and a temperature; a second hole only its mass. */
+function placeable(c: Companion | undefined): c is Companion & Required<Pick<Companion, 'mass'>> {
+  if (!c || !c.mass || !(c.semiMajorAxis || c.period)) return false;
+  return c.kind === 'blackhole' || (!!c.radius && !!c.teff);
+}
+
+/** The period of a companion's orbit at the source, sim times: a period seen from the Earth is shortened by one plus the redshift. */
+function sourcePeriod(h: KnownHole, c: Companion): number {
+  const p = inSimUnits(c.period!);
+  return c.periodIsObserved && h.redshift ? p / (1 + h.redshift.value) : p;
 }
 
 /** The decisions for one hole. Pure; `buildKnownHole` and the texts both read it, so they cannot disagree. */
@@ -81,35 +120,66 @@ export function stagingOf(h: KnownHole): Staging {
   const displayKelvin = h.kind === 'supermassive' ? DISPLAY_KELVIN.supermassive : DISPLAY_KELVIN.stellar;
   const disk: DiskSpec | null = diskChoice === 'none' ? null : { mdot: h.accretion ? h.accretion.value : ILLUSTRATIVE_MDOT, outer: DISK_OUTER_M, displayKelvin };
 
-  let companion: StarBody | null = null;
+  let companion: StarBody | BlackHoleBody | null = null;
   let companionPeriod = 0;
   const c = h.companion;
   if (placeable(c)) {
-    const starMass = inSimUnits(c.mass);
-    const mu = mass + starMass;
+    const partnerMass = inSimUnits(c.mass);
+    const mu = mass + partnerMass;
     // The semi-major axis where the source measures it; else from the period by Kepler's third law.
-    const a = c.semiMajorAxis ? inSimUnits(c.semiMajorAxis) : semiMajorAxisForPeriod(inSimUnits(c.period!), mu);
+    const a = c.semiMajorAxis ? inSimUnits(c.semiMajorAxis) : semiMajorAxisForPeriod(sourcePeriod(h, c), mu);
     companionPeriod = orbitalPeriod(a, mu);
-    const star: StarBody = {
-      id: `${h.id}-companion`,
-      kind: 'star',
-      name: c.name.charAt(0).toUpperCase() + c.name.slice(1),
-      mass: starMass,
-      pos: [0, 0, 0],
-      vel: [0, 0, 0],
-      radius: inSimUnits(c.radius),
-      teff: c.teff.value,
-      // The gas model used if the star is ever torn apart: a choice of this build, as for the star types of plan T09.
-      polytrope: 3,
-    };
+    const base = { id: `${h.id}-companion`, name: c.name.charAt(0).toUpperCase() + c.name.slice(1), mass: partnerMass, pos: [0, 0, 0], vel: [0, 0, 0] } as const;
+    const partner: StarBody | BlackHoleBody =
+      c.kind === 'blackhole'
+        ? // A second hole: its spin is not in the data and it is given none; no disk of its own.
+          { ...base, kind: 'blackhole', chi: [0, 0, 0], disk: null }
+        : {
+            ...base,
+            kind: 'star',
+            radius: inSimUnits(c.radius!),
+            teff: c.teff!.value,
+            // The gas model used if the star is ever torn apart: a choice of this build, as for the star types of plan T09.
+            polytrope: 3,
+          };
     // In the plane of the hole's equator (an assumption the text states), starting at its
     // farthest point, on the far side of the hole from where the view starts.
-    companion = orbiting(star, { mass, pos: [0, 0, 0], vel: [0, 0, 0] }, { a, e: c.eccentricity?.value ?? 0, argPeri: -80 * DEG, meanAnomaly: Math.PI });
+    companion = orbiting(partner, { mass, pos: [0, 0, 0], vel: [0, 0, 0] }, { a, e: c.eccentricity?.value ?? 0, argPeri: -80 * DEG, meanAnomaly: Math.PI });
+  }
+
+  // A tidal disruption event: the star on the fitted orbit, falling from far away (energy at
+  // infinity zero, as the fits assume) to pass at its tidal radius over beta. Found on the hole's
+  // own geodesics by T22's `parabolicApproach`, as plan T23's disruption scenes are, in the plane
+  // of the hole's equator and going round with its spin: the orbit's tilt is not in the data.
+  let disrupted: StarBody | null = null;
+  let rt = 0;
+  let periapsis = 0;
+  const d = h.disruption;
+  if (d) {
+    const starMass = inSimUnits(d.starMass);
+    const starRadius = inSimUnits(d.starRadius);
+    rt = tidalRadius(mass, starMass, starRadius);
+    const r0 = Math.max(TDE_START_TIDAL_RADII * rt, 12 * mass);
+    const state = parabolicApproach({ mass, chi: [0, 0, spin], pos: [0, 0, 0], vel: [0, 0, 0] }, r0, rt / d.beta.value);
+    if (!state) throw new Error(`no orbit for the star of "${h.id}"`);
+    periapsis = state.periapsis;
+    disrupted = {
+      id: `${h.id}-star`,
+      kind: 'star',
+      name: `The star of ${h.name}`,
+      mass: starMass,
+      pos: state.pos,
+      vel: state.vel,
+      radius: starRadius,
+      teff: d.starTeff.value,
+      polytrope: d.polytrope,
+    };
   }
 
   const chosen = CHOSEN_VIEW_DEG[h.id];
-  const viewDeg = h.inclination ? h.inclination.value : chosen ?? DEFAULT_VIEW_DEG;
-  return { spin, spinChoice, disk, diskChoice, companion, companionPeriod, viewDeg, viewPublished: !!h.inclination };
+  const viewDeg = disrupted ? TDE_VIEW_DEG : h.inclination ? h.inclination.value : chosen ?? DEFAULT_VIEW_DEG;
+  const cameraDistance = disrupted ? TDE_VIEW_TIDAL_RADII * rt : (disk ? 3 * DISK_OUTER_M : 40) * mass;
+  return { spin, spinChoice, disk, diskChoice, companion, companionPeriod, disrupted, tidalRadius: rt, periapsis, viewDeg, viewPublished: !disrupted && !!h.inclination, cameraDistance };
 }
 
 /** The scene of a known black hole. Throws for an id that is not in plan T09's table. */
@@ -119,10 +189,12 @@ export function buildKnownHole(id: string): Scene {
   const mass = inSimUnits(h.mass);
   // The spin axis is the scene's +z for every hole: its true direction in space is not in the data.
   const body: BlackHoleBody = { id: h.id, kind: 'blackhole', name: h.name, mass, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, s.spin], disk: s.disk };
-  const bodies: Body[] = s.companion ? atRest<Body>([body, s.companion]) : [body];
-  const distance = (s.disk ? 3 * DISK_OUTER_M : 40) * mass;
-  const camera = viewFrom({ target: h.id, distance, polar: s.viewDeg * DEG });
-  return sceneOf(h.name, bodies, h.id, camera, defaultView(bodies));
+  // The disrupted star is far lighter than the hole and starts on the hole's geodesic: the hole stays at rest.
+  const bodies: Body[] = s.companion ? atRest<Body>([body, s.companion]) : s.disrupted ? [body, s.disrupted] : [body];
+  const camera = viewFrom({ target: h.id, distance: s.cameraDistance, polar: s.viewDeg * DEG });
+  // As plan T23's disruption scenes: no orbit paths or trails, which the stream would hide behind.
+  const view = s.disrupted ? defaultView(bodies, { orbitPaths: false, trails: false }) : defaultView(bodies);
+  return sceneOf(h.name, bodies, h.id, camera, view);
 }
 
 /** A number to the given count of significant digits, without trailing zeros. */
@@ -130,11 +202,16 @@ function sig(x: number, digits: number): string {
   return String(Number(x.toPrecision(digits)));
 }
 
-/** A mass in solar masses as a visitor reads it: "4.3 million", "66 billion", "21.2". */
+/** Thousands separated by commas: "8,200". */
+function grouped(text: string): string {
+  return text.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/** A mass in solar masses as a visitor reads it: "4.3 million", "66 billion", "21.2", "8,200". */
 export function massText(solarMasses: number): string {
   if (solarMasses >= 1e9) return `${sig(solarMasses / 1e9, 2)} billion`;
   if (solarMasses >= 1e6) return `${sig(solarMasses / 1e6, 2)} million`;
-  return sig(solarMasses, 3);
+  return grouped(sig(solarMasses, 3));
 }
 
 /** A stretch of sim time as a visitor reads it: "5.6 days", "3.5 years". */
@@ -153,23 +230,46 @@ function spinText(h: KnownHole, s: Staging): string {
 function diskText(h: KnownHole, s: Staging): string {
   if (s.diskChoice === 'published') return `The disk shines at about ${h.accretion!.value} of the Eddington limit, the published estimate; its size is chosen for the picture.`;
   if (s.diskChoice === 'illustrative') return `The disk is an illustration: a thin disk at ${ILLUSTRATIVE_MDOT} of the Eddington limit, chosen for the picture and not measured.`;
+  if (s.disrupted) return 'No disk is drawn at the start: whatever disk forms is made of the star.';
   if (h.kind === 'merger') return 'No disk is drawn: nothing is known of any gas around it.';
-  return 'No disk is drawn: no gas is seen falling into this hole.';
+  if (DORMANT.has(h.id)) return 'No disk is drawn: no gas is seen falling into this hole.';
+  return 'No disk is drawn: the sources read for this build record no disk of gas around this hole.';
 }
 
 function companionText(h: KnownHole, s: Staging): string {
-  if (s.companion) return `Its companion star goes round on the published orbit, about ${durationText(s.companionPeriod)} a turn, laid in the plane of the hole's equator, which is an assumption.`;
-  if (h.companion) return 'Its companion star is not shown: the values read for this build do not fix its orbit and its size.';
+  const c = h.companion;
+  if (s.companion && c?.kind === 'blackhole') {
+    const frame = c.periodIsObserved ? ' at the source (the period seen from the Earth is longer, stretched by the expansion of the universe)' : '';
+    return `The smaller black hole goes round on the model's orbit, about ${durationText(s.companionPeriod)} a turn${frame}, laid in the plane of the larger hole's equator, which is an assumption. Its spin is not in the data and it is given none.`;
+  }
+  if (s.companion) {
+    const circular = c?.eccentricity ? '' : ' The orbit is taken as a circle: no eccentricity was read.';
+    return `Its companion star goes round on the published orbit, about ${durationText(s.companionPeriod)} a turn, laid in the plane of the hole's equator, which is an assumption.${circular}`;
+  }
+  if (c) return 'Its companion star is not shown: the values read for this build do not fix its orbit and its size.';
   return '';
 }
 
+function disruptionText(h: KnownHole, s: Staging): string {
+  const d = h.disruption;
+  if (!d || !s.disrupted) return '';
+  return [
+    `The star, of ${sig(d.starMass.value, 2)} solar masses as the fit gives, falls in from far away and passes the hole at its tidal radius divided by ${d.beta.value}, the fitted penetration factor, in the plane of the hole's equator (an assumption).`,
+    `Its size, ${sig(d.starRadius.value, 3)} solar radii, is that of an ordinary star of about that mass, an assumption: the fit does not print the size it used.`,
+    'The disruption needs the fluid; without it the star stays a point.',
+  ].join(' ');
+}
+
 function viewText(s: Staging): string {
+  if (s.disrupted) return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis and far out, looking down on the orbit so the stream stays in view: a choice.`;
   if (s.viewPublished) return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis, the published angle at which we see its orbit or its jet, taking the spin to be lined up with that.`;
   return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis, a choice: the angle we see it from is not in the data.`;
 }
 
 function captionOf(h: KnownHole, s: Staging): string {
-  const mass = `About ${massText(inSimUnits(h.mass))} solar masses${s.companion ? ', with its companion star' : ''}.`;
+  const about = h.mass.status === 'lower-limit' ? 'At least about' : 'About';
+  const withWhat = s.companion ? (s.companion.kind === 'blackhole' ? ', with the second black hole of the model' : ', with its companion star') : s.disrupted ? ', with the star it tore apart' : '';
+  const mass = `${about} ${massText(inSimUnits(h.mass))} solar masses${withWhat}.`;
   if (s.spinChoice === 'illustrative') return `${mass} Spin not measured: an illustrative ${ILLUSTRATIVE_SPIN} is used.`;
   if (s.spinChoice === 'capped') return `${mass} Spin at the simulation's limit, ${SPIN_MAX}.`;
   return `${mass} Spin about ${h.spin!.value}.`;
@@ -177,17 +277,20 @@ function captionOf(h: KnownHole, s: Staging): string {
 
 function blurbOf(h: KnownHole, s: Staging): string {
   const lead = h.kind === 'merger' ? `${h.blurb} This scene shows the hole that was left, with its estimated mass and spin.` : h.blurb;
-  return [lead, spinText(h, s), diskText(h, s), companionText(h, s), viewText(s)].filter((x) => x !== '').join(' ');
+  const least = h.mass.status === 'lower-limit' ? `The scene uses the least mass the measurement allows, ${massText(inSimUnits(h.mass))} solar masses.` : '';
+  return [lead, least, spinText(h, s), diskText(h, s), companionText(h, s), disruptionText(h, s), viewText(s)].filter((x) => x !== '').join(' ');
 }
 
 /**
  * The time warp a scene of this hole starts at. With a companion: one turn of its orbit in
- * about a minute. Without: a body on a circular orbit ten gravitational radii out would go
- * round in about ten seconds, so whatever a visitor throws in can be followed by eye.
+ * about a minute. A disruption: three times the return of the most bound gas in about two
+ * minutes, as plan T23's scenes. Otherwise: a body on a circular orbit ten gravitational radii
+ * out would go round in about ten seconds, so whatever a visitor throws in can be followed by eye.
  */
 function warpOf(h: KnownHole, s: Staging): number {
   if (s.companion) return warpFor(s.companionPeriod, 60);
   const mass = inSimUnits(h.mass);
+  if (s.disrupted) return warpFor(3 * mostBoundReturnTime(mass, s.disrupted.mass, s.disrupted.radius), 120);
   return warpFor(orbitalPeriod(10 * mass, mass), 10);
 }
 
@@ -202,7 +305,8 @@ export function knownHoleScenarios(): ScenarioDef[] {
       blurb: blurbOf(h, s),
       group: 'known',
       order: 10 + index,
-      needs: [],
+      // A disruption scene needs the fluid's system; the catalog opens the plain hole without it.
+      needs: s.disrupted ? ['tde'] : [],
       warp: warpOf(h, s),
       knownHole: h.id,
       build: () => buildKnownHole(h.id),

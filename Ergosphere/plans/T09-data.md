@@ -11,7 +11,7 @@ owns:
   - data-src/blackholes/
   - data-src/solarsystem/
 depends: [T00]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T09 Data, known black holes, the solar system, star types
@@ -118,7 +118,71 @@ source**. This is the part of the build a knowledgeable visitor will check first
 - Checks: `npm run check:task -- T09` PASS, 47 tests in 3 files (the two solver tests went
   with the solver; one test of the system masses was added). Offsets from DE441 unchanged.
 
+### Rev 3, 2026-12-05 (backlog C1: more known holes)
+
+- [x] Thirteen holes added to `KNOWN_HOLES` (24 now), each value read from its paper and entered
+  in the ledger of `data-src/SOURCES.md` with where it stands: A0620-00, LMC X-3, M33 X-7 (latest
+  dynamical analysis, Ramachandran et al. 2022), the hole in Omega Centauri (kind
+  `intermediate`, a lower limit), NGC 4258, M31*, NGC 1277, Holmberg 15A, OJ 287 (with its second
+  hole), the tidal disruption events ASASSN-14li and AT2018hyz, and the mergers GW190814 and
+  GW170104. 22 new bibliography entries.
+- [x] Types: `HOLE_METHODS` (adds `star-motions`, `maser`, `flare-timing`, `light-curve`),
+  `Companion.kind` (`'blackhole'` for OJ 287) and `Companion.periodIsObserved`,
+  `DisruptionRecord` and `KnownHole.disruption` (star mass, beta, scaled impact parameter, an
+  assumed radius and temperature, polytrope).
+- [x] Notes: four new method notes (`data-star-motions`, `data-maser`, `data-flare-timing`,
+  `data-light-curve`; orders 7 to 10, the solar-system and star-type notes moved to 11 and 12);
+  the spin, companion and waveform notes name the new holes.
+- [x] Checks: `npm run check:task -- T09` PASS, 51 tests in 3 files (new: the new ids and
+  ranges, spot values, OJ 287's second hole, the disruption records, a note for every method).
+  Kepler's law closes on the new companions: LMC X-3 0.9924, M33 X-7 1.0010 of the published
+  period.
+
 ## Decision log
+
+- 2026-12-05 (Rev 3). The papers were read through alphaXiv's full-text tool; Cantrell et al.
+  2010 and Steiner et al. 2014 by the builder directly, the others by three read-only research
+  agents briefed to quote each value with where it stands. Two arXiv ids remembered from memory
+  pointed at unrelated papers, so every id was checked against the title on the page.
+- 2026-12-05 (Rev 3). M33 X-7 uses Ramachandran et al. 2022 (11.4 solar masses, companion 38),
+  the latest dynamical analysis, with its rough spin of about 0.6 (Liu et al. 2008's fit, 0.84
+  after its erratum, rescaled to the new mass); a mass and a spin from different masses would
+  not belong in one scene. The discovery values are in the ledger for comparison.
+- 2026-12-05 (Rev 3). Omega Centauri's hole is entered at its abstract's "firm lower limit",
+  8,200 solar masses, status `lower-limit`; the 21,100 (99 percent), the 39,000 to 47,000 the
+  N-body comparison favours and a 2026 preprint's 45,000 are in the note.
+- 2026-12-05 (Rev 3). Spins whose lower end goes below zero (A0620-00 0.12 +/- 0.19, LMC X-3
+  0.21 +/- 0.12) are kept as printed: a negative spin is a retrograde one. The sanity test now
+  allows the range down to -1.
+- 2026-12-05 (Rev 3). LMC X-3's spin is the 68 percent interval (+/-0.12) of Steiner et al.
+  2014, table 1, to match the catalogue's default level; the 90 percent one is in the note.
+- 2026-12-05 (Rev 3). LMC X-3's companion temperature is entered as `assumed` at 15,500 K: the
+  paper adopts none, and that is the value with which it finds the radius consistent. No
+  eccentricity was read; the scene takes the orbit as circular and says so.
+- 2026-12-05 (Rev 3). A0620-00's companion has no radius in the pages read, so it stays a
+  record (mass, period, an assumed 4,600 K) and is not placed in the scene.
+- 2026-12-05 (Rev 3). M31*'s distance, 0.76 Mpc, is the uniform scale Bender et al. 2005 quote
+  from Kormendy 2004, marked `assumed`; the paper prints no distance of its own (its
+  angle-to-length conversion implies about 0.78).
+- 2026-12-05 (Rev 3). OJ 287 is one model's pair (Dey et al. 2018). The tiny uncertainties are
+  the spread of that model's solutions, and every value says so; the dispute (Komossa et al.
+  2023) is in the spin note. The period is the observed 12.062 years with `periodIsObserved`;
+  the scene divides by 1 + z.
+- 2026-12-05 (Rev 3). The tidal disruption events are `supermassive` holes with a `disruption`
+  record, method `light-curve`, masses from the MOSFiT fits (Mockler et al. 2019, Gomez et al.
+  2020). AT2018hyz's mass is printed as log 6.72 +/- 0.04 and converted here (5.25e6, +0.51e6,
+  -0.46e6). The fits print no stellar radius, so radius and temperature are the main-sequence
+  row of Mamajek's table nearest the fitted mass (M4.5V for 0.2, M6V for 0.1), marked
+  `assumed`; those rows were read through a web fetch on the day.
+- 2026-12-05 (Rev 3). GW170104 uses GWTC-1 table III, which says it supersedes the discovery
+  paper (as GW150914 does). GW170817's remnant is not entered: GWTC-1 "does not assume the type
+  of final remnant".
+- 2026-12-05 (Rev 3). GW190814's secondary (2.59) is kept in the merger record although it may
+  be a neutron star; the sanity test allows a secondary above 2 for it, and the value's note
+  says the paper cannot tell.
+- 2026-12-05 (Rev 3). Blurbs and `aka` hold only what the papers read say; claims the research
+  did not confirm (Holmberg 15A as "one of the heaviest", the number of fast stars in Omega
+  Centauri, names such as M106) were taken out rather than kept from memory.
 
 - 2026-12-04. Values live in TypeScript beside their source key, and the bibliography lives in
   one readable file in `data-src/`, so a reviewer can check a number without running anything.

@@ -134,6 +134,8 @@ time; a scene carries no time). Reproduced in `tests/tour/engine.test.ts` with t
 `returnToSaved` sets both right after the load, in the same call, so no frame advances in
 between. `check:task -- T29`: 29 tests pass.
 
+*Note, 2026-12-05 (by T18 Rev 2's builder, on the orchestrator's brief):* `TOUR_DISK.displayKelvin` in `src/tour/scenes.ts` now imports `DISPLAY_KELVIN.supermassive` (8,000 K) from `src/scenarios/known.ts` instead of a literal 5,500 K, which the scenario owner had replaced; no other line of T29 changed; `check:task -- T29` PASS, 29 tests.
+
 ## Progress
 
 - [x] Engine with requirements and restore

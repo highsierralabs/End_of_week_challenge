@@ -48,6 +48,8 @@ export interface Measured {
 /** A star, or another body, bound to a black hole. */
 export interface Companion {
   readonly name: string;
+  /** What it is: a star (the default when absent) or a second black hole, as for OJ 287. */
+  readonly kind?: 'star' | 'blackhole';
   /** The kind of star in a few words, as the source describes it. */
   readonly description: string;
   /** Absent when the source read for this build gives none. */
@@ -57,7 +59,32 @@ export interface Companion {
   /** Semi-major axis of the relative orbit. */
   readonly semiMajorAxis?: Measured;
   readonly period?: Measured;
+  /**
+   * True when `period` is the period as seen from the Earth, stretched by the expansion of the
+   * universe; the period at the source is `period / (1 + redshift)` with the hole's redshift.
+   */
+  readonly periodIsObserved?: boolean;
   readonly eccentricity?: Measured;
+}
+
+/**
+ * A star seen torn apart by the hole: what a fit to the event's light curve gives for the star
+ * and its orbit. The fit's own mass-radius relation is not printed in the papers read, so the
+ * radius and temperature are a main-sequence star's of about that mass, marked as assumed.
+ */
+export interface DisruptionRecord {
+  /** Mass of the star that was disrupted. */
+  readonly starMass: Measured;
+  /** Penetration factor: the tidal radius over the closest approach. Above about 1 the star comes apart completely. */
+  readonly beta: Measured;
+  /** The fit's scaled impact parameter b, where the source prints it (0 no or least disruption, 1 full). */
+  readonly impactParameter?: Measured;
+  readonly starRadius: Measured;
+  readonly starTeff: Measured;
+  /** Polytropic index of the star's gas in the fit or, where the fit names none, this build's rule (1.5 for a fully convective star). */
+  readonly polytrope: 1.5 | 3;
+  /** The star in a few words. */
+  readonly description: string;
 }
 
 /** One of the two holes that merged. */
@@ -84,6 +111,9 @@ export interface MergerRecord {
 }
 
 export const HOLE_KINDS = ['stellar', 'intermediate', 'supermassive', 'merger'] as const;
+
+/** The ways a mass in the catalogue was found; each has a note `data-<method>` in src/data/notes.ts. */
+export const HOLE_METHODS = ['stellar-orbits', 'shadow', 'companion', 'waveform', 'line-width', 'star-motions', 'maser', 'flare-timing', 'light-curve'] as const;
 export type HoleKind = (typeof HOLE_KINDS)[number];
 
 export interface KnownHole {
@@ -105,8 +135,14 @@ export interface KnownHole {
   /** Luminosity over the Eddington luminosity. */
   readonly accretion?: Measured;
   readonly merger?: MergerRecord;
-  /** How the mass was found, as a key of the notes in src/data/notes.ts. */
-  readonly method: 'stellar-orbits' | 'shadow' | 'companion' | 'waveform' | 'line-width';
+  /** For a tidal disruption event: the star that was torn apart and its orbit. */
+  readonly disruption?: DisruptionRecord;
+  /**
+   * How the mass was found, as a key of the notes in src/data/notes.ts (note id `data-<method>`).
+   * 'star-motions' is the motions of many stars modelled together (a galaxy's nucleus, a
+   * cluster); 'stellar-orbits' is single stars followed round their orbits.
+   */
+  readonly method: (typeof HOLE_METHODS)[number];
   /** Two or three plain sentences for the catalogue. */
   readonly blurb: string;
 }

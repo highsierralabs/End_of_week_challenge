@@ -265,7 +265,7 @@ not filled in from memory.
 - doi: 10.1088/0067-0049/208/1/9
 - arxiv: 1307.2657
 - url: https://www.pas.rochester.edu/~emamajek/EEM_dwarf_UBVIJHK_colors_Teff.txt
-- read: 2026-12-04, the online table, rows O5V, B5V, A0V, F5V, G2V, K5V, M5V, L5V and its header. The paper's table 5 was not read: the header says it lacks radii and masses, so those are the online table's.
+- read: 2026-12-04, the online table, rows O5V, B5V, A0V, F5V, G2V, K5V, M5V, L5V and its header; 2026-12-05, rows M4V to M8V (for the stars of the tidal disruption events; M5V agreed with the earlier reading). The paper's table 5 was not read: the header says it lacks radii and masses, so those are the online table's.
 - terms: the table's header asks that Pecaut and Mamajek 2013 be cited; no licence stated. Eight rows of three numbers are quoted; the file is not redistributed.
 
 ### ramirez2011
@@ -301,9 +301,248 @@ not filled in from memory.
 - read: 2026-12-04, arXiv abstract and, in the full text (HTML rendering), the paragraph on the spectrum of Sirius B
 - terms: values quoted with citation
 
+### cantrell2010
+- kind: paper
+- authors: Cantrell, A. G., Bailyn, C. D., Orosz, J. A., McClintock, J. E., et al.
+- year: 2010
+- title: The Inclination of the Soft X-ray Transient A0620-00 and the Mass of its Black Hole
+- where: The Astrophysical Journal; volume and page not confirmed
+- arxiv: 1001.0261
+- read: 2026-12-05, arXiv v1 full text: abstract, sections 1, 4.1, 4.2, 5 and 7, table 4
+- terms: values quoted with citation
+
+### gou2010
+- kind: paper
+- authors: Gou, L., McClintock, J. E., Steiner, J. F., Narayan, R., et al.
+- year: 2010
+- title: The Spin of the Black Hole in the Soft X-ray Transient A0620-00
+- where: The Astrophysical Journal Letters; volume and page not confirmed
+- doi: 10.1088/2041-8205/718/2/L122
+- arxiv: 1002.2211
+- read: 2026-12-05, arXiv v2 full text: abstract, section 3, table 1 and its notes, figure 3
+- terms: values quoted with citation
+
+### orosz2014
+- kind: paper
+- authors: Orosz, J. A., Steiner, J. F., McClintock, J. E., Buxton, M. M., et al.
+- year: 2014
+- title: The Mass of the Black Hole in LMC X-3
+- where: The Astrophysical Journal; volume and page not confirmed
+- doi: 10.1088/0004-637X/794/2/154
+- arxiv: 1402.0085
+- read: 2026-12-05, arXiv v2 full text: abstract, sections 4.1, 5.2 and 5.3, tables 2 and 10
+- terms: values quoted with citation
+
+### steiner2014
+- kind: paper
+- authors: Steiner, J. F., McClintock, J. E., Orosz, J. A., Remillard, R. A., et al.
+- year: 2014
+- title: The Low-Spin Black Hole in LMC X-3
+- where: The Astrophysical Journal Letters; volume and page not confirmed
+- arxiv: 1402.0148
+- read: 2026-12-05, arXiv v1 full text: abstract, sections 1 to 3, table 1
+- terms: values quoted with citation
+
+### orosz2007
+- kind: paper
+- authors: Orosz, J. A., McClintock, J. E., Narayan, R., Bailyn, C. D., et al.
+- year: 2007
+- title: A 15.65 solar mass black hole in an eclipsing binary in the nearby spiral galaxy Messier 33
+- where: Nature; volume and page not seen on the paper
+- doi: 10.1038/nature06218
+- arxiv: 0710.3165
+- read: 2026-12-05, arXiv full text: abstract, text and table 2
+- terms: values quoted with citation
+
+### liu2008
+- kind: paper
+- authors: Liu, J., McClintock, J. E., Narayan, R., Davis, S. W., et al.
+- year: 2008
+- title: Precise Measurement of the Spin Parameter of the Stellar-Mass Black Hole M33 X-7
+- where: The Astrophysical Journal 679, L37
+- doi: 10.1086/588840
+- arxiv: 0803.1834
+- read: 2026-12-05, arXiv v3 full text: abstract and the erratum appended on page 7
+- terms: Creative Commons Attribution 3.0 (arXiv page); values quoted with citation
+
+### ramachandran2022
+- kind: paper
+- authors: Ramachandran, V., Oskinova, L. M., Hamann, W.-R., Sander, A. A. C., et al.
+- year: 2022
+- title: Phase-resolved spectroscopic analysis of the eclipsing black hole X-ray binary M33 X-7: System properties, accretion, and evolution
+- where: Astronomy and Astrophysics 667, A77
+- doi: 10.1051/0004-6361/202243683
+- arxiv: 2208.07773
+- read: 2026-12-05, arXiv full text: sections 1, 4 and 7, the conclusions, tables 1 and 4
+- terms: Creative Commons Attribution 4.0 (arXiv page); values quoted with citation
+
+### reid2019
+- kind: paper
+- authors: Reid, M. J., Pesce, D. W., Riess, A. G.
+- year: 2019
+- title: An Improved Distance to NGC 4258 and its Implications for the Hubble Constant
+- where: The Astrophysical Journal Letters; volume and page not confirmed
+- doi: 10.3847/2041-8213/ab552d
+- arxiv: 1908.05625
+- read: 2026-12-05, arXiv v2 full text: abstract, section 2, tables 1 and 2, figure 1
+- terms: values quoted with citation
+
+### bender2005
+- kind: paper
+- authors: Bender, R., Kormendy, J., Bower, G., Green, R., et al.
+- year: 2005
+- title: HST STIS spectroscopy of the triple nucleus of M31: two nested disks in Keplerian rotation around a Supermassive Black Hole
+- where: The Astrophysical Journal 631, 280 (as printed in the preprint's header)
+- doi: 10.1086/432434
+- arxiv: astro-ph/0509839
+- read: 2026-12-05, arXiv full text: abstract, sections 1.2 and 7, table 2
+- terms: values quoted with citation
+
+### walsh2016
+- kind: paper
+- authors: Walsh, J. L., van den Bosch, R. C. E., Gebhardt, K., Yildirim, A., et al.
+- year: 2016
+- title: A 5x10^9 Solar Mass Black Hole in NGC 1277 from Adaptive Optics Spectroscopy
+- where: The Astrophysical Journal; volume and page not seen on the paper
+- doi: 10.3847/0004-637X/817/1/2
+- arxiv: 1511.04455
+- read: 2026-12-05, arXiv full text: abstract, sections 1 and 8
+- terms: values quoted with citation
+
+### mehrgan2019
+- kind: paper
+- authors: Mehrgan, K., Thomas, J., Saglia, R., Mazzalay, X., et al.
+- year: 2019
+- title: A 40-billion solar mass black hole in the extreme core of Holm 15A, the central galaxy of Abell 85
+- where: The Astrophysical Journal 887, 195
+- doi: 10.3847/1538-4357/ab5856
+- arxiv: 1907.10608
+- read: 2026-12-05, arXiv v2 full text: abstract, sections 1 and 4.2, table 1
+- terms: values quoted with citation
+
+### dey2018
+- kind: paper
+- authors: Dey, L., Valtonen, M. J., Gopakumar, A., Zola, S., et al.
+- year: 2018
+- title: Authenticating the Presence of a Relativistic Massive Black Hole Binary in OJ 287 Using its General Relativity Centenary Flare: Improved Orbital Parameters
+- where: The Astrophysical Journal; volume and page not confirmed
+- doi: 10.3847/1538-4357/aadd95
+- arxiv: 1808.09309
+- read: 2026-12-05, arXiv full text: section 1, table 2, the conclusions
+- terms: values quoted with citation
+
+### komossa2023
+- kind: paper
+- authors: Komossa, S., Kraus, A., Grupe, D., Gonzalez, A. G., et al.
+- year: 2023
+- title: MOMO VI: Multifrequency radio variability of the blazar OJ 287 from 2015-2022 (the rest of the long title, on the absent precursor flare, is left out here)
+- where: The Astrophysical Journal (in press when posted); volume and page not confirmed
+- doi: 10.3847/1538-4357/acaf71
+- arxiv: 2302.11486
+- read: 2026-12-05, arXiv abstract page only, for the statement that a precursor flare predicted by one binary model was absent
+- terms: cited, no values taken
+
+### haberle2024
+- kind: paper
+- authors: Haberle, M., Neumayer, N., Seth, A., Bellini, A., et al.
+- year: 2024
+- title: Fast-moving stars around an intermediate-mass black hole in omega Centauri
+- where: Nature 631, 285
+- doi: 10.1038/s41586-024-07511-z
+- arxiv: 2405.06015
+- read: 2026-12-05, arXiv v3 full text: abstract, main text pages 3 and 4, methods
+- terms: values quoted with citation
+
+### henault-brunet2026
+- kind: paper
+- authors: Henault-Brunet, V., Hayduk, M., Thompson, W.
+- year: 2026
+- title: The mass and position of the intermediate-mass black hole in omega Centauri from orbit modeling of fast-moving stars
+- where: submitted to The Astrophysical Journal; not yet peer reviewed when read
+- arxiv: 2612.05975
+- read: 2026-12-05, arXiv full text: abstract and section 3.1
+- terms: Creative Commons Attribution 4.0 (arXiv page); quoted in a note only
+
+### abbott2020-gw190814
+- kind: paper
+- authors: LIGO Scientific Collaboration and Virgo Collaboration (Abbott, R., et al.)
+- year: 2020
+- title: GW190814: Gravitational Waves from the Coalescence of a 23 Solar Mass Black Hole with a 2.6 Solar Mass Compact Object
+- where: The Astrophysical Journal Letters; volume and page not confirmed
+- doi: 10.3847/2041-8213/ab960f
+- arxiv: 2006.12611
+- read: 2026-12-05, arXiv full text: abstract, sections 1 and 6, the conclusions, table 1 (combined column)
+- terms: values quoted with citation
+
+### abbott2017-gw170104
+- kind: paper
+- authors: LIGO Scientific Collaboration and Virgo Collaboration (Abbott, B. P., et al.)
+- year: 2017
+- title: GW170104: Observation of a 50-Solar-Mass Binary Black Hole Coalescence at Redshift 0.2
+- where: Physical Review Letters 118, 221101
+- doi: 10.1103/PhysRevLett.118.221101
+- arxiv: 1706.01812
+- read: 2026-12-05, arXiv full text: abstract, section IV, table I, supplement table II
+- terms: Creative Commons Attribution 4.0 (arXiv page); values quoted with citation
+
+### mockler2019
+- kind: paper
+- authors: Mockler, B., Guillochon, J., Ramirez-Ruiz, E.
+- year: 2019
+- title: Weighing Black Holes using Tidal Disruption Events
+- where: The Astrophysical Journal; volume and page not confirmed
+- doi: 10.3847/1538-4357/ab010f
+- arxiv: 1801.08221
+- read: 2026-12-05, arXiv full text: section 4, tables 1 (with its note a), 2 and 3
+- terms: values quoted with citation
+
+### holoien2016
+- kind: paper
+- authors: Holoien, T. W.-S., Kochanek, C. S., Prieto, J. L., Stanek, K. Z., et al.
+- year: 2016
+- title: Six Months of Multi-Wavelength Follow-up of the Tidal Disruption Candidate ASASSN-14li and Implied TDE Rates from ASAS-SN
+- where: Monthly Notices of the Royal Astronomical Society 455, 2918
+- doi: 10.1093/mnras/stv2486
+- arxiv: 1507.01598
+- read: 2026-12-05, arXiv full text: abstract, sections 1 and 2.1
+- terms: values quoted with citation
+
+### wevers2017
+- kind: paper
+- authors: Wevers, T., van Velzen, S., Jonker, P. G., Stone, N. C., et al.
+- year: 2017
+- title: Black hole masses of tidal disruption event host galaxies
+- where: Monthly Notices of the Royal Astronomical Society; volume and page not confirmed
+- arxiv: 1706.08965
+- read: 2026-12-05, arXiv full text: tables 2 and 3
+- terms: values quoted with citation
+
+### gomez2020
+- kind: paper
+- authors: Gomez, S., Nicholl, M., Short, P., Margutti, R., et al.
+- year: 2020
+- title: The Tidal Disruption Event AT 2018hyz II: Light Curve Modeling of a Partially Disrupted Star
+- where: Monthly Notices of the Royal Astronomical Society; volume and page not seen on the paper
+- doi: 10.1093/mnras/staa2099
+- arxiv: 2003.05469
+- read: 2026-12-05, arXiv full text: abstract, sections 3.2 and 4, table 2
+- terms: values quoted with citation
+
+### short2020
+- kind: paper
+- authors: Short, P., Nicholl, M., Lawrence, A., Gomez, S., et al.
+- year: 2020
+- title: The Tidal Disruption Event AT 2018hyz I: Double-peaked emission lines and a flat Balmer decrement
+- where: Monthly Notices of the Royal Astronomical Society; volume and page not confirmed
+- doi: 10.1093/mnras/staa2065
+- arxiv: 2003.05470
+- read: 2026-12-05, arXiv full text: section 3.1
+- terms: values quoted with citation
+
 ## Ledger
 
-All values were read on 2026-12-04. "+a/-b" is the upper and lower uncertainty as printed. The
+Values were read on 2026-12-04, except those of the holes added in Rev 3 of plan T09, read on
+2026-12-05. "+a/-b" is the upper and lower uncertainty as printed. The
 credible level is the source's: 68 percent unless the row says otherwise.
 
 ### Sagittarius A*
@@ -458,6 +697,180 @@ Uncertainties are 90 percent credible intervals. Model NRSur7dq4.
 | Redshift | 0.82 | +0.28/-0.34 | abbott2020-gw190521 | abstract, table I |
 | Radiated energy | not recorded | | | not in the pages read |
 | Later catalogue, for comparison | 98.4 +33.6/-21.7 and 57.2 +27.1/-30.1 into 147.4 +40.0/-16.0, 3310 +2790/-1800 Mpc | | gwosc | record GW190521_030229-v4 (GWTC-2.1) |
+
+### A0620-00 (added in T09 Rev 3)
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Mass | 6.61 solar masses | +/-0.25 | cantrell2010 | sections 4.2 and 7 (the abstract rounds to 6.6) |
+| Orbital inclination | 50.98 degrees | +/-0.87, statistical and the one systematic the authors count | cantrell2010 | sections 4.2 and 7 (the abstract rounds to 51.0 +/- 0.9) |
+| Distance | 1.06 kpc | +/-0.12 | cantrell2010 | abstract, section 5 (for a K5 companion) |
+| Spin | 0.12 | +/-0.19 (1 sigma); between -0.59 and 0.49 at 3 sigma | gou2010 | abstract, section 3; assumes the mass, inclination and distance above |
+| Companion mass | 0.40 solar masses | +/-0.045 | cantrell2010 | sections 4.2 and 7 |
+| Companion type | a K3 to K7 dwarf, K5 preferred | | cantrell2010 | sections 1 and 5 |
+| Companion temperature | 4600 K | assumed | cantrell2010 | section 4.1: held fixed at the value of Gelino et al. 2001 |
+| Orbit, period | 0.3230160 days | held fixed in the fit | cantrell2010 | section 4.1, from Johannsen et al. 2009 (not read) |
+| Companion radius | not recorded | | | not printed in the pages read; so the scene does not show the star |
+
+### LMC X-3 (added in T09 Rev 3)
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Mass | 6.98 solar masses | +/-0.56 | orosz2014 | abstract, table 10 (the adopted model with X-ray heating) |
+| Orbital inclination | 69.24 degrees | +/-0.72 | orosz2014 | abstract; table 10 prints +/-0.727 |
+| Companion mass | 3.63 solar masses | +/-0.57 | orosz2014 | abstract, table 10 |
+| Companion radius | 4.25 solar radii | +/-0.24 | orosz2014 | table 10 |
+| Companion temperature | 15500 K | none adopted | orosz2014 | section 5.3: the radius is "fully consistent" with the distance when the temperature is 15,500 K; spectra in table 2 give 15,000 to 18,085 K. Entered as assumed |
+| Orbit, semi-major axis | 13.13 solar radii | +/-0.45 | orosz2014 | table 10 |
+| Orbit, period | 1.7048089 days | 0.0000011 | orosz2014 | section 4.1, held fixed at Song et al. 2010's value (not read) |
+| Orbit, eccentricity | not recorded | | | not seen in the pages read; the scene takes the orbit as circular and says so |
+| Distance | 48.1 kpc | +/-2.2 | steiner2014 | section 2, quoting Orosz et al. 2009 (not read); orosz2014 section 5.3 adopts the distance modulus 18.41 +/- 0.10, the same distance |
+| Spin | 0.21 | +/-0.12 (68 percent); +0.18/-0.22 (90 percent) | steiner2014 | abstract, table 1; continuum fitting, with the earlier preliminary mass 6.95 +/- 0.33 and inclination 69.6 +/- 0.6 that section 1 quotes from orosz2014 |
+
+### M33 X-7 (added in T09 Rev 3)
+
+The latest dynamical analysis (ramachandran2022) is used; the discovery values are kept for comparison.
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Mass | 11.4 solar masses | +3.3/-1.7 | ramachandran2022 | table 4; no credible level stated |
+| Inclination | 65 degrees | none given | ramachandran2022 | section 4: 65.5 matches the half-angle of the eclipse best; reduced to 65 |
+| Companion mass | 38 solar masses | +22/-10 | ramachandran2022 | table 4, spectroscopic mass |
+| Companion radius | 20.5 solar radii | +/-2 | ramachandran2022 | table 4 |
+| Companion temperature | 31000 K | +/-2000 | ramachandran2022 | table 4 (31 +/- 2 kK); type O9 II |
+| Orbit, separation | 35.3 solar radii | none given | ramachandran2022 | section 4, recalculated with the new masses |
+| Orbit, period | 3.45301 days | | ramachandran2022 | table 1, taken from orosz2007 (3.453014 days, from the X-ray eclipses) |
+| Orbit, eccentricity | 0.0185 | +/-0.0077 | ramachandran2022 | table 1, taken from orosz2007 |
+| Distance | 840 kpc | +/-40 | ramachandran2022 | table 1 (orosz2007 gives 840 +/- 20 from a distance modulus of 24.62 +/- 0.05) |
+| Spin | about 0.6 | none given | ramachandran2022 | section 7 and conclusions: liu2008's continuum fit rescaled to the new mass, not a new fit |
+| Spin at the discovery mass | 0.84 | +/-0.05 (1 sigma) | liu2008 | erratum on page 7 of the v3 PDF: the published 0.77 +/- 0.05 was "in error" and the correct value is 0.84 +/- 0.05; it assumed 15.65 solar masses, 74.6 degrees and 840 kpc |
+| Discovery values, for comparison | 15.65 +/- 1.45 solar masses; companion 70.0 +/- 6.9 solar masses, 19.6 +/- 0.9 solar radii, 34,000 to 36,000 K; inclination 74.6 +/- 1.0; separation 42.4 +/- 1.5 solar radii | 1 sigma | orosz2007 | abstract, table 2 |
+
+### NGC 4258 (added in T09 Rev 3)
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Mass | 3.98e7 solar masses | +/-0.04e7 | reid2019 | table 2 (figure 1: 3.9780 +0.0406/-0.0394 e7); Humphreys et al. 2013 had 4.00 +/- 0.09 e7 (the same table) |
+| Distance | 7.576 Mpc | +/-0.082 statistical, +/-0.076 systematic; 0.112 combined | reid2019 | abstract, table 1 |
+| Inclination of the maser disk | 87.05 degrees | +/-0.09 | reid2019 | table 2, measured at a radius of 6.1 milliarcseconds (the disk is warped) |
+| Spin | not measured | | | none in the pages read |
+
+### M31* (added in T09 Rev 3)
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Mass | 1.4e8 solar masses | +0.9e8/-0.3e8 (1 sigma: 1.1 to 2.3 e8) | bender2005 | abstract and section 7 |
+| Distance | 0.76 Mpc | none given | bender2005 | section 1.2: the uniform distance scale of Kormendy 2004 that the paper quotes; its own scale, 0.05 arcsec = 0.19 pc, implies about 0.78 Mpc (computed here). Entered as assumed |
+| Inclination of the disk of stars | 55 degrees | +/-2 | bender2005 | table 2, best-fitting thin-disk model |
+| Spin | not measured | | | none in the pages read |
+
+### NGC 1277 (added in T09 Rev 3)
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Mass | 4.9e9 solar masses | +/-1.6e9 (1 sigma, systematics included) | walsh2016 | abstract, section 8 (fit alone: +/-0.2e9) |
+| Distance | 71 Mpc | assumed | walsh2016 | section 1, with H0 70.5, matter 0.27, dark energy 0.73 |
+| Earlier mass | 1.7e10 solar masses | | walsh2016 | page 2, quoting van den Bosch et al. 2012 (not read) |
+| Spin | not measured | | | |
+
+### Holmberg 15A (added in T09 Rev 3)
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Mass | 4.0e10 solar masses | +/-0.80e10, the spread between the four quadrants fitted | mehrgan2019 | abstract, section 4.2, table 1 |
+| Distance | 252.8 Mpc luminosity distance (227.2 Mpc angular-diameter distance) | none | mehrgan2019 | section 1, from z = 0.055 with Planck's H0 67.4 and matter 0.315 |
+| Redshift | 0.055 | none given | mehrgan2019 | section 1 |
+| Later estimate | not recorded | | | arXiv:2501.01493 (2025) reports 22 billion solar masses in its title; it was not read |
+| Spin | not measured | | | |
+
+### OJ 287 (added in T09 Rev 3)
+
+Uncertainties are the 1 sigma scatter of the 285 converged solutions of one binary model (table 2), not the uncertainty of the model itself. A precursor flare one binary model predicted for 2021 was not seen (komossa2023); the model's authors dispute that this tells against them (not read here beyond titles).
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Mass of the larger hole | 1.8348e10 solar masses | +/-7.92e6 | dey2018 | table 2 |
+| Spin of the larger hole | 0.381 | +/-0.004 | dey2018 | table 2, conclusions |
+| Mass of the smaller hole | 1.5013e8 solar masses | +/-0.25e6 | dey2018 | table 2 |
+| Orbital period | 12.062 years as observed (redshifted) | +/-0.007 | dey2018 | table 2; the period at the source, 9.236 years, is computed here as 12.062 / 1.306 |
+| Eccentricity | 0.657 | +/-0.001 | dey2018 | table 2 |
+| Turn of the orbit per period | 38.62 degrees | +/-0.01 | dey2018 | table 2 |
+| Redshift | 0.306 | none given | dey2018 | section 1 |
+| Distance | 1.6 Gpc luminosity distance | none given | dey2018 | section 1 |
+
+### The black hole in omega Centauri (added in T09 Rev 3)
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Mass | at least 8200 solar masses | lower limit, no level stated | haberle2024 | abstract: "a firm lower limit"; about 4,100 if the two most constraining stars are not members |
+| Mass, with accelerations | at least 21,100 solar masses | 99 percent | haberle2024 | main text page 3 |
+| Mass, against N-body models | 39,000 and 47,000 most consistent; above 50,000 ruled out | | haberle2024 | main text page 4 |
+| Distance | 5.43 kpc | +/-0.05 | haberle2024 | methods, from Baumgardt and Vasiliev 2021 (not read) |
+| Later estimate | 4.5e4 solar masses, +1.2e4/-0.7e4 (68 percent); above 3.2e4 at 99 percent | | henault-brunet2026 | abstract; submitted, not yet peer reviewed |
+| Spin | not measured | | | |
+
+### ASASSN-14li (added in T09 Rev 3)
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Hole mass | 9e6 solar masses | +2e6/-3e6 (1 sigma); systematic +/-0.2 in log10 | mockler2019 | tables 2 and 3 (light-curve fit) |
+| Hole mass from the host galaxy | log10 6.23 | +0.39/-0.40 | wevers2017 | tables 2 and 3, from the stars' velocity dispersion 78 +/- 2 km/s |
+| Star mass | 0.2 solar masses | +/-0.1; systematic +/-0.66 in log10 | mockler2019 | tables 2 and 3 |
+| Penetration factor beta | 0.90 | +0.15/-0.04; systematic +/-0.35 | mockler2019 | tables 2 and 3 |
+| Adiabatic index of the star | 5/3 | | mockler2019 | table 2; polytropic index 1.5 |
+| Star radius and temperature | 0.217 solar radii, 3110 K | assumed | mamajek2022 | row M4.5V (0.184 solar masses), the row nearest 0.2; the fit's own mass-radius relation is not printed |
+| Redshift | 0.0206 | none given | holoien2016 | section 1 |
+| Distance | 90.3 Mpc luminosity distance | none given | holoien2016 | section 1 (H0 73, matter 0.27, dark energy 0.73) |
+| Spin | not measured | | | |
+
+### AT2018hyz (added in T09 Rev 3)
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Hole mass | 5.25e6 solar masses (log10 6.72) | +/-0.04 in log10 (1 sigma, statistical); systematic +/-0.20 | gomez2020 | table 2, all data; the abstract rounds to 5.2e6. The value and the +0.51e6/-0.46e6 are computed here from the logarithm |
+| Star mass | 0.100 solar masses | +0.002/-0.001; systematic +/-0.66 in log10 | gomez2020 | table 2, abstract |
+| Scaled impact parameter b | 0.39 | +/-0.03 | gomez2020 | table 2, section 4 (b = 1 full disruption, b = 0 none) |
+| Penetration factor beta | 0.61 | +0.01/-0.03; systematic +/-0.35 | gomez2020 | table 2, section 4: a partial disruption |
+| Star radius and temperature | 0.137 solar radii, 2810 K | assumed | mamajek2022 | row M6V (0.102 solar masses); the fit's own mass-radius relation is not printed |
+| Redshift | 0.04573 | none given | gomez2020 | section 3.2 |
+| Distance | 205 Mpc luminosity distance | none given | gomez2020 | section 3.2 (H0 69.3, matter 0.286) |
+| Hole mass from the host galaxy | log10 5.25 +/- 0.39 or 6.09 +/- 0.30, by two relations | | short2020 | section 3.1 |
+| Spin | not measured | | | |
+
+### GW190814 (added in T09 Rev 3)
+
+Uncertainties are 90 percent credible intervals, table 1, combined column.
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Primary mass | 23.2 solar masses | +1.1/-1.0 | abbott2020-gw190814 | table 1 |
+| Secondary mass | 2.59 solar masses | +0.08/-0.09 | abbott2020-gw190814 | table 1; "either the lightest black hole or the heaviest neutron star" (abstract) |
+| Primary spin | at most 0.07 | 90 percent upper bound | abbott2020-gw190814 | table 1, abstract |
+| Effective spin | -0.002 | +0.060/-0.061 | abbott2020-gw190814 | table 1 |
+| Remnant mass | 25.6 solar masses | +1.1/-0.9 | abbott2020-gw190814 | table 1 |
+| Remnant spin | 0.28 | +0.02/-0.02 | abbott2020-gw190814 | table 1 |
+| Luminosity distance | 241 Mpc | +41/-45 | abbott2020-gw190814 | table 1 |
+| Redshift | 0.053 | +0.009/-0.010 | abbott2020-gw190814 | table 1 |
+| Radiated energy | not recorded | | | not in table 1 |
+
+### GW170104 (added in T09 Rev 3)
+
+Uncertainties are 90 percent credible intervals. GWTC-1 says its values supersede the discovery paper's.
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Primary mass | 30.8 solar masses | +7.3/-5.6 | gwtc1 | table III |
+| Secondary mass | 20.0 solar masses | +4.9/-4.6 | gwtc1 | table III |
+| Effective spin | -0.04 | +0.17/-0.21 | gwtc1 | table III |
+| Remnant mass | 48.9 solar masses | +5.1/-4.0 | gwtc1 | table III |
+| Remnant spin | 0.66 | +0.08/-0.11 | gwtc1 | table III |
+| Radiated energy | 2.2 solar masses | +/-0.5 | gwtc1 | table III |
+| Peak luminosity | 3.3e56 erg/s | +0.6e56/-1.0e56 | gwtc1 | table III |
+| Luminosity distance | 990 Mpc | +440/-430 | gwtc1 | table III |
+| Redshift | 0.20 | +/-0.08 | gwtc1 | table III |
+| Component spins | at most 0.84 and 0.88 | 90 percent upper bounds | abbott2017-gw170104 | supplement table II; spins both aligned with the orbit are disfavoured (abstract) |
+| Peak strain | not recorded | | | no number in the pages read |
+| GW170817's remnant | not entered | | gwtc1 | section V E: "We do not assume the type of final remnant"; not established as a black hole |
 
 ### Stars around Sagittarius A*
 

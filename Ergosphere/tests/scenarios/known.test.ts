@@ -10,7 +10,8 @@ import { KNOWN_HOLES } from '../../src/data/blackholes';
 import { inSimUnits } from '../../src/data/types';
 import { apoapsisDistance, periapsisDistance, semiMajorAxis } from '../../src/physics/orbits';
 import { DAY, DEG } from '../../src/scenarios/helpers';
-import { DISK_OUTER_M, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN, buildKnownHole, durationText, knownHoleScenarios, massText, stagingOf } from '../../src/scenarios/known';
+import { decodeShare, encodeShare } from '../../src/state/share';
+import { DISK_OUTER_M, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN, TDE_START_TIDAL_RADII, TDE_VIEW_DEG, TDE_VIEW_TIDAL_RADII, buildKnownHole, durationText, knownHoleScenarios, massText, stagingOf } from '../../src/scenarios/known';
 import { allFinite, at, distance, energyOf, orbitAbout, relative, start } from './run';
 
 const defs = knownHoleScenarios();
@@ -18,7 +19,7 @@ const defOf = (id: string) => defs.find((d) => d.knownHole === id)!;
 const holeOf = (id: string): BlackHoleBody => buildKnownHole(id).bodies.find((b) => b.id === id) as BlackHoleBody;
 
 /** The holes whose spin plan T09 records as not measured (its brief to this plan names them). */
-const NO_SPIN = ['sgr-a-star', 'm87-star', 'v404-cygni', 'gaia-bh1', 'gaia-bh2', 'gaia-bh3', 'ton-618'];
+const NO_SPIN = ['sgr-a-star', 'm87-star', 'v404-cygni', 'gaia-bh1', 'gaia-bh2', 'gaia-bh3', 'ton-618', 'omega-cen', 'ngc-4258', 'm31-star', 'ngc-1277', 'holm-15a', 'asassn-14li', 'at2018hyz'];
 
 describe('the scene of each known black hole', () => {
   it('exists for every hole of the table and names it, so the catalog card can open it', () => {
@@ -70,6 +71,10 @@ describe('the scene of each known black hole', () => {
     expect(holeOf('gw190521').chi).toEqual([0, 0, 0.72]);
     expect(defOf('grs-1915-105').blurb).toContain('The spin in this scene is 0.98, the published value.');
     expect(defOf('grs-1915-105').caption).toContain('Spin about 0.98.');
+    // T09 Rev 3: Gou et al. 2010 (0.12), Steiner et al. 2014 (0.21), Ramachandran et al. 2022
+    // (about 0.6), Dey et al. 2018 (0.381), and the remnants of GW190814 (0.28, Abbott et al.
+    // 2020, table 1) and GW170104 (0.66, GWTC-1 table III).
+    for (const [id, chi] of [['a0620-00', 0.12], ['lmc-x-3', 0.21], ['m33-x-7', 0.6], ['oj-287', 0.381], ['gw190814', 0.28], ['gw170104', 0.66]] as const) expect(holeOf(id).chi, id).toEqual([0, 0, chi]);
     // Cygnus X-1: a lower limit of 0.9985 (Miller-Jones et al. 2021), above the contract's 0.998.
     expect(holeOf('cygnus-x-1').chi).toEqual([0, 0, SPIN_MAX]);
     expect(defOf('cygnus-x-1').blurb).toContain(`The spin in this scene is ${SPIN_MAX}, the most the simulation allows; the published value is a lower limit of 0.9985.`);
@@ -90,7 +95,7 @@ describe('the scene of each known black hole', () => {
         expect(blurb, h.id).toContain('No disk is drawn');
       } else {
         expect(body.disk!.outer, h.id).toBe(DISK_OUTER_M);
-        expect(body.disk!.displayKelvin, h.id).toBe(h.kind === 'supermassive' ? 5500 : 9000);
+        expect(body.disk!.displayKelvin, h.id).toBe(h.kind === 'supermassive' ? 8000 : 9000);
         if (s.diskChoice === 'published') {
           expect(body.disk!.mdot, h.id).toBe(h.accretion!.value);
           expect(blurb, h.id).toContain('the published estimate; its size is chosen for the picture');
@@ -105,8 +110,11 @@ describe('the scene of each known black hole', () => {
     expect(KNOWN_HOLES.filter((h) => h.accretion).map((h) => h.id)).toEqual(['ton-618']);
     expect(holeOf('ton-618').disk!.mdot).toBe(0.14);
     // The three Gaia holes are dormant (plan T09's notes) and the two remnants have no gas on record.
-    for (const id of ['gaia-bh1', 'gaia-bh2', 'gaia-bh3', 'gw150914', 'gw190521']) expect(holeOf(id).disk, id).toBeNull();
-    for (const id of ['sgr-a-star', 'm87-star', 'cygnus-x-1', 'v404-cygni', 'grs-1915-105']) expect(stagingOf(KNOWN_HOLES.find((h) => h.id === id)!).diskChoice, id).toBe('illustrative');
+    for (const id of ['gaia-bh1', 'gaia-bh2', 'gaia-bh3', 'gw150914', 'gw190521', 'gw190814', 'gw170104', 'omega-cen', 'ngc-1277', 'holm-15a', 'asassn-14li', 'at2018hyz']) expect(holeOf(id).disk, id).toBeNull();
+    for (const id of ['gaia-bh1', 'gaia-bh2', 'gaia-bh3']) expect(defOf(id).blurb, id).toContain('No disk is drawn: no gas is seen falling into this hole.');
+    for (const id of ['ngc-1277', 'holm-15a', 'omega-cen']) expect(defOf(id).blurb, id).toContain('No disk is drawn: the sources read for this build record no disk of gas around this hole.');
+    for (const id of ['asassn-14li', 'at2018hyz']) expect(defOf(id).blurb, id).toContain('No disk is drawn at the start: whatever disk forms is made of the star.');
+    for (const id of ['sgr-a-star', 'm87-star', 'cygnus-x-1', 'v404-cygni', 'grs-1915-105', 'a0620-00', 'lmc-x-3', 'm33-x-7', 'ngc-4258', 'm31-star', 'oj-287']) expect(stagingOf(KNOWN_HOLES.find((h) => h.id === id)!).diskChoice, id).toBe('illustrative');
   });
 
   it('starts the view at the published viewing angle where there is one, and says when the angle is a choice', () => {
@@ -115,6 +123,14 @@ describe('the scene of each known black hole', () => {
       const back = quatRotate(scene.camera!.orientation, [0, 0, 1]);
       const fromAxis = Math.acos(back[2]) / DEG;
       const blurb = defOf(h.id).blurb;
+      const s = stagingOf(h);
+      if (s.disrupted) {
+        // A disruption scene looks down on the star's orbit from far out, as plan T23's scenes do.
+        expect(fromAxis, h.id).toBeCloseTo(TDE_VIEW_DEG, 9);
+        expect(blurb, h.id).toContain('looking down on the orbit so the stream stays in view: a choice');
+        expect(scene.camera!.distance, h.id).toBe(TDE_VIEW_TIDAL_RADII * s.tidalRadius);
+        continue;
+      }
       if (h.inclination) {
         expect(fromAxis, h.id).toBeCloseTo(h.inclination.value, 9);
         expect(blurb, h.id).toContain('the published angle');
@@ -132,11 +148,11 @@ describe('the scene of each known black hole', () => {
 });
 
 describe('the companion stars', () => {
-  const WITH_STAR = ['cygnus-x-1', 'gaia-bh1', 'gaia-bh2', 'gaia-bh3'];
+  const WITH_STAR = ['cygnus-x-1', 'gaia-bh1', 'gaia-bh2', 'gaia-bh3', 'lmc-x-3', 'm33-x-7'];
 
   it('are shown exactly where the table gives a mass, a size, a temperature and an orbit', () => {
-    expect(KNOWN_HOLES.filter((h) => buildKnownHole(h.id).bodies.length === 2).map((h) => h.id)).toEqual(WITH_STAR);
-    for (const id of ['v404-cygni', 'grs-1915-105']) {
+    expect(KNOWN_HOLES.filter((h) => buildKnownHole(h.id).bodies.some((b) => b.id === `${h.id}-companion` && b.kind === 'star')).map((h) => h.id)).toEqual(WITH_STAR);
+    for (const id of ['v404-cygni', 'grs-1915-105', 'a0620-00']) {
       expect(buildKnownHole(id).bodies.length, id).toBe(1);
       expect(defOf(id).blurb, id).toContain('Its companion star is not shown: the values read for this build do not fix its orbit and its size.');
     }
@@ -155,7 +171,9 @@ describe('the companion stars', () => {
       const el = orbitAbout(world, at(world, star.id), at(world, id));
       const a = semiMajorAxis(el);
       const period = 2 * Math.PI * Math.sqrt((a * a * a) / (star.mass + inSimUnits(h.mass)));
-      expect(el.e, id).toBeCloseTo(c.eccentricity!.value, 9);
+      // LMC X-3: no eccentricity was read, and the orbit is a circle that the blurb owns up to.
+      expect(el.e, id).toBeCloseTo(c.eccentricity?.value ?? 0, 9);
+      if (!c.eccentricity) expect(defOf(id).blurb, id).toContain('The orbit is taken as a circle: no eccentricity was read.');
       // In the plane of the hole's equator (the arc cosine of a number one rounding below 1 is 1.5e-8), starting at the far point.
       expect(el.inc, id).toBeLessThan(1e-7);
       expect(distance(world, 0, 1) / apoapsisDistance(el), id).toBeCloseTo(1, 9);
@@ -230,6 +248,115 @@ describe('the lone holes', () => {
   });
 });
 
+describe('OJ 287 and its second hole', () => {
+  const h = KNOWN_HOLES.find((x) => x.id === 'oj-287')!;
+  const scene = buildKnownHole('oj-287');
+  const s = stagingOf(h);
+
+  it('puts a second black hole, not a star, on the model\'s orbit with the period at the source', () => {
+    const second = scene.bodies.find((b) => b.id === 'oj-287-companion') as BlackHoleBody;
+    expect(second.kind).toBe('blackhole');
+    expect(second.mass).toBe(inSimUnits(h.companion!.mass!));
+    expect(second.chi).toEqual([0, 0, 0]);
+    expect(second.disk).toBeNull();
+    // Dey et al. 2018, table 2: 12.062 years as observed, at redshift 0.306 (section 1).
+    expect(s.companionPeriod / (inSimUnits(h.companion!.period!) / 1.306)).toBeCloseTo(1, 12);
+    const { world } = start(scene);
+    const el = orbitAbout(world, at(world, 'oj-287-companion'), at(world, 'oj-287'));
+    expect(el.e).toBeCloseTo(0.657, 9);
+    const a = semiMajorAxis(el) / inSimUnits(h.mass);
+    console.log(`OJ 287: semi-major axis ${a.toFixed(1)} M of the larger hole, closest ${(periapsisDistance(el) / inSimUnits(h.mass)).toFixed(1)} M, farthest ${(apoapsisDistance(el) / inSimUnits(h.mass)).toFixed(1)} M; a turn every ${durationText(s.companionPeriod)}`);
+    expect(defOf('oj-287').caption).toBe('About 18 billion solar masses, with the second black hole of the model. Spin about 0.381.');
+    expect(defOf('oj-287').blurb).toContain('The smaller black hole goes round on the model\'s orbit, about 9.24 years a turn at the source');
+    const wall = (s.companionPeriod * SIM_TIME_S) / defOf('oj-287').warp;
+    expect(wall).toBeGreaterThan(35);
+    expect(wall).toBeLessThan(100);
+  });
+
+  it('holds together for one turn under the simulation\'s laws of motion', () => {
+    const { world, integrator } = start(scene);
+    const big = at(world, 'oj-287');
+    const small = at(world, 'oj-287-companion');
+    const M = inSimUnits(h.mass);
+    let lo = Infinity;
+    let hi = 0;
+    for (let k = 1; k <= 400; k++) {
+      integrator.step((k * s.companionPeriod) / 400);
+      const d = distance(world, small, big);
+      lo = Math.min(lo, d);
+      hi = Math.max(hi, d);
+    }
+    console.log(`OJ 287, one turn: separation ${(lo / M).toFixed(2)} to ${(hi / M).toFixed(2)} M`);
+    expect(allFinite(world)).toBe(true);
+    // The orbit is relativistic (the ellipse's closest point is 22 M) and the post-Newtonian
+    // terms pull the closest approach in from the Kepler ellipse started from the same state
+    // (measured 19.8 M, 0.90 of it), but within one turn it stays bound and near its ellipse.
+    const w0 = start(scene).world;
+    const el0 = orbitAbout(w0, at(w0, 'oj-287-companion'), at(w0, 'oj-287'));
+    expect(lo / periapsisDistance(el0)).toBeGreaterThan(0.85);
+    expect(hi / apoapsisDistance(el0)).toBeLessThan(1.1);
+  });
+});
+
+describe('the tidal disruption events', () => {
+  const TDES = ['asassn-14li', 'at2018hyz'];
+
+  it('put the fitted star on its way in from outside the watch radius, to pass at the fitted depth', () => {
+    for (const id of TDES) {
+      const h = KNOWN_HOLES.find((x) => x.id === id)!;
+      const d = h.disruption!;
+      const s = stagingOf(h);
+      const scene = buildKnownHole(id);
+      const star = scene.bodies.find((b) => b.kind === 'star') as StarBody;
+      expect(star.mass, id).toBe(inSimUnits(d.starMass));
+      expect(star.radius, id).toBe(inSimUnits(d.starRadius));
+      expect(star.teff, id).toBe(d.starTeff.value);
+      expect(star.polytrope, id).toBe(d.polytrope);
+      const M = inSimUnits(h.mass);
+      const r0 = Math.hypot(...star.pos);
+      // T22's search found the wanted closest approach, the tidal radius over beta (Mockler et
+      // al. 2019 table 2: 0.90; Gomez et al. 2020 table 2: 0.61), to a part in a thousand.
+      console.log(`${id}: tidal radius ${(s.tidalRadius / M).toFixed(2)} M, closest approach ${(s.periapsis / M).toFixed(2)} M (wanted ${(s.tidalRadius / d.beta.value / M).toFixed(2)}), starts ${(r0 / M).toFixed(1)} M out; warp ${defOf(id).warp}`);
+      expect(s.periapsis / (s.tidalRadius / d.beta.value), id).toBeCloseTo(1, 3);
+      expect(r0 / s.tidalRadius, id).toBeGreaterThanOrEqual(TDE_START_TIDAL_RADII * (1 - 1e-9));
+      // Falling in, not out: the radial velocity is negative.
+      expect(star.pos[0] * star.vel[0] + star.pos[1] * star.vel[1] + star.pos[2] * star.vel[2], id).toBeLessThan(0);
+      // In the hole's equator, as the blurb says.
+      expect(Math.abs(star.pos[2]) + Math.abs(star.vel[2]), id).toBeLessThan(1e-12);
+      // The scene needs the fluid's system; the catalog opens the plain hole without it.
+      expect(defOf(id).needs, id).toEqual(['tde']);
+      expect(defOf(id).caption, id).toContain('with the star it tore apart');
+      expect(defOf(id).blurb, id).toContain(`passes the hole at its tidal radius divided by ${d.beta.value}, the fitted penetration factor`);
+      expect(defOf(id).blurb, id).toContain('the fit does not print the size it used');
+      expect(scene.view.overlays.orbitPaths, id).toBe(false);
+    }
+    // Nothing else needs a worker system.
+    for (const d of defs) if (!TDES.includes(d.knownHole!)) expect(d.needs, d.id).toEqual([]);
+  });
+});
+
+describe('every known-hole scene', () => {
+  it('round-trips a share link with no repairs', async () => {
+    let longest = 0;
+    for (const d of defs) {
+      const scene = d.build();
+      const link = await encodeShare(scene);
+      longest = Math.max(longest, link.length);
+      const back = await decodeShare(link);
+      expect(back.ok, d.id).toBe(true);
+      if (!back.ok) continue;
+      expect(back.repairs, d.id).toEqual([]);
+      expect(back.scene, d.id).toEqual(scene);
+    }
+    console.log(`share links of the ${defs.length} known-hole scenes: up to ${longest} characters`);
+  });
+
+  it('says "at least" for a mass that is a lower limit', () => {
+    expect(defOf('omega-cen').caption).toBe('At least about 8,200 solar masses. Spin not measured: an illustrative 0.5 is used.');
+    expect(defOf('omega-cen').blurb).toContain('The scene uses the least mass the measurement allows, 8,200 solar masses.');
+  });
+});
+
 describe('the words for numbers', () => {
   it('round a mass and a time the way the captions need', () => {
     expect(massText(4.297e6)).toBe('4.3 million');
@@ -237,6 +364,7 @@ describe('the words for numbers', () => {
     expect(massText(6.5e9)).toBe('6.5 billion');
     expect(massText(21.2)).toBe('21.2');
     expect(massText(142)).toBe('142');
+    expect(massText(8200)).toBe('8,200');
     expect(defOf('sgr-a-star').caption).toBe('About 4.3 million solar masses. Spin not measured: an illustrative 0.5 is used.');
     expect(defOf('cygnus-x-1').caption).toBe('About 21.2 solar masses, with its companion star. Spin at the simulation\'s limit, 0.998.');
     expect(defOf('gw150914').title).toBe('The remnant of GW150914');

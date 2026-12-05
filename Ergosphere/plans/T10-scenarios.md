@@ -8,7 +8,7 @@ owns:
   - src/scenarios/
   - tests/scenarios/
 depends: [T00, T07, T09]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T10 Scenarios
@@ -147,7 +147,63 @@ files, 6 slow tests; share links round-trip for all 19, 237 to 1,781 characters)
 | Close orbit, 300 loops, farthest point | comes in 9.0e-5 M a loop | 37.8407 M first and last, 1e-9 M a loop |
 | Intruder, Jupiter's place, Kuiper belt | as in the table above | unchanged to the digits printed (energy 2.8e-12, 3.5e-12, 1.6e-10) |
 
+### Rev 3 (2026-12-05): the new known holes, the disruption events, the display temperature
+
+- [x] `known.ts`: a scene for each of T09 Rev 3's thirteen holes (32 scenarios now, 24 known).
+  LMC X-3 and M33 X-7 show their companion stars (LMC X-3's orbit a circle, said in the blurb);
+  A0620-00's is not shown (no radius read). OJ 287 shows the second hole of Dey et al.'s model on
+  its orbit at the source period (12.062 / 1.306 = 9.24 years), spin 0, no disk of its own.
+- [x] ASASSN-14li and AT2018hyz are scenes with the star on the fitted orbit: it falls from far
+  away (energy at infinity 0, as the fits assume), placed by T22's `parabolicApproach` on the
+  hole's own geodesics to pass at its tidal radius over the fitted beta, starting at 3.3 tidal
+  radii (outside the disruption system's watch radius of 3, as T23's scenes do), in the hole's
+  equator. `needs: ['tde']`; the catalog opens the plain hole without the fluid. Camera at 80
+  tidal radii, 17 degrees off the axis, no orbit paths: T23's choices for its beta = 1 scene.
+  Nothing of T23's was edited; nothing was needed from it.
+- [x] `DISPLAY_KELVIN.supermassive` 5,500 to 8,000 K (see the decision log).
+- [x] Texts: "At least about" for a lower-limit mass; a disk text for dormant holes, for holes
+  with no gas on record and for the disruption scenes; the companion text for a second hole;
+  `massText` groups thousands ("8,200"). `Staging` gained `disrupted`, `tidalRadius`,
+  `periapsis` and `cameraDistance`; its `companion` may be a `BlackHoleBody`.
+- [x] `notes.ts` (scenes-known-holes): every new hole, the display mapping, the disruption scenes.
+- [x] Tests: every known-hole scene validates with no repairs and round-trips a share link
+  (`encodeShare` and `decodeShare`, no repairs, the same scene back; the longest link 444
+  characters); OJ 287 and the disruption scenes have tests of their own.
+
+Measured on 2026-12-05 (`npm run check:task -- T10 --slow`: PASS, 62 ordinary tests in 6 files,
+6 slow tests):
+
+| Check | Result |
+|---|---|
+| LMC X-3, M33 X-7 companions | period in the scene 1.692 and 3.457 days against 1.7048089 and 3.45301 tabulated (-0.76 and +0.10 percent: the table's size, masses and period agree to that); 3 orbits: energy 2.1e-13 and 6.5e-13, back at the start within 1.8e-4 and 2.8e-4 |
+| OJ 287 | semi-major axis 64.3 M of the larger hole, the ellipse's turning points 22.0 and 106.5 M; one turn under the simulation's laws: 19.8 to 106.5 M, bound and finite |
+| ASASSN-14li | tidal radius 4.04 M (with the assumed 0.217 solar radii), closest approach found 4.49 M as wanted (beta 0.90), start 13.3 M out, warp 1e5 |
+| AT2018hyz | tidal radius 4.60 M, closest approach 7.55 M as wanted (beta 0.61), start 15.2 M out, warp 1e5 |
+| The real app (production build, GPU Chromium, `scripts/shot.mjs` on port 5307) | all 13 new scenes opened through the hook; screenshots in `shots/c1/` (not tracked), including Sagittarius A* before and after the display change, OJ 287 with its orbit drawn, NGC 4258 edge on, and the catalog with the size strip. One page error, once, on the first ASASSN-14li run ("Render layer gas was switched off: Cannot access '_' before initialization"); not seen in two more runs of the disruption scenes, nor in T23's own; the gas layer was being changed by another agent at the time |
+
 ## Decision log
+
+- 2026-12-05 (Rev 3). Display temperature of supermassive disks 8,000 K (was 5,500). The drawn
+  temperature across a 40 M thin disk at spin 0.5 falls to 0.62 of the peak at 20 M and 0.39 at
+  the edge (measured with T03's `displayTemperature`), so 5,500 K put the outer half at 2,200 to
+  3,400 K, which T04 Rev 2 saw as brown at the lens pass's exposure. 8,000 K puts it at about
+  3,100 to 5,000 K, orange to pale yellow, and keeps the supermassive disks a little warmer in
+  colour than the stellar ones' 9,000 K, which is the true ordering. It is a display mapping:
+  true colour is the physical temperature and is unchanged. Seen in the app on Sagittarius A*,
+  TON 618 and OJ 287 (cream-white inside, tan at the rim) while another agent was changing the
+  disk's pattern, so the final look should be checked once that work lands.
+- 2026-12-05 (Rev 3). The tour's own disk (`src/tour/scenes.ts`, `TOUR_DISK`, T29) still says
+  5,500 K; reported, not changed.
+- 2026-12-05 (Rev 3). A disruption scene's hole gets the placeholder spin 0.5 like every hole
+  with no measured spin, and the star's orbit lies in its equator going round with the spin. At
+  ASASSN-14li's depth (4.5 M) the spin matters: against the spin, or with none, a parabolic orbit
+  this deep is near capture. The blurb states both choices.
+- 2026-12-05 (Rev 3). OJ 287's second hole is too heavy for the geodesic law (mass ratio 0.008,
+  above `LIGHT_RATIO`), so it is placed from Kepler elements and not converted to the larger
+  hole's coordinates (as for the other companions); the pair then runs on the post-Newtonian
+  law, which pulls its closest approach in from 22.0 to 19.8 M in the first turn.
+- 2026-12-05 (Rev 3). Where only a least mass is known (Omega Centauri) the scene uses it and
+  the caption says "At least about"; the hole drawn is the lightest the measurement allows.
 
 - 2026-12-04 (Rev 2). Coordinates are converted where a scene puts a light body on an orbit
   round a hole from elements or a planet table (Sun as a hole, S stars), and nowhere else; see

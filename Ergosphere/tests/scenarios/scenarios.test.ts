@@ -20,10 +20,10 @@ function reach(b: Body): number {
 }
 
 describe('the scenarios of plan T10', () => {
-  it('are the eleven known holes and eight set pieces, each with its own id', () => {
+  it('are the twenty-four known holes and eight set pieces, each with its own id', () => {
     expect(scenarios.length).toBe(KNOWN_HOLES.length + 8);
     expect(new Set(scenarios.map((s) => s.id)).size).toBe(scenarios.length);
-    expect(scenarios.filter((s) => s.group === 'known').length).toBe(11);
+    expect(scenarios.filter((s) => s.group === 'known').length).toBe(24);
     expect(scenarios.map((s) => s.id)).toEqual(expect.arrayContaining(['build-your-own', 'solar-system', 'sun-black-hole', 'intruder', 'jupiter-black-hole', 'kuiper-black-hole', 's-stars', 'precessing-orbit']));
   });
 
@@ -107,8 +107,9 @@ describe('the scenarios of plan T10', () => {
       expect(def.blurb.length, def.id).toBeLessThanOrEqual(1500);
       expect(def.blurb, def.id).toMatch(/\.$/);
       expect(GROUPS, def.id).toContain(def.group);
-      // Nothing here needs a plug-in system of the worker: the first version's dynamics are enough.
-      expect(def.needs, def.id).toEqual([]);
+      // Nothing here needs a plug-in system of the worker, except the two tidal disruption
+      // events, which need the fluid's (T10 Rev 3).
+      expect(def.needs, def.id).toEqual(def.knownHole === 'asassn-14li' || def.knownHole === 'at2018hyz' ? ['tde'] : []);
       expect(def.warp, def.id).toBeGreaterThanOrEqual(1e-6);
       expect(def.warp, def.id).toBeLessThanOrEqual(1e9);
       expect(['1', '2', '5'], def.id).toContain(def.warp.toExponential().charAt(0));
@@ -119,7 +120,7 @@ describe('the scenarios of plan T10', () => {
   it('are in a steady order: build first, then the known holes in the table\'s order, then the set pieces', () => {
     const sorted = [...scenarios].sort((a, b) => a.order - b.order);
     expect(sorted[0]!.id).toBe('build-your-own');
-    expect(sorted.slice(1, 12).map((s) => s.knownHole)).toEqual(KNOWN_HOLES.map((h) => h.id));
+    expect(sorted.slice(1, 1 + KNOWN_HOLES.length).map((s) => s.knownHole)).toEqual(KNOWN_HOLES.map((h) => h.id));
     expect(new Set(scenarios.map((s) => s.order)).size).toBe(scenarios.length);
   });
 });

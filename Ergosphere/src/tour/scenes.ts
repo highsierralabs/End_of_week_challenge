@@ -9,7 +9,7 @@
 import { type DiskSpec } from '../contracts/physics';
 import { type BlackHoleBody, type Scene } from '../contracts/scene';
 import { DEG, defaultView, sceneOf, viewFrom, warpFor } from '../scenarios/helpers';
-import { DISK_OUTER_M } from '../scenarios/known';
+import { DISK_OUTER_M, DISPLAY_KELVIN } from '../scenarios/known';
 import { type TourSceneId } from './types';
 
 /** The lone hole: ten solar masses, so its horizon is about 30 km in radius (2 M, M = 1.477 km). */
@@ -18,10 +18,11 @@ export const HOLE_ID = 'tour-hole';
 
 /**
  * The disk the tour feeds it: a tenth of the Eddington rate, out to 40 M as in the catalog's
- * scenes, shown with its hottest ring at 5,500 K (a display choice, the one the catalog makes for
- * TON 618, which the shell opens with; see the note `disk-colour`).
+ * scenes, shown with its hottest ring at the catalog's supermassive display temperature (8,000 K, a
+ * display choice, the one the catalog makes for TON 618, which the shell opens with; see the note
+ * `disk-colour`).
  */
-export const TOUR_DISK: DiskSpec = { mdot: 0.1, outer: DISK_OUTER_M, displayKelvin: 5500 };
+export const TOUR_DISK: DiskSpec = { mdot: 0.1, outer: DISK_OUTER_M, displayKelvin: DISPLAY_KELVIN.supermassive };
 
 /** A black hole of ten solar masses, alone, no spin, no disk, first seen from far off. */
 export function buildLoneHole(): Scene {
