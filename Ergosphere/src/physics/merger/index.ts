@@ -13,5 +13,7 @@ export { hasQnm, qnm, ringdownFrequencyHertz, QNM_SPIN_MAX, type Qnm } from './q
 export { KICK_FIT, recoil, type Recoil } from './recoil';
 export { CALIBRATED_MASS_RATIO_MIN, CALIBRATED_SPIN_MAX, EQUAL_MASS_FINAL_SPIN, finalSpin, iscoAngularMomentum, iscoEnergy, radiatedFraction, remnant, type PairOrbit, type Remnant } from './remnant';
 export { CONTACT_RADII, HANDOVER_RADII, HANDOVER_SPEED, handOverReason, orbitalFrequency, remnantIscoFrequency, shouldHandOver, type HandOverReason, type PairState } from './handover';
-export { mergerWaveform, plungeTime, type HandOver, type MergerEnergy, type MergerSample, type MergerWaveform } from './waveform';
+export { mergerWaveform, plungeTime, type HandOver, type HigherSample, type MergerEnergy, type MergerMode, type MergerSample, type MergerWaveform, type ModeNow } from './waveform';
+export { HIGHER_MODES, inspiralModeRatios, MODE_STRAIN, RINGDOWN_RATIO_DELAY, RINGDOWN_RATIO_Q_MAX, ringdownModeRatios, type ModeRatios } from './modes';
+export { currentQuadrupole2Into, higherStrain, octupole3Into, spinWeightedHarmonic, sym3Index, SYM3_STRIDE, SYM3_TRIPLES } from './multipoles';
 export { SKIP_ORBITS_MAX, skipTo, type SkipBinary, type SkipState } from './skip';

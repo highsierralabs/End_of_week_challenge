@@ -42,6 +42,43 @@ export interface MergerActive {
   readonly remnant: RemnantInfo;
   /** False when the model's wave could not be made to carry the energy the remnant fit asks for (mass ratios near 10 to 1 and beyond). */
   readonly energyMatched: boolean;
+  /**
+   * Rev 5: every mode of the model's wave at this snapshot, (2,2) first, then (3,3), (2,1) and
+   * (4,4) (none but (2,2) for a plunge). For the sound and the panel, which read only the (2,2)
+   * wave of the history until the contract carries the others (plan T24 Rev 4). Optional on the
+   * wire so that older payloads still type; the merger system always fills it.
+   */
+  readonly modes?: readonly MergerModeNow[];
+  /**
+   * Rev 5: the third time derivative of the pair's mass octupole (ten numbers: xxx, xxy, xxz, xyy,
+   * xyz, xzz, yyy, yyz, yzz, zzz) and the second derivative of its current quadrupole (six: xx,
+   * xy, xz, yy, yz, zz), about the pair's centre of mass, scene axes, at this snapshot's time:
+   * what makes the (3,3) and (2,1) modes. Plan T24's `higherStrain(i3, j2, inclination, azimuth,
+   * distance)` turns them into the two polarisations, to add to `strainAt`'s.
+   */
+  readonly i3?: readonly number[];
+  readonly j2?: readonly number[];
+}
+
+/** Rev 5: one mode of a merger's wave at one moment. */
+export interface MergerModeNow {
+  readonly l: number;
+  readonly m: number;
+  /** Angular frequency of the wave in this mode, radians per sim time (divide by 2 pi and `SIM_TIME_S` for hertz). */
+  readonly omega: number;
+  /** The mode's strain amplitude times the distance, r |h_lm|, sim units: divide by the observer's distance. */
+  readonly amplitude: number;
+}
+
+/** Rev 5: one tone of a remnant's ringing. */
+export interface MergerRingMode {
+  readonly l: number;
+  readonly m: number;
+  /** Angular frequency (radians per sim time) and decay time (sim time) of the quasinormal mode. */
+  readonly omega: number;
+  readonly tau: number;
+  /** Its strain amplitude against the (2,2) mode's in the ringdown (1 for (2,2) itself). */
+  readonly ratio: number;
 }
 
 /** The numbers of a finished merger, for the remnant card. Sim units unless said. */
@@ -67,6 +104,10 @@ export interface MergerSummary {
   readonly energyMatched: boolean;
   /** False when the frequency's rate of change could not be joined smoothly to the simulated orbit. */
   readonly rateMatched: boolean;
+  /** Rev 5: the remnant's tones, (2,2) first, then (3,3), (2,1) and (4,4) when the model carried them. */
+  readonly rings?: readonly MergerRingMode[];
+  /** Rev 5: the share of the model's radiated energy that the modes other than (2,2) carried. */
+  readonly higherShare?: number;
 }
 
 /** What the waves have carried off in every merger of this scene so far. */

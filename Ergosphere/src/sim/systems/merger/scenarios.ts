@@ -1,4 +1,4 @@
-// The merging pairs of the catalog (plan T25): GW150914, two giants, a lopsided pair, the
+// The merging pairs of the catalog (plan T25): GW150914, GW190412 (Rev 5), two giants, a lopsided pair, the
 // superkick, a pair with precessing spins, a planet round a merging pair, and three holes. The registry finds this file by
 // its name (src/registry/scenarios.ts); the scenes themselves are built in scenes.ts.
 //
@@ -10,7 +10,7 @@
 // either changes, and change the text with the numbers.
 import { type ScenarioDef } from '../../../contracts/scenario';
 import { GW_SYSTEM_ID } from '../gw/wire';
-import { buildCircumbinary, buildGiants, buildGw150914, buildPrecession, buildSuperkick, buildTenToOne, buildThreeHoles } from './scenes';
+import { buildCircumbinary, buildGiants, buildGw150914, buildGw190412, buildPrecession, buildSuperkick, buildTenToOne, buildThreeHoles } from './scenes';
 import { MERGER_ID } from './wire';
 
 /** Every scene here needs the merger model and the wave history: the catalog hides them without both. */
@@ -28,6 +28,18 @@ export const scenarios: ScenarioDef[] = [
     warp: 0.05,
     knownHole: 'gw150914',
     build: buildGw150914,
+  },
+  {
+    id: 'gw190412',
+    title: 'GW190412: an unequal pair and its overtone',
+    caption: 'Black holes of about 30 and 8 solar masses: the first merger whose chirp clearly carried an overtone.',
+    blurb: 'The pair behind GW190412, with the values the detection gave: holes of about 30 and 8 times the Sun\'s mass, the first clearly unequal pair heard. The larger one spins at 0.44 of the most a hole can, tilted about 44 degrees from the orbit\'s axis: the detection measured only the part of the spin along that axis, the direction of the rest is our choice, and the small hole\'s spin, which was not measured, is left at zero. They start about 760 km apart, circling about 15 times a second, three and a half orbits before a model of the last orbits takes over. Time is slowed twenty times. Because one hole is much heavier, the waves carry an overtone: beside the main chirp at two cycles per orbit there is a fainter wave at three, one and a half times the main pitch, a musical fifth above it. It is loudest seen from the side and vanishes straight down the axis, so the waves here are taken from 60 degrees off the orbit\'s axis. At the end both tones ring, the overtone about a quarter as strong as the main one and a little sharper than a fifth. The overtones carry about an eighth of the energy. From the moment the model takes over, the overtone is in the wave the sound is made from; the wave grid, the slice and the strain trace still show the main tone only. The holes become one of about 37 solar masses spinning at about 0.68, close to the published values.',
+    group: 'merger',
+    order: 505,
+    needs: NEEDS,
+    warp: 0.05,
+    knownHole: 'gw190412',
+    build: buildGw190412,
   },
   {
     id: 'merger-giants',

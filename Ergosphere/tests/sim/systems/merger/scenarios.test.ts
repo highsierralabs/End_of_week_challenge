@@ -16,7 +16,7 @@ import { MERGER_SYSTEM_ID } from '../../../../src/sim/core/core';
 import { GW_SYSTEM_ID } from '../../../../src/sim/systems/gw/wire';
 import { scenarios } from '../../../../src/sim/systems/merger/scenarios';
 import { spinCircularOmega } from '../../../../src/physics/nbody/index';
-import { CAMERA_WAVELENGTHS, GW150914_ORBITS, KICK_SPIN, KICK_START_ANGLE, PLANET_RADII, PRECESSION, SKY_FIELDS, START_ORBITS, THIRD_RADII, orbitAxis, orbitalPeriod, predictedRemnant, startOf, startWavelength } from '../../../../src/sim/systems/merger/scenes';
+import { CAMERA_WAVELENGTHS, GW150914_ORBITS, GW190412_INCLINATION, GW190412_ORBITS, gw190412Pair, KICK_SPIN, KICK_START_ANGLE, PLANET_RADII, PRECESSION, SKY_FIELDS, START_ORBITS, THIRD_RADII, orbitAxis, orbitalPeriod, predictedRemnant, startOf, startWavelength } from '../../../../src/sim/systems/merger/scenes';
 
 const DEG_RAD = Math.PI / 180;
 import { MERGER_ID } from '../../../../src/sim/systems/merger/wire';
@@ -29,8 +29,8 @@ const apart = (a: Body, b: Body): number => Math.hypot(a.pos[0] - b.pos[0], a.po
 const reach = (b: Body): number => (b.kind === 'blackhole' ? 2 * b.mass : 'radius' in b ? b.radius : 0);
 
 describe('the merger scenarios', () => {
-  it('are seven, each with its own id, found by the registry beside the systems they need', () => {
-    expect(scenarios.map((s) => s.id)).toEqual(['gw150914', 'merger-giants', 'merger-ten-to-one', 'merger-superkick', 'merger-precession', 'merger-planet', 'merger-three-holes']);
+  it('are eight, each with its own id, found by the registry beside the systems they need', () => {
+    expect(scenarios.map((s) => s.id)).toEqual(['gw150914', 'gw190412', 'merger-giants', 'merger-ten-to-one', 'merger-superkick', 'merger-precession', 'merger-planet', 'merger-three-holes']);
     // `collect` throws on a repeated id, so reaching here means no other plan uses one of these.
     const ids = new Set(registered.map((s) => s.id));
     for (const s of scenarios) expect(ids.has(s.id), s.id).toBe(true);
@@ -67,8 +67,9 @@ describe('the merger scenarios', () => {
       // Placed by the simulation's own run: four orbits from hand-over (GW150914 three), and not
       // there yet. The precessing pair starts on a circle 20 M apart instead (its own test below).
       if (def.id !== 'merger-precession') {
-        const orbits = def.id === 'gw150914' ? GW150914_ORBITS : START_ORBITS;
-        const placed = startOf(a.mass, b.mass, orbits);
+        const orbits = def.id === 'gw150914' ? GW150914_ORBITS : def.id === 'gw190412' ? GW190412_ORBITS : START_ORBITS;
+        // GW190412 (Rev 5) is placed with its spin in the laws of motion.
+        const placed = def.id === 'gw190412' ? startOf(a.mass, b.mass, orbits, a.chi) : startOf(a.mass, b.mass, orbits);
         expect(placed.exact, def.id).toBe(true);
         expect(Math.abs(placed.orbits - orbits), def.id).toBeLessThan(0.2);
         expect(apart(a, b), def.id).toBeCloseTo(placed.separation, 6);
@@ -152,8 +153,11 @@ describe('the merger scenarios', () => {
       // precessing pair's wait is measured in scenarios.slow.test.ts: it is not placed by `startOf`).
       if (def.id === 'merger-precession') continue;
       const [a, b] = holes(def.build()) as [BlackHoleBody, BlackHoleBody];
-      const wait = (startOf(a.mass, b.mass, def.id === 'gw150914' ? GW150914_ORBITS : START_ORBITS).timeToHandOver * SIM_TIME_S) / def.warp;
-      expect(wait, def.id).toBeGreaterThan(5);
+      const placed = def.id === 'gw190412' ? startOf(a.mass, b.mass, GW190412_ORBITS, a.chi) : startOf(a.mass, b.mass, def.id === 'gw150914' ? GW150914_ORBITS : START_ORBITS);
+      const wait = (placed.timeToHandOver * SIM_TIME_S) / def.warp;
+      // GW190412 (Rev 5) waits about 4.4 s: its merger must come within 20 s of a visit, and the
+      // model's part of it already takes about 12.7 s at the warp of 0.05.
+      expect(wait, def.id).toBeGreaterThan(def.id === 'gw190412' ? 4 : 5);
       expect(wait, def.id).toBeLessThan(40);
     }
   });
@@ -194,6 +198,55 @@ describe('what the texts say about the start', () => {
     expect(Math.round(rem.radiated)).toBe(3);
     expect(a.chi).toEqual([0, 0, 0]);
     expect(b.chi).toEqual([0, 0, 0]);
+  });
+
+  it('GW190412 (Rev 5): the catalogued masses, spin and distance, the spin\'s tilt from the effective spin, the observer off the axis', () => {
+    const def = scenarios.find((s) => s.id === 'gw190412')!;
+    const scene = def.build();
+    const [a, b] = holes(scene) as [BlackHoleBody, BlackHoleBody];
+    const record = KNOWN_HOLES.find((h) => h.id === 'gw190412')!;
+    const m = record.merger!;
+    // Abbott et al. 2020 (GW190412), table II, combined column, as plan T09's table holds it:
+    // 30.1 and 8.3 solar masses, primary spin 0.44, effective spin 0.25, 740 Mpc.
+    expect(a.mass).toBe(m.primary.mass.value);
+    expect(b.mass).toBe(m.secondary.mass.value);
+    expect([a.mass, b.mass]).toEqual([30.1, 8.3]);
+    expect(def.caption).toContain('about 30 and 8 solar masses');
+    expect(scene.observer.distance * SIM_LENGTH_M).toBeCloseTo(740e6 * PARSEC_M, -12);
+    expect(def.knownHole).toBe('gw190412');
+    // The spin: 0.44 long, and along the orbit's axis (+z) the part the effective spin asks for
+    // with the small hole's spin left at zero: chi_eff = m1 chi1_z / (m1 + m2).
+    expect(Math.hypot(...a.chi)).toBeCloseTo(0.44, 12);
+    expect((a.mass * a.chi[2]) / (a.mass + b.mass)).toBeCloseTo(0.25, 12);
+    expect(b.chi).toEqual([0, 0, 0]);
+    const tilt = (gw190412Pair().tilt1 * 180) / Math.PI;
+    expect(def.blurb).toContain('tilted about 44 degrees');
+    expect(Math.round(tilt)).toBe(44);
+    // The observer 60 degrees off the axis (our choice; the (3,3) mode is strongest near 55).
+    expect(scene.observer.inclination).toBeCloseTo(GW190412_INCLINATION, 15);
+    expect(def.blurb).toContain('60 degrees off the orbit\'s axis');
+    // Start: "about 760 km apart, circling about ... times a second", placed with the spin in the laws.
+    const placed = startOf(a.mass, b.mass, GW190412_ORBITS, a.chi);
+    expect(placed.exact).toBe(true);
+    expect(Math.abs(placed.orbits - GW190412_ORBITS)).toBeLessThan(0.2);
+    expect(apart(a, b)).toBeCloseTo(placed.separation, 6);
+    const perSecond = 1 / (orbitalPeriod(scene) * SIM_TIME_S);
+    console.log(`gw190412: ${(apart(a, b) / KM).toFixed(0)} km apart, ${perSecond.toFixed(2)} orbits a second, tilt ${tilt.toFixed(2)} deg`);
+    expect(def.blurb).toContain('about 760 km apart');
+    expect(Math.abs(apart(a, b) / KM - 760)).toBeLessThan(25);
+    expect(def.blurb).toContain('about 15 times a second');
+    expect(Math.abs(perSecond - 15)).toBeLessThan(0.75);
+    expect(def.blurb).toContain('three and a half orbits before');
+    expect(GW190412_ORBITS).toBe(3.5);
+    expect(def.blurb).toContain('Time is slowed twenty times');
+    expect(1 / def.warp).toBe(20);
+    // The remnant the fits give from the start, inside the published intervals (the run in
+    // scenarios.slow.test.ts checks the one it ends with).
+    const rem = predictedRemnant(scene);
+    const inside = (value: number, q: { value: number; plus?: number; minus?: number }): boolean => value <= q.value + (q.plus ?? 0) && value >= q.value - (q.minus ?? 0);
+    expect(inside(rem.mass, m.remnant.mass)).toBe(true);
+    expect(inside(rem.spin, m.remnant.spin)).toBe(true);
+    expect(def.blurb).toContain('about 37 solar masses');
   });
 
   it('two giants: Sagittarius A*\'s mass each, a little over an astronomical unit apart, four hours to an orbit', () => {

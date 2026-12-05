@@ -29,7 +29,7 @@ export const notes: PhysicsNote[] = [
       'During a merger the last part of the wave does not come from the motion of the holes, which the simulation no longer computes. The model of the merger supplies it, joined to the wave of the simulated orbit so that there is no jump.',
     ].join('\n\n'),
     approximations: [
-      'The history is the wave to lowest order only (the quadrupole formula): no higher harmonics, and nothing of the mass the waves themselves carry.',
+      'The history is the wave to lowest order only (the quadrupole formula): no higher harmonics, and nothing of the mass the waves themselves carry. During a merger of unequal holes the history also holds what the merger model gives the harmonics at three and one cycles per orbit, from the moment the model takes over (faded in over its first orbit) until those samples scroll out; the simulated orbits before that record the main wave only. The sound reads them through the same strain formula; the rippling grid, the slice and the strain trace still show the main wave alone.',
       'Gas is left out. A star being torn apart is counted as a single point where its centre of mass is, so the wave of the debris itself is missing.',
       'Between samples the displays draw straight lines, which at the coarsest spacing the history is allowed (32 samples to an orbit) lowers a wave by up to two percent.',
       'A pair that radiates less than a ten-thousandth of what the strongest pair does is not allowed to set the spacing, so the wave of a faint fast pair, a moon round a planet beside two black holes, can be recorded too coarsely to show.',

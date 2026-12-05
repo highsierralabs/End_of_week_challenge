@@ -42,7 +42,7 @@ const LOUSTO: Source = {
 };
 const BERTI: Source = {
   cite: 'Berti, Cardoso and Will 2006',
-  where: 'On gravitational-wave spectroscopy of massive black holes with the space interferometer LISA. Physical Review D 73, 064030 (tables VIII and IX)',
+  where: 'On gravitational-wave spectroscopy of massive black holes with the space interferometer LISA. Physical Review D 73, 064030 (tables VIII, IX and X)',
   arxiv: 'gr-qc/0512160',
 };
 const MCWILLIAMS: Source = {
@@ -56,6 +56,12 @@ const BLANCHET: Source = {
   where: 'Post-Newtonian theory for gravitational waves. Living Reviews in Relativity 17, 2 (section 1.1.2, the quadrupole formulas)',
   doi: '10.12942/lrr-2014-2',
   arxiv: '1310.1528',
+};
+
+const KAMARETSOS: Source = {
+  cite: 'Kamaretsos, Hannam, Husa and Sathyaprakash 2012',
+  where: 'Black-hole hair loss: learning about binary progenitors from ringdown signals (arXiv version 3, January 2012; equations 32 to 34)',
+  arxiv: '1107.0854',
 };
 
 export const notes: PhysicsNote[] = [
@@ -74,7 +80,7 @@ export const notes: PhysicsNote[] = [
       'The merger and ringdown wave is a model (the "backwards one-body" form of McWilliams 2019), not a solution of Einstein\'s equations. It is used as its author does, from about the last stable orbit of the remnant: about 15 M before the peak for equal masses.',
       'Between hand-over and that point (about twelve orbits for equal masses, more for unequal ones) the frequency rises by the lowest-order chirp law of Peters, which at hand-over agrees with the simulated orbit\'s own rate to a few percent, and the strength of the wave is that of a circular orbit by the quadrupole formula. This bridge is our own, not part of the published model, and the two holes shown during it are placed by formula, not simulated.',
       'The strength of the wave is adjusted gradually, by up to half either way, so that the total energy radiated agrees with the published fit for the remnant\'s mass: for equal masses without spin it ends about a sixth lower than the quadrupole formula alone would give. For mass ratios of ten to one and beyond the energy cannot always be made to agree, and the result says so.',
-      'Only the main pattern of the wave is modelled (the quadrupole, two cycles per orbit). Real mergers of unequal holes also radiate weaker higher harmonics.',
+      'The simulated inspiral makes only the main pattern of the wave (the quadrupole, two cycles per orbit). The merger model also carries the weaker higher harmonics of unequal holes (see the note on harmonics), and they take their share of the energy.',
       'The last orbits are too quick. The chirp after hand-over is the lowest-order law, which runs ahead of the real thing close in: for GW150914 the signal takes about 0.16 s here from 35 Hz to its peak, where about 0.2 s was observed.',
       'The hand-over is at twelve gravitational radii because the simulation is at its best down to there. Closer in, its highest-order terms are faded out to keep its equations well behaved, and a pair left to it closes about three times too fast by eight gravitational radii.',
     ],
@@ -133,7 +139,7 @@ export const notes: PhysicsNote[] = [
     ].join('\n\n'),
     approximations: [
       'The ringing frequency and decay come from a fit to the exact values, good to about 2 percent in frequency and 1 percent in decay for spins up to 0.99.',
-      'Only the longest-lived tone is in the wave. A real ringdown starts with faster-fading overtones mixed in.',
+      'Each harmonic rings in its longest-lived tone only. A real ringdown starts with faster-fading overtones mixed in.',
       'A remnant that ends up spinning against the orbit that made it (a light hole that fell the wrong way into a fast spinner) is given the counter-rotating tone of the same fit.',
     ],
     sources: [BERTI],
@@ -155,6 +161,27 @@ export const notes: PhysicsNote[] = [
       'The wave of a merger is shown against the simulation\'s own clock: the travel time to the observer is left out.',
     ],
     sources: [BLANCHET],
+  },
+  {
+    id: 'merger-harmonics',
+    feature: 'waves',
+    title: 'Higher harmonics: the overtones of an unequal pair',
+    order: 15,
+    body: [
+      'The main wave of a pair in orbit comes from its quadrupole and has two cycles per orbit. A pair of unequal holes also makes weaker waves at other multiples of its orbital frequency, as a plucked string sounds overtones above its note. The strongest are three cycles per orbit, at 1.5 times the main pitch (a musical fifth above it), one cycle per orbit at half the pitch, and four cycles per orbit at twice it.',
+      'Two equal holes make no odd harmonics at all: turning the pair half a turn changes nothing, so a pattern that repeats once or three times per orbit cannot arise. The more unequal the pair, the louder the overtones. GW190412, a pair of about 30 and 8 solar masses, was the first detection in which the three-per-orbit harmonic was clearly heard.',
+      'Each harmonic ends in the ringing of the new hole in a tone of its own. For a remnant spinning at 0.67 the three-per-orbit tone rings at about 1.6 times the main one, a little sharper than the fifth it had during the inspiral. For holes of GW190412\'s masses it rings at about a quarter of the main tone\'s strength.',
+      'The harmonics are loudest seen from the side of the orbit and vanish seen straight down its axis.',
+      'Harmonics also explain the kick. The unequal pair\'s main wave and its overtones interfere, so more momentum leaves on one side than the other. The kick formula used here was fitted to simulations that contain every harmonic, so the kick already includes them: the harmonics added to the model are not used to compute a second kick.',
+    ].join('\n\n'),
+    approximations: [
+      'Before the merger the strength of each harmonic is the leading term of post-Newtonian theory for a circular orbit without spins; the full theory adds corrections of order the orbital speed squared.',
+      'In the ringdown the strengths come from fits to simulations of pairs without spins and mass ratios from 1 to 11 (Kamaretsos and others 2012). Spins change them, and beyond 11 to 1 the fits are extrapolated. Close to equal masses the fits rise steeply, and no simulation between 1 to 1 and 2 to 1 held them.',
+      'Between the two, from the start of the published merger model to ten total masses after the peak, the strength is carried smoothly from one to the other, and each harmonic\'s pitch is carried from its inspiral value to its ringing tone in step with the main wave (our choice).',
+      'The harmonics take their share of the energy the remnant\'s fit says was radiated, so the main wave is a little weaker than it would be alone. For GW190412\'s masses they carry about 12 percent of the model\'s energy.',
+      'The harmonics enter the wave record only when the merger model takes over, faded in over its first orbit: the simulated orbits before that make the main wave alone. The sound is made from the record with them; the grid, the slice and the strain trace still show the main wave only. The (4,4) harmonic is in the energy and the model\'s list of tones but in no record. A pair that plunges without orbiting gets no harmonics at all.',
+    ],
+    sources: [BLANCHET, KAMARETSOS, BERTI],
   },
   {
     id: 'merger-illustrative',

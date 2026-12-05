@@ -86,7 +86,41 @@ describe('quasinormal modes (Berti, Cardoso and Will 2006)', () => {
     const none = qnm(0, 0.5);
     expect([none.omega, none.tau, none.frequency]).toEqual([0, 0, 0]);
     expect(hasQnm(2, 2, 1)).toBe(true);
-    expect(hasQnm(4, 4, 0)).toBe(false);
-    expect(() => qnm(1, 0.5, 4, 4, 0)).toThrow();
+    // Rev 4 added (4,4,0); (4,4,1) is still not carried.
+    expect(hasQnm(4, 4, 0)).toBe(true);
+    expect(hasQnm(4, 4, 1)).toBe(false);
+    expect(() => qnm(1, 0.5, 4, 4, 1)).toThrow();
+  });
+
+  it('Rev 4: the (2,1,0), (4,4,0) and counter-rotating higher modes follow the paper\'s tables', () => {
+    // Table II (l = 2, m = 1 and m = -1, n = 0), table III (l = 3, m = -3, n = 0) and table IV
+    // (l = 4, m = 4 and m = -4, n = 0): (j, real, imaginary). The fits' stated largest errors
+    // (tables VIII, IX, X): (2,1,0) 2.03 percent in F and 3.65 in Q; (2,-1,0) 0.07 and 2.82;
+    // (3,-3,0) 0.61 and 0.79; (4,4,0) 1.83 and 0.37; (4,-4,0) 0.62 and 0.63. A little is added
+    // for the tables' four digits.
+    const rows: readonly (readonly [number, number, number, number, number, number, number])[] = [
+      // l, m, j, real, imaginary, tolerance on F and on Q in percent
+      [2, 1, 0.0, 0.3737, 0.089, 2.1, 3.7],
+      [2, 1, 0.5, 0.4206, 0.0862, 2.1, 3.7],
+      [2, 1, 0.7, 0.4551, 0.0821, 2.1, 3.7],
+      [2, 1, 0.9, 0.5163, 0.0698, 2.1, 3.7],
+      [2, -1, 0.7, 0.3469, 0.0869, 0.2, 2.9],
+      [3, -3, 0.7, 0.4946, 0.0919, 0.7, 0.9],
+      [4, 4, 0.0, 0.8092, 0.0942, 1.9, 0.5],
+      [4, 4, 0.7, 1.1427, 0.0842, 1.9, 0.5],
+      [4, 4, 0.9, 1.4104, 0.0662, 1.9, 0.5],
+      [4, -4, 0.7, 0.6637, 0.093, 0.7, 0.7],
+    ];
+    for (const [l, m, j, re, im, fTol, qTol] of rows) {
+      const mode = qnm(1, j, l, m, 0);
+      expect(Math.abs(mode.dimensionless / re - 1)).toBeLessThan(fTol / 100);
+      expect(Math.abs(mode.quality / (re / (2 * im)) - 1)).toBeLessThan(qTol / 100);
+    }
+    // The (3,3) tone of GW190412's remnant (37.3 solar masses, spin 0.67, plan T09's record) is
+    // about 1.59 times the (2,2) tone: a little sharper than the 3/2 of the inspiral's harmonics.
+    const ratio = qnm(1, 0.67, 3, 3, 0).omega / qnm(1, 0.67).omega;
+    console.log(`(3,3,0) / (2,2,0) at spin 0.67: ${ratio.toFixed(4)}; (2,1,0) / (2,2,0): ${(qnm(1, 0.67, 2, 1, 0).omega / qnm(1, 0.67).omega).toFixed(4)}; (4,4,0) / (2,2,0): ${(qnm(1, 0.67, 4, 4, 0).omega / qnm(1, 0.67).omega).toFixed(4)}`);
+    expect(ratio).toBeGreaterThan(1.55);
+    expect(ratio).toBeLessThan(1.62);
   });
 });

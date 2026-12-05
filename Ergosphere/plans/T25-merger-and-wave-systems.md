@@ -91,7 +91,7 @@ motion is recorded as a wave history that the displays and the sound read.
   [id, id] } }`. N counts orbits before hand-over; the model then plays about 11.5 more for
   equal masses, 33 at ten to one. Without `pair` the closest bound pair of holes is moved.
   Refusals come back as `refused` events.
-- **Scenarios** (group 'merger', need `merger` and `gw`): `gw150914` (with `knownHole`),
+- **Scenarios** (group 'merger', need `merger` and `gw`): `gw150914` (with `knownHole`), `gw190412` (Rev 5, with `knownHole`),
   `merger-giants`, `merger-ten-to-one`, `merger-superkick`, `merger-precession` (Rev 3), `merger-planet`,
   `merger-three-holes`. Ids of the holes: 'primary', 'secondary', 'third'; the planet 'planet'.
 - **Notes**: `merger-played`, `merger-skip-ahead` (feature 'merger'), `waves-history`
@@ -343,6 +343,51 @@ with the grid now on by default it hides the waves after the first long scene of
   Infinity (Superkick) and 8.0e295 (Precessing spins); after, 0 in 76,546 and 88,365
   evaluations.
 
+### Rev 5 (2026-12-05): higher modes and a GW190412 scene (backlog B7; T24 Rev 4; CCR-11)
+
+- [x] **Power and energy curve include the harmonics.** `searchPower` now reads T24's `powerAt`, the
+  power in all the model's modes. So the peak luminosity and the mass shed along the energy curve
+  count the (3,3), (2,1) and (4,4) modes, as the fit's radiated energy does. GW150914 is unchanged:
+  peak power 3.32e56 erg/s.
+- [x] **`extras.merger`.** `active[i]` has `modes` ((2,2), (3,3), (2,1), (4,4): `omega`, and
+  `amplitude` = r|h_lm|) and `i3`/`j2` at the snapshot time. `last` has `rings` (each mode's QNM
+  omega, tau and ringdown ratio) and `higherShare`. All optional on the wire, filled always.
+- [x] **Wave history (CCR-11, accepted by the orchestrator, contract changed by this agent with its
+  authorisation).**
+  - A second ring of 16 numbers per sample (i3 then j2) runs in lockstep with the history: every
+    `start`, `jump`, `regrid` and `push` is made on both. `WaveModel.addHigher` (link.ts, optional)
+    fills it from T24's `sampleHigher`. It is faded in over the first orbit after hand-over (our
+    choice), because the simulated inspiral before it records none.
+  - `extras.gw` carries `i3` and `j2` only while the history still holds a sample with a non-zero
+    harmonic: from hand-over until those samples scroll out. That is about 262 kB more a snapshot at
+    4,096 samples. An equal pair's model (only (4,4), held by no tensor) sends none.
+  - Measured (`tests/sim/systems/gw/higher.test.ts`, GW190412): 55 snapshots before hand-over without
+    the arrays and 133 with them. The newest sample matches the model to 2.65e-8 of the largest.
+    `strainAt` of the history equals the quadrupole's strain plus `higherStrain` to 1e-9.
+- [x] **GW190412 scene** (`gw190412`, order 505, warp 0.05, `knownHole`). Built from T09's record:
+  - Masses 30.1 + 8.3. Primary spin 0.44 tilted 43.5 degrees from the axis, a tilt worked out from
+    chi_eff = 0.25 with the secondary's spin, not measured, set to zero. The tilt's direction in the
+    plane is our choice.
+  - Observer at 740 Mpc, 60 degrees off the axis (our choice: the (3,3) mode vanishes along the axis
+    and peaks near 55 degrees; the event's inclination is not in T09's table).
+  - Placed by `skipTo` with the spin in the laws (`PairSpec.placeWithSpins`, `startOf` takes spins).
+    3.5 orbits before hand-over, 761 km apart, 15.5 orbits a second.
+  - Measured headless: 4.4 s to hand-over, peak after 0.854 s of source time, which is 17.1 s of a
+    visit. 20.7 orbits to the peak. Remnant 37.13 solar masses (published 37.3 +4.0 -3.8), spin
+    0.678 (0.67 +0.05 -0.06), kick 174 km/s. Energy matched, scale 0.891.
+  - The (3,3) wave is 1.5 times the (2,2) frequency in the chirp. In the ringdown it rings 1.586 times
+    higher at 0.248 of its strength. The overtones carry 12.3 percent of the energy.
+  - At 3, 4 and 5 orbits the kick was 236, 236 and 587 km/s: the in-plane spin's kick depends on the
+    phase at hand-over, so the blurb gives no kick number.
+- [x] The test of "simulated orbits wait 5 to 40 s" allows 4 s for GW190412. Its merger must come
+  within 20 s, and the model's own part already takes about 12.7 s at warp 0.05.
+- Not changed, reported: T27's strain trace (`src/ui/gw/trace.ts`) builds six coefficients from a
+  q2-only unit history, so it does not show the harmonics. T26's grid and slice upload q2 only. T28's
+  chirp (`src/audio/feed.ts`) calls `strainAt` per sample, so it now receives the harmonics. Its
+  demodulator (`chirp.ts`) treats each channel as one tone, so an overtone of 15 to 30 percent at 60
+  degrees will probably be heard as amplitude and pitch flutter at the orbital rate rather than as a
+  second voice a fifth up. That is inferred from the code and was not listened to.
+
 ## Decision log
 
 - 2026-12-04. The wave history is kept by the worker for every scene, merger or not, so the
@@ -422,3 +467,6 @@ with the grid now on by default it hides the waves after the first long scene of
   with tests that fail when the laws or T05's frame move them, not computed at build: the
   simulation layer may not import the renderer, and a build-time search would chase narrow dips.
 - 2026-12-05 (Rev 4). The freeze is a zero spin rate given by the spin system, not a write after the step: a write after the step cannot reach the trial values the forces read inside it.
+- 2026-12-05 (Rev 5). The higher multipoles live in a second ring in lockstep, not in a wider main ring: `WaveSystem.ring` and its readers keep their six numbers a sample.
+- 2026-12-05 (Rev 5). The harmonics are faded in over one orbit after hand-over instead of starting at their leading-order value. The point-mass inspiral before records none, and a step would click in the sound. Computing the point-mass octupole for the whole scene needs Newtonian jerks at every substep and was not asked for.
+- 2026-12-05 (Rev 5). GW190412 starts 3.5 orbits out at warp 0.05. At 3 orbits the wait before hand-over was about 3.9 s, and at 4 orbits the merger came at 19.9 s of a visit, too close to the 20 s limit for the app's slicing.

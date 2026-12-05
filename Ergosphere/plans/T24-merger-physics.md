@@ -84,7 +84,13 @@ As built (2026-12-04), all from `src/physics/merger/index.ts`, sim units through
   `finalSpin`, `radiatedFraction`, `recoil`, `iscoEnergy`, `iscoAngularMomentum`, `KICK_FIT`,
   `CALIBRATED_MASS_RATIO_MIN` (0.25), `CALIBRATED_SPIN_MAX` (0.95).
 - `qnm(mass, chi, l = 2, m = 2, n = 0): { dimensionless, omega, frequency, quality, tau }` for
-  (2,2,0), (2,2,1), (3,3,0) and (2,-2,0); throws for any other mode. `hasQnm`,
+  (2,2,0), (2,2,1), (3,3,0) and (2,-2,0), and since Rev 4 (2,1,0), (2,-1,0), (3,-3,0), (4,4,0),
+  (4,-4,0); throws for any other mode.
+- Rev 4: `HIGHER_MODES`, `inspiralModeRatios`, `ringdownModeRatios`, `MODE_STRAIN`,
+  `RINGDOWN_RATIO_DELAY`, `RINGDOWN_RATIO_Q_MAX` (modes.ts); `octupole3Into`,
+  `currentQuadrupole2Into`, `higherStrain`, `spinWeightedHarmonic`, `sym3Index`, `SYM3_STRIDE`,
+  `SYM3_TRIPLES` (multipoles.ts); on `MergerWaveform`: `modes`, `sampleHigher`, `modesAt`, `powerAt`,
+  `luminosityPeakTime`, `ringdownRatioTime`, and `energy.higher`. `hasQnm`,
   `ringdownFrequencyHertz(massSolar, chi, redshift)`.
 - `shouldHandOver(state)`, `handOverReason(state)` (`'contact' | 'isco-frequency' | 'speed' |
   null`), `remnantIscoFrequency`, `orbitalFrequency`, `HANDOVER_RADII` (12) and
@@ -248,6 +254,68 @@ evolution from Blanchet's review, which was not read for this plan.
 - Tests: `tests/physics/merger/headon.test.ts`. T25's `merger.test.ts` "10 to 1" recomputes the
   remnant from unit basis vectors as pos and vel and now disagrees (reported, not T24's file).
 
+### Rev 4 (2026-12-05): higher modes of unequal pairs (backlog B7, GW190412)
+
+Asked for by the orchestrator: the (3,3) and (2,1) modes (and (4,4)) that real detections of
+unequal pairs showed, GW190412 first. Existing signatures kept; everything below is added.
+
+- [x] **Quasinormal modes** (`qnm.ts`): (2,1,0), (2,-1,0) from Berti, Cardoso and Will table VIII,
+  (3,-3,0) from table IX, (4,4,0), (4,-4,0) from table X. Tested against tables II to IV within the
+  stated errors. At spin 0.67: (3,3,0) / (2,2,0) = 1.5868, (2,1,0) 0.8662, (4,4,0) 2.1543.
+- [x] **Multipoles** (`multipoles.ts`, new): `octupole3Into` (third derivative of sum m x x x),
+  `currentQuadrupole2Into` (second derivative of J_ij = sum m STF[(x cross v)_i x_j], Blanchet
+  equation 140), `higherStrain(i3, j2, inclination, azimuth, distance)` (equation 178, l = 3 mass and
+  l = 2 current terms, ordinary metric), `spinWeightedHarmonic` (equation 184). For a circular
+  binary of 30.1 + 8.3, projected onto the harmonics, they give H_22 = -1, H_21 = -(i/3) Delta x^(1/2),
+  H_33 = +(3/4) i sqrt(15/14) Delta x^(1/2) to 1e-7. That is minus Blanchet's equations 490, 492 and
+  493 for every mode, because his P points to the ascending node and the contract's p is e_theta. The
+  ratios H_lm / H_22 match his exactly.
+- [x] **Mode amplitudes** (`modes.ts`, new): inspiral ratios at leading order (Blanchet 492, 493,
+  497) and ringdown ratios from Kamaretsos, Hannam, Husa and Sathyaprakash 2012 (arXiv:1107.0854v3,
+  equations 32 to 34). Those ratios hold 10 M after the (2,2) mode's peak luminosity, for mass ratios
+  1 to 11 without spin, and are flagged beyond. For 30.1 + 8.3: (3,3) 0.2484, (2,1) 0.2107, (4,4)
+  0.0631, against their table II at q = 3 and 4: 0.247 and 0.267, 0.195 and 0.234, 0.052 and 0.069.
+- [x] **The merger model** (`waveform.ts`). Each mode is carried as a strain ratio to (2,2) and a
+  phase:
+  - Chirp: the leading-order ratio at x = (M Omega)^(2/3) and m times the binary's orbital phase.
+    This is exactly the octupole and current quadrupole of the circular binary the chirp describes,
+    checked by projection to 1e-4.
+  - From the attachment to 10 M after the luminosity peak, a smooth step to the ringdown ratio.
+  - Then each mode decays at its own damping time.
+  - Frequency: `omega_lm = m Omega_A + c (Omega - Omega_A)` after the attachment, which carries it to
+    the mode's own tone. Measured 0.2 percent from the fits 28 M after the peak.
+  - New outputs: `modes`, `sampleHigher(t)` (i3, j2 about the pair's centre of mass),
+    `modesAt(t)`, `powerAt(t)`, `luminosityPeakTime`, `ringdownRatioTime`, `energy.higher`.
+  - A plunge gets no higher modes.
+- [x] **Energy books include all four modes**, each pair (l, +-m) carrying
+  `(omega^2 H^2 + Hdot^2) / 8 pi`, which gives back the (2,2) form. For 30.1 + 8.3 handed over at
+  12 M: higher modes 11.8 percent of the model's energy, scale 0.660, model equal to target to 1e-8,
+  and the integral of `powerAt` 1.000 of the books. Equal masses: scale 0.8388 (0.842 before; only
+  (4,4) is added). Ten to one in T25's scene: the scale is now held at 0.5, so `matched` is false
+  (was 0.579, matched). The notice says so.
+- [x] **Inspiral harmonics in the wave history: only from hand-over on.** The history stored only
+  the quadrupole's second derivative, and no symmetric tensor in that slot can make (2,1) or (3,3).
+  The exact contract diff went to the orchestrator, who accepted it as CCR-11 and authorised this
+  agent to make that one change:
+  - `GwHistory` gained optional `i3` and `j2`, and `GW_STRIDE3` = 10;
+  - `strainAt` adds `higherStrain`'s body (copied in; contracts cannot import physics) only when
+    both arrays are present;
+  - tests in `tests/contracts/gw.test.ts`: a q2-only history gives exactly the old plus and cross,
+    and through `strainAt` the projected H21/H22 and H33/H22 equal Blanchet's to 1e-6.
+  T25 Rev 5 fills them from the model. The simulated inspiral before hand-over still records point
+  masses' quadrupole only. `octupole3Into` and `currentQuadrupole2Into` are ready for that, but it
+  needs Newtonian jerks at every substep (order N^2) and was not asked for. So the harmonics in the
+  history start at the model's chirp, about the last 17 of GW190412's 21 orbits.
+- [x] **Kick**: unchanged and not recomputed from the modes. The recoil fits come from simulations
+  that contain every mode, so the momentum the harmonics carry is already in them. The notes say so.
+- [x] Notes: new note `merger-harmonics`. The ringdown note and the waves note now say the history
+  and the displays hold only the main wave.
+
+Measured (`check:task -- T24 --slow` PASS: 57 ordinary tests in 8 files, 2 slow). GW150914's checks
+are unchanged: remnant 63.04, spin 0.6832, 250 Hz. GW190412 through T25's scene: remnant 37.13
+(published 37.3 +4.0 -3.8), spin 0.678 (0.67 +0.05 -0.06), (3,3) rings at 1.586 times the (2,2)
+tone at 0.248 of its strength, and the overtones carry 12.3 percent of the energy.
+
 ## Decision log
 
 - 2026-12-04. The wave comes from the simulated orbit by the quadrupole formula, and only the
@@ -295,3 +363,8 @@ evolution from Blanchet's review, which was not read for this plan.
   twelve times per orbit, started from the circular orbit of T07's own 1PN force; Peters only
   picks the starting separation (with 30 percent and three orbits to spare).
 - 2026-12-05. Rev 3: the spin fit's orbital term is capped by the pair's real angular momentum, and a plunging pair's peak is the Kepler time to periapsis; both our choices, both in the notes.
+- 2026-12-05. Rev 4: ringdown ratios from Kamaretsos et al. 2012, chosen over London et al. 2014 (which was not read): their equations are closed forms in q, and their amplitudes are strain-mode ratios, the same quantity as Blanchet's. Their cube and square roots of (q - 1) rise steeply just above q = 1, where they had no simulation. Kept as published and said in the notes.
+- 2026-12-05. Rev 4: (3,3) and (2,1) are carried as an octupole third derivative and a current-quadrupole second derivative built on the orbit's frame (u = e1 - i e2), not as mode lists. Readers then project them for any observer with the same formula the contract change would use.
+- 2026-12-05. Rev 4: (4,4) is in `modesAt` and the energy books but in no tensor: the mass hexadecapole would need the fourth derivative of positions. About 1.5 percent of the higher modes' energy for GW190412.
+- 2026-12-05. Rev 4: the higher modes share the fit's radiated energy (the scale is solved with them in), so the books still close. The price is a weaker (2,2) wave for unequal pairs, and the ten-to-one scene drops out of `matched`.
+- 2026-12-05. Rev 4: the polarisation basis is the contract's (e_theta, e_phi). Every mode is then minus Blanchet's, whose P points to the ascending node. Tests check mode ratios, which are free of that convention, and the absolute sign explained in a comment.

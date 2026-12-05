@@ -16,7 +16,7 @@
 //
 // Probes have no active gravitational mass (they pull on nothing), so every sum here reads the
 // masses through `sourceMasses`, which gives a probe zero whatever mass its scene gave it.
-import { GW_STRIDE } from '../../../contracts/gw';
+import { GW_STRIDE, GW_STRIDE3 } from '../../../contracts/gw';
 import { type Vec3 } from '../../../contracts/math';
 import { type SimSystem, type SimSystemDef, type World } from '../../../contracts/sim';
 import { quadrupole2Into, radiatedPower } from '../../../physics/merger/quadrupole';
@@ -38,6 +38,12 @@ export const GW_POWER_FLOOR = 1e-4;
 /** After every system that adds forces (the merger system is 500). */
 export const GW_ORDER = 900;
 
+/**
+ * Rev 5 (CCR-11): numbers per sample of the second ring, the merger models' higher multipoles: the
+ * octupole's third derivative (`GW_STRIDE3`) then the current quadrupole's second (`GW_STRIDE`).
+ */
+const HIGHER_STRIDE = GW_STRIDE3 + GW_STRIDE;
+
 /** Substep samples kept for one step: the integrator makes eight, and room is left for a scheme with more. */
 const NODE_MAX = 16;
 
@@ -54,6 +60,28 @@ export interface WaveSystem extends SimSystem {
 export function createWaveSystem(world: World, capacity = GW_CAPACITY): WaveSystem {
   const ring = createWaveRing(capacity);
   const sources: WaveSources = waveSourcesOf(world);
+  // Rev 5 (CCR-11): the higher multipoles of merger models that carry them, on the same grid. Every
+  // call on `ring` that moves the grid is made on this one too (`startRings`, `jumpRings`,
+  // `regridRings`), so the two always hold the same samples at the same times.
+  const higher = createWaveRing(capacity, HIGHER_STRIDE);
+  const higherSample = new Float64Array(HIGHER_STRIDE);
+  const higherI3 = higherSample.subarray(0, GW_STRIDE3);
+  const higherJ2 = higherSample.subarray(GW_STRIDE3);
+  /** The time of the last sample with any higher multipole in it; the payload carries them while the history still reaches back to it. */
+  let higherUntil = -Infinity;
+  function startRings(t: number, dt: number): void {
+    ring.start(t, dt);
+    higher.start(t, dt);
+    higherUntil = -Infinity;
+  }
+  function jumpRings(samples: number): void {
+    ring.jump(samples);
+    higher.jump(samples);
+  }
+  function regridRings(dt: number): void {
+    ring.regrid(dt);
+    higher.regrid(dt);
+  }
 
   // The samples of the step being taken: time, and six numbers each.
   const nodeT = new Float64Array(NODE_MAX);
@@ -305,9 +333,27 @@ export function createWaveSystem(world: World, capacity = GW_CAPACITY): WaveSyst
       for (let c = 0; c < GW_STRIDE; c++) sample[c] = 0;
     }
     const models = sources.models;
+    higherSample.fill(0);
+    let any = false;
     for (let k = 0; k < models.length; k++) {
       const model = models[k]!;
-      if (t > model.t0 && t <= model.tEnd) model.addQ2(t, sample);
+      if (t > model.t0 && t <= model.tEnd) {
+        model.addQ2(t, sample);
+        if (model.addHigher) {
+          model.addHigher(t, higherI3, higherJ2);
+          any = true;
+        }
+      }
+    }
+    // Only a sample with something in it counts: an equal pair's model carries (4,4) alone, which
+    // no tensor here holds, so its octupole and current quadrupole stay zero and are not sent.
+    if (any) {
+      for (let c = 0; c < HIGHER_STRIDE; c++) {
+        if (higherSample[c] !== 0) {
+          higherUntil = t;
+          break;
+        }
+      }
     }
   }
 
@@ -316,7 +362,7 @@ export function createWaveSystem(world: World, capacity = GW_CAPACITY): WaveSyst
     const behind = Math.floor((t1 - ring.tNext) / ring.dt);
     if (behind >= ring.capacity) {
       // The step is longer than the whole history: only its end can be kept.
-      ring.jump(behind - ring.capacity + 1);
+      jumpRings(behind - ring.capacity + 1);
       run = 0;
     }
     for (let guard = 0; guard <= ring.capacity; guard++) {
@@ -325,6 +371,7 @@ export function createWaveSystem(world: World, capacity = GW_CAPACITY): WaveSyst
       for (let c = 0; c < GW_STRIDE; c++) previous[c] = sample[c]!;
       evaluate(t, span);
       ring.push(sample);
+      higher.push(higherSample);
       run++;
       if (run >= 2) {
         for (let c = 0; c < GW_STRIDE; c++) rate[c] = (sample[c]! - previous[c]!) / ring.dt;
@@ -365,11 +412,11 @@ export function createWaveSystem(world: World, capacity = GW_CAPACITY): WaveSyst
       const wanted = omegaFast > 0 ? (2 * Math.PI) / (GW_SAMPLES_PER_ORBIT * omegaFast) : 0;
       if (ring.dt === 0) {
         // The first step of this scene. With nothing in orbit there is no time scale: one sample a step.
-        ring.start(t0, wanted > 0 ? wanted : span);
+        startRings(t0, wanted > 0 ? wanted : span);
         run = 0;
       } else if (ring.tNext < t0 || (ring.count > 0 && ring.tLast > t1)) {
         // The clock moved without a step (an empty scene), or went back: what is held does not lead here.
-        ring.start(t0, ring.dt);
+        startRings(t0, ring.dt);
         run = 0;
       }
       prepareWeights(span);
@@ -381,7 +428,7 @@ export function createWaveSystem(world: World, capacity = GW_CAPACITY): WaveSyst
         if (wanted < 0.5 * ring.dt) {
           // The motion became faster than the grid resolves: refine at once. The newest sample
           // keeps its place, so it is still the neighbour of the next one.
-          ring.regrid(wanted);
+          regridRings(wanted);
           run = Math.min(run, 1);
           needed = t1;
           fill(t1, span);
@@ -389,7 +436,7 @@ export function createWaveSystem(world: World, capacity = GW_CAPACITY): WaveSyst
           // Slower. Coarsen only once everything held was recorded since the fast motion ended,
           // or the fast part of the history, a merger just played, would be smeared.
           if (t1 - needed >= ring.capacity * ring.dt) {
-            ring.regrid(wanted);
+            regridRings(wanted);
             run = Math.min(run, 1);
             fill(t1, span);
           }
@@ -411,11 +458,26 @@ export function createWaveSystem(world: World, capacity = GW_CAPACITY): WaveSyst
       const q2 = count > 0 ? new Float32Array(count * GW_STRIDE) : EMPTY;
       if (count > 0) ring.copyInto(q2);
       const appended = sent !== null && sentEpoch === ring.epoch ? Math.min(ring.pushed - sentPushed, count) : count;
+      // Rev 5 (CCR-11): the higher multipoles ride along only while the history still holds a
+      // sample a merger model gave them to (about 260 kB more a snapshot at 4,096 samples).
+      let extra: { i3: Float32Array; j2: Float32Array } | null = null;
+      if (count > 0 && higher.count === count && higherUntil >= ring.t0) {
+        const both = new Float32Array(count * HIGHER_STRIDE);
+        higher.copyInto(both);
+        const i3 = new Float32Array(count * GW_STRIDE3);
+        const j2 = new Float32Array(count * GW_STRIDE);
+        for (let k = 0; k < count; k++) {
+          i3.set(both.subarray(k * HIGHER_STRIDE, k * HIGHER_STRIDE + GW_STRIDE3), k * GW_STRIDE3);
+          j2.set(both.subarray(k * HIGHER_STRIDE + GW_STRIDE3, (k + 1) * HIGHER_STRIDE), k * GW_STRIDE);
+        }
+        extra = { i3, j2 };
+      }
       sent = {
         dt: ring.dt > 0 ? ring.dt : 1,
         t0: count > 0 ? ring.t0 : world.t,
         count,
         q2,
+        ...(extra ?? {}),
         origin,
         epoch: ring.epoch,
         appended,

@@ -2,12 +2,12 @@
 // numbers held against the code. Each number in a note is asserted in the test named beside it.
 import { describe, expect, it } from 'vitest';
 import { C_M_S } from '../../../src/contracts/units';
-import { HANDOVER_SPEED, radiatedFraction, recoil, remnant } from '../../../src/physics/merger';
+import { HANDOVER_SPEED, mergerWaveform, qnm, radiatedFraction, recoil, remnant, ringdownModeRatios } from '../../../src/physics/merger';
 import { notes } from '../../../src/physics/merger/notes';
 
 describe('notes of src/physics/merger', () => {
   it('are complete: text, at least one approximation, sources that can be found', () => {
-    expect(notes.length).toBe(6);
+    expect(notes.length).toBe(7);
     expect(new Set(notes.map((n) => n.id)).size).toBe(notes.length);
     for (const note of notes) {
       expect(['merger', 'waves']).toContain(note.feature);
@@ -46,5 +46,15 @@ describe('notes of src/physics/merger', () => {
     // cycles per decay time (qnm.test.ts), the strain (waveform.test.ts), the model's timing
     // and energy scale (waveform.test.ts, inspiral.slow.test.ts).
     for (const phrase of ['about 63 solar masses spinning at 0.68', 'about 250 Hz', 'two thirds of a cycle', 'hour and a half']) expect(text).toContain(phrase);
+    // Rev 4, the note on harmonics (modes.test.ts, qnm.test.ts): "1.5 times the main pitch" in
+    // the inspiral, "about 1.6 times" the (2,2) ringing for spin 0.67, "about a quarter" of its
+    // strength for GW190412's masses, "about 12 percent" of the model's energy.
+    for (const phrase of ['1.5 times the main pitch', 'about 1.6 times the main one', 'about a quarter of the main tone', 'about 12 percent of the model']) expect(text).toContain(phrase);
+    expect(qnm(1, 0.67, 3, 3, 0).omega / qnm(1, 0.67).omega).toBeCloseTo(1.6, 1);
+    expect(ringdownModeRatios(30.1, 8.3).r33).toBeCloseTo(0.25, 2);
+    const total = 30.1 + 8.3;
+    const r = 12 * total;
+    const wave = mergerWaveform({ m1: 30.1, m2: 8.3, pos: [r, 0, 0], vel: [0, Math.sqrt(total / r), 0] });
+    expect(Math.round((100 * wave.energy.higher) / wave.energy.model)).toBe(12);
   });
 });

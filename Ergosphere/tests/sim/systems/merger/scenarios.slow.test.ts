@@ -3,13 +3,14 @@
 // between a few and a few dozen orbits; together they are too long for the ordinary suite.
 import { describe, expect, it } from 'vitest';
 import { strainAt } from '../../../../src/contracts/gw';
-import { type Scene } from '../../../../src/contracts/scene';
+import { type Body, type Scene } from '../../../../src/contracts/scene';
 import { OFF_CHI, OFF_MASS, OFF_POS, OFF_VEL, indexOfBody, numOf, vecOf, type SimEvent, type SimSnapshot } from '../../../../src/contracts/sim';
 import { C_M_S, DAY_S, G_SI, SIM_TIME_S } from '../../../../src/contracts/units';
 import { KNOWN_HOLES } from '../../../../src/data/blackholes';
 import { elementsFromState, mergerTime, semiMajorAxis } from '../../../../src/physics/orbits';
 import { scenarios } from '../../../../src/sim/systems/merger/scenarios';
-import { GW150914_ORBITS, KICK_SPIN, KICK_START_ANGLE, PRECESSION, START_ORBITS, orbitAxis, startOf } from '../../../../src/sim/systems/merger/scenes';
+import { GW150914_ORBITS, GW190412_INCLINATION, GW190412_ORBITS, KICK_SPIN, KICK_START_ANGLE, PRECESSION, START_ORBITS, gw190412Pair, orbitAxis, startOf } from '../../../../src/sim/systems/merger/scenes';
+import { higherStrain, qnm } from '../../../../src/physics/merger/index';
 import { gwOf, hosted, mergerOf, runLogged, type RunLog } from './scenes';
 
 const KM_S = 1e3 / C_M_S;
@@ -51,7 +52,8 @@ function play(id: string, change?: (scene: Scene) => Scene): Played {
   });
   const wallMs = performance.now() - began;
   const latest = merger().latest!;
-  const simulated = startOf(scene.bodies[0]!.mass, scene.bodies[1]!.mass, id === 'gw150914' ? GW150914_ORBITS : START_ORBITS).orbits;
+  const [b0, b1] = scene.bodies as readonly [Body, Body];
+  const simulated = id === 'gw190412' && b0.kind === 'blackhole' ? startOf(b0.mass, b1.mass, GW190412_ORBITS, b0.chi).orbits : startOf(b0.mass, b1.mass, id === 'gw150914' ? GW150914_ORBITS : START_ORBITS).orbits;
   const modelled = latest.wave.sample(latest.wave.peakTime).phase / (2 * Math.PI);
   return { scene, log, latest, orbits: simulated + modelled, peakAmplitude, wallMs, spinAtHandOver };
 }
@@ -157,6 +159,95 @@ describe('GW150914 from three orbits before hand-over to the ringdown', () => {
   });
 });
 
+describe('GW190412 from three and a half orbits before hand-over to the ringdown (Rev 5)', () => {
+  const p = play('gw190412');
+  const def = scenarios.find((s) => s.id === 'gw190412')!;
+  const record = KNOWN_HOLES.find((h) => h.id === 'gw190412')!;
+  const last = mergerOf(p.log.last).last!;
+
+  it('inspirals, is handed over once and rings down to the published remnant', () => {
+    describeRun('gw190412', p);
+    expectOneMerger(p);
+    const m = record.merger!;
+    const inside = (value: number, q: { value: number; plus?: number; minus?: number }): boolean => value <= q.value + (q.plus ?? 0) && value >= q.value - (q.minus ?? 0);
+    console.log(`gw190412: remnant ${last.remnant.mass.toFixed(2)} (published ${m.remnant.mass.value} -${m.remnant.mass.minus} +${m.remnant.mass.plus}), spin ${last.spin.toFixed(3)} (published ${m.remnant.spin.value} -${m.remnant.spin.minus} +${m.remnant.spin.plus}), kick ${(last.kickSpeed / KM_S).toFixed(0)} km/s, outside calibration ${last.remnant.outsideCalibration}, higher modes ${(100 * (last.higherShare ?? 0)).toFixed(1)} percent of the energy`);
+    expect(inside(last.remnant.mass, m.remnant.mass)).toBe(true);
+    expect(inside(last.spin, m.remnant.spin)).toBe(true);
+    const books = mergerOf(p.log.last).books;
+    expect(last.remnant.mass + books.radiatedMass).toBeCloseTo(m.primary.mass.value + m.secondary.mass.value, 9);
+    for (let c = 0; c < 3; c++) expect(Math.abs(p.log.last.diag.momentum[c]! + books.radiatedMomentum[c]!)).toBeLessThan(1e-10);
+  });
+
+  it('takes three and a half simulated orbits and merges within 15 to 20 s of a visit', () => {
+    const [b0, b1] = p.scene.bodies as readonly [Body, Body];
+    const wait = startOf(b0.mass, b1.mass, GW190412_ORBITS, b0.kind === 'blackhole' ? b0.chi : undefined);
+    const seconds = last.tPeak * SIM_TIME_S;
+    console.log(`gw190412: hand-over after ${(wait.timeToHandOver * SIM_TIME_S / def.warp).toFixed(1)} s of a visit (${wait.orbits.toFixed(2)} orbits); ${p.orbits.toFixed(1)} orbits to the peak, after ${seconds.toFixed(3)} s, ${(seconds / def.warp).toFixed(1)} s of a visit at warp ${def.warp}; tilt ${(gw190412Pair().tilt1 * 180 / Math.PI).toFixed(2)} deg`);
+    expect(Math.abs(p.orbits - p.latest.wave.sample(p.latest.wave.peakTime).phase / (2 * Math.PI) - GW190412_ORBITS)).toBeLessThan(0.3);
+    expect(seconds / def.warp).toBeGreaterThan(15);
+    expect(seconds / def.warp).toBeLessThan(20);
+    expect(def.blurb).toContain('about 37 solar masses spinning at about 0.68');
+    expect(Math.round(last.remnant.mass)).toBe(37);
+    expect(last.spin).toBeCloseTo(0.68, 2);
+  });
+
+  it('carries an overtone a fifth above the chirp, about a quarter as strong in the ringing and a little sharper, with about an eighth of the energy', () => {
+    const wave = p.latest.wave;
+    // In the chirp: the (3,3) wave at exactly 1.5 times the (2,2) wave's frequency.
+    const chirp = wave.modesAt(0.5 * wave.attachTime);
+    expect(chirp.map((m) => `${m.l}${m.m}`)).toEqual(['22', '33', '21', '44']);
+    expect(chirp[1]!.omega / chirp[0]!.omega).toBeCloseTo(1.5, 12);
+    expect(def.blurb).toContain('one and a half times the main pitch, a musical fifth above it');
+    // In the ringing: the remnant's tones as the summary gives them (Berti, Cardoso and Will's
+    // fits, plan T24's qnm.ts) and Kamaretsos et al.'s ratio for these masses (0.248).
+    const rings = last.rings!;
+    expect(rings.map((r) => `${r.l}${r.m}`)).toEqual(['22', '33', '21', '44']);
+    const pitch = rings[1]!.omega / rings[0]!.omega;
+    console.log(`gw190412: the remnant rings in (2,2) at M omega ${(rings[0]!.omega * last.remnant.mass).toFixed(4)}, (3,3) at ${(rings[1]!.omega * last.remnant.mass).toFixed(4)} (${pitch.toFixed(4)} times), (3,3) ${rings[1]!.ratio.toFixed(3)} as strong; overtones carry ${(100 * last.higherShare!).toFixed(1)} percent of the energy`);
+    expect(rings[1]!.omega).toBeCloseTo(qnm(last.remnant.mass, last.spin, 3, 3, 0).omega, 12);
+    expect(pitch).toBeGreaterThan(1.5);
+    expect(pitch).toBeLessThan(1.65);
+    expect(def.blurb).toContain('about a quarter as strong as the main one and a little sharper than a fifth');
+    expect(rings[1]!.ratio).toBeCloseTo(0.25, 2);
+    expect(def.blurb).toContain('The overtones carry about an eighth of the energy');
+    expect(last.higherShare!).toBeGreaterThan(0.1);
+    expect(last.higherShare!).toBeLessThan(0.15);
+  });
+
+  it('puts the modes in extras.merger for readers that will play or draw them, loud from the side and silent down the axis', () => {
+    const { core } = hosted(p.scene);
+    const total = p.scene.bodies[0]!.mass + p.scene.bodies[1]!.mass;
+    let seen = 0;
+    let side = 0;
+    let axis = 0;
+    let quad = 0;
+    runLogged(core, 100000 * total, 25 * total, (snap) => {
+      const extra = mergerOf(snap);
+      const now = extra.active[0];
+      if (now && now.stage === 'pair' && now.modes && now.i3 && now.j2) {
+        seen++;
+        expect(now.modes.length).toBe(4);
+        expect(now.modes[1]!.amplitude).toBeGreaterThan(0);
+        expect(now.modes[1]!.omega / now.modes[0]!.omega).toBeGreaterThan(1.49);
+        // The observer of the scene, 60 degrees off the axis, against one straight down the
+        // orbit's axis at hand-over, where the (3,3) and (2,1) patterns vanish.
+        const obs = p.scene.observer;
+        const h = higherStrain(now.i3, now.j2, obs.inclination, obs.azimuth, 1);
+        side = Math.max(side, Math.hypot(h.plus, h.cross));
+        const [, , ax] = p.latest.wave.basis;
+        const down = higherStrain(now.i3, now.j2, Math.acos(Math.max(-1, Math.min(1, ax[2]))), Math.atan2(ax[1], ax[0]), 1);
+        axis = Math.max(axis, Math.hypot(down.plus, down.cross));
+        quad = Math.max(quad, now.modes[0]!.amplitude);
+      }
+      return extra.last !== null && extra.active.length === 0;
+    });
+    console.log(`gw190412: ${seen} snapshots with the modes; largest higher-mode strain x distance ${side.toExponential(3)} at 60 degrees, ${axis.toExponential(3)} down the axis; (2,2) amplitude up to ${quad.toExponential(3)}`);
+    expect(seen).toBeGreaterThan(10);
+    expect(side).toBeGreaterThan(0.05 * quad);
+    expect(axis).toBeLessThan(1e-6 * side);
+    expect(p.scene.observer.inclination).toBeCloseTo(GW190412_INCLINATION, 15);
+  });
+});
 describe('the other merging pairs', () => {
   it('two giants: fifteen orbits, a day and a half, about 400,000 solar masses radiated', () => {
     const p = play('merger-giants');

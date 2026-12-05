@@ -5,8 +5,8 @@
 //
 // The one thing to know before changing anything: these are fits, good to the few percent their
 // tables state, not the exact mode frequencies. The coefficients below were copied from the
-// paper's tables VIII and IX; tests/physics/merger/qnm.test.ts holds them against the exact
-// frequencies the same paper tabulates (its tables II and III).
+// paper's tables VIII, IX and X; tests/physics/merger/qnm.test.ts holds them against the exact
+// frequencies the same paper tabulates (its tables II, III and IV).
 import { SPIN_MAX } from '../../contracts/physics';
 import { SIM_TIME_S } from '../../contracts/units';
 
@@ -32,6 +32,16 @@ const MODE_FITS: readonly ModeFit[] = [
   { l: 3, m: 3, n: 0, f: [1.8956, -1.3043, 0.1818], q: [0.9, 2.343, -0.481] },
   // Table VIII, row m = -2, n = 0: the tone of a wave turning against the hole's spin.
   { l: 2, m: -2, n: 0, f: [0.2938, 0.0782, 1.3546], q: [1.67, 0.4192, 1.47] },
+  // T24 Rev 4 (2026-12-05), the higher modes of an unequal merger. Table VIII, row m = 1, n = 0
+  // (stated largest errors 2.03 percent in frequency, 3.65 in Q) and row m = -1, n = 0 (0.07,
+  // 2.82); table X (l = 4), rows m = 4, n = 0 (1.83, 0.37) and m = -4, n = 0 (0.62, 0.63);
+  // table IX, row m = -3, n = 0 (0.61, 0.79). Kamaretsos et al. 2012 (arXiv:1107.0854) quote the
+  // same (2,1,0) and (4,4,0) rows as their equations 28 and 30.
+  { l: 2, m: 1, n: 0, f: [0.6, -0.2339, 0.4175], q: [-0.3, 2.3561, -0.2277] },
+  { l: 2, m: -1, n: 0, f: [0.3441, 0.0293, 2.001], q: [2.0, 0.1078, 5.0069] },
+  { l: 3, m: -3, n: 0, f: [0.4673, 0.1296, 1.3255], q: [2.55, 0.6576, 1.3378] },
+  { l: 4, m: 4, n: 0, f: [2.3, -1.5056, 0.2244], q: [1.1929, 3.1191, -0.4825] },
+  { l: 4, m: -4, n: 0, f: [0.6256, 0.18, 1.3218], q: [3.4, 0.8696, 1.4074] },
 ];
 
 /** The largest spin the fits were made for (the paper: "the range j in [0, 0.99]"). */
@@ -50,7 +60,7 @@ export interface Qnm {
   readonly tau: number;
 }
 
-/** True for the modes this file carries: (2,2,0), (2,2,1), (3,3,0) and (2,-2,0). */
+/** True for the modes this file carries: (2,2,0), (2,2,1), (3,3,0), (2,-2,0) and, since Rev 4, (2,1,0), (2,-1,0), (3,-3,0), (4,4,0), (4,-4,0). */
 export function hasQnm(l: number, m: number, n: number): boolean {
   return MODE_FITS.some((fit) => fit.l === l && fit.m === m && fit.n === n);
 }

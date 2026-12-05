@@ -19,7 +19,7 @@ import { GW_STRIDE } from '../../../contracts/gw';
 import { basisFromAxis, cross, dot, norm, normalize, smoothstep, type Vec3 } from '../../../contracts/math';
 import { LIGHT_RATIO, type RemnantInfo } from '../../../contracts/physics';
 import { type SimCommand, type SimSystem, type SimSystemDef, type World } from '../../../contracts/sim';
-import { HANDOVER_SPEED, handOverReason, mergerWaveform, quadrupole2Into, skipTo, type MergerSample, type MergerWaveform } from '../../../physics/merger/index';
+import { HANDOVER_SPEED, handOverReason, mergerWaveform, quadrupole2Into, skipTo, SYM3_STRIDE, type HigherSample, type MergerSample, type MergerWaveform } from '../../../physics/merger/index';
 import { standardForces } from '../../../physics/nbody/index';
 import { plungeRadius } from '../../core/absorb';
 import { MERGER_SYSTEM_ID } from '../../core/ids';
@@ -129,15 +129,12 @@ const vecAt = (a: Float64Array, i: number): Vec3 => [a[3 * i]!, a[3 * i + 1]!, a
 interface PowerSearch {
   k: number;
   best: number;
-  before: number;
-  here: number;
   /** The model's energy radiated from hand-over to each of the points, by the same power (Rev 3): `cum[k]` up to point k. */
   readonly cum: Float64Array;
 }
 
-function startPowerSearch(wave: MergerWaveform): PowerSearch {
-  const a = wave.amplitudeAt(0);
-  return { k: 0, best: 0, before: a, here: a, cum: new Float64Array(POWER_POINTS + 1) };
+function startPowerSearch(): PowerSearch {
+  return { k: 0, best: 0, cum: new Float64Array(POWER_POINTS + 1) };
 }
 
 /**
@@ -159,23 +156,21 @@ function radiatedShare(wave: MergerWaveform, s: PowerSearch, tau: number): numbe
 
 /**
  * Look at up to `count` more of the `POWER_POINTS` points for the largest power of the model's
- * wave: (8/5) Omega^2 A^2 + (2/5) (dA/dt)^2 for a quadrupole of amplitude A turning at Omega,
- * which is (1/5) of its third derivative squared (plan T24's waveform.ts uses the same form for
- * the energy). Returns the largest found so far; once every point was looked at, the answer.
+ * wave, all its modes together (plan T24's `powerAt`, the same power its energy books integrate).
+ * Returns the largest found so far; once every point was looked at, the answer.
  */
 function searchPower(wave: MergerWaveform, s: PowerSearch, count: number): number {
   const step = wave.duration / POWER_POINTS;
   const stop = Math.min(POWER_POINTS, s.k + count);
   for (; s.k < stop; s.k++) {
     const k = s.k;
-    const after = wave.amplitudeAt((k + 1) * step);
-    const slope = (after - s.before) / (k === 0 ? step : 2 * step);
-    const omega = wave.omegaAt(k * step);
-    const p = 1.6 * omega * omega * s.here * s.here + 0.4 * slope * slope;
+    // Rev 5: plan T24's `powerAt` (its Rev 4), the power in every mode the model carries, (2,2)
+    // by the same (8/5) Omega^2 A^2 + (2/5) (dA/dt)^2 and the higher modes beside it, so that the
+    // peak luminosity and the mass shed along the energy curve include the harmonics of an
+    // unequal pair, as the fit's radiated energy does.
+    const p = wave.powerAt(k * step);
     if (p > s.best) s.best = p;
     s.cum[k + 1] = s.cum[k]! + (Number.isFinite(p) ? p : 0) * step;
-    s.before = s.here;
-    s.here = after;
   }
   return Number.isFinite(s.best) ? s.best : 0;
 }
@@ -200,6 +195,7 @@ export function createMergerSystem(world: World): MergerSystem {
   const relA = new Float64Array(3);
   const relB = new Float64Array(3);
   const scratch: MergerSample = { q2: [0, 0, 0, 0, 0, 0], sep: 0, phase: 0 };
+  const scratchHigher: HigherSample = { i3: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], j2: [0, 0, 0, 0, 0, 0] };
 
   let radiatedMass = 0;
   const radiatedMomentum: [number, number, number] = [0, 0, 0];
@@ -372,6 +368,8 @@ export function createMergerSystem(world: World): MergerSystem {
     const info: RemnantInfo = { mass: rem.mass, chi: rem.chi, kick: rem.kick, radiated: rem.radiated, outsideCalibration: rem.outsideCalibration || plunging, modelled: true };
     const t0 = world.t;
     const ids = [world.meta[s]!.id, world.meta[b]!.id] as const;
+    /** One orbit at the hand-over frequency: the fade-in of the higher modes (Rev 5). */
+    const higherFade = wave.omega0 > 0 ? (2 * Math.PI) / wave.omega0 : 0;
     const model: WaveModel = {
       t0,
       tEnd: t0 + wave.duration,
@@ -384,6 +382,21 @@ export function createMergerSystem(world: World): MergerSystem {
         for (let c = 0; c < GW_STRIDE; c++) out[c]! += sample.q2[c]!;
       },
       omegaAt: (t: number): number => wave.omegaAt(t - t0),
+      // Rev 5 (CCR-11): the (3,3) and (2,1) modes, for a model that carries them. The simulated
+      // inspiral before hand-over records none (the wave system sums the quadrupole of point
+      // masses only), so they are faded in over the first orbit after hand-over (our choice): a
+      // harmonic switched on at once would click in the sound.
+      ...(wave.modes.length > 0
+        ? {
+            addHigher(t: number, i3: Float64Array | number[], j2: Float64Array | number[]): void {
+              const tau = t - t0;
+              const h = wave.sampleHigher(tau, scratchHigher);
+              const w = smoothstep(0, higherFade, tau);
+              for (let c = 0; c < SYM3_STRIDE; c++) i3[c]! += w * h.i3[c]!;
+              for (let c = 0; c < GW_STRIDE; c++) j2[c]! += w * h.j2[c]!;
+            },
+          }
+        : {}),
     };
     const h: Held = {
       ids,
@@ -393,7 +406,7 @@ export function createMergerSystem(world: World): MergerSystem {
       wave,
       model,
       info,
-      power: startPowerSearch(wave),
+      power: startPowerSearch(),
       cause,
       chi1,
       chi2,
@@ -512,6 +525,11 @@ export function createMergerSystem(world: World): MergerSystem {
       cause: h.cause,
       energyMatched: h.wave.energy.matched,
       rateMatched: h.wave.rateMatched,
+      rings: [
+        { l: 2, m: 2, omega: h.wave.ringdown.omega, tau: h.wave.ringdown.tau, ratio: 1 },
+        ...h.wave.modes.map((mode) => ({ l: mode.l, m: mode.m, omega: mode.ringdown.omega, tau: mode.ringdown.tau, ratio: mode.ringdownRatio })),
+      ],
+      higherShare: h.wave.energy.model > 0 ? h.wave.energy.higher / h.wave.energy.model : 0,
     };
   }
 
@@ -751,6 +769,9 @@ export function createMergerSystem(world: World): MergerSystem {
           blend: h.stage === 'pair' ? smoothstep(h.wave.attachTime, h.wave.peakTime, tau) : 1,
           remnant: h.info,
           energyMatched: h.wave.energy.matched,
+          // Rev 5: the higher modes, for readers that will play or draw them (plan T24 Rev 4).
+          modes: h.wave.modesAt(tau),
+          ...h.wave.sampleHigher(tau),
         });
       }
       const extra: MergerExtra = { active: list, last, books: { radiatedMass, radiatedMomentum: [radiatedMomentum[0], radiatedMomentum[1], radiatedMomentum[2]] }, jump };

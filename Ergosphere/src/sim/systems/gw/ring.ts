@@ -29,7 +29,7 @@ export interface WaveRing {
   readonly tNext: number;
   /** Empty the ring; the next sample pushed stands for time `t`, the ones after it follow every `dt`. */
   start(t: number, dt: number): void;
-  /** Append one sample: six numbers of `q`, from `offset`. The oldest is dropped when the ring is full. */
+  /** Append one sample: `stride` numbers (six for the history) of `q`, from `offset`. The oldest is dropped when the ring is full. */
   push(q: ArrayLike<number>, offset?: number): void;
   /** Empty the ring and move on `samples` grid steps without writing them: for a gap longer than the ring. */
   jump(samples: number): void;
@@ -51,10 +51,16 @@ function cubicWeights(u: number, w: Float64Array): void {
   w[3] = (u * (u - 1) * (u - 2)) / 6;
 }
 
-export function createWaveRing(capacity: number): WaveRing {
+/**
+ * A ring of `capacity` samples of `stride` numbers each. The wave history is the default stride,
+ * six; Rev 5 (CCR-11) keeps a second ring of sixteen (the octupole's ten and the current
+ * quadrupole's six) in lockstep with it, every call made on both.
+ */
+export function createWaveRing(capacity: number, stride: number = GW_STRIDE): WaveRing {
+  const width = Math.max(1, Math.floor(stride));
   const size = Math.max(4, Math.floor(capacity));
-  let data = new Float32Array(size * GW_STRIDE);
-  let spare = new Float32Array(size * GW_STRIDE);
+  let data = new Float32Array(size * width);
+  let spare = new Float32Array(size * width);
   /** Slot of the oldest sample. */
   let head = 0;
   let count = 0;
@@ -66,7 +72,7 @@ export function createWaveRing(capacity: number): WaveRing {
   let pushed = 0;
   const weights = new Float64Array(4);
 
-  const slot = (k: number): number => ((head + k) % size) * GW_STRIDE;
+  const slot = (k: number): number => ((head + k) % size) * width;
 
   const ring: WaveRing = {
     capacity: size,
@@ -94,11 +100,11 @@ export function createWaveRing(capacity: number): WaveRing {
         at = slot(count);
         count++;
       } else {
-        at = head * GW_STRIDE;
+        at = head * width;
         head = (head + 1) % size;
         first++;
       }
-      for (let c = 0; c < GW_STRIDE; c++) {
+      for (let c = 0; c < width; c++) {
         const v = q[offset + c]!;
         // No NaN may enter the history: every display would spread it.
         data[at + c] = Number.isFinite(v) ? v : 0;
@@ -130,14 +136,14 @@ export function createWaveRing(capacity: number): WaveRing {
       for (let j = 0; j < kept; j++) {
         // New sample `j` counted from the oldest kept; its place in the old samples, as a fraction.
         const x = count - 1 - ((kept - 1 - j) * spacing) / dt;
-        const to = j * GW_STRIDE;
+        const to = j * width;
         if (count < 4) {
           // Too few for a cubic: the straight line between neighbours.
           const i = Math.min(Math.max(Math.floor(x), 0), Math.max(count - 2, 0));
           const f = count > 1 ? Math.min(Math.max(x - i, 0), 1) : 0;
           const a = slot(i);
           const b = slot(count > 1 ? i + 1 : i);
-          for (let c = 0; c < GW_STRIDE; c++) spare[to + c] = data[a + c]! * (1 - f) + data[b + c]! * f;
+          for (let c = 0; c < width; c++) spare[to + c] = data[a + c]! * (1 - f) + data[b + c]! * f;
           continue;
         }
         const s = Math.min(Math.max(Math.floor(x) - 1, 0), count - 4);
@@ -146,7 +152,7 @@ export function createWaveRing(capacity: number): WaveRing {
         const a1 = slot(s + 1);
         const a2 = slot(s + 2);
         const a3 = slot(s + 3);
-        for (let c = 0; c < GW_STRIDE; c++) {
+        for (let c = 0; c < width; c++) {
           spare[to + c] = weights[0]! * data[a0 + c]! + weights[1]! * data[a1 + c]! + weights[2]! * data[a2 + c]! + weights[3]! * data[a3 + c]!;
         }
       }
@@ -164,17 +170,17 @@ export function createWaveRing(capacity: number): WaveRing {
 
     read(k: number, out: Float64Array | number[]): void {
       const at = slot(Math.min(Math.max(Math.floor(k), 0), Math.max(count - 1, 0)));
-      for (let c = 0; c < GW_STRIDE; c++) out[c] = count > 0 ? data[at + c]! : 0;
+      for (let c = 0; c < width; c++) out[c] = count > 0 ? data[at + c]! : 0;
     },
 
     copyInto(out: Float32Array): void {
       const tail = Math.min(count, size - head);
-      out.set(data.subarray(head * GW_STRIDE, (head + tail) * GW_STRIDE), 0);
-      if (tail < count) out.set(data.subarray(0, (count - tail) * GW_STRIDE), tail * GW_STRIDE);
+      out.set(data.subarray(head * width, (head + tail) * width), 0);
+      if (tail < count) out.set(data.subarray(0, (count - tail) * width), tail * width);
     },
 
     history(origin: Vec3): GwHistory {
-      const q2 = new Float32Array(count * GW_STRIDE);
+      const q2 = new Float32Array(count * width);
       ring.copyInto(q2);
       return { dt: dt > 0 ? dt : 1, t0: anchor + first * dt, count, q2, origin };
     },

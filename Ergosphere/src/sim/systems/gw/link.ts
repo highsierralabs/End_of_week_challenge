@@ -27,6 +27,12 @@ export interface WaveModel {
   addQ2(t: number, out: Float64Array | number[]): void;
   /** The model's orbital frequency at world time `t`, radians per sim time: half the wave's. The history's grid follows it. */
   omegaAt(t: number): number;
+  /**
+   * Rev 5 (CCR-11), present only for a model that carries higher modes: add the third derivative
+   * of its mass octupole (ten numbers) and the second derivative of its current quadrupole (six)
+   * at world time `t` to the two arrays. Must not allocate.
+   */
+  addHigher?(t: number, i3: Float64Array | number[], j2: Float64Array | number[]): void;
 }
 
 export interface WaveSources {

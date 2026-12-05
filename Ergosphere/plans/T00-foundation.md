@@ -270,6 +270,12 @@ Each request is recorded here with who asked, what changed and why.
 - **CCR-10, 2026-12-05, from T33. Declined.** A `swarms` field on `Scene` would also need the
   worker's export and the store to carry it through undo, share links and saves; T33 keeps its
   belts and clusters keyed by a marker body, which already survives all three.
+- **CCR-11, 2026-12-05, from T24/T25 (higher modes). Accepted.** `gw.ts`: `GW_STRIDE3 = 10` and
+  optional `GwHistory.i3` (third derivative of the mass octupole) and `j2` (second derivative of
+  the current quadrupole); `strainAt` adds their strain (Blanchet 2014 eq 178) only when both are
+  present, so the (3,3) and (2,1) harmonics reach the panel and the sound. Applied by the
+  requesting agent with tests; q2-only histories give exactly the old strain. The gw system
+  attaches them only around a merger, to keep snapshots small.
 
 ## Rev 2 (2026-12-05): lazy plug-ins (backlog D6)
 

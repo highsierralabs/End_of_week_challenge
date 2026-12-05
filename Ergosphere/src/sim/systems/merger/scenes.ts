@@ -34,6 +34,11 @@ export interface PairSpec {
   readonly names?: readonly [string, string];
   /** Orbits before hand-over; `START_ORBITS` if left out. */
   readonly orbits?: number;
+  /**
+   * Rev 5: count the orbits with the spins in the laws of motion (plan T24's `skipTo` given them).
+   * Left out, the pair is placed as if it had none, as the scenes before Rev 5 are.
+   */
+  readonly placeWithSpins?: boolean;
 }
 
 /**
@@ -62,12 +67,16 @@ export function lookingAt(field: SkyField): { readonly polar: number; readonly a
 
 const placed = new Map<string, SkipState>();
 
-/** Where a pair of these masses stands `orbits` orbits before hand-over, in the x-y plane, hole 1 on the +x side. Kept after the first call. */
-export function startOf(m1: number, m2: number, orbits = START_ORBITS): SkipState {
-  const key = `${m1}|${m2}|${orbits}`;
+/**
+ * Where a pair of these masses stands `orbits` orbits before hand-over, in the x-y plane, hole 1
+ * on the +x side. Kept after the first call. With spins (Rev 5) the orbits are counted under the
+ * spin terms of the laws of motion too.
+ */
+export function startOf(m1: number, m2: number, orbits = START_ORBITS, chi1?: Vec3, chi2?: Vec3): SkipState {
+  const key = `${m1}|${m2}|${orbits}|${chi1?.join(',') ?? ''}|${chi2?.join(',') ?? ''}`;
   let state = placed.get(key);
   if (!state) {
-    state = skipTo({ m1, m2 }, orbits);
+    state = skipTo(chi1 || chi2 ? { m1, m2, chi1, chi2 } : { m1, m2 }, orbits);
     placed.set(key, state);
   }
   return state;
@@ -75,7 +84,7 @@ export function startOf(m1: number, m2: number, orbits = START_ORBITS): SkipStat
 
 /** The two holes of a pair `spec.orbits` (default `START_ORBITS`) before hand-over, their centre of mass at rest at the origin. Ids 'primary' (the first mass) and 'secondary'. */
 export function pairBodies(spec: PairSpec): [BlackHoleBody, BlackHoleBody] {
-  const s = startOf(spec.m1, spec.m2, spec.orbits ?? START_ORBITS);
+  const s = spec.placeWithSpins ? startOf(spec.m1, spec.m2, spec.orbits ?? START_ORBITS, spec.chi1, spec.chi2) : startOf(spec.m1, spec.m2, spec.orbits ?? START_ORBITS);
   const m = spec.m1 + spec.m2;
   const f1 = spec.m2 / m;
   const f2 = -spec.m1 / m;
@@ -133,6 +142,54 @@ export function buildGw150914(): Scene {
   const scene = pairScene('GW150914', bodies, 'orion');
   const distance = GW150914 ? inSimUnits(GW150914.distance) : scene.observer.distance;
   return { ...scene, observer: { distance, inclination: 0, azimuth: 0 } };
+}
+
+const GW190412 = KNOWN_HOLES.find((h) => h.id === 'gw190412');
+
+/**
+ * Orbits before hand-over that GW190412 starts at (Rev 5). With its warp the merger comes after
+ * 15 to 20 s of a visit (scenarios.slow.test.ts measures it).
+ */
+export const GW190412_ORBITS = 3.5;
+
+/**
+ * The inclination of GW190412's wave observer from the starting orbit's axis (Rev 5, our choice):
+ * the (3,3) and (2,1) harmonics vanish straight along the axis and the (3,3) mode is strongest
+ * about 55 degrees off it, so the waves are taken from well to the side. The real event's
+ * inclination is not in plan T09's table and is not claimed.
+ */
+export const GW190412_INCLINATION = 60 * DEG;
+
+/**
+ * The pair behind GW190412 as plan T09's table gives it (Abbott et al. 2020, table II, combined
+ * column): the two masses, the larger hole's spin, and its tilt from the orbit's axis worked out
+ * from the effective spin, chi_eff = (m1 chi1 cos t1 + m2 chi2 cos t2) / (m1 + m2), with the
+ * smaller hole's spin, which was not measured, left at zero (our choice).
+ */
+export function gw190412Pair(): { readonly m1: number; readonly m2: number; readonly chi1: number; readonly tilt1: number } {
+  const merger = GW190412?.merger;
+  if (!merger) throw new Error('the data table has no merger record for GW190412');
+  const m1 = inSimUnits(merger.primary.mass);
+  const m2 = inSimUnits(merger.secondary.mass);
+  // Spins are dimensionless (unit '1' in the table), so they are read as they stand.
+  const chi1 = merger.primary.spin?.value ?? 0;
+  const chiEff = merger.effectiveSpin.value;
+  const cosTilt = chi1 > 0 ? Math.max(-1, Math.min(1, (chiEff * (m1 + m2)) / (m1 * chi1))) : 1;
+  return { m1, m2, chi1, tilt1: Math.acos(cosTilt) };
+}
+
+/**
+ * GW190412 (Rev 5): the catalogued masses, the larger hole's spin tilted towards +x (the
+ * direction within the plane is not measured: our choice), the observer at the catalogued
+ * distance and `GW190412_INCLINATION` off the axis.
+ */
+export function buildGw190412(): Scene {
+  const { m1, m2, chi1, tilt1 } = gw190412Pair();
+  const spin: Vec3 = [chi1 * Math.sin(tilt1), 0, chi1 * Math.cos(tilt1)];
+  const bodies = pairBodies({ m1, m2, chi1: spin, names: ['Larger hole', 'Smaller hole'], orbits: GW190412_ORBITS, placeWithSpins: true });
+  const scene = pairScene('GW190412', bodies, 'orion');
+  const distance = GW190412 ? inSimUnits(GW190412.distance) : scene.observer.distance;
+  return { ...scene, observer: { distance, inclination: GW190412_INCLINATION, azimuth: 0 } };
 }
 
 /** The mass of each hole of the supermassive pair: that of the hole at the centre of our galaxy, from plan T09's table. */
