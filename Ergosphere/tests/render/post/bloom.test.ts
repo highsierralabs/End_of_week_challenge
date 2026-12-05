@@ -1,12 +1,13 @@
 // The bloom's numbers (level sizes, filter taps), the post layers as the registry will find
 // them, and every shader of the plan put through the kit's include expansion, so that a
 // misspelt chunk name or a missing registration fails here and not on someone's GPU.
+import { SKY_POINTS_CHUNK, SKY_STAR_CHUNK } from '../../../src/render/sky/sky.glsl';
 import { describe, expect, it } from 'vitest';
 import { GLSL_CHUNKS } from '../../../src/contracts/render';
 import { ChunkRegistry, expandShader } from '../../../src/gfx/chunks';
 import { FULLSCREEN_VERT, QUAD_CHUNK, SELFTEST_CHUNK } from '../../../src/gfx/index';
 import { collect } from '../../../src/registry/collect';
-import { ACCUMULATE_FRAG, COMPOSE_FRAG, DISTANCE_FRAG, FALLBACK_FRAG, HDR_SAFE_CHUNK, PIPELINE_SELF_TEST, SCENE_DEPTH_CHUNK } from '../../../src/render/pipeline/pipeline.glsl';
+import { ACCUMULATE_FRAG, COMPOSE_FRAG, DISTANCE_FRAG, FALLBACK_FRAG, HDR_SAFE_CHUNK, PIPELINE_SELF_TEST, SCENE_DEPTH_CHUNK, SKY_RESOLVE_CHUNK, SKY_RESOLVE_SELF_TEST, STAR_POINTS_SELF_TEST } from '../../../src/render/pipeline/pipeline.glsl';
 import {
   AIRY_FIRST_ZERO,
   BLOOM_AIRY_RING_PX,
@@ -162,8 +163,11 @@ describe('shader text', () => {
   chunks.register('selftest', SELFTEST_CHUNK);
   chunks.register('scenedepth', SCENE_DEPTH_CHUNK);
   chunks.register('hdrsafe', HDR_SAFE_CHUNK);
+  chunks.register('skyresolve', SKY_RESOLVE_CHUNK);
+  chunks.register('skystar', SKY_STAR_CHUNK);
+  chunks.register('skypoints', SKY_POINTS_CHUNK);
   chunks.register('tonemap', TONEMAP_CHUNK);
-  const shaders = { DISTANCE_FRAG, COMPOSE_FRAG, ACCUMULATE_FRAG, FALLBACK_FRAG, PIPELINE_SELF_TEST, BLOOM_DOWN_FRAG, BLOOM_UP_FRAG, OUTPUT_FRAG, POST_SELF_TEST, TEST_CARD_FRAG, TEST_BARS_FRAG, TEST_OVERLAY_FRAG, FULLSCREEN_VERT };
+  const shaders = { DISTANCE_FRAG, COMPOSE_FRAG, ACCUMULATE_FRAG, FALLBACK_FRAG, PIPELINE_SELF_TEST, SKY_RESOLVE_SELF_TEST, STAR_POINTS_SELF_TEST, BLOOM_DOWN_FRAG, BLOOM_UP_FRAG, OUTPUT_FRAG, POST_SELF_TEST, TEST_CARD_FRAG, TEST_BARS_FRAG, TEST_OVERLAY_FRAG, FULLSCREEN_VERT };
 
   it('expands with only the chunks this plan registers', () => {
     for (const [name, source] of Object.entries(shaders)) {

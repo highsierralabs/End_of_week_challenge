@@ -149,6 +149,11 @@ uniform int ${S.debugView};
 
 layout(location = 0) out vec4 o_color;
 layout(location = 1) out vec4 o_distance;
+// The sky this ray sees, for the pipeline to look up again at full resolution (plan T04 rev 6,
+// T06 rev 6): xyz the direction in the sky cube's axes, w the factor its radiance is multiplied
+// by, which is above 0 only where the pixel is sky and nothing else (no disk, body or debug
+// picture in front of it). A target without a third attachment drops it.
+layout(location = 2) out vec4 o_sky;
 
 // ---- the holes, in lens coordinates ----
 #ifdef LENS_SINGLE
@@ -465,11 +470,18 @@ vec3 lensGrid(vec3 dir) {
   return mix(0.04 * tint, 0.9 * tint + 0.1, line);
 }
 
-vec3 lensSkyColour(vec3 dir, float gCam) {
+// The factor on the sky's radiance for the camera's own motion and potential (the sky is at
+// rest far away): g^4, capped.
+float lensSkyFactor(float gCam) {
   float g2 = min(gCam * gCam, 100.0);
-  if (${S.debugView} == ${view('grid')}) return lensGrid(dir) * g2 * g2;
+  return g2 * g2;
+}
+
+vec3 lensSkyColour(vec3 dir, float gCam) {
+  float g4 = lensSkyFactor(gCam);
+  if (${S.debugView} == ${view('grid')}) return lensGrid(dir) * g4;
   if (${S.skyParams}.x < 0.5) return vec3(0.0);
-  return hdrSafe(textureLod(${S.sky}, ${S.skyFromLens} * dir, ${S.skyParams}.y).rgb) * g2 * g2;
+  return hdrSafe(textureLod(${S.sky}, ${S.skyFromLens} * dir, ${S.skyParams}.y).rgb) * g4;
 }
 
 vec3 lensRamp(float t) {
@@ -495,6 +507,7 @@ void main() {
   bool marched = false;
   vec3 skyDir = vec3(0.0, 0.0, 1.0);
   float path = 0.0;
+  float skyOnly = 0.0;
 
   if (!(energy > 1.0e-6)) {
     // No photon with this momentum can have come in from far away: only inside an ergosphere.
@@ -714,6 +727,9 @@ void main() {
     }
 
     if (outcome == LENS_SKY && trans > 0.0) {
+      // Nothing but sky in this pixel: the pipeline may look it up again at full resolution.
+      // An equality, so that a NaN in acc counts as something in front.
+      if (trans >= 1.0 && dot(acc, acc) == 0.0 &&${S.skyParams}.x > 0.5 && ${S.debugView} == ${view('off')}) skyOnly = lensSkyFactor(gCam);
       acc += trans * lensSkyColour(skyDir, gCam);
       if (gSeen <= 0.0) gSeen = gCam;
     }
@@ -734,5 +750,8 @@ void main() {
   o_color = vec4(colour, ${S.debugView} == ${view('direction')} ? branch : 1.0);
   float d = hit * ${S.distanceScale};
   o_distance = vec4((d >= 0.0 && d < LENS_SKY_DISTANCE) ? d : LENS_SKY_DISTANCE, 0.0, 0.0, 1.0);
+  vec3 skyAxes = ${S.skyFromLens} * skyDir;
+  bool skyClean = skyOnly > 0.0 && !bad && dot(skyAxes, skyAxes) > 0.25;
+  o_sky = skyClean ? vec4(skyAxes, skyOnly) : vec4(0.0);
 }
 `;

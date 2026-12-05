@@ -19,7 +19,9 @@
 // For a layer: the target of its stage is bound, with its viewport set and blending, depth and
 // culling off, when `draw(ctx)` is called. Lens stage: two outputs, colour at location 0 and
 // the coordinate distance of the first opaque hit at location 1 (`LENS_SKY_DISTANCE` for sky),
-// already cleared to black and sky. Scene stage: the HDR target with the lens picture in it and
+// already cleared to black and sky; and since rev 6 a third, location 2, cleared to 0: the sky
+// direction (xyz, the sky cube's axes) and the factor on its radiance (w), with w above 0 only
+// where the texel is sky alone. The pipeline then looks the sky up again at full size there. Scene stage: the HDR target with the lens picture in it and
 // a depth buffer filled from the hit distance; draw with `gfx.state({ depthTest: true,
 // depthWrite: true })` and write `gl_FragDepth = sceneDepth(d)`. Post and overlay stages: the
 // tone-mapped 8-bit picture (the canvas, or a capture's target). A post layer that draws that
@@ -30,7 +32,8 @@ export { createPipeline, lensJitter, markPresented, type LayerStatus, type Pipel
 export { GPU_AIM, GPU_HIGH, GPU_LOW, createAdaptive, isFixedTier, restScale, stepFloor, updateAdaptive, type AdaptiveAction, type AdaptiveState, type TimeSource } from './adaptive';
 export { HDR_MAX, LENS_SKY_DISTANCE, SCENE_DEPTH_NEAR, SCENE_DEPTH_OCTAVES, distanceSkyFrom, encodeLensDistance, hdrSafe, lensDistanceSafe, sceneDepth, type DistanceFormat } from './depth';
 export { VIEW_ZONE_M, chooseFrame, chooseLensSpheres, createFrame, holeInView, type MutableFrame } from './frame';
-export { HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK } from './pipeline.glsl';
+export { HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK, SKY_RESOLVE_CHUNK } from './pipeline.glsl';
+export { SKY_LOD_MAX, SKY_SPREAD_PIXELS, SKY_WEIGHT_RATIO, catmullRomWeights, skyMaxSpread, skyResolve, skyTexelPlace, type SkyResolved, type SkyTexel } from './resolve';
 export { runPipelineSelfTest } from './selftest';
 export { canvasSize, lensSide, type CanvasSize } from './sizes';
 export { ACCUM_FRAMES, jitterAt } from './still';

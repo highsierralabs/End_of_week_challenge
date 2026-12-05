@@ -390,3 +390,4 @@
 | EOWC-CHG-20261205-200 | Give Ergosphere gas per-particle time steps so a ring forms in about a minute and a half, and let several stars share the fluid. |
 | EOWC-CHG-20261205-201 | Load Ergosphere panels, tools, sound, gas and faint stars after the first picture from a build-time registry manifest: first load 449 kB gzipped. |
 | EOWC-CHG-20261205-202 | Add Ergosphere photo mode with tiled stills up to 8K, WebM clip export with sound, and an embed mode (photos and embed wired in a following unit). |
+| EOWC-FIX-20261205-203 | Draw Ergosphere stars as crisp points at every lens scale from a per-face star table, keeping lensed arcs bright. |

@@ -1,7 +1,8 @@
 // The lens layer (plan T04, architecture.md sections 5.2 and 7): the one layer of the lens
 // stage. Each frame it puts the camera, the holes, their disks and the nearby bodies into lens
-// coordinates and draws one full-screen triangle with the ray-marching shader, writing colour
-// and the distance of the first opaque hit. The registry finds this file by its name.
+// coordinates and draws one full-screen triangle with the ray-marching shader, writing colour,
+// the distance of the first opaque hit and, where the pixel is sky alone, the sky's direction
+// and factor (rev 6, for the pipeline's full-size sky). The registry finds this file by its name.
 //
 // The one thing to know before changing anything: the layer keeps nothing in lens or render
 // units from one frame to the next except behind an exact identity check (the same snapshot,

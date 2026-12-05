@@ -177,6 +177,8 @@ Not done, not measured:
 
 ## Revisions
 
+- **Rev 3 (2026-12-05): the stars as points.** See the section after Rev 2.
+
 ### Rev 2 (2026-12-05): visitor QA, a hole with no disk was nearly invisible
 
 Asked for by the orchestrator. A black hole without a disk (Build your own, Gaia BH1, the
@@ -209,7 +211,46 @@ Not done: a diffuse Milky Way. No public-domain map whose terms could be read wa
 in this revision; nothing invented was added. V <= 8.0 (32,537 stars, 209,928 bytes) was built
 and not shipped: about twice the bytes for a picture that differed little at the desktop size.
 
+### Rev 3 (2026-12-05): visitor QA, the stars as points
+
+**Why.** On the phone tier stars were smudges about eleven pixels across. The cube is the floor:
+its 512 texels a side are 3.9e-3 rad at a face's centre, six pixels of a 618x1373 phone canvas,
+and a star is a Gaussian of 0.75 texels in it (T06 Rev 6 has the measurements).
+
+- [x] `points.ts`: `buildStarPoints(stars)` lists every star in each bin of a 128 by 128 grid per
+  cube face that lies within `STAR_POINT_REACH` = 0.006 rad of it, brightest first, capped at
+  `STAR_POINT_BIN_MAX` = 24 per bin; two RGBA32F lookup textures, rows of 1024 texels.
+  `starPointBin`, `starPoints(table, x, y, z, sigma)` (the radiance of the stars as Gaussians
+  of any width up to a quarter of the reach, normalised on the sphere as `starRadiance` is),
+  `starPointSigmaOk`, the types `SkyPointTextures`, `SkyWithPoints`, `StarPointTable`.
+- [x] Chunk `SKY_POINTS_CHUNK` (`skypoints`, in `sky.glsl.ts`, needs `skystar`): `starPointBin`,
+  `starPoints`, the GLSL twins. The pipeline compiles it into its compose pass and compares it
+  with the TypeScript on the GPU in its self-test.
+- [x] `Sky.points` (a getter: the handles change after a restored context) and `Sky.pointTable`;
+  `addStars` rebuilds the table with the fainter stars.
+- [x] Tests (`tests/render/sky/points.test.ts`): with the files that ship, 25,723 stars give
+  100,991 entries, fullest bin 16, none dropped, 4.8 MB of textures; at 960 directions near
+  stars, many by face edges, the table gives what a sum over the whole catalogue gives (worst
+  1.4e-16 relative); the brightest star integrated on its tangent plane holds 1.00000 of its
+  flux at widths 2e-4, 6e-4 and 1.5e-3 rad; the bins follow `dirToCube` in 2,000 directions.
+- [x] Note `sky-lensed-stars`: stars are drawn as points, the stored picture is used only next
+  to the shadow.
+
+The cube is unchanged and still used: by the lens pass for its own picture (fallback regions,
+debug views, dev pages) and by the pipeline where a pixel's footprint is wider than the table
+reaches.
+
 ## Decision log
+
+- 2026-12-05 (Rev 3). Each star listed in every bin its reach touches (found by walking four
+  circles of 24 points round it), so a lookup reads one bin and no neighbour, also across a
+  cube face's edge. The bins use the cube's own face rule, so they are as well defined as the
+  cube's texels.
+- 2026-12-05 (Rev 3). Reach 0.006 rad: four standard deviations of a star drawn at 0.6 footprints
+  fit inside it up to a footprint of 2.5e-3 rad, four times a phone pixel and 2.7 times a desktop
+  pixel at 1440x900; wider than that the cube's mip levels are the right answer anyway.
+- 2026-12-05 (Rev 3). Bins of 128 a face side (1.6 MB index) rather than finer: the fullest bin of
+  the catalogue holds 16 entries and the shader's loop reads at most 24.
 
 - 2026-12-05 (Rev 2). The fainter stars are a second file fetched after the first picture,
   not a longer `stars.bin`: in the old layout V <= 7.5 would have been 262 kB gzipped on the

@@ -14,10 +14,11 @@
 // change then; a sky whose second file never comes is simply the bright one.
 import { type Mat3, type Vec3 } from '../../contracts/math';
 import { type SkyResource, type TierBudget } from '../../contracts/render';
-import { GfxError, type Geometry, type Gfx, type Program } from '../../gfx/index';
+import { GfxError, type DataTexture, type Geometry, type Gfx, type Program } from '../../gfx/index';
 import { parseStars, type StarCatalog } from './catalog';
 import { CUBE_FACES } from './cubemap';
 import { SKY_TO_SIM } from './frame';
+import { STAR_POINT_TEXTURE_WIDTH, buildStarPoints, type SkyPointTextures, type StarPointTable } from './points';
 import { SKY_STAR_CHUNK, SKY_STAR_FRAG, SKY_STAR_VERT } from './sky.glsl';
 import { buildStarAttributes, SKY_FLUX_V0, SKY_REACH_SIGMAS, skySigma, starCutoff, starNorm, type StarAttributes } from './splat';
 
@@ -26,8 +27,9 @@ export { bvToKelvin, magnitudeToFlux, starColour } from './colour';
 export { CUBE_FACES, cubeToDir, dirToCube, dirToRaDec, raDecToDir, texelSolidAngle, type CubeFace, type CubePlace } from './cubemap';
 export { EQUATORIAL_TO_ECLIPTIC, OBLIQUITY_J2000, OBLIQUITY_J2000_ARCSEC, SKY_TO_SIM } from './frame';
 export { STAR_NAMES, type StarName } from './names';
+export { STAR_POINT_BIN_MAX, STAR_POINT_GRID, STAR_POINT_REACH, STAR_POINT_TEXTURE_WIDTH, buildStarPoints, starPointBin, starPointSigmaOk, starPoints, type SkyPointTextures, type SkyWithPoints, type StarPointTable } from './points';
 export { SkyProbe, type SkyCamera } from './probe';
-export { SKY_FACE_FRAG, SKY_STAR_CHUNK, SKY_STAR_FRAG, SKY_STAR_VERT, SKY_VIEW_FRAG } from './sky.glsl';
+export { SKY_FACE_FRAG, SKY_POINTS_CHUNK, SKY_STAR_CHUNK, SKY_STAR_FRAG, SKY_STAR_VERT, SKY_VIEW_FRAG } from './sky.glsl';
 export { buildStarAttributes, depositedFlux, SKY_FLUX_V0, SKY_REACH_SIGMAS, SKY_SIGMA_TEXELS, skySigma, starCutoff, starNorm, starRadiance, type StarAttributes } from './splat';
 
 /** Where the star file is, relative to the page (the site is served from a subfolder). */
@@ -68,6 +70,14 @@ export interface Sky extends SkyResource {
   readonly credit: string;
   /** Draw the stars into the cube again. Done by itself at creation and after a restored context. */
   redraw(): void;
+  /**
+   * The stars as points for a lookup at screen resolution (rev 3, points.ts): the two lookup
+   * textures, read through a getter because their handles change after a restored context. The
+   * pipeline draws the sky from them where the cube's texels are coarser than a pixel.
+   */
+  readonly points: SkyPointTextures;
+  /** The lookup table behind points, for tests and the dev page. */
+  readonly pointTable: StarPointTable;
   /** Add a second catalogue (the fainter stars) and draw the cube again with both. A second call replaces the first's. */
   addStars(faint: StarCatalog): void;
   dispose(): void;
@@ -88,6 +98,9 @@ class SkyImpl implements Sky {
   private readonly bright: StarAttributes;
   private readonly stopListening: () => void;
   private disposed = false;
+  private table: StarPointTable;
+  private pointIndex: DataTexture;
+  private pointEntries: DataTexture;
 
   constructor(
     private readonly gfx: Gfx,
@@ -105,6 +118,10 @@ class SkyImpl implements Sky {
     if (!gfx.hasChunk('skystar')) gfx.registerChunk('skystar', SKY_STAR_CHUNK);
     this.program = gfx.program(SKY_STAR_VERT, SKY_STAR_FRAG, { name: 'sky stars' });
     this.geometry = gfx.quads({ a_dir: { data: attributes.dir, size: 3 }, a_flux: { data: attributes.flux, size: 3 } });
+    this.table = buildStarPoints([attributes]);
+    // Data textures: the kit keeps the arrays and uploads them again after a lost context.
+    this.pointIndex = gfx.dataTexture({ width: STAR_POINT_TEXTURE_WIDTH, height: this.table.indexRows, format: 'rgba32f', data: this.table.index });
+    this.pointEntries = gfx.dataTexture({ width: STAR_POINT_TEXTURE_WIDTH, height: this.table.entryRows, format: 'rgba32f', data: this.table.entries });
     if (!gfx.lost) this.build();
     // The kit has rebuilt its own program and geometry by the time this runs (context.ts).
     this.stopListening = gfx.onRestore(() => this.build());
@@ -117,6 +134,14 @@ class SkyImpl implements Sky {
 
   get hdr(): boolean {
     return this.isHdr;
+  }
+
+  get points(): SkyPointTextures {
+    return { index: this.pointIndex.texture, entries: this.pointEntries.texture };
+  }
+
+  get pointTable(): StarPointTable {
+    return this.table;
   }
 
   get credit(): string {
@@ -146,6 +171,9 @@ class SkyImpl implements Sky {
     this.geometry = next;
     this.faintStars = faint;
     this.faintFlux = more.total;
+    this.table = buildStarPoints([this.bright, more]);
+    this.pointIndex.update(this.table.index, STAR_POINT_TEXTURE_WIDTH, this.table.indexRows);
+    this.pointEntries.update(this.table.entries, STAR_POINT_TEXTURE_WIDTH, this.table.entryRows);
     this.redraw();
   }
 
@@ -238,6 +266,8 @@ class SkyImpl implements Sky {
     this.framebuffer = null;
     this.geometry.dispose();
     this.program.dispose();
+    this.pointIndex.dispose();
+    this.pointEntries.dispose();
   }
 }
 

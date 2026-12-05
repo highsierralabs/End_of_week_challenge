@@ -68,11 +68,11 @@ export const notes: PhysicsNote[] = [
     body: [
       'The sky is stored as a picture wrapped round you, and each point of the screen looks up the direction its light ray ends in. Near a black hole those rays are bent, so the picture is stretched, flipped and wrapped into arcs and rings.',
       'Bending light does not change how bright a patch of sky looks, only how big it looks. So a star whose image is stretched into an arc sends you more light in total. That is how gravitational lensing brightens things, and it comes out here by itself.',
-      'A real star is a point. Here each star is a small soft dot in the picture, about a tenth of a degree across at the best quality. Very close to the edge of the shadow, where the stretching is extreme, you see that dot smeared out. A true point would instead flare up and vanish in an instant.',
+      'A real star is a point, and it is drawn as one: each point of the screen looks up the stars near the direction of its ray in the catalogue itself and draws them about as sharp as a pixel. A star stretched into an arc keeps that sharpness across the arc and gets longer. Very close to the edge of the shadow, where the ray of one pixel sweeps across a wide patch of sky, the stored picture is used instead, an average of the stars in that patch: there you see a soft glow where a true point would flare up and vanish in an instant.',
     ].join('\n\n'),
     approximations: [
-      'Stars are soft dots in a stored picture, not points, so their images very near the shadow\'s edge are smoother and less extreme than the real thing.',
-      'On lower quality settings the stored sky is coarser and the stars are larger and softer.',
+      'Each star is drawn with the width of about half a pixel on the sky, not as a true point, so a magnified star stays the same brightness per pixel and grows; a true point would brighten without growing until its image was resolved.',
+      'Very near the edge of the shadow the stars come from a stored picture of the sky, which is coarser on lower quality settings, so there they are smoother and less extreme than the real thing.',
     ],
     sources: [HIPPARCOS],
   },

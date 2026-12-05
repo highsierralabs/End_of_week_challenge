@@ -32,12 +32,15 @@ import {
 import { type ViewSettings } from '../../contracts/scene';
 import { BODY_STRIDE, type SimSnapshot } from '../../contracts/sim';
 import { type FluidTextures } from '../../contracts/sph';
-import { FORMATS, FULLSCREEN_VERT, GfxError, ShaderError, type Gfx, type Program, type Target } from '../../gfx/index';
+import { FORMATS, FULLSCREEN_VERT, GfxError, ShaderError, type Gfx, type Program, type Target, type TargetFormat } from '../../gfx/index';
 import { postControls } from '../post/state';
+import { type SkyWithPoints } from '../sky/points';
+import { SKY_POINTS_CHUNK, SKY_STAR_CHUNK } from '../sky/sky.glsl';
 import { createAdaptive, isFixedTier, restScale, updateAdaptive, type AdaptiveAction, type AdaptiveState, type TimeSource } from './adaptive';
 import { LENS_SKY_DISTANCE, distanceSkyFrom } from './depth';
 import { chooseFrame, chooseLensSpheres, createFrame } from './frame';
-import { ACCUMULATE_FRAG, COMPOSE_FRAG, DISTANCE_FRAG, FALLBACK_FRAG, HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK } from './pipeline.glsl';
+import { ACCUMULATE_FRAG, COMPOSE_FRAG, DISTANCE_FRAG, FALLBACK_FRAG, HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK, SKY_RESOLVE_CHUNK } from './pipeline.glsl';
+import { skyMaxSpread } from './resolve';
 import { canvasSize, lensSide } from './sizes';
 import { ACCUM_FRAMES, StillTracker, jitterAt } from './still';
 
@@ -223,6 +226,14 @@ type Mode = 'frame' | 'redraw' | 'capture';
 const RESOLVE_TIMER = 'pipeline:resolve';
 const CLEAR_COLOR = new Float32Array([0, 0, 0, 1]);
 const CLEAR_DISTANCE = new Float32Array([LENS_SKY_DISTANCE, 0, 0, 1]);
+/** The sky attachment starts as "not sky alone" everywhere, so a lens layer that does not write it changes nothing. */
+const CLEAR_SKY = new Float32Array([0, 0, 0, 0]);
+/**
+ * The lens target's attachments: colour, hit distance, and the sky's direction and factor
+ * (rev 6). The direction is kept in 32-bit floats: in half floats its steps are about 2.4e-4
+ * rad, a third of a texel of the desktop tier's cube.
+ */
+const LENS_FORMATS: TargetFormat[] = ['rgba16f', 'r32f', 'rgba32f'];
 
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -238,6 +249,10 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
 
   if (!gfx.hasChunk('scenedepth')) gfx.registerChunk('scenedepth', SCENE_DEPTH_CHUNK);
   if (!gfx.hasChunk('hdrsafe')) gfx.registerChunk('hdrsafe', HDR_SAFE_CHUNK);
+  if (!gfx.hasChunk('skyresolve')) gfx.registerChunk('skyresolve', SKY_RESOLVE_CHUNK);
+  // The sky's own chunks (plan T05): the compose pass draws its stars as points.
+  if (!gfx.hasChunk('skystar')) gfx.registerChunk('skystar', SKY_STAR_CHUNK);
+  if (!gfx.hasChunk('skypoints')) gfx.registerChunk('skypoints', SKY_POINTS_CHUNK);
   const distanceProgram: Program = gfx.program(FULLSCREEN_VERT, DISTANCE_FRAG, { name: 'pipeline distance' });
   const composeProgram: Program = gfx.program(FULLSCREEN_VERT, COMPOSE_FRAG, { name: 'pipeline compose' });
   const accumulateProgram: Program = gfx.program(FULLSCREEN_VERT, ACCUMULATE_FRAG, { name: 'pipeline accumulate' });
@@ -339,7 +354,17 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
 
   // Uniform bags, made once and overwritten, so that a pass allocates nothing.
   const uDistance = { u_lensDistance: null as WebGLTexture | null, u_skyFrom: LENS_SKY_DISTANCE };
-  const uCompose = { u_color: null as WebGLTexture | null, u_distance: null as WebGLTexture | null };
+  const uCompose = {
+    u_color: null as WebGLTexture | null,
+    u_distance: null as WebGLTexture | null,
+    u_skyDir: null as WebGLTexture | null,
+    u_sky: null as WebGLTexture | null,
+    u_skyResolve: new Float32Array(4),
+    u_sharp: 0,
+    u_points: 0,
+    u_starIndex: null as WebGLTexture | null,
+    u_starEntries: null as WebGLTexture | null,
+  };
   const uAccumulate = { u_color: null as WebGLTexture | null, u_weight: 1 };
   const uFallback = { u_scene: null as WebGLTexture | null };
 
@@ -435,7 +460,7 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
     lensScaleDrawn = scale;
 
     // Targets: made on first use, resized in place after that.
-    if (!lens) lens = gfx.target({ width: lensWidth, height: lensHeight, format: ['rgba16f', 'r32f'], filter: 'linear' });
+    if (!lens) lens = gfx.target({ width: lensWidth, height: lensHeight, format: LENS_FORMATS, filter: 'linear' });
     else lens.resize(lensWidth, lensHeight);
     if (!scene) scene = gfx.target({ width, height, format: 'rgba16f', depth: true, filter: 'linear' });
     else scene.resize(width, height);
@@ -483,6 +508,7 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
       gfx.state();
       gl.clearBufferfv(gl.COLOR, 0, CLEAR_COLOR);
       gl.clearBufferfv(gl.COLOR, 1, CLEAR_DISTANCE);
+      if (lens.textures.length > 2) gl.clearBufferfv(gl.COLOR, 2, CLEAR_SKY);
       drawStage('lens', lens, timing);
     }
 
@@ -514,6 +540,26 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
     gfx.state({ depthTest: true, depthWrite: true });
     uCompose.u_color = still && accumulation && accumulated > 0 ? accumulation.textures[0]! : lens.textures[0]!;
     uCompose.u_distance = distance.textures[0]!;
+    // Rev 6: the sky is looked up again at full size from the rays' directions, its stars drawn
+    // as points where the sky has a point table (at any lens scale: the cube's texels are coarser
+    // than a pixel on the phone and laptop tiers and on a desktop screen of pixel ratio 2), and
+    // where the lens target is smaller than the screen the rest is upsampled by Catmull-Rom.
+    const smaller = lens.width < width || lens.height < height;
+    const skyFormat = lens.formats[2];
+    const skyOn = ctx.sky !== null && skyFormat !== undefined && FORMATS[skyFormat].float;
+    const points = ctx.sky ? (ctx.sky as Partial<SkyWithPoints>).points : undefined;
+    uCompose.u_starIndex = points?.index ?? null;
+    uCompose.u_starEntries = points?.entries ?? null;
+    uCompose.u_points = uCompose.u_starIndex && uCompose.u_starEntries ? 1 : 0;
+    uCompose.u_skyDir = lens.textures[2] ?? null;
+    uCompose.u_sky = ctx.sky ? ctx.sky.cube : null;
+    uCompose.u_skyResolve[0] = skyOn ? 1 : 0;
+    uCompose.u_skyResolve[1] = skyMaxSpread(camera.fovY, lens.height);
+    // The shift of the frame whose directions are in the lens target: when the average is
+    // complete the lens stage is not drawn and the last frame's shift still holds.
+    uCompose.u_skyResolve[2] = ctx.jitter[0]!;
+    uCompose.u_skyResolve[3] = ctx.jitter[1]!;
+    uCompose.u_sharp = smaller ? 1 : 0;
     gfx.pass(composeProgram, scene, uCompose);
     gfx.state();
     if (timing) gfx.timers.end();

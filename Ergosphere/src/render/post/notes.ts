@@ -93,7 +93,7 @@ export const notes: PhysicsNote[] = [
     title: 'Why the picture sharpens when you stop moving',
     order: 66,
     body: [
-      'Tracing light around a black hole is slow work, and it is done again for every frame. To keep the motion smooth, the picture of the bent light is drawn with fewer points than the screen has while anything is moving, and enlarged. How many fewer is decided moment by moment from how long the last frames took.',
+      'Tracing light around a black hole is slow work, and it is done again for every frame. To keep the motion smooth, the picture of the bent light is drawn with fewer points than the screen has while anything is moving, and enlarged. How many fewer is decided moment by moment from how long the last frames took. The stars are not enlarged with it: each traced ray also records where on the sky it ends, and the stars are looked up again for every dot of the screen from those directions, so they stay sharp points. The rest is enlarged with a sharpening filter that is not allowed to overshoot at an edge.',
       'When the view and the scene hold still, the picture is drawn at full detail, and then up to 32 frames are averaged, each traced through slightly different points inside every dot of the screen. Fine detail, such as the thin ring of light at the edge of the shadow, becomes smooth and stops shimmering. The moment anything moves, the averaging starts again.',
       'The quality setting changes only how much of this work is done. It never changes the physics.',
     ].join('\n\n'),

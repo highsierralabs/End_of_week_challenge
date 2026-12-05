@@ -93,7 +93,7 @@ describe('a frame', () => {
       layer(seen, 'rings', 'overlay', 0, () => void fake.log.push('LAYER rings')),
     ]);
     pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016);
-    const lens = fake.targets.find((t) => t.formats.length === 2)!.label;
+    const lens = fake.targets.find((t) => t.formats.length === 3)!.label;
     const scene = fake.targets.find((t) => t.format === 'rgba16f' && t.formats.length === 1)!.label;
     const distance = fake.targets.find((t) => t.format === 'r32f')!.label;
     const interesting = fake.log.filter((line) => /^(bind|LAYER|pass|clear)/.test(line));
@@ -109,7 +109,7 @@ describe('a frame', () => {
     expect(boundAt('rings')).toBe('bind canvas');
     // The lens target is cleared to black and to the sky's distance before the lens layer draws.
     const clears = interesting.slice(0, interesting.indexOf('LAYER lens')).filter((line) => line.startsWith('clearBuffer'));
-    expect(clears).toEqual(['clearBuffer 0 0', `clearBuffer 1 ${Math.fround(LENS_SKY_DISTANCE)}`]);
+    expect(clears).toEqual(['clearBuffer 0 0', `clearBuffer 1 ${Math.fround(LENS_SKY_DISTANCE)}`, 'clearBuffer 2 0']);
     // Between the lens and scene stages: the distance to full size, then colour and depth into the scene.
     const between = interesting.slice(interesting.indexOf('LAYER lens') + 1, interesting.indexOf('LAYER bodies')).filter((line) => line.startsWith('pass') || line.startsWith('clear '));
     expect(between).toEqual([`pass pipeline distance -> ${distance}`, 'clear colour and depth', `pass pipeline compose -> ${scene}`]);
@@ -144,7 +144,7 @@ describe('a frame', () => {
     expect(ctx.gw).toBeNull();
     // The budget is the tier's, with this frame's lens scale and step cap in it.
     expect(ctx.budget).toEqual({ ...TIER_BUDGET.desktop, lensScaleMax: 1, maxSteps: TIER_BUDGET.desktop.maxSteps });
-    expect(ctx.targets.lens.textures).toHaveLength(2);
+    expect(ctx.targets.lens.textures).toHaveLength(3);
     expect(ctx.targets.lens.width).toBe(800);
     expect(ctx.targets.scene.width).toBe(800);
     expect(ctx.targets.lensDistance).toBe(fake.targets.find((t) => t.format === 'r32f')!.textures[0]);
@@ -294,14 +294,14 @@ describe('the hit distance on GPUs with and without float targets', () => {
   it('keeps 32-bit distances up to the sky', () => {
     const { fake, pipeline } = setUp(standard);
     pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016);
-    expect(fake.targets.find((t) => t.formats.length === 2)!.formats).toEqual(['rgba16f', 'r32f']);
+    expect(fake.targets.find((t) => t.formats.length === 3)!.formats).toEqual(['rgba16f', 'r32f', 'rgba32f']);
     expect(distancePass(fake).u_skyFrom).toBe(LENS_SKY_DISTANCE);
   });
 
   it('with half floats only, reads anything from 65504 up as sky', () => {
     const { fake, pipeline } = setUp(standard, 'desktop', { colorFloat32: false, colorFloat16: true });
     pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016);
-    expect(fake.targets.find((t) => t.formats.length === 2)!.formats).toEqual(['rgba16f', 'r16f']);
+    expect(fake.targets.find((t) => t.formats.length === 3)!.formats).toEqual(['rgba16f', 'r16f', 'rgba16f']);
     // The largest finite IEEE 754 binary16 value: the lens stage's 1e30 is stored as that or as infinity.
     expect(distancePass(fake).u_skyFrom).toBe(65504);
   });
@@ -309,9 +309,9 @@ describe('the hit distance on GPUs with and without float targets', () => {
   it('with no float targets, writes sky everywhere: 0, which an 8-bit target holds, not 1e30, which it stores as 1', () => {
     const { fake, seen, pipeline } = setUp(standard, 'desktop', { colorFloat32: false, colorFloat16: false });
     pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016);
-    const lens = fake.targets.find((t) => t.formats.length === 2)!;
+    const lens = fake.targets.find((t) => t.formats.length === 3)!;
     const distance = fake.targets.find((t) => t.requested[0] === 'r32f' && t.formats.length === 1)!;
-    expect(lens.formats).toEqual(['rgba8', 'r8']);
+    expect(lens.formats).toEqual(['rgba8', 'r8', 'rgba8']);
     expect(distance.formats).toEqual(['r8']);
     expect(distancePass(fake).u_skyFrom).toBe(0);
     expect(fake.passes.find((p) => p.program === 'pipeline distance')!.target).toBe(distance.label);
@@ -493,7 +493,7 @@ describe('capture', () => {
     pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016);
     await pipeline.capture(2, 3);
     const output = fake.targets.find((t) => t.format === 'rgba8')!;
-    const lens = fake.targets.find((t) => t.formats.length === 2)!;
+    const lens = fake.targets.find((t) => t.formats.length === 3)!;
     const scene = fake.targets.find((t) => t.format === 'rgba16f' && t.formats.length === 1)!;
     // Bottom row first, as the GPU gives it: row r holds the value 10 r + column.
     const bottomUp = new Uint8Array(2 * 3 * 4);

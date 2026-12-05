@@ -181,6 +181,8 @@ Firefox and Safari; the several-hole picture against a reference (revision 2).
 - **Rev 2 (done 2026-12-04): the disk's brightness scale.** See the section below.
 - **Rev 4 (done 2026-12-05): disk detail in the march, the several-hole program's freeze, the
   pair at merger looked at, the kerr chunk's Carter constant.** See the section at the end.
+- **Rev 6 (done 2026-12-05): the sky's direction for a full-size lookup; the edge-on band
+  looked into.** See the section at the end.
 - **Several-hole picture (build-out, with T25; planned as "rev 2" before the revision above was
   made, and so named in `BACKLOG.md` A8 and plan T25):** tune step rule and termination
   for two to four holes, the hand-over to one remnant term during merger, and the label shown
@@ -381,6 +383,14 @@ editor, so it was not shot.
 - 2026-12-05 (Rev 5). The rate factor multiplies the cached face-on scale rather than entering
   the cache: the scale's 257-radius search depends on spin and edges only, and the rate changes
   every frame during a flare.
+- 2026-12-05 (Rev 6). The lens pass hands the sky's direction to the pipeline instead of
+  resolving stars itself at full resolution: a full-resolution march would cost four times the
+  lens pass at half scale, and the direction is smooth wherever only sky is seen.
+- 2026-12-05 (Rev 6). The factor is written only for a pixel that is sky alone, not split off
+  from a pixel that is part disk (the outer edge's fade): those few pixels keep the lens colour,
+  and the colour output did not have to change.
+- 2026-12-05 (Rev 6). The edge-on band of the QA shot is the disk seen from inside 1.33 of its
+  outer radius: measured against asin(outer / distance) at three distances; nothing changed.
 
 ## Rev 3 (2026-12-05, orchestrator)
 
@@ -443,3 +453,32 @@ a disk fed at `DISPLAY_REFERENCE_MDOT` (0.1) looks as before; one fed faster or 
 brighter or dimmer in proportion, and its shown temperature moves as the fourth root (T03
 Rev 3). A star disruption's flare now shows in the default view. Test in `scene.test.ts`; note
 `lens-disk` updated. Gate PASS (67 tests).
+
+## Rev 6 (2026-12-05): the sky's direction for a full-size lookup; the edge-on band
+
+**1. Stars at reduced lens scale** (visitor QA, with T05 Rev 3 and T06 Rev 6, which hold the
+measurements). The shader writes a third output, `o_sky` at location 2: the escaping ray's
+direction in the sky cube's axes (`skyFromLens * skyDir`) and the sky's factor g^4
+(`lensSkyFactor`), the factor only where the pixel is sky and nothing else (no disk crossing
+with any opacity, no body, no NaN, a sky present, debug view `off`), else zero. The colour
+output is unchanged, sky included, so dev pages, captures of debug views and every place the
+pipeline falls back to the lens colour look as before. A target with two attachments (the dev
+page's) drops the third output. The pipeline uses it to draw the sky at full size, the stars as
+points. Checks after the change: `npm run check:task -- T04` PASS (67 tests); the app's self-tests
+pass; no bad texels in any capture.
+
+**2. The orange band across the screen** in `shots/qa-keep/09-edge-spin998.png` (asked by the
+orchestrator): looked into, **not a defect**. The scene is Build your own with the editor's
+default disk (`DEFAULT_DISK`, outer edge 30 M) and the camera about 40 M from the hole (the
+editor showed "shadow from here about 14.8 degrees"; 2 asin(sqrt(27) M / D) gives D of about
+40 M) a little above the disk's plane. From 40 M, a disk of 30 M radius seen edge-on reaches
+asin(30/40) = 48.6 degrees either side of the hole, and the 1600x900 window at fovY 0.8 rad
+shows 36.9 degrees either side: the near part of the disk is a thin line to both screen
+edges, as a real thin disk would be. Measured on `dev/lens.html` (spin 0.998, one degree above
+the plane, 30 M disk, fovY 45.8 degrees, 1600x900, the `branch` view): the disk's pixels reach
+36.9 degrees (the screen's edge) from 40 M, 28.7 degrees from 60 M against 30.0 predicted, and
+16.9 to 17.1 degrees from 100 M against 17.5 (the outermost 3 percent fades and lensing pulls the
+edge in a little); outside those angles there is no disk pixel. The plane-crossing test checks
+the radius against the outer edge at every crossing (`lensDisk`), and rays not marched never
+meet a disk (no infinite plane anywhere). Shots: `shots/sky2/edge-a-d40-*.png`, `-d60-*`,
+`-d100-*`.

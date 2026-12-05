@@ -8,6 +8,71 @@
 // one. The star shader works in the face's own coordinates (right, up, forward), computed in
 // the vertex shader, so the fragment shader never sees the cube's frame and the same program
 // draws all six faces.
+import { CUBE_FACES } from './cubemap';
+import { STAR_POINT_BIN_MAX, STAR_POINT_GRID, STAR_POINT_REACH, STAR_POINT_TEXTURE_WIDTH } from './points';
+import { SKY_REACH_SIGMAS } from './splat';
+
+/** A number as a GLSL float literal. */
+const f = (x: number): string => {
+  const text = x.toExponential();
+  return text.includes('.') ? text : text.replace('e', '.0e');
+};
+const v3 = (v: readonly number[]): string => `vec3(${v.map(f).join(', ')})`;
+const faces = (key: 'right' | 'up' | 'forward'): string => `vec3[6](${CUBE_FACES.map((c) => v3(c[key])).join(', ')})`;
+
+/**
+ * Chunk <skypoints> (rev 3): the stars drawn as points from the lookup table of points.ts, at any
+ * width the caller asks for. Needs <skystar>. `starPointBin` and `starPoints` mirror the
+ * TypeScript functions of the same names.
+ */
+export const SKY_POINTS_CHUNK = `const int STAR_POINT_GRID = ${STAR_POINT_GRID};
+const int STAR_POINT_WIDTH = ${STAR_POINT_TEXTURE_WIDTH};
+const int STAR_POINT_BIN_MAX = ${STAR_POINT_BIN_MAX};
+const float STAR_POINT_REACH = ${f(STAR_POINT_REACH)};
+const float STAR_POINT_REACH_SIGMAS = ${f(SKY_REACH_SIGMAS)};
+const vec3 STAR_FACE_RIGHT[6] = ${faces('right')};
+const vec3 STAR_FACE_UP[6] = ${faces('up')};
+const vec3 STAR_FACE_FORWARD[6] = ${faces('forward')};
+
+// The bin a direction falls in: the face whose axis has the largest component (x wins ties over
+// y over z), then a GRID by GRID square on it.
+int starPointBin(vec3 d) {
+  vec3 a = abs(d);
+  int face = a.x >= a.y && a.x >= a.z ? (d.x >= 0.0 ? 0 : 1) : (a.y >= a.z ? (d.y >= 0.0 ? 2 : 3) : (d.z >= 0.0 ? 4 : 5));
+  float m = dot(d, STAR_FACE_FORWARD[face]);
+  if (!(m > 0.0)) return 0;
+  vec2 uv = vec2(dot(d, STAR_FACE_RIGHT[face]), dot(d, STAR_FACE_UP[face])) / m;
+  ivec2 ij = clamp(ivec2(floor((uv + 1.0) * 0.5 * float(STAR_POINT_GRID))), ivec2(0), ivec2(STAR_POINT_GRID - 1));
+  return face * STAR_POINT_GRID * STAR_POINT_GRID + ij.y * STAR_POINT_GRID + ij.x;
+}
+
+ivec2 starPointTexel(int n) {
+  return ivec2(n % STAR_POINT_WIDTH, n / STAR_POINT_WIDTH);
+}
+
+// Radiance in direction d (unit, the cube's frame) from the stars of the table, each a Gaussian
+// of standard deviation sigma normalised on the sphere. Four sigma must lie within the reach.
+vec3 starPoints(highp sampler2D index, highp sampler2D entries, vec3 d, float sigma) {
+  vec4 bin = texelFetch(index, starPointTexel(starPointBin(d)), 0);
+  int start = int(bin.x + 0.5);
+  int count = min(int(bin.y + 0.5), STAR_POINT_BIN_MAX);
+  float s2 = max(sigma * sigma, 1.0e-30);
+  float cutoff = STAR_POINT_REACH_SIGMAS * STAR_POINT_REACH_SIGMAS * s2;
+  // 1 / (2 pi s2 (1 - exp(-k^2 / 2))), as starNorm in splat.ts.
+  float norm = 1.0 / (6.283185307179586 * s2 * (1.0 - exp(-0.5 * STAR_POINT_REACH_SIGMAS * STAR_POINT_REACH_SIGMAS)));
+  float inv2s2 = 0.5 / s2;
+  vec3 sum = vec3(0.0);
+  for (int k = 0; k < STAR_POINT_BIN_MAX; k++) {
+    if (k >= count) break;
+    int e = 2 * (start + k);
+    vec4 p = texelFetch(entries, starPointTexel(e), 0);
+    vec4 q = texelFetch(entries, starPointTexel(e + 1), 0);
+    vec3 c = d - p.xyz;
+    sum += starRadiance(dot(c, c), inv2s2, cutoff, norm) * vec3(p.w, q.x, q.y);
+  }
+  return sum;
+}
+`;
 
 /** Chunk <skystar>: the radiance of one star's patch. Mirrors `starRadiance` in splat.ts. */
 export const SKY_STAR_CHUNK = `// Radiance per unit flux at squared chord distance chord2 from a star: a Gaussian of standard

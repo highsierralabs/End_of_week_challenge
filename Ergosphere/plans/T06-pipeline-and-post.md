@@ -11,7 +11,7 @@ owns:
   - tests/render/post/
   - dev/post.html
   - dev/post.ts
-depends: [T00, T01]
+depends: [T00, T01, T05]
 updated: 2026-12-05
 ---
 
@@ -385,8 +385,99 @@ draw T26's wave slice, which I saw brighter in the after build (mean 0.72 to 11 
 slice arrived from another agent between my builds, so how much of that is this change was
 not separated.
 
+### Rev 6 (2026-12-05): visitor QA, stars smudged at reduced lens scale; a sharper upsampler (backlog D2)
+
+**Reported.** On the phone tier the stars looked like smudges; the brief's diagnosis was the lens
+pass's half resolution, upscaled. **Measured, a second cause that dominated:** the phone tier's
+512 sky cube has texels of 2/512 = 3.9e-3 rad at a face's centre, about six pixels of a
+618x1373 phone canvas (fovY 0.8), and a star in it is a Gaussian of 0.75 texels, about eleven
+pixels at half maximum. Sampling that cube at full resolution would still have given smudges.
+
+**Change** (with T04 Rev 6 and T05 Rev 3).
+
+- [x] The lens target has a third attachment, RGBA32F, cleared to 0 each lens frame: the escaping
+  ray's direction in the sky cube's axes and the factor on the sky's radiance (g^4), above 0 only
+  where the texel is sky alone (T04 writes it). `LENS_FORMATS` in `pipeline.ts`.
+- [x] The compose pass (`COMPOSE_FRAG`) looks the sky up again at full size wherever the four lens
+  texels around a pixel are all sky alone, their factors within 2 of each other and their
+  directions within `SKY_SPREAD_PIXELS` = 8 unlensed lens pixels (`skyResolve`, chunk
+  `skyresolve`, TypeScript twin in `resolve.ts`). It interpolates the four directions (the
+  still-frame shift `ctx.jitter` is taken out, so refining frames stay registered), takes the
+  pixel's footprint on the sky from their differences, and draws the stars there as points from
+  the sky's lookup table (T05 Rev 3) with a Gaussian of 0.6 footprints
+  (`SKY_POINT_FOOTPRINTS`); where four of those standard deviations pass the table's reach it
+  blends to the cube at the footprint's mip level (`skyPointBlend`). Everywhere else (disk,
+  bodies, the shadow's edge, the squeezed images next to it, debug views) the lens colour is
+  used as before. On at every lens scale while there is a sky with float targets: the cube's
+  texels are coarser than a pixel on the phone and laptop tiers and on a desktop at pixel ratio 2.
+- [x] D2: the lens colour is upsampled by Catmull-Rom (Keys 1981, a = -0.5) in nine bilinear taps,
+  clamped to the four nearest lens texels so that it cannot ring round the photon ring or a
+  star's face; bilinear as before when the lens target is screen size.
+- [x] Self-tests (`runPipelineSelfTest`): `skyResolve` and `catmullRomWeights`, its mip level, and
+  the sky's `starPoints` (compiled with the pipeline's chunks), each GLSL against TypeScript.
+- [x] Notes: `post-refine` says the stars are looked up again for every screen pixel.
+
+**Measured** (production builds `shots/sky2/before-dist` and `shots/sky2/dist`, served on port
+5315, GPU Chromium on Direct3D 11, the development desktop GPU; the phone tier is a 412x915
+window at pixel ratio 2.6 on that GPU, canvas 618x1373, lens 309x687; a capture at the tier's
+best lens scale; stars counted as local maxima above 40 of 255 in the top 30 percent of the
+picture, with the median count of pixels above half a star's peak in a 7x7 box, 49 meaning a
+blob wider than the box):
+
+| | stars before | after | median peak | half-max area, px |
+|---|---|---|---|---|
+| Gaia BH1, phone | 15 | 244 | 47 to 85 | 49 to 11 |
+| TON 618, phone | 3 | 240 | 47 to 61 | 49 to 4 |
+| M87*, phone | 5 | 197 | 48 to 60 | 49 to 4 |
+| Gaia BH1, laptop tier, 1440x900, scale 0.75 | 364 | 661 | 53 to 72 | 24 to 8 |
+| Gaia BH1, desktop, 1440x900, scale 1 | 928 | 915 | 62 to 73 | 9 to 7 |
+
+GPU time, mean of the pipeline's timers while the camera was kept moving (lens pass / the
+resolve passes, ms; other agents shared the GPU, and the lens pass varied by 0.3 ms between
+runs of the same build): desktop 1.80 / 0.068 before and 1.81 / 0.135 after (Gaia BH1), 1.39 /
+0.064 and 1.72 / 0.111 (Cygnus X-1); laptop 1.88 / 0.151 and 1.08 / 0.087, 1.40 / 0.258 and 1.10
+/ 0.278; phone 1.41 / 0.118 and 1.39 / 0.222, 1.29 / 0.135 and 1.37 / 0.236, TON 618 1.51 / 0.173
+and 1.28 / 0.279, M87* 1.05 / 0.131 and 1.11 / 0.177. The resolve costs 0.05 to 0.11 ms more; a
+change in the lens pass from the extra attachment is not separable from the noise. Not
+measured on a phone's own GPU. Self-tests on the GPU: `skyResolve` worst 5.2e-7 (tolerance
+1e-5), its mip level 1.8e-7 (1e-4), `starPoints` 2.6e-7 relative (2e-3). Bad texels in every
+capture: 0.
+
+Looked at (`shots/sky2/`, not tracked): `before-*` and `after2-*` full pictures, `*-stars.png`
+(a corner of sky, enlarged 4x) and `*-ring.png` (the middle, 4x) for desktop, laptop and phone,
+Gaia BH1, Cygnus X-1, TON 618, M87*. On the phone the arcs round Gaia BH1 are now thin and
+sharp where they were broad streaks; next to the shadow the picture is the same as before (the
+fallback). D2 is a small gain: the photon ring of TON 618 on the phone is a dotted line in both
+builds, because the lens pass samples it too coarsely, which no upsampler can repair; at rest
+the still-frame average smooths it as before. Clamped Catmull-Rom shows slight steps along the
+shadow's edge in a 4x enlargement where bilinear was soft. `after-*` (without points) showed
+that the full-size lookup from the cube alone left the phone's stars unchanged.
+
+**Gate.** `npm run check:task -- T06`: PASS (150 tests in 8 files).
+
 ## Decision log
 
+- 2026-12-05 (Rev 6). The sky is looked up again at full size in the compose pass from the lens
+  rays' directions rather than marched at full size: a direction is smooth across a lens texel
+  wherever the four around a pixel are sky alone and close together, and interpolating it costs
+  four texel fetches. Where they are not (the shadow's edge, a disk, the squeezed images next to
+  the shadow, beyond 8 lens pixels of spread) the lens colour stands, which is the old picture.
+- 2026-12-05 (Rev 6). Stars as points from the catalogue, not a larger cube: the phone tier's
+  cube is fixed by the contract's budget (512), and a cube as fine as a phone's pixels would
+  need about 3,200 texels a side (some 500 MB). The width on the sky is 0.6 of the pixel's
+  footprint along the axis the lens magnifies least, so a tangential arc keeps the unlensed
+  star's radiance and grows by the magnification (tested: flux times 6 for an arc magnified 6
+  times, times 4 for 2 by 2).
+- 2026-12-05 (Rev 6). The direction is stored in 32-bit floats: in half floats its steps are about
+  2.4e-4 rad, a third of a texel of the desktop cube. Read with texelFetch, so no filtering of
+  32-bit floats is assumed.
+- 2026-12-05 (Rev 6). The still-frame shift is subtracted from the place a pixel reads the
+  directions at, so all 32 refining frames give the same full-size sky; the average of the lens
+  colour is kept for everything else.
+- 2026-12-05 (Rev 6). Catmull-Rom with a clamp to the four nearest texels for D2, not an edge-
+  directed filter: the clamp is what keeps a bright ring from ringing, and a thin ring that the
+  lens pass under-samples cannot be restored by any upsampler. `depends` now names T05: the
+  pipeline includes the sky's chunks `skystar` and `skypoints` and reads `points` from the sky.
 - 2026-12-05 (Rev 5). The stars' exposure is a ceiling the meter may reach only while the
   frame's brightest patch is as dim as a star field, not a larger `SKY_FLUX_V0`: brighter
   stars would also have been brighter against every disk, and the scenes with a disk keep
