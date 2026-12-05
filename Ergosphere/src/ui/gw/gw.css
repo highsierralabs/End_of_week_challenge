@@ -1,0 +1,137 @@
+/*
+ * The wave panel (plan T27): two plots on one time axis like a detector's display, the read-out
+ * beside them on a wide screen and under them on a narrow one.
+ *
+ * The one thing to know before changing anything: every colour, space and font is a theme
+ * token (src/ui/kit/theme.css). The canvases take their size from this sheet and the drawing
+ * code reads the size back, so a plot's height is set here and nowhere else.
+ */
+
+.gw-root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-5);
+  min-width: 0;
+  pointer-events: auto;
+}
+
+.gw-plots {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  align-content: start;
+}
+
+.gw-status {
+  margin: 0;
+  color: var(--c-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+.gw-root[data-idle="true"] .gw-status { color: var(--c-text-dim); }
+
+.gw-fig {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  min-width: 0;
+}
+.gw-cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  color: var(--c-text-dim);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--tracking-label);
+}
+.gw-cap__title {
+  margin-right: var(--sp-4);
+  color: var(--c-text);
+  font-weight: var(--fw-strong);
+}
+.gw-cap__dim { color: var(--c-text-faint); }
+.gw-key {
+  display: inline-block;
+  width: var(--sp-6);
+  height: 0;
+  border-top: 2px solid var(--c-accent);
+}
+.gw-key--cross {
+  margin-left: var(--sp-4);
+  border-top: 1px solid var(--ov-ergosphere);
+}
+.gw-ramp {
+  display: inline-block;
+  width: calc(var(--sp-8) * 2);
+  height: var(--sp-3);
+  border-radius: var(--r-1);
+}
+
+.gw-canvas {
+  display: block;
+  width: 100%;
+  height: 120px;
+  border-radius: var(--r-2);
+  background: var(--c-well);
+}
+
+.gw-summary {
+  margin: 0;
+  color: var(--c-text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.gw-side {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+  align-content: start;
+}
+
+.gw-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-4);
+}
+.gw-hint {
+  margin: 0;
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-body);
+}
+.gw-flag {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-left: var(--focus-w) solid var(--c-accent);
+  border-radius: var(--r-1);
+  background: var(--c-accent-wash);
+  color: var(--c-text);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-body);
+}
+
+/*
+ * A wide screen. The shell (plan T14) gives a bottom panel no dock mark and no pointer events
+ * on a wide screen (reported as a defect, 2026-12-04), so the panel widens itself here and takes
+ * the pointer, until the shell does both for every bottom panel.
+ */
+@media (min-width: 900px) {
+  .gw-root {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+    gap: var(--sp-6);
+  }
+  .gw-canvas { height: 128px; }
+  .gw-side {
+    max-height: calc(2 * 128px + 7 * var(--sp-6));
+    overflow-y: auto;
+    padding-right: var(--sp-2);
+    scrollbar-width: thin;
+  }
+  .ek-panel:has(> .ek-panel__body > .gw-root):not(.ek-panel[data-dock="bottom"]) {
+    width: min(100%, 76rem);
+    pointer-events: auto;
+  }
+}

@@ -1,0 +1,153 @@
+// What the wave panel shows (plan T27): the observer placed from the camera, the live numbers
+// of the strongest pair, and the remnant card with the published values of plan T09's table.
+import { describe, expect, it } from 'vitest';
+import { type Vec3 } from '../../../src/contracts/math';
+import { C_M_S, G_SI, L_SUN_W, SIM_TIME_S } from '../../../src/contracts/units';
+import { KNOWN_HOLES } from '../../../src/data/blackholes';
+import { mergerTimeCircular } from '../../../src/physics/orbits/peters';
+import { scenarios } from '../../../src/sim/systems/merger/scenarios';
+import { GW_SYSTEM_ID } from '../../../src/sim/systems/gw/wire';
+import {
+  JOULES_PER_SIM_MASS,
+  MILKY_WAY_ESCAPE_KMS,
+  WATTS_PER_SIM_POWER,
+  angleBetween,
+  anglesOf,
+  chirpMass,
+  gwExtraOf,
+  knownHoleOf,
+  lightDelaySeconds,
+  liveNumbers,
+  observerDirection,
+  observerFromCamera,
+  orbitAxis,
+  remnantCard,
+  strongestPair,
+} from '../../../src/ui/gw/model';
+import { circularPair, fakeGw, fakeMerger, fakeSnapshot, fakeSummary } from './fixtures';
+
+describe('the observer', () => {
+  it('"from the camera" gives the camera\'s angle to the orbital axis', () => {
+    const snap = fakeSnapshot(circularPair(30, 20, 600));
+    const pair = strongestPair(snap)!;
+    const axis = orbitAxis(pair);
+    expect(axis[2]).toBeCloseTo(1, 12);
+    const cameras: Vec3[] = [[0, 0, 5000], [3000, 0, 3000], [-100, 2000, 1], [10, -10, -4000], [500, 700, -300]];
+    for (const cam of cameras) {
+      const o = observerFromCamera(cam, pair.centre);
+      const toCamera: Vec3 = [cam[0] - pair.centre[0], cam[1] - pair.centre[1], cam[2] - pair.centre[2]];
+      expect(o.inclination).toBeCloseTo(angleBetween(toCamera, axis), 12);
+      // And the observer's direction points back at the camera.
+      const d = observerDirection(o);
+      const n = Math.hypot(...toCamera);
+      for (let c = 0; c < 3; c++) expect(d[c]!).toBeCloseTo(toCamera[c]! / n, 12);
+      expect(o.azimuth).toBeGreaterThanOrEqual(0);
+      expect(o.azimuth).toBeLessThan(2 * Math.PI);
+    }
+  });
+
+  it('is face on for a camera at the source, not NaN', () => {
+    expect(anglesOf([0, 0, 0])).toEqual({ inclination: 0, azimuth: 0 });
+  });
+
+  it('knows the light-travel time: 440 Mpc is about 1.4 billion years', () => {
+    const hole = KNOWN_HOLES.find((h) => h.id === 'gw150914')!;
+    const scene = scenarios.find((s) => s.id === 'gw150914')!.build();
+    const years = lightDelaySeconds(scene.observer.distance) / 31_557_600;
+    // 440 Mpc is 1.435e9 light years (1 pc = 3.2616 ly, IAU); the blurb of T09's table says "about 1.4 billion".
+    expect(hole.distance.value).toBe(440);
+    expect(years / 1e9).toBeCloseTo(1.435, 2);
+  });
+});
+
+describe('the live numbers', () => {
+  const m1 = 35.6;
+  const m2 = 30.6;
+  const a = 40 * (m1 + m2);
+  const omega = Math.sqrt((m1 + m2) / (a * a * a));
+
+  it('give frequency, period, separation, chirp mass, time to merger and power', () => {
+    const snap = fakeSnapshot(circularPair(m1, m2, a), 0, { [GW_SYSTEM_ID]: fakeGw(2 * omega, 1e-6) });
+    const n = liveNumbers(snap, gwExtraOf(snap), fakeMerger());
+    expect(n.pair?.holes).toBe(true);
+    expect(n.waveHz).toBeCloseTo(omega / (Math.PI * SIM_TIME_S), 9);
+    expect(n.orbitalPeriodS! / ((2 * Math.PI * SIM_TIME_S) / omega)).toBeCloseTo(1, 12);
+    expect(n.separationRg).toBeCloseTo(40, 9);
+    // The chirp mass by its definition, written out: (m1 m2)^(3/5) (m1 + m2)^(-1/5).
+    expect(n.chirpMass).toBeCloseTo(Math.pow(m1 * m2, 3 / 5) * Math.pow(m1 + m2, -1 / 5), 12);
+    expect(chirpMass(10, 10)).toBeCloseTo(20 * Math.pow(0.25, 0.6), 12);
+    // Peters' time for a circular orbit, from plan T07's implementation.
+    expect(n.timeToMergerBy).toBe('peters');
+    expect(n.timeToMergerS! / (mergerTimeCircular(a, m1, m2) * SIM_TIME_S)).toBeCloseTo(1, 6);
+    // c^5 / G is about 3.63e52 W (from CODATA's G and the defined c, independently of the sim's units).
+    expect(WATTS_PER_SIM_POWER / (C_M_S ** 5 / G_SI)).toBeCloseTo(1, 9);
+    expect(n.powerW).toBeCloseTo(1e-6 * WATTS_PER_SIM_POWER, -40);
+    expect(n.powerLsun).toBeCloseTo(n.powerW / L_SUN_W, -10);
+  });
+
+  it('take the time to the peak from the merger model while it plays', () => {
+    const snap = fakeSnapshot(circularPair(m1, m2, 8 * (m1 + m2)), 500);
+    const s = fakeSummary();
+    const merger = fakeMerger({ active: [{ ids: ['primary', 'secondary'], stage: 'pair', tHandOver: 100, tPeak: 900, tEnd: 1500, pos1: [0, 0, 0], pos2: [0, 0, 0], blend: 0, remnant: s.remnant, energyMatched: true }] });
+    const n = liveNumbers(snap, fakeGw(0.01, 1e-3), merger);
+    expect(n.timeToMergerBy).toBe('model');
+    expect(n.timeToMergerS).toBeCloseTo(400 * SIM_TIME_S, 15);
+    expect(n.stage).toBe('pair');
+    expect(n.tPeak).toBe(900);
+  });
+
+  it('say nothing about a merger for a planet round a star, and stay finite with nothing orbiting', () => {
+    const snap = fakeSnapshot(circularPair(1, 1e-3, 1e8, 'star'));
+    const n = liveNumbers(snap, null, null);
+    expect(n.pair?.holes).toBe(false);
+    expect(n.timeToMergerS).toBeNull();
+    expect(n.waveHz).toBe(0);
+    // Kepler's third law for the bound pair, though no wave frequency is known.
+    expect(n.orbitalPeriodS! / (2 * Math.PI * Math.sqrt(1e8 ** 3 / (1 + 1e-3)) * SIM_TIME_S)).toBeCloseTo(1, 9);
+    const empty = liveNumbers(fakeSnapshot([]), null, null);
+    expect(empty.pair).toBeNull();
+    expect(Object.values(empty).every((v) => v === null || typeof v !== 'number' || Number.isFinite(v))).toBe(true);
+  });
+});
+
+describe('the remnant card', () => {
+  it('shows T24\'s numbers unmodified, in the visitor\'s units', () => {
+    const s = fakeSummary();
+    const c = remnantCard(s, null);
+    expect(c.massesIn).toEqual(s.masses);
+    expect(c.massOut).toBe(s.remnant.mass);
+    expect(c.radiated).toBe(s.remnant.radiated);
+    expect(c.spin).toBe(s.spin);
+    expect(c.outsideCalibration).toBe(s.remnant.outsideCalibration);
+    expect(c.energyMatched).toBe(true);
+    // One solar mass times c squared is about 1.787e47 J (IAU nominal G M_sun over CODATA's G, times c^2).
+    expect(JOULES_PER_SIM_MASS / 1.787e47).toBeCloseTo(1, 3);
+    expect(c.radiatedJ).toBeCloseTo(s.remnant.radiated * JOULES_PER_SIM_MASS, -40);
+    // A thousandth of c is 299.792458 km/s, under the Milky Way's 544 km/s (Smith et al. 2007).
+    expect(c.kickKmS).toBeCloseTo(299.792458, 9);
+    expect(c.beyondEscape).toBe(false);
+    expect(remnantCard({ ...s, kickSpeed: 1e-2 }, null).beyondEscape).toBe(2997.92458 > MILKY_WAY_ESCAPE_KMS);
+    // Berti, Cardoso and Will's M omega = 0.5293 for spin 0.68 is about 270 Hz for 63 solar masses (as emitted).
+    expect(c.ringdownHz).toBeCloseTo(0.5293 / 63.04 / (2 * Math.PI * SIM_TIME_S), 9);
+    expect(c.ringdownHz).toBeGreaterThan(260);
+    expect(c.ringdownHz).toBeLessThan(280);
+    expect(c.ringdownTauS).toBeCloseTo(12.21 * 63.04 * SIM_TIME_S, 12);
+    expect(c.massRatio).toBeCloseTo(30.6 / 35.6, 12);
+  });
+
+  it('puts the published values of GW150914 from plan T09\'s table beside them', () => {
+    const hole = knownHoleOf('gw150914', scenarios, KNOWN_HOLES);
+    expect(hole?.id).toBe('gw150914');
+    const c = remnantCard(fakeSummary(), hole);
+    const record = KNOWN_HOLES.find((h) => h.id === 'gw150914')!.merger!;
+    expect(c.published?.name).toBe('GW150914');
+    // The very objects of the data table, with their uncertainties and sources (GWTC-1, table III).
+    expect(c.published?.mass).toBe(record.remnant.mass);
+    expect(c.published?.spin).toBe(record.remnant.spin);
+    expect(c.published?.radiated).toBe(record.radiatedEnergy);
+    expect(c.published?.peakStrain?.value).toBe(1.0e-21);
+    expect(c.published?.mass.value).toBe(63.1);
+    expect(knownHoleOf('merger-giants', scenarios, KNOWN_HOLES)).toBeNull();
+    expect(knownHoleOf(null, scenarios, KNOWN_HOLES)).toBeNull();
+  });
+});

@@ -1,9 +1,9 @@
 ---
 id: T27
 title: Wave panel, strain trace, spectrogram, remnant
-status: planned
+status: done
 milestone: build-out
-owner: unassigned
+owner: T27 builder (Claude Code subagent)
 owns:
   - src/ui/gw/
   - tests/ui/gw/
@@ -52,6 +52,24 @@ history from the store's snapshot stream and `strainAt` from the contracts; draw
   whatever is orbiting, which is itself instructive for the solar system.
 - **Export**: the trace as CSV and the spectrogram as PNG.
 
+## Interfaces (as built, 2026-12-04)
+
+- **Panel** `src/ui/gw/panel.tsx`: id `waves` (the tour and missions open it by that id,
+  CCR-8), title 'Waves', dock bottom, icon `wave`, order 40. View: `WaveView` in `WavePanel.tsx`.
+- **Pure modules** (Node-testable): `fft.ts` (`fft`, `dft`, `hannWindow`), `spectrogram.ts`
+  (`computeSpectrogram`, `createSpectrogramWorkspace`, `ridgeFrequency`, `WINDOW_SAMPLES` 128,
+  `HOP_SAMPLES` 32), `trace.ts` (`strainCoefficients`, `traceInto`, `traceCsv`), `axis.ts`
+  (`strainAxis`, `timeAxis`, `logTicks`, `formatHertz`, `formatDuration`, `formatStrain`),
+  `bands.ts` (`DETECTOR_BANDS`, `bandsAt`), `colormap.ts`, `model.ts` (`observerFromCamera`,
+  `strongestPair`, `liveNumbers`, `remnantCard`, `knownHoleOf`, `WATTS_PER_SIM_POWER`,
+  `MILKY_WAY_ESCAPE_KMS`), `text.ts` (`readout`: every string the panel shows).
+- **For T28**: `sound-link.ts` exports `setPitchShift(factor | null)`; the panel prints the
+  factor beside the sound switch. The sound switch itself is the store's `sound.muted`.
+- **For T17 and scripts**: `.gw-root` carries `data-draw-ms` (mean cost of computing and drawing
+  both plots over the last 30 frames that drew) and `data-draw-parts` (compute, trace,
+  spectrogram, smoothed, ms).
+- **Note**: `waves-panel` (feature 'waves').
+
 ## Checks (tests under `tests/ui/gw/`)
 
 - FFT against a direct transform for sizes 8 to 4096; a pure tone lands in the right bin with
@@ -69,16 +87,74 @@ history from the store's snapshot stream and `strainAt` from the contracts; draw
 
 ## Progress
 
-- [ ] Observer controls
-- [ ] Strain trace
-- [ ] FFT and spectrogram with detector bands
-- [ ] Live numbers
-- [ ] Remnant card with published comparison
-- [ ] Display switches, skip ahead
-- [ ] Export
-- [ ] Smoke checks handed to T17
+- [x] Observer controls (distance from 1 pc to 10 Gpc in pc, kpc, Mpc, Gpc or light years;
+      inclination, azimuth; "From the camera")
+- [x] Strain trace
+- [x] FFT and spectrogram with detector bands
+- [x] Live numbers
+- [x] Remnant card with published comparison
+- [x] Display switches (T26's grid and slice, their styles, the exaggeration and its read-out
+      from `waveDisplay`), skip ahead
+- [x] Export (trace as CSV, spectrogram as PNG)
+- [x] Smoke checks handed to T17 (below)
+
+Measured 2026-12-04 (`npm run check:task -- T27`: PASS, 37 tests in 6 files; the slow test
+`tests/ui/gw/gw150914.slow.test.ts` passes on its own):
+
+- FFT against the direct transform, 8 to 4096: within 1e-12 of the largest coefficient;
+  Parseval to 1e-9; a tone at a bin centre reads its amplitude to 1e-9 and leaks exactly half
+  into each neighbour. Chirp `f ~ (t_c - t)^(-3/8)`: ridge within 0.047 bins over 249 columns.
+- Strain axes 1e-25 to 1e-15 and time axes from microseconds to centuries checked; colour map
+  CIE L* from 3.4 to 96.9 in steps of 16 entries between 4.17 and 6.51.
+- GW150914 played headless through the worker's core (T25's systems), read as the panel reads
+  it: peak h+ face on at 440 Mpc 1.71e-21 (published 1.0e-21 at detectors that were not face
+  on); loudest ridge reaching 269 Hz (the ringdown; Berti's fit gives about 270 as emitted);
+  trace plus spectrogram 0.09 ms mean, 0.6 ms worst per history update in Node.
+- In the built site (GPU Chromium, port 5295): GW150914 shows the inspiral, the merger marker,
+  the chirp sweeping up through the ground band and the remnant card within a minute, at 1440 x
+  900 and at 412 x 915; "From the camera" by keyboard set 50 degrees, the scene's camera
+  angle; no unnamed control; no page error. Cost of drawing (mean of 30 frames, `data-draw-ms`):
+  0.29 to 0.41 ms during the inspiral and the merger, 1.05 to 1.13 ms once the whole
+  history is held (desktop), 0.35 and 1.44 ms on the phone size. With the grid and the slice on,
+  the panel printed T26's numbers ("Strain shown 390 times larger (chosen automatically);
+  wavelength 291 rg; grid spacing 72.8 rg").
+
+### Smoke checks for T17
+
+- Open `gw150914`, press "Show Waves": `.gw-root` appears with two canvases named by
+  `aria-label`; within 10 s `.gw-status` starts with "Inspiral"; within 60 s `.gw-remnant`
+  exists and its "Mass out" row says "published 63.1".
+- `data-draw-ms` on `.gw-root` stays under 2 (on the development machine).
+- The panel's controls have names (`unnamedControls`), and "From the camera" works by Enter.
 
 ## Decision log
 
 - 2026-12-04. Detector bands on the frequency axis: it answers "could we detect this?" without
   a paragraph.
+- 2026-12-04. The trace is the contract's `strainAt`, read through its six linear coefficients
+  per observer (found by asking `strainAt` about six one-sample histories), so 4,096 samples cost
+  a dot product each, allocate nothing, and cannot drift from the sound and the grid.
+- 2026-12-04. Spectrogram windows are 128 samples of the history, a hop of 32: the history's
+  spacing follows the fastest orbit (32 samples a wave cycle), so that is four wave cycles for
+  any source, milliseconds or hours. The price: below about a quarter of the present frequency
+  the early chirp is smeared once the history has been re-sampled finely; a constant-Q
+  transform remains the refinement.
+- 2026-12-04. Colour map built in OKLab with lightness on an even ramp and chroma reduced to fit
+  the screen, not copied from a table; checked by CIE L*.
+- 2026-12-04. The time axis is the detector's clock with the constant light-travel delay taken
+  out; the delay is printed ("about 1.4 billion years"). Frequencies are as emitted (no
+  redshift); the note says so.
+- 2026-12-04. Kicks are compared with the Milky Way's escape speed at the Sun, 544 km/s (Smith et
+  al. 2007), the one escape speed with a citable number found; the text says the centre needs
+  more.
+- 2026-12-04. Orbital period is Kepler's for a bound pair (from the osculating elements), not
+  twice the wave system's rated frequency, which reads Jupiter's 11.9 years as 12.6 near aphelion.
+- 2026-12-04. Band edges: ground lower 10 Hz (Aasi et al. 2015), space 1e-4 to 1e-1 Hz
+  (Amaro-Seoane et al. 2017); the ground band's upper 5 kHz and the pulsar band's 1 to 100 nHz
+  are round numbers of this build (derived, not quoted), and the note says so.
+- 2026-12-04. The catalogued event is found through the store's `scenario` signal, read off
+  `app` only where present (the shell spreads the store into the services; it is not in the
+  contract). Without it the panel shows no published values and works otherwise.
+- 2026-12-04. Wide-screen workaround in `gw.css`: the shell gives a bottom panel no dock mark and
+  no pointer events on a wide screen, so the panel widens itself and takes the pointer with a
+  `:has()` rule until the shell does it (reported to the orchestrator).
