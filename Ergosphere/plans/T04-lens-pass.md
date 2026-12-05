@@ -104,7 +104,10 @@ As built (2026-12-04), all in `src/render/lens/`:
   registers (`setLensGasSource`, `LensGasSource`, `LensGasFrame`, `LensGasVolume`) and the
   hand-over of the gathered light (`publishLensGas`, `takeLensGas`, `resetLensGas`).
 - `dev/lens.html`: the page; `window.lensDev` has `set`, `settle`, `capture`, `probe`, `compare`,
-  `shadow`, `badPixels`, `diskPairs`, `timing`, `burst`, `runChecks`.
+  `shadow`, `badPixels`, `diskPairs`, `timing`, `burst`, `buildTime` (Rev 9), `runChecks`.
+- Rev 9: `lens.glsl.ts` `LENS_PACK_CHUNK` (chunk `lenspack`), `LENS_UNPACK_FRAG`,
+  `LENS_UNPACK_TEXTURE`; `march.ts` `lensShadowFront`; `constants.ts` `LENS.shadowSphereM`,
+  `LENS.ringSamplesBound`, `LENS.ringSweep`, `LENS_RING_SAMPLES`.
 
 ## Checks
 
@@ -193,6 +196,9 @@ Firefox and Safari; the several-hole picture against a reference (revision 2).
   with it. Check against T02's superposed reference.
 - **Rev 7 (done 2026-12-05): the lensed gas volume (backlog B2, called "rev 3" there; with T23
   Rev 6).** See the section at the end.
+- **Rev 8 (done 2026-12-05): the freeze after the first picture.** See the section at the end.
+- **Rev 9 (done 2026-12-05): merging holes drawn as blocks, the freeze on opening a pair, the
+  phone's dotted ring (visitor QA, with T16 Rev 7 and T25 Rev 6).** See the section at the end.
 
 ### Rev 2 (2026-12-04): the disk's brightness scale
 
@@ -430,6 +436,25 @@ editor, so it was not shot.
   not provide; left out and said in the notes.
 - 2026-12-05 (Rev 7). Debug view `splats`: the ordinary picture with the volume off, for
   comparing the two at one paused moment (`probe('lensDebug', 'splats')`).
+- 2026-12-05 (Rev 9). A lost ray's hit distance is the near side of a sphere of sqrt(27) of its
+  hole's masses (`lensShadowFront`, shader and mirror), not where the march gave up: the trails and
+  diagrams tested against it were cut along the plane through the hole's centre, and their cut ends
+  outlined a half disc with stair-steps. The lens picture itself was round all along (debug view
+  `branch`, `shots/merger2/c-bd-gw15*-branch.png`). Things within 5.2 M of a hole and in front of
+  it are now hidden too; said in the notes.
+- 2026-12-05 (Rev 9). The several-hole program writes one RGBA32UI texel (`LENS_PACKED`, chunk
+  `lenspack`) into a raw-GL target of the layer's own, unpacked by `LENS_UNPACK_FRAG` into the lens
+  attachments. Programs split by hole count (the kerr chunk's loops at 2 for a pair) were built and
+  measured first: opening GW150914, 5,850 and 5,983 ms against 6,533 and 5,050 before, no gain;
+  reverted, the kerr chunk is as it was. Integer, not float, packing: halves bit-cast into a float
+  target could be flushed as denormals.
+- 2026-12-05 (Rev 9). The packed path has no gas volume (one output); gas round several holes is
+  drawn as splats, as before Rev 7. The `direction` debug view loses its branch in alpha there.
+- 2026-12-05 (Rev 9). Up to four rays (`LENS_RING_SAMPLES`, all tiers) for a pixel whose centre ray
+  swept more than 1.25 pi round a hole without being lost; colour averaged, everything else from
+  the centre ray, the full-size sky kept only when every ray was sky alone. One call site of
+  `lensTrace` in a loop broken by a uniform, so the program does not grow by a second march.
+  1.15 pi was tried: no visible difference on the phone, more pixels.
 
 ## Rev 3 (2026-12-05, orchestrator)
 
@@ -627,3 +652,57 @@ chunk, so a pair-only variant needs T02. Not measured: Firefox and other ANGLE b
 
 **Gate.** `npm run check:task -- T04`: PASS (74 tests in 8 files, `prepare.test.ts` new); `npm run
 smoke` on the build: 142 passed, 0 failed.
+
+## Rev 9 (2026-12-05): merging holes drawn as blocks, the freeze on opening a pair, the dotted ring
+
+Visitor QA (`shots/qa2pass-keep/`, not tracked): GW150914's two shadows had stair-stepped edges and
+the remnant was "a black rectangle with a notched edge"; opening a scene with two holes froze the
+page about 4.7 s; the phone's photon ring was dotted. With T16 Rev 7 (trails) and T25 Rev 6 (the
+remnant's name, three holes' warp). Decisions in the log above.
+
+**1. The blocks were not the lens picture.** Drawn bare (overlays off, debug view `branch`) the
+shadows are smooth, the two holes' and the remnant's alike (`shots/merger2/c-bd-gw15p-branch.png`,
+`-gw15r-branch.png`). The shapes came from what is drawn flat over the picture and tested against
+the lens's hit distance: a lost ray wrote about the hole's centre, so every trail ring and wave-grid
+line was cut on the plane through the centre and at the shadow's rim, and against a dark sky the
+cut ends were the only outline the shadow had: nested rings cut one after another made the stairs,
+and a grid 40 px apart made the rectangle. Now a lost ray writes the near side of a sphere the
+shadow's size (`lensShadowFront`, `LENS.shadowSphereM`), and the trails fade out across it (T16
+Rev 7). The wave grid (T26) is still cut, now on that sphere: its lines end round the shadow.
+
+**2. The freeze.** The several-hole program writes one packed integer attachment and a small pass
+spreads it (`LENS_PACK_CHUNK`, `LENS_UNPACK_FRAG`, `LENS_UNPACK_TEXTURE`; layer: `packedFramebuffer`,
+`unpack`; a four-attachment fallback where the integer target cannot be made). Largest frame gap
+from opening to +12 s, production build, GPU Chromium on ANGLE Direct3D 11, busy GPU, one run per
+cell unless two are given:
+
+| Scene | before | after |
+|---|---|---|
+| gw150914, desktop | 6,533; 5,050; 5,333 ms at +0.44 s | 17; 17; 17; 383 ms |
+| gw150914, phone | 4,933 ms | 17 ms |
+| merger-three-holes, desktop | 5,083 ms | 17 ms |
+| gw190412, desktop | not run | 17 ms |
+
+The caption still shows while the program links (a few seconds on a busy GPU, the heaviest hole
+drawn alone meanwhile); frames keep coming. The packed path has no gas volume.
+
+**3. The ring.** Pixels whose ray swept more than 1.25 pi round a hole take up to four rays
+(`lensTrace`, `LENS.ringSamplesBound`, `LENS.ringSweep`, `LENS_RING_SAMPLES`, uniform
+`u_ringSamples`). Phone, TON 618, running (`shots/merger2/c-b-tonrun-01.png` against
+`c-a-tonrun-01.png`): the ring was a row of separate dots, now a thin line with faint beading. Lens
+pass by the GPU timer, TON 618 running, six readings each, busy GPU: phone (309 x 687, scale 0.5)
+0.43 to 0.75 ms before, 0.92 to 1.06 after; desktop (1440 x 900) 1.34 to 3.42 before, 2.50 to 3.48
+after. Within the plan's 10 ms.
+
+**Looked at** (`shots/merger2/`, not tracked): GW150914 before and after the merger at desktop
+(`c-a-gw15-03.png`: smooth spirals, the smaller hole a round silhouette; `c-a-gw15-06.png`: the
+remnant round, trails fading into it, labelled "Merged hole") and phone (`a-gw15ph-06.png`, a D
+shaped shadow under the grid's near half); GW190412 (`c-a-gw19-02.png`); three holes
+(`a-h3-03.png`, `l-all.png`, `l-nogrid.png`); TON 618 on the phone.
+
+**Gate.** `npm run check:task -- T04`: PASS (77 tests in 8 files). On this build the app's 33 GPU
+self-tests pass and `node scripts/smoke.mjs` 143 passed, 0 failed.
+
+**Not done.** The unpacking pass's own first-draw build was not timed apart (no gap above 383 ms
+was seen). Firefox and other ANGLE back ends not tried. The dev page's `buildTime` reported no
+first-draw cost for any program, which contradicts Rev 8's app measurements; not explained.

@@ -9,7 +9,7 @@ import { starRadiance } from '../../../src/render/bodies/appearance';
 import { BODY_KIND_CODE } from '../../../src/render/bodies/bodies.glsl';
 import { layers } from '../../../src/render/bodies/layer';
 import { notes } from '../../../src/render/bodies/notes';
-import { TRAIL_OPACITY, createBodyInstances, createTrailInstances, lampOf, lensingHoles, lightShift, packBodies, packTrails, sampleTrails, shiftBrightness } from '../../../src/render/bodies/pack';
+import { TRAIL_CURVE_STEP, TRAIL_OPACITY, createBodyInstances, createTrailInstances, lampOf, lensingHoles, lightShift, packBodies, packTrails, sampleTrails, shiftBrightness } from '../../../src/render/bodies/pack';
 import { TrailStore, readTrailsPayload } from '../../../src/render/bodies/trails';
 import { createFlatView, setFlatView } from '../../../src/render/bodies/view';
 import { frameAt, makeCamera, makeSnapshot, movingCamera, type TestBody } from './helpers';
@@ -276,7 +276,8 @@ describe('packing trails', () => {
     const last = makeSnapshot([{ id: 'mover', kind: 'planet', pos: [100 * Math.cos(3), 100 * Math.sin(3), 0], mass: 1e-6, radius: 1 }], 3000);
     const out = createTrailInstances(2);
     const count = packTrails(out, store, last, view, [], 0.75);
-    expect(count).toBe(mover.count - 1);
+    // Rev 7: at least one piece per pair of kept points (more where the trail turns).
+    expect(count).toBeGreaterThanOrEqual(mover.count - 1);
     // The arrays grew past their first two segments without losing any.
     expect(out.p0.length).toBeGreaterThanOrEqual(count * 4);
     expect(out.p0[3]).toBe(0);
@@ -289,6 +290,45 @@ describe('packing trails', () => {
     expect(out.tint[3]).toBe(0.75);
     // Relative to the camera: the camera is 2,000 up the z axis.
     expect(out.p1[(count - 1) * 4 + 2]).toBe(-2000);
+  });
+
+  it('Rev 7: joins thinned points of an orbit by a curve that stays on the orbit, not by chords', () => {
+    // A circle of radius 100 sampled every degree, thinned with a tolerance of 0.86: the kept
+    // points are then about 15 degrees apart, whose chords sag 100 (1 - cos 7.5 deg) = 0.86 inside
+    // the circle at their middles (the visitor QA's polygon). Seen from far along the axis.
+    const store = new TrailStore();
+    const trail = store.open('mover');
+    for (let deg = 0; deg <= 300; deg++) {
+      const a = (deg * Math.PI) / 180;
+      trail.add(100 * Math.cos(a), 100 * Math.sin(a), 0, deg, 0.86);
+    }
+    const kept = trail.count;
+    expect(kept).toBeGreaterThan(15);
+    expect(kept).toBeLessThan(40);
+    const view = viewFrom([0, 0, 2000]);
+    const last = makeSnapshot([{ id: 'mover', kind: 'planet', pos: [100 * Math.cos((300 * Math.PI) / 180), 100 * Math.sin((300 * Math.PI) / 180), 0], mass: 1e-6, radius: 1 }], 300);
+    const out = createTrailInstances(16);
+    const count = packTrails(out, store, last, view, [], 0.75);
+    expect(count).toBeGreaterThan(3 * (kept - 1));
+    let worst = 0;
+    let turnMost = 0;
+    for (let i = 0; i < count; i++) {
+      const o = i * 4;
+      // Each piece's middle: within a tenth of the 0.86 sag of the chords.
+      const mx = 0.5 * (out.p0[o]! + out.p1[o]!);
+      const my = 0.5 * (out.p0[o + 1]! + out.p1[o + 1]!);
+      worst = Math.max(worst, Math.abs(Math.hypot(mx, my) - 100));
+      if (i > 0) {
+        const ux = out.p1[o - 4]! - out.p0[o - 4]!;
+        const uy = out.p1[o - 3]! - out.p0[o - 3]!;
+        const vx = out.p1[o]! - out.p0[o]!;
+        const vy = out.p1[o + 1]! - out.p0[o + 1]!;
+        turnMost = Math.max(turnMost, Math.acos(Math.min(1, (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy)))));
+      }
+    }
+    console.log(`trail curve: ${kept} kept points, ${count} pieces, worst sag ${worst.toFixed(4)} of radius 100, largest turn between pieces ${((turnMost * 180) / Math.PI).toFixed(2)} deg`);
+    expect(worst).toBeLessThan(0.1);
+    expect(turnMost).toBeLessThan(TRAIL_CURVE_STEP * 1.5);
   });
 
   it('takes the worker\'s points when it ships them and forgets bodies that are gone', () => {

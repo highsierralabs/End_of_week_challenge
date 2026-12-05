@@ -27,6 +27,20 @@ import { resolveHeld, waveSourcesOf, type WaveModel } from '../gw/link';
 import { holdSpins } from '../spin/hold';
 import { SKIP_OPTION, type MergerActive, type MergerExtra, type MergerJump, type MergerSummary } from './wire';
 
+/** Rev 6: the name the remnant of two plainly named holes is given. */
+export const REMNANT_NAME = 'Merged hole';
+
+/**
+ * Rev 6 (visitor QA): what the remnant of holes named `heavier` and `lighter` is called. When both
+ * names only say what the hole is ("Larger hole", "Second hole", a remnant's own name: anything
+ * ending in "hole"), `REMNANT_NAME`; a name a visitor or a catalogue gave the heavier hole is kept,
+ * since the remnant is that hole grown.
+ */
+export function remnantName(heavier: string, lighter: string): string {
+  const plain = (name: string): boolean => /\bhole$/i.test(name.trim());
+  return plain(heavier) && plain(lighter) ? REMNANT_NAME : heavier;
+}
+
 /** Before the wave system (900), so that it sees the pull given to a held pair. */
 export const MERGER_ORDER = 500;
 
@@ -500,10 +514,13 @@ export function createMergerSystem(world: World): MergerSystem {
       world.chi[3 * a + c] = rem.chi[c]!;
     }
     world.mass[a] = m;
-    // The remnant keeps a disk if either hole had one, the heavier hole's first.
+    // The remnant keeps a disk if either hole had one, the heavier hole's first. Rev 6 (visitor
+    // QA): and it is named for what it is now when the two had plain names ("Larger hole" was
+    // still the label of the merged hole).
     const metaA = world.meta[a]!;
     const metaB = world.meta[b]!;
-    if (metaA.disk === null && metaB.disk !== null) world.meta[a] = { ...metaA, disk: metaB.disk };
+    const name = remnantName(metaA.name, metaB.name);
+    if ((metaA.disk === null && metaB.disk !== null) || name !== metaA.name) world.meta[a] = { ...metaA, disk: metaA.disk ?? metaB.disk, name };
     world.removeBody(b);
     h.model.held = false;
     h.stage = 'ringdown';

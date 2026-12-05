@@ -12,7 +12,7 @@ import { KERR_CHUNK, KERR_UNIFORMS } from '../../../src/physics/kerr/kerr.glsl';
 import { PLANET_SURFACE_CHUNK } from '../../../src/render/bodies/bodies.glsl';
 import { LENS, LENS_DEBUG_VIEWS, LENS_OUTCOME } from '../../../src/render/lens/constants';
 import { lensDebugIndex, lensDebugView, setLensDebugView } from '../../../src/render/lens/debug';
-import { LENS_FRAG, LENS_SCENE_UNIFORMS } from '../../../src/render/lens/lens.glsl';
+import { LENS_FRAG, LENS_PACK_CHUNK, LENS_SCENE_UNIFORMS, LENS_UNPACK_FRAG, LENS_UNPACK_TEXTURE } from '../../../src/render/lens/lens.glsl';
 import * as mirror from '../../../src/render/lens/march';
 import { LENS_UNIFORMS } from '../../../src/render/lens/setup';
 import { HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK } from '../../../src/render/pipeline/index';
@@ -31,6 +31,7 @@ function registry(): ChunkRegistry {
   chunks.register('hdrsafe', HDR_SAFE_CHUNK);
   chunks.register('scenedepth', SCENE_DEPTH_CHUNK);
   chunks.register('planetsurface', PLANET_SURFACE_CHUNK);
+  chunks.register('lenspack', LENS_PACK_CHUNK);
   return chunks;
 }
 
@@ -41,15 +42,35 @@ describe('the lens shader', () => {
     expect(report.findings).toEqual([]);
   });
 
-  it('expands with its chunks, for one hole and for several', () => {
-    const variants: Record<string, boolean>[] = [{ LENS_SINGLE: true }, {}];
+  it('expands with its chunks, for one hole and for several, packed or not', () => {
+    const variants: Record<string, boolean>[] = [{ LENS_SINGLE: true }, {}, { LENS_PACKED: true }];
     for (const defines of variants) {
       const expanded = expandShader(LENS_FRAG, registry(), { name: 'lens', defines });
       expect(expanded.text.startsWith('#version 300 es')).toBe(true);
-      expect(expanded.sources.map((s) => s.name)).toEqual(['lens', 'kerr', 'disk', 'blackbody', 'hdrsafe', 'scenedepth', 'planetsurface']);
+      expect(expanded.sources.map((s) => s.name)).toEqual(['lens', 'kerr', 'disk', 'blackbody', 'hdrsafe', 'scenedepth', 'planetsurface', 'lenspack']);
       expect(expanded.text).not.toContain('#include');
     }
     expect(expandShader(LENS_FRAG, registry(), { defines: { LENS_SINGLE: true } }).text).toContain('#define LENS_SINGLE');
+    const unpack = expandShader(LENS_UNPACK_FRAG, registry(), { name: 'unpack' });
+    expect(unpack.sources.map((s) => s.name)).toEqual(['unpack', 'lenspack']);
+  });
+
+  it('Rev 9: the packed program has one output, and the unpacking pass writes the four the others write', () => {
+    // One output: ANGLE's Direct3D 11 back end builds it for its draw at link time (plan T04 Rev 9).
+    const packed = LENS_FRAG.split('#ifdef LENS_PACKED')[1]!.split('#else')[0]!;
+    expect(packed.match(/layout\(location = \d\) out/g)).toEqual(['layout(location = 0) out']);
+    expect(packed).toContain('out highp uvec4 o_packed;');
+    for (const [i, name] of ['o_color', 'o_distance', 'o_sky', 'o_gas'].entries()) expect(LENS_UNPACK_FRAG).toContain(`layout(location = ${i}) out vec4 ${name};`);
+    expect(LENS_UNPACK_FRAG).toContain(`uniform highp usampler2D ${LENS_UNPACK_TEXTURE};`);
+    expect(LENS_FRAG).toContain('o_packed = lensPack(colour, written, sky);');
+  });
+
+  it('Rev 9: takes extra rays only near the photon ring, from one call site, and writes a lost ray at its shadow sphere', () => {
+    expect(LENS_FRAG).toContain(`const int LENS_RING_SAMPLES = ${LENS.ringSamplesBound};`);
+    expect(LENS_FRAG.match(/lensTrace\(/g)!.length).toBe(2); // the definition and the one call
+    expect(LENS_FRAG).toContain('s.marched && s.outcome != LENS_CAPTURED && s.sweep > LENS_RING_SWEEP');
+    expect(LENS.shadowSphereM).toBeCloseTo(Math.sqrt(27), 12);
+    expect(LENS_FRAG).toContain('float front = lensShadowFront(lostTo, closest, along, v);');
   });
 
   it('writes both outputs, never discards, and samples the sky with an explicit level', () => {
@@ -84,7 +105,7 @@ describe('the lens shader', () => {
   });
 
   it('shares the names of its ray functions with the Float64 mirror', () => {
-    const shared = ['lensSinCos', 'lensFarSky', 'lensMarchWeight', 'lensMomentum', 'lensEntry', 'lensStep', 'lensDoomed', 'lensCrossing'] as const;
+    const shared = ['lensSinCos', 'lensFarSky', 'lensMarchWeight', 'lensMomentum', 'lensEntry', 'lensStep', 'lensDoomed', 'lensCrossing', 'lensShadowFront'] as const;
     for (const name of shared) {
       expect(typeof mirror[name]).toBe('function');
       expect(LENS_FRAG).toMatch(new RegExp(`\\b${name}\\s*\\(`));

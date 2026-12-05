@@ -423,3 +423,29 @@ Decision log of Rev 6:
 
 - 2026-12-05 (Rev 6). The ray paths are in the scene stage like the trails, not in the overlay stage like the diagrams: depth-tested against the picture they read as being in the scene, and their radiance blooms. They are still diagrams (coordinate positions, straight lines between points), and the tool's palette says so with a link to `overlays-diagram`.
 - 2026-12-05 (Rev 6). Lazy compile: a layer added to the first load must not add a program to the startup compile while the startup freeze is being worked on (T14, T06).
+
+### Rev 7 (2026-12-05): smooth trails, and trails that fade into a shadow (visitor QA, with T04 Rev 9)
+
+- **Polygons** (`shots/qa2pass-keep/gw15-trail-crop.png`). The worker ships a point every 2.5
+  degrees of turn (T08), but the store thins them to half a pixel and 256 kept points, about 14
+  degrees a segment in GW150914's inspiral, drawn as straight segments: corners showed, worse where
+  the lensing bends the line. `packTrails` now joins kept points by a centripetal Catmull-Rom curve
+  through their lensed places, cut into pieces of at most 2 degrees of turn and at most 8 a segment
+  (`TRAIL_CURVE_STEP`, `TRAIL_CURVE_PIECES`); the ends extrapolate by the parabola through the last
+  three points. No extra light-bending maps: the curve runs through the placed points. Test: a
+  circle of radius 100 thinned to 21 points (chords sag 0.86) is drawn within 0.047, pieces turning
+  at most 1.96 degrees.
+- **Stair-steps at the shadows.** Trails tested their depth against the lens's hit distance and were
+  cut sharply where they went behind; nested rings cut one after another drew the shadow's edge as
+  stairs. `TRAIL_FRAG` now reads the full-size lens distance (`targets.lensDistance`, through
+  `lensDistanceSafe`) and fades out over `TRAIL_OCCLUSION_FADE_M` (1 M of the heaviest hole) either
+  side of it, writing its depth that much nearer so the depth test removes only what has faded. With
+  T04 Rev 9 the surface is the shadow's own sphere, so trails inside it fade over the whole round
+  shadow (`shots/merger2/c-a-gw15-03.png`, `c-a-gw15-06.png`).
+- `npm run check:task -- T16`: PASS (8 files, 83 tests).
+
+Decision log of Rev 7:
+
+- 2026-12-05 (Rev 7). Curve through the placed (lensed) points rather than more points: a thinner tolerance would multiply the per-frame light-bending maps (one Beloborodov solve each) and shorten the 256-point history.
+- 2026-12-05 (Rev 7). The fade is written out, not `smoothstep`: for sky the surface is 1e30, its edges equal as floats, and `smoothstep` is undefined there (the first build hid every trail).
+- 2026-12-05 (Rev 7). Not changed: the wave grid's lines (T26) and the diagrams in `src/render/overlays/` keep their hard depth test; they are outside this revision's brief.

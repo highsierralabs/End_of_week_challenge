@@ -388,6 +388,26 @@ with the grid now on by default it hides the waves after the first long scene of
   degrees will probably be heard as amplitude and pitch flutter at the orbital rate rather than as a
   second voice a fifth up. That is inferred from the code and was not listened to.
 
+### Rev 6 (2026-12-05): the remnant's name, three holes sooner (visitor QA, with T04 Rev 9)
+
+- **"Larger hole" after the merger.** `peak` now renames the remnant: `remnantName(heavier,
+  lighter)` gives `REMNANT_NAME` ("Merged hole") when both names end in "hole" (the scenes' plain
+  names, a remnant's own), and keeps the heavier hole's name otherwise (a catalogue's or a
+  visitor's). Seen in the app: GW150914 and GW190412 label it "Merged hole" from the first frame
+  after the peak (`shots/merger2/c-a-gw15-06.png`). Note `merger-played` says so. Tests:
+  `merger.test.ts` (the rule; a pair named "First hole" and "Second hole" leaves "Merged hole"),
+  `scenarios.slow.test.ts` (GW150914's last snapshot).
+- **Three holes merged after about 46 s of a visit.** Its warp is now 0.05 (was 0.02), as
+  GW150914's and GW190412's: the slow test measures the inner pair's peak at 18.0 s of a visit
+  (pinned between 15 and 20 s); in the production build the body count dropped between 16.3 and
+  17.8 s after opening. The blurb's "would be hours" is now "would be more than an hour" (Peters'
+  time for the pair left behind, 3.61 minutes of its own time, is 72 minutes at 0.05).
+- **The straight lines across the three-hole scene** (`shots/qa2pass-keep/h3-26.png`) are the wave
+  grid's lines (T26's "planes" grid seen from inside it): with the grid switched off they are gone
+  and nothing else draws them (`shots/merger2/l-all.png` against `l-nogrid.png`). Not in this plan's
+  paths; reported to the orchestrator.
+- `npm run check:task -- T25 --slow`: PASS (69 tests in 9 files; slow 17 tests in 2 files).
+
 ## Decision log
 
 - 2026-12-04. The wave history is kept by the worker for every scene, merger or not, so the
@@ -470,3 +490,5 @@ with the grid now on by default it hides the waves after the first long scene of
 - 2026-12-05 (Rev 5). The higher multipoles live in a second ring in lockstep, not in a wider main ring: `WaveSystem.ring` and its readers keep their six numbers a sample.
 - 2026-12-05 (Rev 5). The harmonics are faded in over one orbit after hand-over instead of starting at their leading-order value. The point-mass inspiral before records none, and a step would click in the sound. Computing the point-mass octupole for the whole scene needs Newtonian jerks at every substep and was not asked for.
 - 2026-12-05 (Rev 5). GW190412 starts 3.5 orbits out at warp 0.05. At 3 orbits the wait before hand-over was about 3.9 s, and at 4 orbits the merger came at 19.9 s of a visit, too close to the 20 s limit for the app's slicing.
+- 2026-12-05 (Rev 6). The remnant is renamed in the worker at the peak, not by the label layer: the name is what the editor, the catalogue of bodies and a saved scene show too. A name that is not a plain one is kept, since the remnant is that hole grown.
+- 2026-12-05 (Rev 6). Three holes is brought forward by its warp, not by starting fewer orbits out: GW150914 measured 54 s at four orbits and 0.02 against 47.5 s estimated at three, so the orbits barely matter; four simulated orbits keep the third hole's pull visible before the hand-over.

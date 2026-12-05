@@ -120,6 +120,25 @@ function passOf(setup: LensSetup, k: number, point: Vec3, back: number, v: Vec3)
 }
 
 /**
+ * Rev 9: the distance along the camera's straight line (`point` and `back` as in `passOf`) to the
+ * near side of a sphere of `LENS.shadowSphereM` masses about hole `k`, or -1 when the ray's start
+ * is inside it. A ray lost to that hole reports this as its distance (when nearer than where the
+ * march gave up), so that what is drawn flat in front of the picture and tested against the
+ * distance is hidden over the whole round shadow: the sphere is the shadow's own size, sqrt(27) M
+ * for a hole without spin. Where the straight line misses the sphere (a ray bent into the hole
+ * from just outside it) the distance is that of the line's closest approach.
+ */
+export function lensShadowFront(setup: LensSetup, k: number, point: Vec3, back: number, v: Vec3): number {
+  const h = setup.holes[k]!;
+  const rs = LENS.shadowSphereM * h.mass;
+  const c = sub3(point, h.pos);
+  const zc = dot3(c, v);
+  const impact = sub3(c, mul3(v, zc));
+  const near = back - zc - Math.sqrt(Math.max(rs * rs - dot3(impact, impact), 0));
+  return near > 0 ? near : -1;
+}
+
+/**
  * Where on the sky a ray comes from, without marching: the direction `v` bent by every hole in
  * closed form. `point` and `back` describe the ray's present position as in `passOf`.
  *
@@ -360,7 +379,14 @@ const T = new Float64Array(7);
 export function lensRay(setup: LensSetup, x: number, y: number, options: LensRayOptions): LensRayResult {
   const base = lensRayBase(setup, x, y);
   const crossings: LensCrossing[] = [];
-  const result = (outcome: LensOutcome, marched: boolean, direction: Vec3, steps: number, distance: number): LensRayResult => ({ outcome, marched, direction, steps, energy: base.energy, distance, crossings });
+  // Rev 9: the hole a lost ray was lost to, and the distance it then reports (lensShadowFront).
+  let lostTo = -1;
+  const lostAt = (distance: number): number => {
+    if (lostTo < 0) return distance;
+    const front = lensShadowFront(setup, lostTo, base.closest, base.along, base.v);
+    return front > 0 ? Math.min(distance, front) : distance;
+  };
+  const result = (outcome: LensOutcome, marched: boolean, direction: Vec3, steps: number, distance: number): LensRayResult => ({ outcome, marched, direction, steps, energy: base.energy, distance: outcome === 'captured' ? lostAt(distance) : distance, crossings });
   if (!(base.energy > 1e-6)) return result('captured', false, base.v, 0, 0);
 
   const shortcut = lensFarSky(setup, base.closest, base.along, base.v);
@@ -405,7 +431,10 @@ export function lensRay(setup: LensSetup, x: number, y: number, options: LensRay
   if (setup.single && radius[0]! > holes[0]!.horizon * 1.001) {
     geodesicRhsInto(K1, Y, -1, frames);
     if (pos[0] * K1[1]! + pos[1] * K1[2]! + pos[2] * K1[3]! > 0 && lensDoomed(holes[0]!, pos, q)) {
-      if (!options.disk) return result('captured', true, base.v, 0, path + radius[0]!);
+      if (!options.disk) {
+        lostTo = 0;
+        return result('captured', true, base.v, 0, path + radius[0]!);
+      }
       guard[0] = Math.max(guard[0]!, options.disk.inner * holes[0]!.mass);
     }
   }
@@ -480,6 +509,7 @@ export function lensRay(setup: LensSetup, x: number, y: number, options: LensRay
       // followed down to the horizon, where steps of this size could not hold it.
       if (r < guard[k]! || (r < hk.capture && r < radius[k]! - 1e-4 * hk.mass)) {
         outcome = 'captured';
+        lostTo = k;
         path += chord;
         stop = true;
         break;
@@ -495,6 +525,15 @@ export function lensRay(setup: LensSetup, x: number, y: number, options: LensRay
     path += chord;
     if (!(Math.hypot(Y[4]!, Y[5]!, Y[6]!) < LENS.momentumCap)) {
       outcome = 'captured';
+      // Lost to the hole it is nearest to, in that hole's masses.
+      let nearest = Infinity;
+      for (let k = 0; k < holes.length; k++) {
+        const rel = radius[k]! / Math.max(holes[k]!.mass, 1e-30);
+        if (rel < nearest) {
+          nearest = rel;
+          lostTo = k;
+        }
+      }
       steps++;
       break;
     }

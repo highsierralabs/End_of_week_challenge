@@ -92,6 +92,8 @@ describe('GW150914 from three orbits before hand-over to the ringdown', () => {
     expect(last.spin).toBeCloseTo(0.683, 2);
     expect(last.remnant.outsideCalibration).toBe(false);
     expect(last.energyMatched).toBe(true);
+    // Rev 6 (visitor QA): the label no longer says "Larger hole" once the two are one.
+    expect(p.log.last.meta.map((b) => b.name)).toEqual(['Merged hole']);
     // The books.
     const books = mergerOf(p.log.last).books;
     expect(last.remnant.mass + books.radiatedMass).toBeCloseTo(35.6 + 30.6, 9);
@@ -473,8 +475,16 @@ describe('the other merging pairs', () => {
     // "about three and a half minutes of their own time".
     expect(minutes).toBeGreaterThan(3);
     expect(minutes).toBeLessThan(4.2);
-    // "which at this slowed speed would be hours".
-    expect(minutes / scenarios.find((s) => s.id === 'merger-three-holes')!.warp / 60).toBeGreaterThan(2);
+    // "which at this slowed speed would be more than an hour" (Rev 6: warp 0.05).
+    const def = scenarios.find((s) => s.id === 'merger-three-holes')!;
+    expect(def.blurb).toContain('would be more than an hour');
+    expect(minutes / def.warp / 60).toBeGreaterThan(1);
+    // Rev 6 (visitor QA: the first merger came after about 46 s of a visit at warp 0.02): the
+    // inner pair's peak within 15 to 20 s of a visit at the scene's warp.
+    const last = mergerOf(p.log.last).last!;
+    console.log(`merger-three-holes: peak after ${((last.tPeak * SIM_TIME_S) / def.warp).toFixed(1)} s of a visit at warp ${def.warp}`);
+    expect((last.tPeak * SIM_TIME_S) / def.warp).toBeGreaterThan(15);
+    expect((last.tPeak * SIM_TIME_S) / def.warp).toBeLessThan(20);
     // The books hold with a third body there.
     const books = mergerOf(p.log.last).books;
     const momentum = p.log.last.diag.momentum;

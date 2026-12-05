@@ -7,7 +7,7 @@ import { type HoleParams } from '../../../src/contracts/physics';
 import { diskRedshift } from '../../../src/physics/disk/redshift';
 import { kerrHole, iscoRadius, photonOrbitImpact, shadowCurve, traceRay, weakDeflection } from '../../../src/physics/kerr/index';
 import { LENS } from '../../../src/render/lens/constants';
-import { lensDoomed, lensFarSky, lensRay, lensRayBase, lensSinCos, lensStep } from '../../../src/render/lens/march';
+import { lensDoomed, lensFarSky, lensRay, lensRayBase, lensShadowFront, lensSinCos, lensStep } from '../../../src/render/lens/march';
 import { lensSetup, lensToScene, type LensCamera, type LensSetup } from '../../../src/render/lens/setup';
 import { angle, cameraAt, holeAt, quantile } from './helpers';
 
@@ -140,6 +140,26 @@ describe('the fate of a ray, known before it is marched', () => {
     const withDisk = lensRay(s.setup, 0.2, 0.1, { maxSteps: 300, disk: { inner: 1.24, outer: 20 } });
     expect(withDisk.outcome).not.toBe('sky');
     expect(withDisk.steps).toBeLessThan(80);
+  });
+
+  it('Rev 9: reports a lost ray at the near side of the shadow\'s sphere, whatever the march did', () => {
+    // A hole of spin 0 seen from 60 M: the ray through the centre meets the sphere of radius
+    // sqrt(27) M (the shadow's own radius, Bardeen 1973) at 60 - sqrt(27) M, and a line passing
+    // the centre at b at sqrt(60^2 - b^2) - sqrt(27 - b^2) along itself.
+    const s = scene([0, 0, 0], 60, Math.PI / 2, 9);
+    const centre = lensRay(s.setup, 0, 0, { maxSteps: 300 });
+    expect(centre.outcome).toBe('captured');
+    expect(centre.distance).toBeCloseTo(60 - Math.sqrt(27), 6);
+    const off = lensRay(s.setup, 3 / 9, 0, { maxSteps: 300 });
+    expect(off.outcome).toBe('captured');
+    const base = lensRayBase(s.setup, 3 / 9, 0);
+    const b = Math.hypot(...base.closest);
+    expect(off.distance).toBeCloseTo(Math.sqrt(60 * 60 - b * b) - Math.sqrt(27 - b * b), 6);
+    expect(lensShadowFront(s.setup, 0, base.closest, base.along, base.v)).toBeCloseTo(off.distance, 12);
+    // A camera inside the sphere: no near side, and the march's own distance stands.
+    const inside = scene([0, 0, 0], 4, Math.PI / 2, 9);
+    const b0 = lensRayBase(inside.setup, 0, 0);
+    expect(lensShadowFront(inside.setup, 0, b0.closest, b0.along, b0.v)).toBe(-1);
   });
 });
 

@@ -100,11 +100,12 @@ export const scenarios: ScenarioDef[] = [
     id: 'merger-three-holes',
     title: 'Three holes',
     caption: 'Two holes of 30 solar masses about to merge, and a third of 20 in orbit round them.',
-    blurb: 'Two holes of 30 solar masses about to merge, and a third of 20 circling them from about four times farther out. While the merger is being played, the third hole goes on feeling two separate masses in motion; afterwards it feels one, a little lighter, and its own orbit loosens slightly. What is left is a new pair, the remnant and the third hole, a long way from merging: about three and a half minutes of their own time, which at this slowed speed would be hours. Raise the time warp to bring the second merger on. Any set of moving masses makes waves, so the wave of this scene is the sum of both orbits until the first merger, and of the wide pair alone after it.',
+    blurb: 'Two holes of 30 solar masses about to merge, and a third of 20 circling them from about four times farther out. While the merger is being played, the third hole goes on feeling two separate masses in motion; afterwards it feels one, a little lighter, and its own orbit loosens slightly. What is left is a new pair, the remnant and the third hole, a long way from merging: about three and a half minutes of their own time, which at this slowed speed would be more than an hour. Raise the time warp to bring the second merger on. Any set of moving masses makes waves, so the wave of this scene is the sum of both orbits until the first merger, and of the wide pair alone after it.',
     group: 'merger',
     order: 550,
     needs: NEEDS,
-    warp: 0.02,
+    // Rev 6 (visitor QA): 0.05, not 0.02, so that the first merger comes after 15 to 20 s of a visit.
+    warp: 0.05,
     build: buildThreeHoles,
   },
 ];

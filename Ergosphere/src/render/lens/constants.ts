@@ -92,7 +92,32 @@ export const LENS = {
    * fade texture, so a factor of two either way changes nothing that matters.
    */
   imageDemagnification: Math.exp(Math.PI),
+  /**
+   * Rev 9: a ray lost to a hole writes as its hit distance the near side of a sphere of this many
+   * of the hole's masses about it, the radius of the shadow of a hole without spin, sqrt(27) M
+   * (Bardeen 1973; the Kerr module's tests pin it). Trails and diagrams are drawn flat and tested
+   * against that distance, so what lies within the sphere is hidden over the whole round shadow.
+   * Until Rev 9 the distance was where the march gave up, about the hole's centre: everything in
+   * front of the plane through the centre showed over the shadow, and the cut ends of the trails
+   * and grid lines outlined a half disc with stair-steps (visitor QA, GW150914).
+   */
+  shadowSphereM: Math.sqrt(27),
+  /** Rev 9: the most rays a lens pixel near the photon ring takes (the shader's constant bound). */
+  ringSamplesBound: 4,
+  /**
+   * Rev 9: a ray that swept more than this angle round a hole (radians) without being lost passed
+   * close to the photon orbit: straight past is pi, and the thin rings near the shadow's edge are
+   * light bent by another half turn and more. Its pixel takes `ringSamplesBound` rays.
+   */
+  ringSweep: 1.25 * Math.PI,
 } as const;
+
+/**
+ * Rev 9: rays per lens pixel near the photon ring, by tier. The phone's lens pixel is the
+ * coarsest (its ring was drawn as dots, visitor QA); every tier gets the four because the pixels
+ * that take them are a thin band round the shadow.
+ */
+export const LENS_RING_SAMPLES: Readonly<Record<string, number>> = { phone: 4, laptop: 4, desktop: 4, ultra: 4 };
 
 /**
  * The debug pictures the lens shader can draw in place of the image (dev page, plan T04).

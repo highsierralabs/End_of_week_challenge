@@ -8,7 +8,7 @@ import { OFF_CHI, OFF_MASS, OFF_POS, OFF_VEL, indexOfBody, numOf, vecOf, type Si
 import { C_M_S } from '../../../../src/contracts/units';
 import { remnant as fittedRemnant } from '../../../../src/physics/merger/index';
 import { MERGER_SYSTEM_ID } from '../../../../src/sim/core/core';
-import { mergerSystemDef } from '../../../../src/sim/systems/merger/engine';
+import { REMNANT_NAME, mergerSystemDef, remnantName } from '../../../../src/sim/systems/merger/engine';
 import { SKIP_OPTION } from '../../../../src/sim/systems/merger/wire';
 import { hole, planet, run, sceneOf } from '../../core/scenes';
 import { eventTypes, gwOf, hosted, mergerCore, mergerOf, pairScene, runLogged } from './scenes';
@@ -696,5 +696,23 @@ describe('merger system: commands', () => {
     const log = runLogged(core, 3000 * 50, 5 * 50, (snap) => mergerOf(snap).last !== null);
     expect(log.last.meta.map((b) => b.id)).toEqual(['a']);
     expect(log.last.meta[0]!.disk).toEqual(disk);
+  });
+});
+
+describe('merger system: the remnant\'s name (Rev 6, visitor QA)', () => {
+  it('is "Merged hole" when both holes had plain names, and the heavier hole\'s own name otherwise', () => {
+    expect(REMNANT_NAME).toBe('Merged hole');
+    expect(remnantName('Larger hole', 'Smaller hole')).toBe('Merged hole');
+    expect(remnantName('Merged hole', 'Third hole')).toBe('Merged hole');
+    expect(remnantName('Sagittarius A*', 'Second hole')).toBe('Sagittarius A*');
+    expect(remnantName('First hole', 'Wanderer')).toBe('First hole');
+  });
+
+  it('is written to the remnant when the pair becomes one', () => {
+    const scene = pairScene(30, 30, 1);
+    const named = { ...scene, bodies: scene.bodies.map((b, i) => ({ ...b, name: i === 0 ? 'First hole' : 'Second hole' })) };
+    const { core } = hosted(named);
+    const log = runLogged(core, 4000 * 60, 5 * 60, (snap) => mergerOf(snap).last !== null);
+    expect(log.last.meta.map((b) => b.name)).toEqual(['Merged hole']);
   });
 });

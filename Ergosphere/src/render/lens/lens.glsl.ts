@@ -79,15 +79,94 @@ export const LENS_SCENE_UNIFORMS = {
   gasBlocks: 'u_gasBlocks',
   /** vec2: blocks along an edge, block slices to a row of its atlas. */
   gasBlockAtlas: 'u_gasBlockAtlas',
+  /** int (Rev 9): samples a lens pixel near the photon ring takes, 1 to LENS.ringSamplesBound. */
+  ringSamples: 'u_ringSamples',
 } as const;
+
+/** The unpacking pass's one texture (Rev 9): the packed target the program for several holes wrote. */
+export const LENS_UNPACK_TEXTURE = 'u_packed';
+
+/**
+ * Rev 9: the chunk `lenspack`, one RGBA32UI texel for what the lens pass writes into three
+ * attachments: the colour and the sky's factor as halves (the colour target is half floats
+ * already), the hit distance's own bits, and the sky's direction in the octahedral map at 16 bits
+ * a coordinate (about 5e-5 rad; a lens pixel is 1e-3 rad or more). The program for several holes
+ * writes it so that it has one output: ANGLE's Direct3D 11 back end builds a one-output program
+ * for its draw at link time, off the page's path, where one with four outputs is built again at
+ * its first draw and stops every frame for seconds (Rev 8).
+ */
+export const LENS_PACK_CHUNK = `
+// ---- chunk lenspack: the lens pass's outputs in one integer texel (plan T04 Rev 9) ----
+vec2 lensSignNotZero(vec2 p) {
+  return vec2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
+}
+
+vec2 lensOctEncode(vec3 n) {
+  vec3 m = n / max(abs(n.x) + abs(n.y) + abs(n.z), 1.0e-20);
+  return m.z >= 0.0 ? m.xy : (1.0 - abs(m.yx)) * lensSignNotZero(m.xy);
+}
+
+vec3 lensOctDecode(vec2 p) {
+  vec3 n = vec3(p, 1.0 - abs(p.x) - abs(p.y));
+  if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * lensSignNotZero(n.xy);
+  float l = length(n);
+  return l > 0.0 ? n / l : vec3(0.0, 0.0, 1.0);
+}
+
+// colour: the pixel's colour (clean, not negative); distance: the hit distance; sky: direction and factor.
+uvec4 lensPack(vec3 colour, float distance, vec4 sky) {
+  vec3 c = clamp(colour, vec3(0.0), vec3(6.0e4));
+  return uvec4(packHalf2x16(c.rg), packHalf2x16(vec2(c.b, clamp(sky.w, 0.0, 6.0e4))), floatBitsToUint(distance), packSnorm2x16(lensOctEncode(sky.xyz)));
+}
+
+void lensUnpack(uvec4 p, out vec3 colour, out float distance, out vec4 sky) {
+  vec2 rg = unpackHalf2x16(p.x);
+  vec2 bw = unpackHalf2x16(p.y);
+  colour = vec3(rg, bw.x);
+  distance = uintBitsToFloat(p.z);
+  sky = bw.y > 0.0 ? vec4(lensOctDecode(unpackSnorm2x16(p.w)), bw.y) : vec4(0.0);
+}
+// ---- end of chunk lenspack ----
+`;
+
+/**
+ * Rev 9: the unpacking pass. One texel of the packed target per lens pixel, spread over the
+ * pipeline's lens attachments as the one-hole program writes them (no gas: the packed path has no
+ * volume). Small, so its own first-draw build on Direct3D 11 is short.
+ */
+export const LENS_UNPACK_FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+
+#include <lenspack>
+
+uniform highp usampler2D ${LENS_UNPACK_TEXTURE};
+
+layout(location = 0) out vec4 o_color;
+layout(location = 1) out vec4 o_distance;
+layout(location = 2) out vec4 o_sky;
+layout(location = 3) out vec4 o_gas;
+
+void main() {
+  vec3 colour;
+  float distance;
+  vec4 sky;
+  lensUnpack(texelFetch(${LENS_UNPACK_TEXTURE}, ivec2(gl_FragCoord.xy), 0), colour, distance, sky);
+  o_color = vec4(colour, 1.0);
+  o_distance = vec4(distance, 0.0, 0.0, 1.0);
+  o_sky = sky;
+  o_gas = vec4(0.0);
+}
+`;
 
 const U = LENS_UNIFORMS;
 const S = LENS_SCENE_UNIFORMS;
 
 /**
  * The fragment shader. Defines: `LENS_SINGLE` for exactly one hole (the lens axes are then that
- * hole's own frame and no rotation is done per step). Chunks: kerr, disk, blackbody, hdrsafe,
- * scenedepth (for LENS_SKY_DISTANCE).
+ * hole's own frame and no rotation is done per step); `LENS_PACKED` (Rev 9) for one output, the
+ * `lenspack` texel, in place of four. Chunks: kerr, disk, blackbody, hdrsafe, scenedepth (for
+ * LENS_SKY_DISTANCE), planetsurface, lenspack.
  */
 export const LENS_FRAG = `#version 300 es
 precision highp float;
@@ -99,6 +178,7 @@ precision highp int;
 #include <hdrsafe>
 #include <scenedepth>
 #include <planetsurface>
+#include <lenspack>
 
 #define LENS_MAX_SPHERES ${MAX_SPHERES}
 #ifdef LENS_SINGLE
@@ -122,6 +202,11 @@ const float LENS_SPHERE_PAD = ${f(LENS.spherePadM)};
 const float LENS_DISK_EDGE_FADE = ${f(LENS.diskEdgeFade)};
 const float LENS_IMAGE_DEMAG = ${f(LENS.imageDemagnification)};
 const float LENS_LIMB = ${f(STAR_LIMB_U)};
+const float LENS_SHADOW_SPHERE = ${f(LENS.shadowSphereM)};
+const int LENS_RING_SAMPLES = ${LENS.ringSamplesBound};
+const float LENS_RING_SWEEP = ${f(LENS.ringSweep)};
+// Where the extra samples of a pixel near the photon ring fall, in texels from its centre (Rev 9).
+const vec2 LENS_RING_OFFSETS[3] = vec2[3](vec2(0.0, 0.4), vec2(-0.35, -0.2), vec2(0.35, -0.2));
 
 const int LENS_SKY = ${LENS_OUTCOME.sky};
 const int LENS_CAPTURED = ${LENS_OUTCOME.captured};
@@ -167,6 +252,7 @@ uniform vec4 ${S.gasGrid};
 uniform vec4 ${S.gasAtlas};
 uniform highp sampler2D ${S.gasBlocks};
 uniform vec2 ${S.gasBlockAtlas};
+uniform int ${S.ringSamples};
 
 const int LENS_GAS_MAX_SAMPLES = ${LENS_GAS_MAX_SAMPLES};
 const float LENS_GAS_SAMPLE_CELLS = ${f(LENS_GAS_SAMPLE_CELLS)};
@@ -175,6 +261,10 @@ const float LENS_GAS_BLOCK = ${f(LENS_GAS_BLOCK)};
 // Emission below this (gas layer units per lens unit of path) is empty space.
 const float LENS_GAS_FLOOR = 1.0e-7;
 
+#ifdef LENS_PACKED
+// Rev 9: everything below in one integer texel (the chunk lenspack), for the unpacking pass.
+layout(location = 0) out highp uvec4 o_packed;
+#else
 layout(location = 0) out vec4 o_color;
 layout(location = 1) out vec4 o_distance;
 // The sky this ray sees, for the pipeline to look up again at full resolution (plan T04 rev 6,
@@ -186,6 +276,7 @@ layout(location = 2) out vec4 o_sky;
 // accumulated units, for the gas layer to add to its splats. Only the lens layer's own
 // framebuffer has a fourth attachment; every other target drops it.
 layout(location = 3) out vec4 o_gas;
+#endif
 
 // ---- the holes, in lens coordinates ----
 #ifdef LENS_SINGLE
@@ -630,8 +721,38 @@ vec3 lensRamp(float t) {
   return clamp(vec3(1.5 - abs(4.0 * x - 3.0), 1.5 - abs(4.0 * x - 2.0), 1.5 - abs(4.0 * x - 1.0)), 0.0, 1.0);
 }
 
-void main() {
-  vec2 ndc = (gl_FragCoord.xy + ${S.jitter}) / max(${S.resolution}, vec2(1.0)) * 2.0 - 1.0;
+// Rev 9: the distance along the camera's straight line (point, back, v as in lensPass) to the near
+// side of a sphere of LENS_SHADOW_SPHERE masses round hole k, or -1 when the camera is inside it.
+// A ray lost to a hole writes this as its hit distance, so that what is drawn flat in front of the
+// picture (trails, diagrams) is hidden over the whole round shadow by the sphere that casts it,
+// not cut along the plane through the hole's centre (see march.ts lensShadowFront).
+float lensShadowFront(int k, vec3 point, float back, vec3 v) {
+  float rs = LENS_SHADOW_SPHERE * uKerrHoleMassSpin[k].x;
+  vec3 c = point - holePos(k);
+  float zc = dot(c, v);
+  vec3 impact = c - zc * v;
+  float near = back - zc - sqrt(max(rs * rs - dot(impact, impact), 0.0));
+  return near > 0.0 ? near : -1.0;
+}
+
+// One sample of a lens pixel (Rev 9: main takes up to LENS_RING_SAMPLES of them near the ring).
+struct LensSample {
+  vec3 acc;
+  float hit;
+  float gSeen;
+  int outcome;
+  int steps;
+  bool marched;
+  vec3 skyDir;
+  float skyOnly;
+  vec3 gas;
+  // The largest angle the ray swept round any one hole, radians.
+  float sweep;
+};
+
+// sub: the sample's offset from the pixel's centre in texels; gasOn: gather the gas volume.
+LensSample lensTrace(vec2 sub, bool gasOn, float dither) {
+  vec2 ndc = (gl_FragCoord.xy + ${S.jitter} + sub) / max(${S.resolution}, vec2(1.0)) * 2.0 - 1.0;
   vec3 dd = vec3(ndc * ${U.tanFov}, 1.0);
   float nd = length(dd);
 
@@ -649,11 +770,11 @@ void main() {
   vec3 skyDir = vec3(0.0, 0.0, 1.0);
   float path = 0.0;
   float skyOnly = 0.0;
-  // Rev 7: the gas volume's light, and a fixed per-pixel offset of its samples along each step
-  // (interleaved gradient noise), so that the samples' spacing does not show as bands.
+  // Rev 7: the gas volume's light.
   vec3 gas = vec3(0.0);
-  bool gasOn = ${S.gasOn} > 0;
-  float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float sweepMost = 0.0;
+  // Rev 9: the hole a lost ray was lost to, for its hit distance.
+  int lostTo = -1;
 
   if (!(energy > 1.0e-6)) {
     // No photon with this momentum can have come in from far away: only inside an ergosphere.
@@ -705,7 +826,9 @@ void main() {
       float guard[LENS_HOLES];
       float radius[LENS_HOLES];
       float zPrev[LENS_HOLES];
+      float sweep[LENS_HOLES];
       for (int k = 0; k < LENS_HOLES; k++) {
+        sweep[k] = 0.0;
         vec3 xl = holeLocal(k, x);
         float r0 = ksRadius(xl, uKerrHoleMassSpin[k].y);
         vec4 aux = ${U.holeAux}[k];
@@ -742,6 +865,7 @@ void main() {
           } else {
             outcome = LENS_CAPTURED;
             if (hit >= LENS_SKY_DISTANCE) hit = path + radius[0];
+            lostTo = 0;
             stopped = true;
           }
         }
@@ -757,6 +881,7 @@ void main() {
         if (doomed && dot(x, dx1) <= 0.0) {
           outcome = LENS_CAPTURED;
           if (hit >= LENS_SKY_DISTANCE) hit = path;
+          lostTo = 0;
           stopped = true;
           break;
         }
@@ -834,10 +959,17 @@ void main() {
           if (sphere < 0 && (r < guard[k] || (r < aux.x && r < radius[k] - 1.0e-4 * uKerrHoleMassSpin[k].x))) {
             outcome = LENS_CAPTURED;
             if (hit >= LENS_SKY_DISTANCE) hit = path + chord;
+            lostTo = k;
             stopped = true;
             break;
           }
           if (r > aux.x * 1.02) guard[k] = max(guard[k], aux.x);
+          // Rev 9: the angle this step swept round the hole; a ray that has gone more than about
+          // half round beyond straight on passed close to the photon orbit.
+          vec3 ra = x - holePos(k);
+          vec3 rb = xn - holePos(k);
+          sweep[k] += atan(length(cross(ra, rb)), dot(ra, rb));
+          sweepMost = max(sweepMost, sweep[k]);
           radius[k] = r;
           zPrev[k] = z1;
         }
@@ -864,6 +996,16 @@ void main() {
         if (!(dot(q, q) < LENS_MOMENTUM_CAP * LENS_MOMENTUM_CAP)) {
           outcome = LENS_CAPTURED;
           if (hit >= LENS_SKY_DISTANCE) hit = path;
+          // Lost to the hole it is nearest to, in that hole's masses.
+          float nearest = 1.0e30;
+          for (int k = 0; k < LENS_HOLES; k++) {
+            if (k >= uKerrHoleCount) break;
+            float rel = radius[k] / max(uKerrHoleMassSpin[k].x, 1.0e-30);
+            if (rel < nearest) {
+              nearest = rel;
+              lostTo = k;
+            }
+          }
           stopped = true;
           break;
         }
@@ -879,6 +1021,10 @@ void main() {
         skyDir = lensUnit(mix(lensFarSky(x, 0.0, d), shortcut, mw.y));
       } else if (sphereIdx < 0) {
         trans = 0.0;
+      }
+      if (outcome == LENS_CAPTURED && lostTo >= 0) {
+        float front = lensShadowFront(lostTo, closest, along, v);
+        if (front > 0.0) hit = min(hit, front);
       }
     }
 
@@ -901,6 +1047,45 @@ void main() {
       if (gSeen <= 0.0) gSeen = gCam;
     }
   }
+  return LensSample(acc, hit, gSeen, outcome, steps, marched, skyDir, skyOnly, gas, sweepMost);
+}
+
+void main() {
+  // Rev 7: a fixed per-pixel offset of the gas volume's samples along each step (interleaved
+  // gradient noise), so that the samples' spacing does not show as bands.
+  float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  // Rev 9: a pixel whose ray passed close to the photon orbit (swept more than LENS_RING_SWEEP
+  // round a hole without being lost) lies on or beside the thin rings of light there, which one
+  // ray a pixel draws as dots at a coarse lens scale. It takes up to u_ringSamples rays, averaged.
+  // Everything but the colour comes from the centre ray. The loop has one call site, so the
+  // program grows by no second copy of the march.
+  LensSample first = LensSample(vec3(0.0), LENS_SKY_DISTANCE, 0.0, LENS_SKY, 0, false, vec3(0.0, 0.0, 1.0), 0.0, vec3(0.0), 0.0);
+  vec3 sum = vec3(0.0);
+  float count = 0.0;
+  bool ring = false;
+  bool allSky = true;
+  for (int i = 0; i < LENS_RING_SAMPLES; i++) {
+    if (i > 0 && (!ring || i >= ${S.ringSamples})) break;
+    LensSample s = lensTrace(i == 0 ? vec2(0.0) : LENS_RING_OFFSETS[i - 1], ${S.gasOn} > 0 && i == 0, dither);
+    if (i == 0) {
+      first = s;
+      ring = s.marched && s.outcome != LENS_CAPTURED && s.sweep > LENS_RING_SWEEP;
+    }
+    if (!(s.skyOnly > 0.0)) allSky = false;
+    sum += s.acc;
+    count += 1.0;
+  }
+  vec3 acc = sum / max(count, 1.0);
+  float hit = first.hit;
+  float gSeen = first.gSeen;
+  int outcome = first.outcome;
+  int steps = first.steps;
+  bool marched = first.marched;
+  vec3 skyDir = first.skyDir;
+  // A pixel whose rays were not all sky alone keeps its averaged colour: the pipeline's full-size
+  // sky would put one ray's sky back over it.
+  float skyOnly = allSky ? first.skyOnly : 0.0;
+  vec3 gas = first.gas;
 
   // A NaN or an infinity anywhere shows up here, before the clean-up hides it.
   bool bad = !(acc.r >= 0.0 && acc.r < 1.0e30) || !(acc.g >= 0.0 && acc.g < 1.0e30) || !(acc.b >= 0.0 && acc.b < 1.0e30) || !(hit >= 0.0) || !(gas.r >= 0.0 && gas.r < 1.0e30) || !(gas.g >= 0.0 && gas.g < 1.0e30) || !(gas.b >= 0.0 && gas.b < 1.0e30);
@@ -914,13 +1099,20 @@ void main() {
   else if (${S.debugView} == ${view('nan')}) colour = bad ? vec3(1.0, 0.0, 0.0) : 0.25 * colour / (1.0 + colour);
   else if (${S.debugView} == ${view('direction')}) colour = skyDir;
 
-  o_color = vec4(colour, ${S.debugView} == ${view('direction')} ? branch : 1.0);
   float d = hit * ${S.distanceScale};
-  o_distance = vec4((d >= 0.0 && d < LENS_SKY_DISTANCE) ? d : LENS_SKY_DISTANCE, 0.0, 0.0, 1.0);
+  float written = (d >= 0.0 && d < LENS_SKY_DISTANCE) ? d : LENS_SKY_DISTANCE;
   vec3 skyAxes = ${S.skyFromLens} * skyDir;
   bool skyClean = skyOnly > 0.0 && !bad && dot(skyAxes, skyAxes) > 0.25;
-  o_sky = skyClean ? vec4(skyAxes, skyOnly) : vec4(0.0);
+  vec4 sky = skyClean ? vec4(skyAxes, skyOnly) : vec4(0.0);
+#ifdef LENS_PACKED
+  // The debug view 'direction' puts the branch in the colour's alpha; the packed texel has none.
+  o_packed = lensPack(colour, written, sky);
+#else
+  o_color = vec4(colour, ${S.debugView} == ${view('direction')} ? branch : 1.0);
+  o_distance = vec4(written, 0.0, 0.0, 1.0);
+  o_sky = sky;
   o_gas = vec4(hdrSafe(gas), 0.0);
+#endif
 }
 `;
 

@@ -344,7 +344,14 @@ void main() {
 }
 `;
 
-/** Fragment shader of the trails: premultiplied, low radiance, depth tested but written by nobody. */
+/**
+ * Fragment shader of the trails: premultiplied, low radiance, depth tested but written by nobody.
+ * Rev 7: against the lens pass's hit distance it fades out over `u_fade` (render units) either
+ * side of the surface instead of being cut there: a hole's shadow is a sphere to what is drawn
+ * flat (plan T04 Rev 9), and the nested rings of an inspiral cut sharply at it outlined the shadow
+ * with stair-steps (visitor QA, GW150914). The depth written is moved nearer by the same amount, so
+ * the depth test only removes what has already faded.
+ */
 export const TRAIL_FRAG = `${HEAD}
 #include <scenedepth>
 #include <hdrsafe>
@@ -354,13 +361,29 @@ in float v_alpha;
 in float v_invDist;
 flat in vec4 v_tint;
 
+uniform highp sampler2D u_lensDistance;
+uniform vec2 u_viewport;
+uniform float u_fade;
+
 out vec4 o_color;
 
 void main() {
   float cover = clamp(v_tint.w + 0.5 - abs(v_across), 0.0, 1.0);
   float a = clamp(cover * v_alpha, 0.0, 1.0);
+  float dist = 1.0 / max(v_invDist, 1.0e-30);
+  float fade = max(u_fade, 0.0);
+  if (fade > 0.0) {
+    ivec2 size = textureSize(u_lensDistance, 0);
+    ivec2 at = clamp(ivec2(gl_FragCoord.xy * vec2(size) / max(u_viewport, vec2(1.0))), ivec2(0), size - 1);
+    // The full-size distance stores sky as 0; lensDistanceSafe (scenedepth chunk) reads it back.
+    float surface = lensDistanceSafe(texelFetch(u_lensDistance, at, 0).x);
+    // Written out, not smoothstep: for sky the surface is so far that surface - fade and
+    // surface + fade are the same float, and smoothstep is undefined for equal edges.
+    float t = clamp((dist - surface + fade) / (2.0 * fade), 0.0, 1.0);
+    a *= 1.0 - t * t * (3.0 - 2.0 * t);
+  }
   if (a < 0.002) discard;
   o_color = vec4(hdrSafe(v_tint.rgb * a), a);
-  gl_FragDepth = sceneDepth(1.0 / max(v_invDist, 1.0e-30));
+  gl_FragDepth = sceneDepth(max(dist - fade, 0.0));
 }
 `;

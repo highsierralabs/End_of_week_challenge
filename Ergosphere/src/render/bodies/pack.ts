@@ -292,9 +292,94 @@ function grow(out: TrailInstances, segments: number): void {
 }
 
 /**
+ * Rev 7: a kept trail point is joined to the next by a curve, not a straight segment, cut into
+ * pieces each turning by at most this angle (radians, 2 degrees): a thinned orbit of 14 degrees
+ * a segment was a visible polygon in GW150914's fast inspiral (visitor QA).
+ */
+export const TRAIL_CURVE_STEP = (2 * Math.PI) / 180;
+/** Rev 7: the most pieces one segment between kept points is cut into. */
+export const TRAIL_CURVE_PIECES = 8;
+
+/** Placed points (x, y, z camera-relative render units, opacity) of the trail being packed; grows as needed. */
+let placed = new Float64Array(4 * 256);
+
+/** The angle between the vectors b - a and c - b of the placed points a, b, c (by index), radians; 0 for a zero-length one. */
+function turnAt(a: number, b: number, c: number): number {
+  const ux = placed[4 * b]! - placed[4 * a]!;
+  const uy = placed[4 * b + 1]! - placed[4 * a + 1]!;
+  const uz = placed[4 * b + 2]! - placed[4 * a + 2]!;
+  const vx = placed[4 * c]! - placed[4 * b]!;
+  const vy = placed[4 * c + 1]! - placed[4 * b + 1]!;
+  const vz = placed[4 * c + 2]! - placed[4 * b + 2]!;
+  const nu = Math.hypot(ux, uy, uz);
+  const nv = Math.hypot(vx, vy, vz);
+  if (!(nu > 0) || !(nv > 0)) return 0;
+  const cos = (ux * vx + uy * vy + uz * vz) / (nu * nv);
+  return Math.acos(Math.min(1, Math.max(-1, cos)));
+}
+
+const curve = new Float64Array(3);
+
+/**
+ * The point at parameter s (0 to 1) of the centripetal Catmull-Rom curve from placed point i1 to
+ * i2, with i0 and i3 their neighbours (Barry and Goldman's pyramid, knots spaced by the square root
+ * of the chord: Yuksel, Schaefer and Keyser 2011 show this form neither loops nor cusps within a
+ * segment). Into `curve`.
+ */
+/** The four control points of `curveAt`, x y z each. */
+const ctrl = new Float64Array(12);
+
+/** The centripetal knot spacing between control points a and b: the square root of their distance. */
+function knot(a: number, b: number): number {
+  return Math.max(Math.sqrt(Math.hypot(ctrl[3 * b]! - ctrl[3 * a]!, ctrl[3 * b + 1]! - ctrl[3 * a + 1]!, ctrl[3 * b + 2]! - ctrl[3 * a + 2]!)), 1e-9);
+}
+
+function curveAt(i0: number, i1: number, i2: number, i3: number, s: number): void {
+  // At a trail's ends the missing neighbour is extrapolated by the parabola through the three
+  // points there (3 a - 3 b + c), which keeps an orbit's curvature to its last point; with only
+  // two points, by the line through them.
+  for (let c = 0; c < 3; c++) {
+    const p1 = placed[4 * i1 + c]!;
+    const p2 = placed[4 * i2 + c]!;
+    ctrl[3 + c] = p1;
+    ctrl[6 + c] = p2;
+    ctrl[c] = i0 < i1 ? placed[4 * i0 + c]! : i3 > i2 ? 3 * p1 - 3 * p2 + placed[4 * i3 + c]! : 2 * p1 - p2;
+    ctrl[9 + c] = i3 > i2 ? placed[4 * i3 + c]! : i0 < i1 ? 3 * p2 - 3 * p1 + placed[4 * i0 + c]! : 2 * p2 - p1;
+  }
+  const t0 = 0;
+  const t1 = t0 + knot(0, 1);
+  const t2 = t1 + knot(1, 2);
+  const t3 = t2 + knot(2, 3);
+  const t = t1 + s * (t2 - t1);
+  // A neighbour on top of an end divides by almost nothing: that piece is drawn straight.
+  const tiny = 1e-4 * (t2 - t1);
+  if (!(t1 - t0 > tiny) || !(t3 - t2 > tiny)) {
+    for (let c = 0; c < 3; c++) curve[c] = ctrl[3 + c]! + s * (ctrl[6 + c]! - ctrl[3 + c]!);
+    return;
+  }
+  for (let c = 0; c < 3; c++) {
+    const p0 = ctrl[c]!;
+    const p1 = ctrl[3 + c]!;
+    const p2 = ctrl[6 + c]!;
+    const p3 = ctrl[9 + c]!;
+    const a1 = ((t1 - t) * p0 + (t - t0) * p1) / (t1 - t0);
+    const a2 = ((t2 - t) * p1 + (t - t1) * p2) / (t2 - t1);
+    const a3 = ((t3 - t) * p2 + (t - t2) * p3) / (t3 - t2);
+    const b1 = ((t2 - t) * a1 + (t - t0) * a2) / (t2 - t0);
+    const b2 = ((t3 - t) * a2 + (t - t1) * a3) / (t3 - t1);
+    const v = ((t2 - t) * b1 + (t - t1) * b2) / (t2 - t1);
+    curve[c] = Number.isFinite(v) ? v : p1 + s * (p2 - p1);
+  }
+}
+
+/**
  * Write every trail segment into `out` and return how many. Each point is moved to its first
  * lensed image like the body it follows, then taken relative to the camera. Opacity runs from
  * `TRAIL_OPACITY` at the body to nothing at the trail's oldest point. `halfWidth` is in pixels.
+ * Rev 7: consecutive points are joined by a centripetal Catmull-Rom curve through the placed
+ * points, cut into pieces of at most `TRAIL_CURVE_STEP` of turning, so that an orbit thinned to a
+ * few dozen points a turn still draws as a smooth spiral. The curve runs through the lensed
+ * places, so it costs no more light-bending maps than the straight segments did.
  */
 export function packTrails(out: TrailInstances, store: TrailStore, snapshot: SimSnapshot, view: FlatView, holes: readonly LensingHole[], halfWidth: number): number {
   const n = Math.min(snapshot.n, snapshot.meta.length);
@@ -304,25 +389,48 @@ export function packTrails(out: TrailInstances, store: TrailStore, snapshot: Sim
     const trail = store.get(meta.id);
     if (!trail || trail.count < 2) continue;
     const points = trail.count;
-    grow(out, count + points - 1);
+    if (placed.length < 4 * points) placed = new Float64Array(4 * Math.max(points, 2 * (placed.length / 4)));
     bodyTint(meta.id, meta.kind, meta.color, meta.temperature, rgb);
     const newest = trail.t(points - 1);
     const span = newest - trail.t(0);
-    let px = 0;
-    let py = 0;
-    let pz = 0;
-    let pa = 0;
     for (let j = 0; j < points; j++) {
-      const x = trail.x(j);
-      const y = trail.y(j);
-      const z = trail.z(j);
-      placePoint(view, holes, x, y, z, place);
-      const rx = place[0]! / view.unit;
-      const ry = place[1]! / view.unit;
-      const rz = place[2]! / view.unit;
+      placePoint(view, holes, trail.x(j), trail.y(j), trail.z(j), place);
       const young = span > 0 ? Math.min(1, Math.max(0, 1 - (newest - trail.t(j)) / span)) : 1;
-      const a = TRAIL_OPACITY * Math.pow(young, TRAIL_FADE_POWER);
-      if (j > 0) {
+      placed[4 * j] = place[0]! / view.unit;
+      placed[4 * j + 1] = place[1]! / view.unit;
+      placed[4 * j + 2] = place[2]! / view.unit;
+      placed[4 * j + 3] = TRAIL_OPACITY * Math.pow(young, TRAIL_FADE_POWER);
+    }
+    for (let j = 1; j < points; j++) {
+      const i0 = Math.max(0, j - 2);
+      const i1 = j - 1;
+      const i2 = j;
+      const i3 = Math.min(points - 1, j + 1);
+      const turn = Math.max(i0 < i1 ? turnAt(i0, i1, i2) : 0, i3 > i2 ? turnAt(i1, i2, i3) : 0);
+      const pieces = Math.min(TRAIL_CURVE_PIECES, Math.max(1, Math.ceil(turn / TRAIL_CURVE_STEP)));
+      grow(out, count + pieces);
+      let px = placed[4 * i1]!;
+      let py = placed[4 * i1 + 1]!;
+      let pz = placed[4 * i1 + 2]!;
+      const a1 = placed[4 * i1 + 3]!;
+      const a2 = placed[4 * i2 + 3]!;
+      let pa = a1;
+      for (let k = 1; k <= pieces; k++) {
+        const s = k / pieces;
+        let rx: number;
+        let ry: number;
+        let rz: number;
+        if (k === pieces) {
+          rx = placed[4 * i2]!;
+          ry = placed[4 * i2 + 1]!;
+          rz = placed[4 * i2 + 2]!;
+        } else {
+          curveAt(i0, i1, i2, i3, s);
+          rx = curve[0]!;
+          ry = curve[1]!;
+          rz = curve[2]!;
+        }
+        const a = a1 + s * (a2 - a1);
         const o = count * 4;
         out.p0[o] = px;
         out.p0[o + 1] = py;
@@ -337,11 +445,11 @@ export function packTrails(out: TrailInstances, store: TrailStore, snapshot: Sim
         out.tint[o + 2] = rgb[2]! * TRAIL_RADIANCE;
         out.tint[o + 3] = halfWidth;
         count++;
+        px = rx;
+        py = ry;
+        pz = rz;
+        pa = a;
       }
-      px = rx;
-      py = ry;
-      pz = rz;
-      pa = a;
     }
   }
   out.count = count;

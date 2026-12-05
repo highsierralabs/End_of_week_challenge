@@ -13,7 +13,8 @@ import { type DiskSpec, type HoleParams } from '../src/contracts/physics';
 import { TIER_BUDGET, type CameraState, type FrameContext, type QualityTier, type RenderLayer } from '../src/contracts/render';
 import { DEFAULT_VIEW, type ViewSettings } from '../src/contracts/scene';
 import { BODY_STRIDE, OFF_CHI, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_VEL, type BodyMeta, type SimSnapshot } from '../src/contracts/sim';
-import { createGfx, type Gfx, type Target } from '../src/gfx/index';
+import { createGfx, FULLSCREEN_VERT, type Gfx, type Target } from '../src/gfx/index';
+import { LENS_FRAG } from '../src/render/lens/lens.glsl';
 import { diskShaderParams, pageThorneFluxNorm } from '../src/physics/disk/params';
 import { diskRedshift } from '../src/physics/disk/redshift';
 import { circularOrbitState, kerrHole, shadowCurve, sliceObserver, traceRay } from '../src/physics/kerr/index';
@@ -174,6 +175,8 @@ interface LensDev {
   timing(tier: QualityTier, cssWidth: number, cssHeight: number, scale: number | null, frames?: number): Promise<Timing>;
   /** Milliseconds per lens draw at this size by a blocking read, as a check on the GPU timer. */
   burst(count: number, width: number, height: number): number;
+  /** Rev 9: link and first-draw time of one variant of the lens program, uncached. */
+  buildTime(variant: 'single' | 'several' | 'packed'): Promise<BuildTime>;
   runChecks(): Promise<string>;
   readonly errors: readonly string[];
 }
@@ -631,6 +634,71 @@ async function timing(tier: QualityTier, cssWidth: number, cssHeight: number, le
   }
 }
 
+/** What `buildTime` measured, milliseconds. */
+interface BuildTime {
+  readonly variant: string;
+  /** From asking for the program to its link being done (the kit's `ready`). */
+  readonly link: number;
+  /** The first draw into the lens's four attachments, to a finish: on Direct3D 11 the pixel shader is built again here. */
+  readonly firstDraw: number;
+  readonly secondDraw: number;
+}
+
+/**
+ * Rev 9: how long one variant of the lens program takes to link and to make its first draw into
+ * the lens's four attachments, uncached (a fresh define in the source each time, so neither the
+ * kit nor the browser's shader cache knows it). Uniforms are left at zero: the build does not
+ * depend on them.
+ */
+async function buildTime(variant: 'single' | 'several' | 'packed'): Promise<BuildTime> {
+  busy = true;
+  const gl = gfx.gl;
+  try {
+    const defines: Record<string, number | boolean> = { LENS_BUILD_NONCE: 1 + Math.floor(Math.random() * 1e9) };
+    if (variant === 'single') defines['LENS_SINGLE'] = true;
+    if (variant === 'packed') defines['LENS_PACKED'] = true;
+    gl.finish();
+    const t0 = performance.now();
+    const program = gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: `lens build ${variant}`, defines });
+    while (program.status === 'pending' && !program.ready()) await nextFrame();
+    const t1 = performance.now();
+    // The packed program writes one integer texel; the others the lens's four attachments.
+    const target = variant === 'packed' ? null : gfx.target({ width: 1, height: 1, format: ['rgba16f', 'r32f', 'rgba32f', 'r8'] });
+    let texture: WebGLTexture | null = null;
+    let fbo: WebGLFramebuffer | null = null;
+    if (target) {
+      gfx.bind(target);
+    } else {
+      texture = gl.createTexture();
+      fbo = gl.createFramebuffer();
+      gl.activeTexture(gl.TEXTURE0 + Math.max(0, gfx.caps.maxTextureUnits - 1));
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, 1, 1, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, null);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+      gl.viewport(0, 0, 1, 1);
+    }
+    gfx.state();
+    const t2 = performance.now();
+    program.use();
+    gfx.drawFullscreen();
+    gl.finish();
+    const t3 = performance.now();
+    gfx.drawFullscreen();
+    gl.finish();
+    const t4 = performance.now();
+    gfx.bind(null);
+    target?.dispose();
+    if (fbo) gl.deleteFramebuffer(fbo);
+    if (texture) gl.deleteTexture(texture);
+    program.dispose();
+    return { variant, link: t1 - t0, firstDraw: t3 - t2, secondDraw: t4 - t3 };
+  } finally {
+    busy = false;
+  }
+}
+
 async function runChecks(): Promise<string> {
   busy = true;
   const keep = { ...params };
@@ -933,6 +1001,7 @@ const dev: LensDev = {
   diskPairs,
   timing,
   burst,
+  buildTime,
   runChecks,
   errors,
 };

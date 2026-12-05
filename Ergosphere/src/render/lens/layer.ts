@@ -9,11 +9,14 @@
 // camera and view objects and the same target size mean the same picture, which is what the
 // pipeline's still-frame average relies on). Two programs come from the one shader: one for
 // at most one hole, which marches in that hole's own frame, and one for two to four, compiled
-// in the background after the first picture and first drawn only when a scene needs it (Rev 8:
-// that first draw stalls the browser on Direct3D 11, see src/gfx/warm.ts). The march always
-// draws through the layer's own four-attachment framebuffer, gas or not, so that the gas never
-// asks for a second build of a program. GL handles are read from the kit's wrappers every frame,
-// never kept.
+// in the background after the first picture and first drawn only when a scene needs it. The
+// one-hole march draws through the layer's own four-attachment framebuffer, gas or not, so that
+// the gas never asks for a second build of it (Rev 8). The several-hole march writes one packed
+// integer texel into a target of the layer's own, spread over the lens attachments by a small
+// unpacking pass (Rev 9): a one-output program is built for its draw at link time, off the page's
+// path, where a four-output one stalls the browser for seconds at its first draw on Direct3D 11
+// (src/gfx/warm.ts). The kit's GL handles are read from its wrappers every frame, never kept; the
+// packed target's own handles are dropped on a restored context.
 import { MAX_HOLES } from '../../contracts/physics';
 import { type FrameContext, type RenderLayer, type RenderLayerDef } from '../../contracts/render';
 import { holesOf } from '../../contracts/sim';
@@ -23,9 +26,10 @@ import { BLACKBODY_CHUNK, DISK_CHUNK } from '../../physics/disk/disk.glsl';
 import { KERR_CHUNK } from '../../physics/kerr/kerr.glsl';
 import { PLANET_SURFACE_CHUNK } from '../bodies/bodies.glsl';
 import { HDR_SAFE_CHUNK, LENS_SKY_DISTANCE, SCENE_DEPTH_CHUNK, lensJitter } from '../pipeline/index';
+import { LENS, LENS_RING_SAMPLES } from './constants';
 import { lensDebugIndex, lensDebugView } from './debug';
 import { setLensPreparing } from './prepare';
-import { LENS_FRAG, LENS_GAS_COARSE_FRAG, LENS_SCENE_UNIFORMS } from './lens.glsl';
+import { LENS_FRAG, LENS_GAS_COARSE_FRAG, LENS_PACK_CHUNK, LENS_SCENE_UNIFORMS, LENS_UNPACK_FRAG, LENS_UNPACK_TEXTURE } from './lens.glsl';
 import { createLensSceneData, lensSceneValues, packLensDisks, packLensFrames, packLensSpheres, skyLod, type LensHoleInput } from './scene';
 import { createLensUniformData, lensSetup, lensUniformValues, packLensUniforms, type LensSetup } from './setup';
 import { LENS_GAS_CELLS, lensGasBlocks, lensGasSource, lensGasTiles, publishLensGas, resetLensGas, type LensGasGrid } from './volume';
@@ -47,7 +51,14 @@ const LINK_AFTER_DRAWS = 120;
  */
 const PREPARE_SHOW_MS = 400;
 
+/** Rays a lens pixel near the photon ring takes on this tier (Rev 9), within the shader's bound. */
+function lensRingSamples(tier: string): number {
+  const n = LENS_RING_SAMPLES[tier] ?? LENS.ringSamplesBound;
+  return Math.max(1, Math.min(LENS.ringSamplesBound, Math.round(n)));
+}
+
 function registerChunks(gfx: Gfx): void {
+  if (!gfx.hasChunk('lenspack')) gfx.registerChunk('lenspack', LENS_PACK_CHUNK);
   if (!gfx.hasChunk('kerr')) gfx.registerChunk('kerr', KERR_CHUNK);
   if (!gfx.hasChunk('disk')) gfx.registerChunk('disk', DISK_CHUNK);
   if (!gfx.hasChunk('blackbody')) gfx.registerChunk('blackbody', BLACKBODY_CHUNK);
@@ -73,10 +84,27 @@ function createLens(gfx: Gfx): RenderLayer {
   // picture shows the heaviest hole alone with the one-hole program; then the layer raises the
   // "preparing" flag for the shell's caption and, a moment later, draws it: the stall is still
   // there, but it comes with the scene the visitor asked for and a sentence saying so.
+  //
+  // Rev 9 (visitor QA: 4.7 s with no frame on opening GW150914): the program for several holes
+  // now writes ONE attachment, an integer texel that packs the colour, the hit distance and the
+  // sky's direction and factor (LENS_PACKED, the `lenspack` chunk), into a target of this layer's
+  // own. A one-attachment program is built for its draw at link time, and the link runs on the
+  // GPU's compiler threads: no stall. A small program (LENS_UNPACK_FRAG) then spreads the texel
+  // over the pipeline's lens attachments; its own first-draw build is the only wait left, about a
+  // tenth of a second. Programs split by hole count were tried first (a pair's loops half as long):
+  // no gain measured, because the D3D build's cost is the size of the march, not the hole loops.
   let several: Program | null = null;
   const severalProgram = (): Program => {
-    several ??= gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, several holes' });
+    several ??= gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, several holes', defines: { LENS_PACKED: true } });
     return several;
+  };
+  const unpack: Program = gfx.program(FULLSCREEN_VERT, LENS_UNPACK_FRAG, { name: 'lens, unpack' });
+  const unpackValues: Record<string, WebGLTexture | null> = {};
+  // Only where the packed target cannot be made: the program with the four attachments (Rev 8).
+  let severalPlain: Program | null = null;
+  const severalPlainProgram = (): Program => {
+    severalPlain ??= gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, several holes, unpacked' });
+    return severalPlain;
   };
   let drawsBeforeLink = 0;
   /** When the flag went up for the present wait (performance.now()), or null. */
@@ -97,9 +125,9 @@ function createLens(gfx: Gfx): RenderLayer {
       setLensPreparing(true);
     }
     // A program that failed is let through: `use` throws, and the pipeline reports the layer.
-    if (program.status !== 'failed' && !(program.ready() && now - preparingSince >= PREPARE_SHOW_MS)) return false;
-    // From this frame on it draws. The flag goes down before the draw: its stall holds the GPU
-    // process, not this thread, and a draw that throws must not leave the flag up.
+    if (program.status !== 'failed' && !(program.ready() && unpack.ready() && now - preparingSince >= PREPARE_SHOW_MS)) return false;
+    // From this frame on it draws. The flag goes down before the draw, so that a draw that throws
+    // does not leave it up.
     severalDrawn = true;
     preparingSince = null;
     setLensPreparing(false);
@@ -167,7 +195,49 @@ function createLens(gfx: Gfx): RenderLayer {
     resetLensGas();
     // A restored context builds every program again, first draws included.
     severalDrawn = false;
+    packedFbo = null;
+    packedTex = null;
+    packedW = 0;
+    packedH = 0;
   });
+  // Rev 9: the integer target the program for several holes writes into, one RGBA32UI texel per
+  // lens pixel (LENS_PACKED). Raw GL, because the kit has no integer formats; made on the kit's
+  // scratch texture unit so that no sampler's binding is disturbed, and dropped on a restored context.
+  let packedTex: WebGLTexture | null = null;
+  let packedFbo: WebGLFramebuffer | null = null;
+  let packedW = 0;
+  let packedH = 0;
+  let packedBroken = false;
+  const packedFramebuffer = (target: FrameContext['targets']['lens'], w: number, h: number): WebGLFramebuffer | null => {
+    if (packedBroken) return null;
+    if (packedFbo && packedTex && packedW === w && packedH === h) return packedFbo;
+    packedTex ??= gl.createTexture();
+    packedFbo ??= gl.createFramebuffer();
+    if (!packedTex || !packedFbo) return null;
+    gl.activeTexture(gl.TEXTURE0 + Math.max(0, gfx.caps.maxTextureUnits - 1));
+    gl.bindTexture(gl.TEXTURE_2D, packedTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, w, h, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, null);
+    // An integer texture is complete only with nearest filtering.
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, packedFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, packedTex, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    if (!ok && !gl.isContextLost()) {
+      // Seen nowhere (RGBA32UI is colour-renderable in every WebGL 2): fall back to the program's
+      // four attachments, with the first-draw build of Rev 8.
+      packedBroken = true;
+      return null;
+    }
+    packedW = w;
+    packedH = h;
+    return packedFbo;
+  };
   const gasFramebuffer = (target: FrameContext['targets']['lens'], out: Target): WebGLFramebuffer | null => {
     const textures = target.textures;
     const want = [textures[0] ?? null, textures[1] ?? null, textures[2] ?? null, out.textures[0] ?? null];
@@ -284,6 +354,7 @@ function createLens(gfx: Gfx): RenderLayer {
       values[S.blackbody] = table.texture;
       values[S.distanceScale] = distanceScale;
       values[S.debugView] = lensDebugIndex();
+      values[S.ringSamples] = lensRingSamples(ctx.tier);
 
       if (inputs.length <= 1 && preparingSince !== null) {
         // The scene that wanted several holes is gone before they were ready.
@@ -293,6 +364,33 @@ function createLens(gfx: Gfx): RenderLayer {
       // Rev 8: link the program for several holes in the background once the first picture has
       // settled, where that costs the page nothing (no parallel compile: it waits for a scene).
       if (several === null && gfx.caps.parallelCompile && ++drawsBeforeLink >= LINK_AFTER_DRAWS) severalProgram();
+      // Rev 9: several holes are marched into the packed target and spread over the lens
+      // attachments by the unpacking pass. That path has one output, so it has no gas volume: the
+      // gas round several holes is drawn as splats alone, as it was before Rev 7.
+      if (!isSingle) {
+        const packed = packedFramebuffer(target, width, height);
+        if (packed) {
+          values[S.gasOn] = 0;
+          values[S.gasEmission] = null;
+          values[S.gasColour] = null;
+          values[S.gasBlocks] = null;
+          gfx.uniforms(severalProgram(), values);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, packed);
+          gfx.drawTiled(TILE_ROWS, drawBand);
+          let spread: WebGLFramebuffer | null = null;
+          if (fourAttachments()) {
+            if (!gasSpare) gasSpare = gfx.target({ width, height, format: 'r8' });
+            else gasSpare.resize(width, height);
+            spread = gasFramebuffer(target, gasSpare);
+          }
+          gl.bindFramebuffer(gl.FRAMEBUFFER, spread ?? target.framebuffer);
+          unpackValues[LENS_UNPACK_TEXTURE] = packedTex;
+          gfx.uniforms(unpack, unpackValues);
+          gfx.drawFullscreen();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+          return;
+        }
+      }
       // Rev 7: this frame's gas into the volume, by the gas layer's source, before the march.
       const source = lensGasSource();
       const grid = source && lastSetup ? gasGridOf(ctx, lastSetup) : null;
@@ -358,7 +456,7 @@ function createLens(gfx: Gfx): RenderLayer {
         values[S.gasColour] = null;
         values[S.gasBlocks] = null;
       }
-      gfx.uniforms(isSingle ? single : severalProgram(), values);
+      gfx.uniforms(isSingle ? single : severalPlainProgram(), values);
       if (fbo) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
         if (gasNow) gl.clearBufferfv(gl.COLOR, 3, gasClear);
@@ -380,6 +478,14 @@ function createLens(gfx: Gfx): RenderLayer {
       if (preparingSince !== null) setLensPreparing(false);
       single.dispose();
       several?.dispose();
+      severalPlain?.dispose();
+      unpack.dispose();
+      if (!gfx.lost) {
+        if (packedFbo) gl.deleteFramebuffer(packedFbo);
+        if (packedTex) gl.deleteTexture(packedTex);
+      }
+      packedFbo = null;
+      packedTex = null;
       table.dispose();
     },
   };

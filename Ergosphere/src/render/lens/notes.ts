@@ -53,7 +53,8 @@ export const notes: PhysicsNote[] = [
     ].join('\n\n'),
     approximations: [
       'Round a single hole, whether a ray ends on the hole is settled exactly, before it is followed, from the quantities a ray keeps all along its path. With several holes, or with a star or planet close by, a ray is counted as lost once it is nine tenths of the way from the horizon to the smallest orbit light can hold; no ray that goes below that orbit comes back out.',
-      'The third and higher pictures inside the ring are thinner than a pixel and are not resolved.',
+      'The third and higher pictures inside the ring are thinner than a pixel and are not resolved. Near the ring each pixel is worked out from up to four rays and their light averaged, so that the thin ring is drawn as a line and not as a row of dots; elsewhere a pixel is one ray.',
+      'Trails and diagram lines are drawn flat on top of the picture. Each hole hides them as a ball the size of its shadow would, about 5.2 times its mass in radius, with a soft edge: what is drawn behind it or inside it fades out over the shadow, what is in front stays in view. The real light of something that close to a hole would be bent round the shadow instead.',
     ],
     sources: [LUMINET_1979, GRALLA_LENSING, JAMES_2015],
   },
@@ -125,6 +126,7 @@ export const notes: PhysicsNote[] = [
       'At the hand-over the shadow shrinks by about 5 percent in one frame: the remnant is lighter than the pair by the energy the waves carried away, which in reality leaves over the last few orbits and the ringing.',
       'The wobble of the remnant\'s shape while it rings is not drawn; the remnant is a steady spinning hole from its first frame.',
       'For the first moments after a scene with two or more holes opens, while the picture for several holes is being prepared (the caption says so), only the heaviest hole bends the light; the others then join the picture.',
+      'Gas round several holes is drawn as glowing points moved to where their light first appears, not followed along the bent rays as it is round a single hole.',
     ],
     sources: [JAMES_2015, COMBI_2021, BOHN_2015],
   },

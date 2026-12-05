@@ -19,6 +19,12 @@ import { createFlatView, pixelScale, setFlatView, type FlatView } from './view';
 
 /** Half the width of a trail in CSS pixels. */
 export const TRAIL_HALF_WIDTH_PX = 0.75;
+/**
+ * Rev 7: a trail fades out over this many masses of the heaviest hole either side of the lens
+ * pass's surface (a hole's shadow sphere, sqrt(27) M in radius; plan T04 Rev 9), so that the
+ * shadow's edge reads as a curve and not as the cut ends of nested rings.
+ */
+export const TRAIL_OCCLUSION_FADE_M = 1;
 
 function registerChunks(gfx: Gfx): void {
   if (!gfx.hasChunk('scenedepth')) gfx.registerChunk('scenedepth', SCENE_DEPTH_CHUNK);
@@ -117,6 +123,7 @@ function createTrails(gfx: Gfx): RenderLayer {
   const view = createFlatView();
   const holes: LensingHole[] = [];
   const uniforms = createCameraUniforms();
+  const trailValues: { u_fade: number; u_lensDistance: WebGLTexture | null } = { u_fade: 0, u_lensDistance: null };
   let rev = -1;
 
   return {
@@ -141,8 +148,15 @@ function createTrails(gfx: Gfx): RenderLayer {
         geometry.set('a_tint', instances.tint);
       }
       setCameraUniforms(uniforms, view);
+      // Rev 7: a trail fades out at the lens's surface over this distance either side, in render
+      // units: a share of the heaviest hole's mass, the scale of the shadow's sphere (T04 Rev 9).
+      let heaviest = 0;
+      for (const h of holes) if (h.mass > heaviest) heaviest = h.mass;
+      trailValues.u_fade = view.unit > 0 && Number.isFinite(heaviest) ? (TRAIL_OCCLUSION_FADE_M * heaviest) / view.unit : 0;
+      trailValues.u_lensDistance = ctx.targets.lensDistance;
       gfx.state({ blend: 'premultiplied', depthTest: true, depthWrite: false });
       gfx.uniforms(program, uniforms);
+      gfx.uniforms(program, trailValues);
       geometry.draw(program, count);
       gfx.state();
     },
