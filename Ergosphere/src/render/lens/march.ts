@@ -152,8 +152,7 @@ export function lensFarSky(setup: LensSetup, point: Vec3, back: number, v: Vec3)
       const cos2B = Math.min(Math.max(1 - sinB * sinB, 0), 1);
       // The conserved impact parameter L/E from the coordinate one: b / sqrt(1 - 2M b^2 / R^3), to first order.
       const grow = 1 + (mass / p.R) * sinB * sinB;
-      const u = Math.min(mass / (b * grow), 0.25);
-      const half = 0.5 * Math.min(weakDeflection(b * grow, mass) + LENS.bendThird * u * u * u, 1);
+      const half = 0.5 * Math.min(weakDeflection(b * grow, mass), 1);
       // Half the bend stands for 2M/b, so that a far camera sees the whole of it, second order included.
       const ss = Math.min(Math.max(sinB * grow - 0.5 * half * (1 + cos2B), -1), 1);
       const cs = Math.sqrt(Math.max(1 - ss * ss, 0));

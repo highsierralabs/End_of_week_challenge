@@ -9,6 +9,7 @@
 // out with `holeFrame`, which uses the build's one basis rule.
 export { KERR_R_FLOOR, createKerrField, holeFrame, kerrField, kerrHole, ksRadius, type HoleFrame, type KerrField, type KerrHole } from './field';
 export {
+  carterConstant,
   constantsOfMotion,
   geodesicAccel,
   geodesicAccelInto,
@@ -19,9 +20,11 @@ export {
   hamiltonianFrames,
   hamiltonianHoles,
   holeFrames,
+  isTimelikeVelocity,
   momentumFromVelocity,
   ownFrame,
   properTimeRate,
+  radialPotential,
   velocityFromMomentum,
   type ConstantsOfMotion,
   type GeodesicRhs,
@@ -62,4 +65,17 @@ export {
 } from './observers';
 export { DORMAND_PRINCE, createStepper, type OdeOptions, type OdeRhs, type OdeStepper } from './integrate';
 export { createGeodesicStepper, traceRay, type DiskCrossing, type GeodesicStepper, type RayCamera, type RayResult, type TraceOptions } from './trace';
-export { LENSMAP_MIN_RADIUS_M, lensmapApparent, lensmapEmissionAngle, lensmapImpact, lensmapImpactHalf, lensmapValid } from './lensmap';
+export {
+  LENSMAP_MIN_RADIUS_M,
+  LENSMAP_SIGMA_MAX,
+  lensmapApparent,
+  lensmapApparentInto,
+  lensmapEmissionAngle,
+  lensmapImpact,
+  lensmapImpactHalf,
+  lensmapSolveSweep,
+  lensmapSweep,
+  lensmapSweepImpact,
+  lensmapValid,
+} from './lensmap';
+export { SWEEP_CRITICAL_B, SWEEP_PHOTON_U, carlsonRF, escapeSweep, exactDeflection, sweepCarlson, sweepQuadrature, sweepRoots, sweepTurningPoint } from './sweep';

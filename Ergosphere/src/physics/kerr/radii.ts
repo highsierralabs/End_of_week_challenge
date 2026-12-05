@@ -207,29 +207,64 @@ export function shadowCurve(hole: KerrHole, inclination: number, count: number):
     }
     return out;
   }
+  // Away from the equatorial plane only part of the shell reaches the observer: the orbits with
+  // beta^2 >= 0, an interval of radii round the orbit with lambda = 0 (where beta^2 =
+  // eta + a^2 cos^2 i > 0). Its ends, where beta^2 = 0, are the curve's ends on the alpha axis;
+  // each is found by bisection between that inner orbit and an equatorial photon orbit (the end
+  // itself when beta^2 >= 0 there, as seen edge-on). Before Rev 2 the equatorial orbits were
+  // always taken as the ends, and seen near the axis their alpha = -lambda / sin(i) ran off to
+  // hundreds of M.
   const rPro = photonOrbitRadius(hole, a > 0 ? 1 : -1);
   const rRetro = photonOrbitRadius(hole, a > 0 ? -1 : 1);
+  const beta2 = (r: number): number => {
+    const { lambda, eta } = photonShell(r, hole);
+    return eta + a * a * ci * ci - (lambda * lambda * ci * ci) / (si * si);
+  };
+  let lo = rPro;
+  let hi = rRetro;
+  for (let i = 0; i < 200; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (photonShell(mid, hole).lambda * a > 0) lo = mid;
+    else hi = mid;
+  }
+  const rZero = 0.5 * (lo + hi);
+  const edge = (from: number): number => {
+    if (beta2(from) >= 0) return from;
+    let bad = from;
+    let good = rZero;
+    for (let i = 0; i < 200; i++) {
+      const mid = 0.5 * (bad + good);
+      if (beta2(mid) >= 0) good = mid;
+      else bad = mid;
+      if (mid === bad && mid === good) break;
+    }
+    return good;
+  };
+  const r1 = edge(rPro);
+  const r2 = edge(rRetro);
   for (let i = 0; i < n; i++) {
     // Cosine spacing puts more points near the two ends, where the curve meets the axis.
     const u = 0.5 * (1 - Math.cos((Math.PI * i) / (n - 1)));
-    const { lambda, eta } = photonShell(rPro + (rRetro - rPro) * u, hole);
-    const b2 = eta + a * a * ci * ci - (lambda * lambda * ci * ci) / (si * si);
-    // Away from the equatorial plane only part of the shell reaches the observer; the rest has
-    // beta^2 < 0 and is skipped.
-    if (b2 >= 0 || i === 0 || i === n - 1) out.push([-lambda / si, Math.sqrt(Math.max(0, b2))]);
+    const r = r1 + (r2 - r1) * u;
+    const lambda = photonShell(r, hole).lambda;
+    out.push([-lambda / si, Math.sqrt(Math.max(0, beta2(r)))]);
   }
   return out;
 }
 
 /**
- * The bending angle of light passing a mass M with impact parameter b, to second order in M/b:
- * 4 M/b + (15 pi/4) (M/b)^2 (Keeton and Petters 2005, arXiv:gr-qc/0511019, eqs 24 and 25; the
- * next term is (128/3)(M/b)^3). Used for rays that stay far from every hole. Radians. The
- * series means nothing for b below a few M; there M/b is held at 1 so the result stays finite.
+ * The bending angle of light passing a mass M with impact parameter b, to third order in M/b:
+ * 4 M/b + (15 pi/4) (M/b)^2 + (128/3) (M/b)^3 (Keeton and Petters 2005, arXiv:gr-qc/0511019,
+ * eqs 24 and 25, the Schwarzschild coefficients A1 = 4, A2 = 15 pi/4, A3 = 128/3; the test
+ * also recovers A3 from the exact bend of sweep.ts). Since Rev 2 it carries the third term;
+ * before, it stopped at the second. Spin terms are left out: they depend on the ray's direction
+ * against the spin, which this signature does not have, and are of order a M / b^2. Used for
+ * rays that stay far from every hole. Radians. The series means nothing for b below a few M;
+ * there M/b is held at 1 so the result stays finite.
  */
 export function weakDeflection(b: number, mass: number): number {
   const u = Math.min(1, Math.max(mass, 0) / Math.max(Math.abs(b), 1e-300));
-  return 4 * u + ((15 * Math.PI) / 4) * u * u;
+  return u * (4 + u * ((15 * Math.PI) / 4 + u * (128 / 3)));
 }
 
 /**

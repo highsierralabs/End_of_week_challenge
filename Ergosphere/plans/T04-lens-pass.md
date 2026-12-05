@@ -366,3 +366,9 @@ editor, so it was not shot.
   below it shows.
 - 2026-12-04 (Rev 2). The disk's float 13 carries the display scale instead of a 0/1 flag; 0
   still means true colour. Nothing outside this plan reads it.
+
+## Rev 3 (2026-12-05, orchestrator)
+
+T02 Rev 2 added the (128/3)u^3 term to `weakDeflection` itself, so the lens pass no longer adds
+it: the extra term is removed from `march.ts` and `lens.glsl.ts` (it was counted twice). The
+Carter constant and radial potential T02 now provides in the `kerr` chunk are not yet used here.

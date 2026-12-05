@@ -91,6 +91,14 @@ As built (2026-12-04). Import from the file that holds the thing:
   programs through `gfx.runSelfTest`, compares with the reference), `checkKerrSelfTest`,
   `kerrSelfTestInputs`, `kerrSelfTestExpected`.
 - `notes.ts`: eight notes, collected by the registry.
+- Added in Rev 2: `sweep.ts` (`carlsonRF`, `escapeSweep`, `exactDeflection`, `sweepCarlson`,
+  `sweepQuadrature`, `sweepRoots`, `sweepTurningPoint`, `SWEEP_CRITICAL_B`, `SWEEP_PHOTON_U`);
+  in `lensmap.ts` `lensmapApparentInto(out, point, camera, mass)` (no allocation),
+  `lensmapSweep`, `lensmapSweepImpact`, `lensmapSolveSweep`, `LENSMAP_SIGMA_MAX`; in
+  `geodesic.ts` `carterConstant(x, p, mu2, hole)`, `radialPotential(r, energy, lz, carter, mu2,
+  hole)` and `isTimelikeVelocity(x, v, hole)`. GLSL: `carterConstant(x, p, mu2, mass, a)` and
+  `radialPotential(r, energy, lz, carter, mu2, mass, a)` in the `kerr` chunk; the sweep
+  functions in the `lensmap` chunk. The self-test has three parts of four outputs (12 per case).
 
 Conventions a caller must know: momenta are covariant, ordered `(p_t, p_x, p_y, p_z)`;
 `photonMomentum` is the momentum of the photon that *arrives* from a direction, and a camera
@@ -172,6 +180,67 @@ slow tests in 1 file, all passing):
 Left for others: T17 calls `runKerrSelfTest(gfx)` in the smoke test (the plan's last check);
 nothing in this plan's own paths is unfinished.
 
+## Revisions
+
+### Rev 2 (2026-12-04)
+
+Defects found by other builders (T04, T16, a Codex review), each verified before the fix:
+
+1. `lensmapApparent` used Beloborodov's relation at both ends of the ray. That relation is for
+   light leaving its source outwards; for a source behind the hole it caps the sweep at pi and
+   put the image at 2.00 times the Einstein radius (verified: the map's least impact parameter
+   is sqrt(8 M R), twice sqrt(2 M D) for R = D). Now exact for a hole without spin: the ray whose
+   sweep (`lensmapSweep`, Carlson's R_F where the orbit equation has three real roots, 16-point
+   Gauss-Legendre where it has one) equals the angle at the hole. It writes into a given vector
+   (`lensmapApparentInto`); `lensmapApparent` wraps it. The other `lensmap*` functions keep
+   Beloborodov's formula and their meaning.
+2. `traceRay`'s tail applied Beloborodov's static-observer relation to coordinate angles. Now the
+   exact sweep to infinity (`escapeSweep`) with the ray's own impact parameter, total mass at the
+   centre of mass.
+3. `weakDeflection` gains (128/3)(M/b)^3 (Keeton and Petters 2005, eq 25), in TypeScript and
+   GLSL. No spin terms (the signature has no direction).
+4. `carterConstant` and `radialPotential` in TypeScript and in the `kerr` chunk;
+   `constantsOfMotion` calls the first.
+5. (Codex review) `shadowCurve` kept the equatorial photon orbits as its ends at every
+   inclination; near the axis their alpha = -lambda / sin i ran off (554 M across at 1 degree
+   for spin 0.9, verified 9.832 M on the axis). Now the ends are the roots of beta^2 found by
+   bisection on each side of the lambda = 0 orbit.
+6. (Codex review) `momentumFromVelocity` floored a non-positive (dtau/dt)^2 at 1e-300. Now it
+   returns four NaNs for a velocity at or outside the light cone (the one deliberate NaN in the
+   module); `isTimelikeVelocity` (= `properTimeRate > 0`) is the test to make first. Inside the
+   light cone the momentum is future-directed, since the Kerr-Schild t is a time function.
+
+Measured on 2026-12-04 (`npm run check:task -- T02 --slow`: 102 ordinary tests in 11 files, 3
+slow, all passing; GPU self-test through `npm run smoke -- --only selftest`, ANGLE D3D11):
+
+- `lensmapApparent` against `traceRay` with a static camera at 1,000 M, points 10 to 3,000 M at
+  30 to 179.5 degrees round: worst miss 5.2e-12 of the distance (it was within 5 percent). The
+  slice observer's own aberration at 1,000 M is up to 6e-3 of the distance, which the map,
+  giving a static observer's angle, does not include (T16 already converts the angle).
+- Against the point-lens equation, source far behind: D = R = 10^6 M, image at 1.00104 Einstein
+  radii on the axis and 8.12315 against 8.12311 at 8 radii off it; D = R = 10^4 M, 1.0104 and
+  8.1244 against 8.1231 (T16's cases; before: 2.00 and 2.93). The residual is the second-order
+  bend, about (15 pi / 32)(M / b_E).
+- `lensmapSolveSweep`: 10 to 65 sweep evaluations, 21 on average; `lensmapApparentInto` about
+  5 microseconds a call in Node.
+- `traceRay` tail: directions from the default far radius (1,000 M) and from 10^6 M agree to
+  3.9e-11 rad at spin 0 and 4.7e-10 at spin 0.9, at 30 to 135 degrees from a camera at 30 M.
+- `exactDeflection` against the series: within A6 u^6 of the five-term sum at b = 300 to 3,000 M;
+  the u^3 coefficient recovered as 42.67 (128/3). `weakDeflection` at 30 M: 0.14800 rad against
+  0.14824 integrated, 0.24 mrad short (was 1.8 mrad).
+- `carlsonRF`: Carlson's table values to 12 digits. `radialPotential` equals (Sigma dr/dlambda)^2
+  to 1e-8 relative at 200 random points; zero with zero slope on the photon shell.
+- `shadowCurve` at spin 0.9: 9.8321 M across on the axis, within 2e-3 of that from 1e-5 to 5
+  degrees, 9.6767 M edge-on.
+- GPU self-test: 3,072 values, worst scaled error 3.34e-4 (as before, `lensmapEmissionAngle`);
+  passes against 2e-3.
+
+For other plans (not edited here): T04 adds the third bending term itself and now counts it
+twice; with it removed its march tests pass (checked by taking the term out of
+`weakDeflection` for one run). T22's `tests/render/gas/image.test.ts` records T02's old factor
+for the record only. Callers of `momentumFromVelocity` that can pass a faster-than-light
+velocity must handle NaN.
+
 ## Decision log
 
 - 2026-12-04. Analytic derivatives of `H` and `l`, because the port runs in Float32.
@@ -230,3 +299,18 @@ nothing in this plan's own paths is unfinished.
   `photonShell` (T04, T17), `packKerrUniforms` (T04, T22).
 - 2026-12-04. The 1,000-geodesic conservation check runs in the ordinary suite (half a second).
   The slow file holds 10,000 geodesics, 1,000 turns of one orbit and the extreme hole's shadow.
+- 2026-12-04 (Rev 2). `lensmapApparent` is solved exactly rather than with a better closed form:
+  every closed form found covers either near emitters or far sources, and the exact sweep costs
+  about 5 microseconds. The ray parameter runs over three pieces (no turning point by b, then by
+  turning point before the nearer end, then between the ends) so that the sweep only grows and a
+  bracketing solver cannot fail. Its angle stays the static observer's, as before.
+- 2026-12-04 (Rev 2). Carlson's R_F formulas (1988, 1995) were written from memory and are
+  guarded by tests against his table values, against brute-force quadrature of the orbit
+  equation, against the weak-field series and against traced rays.
+- 2026-12-04 (Rev 2). `traceRay`'s tail treats all holes as one mass without spin at their centre
+  of mass; at the default far radius the spin's share is below 1e-9 rad (measured above).
+- 2026-12-04 (Rev 2). `momentumFromVelocity` signals an impossible velocity with NaN, not a flag
+  or zeros: zero energy is a real value inside the ergosphere, and the existing return type and
+  callers stay. `isTimelikeVelocity` is the check before the call.
+- 2026-12-04 (Rev 2). GLSL `half` is a reserved word in GLSL ES 3.00; the quadrature's half-width
+  is `hw` there.

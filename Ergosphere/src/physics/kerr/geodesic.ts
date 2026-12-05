@@ -219,15 +219,31 @@ export function properTimeRate(x: Vec3, v: Vec3, hole: KerrHole): number {
 }
 
 /**
+ * Whether the coordinate velocity `v` at `x` belongs to a body: (1, v) timelike in the metric,
+ * (dtau/dt)^2 = 1 - v^2 - 2 H (1 + l.v)^2 > 0. Then it is also future-directed, because the
+ * Kerr-Schild t is a time function everywhere (g^tt = -1 - 2H < 0) and dt/dtau > 0. The same
+ * test as `properTimeRate(x, v, hole) > 0`.
+ */
+export function isTimelikeVelocity(x: Vec3, v: Vec3, hole: KerrHole): boolean {
+  return properTimeRate(x, v, hole) > 0;
+}
+
+/**
  * The covariant momentum per unit mass, p_mu = g_{mu nu} u^nu, of a body with coordinate
- * velocity `v` in a hole's own frame. Throws nothing: a velocity at or above light speed gives
- * a momentum scaled as if dtau/dt were a tiny positive number.
+ * velocity `v` in a hole's own frame.
+ *
+ * For a velocity that no body can have (`isTimelikeVelocity` false: at or beyond the local
+ * light cone) it returns four NaNs, on purpose and as the one exception to the build's rule
+ * against NaN: there is no momentum to give, and before Rev 2 a floored normalisation turned
+ * such a velocity into an energy as large as 1e143 (plan T02, Rev 2). Callers that may pass
+ * such a velocity test `isTimelikeVelocity` first, or `Number.isFinite(p[0])` after.
  */
 export function momentumFromVelocity(x: Vec3, v: Vec3, hole: KerrHole): Vec4 {
   kerrField(F, x[0], x[1], x[2], hole.mass, hole.a);
   const L = 1 + F.l[0]! * v[0] + F.l[1]! * v[1] + F.l[2]! * v[2];
   const s = 1 - (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) - 2 * F.H * L * L;
-  const ut = 1 / Math.sqrt(Math.max(s, 1e-300));
+  if (!(s > 0) || !Number.isFinite(s)) return [Number.NaN, Number.NaN, Number.NaN, Number.NaN];
+  const ut = 1 / Math.sqrt(s);
   const c = 2 * F.H * L * ut;
   return [-ut + c, ut * v[0] + c * F.l[0]!, ut * v[1] + c * F.l[1]!, ut * v[2] + c * F.l[2]!];
 }
@@ -269,13 +285,33 @@ export interface ConstantsOfMotion {
  */
 export function constantsOfMotion(x: Vec3, p: Vec4, hole: KerrHole): ConstantsOfMotion {
   const mu2 = -2 * hamiltonian(x, p, hole);
+  return { energy: -p[0], lz: x[0] * p[2] - x[1] * p[1], carter: carterConstant(x, p, mu2, hole), mu2 };
+}
+
+/**
+ * Carter's constant Q of the geodesic through `x` with covariant momentum `p` and squared rest
+ * mass `mu2` (0 for light), in a hole's own frame: the formula of `constantsOfMotion`, alone,
+ * for a caller that knows mu2 (the GLSL chunk has the same function). Bardeen, Press and
+ * Teukolsky 1972, eq 2.8, in the form without a pole on the axis derived above.
+ */
+export function carterConstant(x: Vec3, p: Vec4, mu2: number, hole: KerrHole): number {
   const a = hole.a;
   const r = Math.max(ksRadius(x, a), KERR_R_FLOOR * hole.mass);
   const energy = -p[0];
-  const lz = x[0] * p[2] - x[1] * p[1];
   const c = r > 0 ? Math.min(1, Math.max(-1, x[2] / r)) : 0;
   const pp = p[1] * p[1] + p[2] * p[2];
-  const carter =
-    c * c * (r * r + a * a) * pp - 2 * x[2] * (x[0] * p[1] + x[1] * p[2]) * p[3] + (r * r - x[2] * x[2]) * p[3] * p[3] + c * c * a * a * (mu2 - energy * energy);
-  return { energy, lz, carter, mu2 };
+  return c * c * (r * r + a * a) * pp - 2 * x[2] * (x[0] * p[1] + x[1] * p[2]) * p[3] + (r * r - x[2] * x[2]) * p[3] * p[3] + c * c * a * a * (mu2 - energy * energy);
+}
+
+/**
+ * The radial potential of a Kerr geodesic, R(r) = [E (r^2 + a^2) - a L]^2
+ * - Delta [mu^2 r^2 + (L - a E)^2 + Q], Delta = r^2 - 2 M r + a^2 (Bardeen, Press and Teukolsky
+ * 1972, eq 2.9; Carter 1968): (Sigma dr/dlambda)^2 = R(r), so a geodesic moves only where R >= 0
+ * and turns where R = 0. E, L = L_z and Q as `constantsOfMotion` gives them; mu2 0 for light.
+ */
+export function radialPotential(r: number, energy: number, lz: number, carter: number, mu2: number, hole: KerrHole): number {
+  const a = hole.a;
+  const w = energy * (r * r + a * a) - a * lz;
+  const k = lz - a * energy;
+  return w * w - (r * r - 2 * hole.mass * r + a * a) * (mu2 * r * r + k * k + carter);
 }

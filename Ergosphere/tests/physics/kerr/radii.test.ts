@@ -213,9 +213,10 @@ describe('the edge of the shadow', () => {
 });
 
 describe('weak-field bending and capture', () => {
-  it('is 4M/b + (15 pi/4)(M/b)^2', () => {
-    // Keeton and Petters 2005, arXiv:gr-qc/0511019, eq 25: A1 = 4, A2 = 15 pi / 4.
-    expect(weakDeflection(1000, 1)).toBeCloseTo(4e-3 + (15 * Math.PI) / 4e6, 15);
+  it('is 4M/b + (15 pi/4)(M/b)^2 + (128/3)(M/b)^3', () => {
+    // Keeton and Petters 2005, arXiv:gr-qc/0511019, eq 25: A1 = 4, A2 = 15 pi / 4, A3 = 128/3
+    // (Rev 2 added the third term).
+    expect(weakDeflection(1000, 1)).toBeCloseTo(4e-3 + (15 * Math.PI) / 4e6 + 128 / 3e9, 15);
     expect(weakDeflection(1e9, 1) * 1e9).toBeCloseTo(4, 6);
     expect(Number.isFinite(weakDeflection(0, 1))).toBe(true);
   });
@@ -234,5 +235,48 @@ describe('weak-field bending and capture', () => {
     // With spin, a prograde arrival must come closer than a retrograde one.
     const k = kerrHole(1, 0.9);
     expect(captureImpactParameter(0.3, k, 1)).toBeLessThan(captureImpactParameter(0.3, k, -1));
+  });
+});
+
+describe('the shadow seen near the axis (Rev 2)', () => {
+  it('ends where the curve meets the screen axis, so its width tends to the polar one', () => {
+    // Seen down the axis the edge is a circle of radius sqrt(eta + a^2) at lambda = 0
+    // (Gralla and Lupsasca, arXiv:1910.12873, eq 61): 9.832 M across at a = 0.9 M. Before Rev 2
+    // the curve kept the equatorial orbits as its ends, whose alpha = -lambda / sin(i) ran to
+    // 554 M across at one degree off the axis (the editor's width; Codex review).
+    const h = kerrHole(1, 0.9);
+    const width = (deg: number): { w: number; t: number; ends: number } => {
+      const c = shadowCurve(h, (deg * Math.PI) / 180, 65);
+      let lo = Infinity;
+      let hi = -Infinity;
+      let top = 0;
+      for (const [al, be] of c) {
+        lo = Math.min(lo, al);
+        hi = Math.max(hi, al);
+        top = Math.max(top, be);
+        expect(Number.isFinite(al) && Number.isFinite(be)).toBe(true);
+      }
+      return { w: hi - lo, t: 2 * top, ends: Math.max(c[0]![1], c[c.length - 1]![1]) };
+    };
+    const polar = width(0).w;
+    expect(polar).toBeCloseTo(9.832, 3);
+    for (const deg of [1e-5, 0.01, 1, 5]) {
+      const { w, t, ends } = width(deg);
+      expect(Math.abs(w / polar - 1)).toBeLessThan(2e-3);
+      expect(Math.abs(t / polar - 1)).toBeLessThan(2e-3);
+      expect(ends).toBeLessThan(1e-2);
+    }
+    // Every point lies on the curve: beta^2 = eta + a^2 cos^2 i - lambda^2 cot^2 i >= 0 held,
+    // and the width changes smoothly towards edge-on, where it is 9.677 M (measured; the
+    // prograde and retrograde edges of BPT's orbits, -lambda at each end).
+    let prev = polar;
+    for (const deg of [10, 30, 60, 80, 90]) {
+      const { w, ends } = width(deg);
+      expect(w).toBeLessThanOrEqual(prev + 1e-9);
+      expect(ends).toBeLessThan(1e-5);
+      prev = w;
+    }
+    expect(width(90).w).toBeCloseTo(photonOrbitImpact(h, 1) - photonOrbitImpact(h, -1), 9);
+    expect(width(179).w).toBeCloseTo(width(1).w, 9);
   });
 });

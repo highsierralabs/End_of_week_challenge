@@ -39,7 +39,7 @@ describe('the Kerr notes', () => {
     expect(iscoRadius(still, 1)).toBeCloseTo(6, 12);
     expect(iscoRadius(fast, -1)).toBeCloseTo(9, 12);
     expect(text).toContain('to 9 M');
-    expect(weakDeflection(30, 1)).toBeCloseTo(0.146, 3);
-    expect(text).toContain('about 0.146 radians');
+    expect(weakDeflection(30, 1)).toBeCloseTo(0.148, 4);
+    expect(text).toContain('about 0.1480 radians');
   });
 });

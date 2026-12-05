@@ -17,6 +17,7 @@ const BPT_1972: Source = {
 const GRALLA_GEODESICS: Source = { cite: 'Gralla and Lupsasca 2020a', where: 'Physical Review D 101, 044032', doi: '10.1103/PhysRevD.101.044032', arxiv: '1910.12881' };
 const GRALLA_LENSING: Source = { cite: 'Gralla and Lupsasca 2020b', where: 'Physical Review D 101, 044031', doi: '10.1103/PhysRevD.101.044031', arxiv: '1910.12873' };
 const BELOBORODOV_2002: Source = { cite: 'Beloborodov 2002', where: 'Astrophysical Journal 566, L85', doi: '10.1086/339511', arxiv: 'astro-ph/0201117' };
+const CARLSON_1995: Source = { cite: 'Carlson 1995', where: 'Numerical Algorithms 10, 13', arxiv: 'math/9409227' };
 const KEETON_PETTERS_2005: Source = { cite: 'Keeton and Petters 2005', where: 'Physical Review D 72, 104006', doi: '10.1103/PhysRevD.72.104006', arxiv: 'gr-qc/0511019' };
 
 export const notes: PhysicsNote[] = [
@@ -109,10 +110,10 @@ export const notes: PhysicsNote[] = [
     title: 'Light that passes far from the hole',
     order: 50,
     body: [
-      'Most of the picture is sky whose light never comes near the hole. For those rays the full calculation is skipped and the light is turned by a simple formula: an angle of 4 M divided by the distance at which the ray passes, plus one correction term.',
-      'At 30 M, the nearest this shortcut is used on a desktop GPU, it bends light by about 0.146 radians where the full calculation gives about 0.148: about 1 percent too little. Farther out it is better still.',
+      'Most of the picture is sky whose light never comes near the hole. For those rays the full calculation is skipped and the light is turned by a simple formula: an angle of 4 M divided by the distance at which the ray passes, plus two correction terms.',
+      'At 30 M, the nearest this shortcut is used on a desktop GPU, it bends light by about 0.1480 radians where the full calculation gives about 0.1482: about 0.2 percent too little. Farther out it is better still.',
     ].join('\n\n'),
-    approximations: ['Rays that stay beyond the far limit (20 to 40 M, by quality tier) are bent by a two-term formula, about 1 percent short at 30 M.', 'That formula ignores the hole\'s spin.'],
+    approximations: ['Rays that stay beyond the far limit (20 to 40 M, by quality tier) are bent by a three-term formula, about 0.2 percent short at 30 M.', 'That formula ignores the hole\'s spin.'],
     sources: [KEETON_PETTERS_2005],
   },
   {
@@ -121,13 +122,13 @@ export const notes: PhysicsNote[] = [
     title: 'Bodies and gas drawn near a hole',
     order: 60,
     body: [
-      'Stars, planets and gas that are not traced ray by ray are drawn as ordinary shapes. Near a hole their light is bent on its way to you, so each is moved to where its light actually arrives from, using a short formula for light bending around a hole with no spin.',
-      'Compared with rays followed exactly, that formula puts an object at 4 M or farther within about half a percent of the right distance from the hole\'s centre on your screen. It gives only the first, most direct image: the fainter second image on the other side of the hole, and anything closer than 4 M, appear only for bodies that are fully ray traced.',
+      'Stars, planets and gas that are not traced ray by ray are drawn as ordinary shapes. Near a hole their light is bent on its way to you, so each is moved to where its light actually arrives from, found from the exact path of light around a hole with no spin. That covers things close to the hole and stars far behind it alike; far away it becomes the ordinary lens equation of astronomy.',
+      'For a hole with no spin it is exact; for a spinning hole it is off by about the spin\'s share of the bending. It gives only the first, most direct image: the fainter second image on the other side of the hole, and anything closer than 4 M, appear only for bodies that are fully ray traced.',
     ].join('\n\n'),
     approximations: [
-      'Rasterized bodies and gas near a hole are placed by a formula for a hole with no spin, good to about half a percent in position outside 4 M.',
+      'Rasterized bodies and gas near a hole are placed as if the hole had no spin.',
       'Only their first image is drawn; inside 4 M they are drawn as if at 4 M.',
     ],
-    sources: [BELOBORODOV_2002],
+    sources: [BELOBORODOV_2002, CARLSON_1995],
   },
 ];

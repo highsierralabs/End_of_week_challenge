@@ -11,7 +11,8 @@
 // a guarded argument, because one NaN texel spreads through bloom to the whole screen.
 import { MAX_HOLES } from '../../contracts/physics';
 import { KERR_R_FLOOR } from './field';
-import { LENSMAP_MIN_RADIUS_M } from './lensmap';
+import { LENSMAP_MIN_RADIUS_M, LENSMAP_SIGMA_MAX } from './lensmap';
+import { SWEEP_CRITICAL_B, SWEEP_GAUSS_NODES, SWEEP_GAUSS_WEIGHTS, SWEEP_PHOTON_U } from './sweep';
 
 /** A number as a GLSL float literal. */
 const glslFloat = (x: number): string => {
@@ -205,6 +206,25 @@ float properTimeRate(vec3 x, vec3 v, float mass, float a) {
   return sqrt(max(1.0 - dot(v, v) - 2.0 * H * L * L, 0.0));
 }
 
+// Carter's constant Q of the geodesic through x with covariant momentum p and squared rest mass
+// mu2 (0 for light), in a hole's own frame (Bardeen, Press and Teukolsky 1972, eq 2.8, in the
+// form without a pole on the axis derived beside the TypeScript constantsOfMotion).
+float carterConstant(vec3 x, vec4 p, float mu2, float mass, float a) {
+  float r = max(ksRadius(x, a), KERR_R_FLOOR * mass);
+  float energy = -p.x;
+  float c = r > 0.0 ? clamp(x.z / r, -1.0, 1.0) : 0.0;
+  float pp = p.y * p.y + p.z * p.z;
+  return c * c * (r * r + a * a) * pp - 2.0 * x.z * (x.x * p.y + x.y * p.z) * p.w + (r * r - x.z * x.z) * p.w * p.w + c * c * a * a * (mu2 - energy * energy);
+}
+
+// The radial potential R(r) = [E (r^2 + a^2) - a L]^2 - Delta [mu^2 r^2 + (L - a E)^2 + Q]
+// (Bardeen, Press and Teukolsky 1972, eq 2.9): a geodesic moves where R >= 0, turns where R = 0.
+float radialPotential(float r, float energy, float lz, float carter, float mu2, float mass, float a) {
+  float w = energy * (r * r + a * a) - a * lz;
+  float k = lz - a * energy;
+  return w * w - (r * r - 2.0 * mass * r + a * a) * (mu2 * r * r + k * k + carter);
+}
+
 // The radii below are Bardeen, Press and Teukolsky 1972 (ApJ 178, 347), eqs 2.6, 2.7, 2.18,
 // 2.21 and 2.16. sense is +1.0 for an orbit turning anticlockwise seen from +z, -1.0 clockwise.
 float horizonRadius(float mass, float a) {
@@ -243,10 +263,11 @@ float circularOmega(float r, float mass, float a, float sense) {
   return kepler > 0.0 ? sense * m / kepler : 0.0;
 }
 
-// 4 M/b + (15 pi/4)(M/b)^2 (Keeton and Petters 2005, arXiv:gr-qc/0511019, eq 25). Radians.
+// 4 M/b + (15 pi/4)(M/b)^2 + (128/3)(M/b)^3 (Keeton and Petters 2005, arXiv:gr-qc/0511019,
+// eqs 24 and 25). Radians.
 float weakDeflection(float b, float mass) {
   float u = min(1.0, max(mass, 0.0) / max(abs(b), 1.0e-30));
-  return 4.0 * u + 11.780972450961723 * u * u;
+  return u * (4.0 + u * (11.780972450961723 + u * 42.666666666666667));
 }
 
 // The covariant momentum of the photon an observer sees arriving from the given direction
@@ -262,8 +283,9 @@ vec4 photonMomentum(mat4 lower, vec3 direction) {
 
 export const LENSMAP_CHUNK = `
 // ---- chunk lensmap: where the first image of a point near a hole appears (plan T02) ----
-// Beloborodov 2002 (ApJ 566, L85, arXiv:astro-ph/0201117), eqs 1 and 10. No spin, first image
-// only, radii of at least 4 M. See lensmap.ts.
+// Beloborodov 2002 (ApJ 566, L85, arXiv:astro-ph/0201117), eqs 1 and 10, and since Rev 2 the
+// exact sweep of sweep.ts for lensmapApparent. No spin, first image only, radii of at least 4 M.
+// See lensmap.ts.
 const float LENSMAP_MIN_RADIUS_M = ${glslFloat(LENSMAP_MIN_RADIUS_M)};
 
 float lensmapEmissionAngle(float radius, float psi, float mass) {
@@ -287,37 +309,151 @@ bool lensmapValid(float radius, float mass) {
   return radius >= LENSMAP_MIN_RADIUS_M * mass;
 }
 
+// The exact sweep of a ray round a hole without spin, in units of the mass (sweep.ts). The
+// tolerances of the loops are Float32's; the algorithms are the TypeScript ones.
+const float SWEEP_CRITICAL_B = ${glslFloat(SWEEP_CRITICAL_B)};
+const float SWEEP_PHOTON_U = ${glslFloat(SWEEP_PHOTON_U)};
+const float LENSMAP_SIGMA_MAX = ${glslFloat(LENSMAP_SIGMA_MAX)};
+const float SWEEP_GAUSS_NODES[8] = float[8](${SWEEP_GAUSS_NODES.map(glslFloat).join(', ')});
+const float SWEEP_GAUSS_WEIGHTS[8] = float[8](${SWEEP_GAUSS_WEIGHTS.map(glslFloat).join(', ')});
+
+// Carlson's R_F by duplication and the fifth-order series (Carlson 1995, arXiv:math/9409227).
+float carlsonRF(float x0, float y0, float z0) {
+  float x = max(x0, 0.0);
+  float y = max(y0, 0.0);
+  float z = max(z0, 0.0);
+  float A = (x + y + z) / 3.0;
+  for (int i = 0; i < 40; i++) {
+    if (!(A > 0.0)) return 1.0e30;
+    float dev = max(max(abs(A - x), abs(A - y)), abs(A - z));
+    if (dev < 2.5e-3 * A) break;
+    float sx = sqrt(max(x, 0.0));
+    float sy = sqrt(max(y, 0.0));
+    float sz = sqrt(max(z, 0.0));
+    float lam = sx * sy + sy * sz + sz * sx;
+    x = 0.25 * (x + lam);
+    y = 0.25 * (y + lam);
+    z = 0.25 * (z + lam);
+    A = (x + y + z) / 3.0;
+  }
+  float X = 1.0 - x / A;
+  float Y = 1.0 - y / A;
+  float Z = -(X + Y);
+  float E2 = X * Y - Z * Z;
+  float E3 = X * Y * Z;
+  return (1.0 - E2 / 10.0 + E3 / 14.0 + E2 * E2 / 24.0 - 3.0 * E2 * E3 / 44.0) * inversesqrt(A);
+}
+
+void sweepRoots(float u2, out float u1, out float u3) {
+  float p = u2 - 0.5;
+  u3 = 0.5 * (-p + sqrt(max(p * p - 4.0 * p * u2, 0.0)));
+  u1 = u3 > 0.0 ? p * u2 / u3 : 0.0;
+}
+
+float sweepCarlson(float y, float x, float u2) {
+  float d = x - y;
+  if (!(d > 0.0)) return 0.0;
+  float u1;
+  float u3;
+  sweepRoots(u2, u1, u3);
+  float X1 = sqrt(max(x - u1, 0.0));
+  float X2 = sqrt(max(u2 - x, 0.0));
+  float X3 = sqrt(max(u3 - x, 0.0));
+  float Y1 = sqrt(max(y - u1, 0.0));
+  float Y2 = sqrt(max(u2 - y, 0.0));
+  float Y3 = sqrt(max(u3 - y, 0.0));
+  float U12 = (X1 * X2 * Y3 + Y1 * Y2 * X3) / d;
+  float U13 = (X1 * X3 * Y2 + Y1 * Y3 * X2) / d;
+  float U23 = (X2 * X3 * Y1 + Y2 * Y3 * X1) / d;
+  return 2.0 * carlsonRF(2.0 * U12 * U12, 2.0 * U13 * U13, 2.0 * U23 * U23);
+}
+
+float sweepQuadrature(float y, float x, float b) {
+  float hw = 0.5 * (x - y);
+  if (!(hw > 0.0)) return 0.0;
+  float mid = 0.5 * (x + y);
+  float sum = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float t = hw * SWEEP_GAUSS_NODES[i];
+    float ua = mid + t;
+    float ub = mid - t;
+    sum += SWEEP_GAUSS_WEIGHTS[i] * (inversesqrt(max(1.0 - b * b * ua * ua * (1.0 - 2.0 * ua), 1.0e-30)) + inversesqrt(max(1.0 - b * b * ub * ub * (1.0 - 2.0 * ub), 1.0e-30)));
+  }
+  return b * hw * sum;
+}
+
+float lensmapSweep(float sigma, float uLo, float uHi) {
+  if (sigma <= 1.0) return sweepQuadrature(uLo, uHi, max(sigma, 0.0) * SWEEP_CRITICAL_B);
+  if (sigma <= 2.0) return sweepCarlson(uLo, uHi, SWEEP_PHOTON_U + (sigma - 1.0) * (uHi - SWEEP_PHOTON_U));
+  float u2 = uHi + (min(sigma, LENSMAP_SIGMA_MAX) - 2.0) * (SWEEP_PHOTON_U - uHi);
+  return sweepCarlson(uLo, u2, u2) + sweepCarlson(uHi, u2, u2);
+}
+
+float lensmapSweepImpact(float sigma, float uHi) {
+  if (sigma <= 1.0) return max(sigma, 0.0) * SWEEP_CRITICAL_B;
+  float u2 = sigma <= 2.0 ? SWEEP_PHOTON_U + (sigma - 1.0) * (uHi - SWEEP_PHOTON_U) : uHi + (min(sigma, LENSMAP_SIGMA_MAX) - 2.0) * (SWEEP_PHOTON_U - uHi);
+  return inversesqrt(max(u2 * u2 * (1.0 - 2.0 * u2), 1.0e-30));
+}
+
+float lensmapSolveSweep(float phi, float uLo, float uHi) {
+  float lo = 0.0;
+  float hi = LENSMAP_SIGMA_MAX;
+  float flo = -phi;
+  float fhi = lensmapSweep(hi, uLo, uHi) - phi;
+  if (!(flo < 0.0)) return 0.0;
+  if (!(fhi > 0.0)) return hi;
+  float side = 0.0;
+  float s = 0.5 * (lo + hi);
+  for (int i = 0; i < 64; i++) {
+    float den = fhi - flo;
+    s = den > 0.0 ? (lo * fhi - hi * flo) / den : 0.5 * (lo + hi);
+    if (!(s > lo && s < hi)) s = 0.5 * (lo + hi);
+    float fs = lensmapSweep(s, uLo, uHi) - phi;
+    if (fs < 0.0) {
+      lo = s;
+      flo = fs;
+      if (side < 0.0) fhi *= 0.5;
+      side = -1.0;
+    } else {
+      hi = s;
+      fhi = fs;
+      if (side > 0.0) flo *= 0.5;
+      side = 1.0;
+    }
+    if (!(abs(fs) > 1.0e-6) || hi - lo < 1.0e-6) break;
+  }
+  return s;
+}
+
 // Where to draw a point so that straight-line perspective puts it where its first lensed image
-// is. point and camera are relative to the hole; so is the result.
+// is. point and camera are relative to the hole; so is the result. See lensmapApparentInto.
 vec3 lensmapApparent(vec3 point, vec3 camera, float mass) {
   float R = length(point);
   float D = length(camera);
   if (!(R > 0.0) || !(D > 0.0) || !(mass > 0.0)) return point;
-  vec3 np = point / R;
   vec3 nc = camera / D;
-  float cosPsi = clamp(dot(np, nc), -1.0, 1.0);
-  vec3 perp = np - nc * cosPsi;
-  float pn = length(perp);
-  if (!(pn > 1.0e-6)) return point;
-  vec3 side = perp / pn;
-  float sinHalf = cosPsi > -0.5 ? pn / sqrt(max(2.0 * (1.0 + cosPsi), 1.0e-30)) : sqrt(max(0.5 * (1.0 - cosPsi), 0.0));
-  float cosHalf = sqrt(max(0.5 * (1.0 + cosPsi), 0.0));
-
-  float Dc = max(D, LENSMAP_MIN_RADIUS_M * mass);
-  float sD = sqrt(max(1.0 - 2.0 * mass / Dc, 1.0e-30));
-  float sA = 0.0;
-  float sHalfD = 0.0;
-  for (int i = 0; i < 6; i++) {
-    float cHalfD = sqrt(max(1.0 - sHalfD * sHalfD, 0.0));
-    float cSum = max(0.0, cosHalf * cHalfD - sinHalf * sHalfD);
-    float sSum = cSum > 0.0 ? min(1.0, sinHalf * cHalfD + cosHalf * sHalfD) : 1.0;
-    float b = lensmapImpactHalf(R, sSum, cSum, mass);
-    sA = min(1.0, (b / Dc) * sD);
-    float cA = sqrt(max(1.0 - sA * sA, 0.0));
-    sHalfD = min(1.0, sA / sqrt(max(2.0 * (1.0 + cA), 1.0e-30)) / sD);
+  float cosPsi = clamp(dot(point, nc) / R, -1.0, 1.0);
+  vec3 side = point / R - nc * cosPsi;
+  float pn = length(side);
+  if (pn > 1.0e-12) {
+    side /= pn;
+  } else if (cosPsi > 0.0) {
+    return point;
+  } else {
+    vec3 an = abs(nc);
+    vec3 axis = an.x <= an.y && an.x <= an.z ? vec3(1.0, 0.0, 0.0) : (an.y <= an.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+    side = normalize(cross(nc, axis));
   }
-  vec3 dir = -sqrt(max(1.0 - sA * sA, 0.0)) * nc + sA * side;
-  return camera + dir * length(point - camera);
+  float phi = atan(pn, cosPsi);
+  float rh = max(R / mass, LENSMAP_MIN_RADIUS_M);
+  float dh = max(D / mass, LENSMAP_MIN_RADIUS_M);
+  float uLo = 1.0 / max(rh, dh);
+  float uHi = 1.0 / min(rh, dh);
+  float sigma = lensmapSolveSweep(phi, uLo, uHi);
+  float b = lensmapSweepImpact(sigma, uHi);
+  float sA = min(1.0, (b / dh) * sqrt(max(1.0 - 2.0 / dh, 0.0)));
+  float cA = (sigma <= 2.0 && dh < rh ? -1.0 : 1.0) * sqrt(max(1.0 - sA * sA, 0.0));
+  return camera + (sA * side - cA * nc) * length(point - camera);
 }
 // ---- end of chunk lensmap ----
 `;
@@ -325,13 +461,13 @@ vec3 lensmapApparent(vec3 point, vec3 camera, float mass) {
 /** RGBA texels of input per case of the self-test. */
 export const KERR_SELF_TEST_INPUT_WIDTH = 4;
 /** RGBA texels of output per case, over all parts. */
-export const KERR_SELF_TEST_OUTPUT_WIDTH = 10;
+export const KERR_SELF_TEST_OUTPUT_WIDTH = 12;
 /**
  * The self-test runs as three programs from the one source, because a draw has at most four
  * outputs: the define KERR_SELF_TEST_PART selects the part, and each part writes this many
  * outputs. Part 2 is the only one that reads the hole uniforms.
  */
-export const KERR_SELF_TEST_PARTS: readonly number[] = [4, 4, 2];
+export const KERR_SELF_TEST_PARTS: readonly number[] = [4, 4, 4];
 
 /**
  * The fragment shader of the GPU self-test (architecture.md section 10), written for the
@@ -350,10 +486,8 @@ precision highp int;
 
 layout(location = 0) out vec4 o_0;
 layout(location = 1) out vec4 o_1;
-#if KERR_SELF_TEST_PART < 2
 layout(location = 2) out vec4 o_2;
 layout(location = 3) out vec4 o_3;
-#endif
 
 void main() {
   vec4 i0 = selfTestInput(0);
@@ -397,6 +531,14 @@ void main() {
   geodesicRhsHoles(x, p, dx, dp);
   o_0 = dx;
   o_1 = vec4(dp, hamiltonianHoles(x, p));
+  // Carter's constant and the radial potential of the case's own hole, for a body (mu2 = 0.5,
+  // so that the r^4 terms of R do not cancel at E = 1) and for light, at the point's radius.
+  float lz = x.x * p.z - x.y * p.y;
+  float qBody = carterConstant(x, p, 0.5, mass, a);
+  float qLight = carterConstant(x, p, 0.0, mass, a);
+  float rr = max(ksRadius(x, a), KERR_R_FLOOR * mass);
+  o_2 = vec4(qBody, qLight, lz, -p.x);
+  o_3 = vec4(radialPotential(rr, -p.x, lz, qBody, 0.5, mass, a), radialPotential(rr, -p.x, lz, qLight, 0.0, mass, a), 0.0, 0.0);
 #endif
 }
 `;

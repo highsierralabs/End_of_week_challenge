@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createRng, type Vec3, type Vec4 } from '../../../src/contracts/math';
 import { type HoleParams } from '../../../src/contracts/physics';
 import {
+  carterConstant,
   constantsOfMotion,
   createGeodesicStepper,
   geodesicRhs,
@@ -17,6 +18,8 @@ import {
   photonMomentum,
   photonOrbitImpact,
   photonOrbitRadius,
+  photonShell,
+  radialPotential,
   sliceObserver,
   weakDeflection,
   type KerrHole,
@@ -122,19 +125,19 @@ describe('light bending far from the hole', () => {
     expect((farther.angle * farther.b) / 4).toBeCloseTo(1 + (15 * Math.PI) / 16 / farther.b + 32 / 3 / (farther.b * farther.b), 8);
   });
 
-  it('is within 2 milliradians of the second-order formula at 30 M, and matches the series to sixth order', () => {
+  it('is within a third of a milliradian of the third-order formula at 30 M, and matches the series to sixth order', () => {
     // The same eq 25: A3 = 128/3, A4 = 3465 pi/64, A5 = 3584/5, A6 = 255255 pi/256.
-    // `weakDeflection` keeps two terms; at b = 30 M what it leaves out is 1.6 mrad + 0.2 mrad,
-    // about 1.2 percent of the 0.148 rad bend. The lens pass takes this shortcut beyond the
-    // tier's far limit (20 to 40 M).
+    // `weakDeflection` keeps three terms (since Rev 2); at b = 30 M what it leaves out is about
+    // 0.21 + 0.03 mrad, 0.17 percent of the 0.148 rad bend. The lens pass takes this shortcut
+    // beyond the tier's far limit (20 to 40 M).
     const { b, angle } = bend(30);
     const u = 1 / b;
     const series = 4 * u + ((15 * Math.PI) / 4) * u * u + (128 / 3) * u ** 3 + ((3465 * Math.PI) / 64) * u ** 4 + (3584 / 5) * u ** 5 + ((255255 * Math.PI) / 256) * u ** 6;
     expect(angle).toBeCloseTo(series, 5);
     const error = angle - weakDeflection(b, 1);
-    expect(error).toBeGreaterThan(1.5e-3);
-    expect(error).toBeLessThan(2e-3);
-    expect(error / angle).toBeLessThan(0.013);
+    expect(error).toBeGreaterThan(2e-4);
+    expect(error).toBeLessThan(3e-4);
+    expect(error / angle).toBeLessThan(0.002);
   });
 });
 
@@ -261,5 +264,59 @@ describe('several holes superposed', () => {
     }
     for (let i = 0; i < 4; i++) expect(all.dx[i]! - flat.dx[i]!).toBeCloseTo(sum[i]!, 14);
     for (let i = 0; i < 3; i++) expect(all.dp[i]).toBeCloseTo(sum[4 + i]!, 14);
+  });
+});
+
+describe('Carter\'s constant and the radial potential (Rev 2)', () => {
+  it('are those of constantsOfMotion, and R is (Sigma dr/dlambda)^2 along a geodesic', () => {
+    // R(r) = [E (r^2 + a^2) - a L]^2 - Delta [mu^2 r^2 + (L - a E)^2 + Q] (Bardeen, Press and
+    // Teukolsky 1972, eq 2.9), with Sigma dr/dlambda = +- sqrt(R), Sigma = r^2 + a^2 cos^2(theta)
+    // (their eq 2.9 again). dr/dlambda from the Hamiltonian flow, by r's gradient: r is the
+    // Kerr-Schild radius, which is Boyer-Lindquist r.
+    const rng = createRng(7);
+    let worst = 0;
+    for (let n = 0; n < 200; n++) {
+      const chi = 0.998 * (2 * rng.next() - 1);
+      const hole = kerrHole(1, chi);
+      const x: Vec3 = [20 * rng.next() - 10, 20 * rng.next() - 10, 20 * rng.next() - 10];
+      const p: Vec4 = [-(0.9 + 0.3 * rng.next()), rng.next() - 0.5, rng.next() - 0.5, rng.next() - 0.5];
+      const c = constantsOfMotion(x, p, hole);
+      expect(carterConstant(x, p, c.mu2, hole)).toBe(c.carter);
+      const r = ksRadius(x, hole.a);
+      if (r < 2.5) continue;
+      // dr/dlambda = grad r . dx/dlambda, by a central difference of ksRadius.
+      const { dx } = geodesicRhs(x, p, hole);
+      const h = 1e-6;
+      let dr = 0;
+      for (let k = 0; k < 3; k++) {
+        const xp = [x[0], x[1], x[2]];
+        const xm = [x[0], x[1], x[2]];
+        xp[k]! += h;
+        xm[k]! -= h;
+        dr += ((ksRadius(xp as unknown as Vec3, hole.a) - ksRadius(xm as unknown as Vec3, hole.a)) / (2 * h)) * dx[k + 1]!;
+      }
+      const ct = x[2] / r;
+      const sigma = r * r + hole.a * hole.a * ct * ct;
+      const R = radialPotential(r, c.energy, c.lz, c.carter, c.mu2, hole);
+      const want = (sigma * dr) ** 2;
+      worst = Math.max(worst, Math.abs(R - want) / Math.max(want, r ** 4 * c.energy ** 2));
+    }
+    expect(worst).toBeLessThan(1e-8);
+  });
+
+  it('vanishes with its slope on the spherical photon orbits', () => {
+    // A ray on the photon shell at radius r has lambda = L/E and eta = Q/E^2 from Gralla and
+    // Lupsasca (arXiv:1910.12881, eqs 107 and 109), the double root of R.
+    const hole = kerrHole(1, 0.9);
+    const lo = photonOrbitRadius(hole, 1);
+    const hi = photonOrbitRadius(hole, -1);
+    for (const t of [0.1, 0.5, 0.9]) {
+      const r = lo + (hi - lo) * t;
+      const { lambda, eta } = photonShell(r, hole);
+      const R = (s: number): number => radialPotential(s, 1, lambda, eta, 0, hole);
+      expect(Math.abs(R(r)) / r ** 4).toBeLessThan(1e-12);
+      expect(Math.abs((R(r + 1e-5) - R(r - 1e-5)) / 2e-5) / r ** 3).toBeLessThan(1e-8);
+      expect(R(r + 0.5)).toBeGreaterThan(0);
+    }
   });
 });

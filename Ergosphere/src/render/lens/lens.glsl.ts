@@ -226,8 +226,7 @@ vec3 lensFarSky(vec3 point, float back, vec3 v) {
       float sinB = p.b / p.R;
       float cos2B = clamp(1.0 - sinB * sinB, 0.0, 1.0);
       float grow = 1.0 + (mass / p.R) * sinB * sinB;
-      float u = min(mass / (b * grow), 0.25);
-      float halfBend = 0.5 * min(weakDeflection(b * grow, mass) + LENS_BEND_THIRD * u * u * u, 1.0);
+      float halfBend = 0.5 * min(weakDeflection(b * grow, mass), 1.0);
       float ss = clamp(sinB * grow - 0.5 * halfBend * (1.0 + cos2B), -1.0, 1.0);
       float cs = sqrt(max(1.0 - ss * ss, 0.0));
       vec2 sc = lensSinCos(halfBend);

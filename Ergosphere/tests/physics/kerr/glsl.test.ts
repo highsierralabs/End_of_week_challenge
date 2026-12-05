@@ -185,7 +185,7 @@ describe('the self-test table', () => {
     };
     const report = await runKerrSelfTest(fake);
     expect(registered).toEqual(['kerr', 'lensmap']);
-    expect(calls).toEqual([{ part: 0, outputs: 4, hasHoles: false }, { part: 1, outputs: 4, hasHoles: false }, { part: 2, outputs: 2, hasHoles: true }]);
+    expect(calls).toEqual([{ part: 0, outputs: 4, hasHoles: false }, { part: 1, outputs: 4, hasHoles: false }, { part: 2, outputs: 4, hasHoles: true }]);
     expect(report.pass).toBe(true);
     expect(report.count).toBe(KERR_SELF_TEST_CASES * KERR_SELF_TEST_OUTPUT_WIDTH * 4);
     expect(KERR_SELF_TEST_PARTS.reduce((s, n) => s + n, 0)).toBe(KERR_SELF_TEST_OUTPUT_WIDTH);

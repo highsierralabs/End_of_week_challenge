@@ -16,6 +16,7 @@ import { geodesicRhsInto, hamiltonianFrames, holeFrames } from './geodesic';
 import { createStepper, type OdeOptions, type OdeStepper } from './integrate';
 import { lowerTetrad, photonMomentum } from './observers';
 import { horizonRadius } from './radii';
+import { escapeSweep } from './sweep';
 
 /** A geodesic being integrated: state (t, x, y, z, p_x, p_y, p_z) with p_t fixed. */
 export interface GeodesicStepper {
@@ -105,10 +106,12 @@ export interface RayResult {
  * Trace the light that a camera sees arriving from `direction` (components along the camera
  * frame's right, up and forward legs) back to where it came from.
  *
- * The far end: beyond `farRadius` the remaining bend is added in closed form to first order in
- * M/R, delta = (2M/R) tan(alpha/2) for a ray leaving at angle alpha to the radial direction
- * (the linear expansion in Beloborodov 2002, arXiv:astro-ph/0201117, appendix:
- * psi = alpha + u (1 - cos alpha)/sin alpha with u = 2M/R).
+ * The far end: beyond `farRadius` the rest of the bend is added in closed form, the exact sweep
+ * to infinity of a ray past a mass without spin (`escapeSweep`, sweep.ts) with the ray's own
+ * impact parameter, the holes' total mass at their centre of mass. What it leaves out is the
+ * spin's share (of order a M / b^2) and, for several holes, their quadrupole. Before Rev 2 this
+ * was Beloborodov's first-order relation, which holds for a static observer's angle and not
+ * for the coordinate angle it was given: 4.8e-4 rad wrong at 45 degrees (found by plan T04).
  */
 export function traceRay(camera: RayCamera, direction: Vec3, holes: readonly HoleParams[], opts: TraceOptions = {}): RayResult {
   const frames = holeFrames(holes);
@@ -256,9 +259,15 @@ export function traceRay(camera: RayCamera, direction: Vec3, holes: readonly Hol
       const ca = Math.min(1, Math.max(-1, dx * nx + dyv * ny + dz * nz));
       const sa = Math.sqrt(1 - ca * ca);
       if (sa > 1e-12 && ca > -1 + 1e-12) {
-        const alpha = Math.acos(ca);
-        const total = alpha + ((2 * mTot) / R) * Math.tan(alpha / 2);
-        // The tangential unit vector, then the direction turned away from the radial one.
+        // The impact parameter b = |x cross p| / E from the conserved momentum about the
+        // holes' centre of mass, and the exact sweep from here to infinity of a ray with that b
+        // past their total mass (sweep.ts). The final direction is the radial one turned by
+        // that sweep towards where the ray is heading.
+        const ex = oy * y[6]! - oz * y[5]!;
+        const ey = oz * y[4]! - ox * y[6]!;
+        const ez = ox * y[5]! - oy * y[4]!;
+        const b = Math.hypot(ex, ey, ez) / Math.max(Math.abs(geo.pt), 1e-300);
+        const total = escapeSweep(R, b, mTot);
         const tx = (dx - ca * nx) / sa;
         const ty = (dyv - ca * ny) / sa;
         const tz = (dz - ca * nz) / sa;

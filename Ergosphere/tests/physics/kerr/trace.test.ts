@@ -191,3 +191,31 @@ describe('two holes', () => {
     expect(at(120).outcome).toBe('escaped');
   });
 });
+
+describe('the far end of a traced ray (Rev 2)', () => {
+  it('adds the rest of the bend exactly: the default far radius agrees with a ray followed a thousand times farther', () => {
+    // Before Rev 2 the closed-form tail was off by 4.8e-4 rad at 45 degrees (plan T04's
+    // finding). Now it is the exact sweep to infinity (sweep.ts), so stopping at 1,000 M or at
+    // 10^6 M must give the same direction; what is left is the spin's share of the tail, of
+    // order a M / b^2 at the far radius, and the integrator's own error.
+    const rows: string[] = [];
+    for (const chi of [0, 0.9]) {
+      const holes = [sceneHole(1, chi)];
+      const cam = cameraAt([0, 30, 4], holes);
+      let worst = 0;
+      for (const deg of [30, 45, 90, 135]) {
+        const theta = (deg * Math.PI) / 180;
+        const dir: Vec3 = [Math.sin(theta), 0, Math.cos(theta)];
+        const near = traceRay({ pos: cam.pos, tetrad: cam.frame.tetrad }, dir, holes, { rtol: 1e-12 });
+        const far = traceRay({ pos: cam.pos, tetrad: cam.frame.tetrad }, dir, holes, { rtol: 1e-12, farRadius: 1e6, maxSteps: 2_000_000 });
+        expect(near.outcome).toBe('escaped');
+        expect(far.outcome).toBe('escaped');
+        const d = Math.hypot(near.direction[0] - far.direction[0], near.direction[1] - far.direction[1], near.direction[2] - far.direction[2]);
+        rows.push(`chi ${chi}, ${deg} deg: ${d.toExponential(2)} rad`);
+        worst = Math.max(worst, d);
+      }
+      expect(worst).toBeLessThan(chi === 0 ? 1e-9 : 1e-8);
+    }
+    console.log(rows.join('\n'));
+  });
+});

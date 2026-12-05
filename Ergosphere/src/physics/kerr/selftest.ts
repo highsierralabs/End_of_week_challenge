@@ -11,8 +11,8 @@
 // `SelfTestRunner` interface, which the kit's `Gfx` satisfies.
 import { createRng, type Mat3, type Vec3, type Vec4 } from '../../contracts/math';
 import { type HoleParams } from '../../contracts/physics';
-import { createKerrField, kerrField, ksRadius, type HoleFrame, type KerrHole } from './field';
-import { geodesicAccel, geodesicRhs, geodesicRhsInto, hamiltonianFrames, properTimeRate } from './geodesic';
+import { KERR_R_FLOOR, createKerrField, kerrField, ksRadius, type HoleFrame, type KerrHole } from './field';
+import { carterConstant, geodesicAccel, geodesicRhs, geodesicRhsInto, hamiltonianFrames, properTimeRate, radialPotential } from './geodesic';
 import { KERR_CHUNK, KERR_SELF_TEST, KERR_SELF_TEST_INPUT_WIDTH, KERR_SELF_TEST_OUTPUT_WIDTH, KERR_SELF_TEST_PARTS, LENSMAP_CHUNK } from './kerr.glsl';
 import { lensmapApparent, lensmapEmissionAngle, lensmapImpact, lensmapValid } from './lensmap';
 import { circularOmega, ergosphereRadius, horizonRadius, iscoRadius, photonOrbitRadius, weakDeflection } from './radii';
@@ -92,7 +92,7 @@ function framesOf(u: KerrUniformData): HoleFrame[] {
 
 /**
  * What the shader must write: per case `KERR_SELF_TEST_OUTPUT_WIDTH` RGBA values, from the
- * Float64 reference. Part 0 writes outputs 0 to 3, part 1 outputs 4 to 7, part 2 outputs 8 and 9:
+ * Float64 reference. Part 0 writes outputs 0 to 3, part 1 outputs 4 to 7, part 2 outputs 8 to 11:
  *   0  dt, dx, dy, dz per unit affine parameter (geodesicRhs)
  *   1  dp_x, dp_y, dp_z (geodesicRhs), H (kerrField)
  *   2  geodesicAccel (3), properTimeRate
@@ -103,6 +103,8 @@ function framesOf(u: KerrUniformData): HoleFrame[] {
  *   7  photonMomentum with the identity as the frame: (1, -direction of v)
  *   8  dt, dx, dy, dz for the three superposed holes of `kerrSelfTestHoles` (geodesicRhsHoles)
  *   9  dp_x, dp_y, dp_z for them, and hamiltonianHoles
+ *  10  carterConstant of the case's hole for mu2 = 0.5 and 0, L_z, E (Rev 2)
+ *  11  radialPotential at the point's radius with those constants, mu2 = 0.5 and 0; 0, 0 (Rev 2)
  */
 export function kerrSelfTestExpected(inputs: Float32Array = kerrSelfTestInputs()): Float64Array {
   const cases = Math.floor(inputs.length / (KERR_SELF_TEST_INPUT_WIDTH * 4));
@@ -137,11 +139,18 @@ export function kerrSelfTestExpected(inputs: Float32Array = kerrSelfTestInputs()
       1, -d[0], -d[1], -d[2],
       0, 0, 0, 0,
       0, 0, 0, 0,
+      0, 0, 0, 0,
+      0, 0, 0, 0,
     ];
     state.set([0, x[0], x[1], x[2], p[1], p[2], p[3]]);
     geodesicRhsInto(rhsAll, state, p[0], frames);
     for (let j = 0; j < 7; j++) row[32 + j] = rhsAll[j]!;
     row[39] = hamiltonianFrames(x, p, frames);
+    const lz = x[0] * p[2] - x[1] * p[1];
+    const qBody = carterConstant(x, p, 0.5, hole);
+    const qLight = carterConstant(x, p, 0, hole);
+    const rr = Math.max(r, KERR_R_FLOOR * hole.mass);
+    row.splice(40, 8, qBody, qLight, lz, -p[0], radialPotential(rr, -p[0], lz, qBody, 0.5, hole), radialPotential(rr, -p[0], lz, qLight, 0, hole), 0, 0);
     out.set(row, n * KERR_SELF_TEST_OUTPUT_WIDTH * 4);
   }
   return out;

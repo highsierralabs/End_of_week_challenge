@@ -15,6 +15,7 @@ import {
   ksRadius,
   metricAt,
   metricDot,
+  isTimelikeVelocity,
   momentumFromVelocity,
   properTimeRate,
   velocityFromMomentum,
@@ -108,15 +109,35 @@ describe('geodesicAccel', () => {
     }
   });
 
-  it('never returns NaN, at the ring or for a velocity faster than light', () => {
+  it('never returns NaN, at the ring or for a velocity faster than light, except the momentum of an impossible velocity', () => {
     const hole = kerrHole(1, 0.9);
     for (const x of [[0.9, 0, 0], [0, 0, 0], [0, 0, 1e-9], [0.2, 0.2, 0]] as Vec3[]) {
       for (const v of [[0, 0, 0], [0.5, 0.5, 0.5], [3, 0, 0]] as Vec3[]) {
         for (const c of geodesicAccel(x, v, hole)) expect(Number.isFinite(c)).toBe(true);
         expect(Number.isFinite(properTimeRate(x, v, hole))).toBe(true);
-        for (const c of momentumFromVelocity(x, v, hole)) expect(Number.isFinite(c)).toBe(true);
+        // A velocity outside the light cone has no momentum: four NaNs, by design (Rev 2).
+        const ok = isTimelikeVelocity(x, v, hole);
+        expect(ok).toBe(properTimeRate(x, v, hole) > 0);
+        for (const c of momentumFromVelocity(x, v, hole)) expect(Number.isFinite(c)).toBe(ok);
       }
     }
+  });
+
+  it('gives no momentum, rather than a huge one, for a velocity no body can have', () => {
+    // The case of the review (Rev 2): a planet at 1.99 M from a unit hole without spin, inside
+    // the horizon, moving at (-0.3, 0.9, 0). There 1 - v^2 - 2H(1 + l.v)^2 < 0, and the
+    // floored normalisation used to give an energy of about 1e143.
+    const hole = kerrHole(1, 0);
+    const x: Vec3 = [1.99, 0, 0];
+    const v: Vec3 = [-0.3, 0.9, 0];
+    expect(isTimelikeVelocity(x, v, hole)).toBe(false);
+    for (const c of momentumFromVelocity(x, v, hole)) expect(c).toBeNaN();
+    // Just inside the light cone the momentum is finite and future-directed (E > 0 outside the ergosphere).
+    const slow: Vec3 = [0, 0.5, 0];
+    expect(isTimelikeVelocity([10, 0, 0], slow, hole)).toBe(true);
+    expect(-momentumFromVelocity([10, 0, 0], slow, hole)[0]).toBeGreaterThan(0);
+    // Light speed exactly: not a body.
+    expect(isTimelikeVelocity([1e9, 0, 0], [1, 0, 0], kerrHole(1e-9, 0))).toBe(false);
   });
 });
 
