@@ -1,15 +1,15 @@
 ---
 id: T04
 title: Lens pass, the relativistic ray march
-status: planned
+status: done
 milestone: first-version
-owner: unassigned
+owner: T04 builder (Claude Code subagent)
 owns:
   - src/render/lens/
   - tests/render/lens/
   - dev/lens.html
   - dev/lens.ts
-depends: [T00, T01, T02, T03]
+depends: [T00, T01, T02, T03, T06, T16]
 updated: 2026-12-04
 ---
 
@@ -74,6 +74,33 @@ by. First version: one hole, exact. The shader is written for `MAX_HOLES` from t
 `layer.ts` (the layer); `measure.ts`: `measureShadow(pixels, width, height)` returning the
 shadow's width and height in pixels, used by tests and by T17; a `debugView` setting.
 
+As built (2026-12-04), all in `src/render/lens/`:
+
+- `layer.ts`: `layers` (one `RenderLayerDef`, id `lens`, stage `lens`), `LENS_LAYER_ID`. It
+  writes colour at location 0 and, at location 1, the length of the ray's path to the first
+  opaque hit in render units (`LENS_SKY_DISTANCE` for sky). It reads `lensJitter(ctx)` (T06).
+- `constants.ts`: `LENS` (every tuned number), `LENS_DEBUG_VIEWS`, `LENS_OUTCOME`.
+- `debug.ts`: `setLensDebugView(view)`, `lensDebugView()`. Views: `steps`, `redshift`,
+  `distance`, `branch`, `nan`, `direction` (raw sky direction and outcome, for a float target),
+  `grid` (a lattice in place of the stars), `off`.
+- `measure.ts`: `measureShadow(pixels, width, height, { threshold, seedX, seedY })` gives
+  `width`, `height`, `minX`..`maxY`, `area`, `diameter` (from the area), `centerX`, `centerY`,
+  `clipped`; `pixelsPerM(distanceM, fovY, height)`. Measure a picture drawn with the debug view
+  `branch` or `grid`: against the star map the sky is as dark as the shadow.
+- `setup.ts`: `lensSetup(camera, holes, options)` (lens coordinates, Float64),
+  `packLensUniforms`, `lensUniformValues`, `lensToScene`.
+- `march.ts`: the Float64 mirror of the shader's ray logic: `lensRay(setup, x, y, { maxSteps })`
+  and its parts (`lensRayBase`, `lensFarSky`, `lensMarchWeight`, `lensMomentum`, `lensEntry`,
+  `lensStep`, `lensDoomed`, `lensCrossing`).
+- `scene.ts`: `packLensDisks`, `packLensSpheres`, `packLensFrames`, `diskLogExposure`,
+  `starLogExposure`, `skyLod`.
+- `shift.ts`: `bodyRedshift(camera, holes, pos, vel)`: the shift factor the lens pass gives a
+  body's light, for the bodies layer (T16) to use so that a star keeps its brightness at the
+  hand-over.
+- `notes.ts`: six notes under the feature `picture`.
+- `dev/lens.html`: the page; `window.lensDev` has `set`, `settle`, `capture`, `probe`, `compare`,
+  `shadow`, `badPixels`, `diskPairs`, `timing`, `burst`, `runChecks`.
+
 ## Checks
 
 - Node: `measureShadow` on synthetic images; uniform packing; the telescope and local set-ups
@@ -92,15 +119,61 @@ shadow's width and height in pixels, used by tests and by T17; a `debugView` set
 
 ## Progress
 
-- [ ] Layer skeleton, uniforms, both camera models
-- [ ] March with horizon and escape; sky sampling
-- [ ] Disk crossing and colour
-- [ ] Spheres
-- [ ] Weak-field shortcut and sub-pixel skip
-- [ ] Debug views and dev page
-- [ ] Accuracy against the reference; no-NaN sweeps
-- [ ] Performance measured
-- [ ] Notes
+- [x] Layer skeleton, uniforms, both camera models
+- [x] March with horizon and escape; sky sampling
+- [x] Disk crossing and colour
+- [x] Spheres
+- [x] Weak-field shortcut and sub-pixel skip
+- [x] Debug views and dev page
+- [x] Accuracy against the reference; no-NaN sweeps
+- [x] Performance measured
+- [x] Notes
+
+Measured on 2026-12-04. Node: `npm run check:task -- T04` passes (63 tests in 6 files). GPU:
+`dev/lens.html` driven by a Playwright script in headless Chromium on ANGLE Direct3D 11, a
+discrete desktop card (the page's `runChecks`, `timing` and `burst`).
+
+- Shadow, spin 0, from 1,000 M, in a 512 by 512 picture: diameter 10.3627 M from its area
+  (10.3636 by 10.3636 M box) against 2 sqrt(27) = 10.3923: 0.29 percent small. That is the
+  camera, not an error: the reference tracer puts the edge at 5.18065 M for the same camera,
+  which rides the time slices and so falls inwards at about 2M/r.
+- Shadow, spin 0.998, edge-on, from 1,000 M: edges at -2.127 and +6.982 M, height 10.364 M
+  (one pixel is 0.055 M); the reference at infinity is -2.111 and +6.997, height 10.392, and
+  0.3 percent less from 1,000 M. The mirror, by bisection: 6.975 and 2.119 against the
+  reference tracer's 6.974 and 2.107.
+- Shader against the reference tracer on 64 by 64 pixels (outcome; of those reaching the sky,
+  how many within 1e-3 rad; median error): spin 0 from 1,000 M 100 percent, 3,548 of 3,648,
+  4.0e-5; spin 0.998 edge-on 100 percent, 3,570 of 3,694, 3.7e-5; spin 0.9 at 60 degrees from
+  30 M 100 percent, 3,808 of 3,870, 3.0e-5; spin 0.998 tilted 35 degrees from 12 M 100
+  percent, 3,626 of 3,741, 9.0e-5; from inside the horizon (1.5 M, spin 0) 99.8 percent, 2,064
+  of 2,388, 3.1e-4; phone tier from 400 M 100 percent, 3,945 of 4,080, 1.1e-4. The rays outside
+  1e-3 graze the shadow and wind round the hole. Shader against its Float64 mirror: every
+  outcome the same, median difference 1e-7 rad.
+- Disk, spin 0.6, 75 degrees, 60 M, display view (total brightness): approaching over
+  receding side 30.67 at 8 M on screen (reference 30.68), 12.97 at 12 M (12.97), 7.63 at 17 M
+  (7.64), with the luminances themselves within 0.1 percent of the reference. (With the
+  visible band of a 4,500 K surface, as first built, the same three ratios were 346, 126 and
+  91, also matching the reference.)
+- Bad pixels (256 by 256, the `nan` view) at 1.01 r+, on the axis, in the equatorial plane,
+  inside the horizon with and without spin, from 1e7 M, and with two holes 24 M and 6 M apart: 0.
+- Lens pass at 2560 by 1440, full lens scale, a hole filling a third of the screen with its
+  disk: 2.5 to 3.0 ms by the GPU timer in four runs (2.6 to 3.2 ms by a blocking read after 21
+  draws); spin 0.998: 2.8 to 3.5 ms; a 40 M disk seen from 110 M: 2.0 to 2.5 ms; half scale:
+  0.7 to 0.9 ms; laptop tier 960 by 540: 0.6 ms; phone tier 206 by 458: 0.4 to 0.5 ms. The
+  plan's budget was 10 ms. Other agents' jobs shared the GPU; single readings of 5 to 12 ms
+  were seen while they ran and did not repeat.
+- Shader compile, uncached: 3.2 s for the one-hole program, 6.1 s for the several-hole one.
+- Closed form for rays that are not marched, against the reference: within 2.6e-4 rad beyond
+  30 M from 1,000 M and more; within 2.3e-3 at 20 M with full spin; within 4e-3 from 40 to 60 M
+  with a wide view.
+- Hand-over with the bodies layer (T16), a star of radius 1.3 M crossing the 30 M boundary
+  seen from 120 M at 1280 by 720, exposure locked: at rest, lit pixels 373 against 409, summed
+  tone-mapped luminance 323 against 336, peak 0.914 against 0.918, centre 6.4 pixels apart;
+  moving at its orbital speed (0.18 c, receding), summed luminance 233 against 336, because
+  the lens pass shifts the star's light and the bodies layer does not.
+
+Not done here: the smoke test's use of `measureShadow` (T17); a phone or an integrated GPU;
+Firefox and Safari; the several-hole picture against a reference (revision 2).
 
 ## Revisions
 
@@ -116,3 +189,93 @@ shadow's width and height in pixels, used by tests and by T17; a `debugView` set
   against the Float64 reference instead.
 - 2026-12-04. The disk is opaque and infinitely thin in the first version, so the march stops
   at the first crossing; no volume integration is needed for the picture to be correct.
+- 2026-12-04. Lens coordinates. The shader works in its own frame: origin on the one hole (or
+  the holes' centre of mass), axes turned so one hole's spin is +z, lengths in units of the
+  total hole mass. The CPU subtracts and rotates in Float64, so no scene coordinate reaches
+  GLSL whatever frame the pipeline chose, and the one-hole program calls `geodesicRhs` with no
+  rotation per step. The hit distance is scaled back to render units on output.
+- 2026-12-04. The march zone is a ball of 150 M (plus the holes' spread), not 1,000 M. In
+  Kerr-Schild coordinates a ray's path far out is straight to M b^3 / (4 R^4) radians, so a
+  camera outside the zone is carried to its edge along its own ray (the "telescope" model) and
+  a leaving ray is finished in closed form. The two camera models are one: a camera a hair
+  outside starts where a camera a hair inside stands (tested). The impact parameter is built
+  from the parts of the camera's legs at right angles to the line to the centre, so it keeps
+  its digits in Float32 from a million M and more.
+- 2026-12-04. Momentum at the zone's edge. With dx/dlambda = q - 2 H P l and |l| = 1, a ray of
+  coordinate direction v has q = -s v + 2 H P l, and the null condition gives exactly
+  s = 1/sqrt(1 - 2H(1 - (l.v)^2)), P = (1 - s l.v)/(1 - 2H). This build's own algebra.
+- 2026-12-04. Frame dragging on the way in. For a spinning hole the path of a photon on its way
+  out is not straight in these coordinates: its coordinate velocity has a sideways part
+  -(2 M a / r^2)(n x s). The entry point is moved by 2 M a (D - R)^2 / (R D^2) (n x s) and the
+  direction turned by 2 M a (1/R^2 - 1/D^2)(n x s). Found by comparing the entry state with an
+  integrated ray (0.013 M off without it at full spin, 2e-4 M with), then derived.
+- 2026-12-04. Closed form for a ray leaving a hole: psi = alpha + (M/R)(1 - cos alpha)^2
+  (2 + cos alpha)/sin alpha, with alpha the coordinate angle from the outward radial. Derived
+  from the first-order orbit u = sin(phi)/b + (M/b^2)(1 + cos^2 phi). It is not Beloborodov's
+  (2M/R) tan(alpha/2): that holds for the angle a static observer measures, and the two differ
+  by (M/R) sin(alpha) cos(alpha).
+- 2026-12-04. Closed form for a hole ahead: the camera's place on that same orbit, with the
+  conserved impact parameter b (1 + (M/R) sin^2 beta) in place of the coordinate one (without
+  that the arc sine near periastron is wrong by degrees), half of `weakDeflection` on each
+  asymptote, and the series' third term (128/3)(M/b)^3 added here. A spinning lens is the same
+  mass moved sideways by a (v x s) (Asada and Kasai 2000; sign and size pinned by a test).
+- 2026-12-04. No seam at the far limit: the closed form is blended into marched rays over the
+  last quarter of the far limit. The far limit stays the budget's (20 M on the phone tier):
+  with the third term the closed form is within 2.3e-3 rad there, under one lens pixel of that
+  tier, and the blend hides the rest.
+- 2026-12-04. A hole whose shadow is under half a lens pixel is not marched, but it still bends
+  the sky: its Einstein ring is far larger than its shadow. (The plan said its bending "is not
+  visible"; from 1e5 M a star 1,000 M off the line of sight is still moved by four pixels.)
+- 2026-12-04. Steps: 0.2 r on the way in, 0.2 r^1.3 (at most 0.5 r) on the way out, 0.3 of that
+  for a ray still below the capture radius. The way in is the photon's way out, where its
+  Kerr-Schild momentum changes as 4M/r; Simpson's rule on 1/r^2 has a relative error of
+  k^4 (1 + k)/24 per step, which is why 0.5 r there cost a milliradian. Typical ray: 12 to 25
+  steps.
+- 2026-12-04. Capture. With one hole and no nearby body, whether a ray that starts inwards
+  ends on the hole is decided before the march from its constants: the minimum of the radial
+  potential R(r) outside the horizon, at the largest root of r^3 + (a^2 - a L - K/2) r + M K/2.
+  That is the exact shadow, and a lost ray is followed only to the disk's inner edge (not at
+  all without a disk); before this, rays inside the shadow of a hole at spin 0.998 took 135
+  steps on average and a few came back out. Otherwise: lost on coming inside nine tenths of
+  the way from the horizon to the smallest photon orbit, or on moving inwards below it (which
+  also covers the inside of the horizon, where the radius of a ray from outside can only grow).
+- 2026-12-04. A ray that runs out of steps is black. It is bound for the sky (its fate is
+  known), but its direction is not, and noise at the ring looked worse than a hairline.
+- 2026-12-04. Disk crossings are found on the parabola through a step's start, its starting
+  velocity and its end, and the photon's L_z is interpolated in place of its momentum (it is
+  conserved round one hole): on long outward steps the chord was 0.07 M off in radius.
+- 2026-12-04. The disk's outermost 3 percent fades out and is composited as partly
+  transparent, so its edge is not jagged and has no black rim. Decoration, said so in the
+  notes. (First 10 percent; in the app, with a 40 M disk, that read as a blur.)
+- 2026-12-04. Every ray that could cross a disk is marched: a hole's far limit is at least
+  1.15 times its disk's outer radius and the zone holds it. As first built, rays beyond the
+  far limit met the disk on a straight line, and with the scenarios' 40 M disk against the
+  30 M far limit the join showed as a seam across the disk 30 M either side of the hole
+  (seen by T14 in the app). The straight-line disk test is gone from the shader.
+- 2026-12-04. Display view: brightness is the disk's total output, peak radiance times the
+  flux relative to its peak times g^4 (Luminet 1979's law), with the colour of the display
+  temperature shifted by g. True colour is still the visible band of a blackbody at g T. The
+  first build took both from the blackbody table at g T; at a display temperature of a few
+  thousand kelvin the visible band goes as about g^6 and (flux)^1.5, which made one side of
+  the disk hundreds of times the other and a high-spin disk a white glare (seen in the app
+  with GRS 1915+105). This departs from the letter of architecture 5.3 ("keeps every ratio
+  exact"): the ratios kept are now the bolometric ones. Reported to the orchestrator.
+- 2026-12-04. Exposure. The hottest ring of the brightest disk, unshifted, is radiance 4
+  (`LENS.peakRadiance`), in display and in true colour: a fixed exposure would put a true-colour
+  disk at 1e5 and clip the only gradient it has. Stars and planets in the lens zone use the
+  bodies layer's scale and look (T16: the Sun's surface at 8, its limb darkening, `planetLook`,
+  `lampOf`, the `planetsurface` chunk), so `depends` now names T16 and T06.
+- 2026-12-04. A ray whose line passes within 4 M of a nearby body's surface is always marched:
+  the closed form gives where a ray ends, not the bent path that decides whether it meets the
+  body (light at 30 M is pulled about 2 M sideways on its way in).
+- 2026-12-04. Two programs from one shader. The one-hole program is in the first batch; the
+  several-hole one (6 s to compile) is started a moment after the layer is made and compiles
+  in the background, and a scene that needs it sooner waits for it. A fallback picture with
+  the heaviest hole alone was tried and dropped: the pipeline stops drawing a still scene, so
+  the fallback stayed on screen.
+- 2026-12-04. The sky is sampled with `textureLod` at a level from the lens pixel's size, not
+  with `texture`: inside this much branching the implicit derivatives are undefined.
+- 2026-12-04. The layer rebuilds its uniforms only when the snapshot, camera, view, sky, size
+  or far limit changed (identity and time), so the pipeline's 32 still frames reuse them. A
+  moving frame allocates about a hundred small arrays in the set-up; the shader's inputs are
+  preallocated.
