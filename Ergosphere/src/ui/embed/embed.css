@@ -1,0 +1,22 @@
+/*
+ * The "Shape of space" panel (plan T36): a switch, a depth scale, a paragraph and a link.
+ *
+ * The one thing to know before changing anything: every colour, space and size here is a token
+ * of the kit's theme (src/ui/kit/theme.css).
+ */
+.embed {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.embed-text {
+  margin: 0;
+  color: var(--c-text-dim);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+}
+.embed-label {
+  margin: 0;
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+}

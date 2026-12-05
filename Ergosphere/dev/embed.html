@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Ergosphere embedding diagram (dev)</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; background: #05060a; color: #e8e6df; font: 14px/1.45 ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
+  canvas { width: 4px; height: 4px; }
+  pre { margin: 0; padding: 0.6rem; background: #0c0e15; border: 1px solid #1c1f2a; white-space: pre-wrap; font: 12px/1.4 ui-monospace, Consolas, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Embedding diagram: GPU self-test</h1>
+  <p>The shader's table look-up and depth below the rim (plan T36) against their TypeScript twins.</p>
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <pre id="out" aria-live="polite">running...</pre>
+</main>
+<script type="module" src="./embed.ts"></script>
+</body>
+</html>
