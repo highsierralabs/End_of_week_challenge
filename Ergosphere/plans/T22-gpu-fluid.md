@@ -468,6 +468,30 @@ eccentricity under 0.3.
   with both encounters listed; two disrupting holes (1e6 and 2e6), both orders, the same anchor.
   `npm run check:task -- T22`: PASS (13 files, 108 tests).
 
+- **Rev 9 (2026-12-05): a plunge is swallowed whole, and the fed disk fades (visitor QA 3, finding 1).**
+  At Sagittarius A* a Sun thrown straight in: the throw tool said "swallowed whole" (T20 Rev 7's
+  `plunge` verdict: fate `disrupted`, no closest approach), the worker recorded `disrupted` and made
+  gas, the gas fell in and the hole gained a disk at the cap, `{mdot: 100, outer: 13}`, which stayed
+  and blacked out the sky. Measured before in the production build (`shots/qa3fix/plunge.mjs`): disk
+  null at 8 and 16 s, `mdot 100` at 24 and 40 s.
+  - `system.ts`: `isPlunge(w)` (fate `disrupted`, periapsis not above 0). Such a pass is handled as a
+    star swallowed whole: state `swallowed`, the `swallowed-whole` event, no gas; the fate stays T21's
+    `disrupted` with beta infinite, which the panel's plunge words key on. `feed` ignores gas of a
+    plunging pass. After: state `swallowed`, disk null at 2, 8, 16, 24 and 40 s.
+  - The fed rate follows the measured rate down over `FEED_FALL_SHARE` (0.5) of its rising time
+    and is never held above the cap's rate (it used to sit 1e4 times above it for a dozen smoothing
+    times); below `FEED_OFF` for `FEED_OFF_HOLD` (1) orbit at the ring, the disk goes. Its rate is
+    never written as zero. Unit test: a 1e5-Eddington burst for one orbit, then nothing: below the cap
+    after 0.07 orbits, gone after 6.3 (before Rev 9: about 17). An eighth of an orbit was tried first:
+    in `tde-star-torn-apart` the disk came and went between readings 10 s apart; with half and the
+    hold, 3 to 10 Eddington from 60 to 120 s, no gap.
+  - A comparable pair (Rev 7) is flagged `comparable` only for a pass that comes within the tidal
+    radius or to contact: Cygnus X-1's supergiant on its wide orbit raised the driver's notice ("if
+    they meet...") over the opening picture (T10 Rev 8).
+  - Tests: plunge into Sagittarius A* (swallowed, capture, no disk); the fade; the wide comparable
+    orbit; the Rev 2 claim test now uses a deep pass (beta 4), since a radial fall is a plunge.
+  - Notes `gas-feeds-disk`: the fade and the plunge.
+
 ## Decision log
 
 - 2026-12-04. All-pairs sums first: exact self-gravity, no sort, no domain, nothing subtle.
@@ -626,3 +650,4 @@ eccentricity under 0.3.
   is finished when the cut particles are next kicked (they then see neighbours on longer steps and
   wake them), which is Saitoh and Makino's own propagation.
 - 2026-12-05 (Rev 8). Encounters are per star and perturber, and a tie between two disruptions in one step is broken by fate, then penetration factor, then id: never by body order, so a scene saved and loaded with its bodies reordered behaves the same.
+- 2026-12-05 (Rev 9). A plunge is swallowed whole in the worker as in the throw tool: no gas, no disk; the fate stays `disrupted` so the panel's plunge words still apply. The fed disk falls twice as fast as it rises and is held one orbit below the floor before it goes, because the measured rate is bursty (an eighth flickered in the app).

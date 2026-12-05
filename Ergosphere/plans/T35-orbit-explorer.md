@@ -139,6 +139,13 @@ Measured on 2026-12-04 (`npm run check:task -- T35`: 37 tests in 4 files, all pa
   8 M stays circular), `tests/ui/orbit/model.test.ts` (5 M unstable with its barrier and words;
   retrograde period). `npm run check:task -- T35`: PASS (4 files, 40 tests).
 
+### Rev 3 (2026-12-05): what to do with a body alone (visitor QA 3)
+
+- [x] "Black hole has nothing much heavier near it to orbit." now says what to do next: with other
+  bodies in the scene, "Select another body, or throw one with the Throw tool, to see its orbit.";
+  with the body alone, "Throw a star or a probe near it with the Throw tool, then select it, to see
+  its orbit." Seen in the app on M87*.
+
 ## Decision log
 
 - 2026-12-04. Physics in `src/physics/radial/` rather than in the panel's folder, so the pure-layer
@@ -176,3 +183,4 @@ Measured on 2026-12-04 (`npm run check:task -- T35`: 37 tests in 4 files, all pa
   T19's largest M / d among holes: a planet's primary must be its star, and a hole far away must
   not win by its mass alone.
 - 2026-12-05 (Rev 2). An unstable circular orbit is told by R's curvature at a double root, not by a scan for the barrier: the barrier's top is exactly at r there, where the scan looks only strictly inside, and the body is not plunging until something nudges it.
+- 2026-12-05 (Rev 3). The alone message ends with what to do next, worded by whether other bodies exist.

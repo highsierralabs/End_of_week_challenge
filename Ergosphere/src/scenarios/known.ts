@@ -96,6 +96,29 @@ export const DEFAULT_VIEW_DEG = 70;
 export const COMPANION_GAP_DEG = 8;
 /** The least angle between the hole and a companion star too small to show as a disc, degrees: clear of the strongest lensing round a hole seen from 40 M. */
 export const COMPANION_MIN_DEG = 15;
+/**
+ * Rev 7 (visitor QA 3). A star that nearly fills its Roche lobe is huge seen from beside the hole
+ * (Cygnus X-1's 22 solar radii at 53: about 25 degrees in radius, wider than the default 46 degree
+ * picture is tall), so with the hole in the middle only its edge showed. Then the picture is
+ * widened and the hole is set below its middle, the star above (both seen from the same side):
+ * the star's limb `COMPANION_EDGE_TOP_DEG` below the picture's top edge and the hole's disk
+ * `COMPANION_EDGE_BOTTOM_DEG` above its bottom edge, where the time bar is. Degrees; display choices.
+ */
+export const COMPANION_EDGE_TOP_DEG = 7;
+export const COMPANION_EDGE_BOTTOM_DEG = 12;
+/**
+ * Half the height the hole's disk takes in that picture, degrees. The star lies in the disk's plane,
+ * so the hole is seen from as far above that plane as the star is above the hole in the picture
+ * (Cygnus X-1: about 33 degrees): 40 M seen from 120 M at that slant is about 10 degrees high each
+ * way. Measured on the screenshots of Rev 7.
+ */
+export const COMPANION_HOLE_HALF_DEG = 10;
+/** The widest picture a companion scene opens with, degrees top to bottom: the most the camera allows (M33 X-7's giant needs it). */
+export const COMPANION_FOV_MAX_DEG = 100;
+/** The field of view of every other scene, radians (`viewFrom`'s default). */
+const DEFAULT_FOV = 0.8;
+/** One turn of a companion star's orbit takes about this many seconds at the scene's warp (Rev 7; a minute before, which carried the star out of the picture within ten seconds). A second hole keeps a minute. */
+export const COMPANION_TURN_S = 300;
 
 /**
  * Holes drawn with a disk although the data give no accretion rate: the ones known by the light
@@ -234,6 +257,12 @@ export interface Staging {
   readonly seenDeg: number | null;
   /** Degrees between the hole and its companion star's centre as the view starts; 0 without a star shown. */
   readonly starSeparation: number;
+  /** Rev 7: degrees between the middle of the picture and the star's centre (the hole is `starSeparation` less this the other way); 0 without a star. */
+  readonly starFromMiddle: number;
+  /** The camera's field of view top to bottom, radians: 0.8, wider where a big companion star must fit (Rev 7). */
+  readonly fovY: number;
+  /** Rev 7: degrees from the spin axis of the line from the camera to the hole; iewDeg unless the camera looks past the hole at a big companion star. */
+  readonly holeSeenDeg: number;
   /** Distance of the camera from the hole, sim lengths. */
   readonly cameraDistance: number;
   /** Where the camera looks, relative to the hole, scene axes, sim lengths: past the hole along the debris in a disruption scene, else zero. */
@@ -318,15 +347,30 @@ export function stagingOf(h: KnownHole): Staging {
   // the equator until it shows (Cygnus X-1, seen from 27.5 degrees, would have its star 63 degrees
   // off). Its place round the orbit is free: the data give no phase.
   let starSeparation = 0;
+  let starFromMiddle = 0;
+  let holeFromMiddle = 0;
+  let fovY = DEFAULT_FOV;
   let starTurn = 0;
   const framesStar = placeable(c) && c.kind !== 'blackhole' && !sight && !disrupting;
   if (framesStar) {
     const angular = Math.asin(Math.min(1, inSimUnits(c.radius!) / (a * (1 + e)))) / DEG;
     starSeparation = Math.max(angular + COMPANION_GAP_DEG, COMPANION_MIN_DEG);
-    if (Math.abs(90 - viewDeg) > starSeparation) viewDeg = viewDeg < 90 ? 90 - starSeparation : 90 + starSeparation;
+    starFromMiddle = starSeparation;
+    const half = DEFAULT_FOV / 2 / DEG;
+    if (starSeparation + angular + COMPANION_EDGE_TOP_DEG > half) {
+      // Rev 7: too big to show whole beside a hole in the middle. The star's top limb and the
+      // hole's disk are set the same way from the two edges: star centre s above the middle, hole
+      // h below it, s + h = starSeparation, s + angular + top = h + disk + bottom.
+      starFromMiddle = Math.max(0, (starSeparation - angular + COMPANION_HOLE_HALF_DEG + COMPANION_EDGE_BOTTOM_DEG - COMPANION_EDGE_TOP_DEG) / 2);
+      holeFromMiddle = starSeparation - starFromMiddle;
+      const need = Math.max(starFromMiddle + angular + COMPANION_EDGE_TOP_DEG, holeFromMiddle + COMPANION_HOLE_HALF_DEG + COMPANION_EDGE_BOTTOM_DEG);
+      fovY = Math.min(2 * Math.max(half, need), COMPANION_FOV_MAX_DEG) * DEG;
+    }
+    // A star in the equator is at least |90 - view| from the middle of the picture.
+    if (Math.abs(90 - viewDeg) > starFromMiddle) viewDeg = viewDeg < 90 ? 90 - starFromMiddle : 90 + starFromMiddle;
     // The angle between the line of sight and a direction in the equator at azimuth turn from the
     // camera's own: cos(separation) = -sin(polar) cos(turn).
-    starTurn = Math.acos(Math.max(-1, Math.min(1, -Math.cos(starSeparation * DEG) / Math.sin(viewDeg * DEG))));
+    starTurn = Math.acos(Math.max(-1, Math.min(1, -Math.cos(starFromMiddle * DEG) / Math.sin(viewDeg * DEG))));
   }
 
   let axis: Vec3 = [0, 0, 1];
@@ -408,8 +452,20 @@ export function stagingOf(h: KnownHole): Staging {
   const lead = along ? DEBRIS_VIEW_LEAD * cameraDistance * Math.tan(0.4) : 0;
   // `+ 0` turns a negative zero (the orbit's plane has none of z) into zero: a share link writes
   // -0 as 0, and the scene must come back from one unchanged.
-  const cameraOffset: Vec3 = along ? [along[0] * lead + 0, along[1] * lead + 0, along[2] * lead + 0] : [0, 0, 0];
-  return { spin, spinChoice, disk, diskChoice, companion, companionPeriod, disrupted, tidalRadius: rt, periapsis, viewDeg, viewPublished: seenDeg !== null && viewDeg === seenDeg, seenDeg, starSeparation, cameraDistance, cameraOffset, cameraPolar, cameraAzimuth, axis, field };
+  let cameraOffset: Vec3 = along ? [along[0] * lead + 0, along[1] * lead + 0, along[2] * lead + 0] : [0, 0, 0];
+  if (framesStar && companion && holeFromMiddle > 0) {
+    // Rev 7: the camera looks `holeFromMiddle` degrees above the hole, towards where the star shows
+    // (the star is so far away that moving the camera by this much does not move it in the picture).
+    const sp = Math.sin(cameraPolar);
+    const back: Vec3 = [sp * Math.cos(cameraAzimuth), sp * Math.sin(cameraAzimuth), Math.cos(cameraPolar)];
+    const n = normalize(companion.pos);
+    const along3 = n[0] * back[0] + n[1] * back[1] + n[2] * back[2];
+    const w = normalize([n[0] - along3 * back[0], n[1] - along3 * back[1], n[2] - along3 * back[2]]);
+    const lift = cameraDistance * Math.tan(holeFromMiddle * DEG);
+    cameraOffset = [w[0] * lift + 0, w[1] * lift + 0, w[2] * lift + 0];
+  }
+  const holeSeenDeg = holeFromMiddle > 0 ? (viewDeg < 90 ? viewDeg - holeFromMiddle : viewDeg + holeFromMiddle) : viewDeg;
+  return { spin, spinChoice, disk, diskChoice, companion, companionPeriod, disrupted, tidalRadius: rt, periapsis, viewDeg, viewPublished: seenDeg !== null && viewDeg === seenDeg, seenDeg, starSeparation, starFromMiddle, fovY, holeSeenDeg, cameraDistance, cameraOffset, cameraPolar, cameraAzimuth, axis, field };
 }
 
 /** The scene of a known black hole. Throws for an id that is not in plan T09's table. */
@@ -423,7 +479,7 @@ export function buildKnownHole(id: string): Scene {
   const body: BlackHoleBody = { id: h.id, kind: 'blackhole', name: h.name, mass, pos: [0, 0, 0], vel: [0, 0, 0], chi, disk: s.disk };
   // The disrupted star is far lighter than the hole and starts on the hole's geodesic: the hole stays at rest.
   const bodies: Body[] = s.companion ? atRest<Body>([body, s.companion]) : s.disrupted ? [body, s.disrupted] : [body];
-  const camera = { ...viewFrom({ target: h.id, distance: s.cameraDistance, polar: s.cameraPolar, azimuth: s.cameraAzimuth }), offset: s.cameraOffset };
+  const camera = { ...viewFrom({ target: h.id, distance: s.cameraDistance, polar: s.cameraPolar, azimuth: s.cameraAzimuth, fovY: s.fovY }), offset: s.cameraOffset };
   // As plan T23's disruption scenes: no orbit paths or trails, which the stream would hide behind.
   const view = s.disrupted ? defaultView(bodies, { orbitPaths: false, trails: false }) : defaultView(bodies);
   return sceneOf(h.name, bodies, h.id, camera, view);
@@ -501,8 +557,10 @@ function viewText(s: Staging): string {
   }
   const through = s.field ? ` The camera looks through the stars of ${s.field} on our sky, so that the hole's bending of their light shows: the direction round the axis is not in the data.` : '';
   if (s.disrupted) return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis and far out, looking down on the orbit so the stream stays in view: a choice. It looks a little past the hole, the way the stream goes.`;
+  // Rev 7: a picture widened to hold a big companion star says so.
+  const wide = s.fovY > DEFAULT_FOV + 1e-9 ? ` The picture is wider than in other scenes, about ${Math.round(s.fovY / DEG)} degrees top to bottom, so that the whole star fits above the hole: seen from beside the hole it is about ${Math.round(2 * (s.starSeparation - COMPANION_GAP_DEG))} degrees across.` : '';
   if (s.seenDeg !== null && !s.viewPublished) {
-    return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis, a choice made so that the companion star shows beside the hole; from the Earth we see the orbit from about ${sig(s.seenDeg, 3)} degrees, the published angle, and from there the star would be far out of the picture.${through}`;
+    return `The view starts ${sig(s.holeSeenDeg, 3)} degrees from the spin axis, a choice made so that the companion star shows beside the hole; from the Earth we see the orbit from about ${sig(s.seenDeg, 3)} degrees, the published angle, and from there the star would be far out of the picture.${wide}${through}`;
   }
   if (s.viewPublished) return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis, the published angle at which we see its orbit or its jet, taking the spin to be lined up with that.${through}`;
   return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis, a choice: the angle we see it from is not in the data.${through}`;
@@ -526,12 +584,12 @@ function blurbOf(h: KnownHole, s: Staging): string {
 
 /**
  * The time warp a scene of this hole starts at. With a companion: one turn of its orbit in
- * about a minute. A disruption: three times the return of the most bound gas in about two
+ * about five minutes for a star (COMPANION_TURN_S), a minute for a second hole. A disruption: three times the return of the most bound gas in about two
  * minutes, as plan T23's scenes. Otherwise: a body on a circular orbit ten gravitational radii
  * out would go round in about ten seconds, so whatever a visitor throws in can be followed by eye.
  */
 function warpOf(h: KnownHole, s: Staging): number {
-  if (s.companion) return warpFor(s.companionPeriod, 60);
+  if (s.companion) return warpFor(s.companionPeriod, s.companion.kind === 'star' ? COMPANION_TURN_S : 60);
   const mass = inSimUnits(h.mass);
   if (s.disrupted) return warpFor(3 * mostBoundReturnTime(mass, s.disrupted.mass, s.disrupted.radius), 120);
   return warpFor(orbitalPeriod(10 * mass, mass), 10);

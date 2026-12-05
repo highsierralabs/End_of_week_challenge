@@ -55,6 +55,14 @@ export function lengthText(sim: number): string {
   return `${sig2(m / LIGHT_YEAR_M)} light years`;
 }
 
+/** Rev (visitor QA 3): below this picture height or width, CSS pixels (a phone held sideways is about 412 tall), the label is compact: fewer, shorter lines in a smaller type. */
+export const LABEL_COMPACT_BELOW: { readonly height: number; readonly width: number } = { height: 560, width: 700 };
+
+/** True when a picture of these CSS pixels takes the compact label. */
+export function compactLabel(cssWidth: number, cssHeight: number): boolean {
+  return cssHeight < LABEL_COMPACT_BELOW.height || cssWidth < LABEL_COMPACT_BELOW.width;
+}
+
 /** What the label shows this frame. */
 export interface WaveLabelInput {
   readonly grid: boolean;
@@ -68,12 +76,23 @@ export interface WaveLabelInput {
   /** Sim units. */
   readonly spacing: number;
   readonly wavelength: number;
+  /** Rev (visitor QA 3): a small picture (a phone held sideways): fewer, shorter lines, the same numbers. */
+  readonly compact?: boolean;
 }
 
 /** The label's lines, first line the most important. Empty when both displays are off. */
 export function labelLines(input: WaveLabelInput): string[] {
   if (!input.grid && !input.slice) return [];
-  if (!input.active) return ['Gravitational waves: nothing in this scene is radiating yet.'];
+  if (!input.active) return [input.compact ? 'Waves: nothing is radiating yet.' : 'Gravitational waves: nothing in this scene is radiating yet.'];
+  if (input.compact) {
+    const short: string[] = [];
+    if (input.grid) {
+      const shape = input.gridStyle === 'lattice' ? `rings ${lengthText(input.spacing * 2 * RING_RADIUS)} across` : `lines ${lengthText(input.spacing)} apart`;
+      short.push(`Grid: strain ${factorText(input.exaggeration)} times larger${input.manual ? ' (yours)' : ''}, ${shape}.`);
+    }
+    if (input.slice) short.push(input.sliceScalar === 'power' ? 'Slice: brighter where more energy flows.' : 'Slice: orange stretched, blue squeezed.');
+    return short;
+  }
   const lines: string[] = [];
   if (input.grid) {
     lines.push(`Wave grid: strain drawn ${factorText(input.exaggeration)} times larger than it is${input.manual ? ' (your setting)' : ''}.`);

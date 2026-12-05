@@ -65,11 +65,12 @@ export const notes: PhysicsNote[] = [
     order: 62,
     body: [
       'Every particle that crosses the horizon is counted. The disruption panel turns the count into a rate and divides it by the Eddington rate, the rate whose light would push on the gas as hard as the hole pulls. Fed straight from returning gas, the rate falls about as t to the -5/3 after its peak, the same law the returning gas follows.',
-      'The hole\'s disk follows that rate, smoothed over about one orbit at the ring: a hole that had no disk gains one while it eats at more than 1 percent of its Eddington rate and loses it again below 0.3 percent; a hole with a disk has it fed above its own rate. Its outer edge is put at the ring, about twice the closest distance.',
+      'The hole\'s disk follows that rate: it brightens over about one orbit at the ring and, once the gas stops falling in, fades twice as fast and is gone within a few orbits. A hole that had no disk gains one while it eats at more than 1 percent of its Eddington rate and loses it again below 0.3 percent; a hole with a disk has it fed above its own rate. Its outer edge is put inside the ring, about twice the closest distance.',
+      'A star that falls straight in, with no closest approach outside the horizon, is swallowed whole: the tide stretches it on the way, but no stream forms, no gas is made and no disk is fed. Its light falls in with it.',
     ].join('\n\n'),
     approximations: [
       'The disk is the thin, steady disk of the picture, made brighter by the rate; the real flow round a freshly fed hole is thick and far from steady.',
-      'The disk is not fed through a viscous disk: it follows what crosses the horizon, smoothed over one orbit, so it rises and falls faster than a real one would.',
+      'The disk is not fed through a viscous disk: it follows what crosses the horizon, rising over one orbit and falling over half of one, so it rises and falls far faster than a real one would.',
       'Rates above 100 times Eddington are shown as 100, the most a scene can hold.',
       'A disk the gas made is drawn out to about two thirds of the way to the ring the gas settles into, so that the ring shows outside it; where that edge lies is a choice for the picture, not a calculation.',
     ],

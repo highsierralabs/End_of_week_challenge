@@ -7,7 +7,7 @@
 // a promise to every link already shared: add a key, never change the meaning of one, and add
 // view switches only at the end of `SWITCHES`.
 import { BODY_KINDS, DEFAULT_OBSERVER, DEFAULT_VIEW, validateScene, type Body, type BodyKind, type Scene, type ViewSettings } from '../contracts/scene';
-import { type SceneRead } from './types';
+import { type SceneRead, type ShareTime } from './types';
 
 /** Above this many characters a link is likely to be cut short by a chat or mail program: offer the file instead. */
 export const LINK_WARN_CHARS = 8000;
@@ -84,9 +84,14 @@ function packView(view: ViewSettings): Rec | null {
   return Object.keys(out).length > 0 ? out : null;
 }
 
-/** A scene as the short-keyed value a link carries. Anything equal to its default is left out. */
-export function packScene(scene: Scene): unknown {
+/**
+ * A scene as the short-keyed value a link carries. Anything equal to its default is left out.
+ * 	ime (Rev 9) is the time bar's warp and pause, which are not part of a scene (the contract is
+ * frozen): they ride in the link's own key z, beside the scene's keys, and only a link reads them.
+ */
+export function packScene(scene: Scene, time?: ShareTime): unknown {
   const out: Rec = { v: 1, n: scene.name, b: scene.bodies.map(packBody) };
+  if (time && Number.isFinite(time.warp) && time.warp > 0) out.z = [time.warp, time.paused ? 1 : 0];
   if (scene.t !== 0) out.t = scene.t;
   if (scene.focus !== null) out.f = scene.focus;
   const c = scene.camera;
@@ -167,6 +172,14 @@ export function unpackScene(raw: unknown): unknown {
   };
 }
 
+/** The warp and pause a packed link carries (Rev 9), or undefined when it carries none or they are not usable. */
+export function unpackTime(raw: unknown): ShareTime | undefined {
+  if (!isRec(raw) || !Array.isArray(raw.z)) return undefined;
+  const [warp, paused] = raw.z as unknown[];
+  if (typeof warp !== 'number' || !Number.isFinite(warp) || !(warp > 0)) return undefined;
+  return { warp, paused: paused === 1 };
+}
+
 /** Bytes as base64url text without padding. */
 export function toBase64Url(bytes: Uint8Array): string {
   let binary = '';
@@ -213,10 +226,10 @@ async function through(bytes: Uint8Array<ArrayBuffer>, transform: CompressionStr
   }
 }
 
-/** The text after "#s=" for this scene. Rejects only where the browser has no `CompressionStream`. */
-export async function encodeShare(scene: Scene): Promise<string> {
+/** The text after "#s=" for this scene (and the time bar's state, Rev 9). Rejects only where the browser has no `CompressionStream`. */
+export async function encodeShare(scene: Scene, time?: ShareTime): Promise<string> {
   if (typeof CompressionStream === 'undefined') throw new Error('This browser cannot make share links.');
-  const text = JSON.stringify(packScene(scene));
+  const text = JSON.stringify(packScene(scene, time));
   const deflated = await through(new TextEncoder().encode(text), new CompressionStream(FORMAT), Infinity);
   if (!deflated) throw new Error('The scene could not be packed into a link.');
   return toBase64Url(deflated);
@@ -235,7 +248,8 @@ export async function decodeShare(data: string): Promise<SceneRead> {
     const packed: unknown = JSON.parse(new TextDecoder().decode(inflated));
     const checked = validateScene(unpackScene(packed));
     if (!checked.usable) return { ok: false, reason: 'The link does not hold a scene.' };
-    return { ok: true, scene: checked.scene, repairs: checked.repairs };
+    const time = unpackTime(packed);
+    return time ? { ok: true, scene: checked.scene, repairs: checked.repairs, time } : { ok: true, scene: checked.scene, repairs: checked.repairs };
   } catch {
     return { ok: false, reason: 'The link is damaged or was cut short.' };
   }
@@ -264,8 +278,8 @@ export interface ShareLink {
 }
 
 /** The address that opens `scene`, built on the page's own address `href` (its fragment is replaced). */
-export async function makeShareLink(scene: Scene, href: string): Promise<ShareLink> {
+export async function makeShareLink(scene: Scene, href: string, time?: ShareTime): Promise<ShareLink> {
   const at = href.indexOf('#');
-  const url = `${at < 0 ? href : href.slice(0, at)}#s=${await encodeShare(scene)}`;
+  const url = `${at < 0 ? href : href.slice(0, at)}#s=${await encodeShare(scene, time)}`;
   return { url, length: url.length, tooLong: url.length > LINK_WARN_CHARS };
 }

@@ -109,6 +109,15 @@ gives `primary: 0` and `tear: true`, as does a planet at 1.001 contacts; a prima
 (13 R) is outside the limit (12.6 R) still tears nothing. `tests/sim/systems/roche/`: 15 tests
 (13 before).
 
+### Rev 3 (2026-12-05): the caption reads well whatever the bodies are called (visitor QA 3)
+
+- [x] `tornText` used the scene body's name as a common noun: "inside its Roche limit of the black
+  hole Black hole passing Jupiter and was torn apart". Now "Jupiter passed inside its Roche limit and
+  was torn apart by the tide of <name>", with `tideOfName`: a proper name as it is, a name that starts
+  with the body's kind ("Black hole", "Star 2") lower-cased after "the", the Sun and the Moon with
+  "the". The scene's hole is called "Black hole". In the app: "Jupiter passed inside its Roche limit
+  and was torn apart by the tide of the black hole: its gas is pulled into a stream of debris."
+
 ## Decision log
 
 - 2026-12-05. A planet is torn where its debris' energies are fixed, not where it crosses the
@@ -133,3 +142,4 @@ gives `primary: 0` and `tear: true`, as does a planet at 1.001 contacts; a prima
 - 2026-12-05 (Rev 2). Whether a star or planet can tear compares the Roche limit with the contact
   distance; the 1.2 surface margin decides only when to tear. The margin on eligibility hid real
   disruptions between 1.0 and 1.2 contacts (review finding 5).
+- 2026-12-05 (Rev 3). The caption names the tide's owner after "the tide of", so any name reads; the Jupiter scene's hole is just "Black hole".

@@ -202,6 +202,18 @@ back). `npm run check:task -- T13`: 179 of 180 passed; the one failure is
 `tests/state/share.registry.test.ts` (a `-0` against `0` in a scenario's camera offset), from an
 uncommitted edit of `src/scenarios/known.ts` (T10) in progress at the time, not this change.
 
+### Rev 8 (2026-12-05): a share link opens at the speed it was shared at (visitor QA 3)
+
+- [x] M87* shared at 5.8 days a second reopened at real time: the warp and pause are not in the
+  `Scene` contract (frozen), and a fresh page starts at its stored warp. The link's own wrapper now
+  carries them: key `z: [warp, paused ? 1 : 0]` beside the scene's keys (`packScene(scene, time?)`,
+  `encodeShare`, `makeShareLink(scene, href, time?)`), read by `unpackTime` (a positive finite warp,
+  else nothing) into `SceneRead.time` (`ShareTime`, types.ts). `store.shareLink` passes the time
+  bar's state; `loadFromLocation` applies it after loading. A link made before has no `z` and opens
+  as before. Tests: round trip, hostile values, store round trip at 5e5 paused.
+- [x] In the production build: M87* shared, the link opened in a fresh browser at warp 500,000
+  (5.8 days a second), not paused (`shots/qa3fix/after-link-opened.png`).
+
 ## Decision log
 
 - 2026-12-04. Undo stores whole exported scenes: a scene is a few kilobytes, and restoring one
@@ -255,3 +267,4 @@ uncommitted edit of `src/scenarios/known.ts` (T10) in progress at the time, not 
 - 2026-12-05 (Rev 3). The camera source is read at the call too: the worker answers in order, so the bodies it exports are the ones the camera was looking at then.
 - 2026-12-05 (Rev 4). Scenarios behind a light index (`ScenarioSource`): `openScenario` opens at once when the file is in, otherwise when it arrives, unless another load or open came first; the index keeps everything but the blurb and `build`. The default of `createStore` stays the eager registry list until T00's manifest carries a scenario index and T14's boot reads `store.scenarioIndex`.
 - 2026-12-05 (Rev 7). The tenfold rule compares with a relative tolerance of 1e-9, far above rounding and far below any change a visitor would call short of ten.
+- 2026-12-05 (Rev 8). Warp and pause ride in the link's wrapper key `z`, not in the scene (the contract is frozen); only links read them, not scene files or the session.

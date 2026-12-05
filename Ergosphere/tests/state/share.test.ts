@@ -39,6 +39,22 @@ describe('a share link round trip', () => {
     }
   });
 
+  it('carries the time bar\'s warp and pause beside the scene, and none when none was given (Rev 9)', async () => {
+    const data = await encodeShare(small, { warp: 5e5, paused: true });
+    const read = await decodeShare(data);
+    expect(read.ok && read.time).toEqual({ warp: 5e5, paused: true });
+    expect(read.ok && read.scene).toEqual(asJson(small));
+    expect((packScene(small, { warp: 2, paused: false }) as { z: unknown }).z).toEqual([2, 0]);
+    const old = await decodeShare(await encodeShare(small));
+    expect(old.ok && 'time' in old).toBe(false);
+    // A link's warp is hostile input like the rest: anything but a positive finite number is dropped.
+    for (const z of [[0, 0], [-1, 1], ['5', 0], [null, 1], 'x', [Number.MAX_VALUE * 10, 0]]) {
+      const bad = await decodeShare(await linkOf(JSON.stringify({ ...(packScene(small) as object), z })));
+      expect(bad.ok, JSON.stringify(z)).toBe(true);
+      expect(bad.ok && 'time' in bad, JSON.stringify(z)).toBe(false);
+    }
+  });
+
   it('carries every on-off setting of the view, each by itself', async () => {
     const flip = (view: ViewSettings, name: string): ViewSettings => {
       const [group, key] = name.split('.') as [string, string];

@@ -667,10 +667,28 @@ describe('scene files and share links', () => {
     const reasons: LoadReason[] = [];
     other.store.onLoad((_, reason) => reasons.push(reason));
     const read = await other.store.loadFromLocation();
-    expect(read).toEqual({ ok: true, scene: asJson(shared), repairs: [] });
+    const warp = store.time.value.warp;
+    expect(read).toEqual({ ok: true, scene: asJson(shared), repairs: [], time: { warp, paused: false } });
     expect(other.client.scene).toEqual(asJson(shared));
     expect(other.client.scene.bodies.length).toBe(12);
     expect(reasons).toEqual(['link']);
+    // Rev 9 (visitor QA): the link opens at the warp it was shared at, not this page's last warp.
+    expect(warp).not.toBe(1);
+    expect(other.store.time.value).toMatchObject({ warp, paused: false });
+  });
+
+  it('a share link made while paused at a chosen warp opens paused at that warp (Rev 9)', async () => {
+    const { client, store } = make({ href: () => 'https://example.org/ergosphere/' });
+    store.openScenario('solar');
+    run(store, client, 5);
+    store.setWarp(5e5);
+    store.pause();
+    const link = await store.shareLink();
+    const other = make({ href: () => link.url });
+    expect(other.store.time.value.warp).not.toBe(5e5);
+    const read = await other.store.loadFromLocation();
+    expect(read?.ok && read.time).toEqual({ warp: 5e5, paused: true });
+    expect(other.store.time.value).toMatchObject({ warp: 5e5, paused: true });
   });
 
   it('an address with no link gives null, and a bad link is refused without loading', async () => {

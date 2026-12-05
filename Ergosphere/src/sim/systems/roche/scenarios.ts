@@ -33,7 +33,7 @@ export function buildJupiterTorn(): Scene {
   const system = atDate(START_JD);
   const jupiter = system.find((b) => b.id === 'jupiter')!;
   const radius = (jupiter as { radius: number }).radius;
-  const bare: BlackHoleBody = { id: TEARING_HOLE_ID, kind: 'blackhole', name: 'Black hole passing Jupiter', mass: JUPITER_TEARING_HOLE.mass, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0], disk: null };
+  const bare: BlackHoleBody = { id: TEARING_HOLE_ID, kind: 'blackhole', name: 'Black hole', mass: JUPITER_TEARING_HOLE.mass, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0], disk: null };
   const hole = flyby(bare, jupiter, {
     periapsis: JUPITER_TEARING_HOLE.periapsisOfTidal * jupiterTidalRadius({ mass: jupiter.mass, radius }),
     speedAtInfinity: JUPITER_TEARING_HOLE.speedKmPerS * KM_PER_S,

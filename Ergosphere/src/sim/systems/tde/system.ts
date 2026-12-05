@@ -62,6 +62,16 @@ export const FED_DISK_RING_SHARE = 0.65;
 export const FED_DISK_MIN_M = 8;
 /** The largest accretion rate a scene may hold (contracts/scene.ts's validator), Eddington units. */
 const MDOT_MAX = 100;
+/**
+ * Rev 9: the fed rate falls with the measured rate over this share of its rising time (one orbit
+ * at the ring): from the cap to gone in about five orbits once the gas stops falling in. Not
+ * shorter: the rate measured over a sixteenth of an orbit is noisy while the debris trickles back,
+ * and at an eighth (tried in the app, tde-star-torn-apart) the disk came and went from one ten
+ * seconds to the next. A display choice: a real disk's viscous time would keep it longer.
+ */
+export const FEED_FALL_SHARE = 0.5;
+/** Rev 9: orbits at the ring the fed rate must stay below FEED_OFF before the disk it made is taken away. */
+export const FEED_OFF_HOLD = 1;
 
 /** What a hole has been fed. Sim units. */
 interface Feed {
@@ -77,6 +87,8 @@ interface Feed {
   /** The hole's own disk before the gas came, and the disk shown now (null: none of the feed's). */
   own: DiskSpec | null;
   shown: DiskSpec | null;
+  /** Rev 9: since when the shown disk's rate has been below FEED_OFF (null: it is not); it goes after FEED_OFF_HOLD orbits of that. */
+  lowSince: number | null;
 }
 
 interface Watch {
@@ -100,6 +112,12 @@ interface Ghost {
   /** The star's state when it was turned into gas, for the main thread (`TdeExtra.resolving`). */
   readonly start: TdeResolving;
 }
+
+/**
+ * A pass with no closest approach outside the horizon (Rev 9): T21's `fate` says `disrupted` (the
+ * tidal radius is outside the horizon) but the orbit falls straight in. Swallowed whole, no gas.
+ */
+export const isPlunge = (w: { readonly fate: Fate; readonly periapsis: number }): boolean => w.fate === 'disrupted' && !(w.periapsis > 0);
 
 /** 2 for a pass that acted on the star, 1 for one still pending, 0 for one that passed (snapshot order). */
 const acted = (w: Watch): number => (w.state === 'resolved' || w.state === 'swallowed' ? 2 : w.state === 'approaching' ? 1 : 0);
@@ -253,12 +271,21 @@ function createTdeSystem(world: World): SimSystem {
           const x: Vec3 = [dx, dy, dz];
           const v: Vec3 = [world.vel[3 * i]! - world.vel[3 * j]!, world.vel[3 * i + 1]! - world.vel[3 * j + 1]!, world.vel[3 * i + 2]! - world.vel[3 * j + 2]!];
           const periapsis = newtonPeriapsis(x, v, mi + mj);
-          setWatch(meta.id, { heavyId: heavy.id, tidalRadius: rt, periapsis, beta: penetrationFactor(rt, periapsis), fate: 'untouched', state: 'passed', t: world.t, comparable: true });
+          // Rev 9 (visitor QA 3): said only of a pass that comes within the tidal radius (or the
+          // two touch). A companion on a wide orbit, Cygnus X-1's supergiant, is inside the watch
+          // radius for good, and the notice ("if they meet...") covered its opening picture.
+          const close = !(periapsis > Math.max(rt, ri + world.radius[j]!));
+          setWatch(meta.id, { heavyId: heavy.id, tidalRadius: rt, periapsis, beta: penetrationFactor(rt, periapsis), fate: 'untouched', state: 'passed', t: world.t, ...(close ? { comparable: true } : {}) });
           continue;
         }
         const w = decide(i, j, rt);
         setWatch(meta.id, w);
-        if (w.fate === 'swallowed-whole') {
+        // Rev 9 (visitor QA): a plunge (fate `disrupted` with no closest approach outside the
+        // horizon, beta infinite) is swallowed whole, as the throw tool says (T20 Rev 7's `plunge`
+        // verdict): the star is stretched on the way in, but the hole takes it before a stream can
+        // form, so no gas is made and no disk is fed. The fate stays T21's `disrupted` (the panel's
+        // plunge wording keys on it); the state and the event are those of a star swallowed whole.
+        if (w.fate === 'swallowed-whole' || isPlunge(w)) {
           w.state = 'swallowed';
           world.emit({ type: 'swallowed-whole', t: world.t, bodyId: meta.id, holeId: heavy.id });
         } else if (w.fate === 'partial' || w.fate === 'disrupted') {
@@ -313,12 +340,15 @@ function createTdeSystem(world: World): SimSystem {
   function feed(holeId: string, mass: number, poolId: string): void {
     const j = world.indexOf(holeId);
     if (j < 0 || world.meta[j]!.kind !== 'blackhole' || !(mass > 0)) return;
+    const w = watchOf(poolId, holeId) ?? watchOf(poolId.replace(/~gas$/, ''), holeId);
+    // Rev 9: gas of a pass that falls straight in never forms a ring and feeds no disk (its light
+    // falls in with it). Since Rev 9 such a pass makes no gas; this keeps it so for any pool.
+    if (w && isPlunge(w)) return;
     let f = feeds.get(holeId);
     if (!f) {
       const m = world.mass[j]!;
-      const w = watchOf(poolId, holeId) ?? watchOf(poolId.replace(/~gas$/, ''), holeId);
       const ring = Math.max(w && w.periapsis > 0 ? 2 * w.periapsis : 20 * m, 6 * m);
-      f = { rate: 0, pending: 0, since: world.t, tau: 2 * Math.PI * Math.sqrt((ring * ring * ring) / m), ring, own: world.meta[j]!.disk, shown: null };
+      f = { rate: 0, pending: 0, since: world.t, tau: 2 * Math.PI * Math.sqrt((ring * ring * ring) / m), ring, own: world.meta[j]!.disk, shown: null, lowSince: null };
       feeds.set(holeId, f);
     }
     f.pending += mass;
@@ -344,13 +374,20 @@ function createTdeSystem(world: World): SimSystem {
         feeds.delete(holeId);
         continue;
       }
-      f.rate += (f.pending / dt - f.rate) * (1 - Math.exp(-dt / f.tau));
-      f.pending = 0;
-      f.since = world.t;
-      feedsDue = Math.min(feedsDue, f.since + f.tau / 16);
       const m = world.mass[j]!;
       const chi = Math.hypot(world.chi[3 * j]!, world.chi[3 * j + 1]!, world.chi[3 * j + 2]!);
       const edd = eddingtonAccretionRate(m, chi);
+      // Rev 9 (visitor QA): the rate rises over one orbit at the ring, as before, but follows the
+      // measured rate down over FEED_FALL_SHARE of that, and is never held above what the largest
+      // disk shows (MDOT_MAX): a burst of hundreds of thousands of Eddington rates used to keep the
+      // disk at the cap for a dozen smoothing times after the gas had stopped falling in.
+      const measured = f.pending / dt;
+      const tau = measured < f.rate ? FEED_FALL_SHARE * f.tau : f.tau;
+      f.rate += (measured - f.rate) * (1 - Math.exp(-dt / tau));
+      if (edd > 0) f.rate = Math.min(f.rate, MDOT_MAX * edd);
+      f.pending = 0;
+      f.since = world.t;
+      feedsDue = Math.min(feedsDue, f.since + f.tau / 16);
       const fed = edd > 0 ? f.rate / edd : 0;
       const meta = world.meta[j]!;
       if (f.shown === null && !(fed >= FEED_ON)) {
@@ -358,12 +395,20 @@ function createTdeSystem(world: World): SimSystem {
         continue;
       }
       if (f.shown !== null && fed < FEED_OFF) {
-        // The meal is over: the hole goes back to the disk it had (none, or its own).
-        world.meta[j] = { ...meta, disk: f.own };
-        f.shown = null;
-        continue;
-      }
-      const mdot = Math.min(MDOT_MAX, (f.own ? f.own.mdot : 0) + fed);
+        // Rev 9: below the floor for a whole orbit, not one noisy reading, before it goes: the
+        // debris trickles back in bursts, and a disk that went and came back flickered.
+        // Meanwhile it goes on dimming with the rate (below).
+        if (f.lowSince === null) f.lowSince = world.t;
+        if (world.t - f.lowSince >= FEED_OFF_HOLD * f.tau) {
+          // The meal is over: the hole goes back to the disk it had (none, or its own).
+          world.meta[j] = { ...meta, disk: f.own };
+          f.shown = null;
+          f.lowSince = null;
+          continue;
+        }
+      } else f.lowSince = null;
+      // Never zero (a scene's disk must have a positive rate): the held disk can reach a rate of none.
+      const mdot = Math.min(MDOT_MAX, Math.max(1e-6, (f.own ? f.own.mdot : 0) + fed));
       if (f.shown && mdot < FEED_STEP * f.shown.mdot && mdot > f.shown.mdot / FEED_STEP) continue;
       const disk: DiskSpec = f.own
         ? { ...f.own, mdot }
@@ -452,6 +497,7 @@ function createTdeSystem(world: World): SimSystem {
         if (f) {
           f.own = cmd.patch.disk;
           f.shown = null;
+          f.lowSince = null;
         }
       } else if (cmd.type === 'removeBody') {
         feeds.delete(cmd.id);

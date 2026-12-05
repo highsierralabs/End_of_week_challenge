@@ -116,7 +116,12 @@ export function analyseOrbit(snapshot: SimSnapshot, index: number, whatIf: WhatI
   if (index < 0) return { status: 'none', message: 'Select a star, a planet or a probe near a black hole, or launch the ship, to see its orbit here.' };
   const meta = snapshot.meta[index]!;
   const tb = twoBodyOf(snapshot, index);
-  if (!tb) return { status: 'alone', message: `${meta.name} has nothing much heavier near it to orbit.` };
+  if (!tb) {
+    // Rev (visitor QA 3): say what to do next. A hole alone in its scene is the usual case.
+    const others = snapshot.meta.length > 1;
+    const hint = others ? 'Select another body, or throw one with the Throw tool, to see its orbit.' : 'Throw a star or a probe near it with the Throw tool, then select it, to see its orbit.';
+    return { status: 'alone', message: `${meta.name} has nothing much heavier near it to orbit. ${hint}` };
+  }
   return analyseTwoBody(snapshot, tb, whatIf);
 }
 

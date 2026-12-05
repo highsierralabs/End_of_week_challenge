@@ -206,6 +206,18 @@ times at 25 degrees: the same lattice as before. No layer disabled, no page erro
 
 - `npm run check:task -- T26`: PASS (2 files, 30 tests).
 
+## Rev 5 (2026-12-05): the slice in front of a shadow, and a compact legend (visitor QA 3)
+
+- The slice fades out over `u_rFull` in front of whatever the lens pass hit (`gwFrontFade`, reading
+  `targets.lensDistance` as the trails of T16 Rev 7 do), so where its plane passes in front of a
+  hole's shadow (a sphere since T04 Rev 9) it fades instead of ending on the line where the plane
+  meets the sphere's near surface. In this build the cut was not reproduced (GW150914 paused at 0.80
+  and 0.82 s, the drag of the QA script): the difference of slice on and off was zero over both round
+  shadows before and after; the fade is a guard, not a measured fix.
+- The legend is compact below 560 by 700 CSS pixels (`compactLabel`, text.ts): one short line per
+  display at 10.5 px ("Grid: strain 370 times larger, lines 3,700 km apart.", "Slice: orange
+  stretched, blue squeezed."). Seen on a phone held sideways (915 by 412).
+
 ## Decision log
 
 - 2026-12-04. Displace each cell about its own centre: displacing about the source would show
@@ -242,3 +254,4 @@ times at 25 degrees: the same lattice as before. No layer disabled, no page erro
 - 2026-12-05 (Rev 4). The rating that picks the pair is written here a second time: the wave system's `measure` (src/sim/systems/gw/engine.ts, plan T25) is inside a closure and not exported. Reported; if T25 exports it, use that.
 - 2026-12-05 (Rev 4). Fade the grid when the camera is inside it rather than move or shrink the grid: its extent follows the wavelength (Rev 3), and no per-line fade tried (length on screen, end on, nearer than the source) removed the grazing streaks without also thinning the lattice seen from outside.
 - 2026-12-05 (Rev 4). Length on screen from both ends of a line, not the angle it subtends: lines at the picture's edges are drawn longer than their angle, and the two ends give both vertices of a line one fade.
+- 2026-12-05 (Rev 5). The slice fades in front of the lens surface like the trails; the legend's compact form is chosen by CSS size of the picture.

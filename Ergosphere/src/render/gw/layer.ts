@@ -16,7 +16,7 @@ import { latticeRings, planeLattice, type GridShape } from './geometry';
 import { GRID_FRAG, GRID_VERT, GW_FIELD_CHUNK, LABEL_FRAG, LABEL_VERT, SLICE_FRAG, SLICE_VERT } from './gw.glsl';
 import { GRID_HALF_CELLS, SPACING_PER_WAVELENGTH } from './scale';
 import { releaseShared, updateWaveFrame, type WaveFrame } from './shared';
-import { labelLines } from './text';
+import { compactLabel, labelLines } from './text';
 
 /** Radiance of a grid line at full brightness (the trails of plan T16 use 0.3). */
 export const GRID_RADIANCE = 0.32;
@@ -24,6 +24,10 @@ export const GRID_RADIANCE = 0.32;
 const GRID_COLOUR = [0.75 * GRID_RADIANCE, 0.85 * GRID_RADIANCE, 1.0 * GRID_RADIANCE];
 /** The label's top edge sits this many CSS pixels below the top of the picture, under the app's top bar and its tags. */
 export const LABEL_TOP_PX = 104;
+/** Type size of the label, CSS pixels: ordinary and compact (text.ts `compactLabel`). */
+const LABEL_FONT_PX = 12;
+const LABEL_FONT_COMPACT_PX = 10.5;
+
 
 export function registerWaveChunks(gfx: Gfx): void {
   if (!gfx.hasChunk('gwfield')) gfx.registerChunk('gwfield', GW_FIELD_CHUNK);
@@ -124,6 +128,7 @@ function createSlice(gfx: Gfx): RenderLayer {
   const cam = { u_right: new Float32Array(3), u_up: new Float32Array(3), u_fwd: new Float32Array(3), u_tan: new Float32Array(2) };
   const a = new Float32Array(3);
   const b = new Float32Array(3);
+  const viewport = new Float32Array(2);
   return {
     draw(ctx: FrameContext): void {
       if (!ctx.view.waves.slice) return;
@@ -131,6 +136,8 @@ function createSlice(gfx: Gfx): RenderLayer {
       if (!fr.active) return;
       setFlatView(view, ctx.camera, ctx.frame, ctx.width, ctx.height);
       cameraUniforms(view, cam);
+      viewport[0] = ctx.width;
+      viewport[1] = ctx.height;
       const power = ctx.view.waves.sliceScalar === 'power';
       if (power) {
         // A plane through the orbit's axis, turned to face the camera: the energy's pattern in
@@ -168,6 +175,11 @@ function createSlice(gfx: Gfx): RenderLayer {
         u_axis: fr.e3,
         u_plusNorm: fr.plusNorm,
         u_fluxNorm: fr.fluxNorm,
+        // Rev (visitor QA 3): faded in front of the lens pass's surface over the distance the slice
+        // fades in from the source (about a wavelength), so a hole's shadow is never cut by a line.
+        u_lensDistance: ctx.targets.lensDistance,
+        u_viewport: viewport,
+        u_frontFade: fr.rFull,
       });
       quad.draw(program, 1);
       gfx.state();
@@ -201,14 +213,14 @@ function createLabel(gfx: Gfx): RenderLayer {
   const rect = new Float32Array(4);
   const viewport = new Float32Array(2);
 
-  const paint = (lines: readonly string[], scale: number): void => {
+  const paint = (lines: readonly string[], scale: number, compact: boolean): void => {
     if (!canvas) return;
     const g = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
     if (!g) return;
-    const fontPx = Math.round(12 * scale);
+    const fontPx = Math.round((compact ? LABEL_FONT_COMPACT_PX : LABEL_FONT_PX) * scale);
     const font = `${fontPx}px ${token('--font-ui', 'system-ui, sans-serif')}`;
     g.font = font;
-    const pad = Math.round(8 * scale);
+    const pad = Math.round((compact ? 6 : 8) * scale);
     const lineH = Math.round(fontPx * 1.45);
     let width = 0;
     for (const line of lines) width = Math.max(width, Math.ceil(g.measureText(line).width));
@@ -242,7 +254,10 @@ function createLabel(gfx: Gfx): RenderLayer {
       const waves = ctx.view.waves;
       if (!waves.grid && !waves.slice) return;
       const fr = updateWaveFrame(gfx, ctx);
+      const scale = pixelScale(gfx.canvas, ctx.width);
+      const compact = compactLabel(ctx.width / scale, ctx.height / scale);
       const lines = labelLines({
+        compact,
         grid: waves.grid,
         gridStyle: waves.gridStyle,
         slice: waves.slice,
@@ -254,11 +269,10 @@ function createLabel(gfx: Gfx): RenderLayer {
         wavelength: fr.scales.spacing / SPACING_PER_WAVELENGTH,
       });
       if (lines.length === 0) return;
-      const scale = pixelScale(gfx.canvas, ctx.width);
-      const key = `${scale}|${lines.join('\n')}`;
+      const key = `${scale}|${compact}|${lines.join('\n')}`;
       if (key !== lastText) {
         lastText = key;
-        paint(lines, scale);
+        paint(lines, scale, compact);
       }
       if (!texture) return;
       rect[0] = Math.round((ctx.width - texW) / 2);

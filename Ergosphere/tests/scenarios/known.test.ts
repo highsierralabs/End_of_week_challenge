@@ -12,7 +12,7 @@ import { apoapsisDistance, periapsisDistance, semiMajorAxis } from '../../src/ph
 import { DAY, DEG } from '../../src/scenarios/helpers';
 import { decodeShare, encodeShare } from '../../src/state/share';
 import { FIELD_REACH, SGR_A_SKY, SKY_FIELDS } from '../../src/scenarios/sky';
-import { COMPANION_GAP_DEG, COMPANION_MIN_DEG, DISK_OUTER_M, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN, LIGHT_KELVIN, LIGHT_SHARE, TDE_START_TIDAL_RADII, TDE_VIEW_DEG, TDE_VIEW_RETURNS, buildKnownHole, displayKelvinFor, durationText, knownHoleScenarios, massText, outgoingDirection, stagingOf } from '../../src/scenarios/known';
+import { COMPANION_FOV_MAX_DEG, COMPANION_GAP_DEG, COMPANION_HOLE_HALF_DEG, COMPANION_MIN_DEG, COMPANION_TURN_S, DISK_OUTER_M, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN, LIGHT_KELVIN, LIGHT_SHARE, TDE_START_TIDAL_RADII, TDE_VIEW_DEG, TDE_VIEW_RETURNS, buildKnownHole, displayKelvinFor, durationText, knownHoleScenarios, massText, outgoingDirection, stagingOf } from '../../src/scenarios/known';
 import { parabolicApproach } from '../../src/sph/orbits';
 import { diskTemperature, displayTemperature } from '../../src/physics/disk/flux';
 import { mostBoundReturnTime } from '../../src/physics/tidal/index';
@@ -287,10 +287,11 @@ describe('the companion stars', () => {
         expect(Math.abs(hole.mass * hole.pos[d]! + star.mass * star.pos[d]!) / (a * star.mass), id).toBeLessThan(1e-12);
         expect(Math.abs(hole.mass * hole.vel[d]! + star.mass * star.vel[d]!) / star.mass, id).toBeLessThan(1e-15);
       }
-      // One turn of the orbit takes about a minute at the scene's warp, and the blurb gives the period.
+      // One turn of the orbit takes about COMPANION_TURN_S (five minutes) at the scene's warp (Rev 7;
+      // a minute before), and the blurb gives the period.
       const wall = (period * SIM_TIME_S) / defOf(id).warp;
-      expect(wall, id).toBeGreaterThan(35);
-      expect(wall, id).toBeLessThan(100);
+      expect(wall, id).toBeGreaterThan(COMPANION_TURN_S / 2.5);
+      expect(wall, id).toBeLessThan(COMPANION_TURN_S * 2.5);
       expect(defOf(id).blurb, id).toContain(`about ${durationText(period)} a turn`);
       expect(defOf(id).caption, id).toContain('with its companion star');
     }
@@ -298,34 +299,59 @@ describe('the companion stars', () => {
     expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh3')!).companionPeriod / inSimUnits(KNOWN_HOLES.find((h) => h.id === 'gaia-bh3')!.companion!.period!)).toBeCloseTo(1, 12);
   });
 
-  it('show in the opening picture beside the hole, at the published viewing angle where that allows (QA rev 2)', () => {
-    const HALF_HEIGHT = 0.4 / DEG; // half the default 0.8 radian field of view, degrees
+  it('show whole in the opening picture, clear of the hole and of the picture\'s edges (QA rev 2, Rev 7)', () => {
+    const angle = (a: readonly number[], b: readonly number[]): number => Math.acos(Math.max(-1, Math.min(1, (a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!) / (Math.hypot(a[0]!, a[1]!, a[2]!) * Math.hypot(b[0]!, b[1]!, b[2]!))))) / DEG;
     for (const id of WITH_STAR) {
       const h = KNOWN_HOLES.find((x) => x.id === id)!;
       const s = stagingOf(h);
       const scene = buildKnownHole(id);
       const cam = scene.camera!;
+      const half = cam.fovY / 2 / DEG;
       const hole = scene.bodies.find((b) => b.id === id)!;
       const star = scene.bodies.find((b) => b.kind === 'star') as StarBody;
       const back = quatRotate(cam.orientation, [0, 0, 1]);
-      const eye = [0, 1, 2].map((k) => hole.pos[k]! + cam.distance * back[k]!);
-      const to = [0, 1, 2].map((k) => star.pos[k]! - eye[k]!);
-      const far = Math.hypot(to[0]!, to[1]!, to[2]!);
-      const off = Math.acos(-(to[0]! * back[0] + to[1]! * back[1] + to[2]! * back[2]) / far) / DEG;
+      const sight = back.map((x) => -x);
+      // The camera stands at target + offset + distance * back (helpers.ts, viewFrom).
+      const eye = [0, 1, 2].map((k) => hole.pos[k]! + cam.offset[k]! + cam.distance * back[k]!);
+      const toStar = [0, 1, 2].map((k) => star.pos[k]! - eye[k]!);
+      const toHole = [0, 1, 2].map((k) => hole.pos[k]! - eye[k]!);
+      const far = Math.hypot(toStar[0]!, toStar[1]!, toStar[2]!);
       const radius = Math.asin(star.radius / far) / DEG;
-      console.log(`${id}: viewed from ${s.viewDeg.toFixed(1)} degrees (published ${h.inclination!.value}), star ${off.toFixed(1)} degrees off, ${radius.toFixed(2)} in radius`);
-      // The star's centre where the staging says, its near limb clear of the hole and inside the picture's height.
-      expect(off, id).toBeCloseTo(s.starSeparation, 1);
-      expect(off - radius, id).toBeGreaterThan(COMPANION_GAP_DEG - 0.1);
-      expect(off - radius, id).toBeLessThan(HALF_HEIGHT);
-      expect(off, id).toBeGreaterThanOrEqual(COMPANION_MIN_DEG - 0.1);
+      const starOff = angle(toStar, sight);
+      const holeOff = angle(toHole, sight);
+      const apart = angle(toStar, toHole);
+      console.log(`${id}: viewed from ${s.viewDeg.toFixed(1)} degrees (published ${h.inclination!.value}), picture ${(2 * half).toFixed(1)} degrees tall, star ${starOff.toFixed(1)} degrees from the middle and ${radius.toFixed(2)} in radius, hole ${holeOff.toFixed(1)} from the middle, ${apart.toFixed(1)} apart`);
+      // The star's centre where the staging says, its near limb clear of the hole...
+      expect(apart, id).toBeCloseTo(s.starSeparation, 1);
+      expect(starOff, id).toBeCloseTo(s.starFromMiddle, 1);
+      expect(apart - radius, id).toBeGreaterThan(COMPANION_GAP_DEG - 0.1);
+      expect(apart, id).toBeGreaterThanOrEqual(COMPANION_MIN_DEG - 0.1);
+      // ...the whole star inside the picture's height, at least 3 degrees from its edge (Rev 7; the
+      // widest picture, M33 X-7's, keeps less than COMPANION_EDGE_TOP_DEG), and the hole with its
+      // disk inside it as well, on the other side of the middle.
+      expect(starOff + radius, id).toBeLessThan(half - 3);
+      expect(holeOff + COMPANION_HOLE_HALF_DEG, id).toBeLessThan(half - 3);
+      expect(cam.fovY / DEG, id).toBeLessThanOrEqual(COMPANION_FOV_MAX_DEG + 1e-9);
+      if (holeOff > 0.1) expect(starOff + holeOff, id).toBeCloseTo(apart, 0);
     }
-    // The published angle allows it for LMC X-3 (69.24 degrees) and M33 X-7 (65); Cygnus X-1, seen
-    // from 27.51, would have its star 63 degrees off, and the Gaia holes' small stars would sit
-    // 21 to 55 degrees off, so those views are tilted.
+    // The small stars of the Gaia holes fit beside a hole in the middle of the usual picture; the
+    // three giants that nearly fill their Roche lobes do not (Cygnus X-1 about 25 degrees in radius).
     const viewed = (id: string) => stagingOf(KNOWN_HOLES.find((x) => x.id === id)!);
-    for (const id of ['lmc-x-3', 'm33-x-7']) expect(viewed(id).viewPublished, id).toBe(true);
-    for (const id of ['cygnus-x-1', 'gaia-bh1', 'gaia-bh2', 'gaia-bh3']) expect(viewed(id).viewPublished, id).toBe(false);
+    for (const id of ['gaia-bh1', 'gaia-bh2', 'gaia-bh3']) {
+      expect(viewed(id).fovY, id).toBe(0.8);
+      expect(viewed(id).starFromMiddle, id).toBe(viewed(id).starSeparation);
+    }
+    for (const id of ['cygnus-x-1', 'lmc-x-3', 'm33-x-7']) expect(viewed(id).fovY, id).toBeGreaterThan(0.8);
+    for (const id of WITH_STAR) expect(viewed(id).viewPublished, id).toBe(false);
+  });
+
+  it('turn slowly enough that the star stays in the picture for the first ten seconds (Rev 7)', () => {
+    for (const id of WITH_STAR) {
+      const h = KNOWN_HOLES.find((x) => x.id === id)!;
+      const wall = (stagingOf(h).companionPeriod * SIM_TIME_S) / defOf(id).warp;
+      // At most a turn in COMPANION_TURN_S seconds rounded onto the 1, 2, 5 ladder: at least about 150 s a turn, 24 degrees in ten seconds.
+      expect(wall, id).toBeGreaterThan(COMPANION_TURN_S / 2.5);
+    }
   });
 
   it('stay on their orbits for three turns under the simulation\'s own laws of motion', () => {

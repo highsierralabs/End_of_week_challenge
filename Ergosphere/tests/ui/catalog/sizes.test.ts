@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { AU_M, C_M_S, GM_SUN_M3_S2, R_SUN_M } from '../../../src/contracts/units';
 import { KNOWN_HOLES } from '../../../src/data/blackholes';
 import { type KnownHole } from '../../../src/data/types';
-import { CITY_KM, aboutKm, comparison, horizonWidthKm, sizeReferences, sizeStrip, spunSentence, spunWidthKm } from '../../../src/ui/catalog/sizes';
+import { CITY_KM, aboutKm, comparison, horizonWidthKm, openKnownHole, sizeReferences, sizeStrip, spunSentence, spunWidthKm } from '../../../src/ui/catalog/sizes';
 
 const byId = (id: string): KnownHole => KNOWN_HOLES.find((h) => h.id === id)!;
 const sun = (solarMasses: number): KnownHole => ({ ...byId('gaia-bh1'), id: 'test', name: 'Test', mass: { ...byId('gaia-bh1').mass, value: solarMasses }, spin: null });
@@ -105,5 +105,21 @@ describe('the strip', () => {
     expect(sizeStrip(KNOWN_HOLES, 'gaia-bh2').sentence).toMatch(/the width of a large city\.$/);
     expect(sizeStrip(KNOWN_HOLES, null).sentence).toBeNull();
     expect(sizeStrip(KNOWN_HOLES, 'cygnus-x-1').sentence).toMatch(/at most about \d+ km across\.$/);
+  });
+});
+
+describe('the hole the strip compares first (visitor QA 3)', () => {
+  it('is the known hole of the open scene, the heaviest if several, and none for a scene without one', () => {
+    const meta = [
+      { id: 'star-1', kind: 'star' },
+      { id: 'ton-618', kind: 'blackhole' },
+      { id: 'my-hole', kind: 'blackhole' },
+      { id: 'sgr-a-star', kind: 'blackhole' },
+    ];
+    const mass = [1, 4e10, 1e12, 4e6];
+    expect(openKnownHole(KNOWN_HOLES, meta, (i) => mass[i]!)).toBe('ton-618');
+    expect(openKnownHole(KNOWN_HOLES, meta.slice(0, 1), () => 1)).toBeNull();
+    expect(openKnownHole(KNOWN_HOLES, [{ id: 'my-hole', kind: 'blackhole' }], () => 10)).toBeNull();
+    expect(openKnownHole(KNOWN_HOLES, null, () => 0)).toBeNull();
   });
 });

@@ -217,6 +217,8 @@ apart (ASASSN-14li, AT2018hyz). `tests/ui/catalog/cards.test.ts` failed 6 tests.
   is lower-cased inside a sentence; proper names are left alone.
 - 2026-12-05 (Rev 3). A merger scenario wins over a known-hole scenario for the same hole: the catalogued events are mergers.
 
+- 2026-12-05 (Rev 5). The size strip starts at the open scene's known hole and follows a newly opened one; the visitor's own choice stands until the scene changes.
+
 ## Rev 3 (2026-12-05, orchestrator)
 
 A merger whose lighter body the source calls a likely neutron star (GW200105, GW200115) labels
@@ -235,3 +237,11 @@ its rows "the neutron star", not "the second hole".
 Decision log of Rev 4:
 
 - 2026-12-05 (Rev 4). Headline rows keep the citation's words, so a reader still sees where a number is from at a glance; only the link moved into the disclosure, where every source is listed anyway.
+
+## Rev 5 (2026-12-05): the strip compares the open scene's hole (visitor QA 3)
+
+- With TON 618 open on a first visit, the size strip compared Sagittarius A* (the table's first).
+  `openKnownHole(holes, meta, massOf)` (sizes.ts) finds the heaviest hole of the snapshot whose id is
+  a known hole's; `CatalogView` starts the strip there and moves it when a new revision shows another
+  known hole open. Test in `tests/ui/catalog/sizes.test.ts`. In the app: TON 618 on a first visit,
+  M87* when a link to M87* opened, TON 618 after opening it from the Jupiter scene.

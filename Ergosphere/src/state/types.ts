@@ -22,9 +22,18 @@ export interface SimClientLike {
   exportScene(): Promise<Scene>;
 }
 
-/** A scene read from a link, a file or storage: usable (perhaps repaired), or refused with a reason a visitor can read. */
+/** The time bar's state a share link carries beside its scene (Rev 9): the warp, sim seconds per wall second, and whether time was paused. */
+export interface ShareTime {
+  readonly warp: number;
+  readonly paused: boolean;
+}
+
+/**
+ * A scene read from a link, a file or storage: usable (perhaps repaired), or refused with a reason
+ * a visitor can read. 	ime is only ever set by a link that carried the time bar's state (Rev 9).
+ */
 export type SceneRead =
-  | { readonly ok: true; readonly scene: Scene; readonly repairs: readonly string[] }
+  | { readonly ok: true; readonly scene: Scene; readonly repairs: readonly string[]; readonly time?: ShareTime }
   | { readonly ok: false; readonly reason: string };
 
 /** Why a scene was just sent to the worker. The shell applies the scene's camera for all but undo and redo. */

@@ -6,8 +6,9 @@
 // the `PanelDef` (panel.tsx), so it renders sections only. It works with no scenario at all:
 // a hole then opens as the plain scene of open.ts, and the scene lists appear by themselves
 // when plans add `scenarios.ts` files. Scenarios whose `needs` are not all present are hidden.
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { type ScenarioDef } from '../../contracts/scenario';
+import { OFF_MASS, numOf, type SimSnapshot } from '../../contracts/sim';
 import { type AppServices } from '../../contracts/ui';
 import { type KnownHole } from '../../data/types';
 import { Button, PanelSection } from '../kit';
@@ -17,6 +18,7 @@ import { OWN_HOLE_MASS, availableScenarios, openHole, openOwn, openScenario } fr
 import { groupScenarios } from './scenario-list';
 import { scrollWithin } from './scroll';
 import { SearchField } from './SearchField';
+import { openKnownHole } from './sizes';
 import { SizeStrip } from './SizeStrip';
 import '../notes/sources.css';
 import './catalog.css';
@@ -33,9 +35,26 @@ export interface CatalogViewProps {
   noteIds: ReadonlySet<string>;
 }
 
+/** The known hole of the scene in this snapshot, or null (sizes.ts `openKnownHole`). */
+const openIn = (holes: readonly KnownHole[], snap: SimSnapshot | null): string | null => (snap ? openKnownHole(holes, snap.meta, (i) => numOf(snap, i, OFF_MASS)) : null);
+
 export function CatalogView({ app, holes, scenarios, noteIds }: CatalogViewProps) {
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<string | null>(holes[0]?.id ?? null);
+  // Visitor QA 3: the strip and the picked-out card start at the open scene's hole, and follow
+  // it when another scene is opened; the first hole of the table only when no known hole is open.
+  const [selected, setSelected] = useState<string | null>(() => openIn(holes, app.snapshot.peek()) ?? holes[0]?.id ?? null);
+  useEffect(() => {
+    let last = openIn(holes, app.snapshot.peek());
+    let rev: number | null = app.snapshot.peek()?.rev ?? null;
+    return app.snapshot.subscribe((snap) => {
+      // The bodies change only with a new revision; most snapshots are only time moving on.
+      if (!snap || snap.rev === rev) return;
+      rev = snap.rev;
+      const now = openIn(holes, snap);
+      if (now !== null && now !== last) setSelected(now);
+      last = now;
+    });
+  }, [app, holes]);
   const cards = useMemo(() => new Map(holes.map((h) => [h.id, holeCard(h)])), [holes]);
   const groups = useMemo(() => groupHoles(holes, query), [holes, query]);
   const available = availableScenarios(scenarios, (id) => app.has(id));

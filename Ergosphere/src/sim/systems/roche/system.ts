@@ -23,10 +23,26 @@ export const ROCHE_ORDER = 65;
 
 const KIND_WORD = { blackhole: 'black hole', star: 'star', planet: 'planet', probe: 'probe', cloud: 'cloud' } as const;
 
-/** The sentence a visitor reads when a planet is torn. */
+/**
+ * A body's name as it reads after "the tide of" (Rev 2, visitor QA 3): a proper name as it is
+ * ("Sagittarius A*", "Jupiter"); a name that is a description starting with the body's own kind
+ * ("Black hole", "Star 2") as a common noun, "the black hole", "the star 2"; the Sun and the
+ * Moon with "the". The kind word alone stands in for an empty name.
+ */
+export function tideOfName(name: string, kind: keyof typeof KIND_WORD): string {
+  const word = KIND_WORD[kind];
+  const trimmed = name.trim();
+  if (trimmed === '') return `the ${word}`;
+  if (/^the\s/i.test(trimmed)) return `the${trimmed.slice(3)}`;
+  if (trimmed === 'Sun' || trimmed === 'Moon') return `the ${trimmed}`;
+  if (trimmed.toLowerCase().startsWith(word)) return `the ${trimmed.charAt(0).toLowerCase()}${trimmed.slice(1)}`;
+  return trimmed;
+}
+
+/** The sentence a visitor reads when a planet is torn. Reads well whatever the two bodies are called (Rev 2). */
 export function tornText(d: Pick<RocheDisruption, 'name' | 'primaryName' | 'primaryKind' | 'rigidity'>): string {
   const what = d.rigidity === 'fluid' ? 'its gas is pulled into a stream' : 'its rock is pulled into a stream';
-  return `${d.name} came inside its Roche limit of the ${KIND_WORD[d.primaryKind]} ${d.primaryName} and was torn apart: ${what} of debris.`;
+  return `${d.name} passed inside its Roche limit and was torn apart by the tide of ${tideOfName(d.primaryName, d.primaryKind)}: ${what} of debris.`;
 }
 
 /** Systems made so far in this worker: the core makes a new one for each scene it loads, with the next number (as the tde system does). */

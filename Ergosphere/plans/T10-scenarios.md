@@ -320,6 +320,29 @@ slow tests in 2):
   Reported for T23.
 - [x] `npm run check:task -- T10 --slow`: see the end of this revision.
 
+### Rev 8 (2026-12-05): visitor QA 3, the whole companion star in the picture
+
+- [x] Rev 6 put the star's near limb 8 degrees from the hole, but Cygnus X-1's supergiant seen from
+  beside the hole is about 25 degrees in radius (22.3 solar radii at 53.4): wider than the 46 degree
+  picture is tall, so only an edge showed, washing out the wordmark, and at one turn a minute it had
+  left the picture within ten seconds. Now, where the star with its margin does not fit beside a hole
+  in the middle, the picture is widened and the hole set below its middle: the star's top limb
+  `COMPANION_EDGE_TOP_DEG` (7) under the top edge, the disk (`COMPANION_HOLE_HALF_DEG`, 10)
+  `COMPANION_EDGE_BOTTOM_DEG` (12) above the bottom edge, the camera's `offset` lifting the view
+  towards the star (`Staging.starFromMiddle`, `fovY`, `holeSeenDeg`). Cygnus X-1: 86 degrees tall,
+  star 11.5 degrees above the middle, hole 21 below. LMC X-3: 75. M33 X-7: 100 (`COMPANION_FOV_MAX_DEG`,
+  the camera's limit). The Gaia holes' small stars fit as before (0.8 radians).
+- [x] A star companion turns once in about `COMPANION_TURN_S` (300) seconds at the scene's warp, not
+  60, so it stays in the picture; a second hole (OJ 287) keeps a minute.
+- [x] The view text gives the angle the hole is seen from (`holeSeenDeg`, Cygnus X-1 57.3 degrees)
+  and says the picture is wider and why.
+- [x] Looked at in the production build (port 5346, `shots/qa3fix/`, not tracked): Cygnus X-1, LMC
+  X-3 and M33 X-7 at 1440 by 900 show the whole star above the disk at 2 and 10 s; Cygnus X-1 on a
+  phone held sideways (915 by 412) shows both, the disk touching the time bar; held upright (412 by
+  915) the shell's pull-back brings the hole up in front of the star's lower edge and the star is
+  wider than the picture. Gaia BH1 and BH2: the small star was not to be seen in the opening picture
+  in either build (not changed; reported).
+
 ## Decision log
 
 - 2026-12-05 (Rev 7). The view's lead follows the star's geodesic, not T23's Newtonian asymptote: the two known events pass at 4.5 and 7.5 M, where the geodesic turns tens to hundreds of degrees further; the distance is T23's rule unchanged.
@@ -467,3 +490,4 @@ slow tests in 2):
   notes as artefacts.
 - 2026-12-05 (Rev 6). A disk's display temperature is tied to where its light comes out, not to its hottest ring: how far the temperature falls across a disk depends on the spin (edge 0.39 of the peak at 0.5, 0.13 at 0.998), so one peak temperature made one spin's disk sepia and another's brown. The values were chosen by looking at the app, then written as a rule.
 - 2026-12-05 (Rev 6). A companion star is framed by tilting the view only where the published angle cannot show it, and the text then gives the published angle; its place round its orbit is free, since no phase is in the data.
+- 2026-12-05 (Rev 8). A big companion star is framed by a wider picture and a camera lifted towards it, not by a farther camera: seen from near the hole its size is fixed by the orbit, and from far enough to shrink it the disk is a dot. A star turns in five minutes so it stays in view.

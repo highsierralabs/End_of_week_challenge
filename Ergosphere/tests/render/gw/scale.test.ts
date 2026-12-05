@@ -20,7 +20,7 @@ import {
 import { orbitNormal, pairCentre, pairNormal, radiatingPair } from '../../../src/render/gw/shared';
 import { GRID_END_ON_FADE, GRID_INSIDE_FADE, GRID_SPAN_FADE, GRID_VERT } from '../../../src/render/gw/gw.glsl';
 import { circularBinaryHistory, orbitalOmega, type CircularBinary } from '../../../src/render/gw/synthetic';
-import { factorText, labelLines, lengthText } from '../../../src/render/gw/text';
+import { compactLabel, factorText, labelLines, lengthText } from '../../../src/render/gw/text';
 
 describe('the exaggeration', () => {
   it('is rounded to two significant figures', () => {
@@ -137,6 +137,21 @@ describe('the label', () => {
     expect(labelLines(base)).toEqual([]);
     expect(labelLines({ ...base, slice: true, active: false })[0]).toMatch(/nothing in this scene is radiating/);
     expect(labelLines({ ...base, grid: true }).join(' ')).toMatch(/Illustration/);
+  });
+
+  it('is compact on a small picture: one short line per display, the same factor (visitor QA 3)', () => {
+    const base = { grid: true, gridStyle: 'planes', slice: true, sliceScalar: 'plus', active: true, exaggeration: 370, manual: false, spacing: 2500, wavelength: 10000, compact: true } as const;
+    const lines = labelLines(base);
+    expect(lines).toEqual([`Grid: strain 370 times larger, lines ${lengthText(2500)} apart.`, 'Slice: orange stretched, blue squeezed.']);
+    const full = labelLines({ ...base, compact: false });
+    expect(full.length).toBe(4);
+    // Shorter than the full label by more than half, line for line the widest.
+    expect(Math.max(...lines.map((l) => l.length))).toBeLessThan(0.75 * Math.max(...full.map((l) => l.length)));
+    expect(labelLines({ ...base, active: false })).toEqual(['Waves: nothing is radiating yet.']);
+    // A phone held sideways (915 by 412 CSS pixels) and upright take it; the default 1440 by 900 does not.
+    expect(compactLabel(915, 412)).toBe(true);
+    expect(compactLabel(412, 915)).toBe(true);
+    expect(compactLabel(1440, 900)).toBe(false);
   });
 });
 

@@ -87,7 +87,16 @@ describe('a Jupiter past a hole of ten solar masses', () => {
     const notices = events.filter((e) => e.type === 'notice');
     expect(notices.length).toBe(1);
     expect(notices[0]!.type === 'notice' && notices[0]!.reason).toBe(tornText(torn));
-    expect(tornText(torn)).toBe('Jupiter came inside its Roche limit of the black hole Hole and was torn apart: its gas is pulled into a stream of debris.');
+    expect(tornText(torn)).toBe('Jupiter passed inside its Roche limit and was torn apart by the tide of Hole: its gas is pulled into a stream of debris.');
+    // Rev 2 (visitor QA 3): any name reads well. Before: "inside its Roche limit of the black hole
+    // Black hole passing Jupiter and was torn apart".
+    const by = (primaryName: string, primaryKind: 'blackhole' | 'star' | 'planet'): string => tornText({ ...torn, primaryName, primaryKind });
+    expect(by('Black hole', 'blackhole')).toBe('Jupiter passed inside its Roche limit and was torn apart by the tide of the black hole: its gas is pulled into a stream of debris.');
+    expect(by('Sagittarius A*', 'blackhole')).toContain('by the tide of Sagittarius A*:');
+    expect(by('Sun', 'star')).toContain('by the tide of the Sun:');
+    expect(by('Star 2', 'star')).toContain('by the tide of the star 2:');
+    expect(by('The companion of Cygnus X-1', 'star')).toContain('by the tide of the companion of Cygnus X-1:');
+    expect(by('  ', 'planet')).toContain('by the tide of the planet:');
     expect(events.some((e) => e.type === 'capture')).toBe(false);
     // The payload is in every later snapshot, unchanged.
     expect(extraOf(snaps[snaps.length - 1]!).disruptions[0]).toBe(torn);

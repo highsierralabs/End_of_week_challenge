@@ -156,10 +156,11 @@ describe('a star thrown at a hole of a million solar masses at beta = 1', () => 
   });
 
   it('is held from the moment it is asked for, so an advance that crosses the hole cannot capture it before the gas starts (Rev 2, review finding 1)', () => {
-    // A star falling straight in (beta = 0): one advance runs from outside the watch radius to
-    // well past the hole. Before Rev 2 the reply carried both `resolve-star` and `capture`, and
-    // the main thread then found no body to seed.
-    const { core, events, tidal } = coreWith(1e6, 0);
+    // A deep pass (beta = 4, closest approach about 12 M, outside the horizon): one advance runs
+    // from outside the watch radius to well past the closest approach. Before Rev 2 the reply
+    // could carry both `resolve-star` and `capture`, and the main thread then found no body to
+    // seed. (Rev 9: this used a star falling straight in, which is now swallowed whole.)
+    const { core, events, tidal } = coreWith(1e6, 4);
     report(core, { kind: 'ready', available: true });
     let snap = advance(core, 0.01 * TD, events);
     snap = advance(core, snap.t + 40 * TD, events);
@@ -312,6 +313,63 @@ describe('a star thrown at a hole of a billion solar masses', () => {
   });
 });
 
+describe('a star falling straight into Sagittarius A* (Rev 9, visitor QA)', () => {
+  it('is swallowed whole, as the throw tool says: no gas, no disk, the core captures it', () => {
+    // 4.3e6 solar masses: the Sun's tidal radius (about 18 M) is outside the horizon, so T21's fate
+    // is `disrupted`; the orbit has no closest approach (beta infinite). Before Rev 9 the worker
+    // turned it into gas, the gas fell in and the hole gained a disk at 100 Eddington rates.
+    const { core, events, tidal } = coreWith(4.3e6, 0);
+    report(core, { kind: 'ready', available: true });
+    let snap = runToWatch(core, events, tidal);
+    const enc = extraOf(snap).encounters.find((e) => e.bodyId === 'star')!;
+    expect(enc.fate).toBe('disrupted');
+    expect(Number.isFinite(enc.beta)).toBe(false);
+    expect(enc.state).toBe('swallowed');
+    for (let k = 0; k < 400 && indexOfBody(snap, 'star') >= 0; k++) snap = advance(core, snap.t + 0.05 * TD, events);
+    const types = events.map((e) => e.type);
+    expect(types).toContain('swallowed-whole');
+    expect(types).not.toContain('resolve-star');
+    expect(types).toContain('capture');
+    for (let k = 0; k < 20; k++) snap = advance(core, snap.t + 0.5 * TD, events);
+    expect(snap.meta[indexOfBody(snap, 'hole')]!.disk).toBeNull();
+  });
+});
+
+describe('the fed disk after the flare (Rev 9, visitor QA)', () => {
+  it('fades back within a few orbits of the last gas, however large the burst', () => {
+    const { core, events, tidal } = coreWith(1e6, 1);
+    report(core, { kind: 'ready', available: true });
+    let snap = runToWatch(core, events, tidal);
+    const tau = 2 * Math.PI * Math.sqrt((2 * tidal) ** 3 / 1e6);
+    const edd = eddingtonAccretionRate(1e6, 0);
+    const scene = extraOf(snap).scene;
+    // A burst at a hundred thousand Eddington rates for one orbit: the disk sits at the cap.
+    for (let k = 0; k < 20; k++) {
+      const r: TdePoolReport = { poolId: 'star', t: snap.t, accreted: [{ holeId: 'hole', mass: 1e5 * edd * (tau / 20), angMom: [0, 0, 0] }], bound: 0.5, unbound: 0.4, com: [tidal, 0, 0], comVel: [0, 0, 0], retired: false, absorbed: [], condensed: null, coreMass: 0 };
+      report(core, { kind: 'pools', scene, reports: [r] });
+      snap = advance(core, snap.t + tau / 20, events);
+    }
+    expect(snap.meta[indexOfBody(snap, 'hole')]!.disk!.mdot).toBe(100);
+    // Then nothing: before Rev 9 the disk stayed at 100 for about ln(1e3) = 7 smoothing times and
+    // was gone only after about 17. Now: below the cap within a quarter orbit, gone within seven
+    // (ln(100 / FEED_OFF) = 10.4 falling times of half an orbit, then FEED_OFF_HOLD = 1 orbit held
+    // below the floor so a lull between bursts of returning gas does not take it away).
+    const end = snap.t;
+    let below = Infinity;
+    let gone = Infinity;
+    for (let k = 0; k < 400 && gone === Infinity; k++) {
+      snap = advance(core, snap.t + tau / 40, events);
+      const disk = snap.meta[indexOfBody(snap, 'hole')]!.disk;
+      if (below === Infinity && (disk === null || disk.mdot < 100)) below = snap.t - end;
+      if (disk === null) gone = snap.t - end;
+    }
+    console.log(`fed disk: below the cap after ${(below / tau).toFixed(2)} orbits, gone after ${(gone / tau).toFixed(2)}`);
+    expect(below).toBeLessThan(0.25 * tau);
+    expect(gone).toBeLessThan(7 * tau);
+    expect(gone).toBeGreaterThan(5 * tau);
+  });
+});
+
 describe('a star heavier than a tenth of the hole (Rev 7, visitor QA)', () => {
   it('is not turned into gas: the encounter says the bodies are comparable', () => {
     // An O-type star of 20 solar masses and about 7 solar radii thrown at a hole of 10: the hole
@@ -336,6 +394,31 @@ describe('a star heavier than a tenth of the hole (Rev 7, visitor QA)', () => {
     expect(events.some((x) => x.type === 'resolve-star')).toBe(false);
     expect(ghostOf(snap, 'star')).toBe(false);
     expect(extraOf(snap).resolving.length).toBe(0);
+  });
+
+  it('on a wide orbit that never comes within the tidal radius, is not said to be comparable (Rev 9, visitor QA 3)', () => {
+    // Cygnus X-1's case: a companion of twice the hole's mass on a circular orbit inside the watch
+    // radius. Before Rev 9 it was flagged, and the driver's notice ("if they meet, the hole sinks
+    // into the star") covered the opening picture of a binary that never meets.
+    const holeMass = 10;
+    const radius = 7 * SUN_RADIUS;
+    const tidal = tidalRadius(holeMass, 20, radius);
+    const r = 2.5 * tidal;
+    const v = Math.sqrt((holeMass + 20) / r);
+    const bodies: Body[] = [
+      { kind: 'blackhole', id: 'hole', name: 'Hole', mass: holeMass, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0], disk: null },
+      { kind: 'star', id: 'star', name: 'Star', mass: 20, radius, pos: [r, 0, 0], vel: [-1e-6, v, 0], teff: 35000, polytrope: 3 },
+    ];
+    const core = new SimCore({ systems });
+    core.handle({ type: 'load', scene: { ...emptyScene('Test'), bodies } });
+    report(core, { kind: 'ready', available: true });
+    const events: SimEvent[] = [];
+    const snap = advance(core, 1, events);
+    const enc = extraOf(snap).encounters.find((x) => x.bodyId === 'star');
+    expect(enc).toBeDefined();
+    expect(enc!.comparable).toBeUndefined();
+    expect(enc!.state).toBe('passed');
+    expect(events.some((x) => x.type === 'resolve-star')).toBe(false);
   });
 
   it('a Sun at a hole of exactly ten solar masses is still judged as a tidal encounter', () => {

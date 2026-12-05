@@ -137,3 +137,25 @@ export function sizeStrip(holes: readonly KnownHole[], selectedId: string | null
       : null,
   };
 }
+
+/**
+ * The known hole the open scene shows, for the strip to compare first (visitor QA 3: it compared
+ * the first hole of the table, Sagittarius A*, while TON 618 was open): the heaviest black hole in
+ * the snapshot whose id is a known hole's (a catalog scene names its hole by the table's id). Null
+ * when the scene shows none of them.
+ */
+export function openKnownHole(holes: readonly { readonly id: string }[], meta: readonly { readonly id: string; readonly kind: string }[] | null | undefined, massOf: (index: number) => number): string | null {
+  if (!meta) return null;
+  const known = new Set(holes.map((h) => h.id));
+  let best: string | null = null;
+  let bestMass = -Infinity;
+  meta.forEach((m, i) => {
+    if (m.kind !== 'blackhole' || !known.has(m.id)) return;
+    const mass = massOf(i);
+    if (best === null || mass > bestMass) {
+      best = m.id;
+      bestMass = mass;
+    }
+  });
+  return best;
+}

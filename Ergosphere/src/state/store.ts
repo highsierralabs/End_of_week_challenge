@@ -587,12 +587,27 @@ export function buildStore(client: SimClientLike, options: StoreOptions): Store 
     },
 
     async shareLink() {
-      return makeShareLink(await exportScene(), href());
+      // Rev 9 (visitor QA): the link carries the time bar's warp and pause beside the scene, read
+      // when the link is made (the export waits for the worker).
+      const time = { warp: warp.peek(), paused: paused.peek() };
+      return makeShareLink(await exportScene(), href(), time);
     },
     async loadFromLocation() {
       const data = shareDataOf(fragmentOf(href()));
       if (data === null) return null;
-      return takeRead(await decodeShare(data), 'link');
+      const read = takeRead(await decodeShare(data), 'link');
+      // Rev 9: a link opens at the speed it was shared at (before, at whatever warp this browser
+      // last used: real time on a first visit). A link made before Rev 9 carries none.
+      if (read.ok && read.time) {
+        const time = read.time;
+        batch(() => {
+          warp.value = clampWarp(time.warp);
+          paused.value = time.paused;
+          warpAdvice.value = null;
+        });
+        persistSoon(false);
+      }
+      return read;
     },
     async saveSceneFile() {
       try {
