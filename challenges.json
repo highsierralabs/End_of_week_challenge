@@ -177,6 +177,22 @@
       "clipAlt": "A clerk measures three peaks, opens Juniper’s relay record, signs a call and reads the day crew’s reply at dawn.",
       "tech": ["JavaScript", "SVG", "Web Audio", "Service workers"],
       "tag": "night-clerk-v1.0.0"
+    },
+    {
+      "slug": "ergosphere",
+      "dir": "Ergosphere",
+      "title": "Ergosphere",
+      "tagline": "A black-hole sandbox built on real physics",
+      "caption": "Open a real black hole or build your own, fly round it, feed it stars and planets, and merge holes to see and hear the waves.",
+      "summary": "Start from one of 27 known black holes or build your own, change its mass and spin, and fly round it while every pixel follows a ray of light through the curved spacetime. Drop it into the solar system, throw stars at it and watch them torn into streams of gas, or set holes spiralling together and see, plot and hear the gravitational waves. A ship whose clock slows near the horizon, a ray tracer, an orbit explorer, a guided tour and 19 missions come with it.",
+      "date": "2026-12-05",
+      "madeBy": { "agent": "Claude Code", "model": "Claude Fable 5.2", "id": "claude-fable-5-2" },
+      "image": "Ergosphere/docs/screenshots/card.jpg",
+      "imageAlt": "A black hole's shadow with a thin bright ring, behind a white disk of gas whose far side is bent by gravity into an arch over the shadow and a second arc beneath it",
+      "clip": "Ergosphere/docs/screenshots/ergosphere.gif",
+      "clipAlt": "The camera comes down from above a glowing disk to its edge, and the far side of the disk rises into an arch over the black hole's shadow; then a star is pulled into an orange stream that wraps round a hole while a bright ring lights up round its shadow",
+      "tech": ["WebGL2", "Kerr ray marching", "GPU fluid", "Web Audio", "Preact", "TypeScript"],
+      "tag": "ergosphere-v1.0.0"
     }
   ]
 }

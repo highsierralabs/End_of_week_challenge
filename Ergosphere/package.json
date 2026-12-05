@@ -1,6 +1,6 @@
 {
   "name": "ergosphere",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Ergosphere: a black-hole physics sandbox in the browser. Build a black hole or start from a known one, fly around it, and watch it bend light, eat stars, scatter planets and merge.",
   "license": "MIT",

@@ -3,7 +3,7 @@
 **A black-hole sandbox in your browser, built on real physics. Start from a known black hole or build your own, change
 its mass and spin, fly round it, and watch it bend light, eat stars, scatter planets and merge.**
 
-<!-- LEAD CLIP -->
+![The camera comes down from above a glowing disk to its edge, and the far side of the disk rises into an arch over the black hole's shadow. Then a star is pulled into an orange stream that wraps round a hole while a bright ring lights up round its shadow](docs/screenshots/ergosphere.gif)
 
 Live: **https://highsierralabs.github.io/End_of_week_challenge/ergosphere/**
 
@@ -131,7 +131,37 @@ a shared scene travels inside its link.
   lowers the resolution, the ray-march steps and the particle counts. It can be added to a home screen.
 - Every control works by keyboard and has a name; `?` lists the keys.
 
-<!-- PICTURES -->
+![A hole spun up to 0.998: the side of the disk coming towards you is brighter and bluer, and the far side arches over the shadow and under it.](docs/screenshots/spin.jpg)
+
+*A hole spun up to 0.998: the side of the disk coming towards you is brighter and bluer, and the far side arches over the shadow and under it.*
+
+![A star on a tight orbit is pulled into a stream that wraps round the hole, while gas lights up round the shadow.](docs/screenshots/stream.jpg)
+
+*A star on a tight orbit is pulled into a stream that wraps round the hole, while gas lights up round the shadow.*
+
+![Three holes: the pair has just merged, the wave grid ripples, the strain panel shows the chirp, and the holes' looping paths stay on screen.](docs/screenshots/merger.jpg)
+
+*Three holes: the pair has just merged, the wave grid ripples, the strain panel shows the chirp, and the holes' looping paths stay on screen.*
+
+![GW150914's last orbits: orange and blue bands show space stretched and squeezed by the outgoing wave.](docs/screenshots/waves.jpg)
+
+*GW150914's last orbits: orange and blue bands show space stretched and squeezed by the outgoing wave.*
+
+![A hole crosses the asteroid belt and drags the Sun, so the inner planets' paths loop round.](docs/screenshots/belt.jpg)
+
+*A hole crosses the asteroid belt and drags the Sun, so the inner planets' paths loop round.*
+
+![Falling into M87*: your clock runs at about 90 percent of the distant clock, with 6.75 days to the horizon on your clock.](docs/screenshots/ship.jpg)
+
+*Falling into M87*: your clock runs at about 90 percent of the distant clock, with 6.75 days to the horizon on your clock.*
+
+![Trace a ray: light from the disk that went about twice round the hole before reaching the camera, in the photon ring's third sub-ring.](docs/screenshots/ray.jpg)
+
+*Trace a ray: light from the disk that went about twice round the hole before reaching the camera, in the photon ring's third sub-ring.*
+
+![On a phone: TON 618, the Waves sheet, a star torn apart, and the Ship sheet.](docs/screenshots/phone.jpg)
+
+*On a phone: TON 618, the Waves sheet, a star torn apart, and the Ship sheet.*
 
 ## The physics
 
