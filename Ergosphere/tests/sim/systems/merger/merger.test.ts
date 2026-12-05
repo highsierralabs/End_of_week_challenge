@@ -231,6 +231,33 @@ describe('merger system: an equal pair without spin', () => {
     expect(notices.length).toBe(last.energyMatched ? 0 : 1);
   });
 
+  it('lets the radiated mass leave along the model\'s energy curve, not all at the peak (Rev 3)', () => {
+    // The mass the waves carry off leaves as the model radiates it: the holes' mass, and the
+    // shadow drawn from it, fall smoothly from the pair's 60 to the remnant's. At every look the
+    // live mass plus the books' radiated mass is what went in.
+    const info = made[0]!.info;
+    let previous = m;
+    let largest = 0;
+    let atPeak = -1;
+    for (const snap of log.snapshots) {
+      let live = 0;
+      for (let k = 0; k < snap.n; k++) live += numOf(snap, k, OFF_MASS);
+      expect(Math.abs(live + mergerOf(snap).books.radiatedMass - m)).toBeLessThan(1e-10 * m);
+      expect(live).toBeLessThanOrEqual(previous + 1e-12 * m);
+      largest = Math.max(largest, previous - live);
+      previous = live;
+      if (atPeak < 0 && snap.events.some((e) => e.type === 'merger-peak')) atPeak = (m - live) / info.radiated;
+    }
+    console.log(`equal pair: share of the radiated mass gone at the peak look ${atPeak.toFixed(3)}; largest drop between looks 2 M apart ${(100 * largest / m).toFixed(3)} percent of the mass (all ${(100 * info.radiated / m).toFixed(2)} percent at once before)`);
+    // Some leaves before the peak and some after it ("about four fifths of it by the peak", the
+    // notes say), and no look sees more than a tenth of it go.
+    expect(atPeak).toBeGreaterThan(0.7);
+    expect(atPeak).toBeLessThan(0.9);
+    expect(largest).toBeLessThan(0.1 * info.radiated);
+    // At the end the remnant has exactly the fit's mass.
+    expect(numOf(log.last, indexOfBody(log.last, 'a'), OFF_MASS)).toBe(info.mass);
+  });
+
   it('gives the same result for the same commands', () => {
     const again = runLogged(mergerCore(scene), 4000 * m, 2 * m, (snap) => mergerOf(snap).last !== null && mergerOf(snap).active.length === 0);
     expect(again.last.t).toBe(log.last.t);
@@ -270,38 +297,90 @@ describe('merger system: kicks and momentum', () => {
     for (let c = 0; c < 3; c++) expect(Math.abs(p[c]! + books.radiatedMomentum[c]! - p0[c]!)).toBeLessThan(1e-12 * total);
     // And it is not a small entry: the remnant alone has lost and gained momentum.
     expect(Math.hypot(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2])).toBeGreaterThan(1e-3);
-    expect(info.mass + books.radiatedMass).toBeCloseTo(total, 10);
+    // The run stops at the peak, with part of the radiated mass still to leave over the ringdown
+    // (Rev 3): the live mass plus what has left is what went in.
+    expect(numOf(log.last, i, OFF_MASS) + books.radiatedMass).toBeCloseTo(total, 10);
+    expect(numOf(log.last, i, OFF_MASS)).toBeGreaterThan(info.mass);
   });
 
-  it('gives opposite in-plane spins the superkick the fit predicts', () => {
-    // Two runs: the first only finds which way the holes lie at hand-over, the second has the
-    // spins along that line, the phase at which the fit's kick is largest. The laws of motion
-    // carry no spin terms yet, so the orbit is the same in both.
-    const first = hosted(pairScene(30, 30, 2));
-    runLogged(first.core, 4000 * 60, 10 * 60, (snap) => eventsOf(snap.events, 'merger-start').length > 0);
-    const e1 = first.merger().latest!.wave.basis[0];
+  describe('opposite in-plane spins: the kick the fit gives for the spins and the line at hand-over', () => {
+    // Since plan T07 Rev 6 the spins turn about the orbit's axis on the way in (Kidder 1995,
+    // equations 2.4a and 2.4b) and the spin-spin force moves the orbit's phase, so the kick
+    // depends on where the spins point relative to the line between the holes at hand-over, not
+    // at the start (Campanelli et al. 2007, ApJ 659, L5; Gonzalez et al. 2007, PRL 98, 231101).
+    // Each case starts the spins at a different angle, two orbits before hand-over.
     const spin = 0.8;
-    const chi1 = [spin * e1[0], spin * e1[1], spin * e1[2]] as const;
-    const chi2 = [-chi1[0], -chi1[1], -chi1[2]] as const;
-    const { core } = hosted(pairScene(30, 30, 2, { chi1, chi2 }));
-    const log = runLogged(core, 4000 * 60, 10 * 60, (snap) => mergerOf(snap).last !== null);
-    const info = eventsOf(log.events, 'remnant')[0]!.info;
-    const speed = Math.hypot(...info.kick);
-    // Gerosa and Kesden 2016 (arXiv:1605.01067), equations 44 to 47 with Lousto and Zlochower's
-    // V11 = 3677.76 km/s: for equal masses and spins chi and -chi in the plane the kick is
-    // 16 eta^2 Delta V11 cos Theta = chi V11 at the best phase, straight along the orbit's axis.
-    console.log(`superkick, spins ${spin} in the plane: ${(speed / KM_S).toFixed(0)} km/s (fit at the best phase ${(spin * 3677.76).toFixed(0)})`);
-    expect(Math.abs(speed / KM_S / (spin * 3677.76) - 1)).toBeLessThan(0.01);
-    expect(Math.abs(info.kick[2]) / speed).toBeGreaterThan(0.999);
-    const i = indexOfBody(log.last, 'a');
-    expect(Math.hypot(...vecOf(log.last, i, OFF_VEL)) / speed).toBeCloseTo(1, 9);
-    const p = momentumOf(log.last);
-    const books = mergerOf(log.last).books;
-    for (let c = 0; c < 3; c++) expect(Math.abs(p[c]! + books.radiatedMomentum[c]!)).toBeLessThan(1e-12 * 60);
-    // The spins cancel, so the remnant spins nearly as that of a pair without spin, 0.686; the
-    // fit's small correction to the angles of in-plane spins (Hofmann et al.'s equation 18)
-    // takes half a hundredth off.
-    expect(Math.abs(Math.hypot(...info.chi) - 0.686)).toBeLessThan(0.01);
+    const cases = [0, 60, 120].map((deg) => {
+      const a = (deg * Math.PI) / 180;
+      const chi1 = [spin * Math.cos(a), spin * Math.sin(a), 0] as const;
+      const chi2 = [-chi1[0], -chi1[1], 0] as const;
+      const { core, merger } = hosted(pairScene(30, 30, 2, { chi1, chi2 }));
+      let handed: SimSnapshot | null = null;
+      const log = runLogged(core, 4000 * 60, 10 * 60, (snap) => {
+        if (handed === null && eventsOf(snap.events, 'merger-start').length > 0) handed = snap;
+        return mergerOf(snap).last !== null && mergerOf(snap).active.length === 0;
+      }, true);
+      return { deg, chi1, log, handed: handed! as SimSnapshot, wave: merger().latest!.wave };
+    });
+
+    it('turns the spins on the way in and holds them still while the model plays', () => {
+      for (const c of cases) {
+        // While held, the spins are the ones the fit was given: every look at the pair shows them.
+        const at = vecOf(c.handed, indexOfBody(c.handed, 'a'), OFF_CHI);
+        let looks = 0;
+        for (const snap of c.log.snapshots) {
+          const act = mergerOf(snap).active[0];
+          if (!act || act.stage !== 'pair') continue;
+          expect(vecOf(snap, indexOfBody(snap, 'a'), OFF_CHI)).toEqual(at);
+          looks++;
+        }
+        expect(looks).toBeGreaterThan(10);
+        // Length kept (Kidder's equations conserve it), direction turned about the axis.
+        expect(Math.hypot(...at)).toBeCloseTo(spin, 9);
+        const turned = Math.acos((at[0] * c.chi1[0] + at[1] * c.chi1[1] + at[2] * c.chi1[2]) / (spin * spin));
+        console.log(`spins started at ${c.deg} deg: turned ${(turned * 180 / Math.PI).toFixed(1)} deg by hand-over`);
+        expect(turned).toBeGreaterThan(0.3);
+      }
+    });
+
+    it('gives each the fit\'s kick for the angle reached, straight along the axis, with the books closed', () => {
+      for (const c of cases) {
+        const info = eventsOf(c.log.events, 'remnant')[0]!.info;
+        const speed = Math.hypot(...info.kick) / KM_S;
+        // The hand-over configuration, read off the world: the two spins as held, the line from
+        // the heavier hole (here 'a', the first of equal masses) to the other as the model's basis
+        // records it, and the orbit's axis.
+        const chiA = vecOf(c.handed, indexOfBody(c.handed, 'a'), OFF_CHI);
+        const chiB = vecOf(c.handed, indexOfBody(c.handed, 'b'), OFF_CHI);
+        const [toA, , axis] = c.wave.basis;
+        const delta = [0, 1, 2].map((k) => (chiA[k]! - chiB[k]!) / 2);
+        const along = delta[0]! * axis[0] + delta[1]! * axis[1] + delta[2]! * axis[2];
+        const inPlane = [0, 1, 2].map((k) => delta[k]! - along * axis[k]!);
+        const size = Math.hypot(...inPlane);
+        const cosTheta = -(inPlane[0]! * toA[0] + inPlane[1]! * toA[1] + inPlane[2]! * toA[2]) / size;
+        // Gerosa and Kesden 2016 (arXiv:1605.01067), equations 44 to 47, with Lousto and
+        // Zlochower's V11 = 3677.76 km/s: for equal masses, eta = 1/4, the leading term is
+        // 16 eta^2 |Delta_perp| V11 cos Theta = |Delta_perp| V11 cos Theta along the axis. The
+        // other terms need spin along the axis, which the turning gives only a few thousandths of.
+        const expected = size * 3677.76 * Math.abs(cosTheta);
+        console.log(`spins started at ${c.deg} deg: at hand-over |Delta_perp| ${size.toFixed(4)}, cos Theta ${cosTheta.toFixed(3)}; kick ${speed.toFixed(0)} km/s, leading term ${expected.toFixed(0)} (best phase ${(spin * 3677.76).toFixed(0)})`);
+        expect(Math.abs(speed - expected)).toBeLessThan(20);
+        expect(speed).toBeLessThanOrEqual(spin * 3677.76 * 1.001);
+        expect(Math.abs(info.kick[0] * axis[0] + info.kick[1] * axis[1] + info.kick[2] * axis[2]) / Math.hypot(...info.kick)).toBeGreaterThan(0.999);
+        const i = indexOfBody(c.log.last, 'a');
+        expect(Math.hypot(...vecOf(c.log.last, i, OFF_VEL)) / (speed * KM_S)).toBeCloseTo(1, 9);
+        const p = momentumOf(c.log.last);
+        const books = mergerOf(c.log.last).books;
+        for (let k = 0; k < 3; k++) expect(Math.abs(p[k]! + books.radiatedMomentum[k]!)).toBeLessThan(1e-12 * 60);
+        // The spins cancel, so the remnant spins nearly as that of a pair without spin, 0.686; the
+        // fit's small correction to the angles of in-plane spins (Hofmann et al.'s equation 18)
+        // takes half a hundredth off.
+        expect(Math.abs(Math.hypot(...info.chi) - 0.686)).toBeLessThan(0.01);
+      }
+      // And the angle reached matters: the three starts give kicks spread over most of the range.
+      const speeds = cases.map((c) => Math.hypot(...eventsOf(c.log.events, 'remnant')[0]!.info.kick) / KM_S);
+      expect(Math.max(...speeds) - Math.min(...speeds)).toBeGreaterThan(1000);
+    });
   });
 });
 

@@ -10,7 +10,7 @@ owns:
   - tests/sim/systems/merger/
   - tests/sim/systems/gw/
 depends: [T00, T08, T24]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T25 Merger and wave-history systems of the worker
@@ -92,7 +92,7 @@ motion is recorded as a wave history that the displays and the sound read.
   equal masses, 33 at ten to one. Without `pair` the closest bound pair of holes is moved.
   Refusals come back as `refused` events.
 - **Scenarios** (group 'merger', need `merger` and `gw`): `gw150914` (with `knownHole`),
-  `merger-giants`, `merger-ten-to-one`, `merger-superkick`, `merger-planet`,
+  `merger-giants`, `merger-ten-to-one`, `merger-superkick`, `merger-precession` (Rev 3), `merger-planet`,
   `merger-three-holes`. Ids of the holes: 'primary', 'secondary', 'third'; the planet 'planet'.
 - **Notes**: `merger-played`, `merger-skip-ahead` (feature 'merger'), `waves-history`
   (feature 'waves').
@@ -264,6 +264,74 @@ Asked for by the orchestrator, with four findings of an independent review added
   reader only through the hook's `diag` probe (`src/app/boot.ts`, `probes.diag`), which returns
   the snapshot's `diag` as it is. Reported, not changed.
 
+### Rev 3 (2026-12-05): spinning holes (T07 Rev 6), the mass at the peak, visitor QA
+
+T07 Rev 6 added the spin-orbit and spin-spin forces and turning spins (Kidder 1995), which broke
+two things that assumed spins leave the orbit alone, and the orchestrator added two QA rounds.
+
+- [x] **Spins held from hand-over to the peak** (T07's suggestion). Measured first: with the spin
+  system turning the held holes' spins from the drawn motion, a hole's spin moved by 0.75 to 1.5
+  (its length is 0.9) during the hold, and in two of four runs grew to 9e172 and 3e183. Chosen:
+  the merger system writes the hand-over `chi` back in `place` after every step (in T25's paths;
+  the alternative, the spin system skipping claimed bodies, is in T07's). Cost: the core takes the
+  write as an edit and restarts the integrator each held step, so a spinning held pair takes more
+  steps (superkick scene 2,785 steps against 691; 279 ms of a whole headless run; at the app's
+  warps about 1.5 steps a frame). A pair without spin writes the same zeros and pays nothing for
+  this. The cleaner fix, for T07/T08: the core's `clearClaimed` could zero the claimed bodies'
+  spin rates as it zeroes their accelerations.
+- [x] **Radiated mass leaves along the model's energy curve** (orchestrator, from the look agent's
+  shadow jump of 45.2 to 47.7 to 45.1 px). The power search now keeps a running sum of the model's
+  energy (`(8/5) Omega^2 A^2 + (2/5) Adot^2`, 2,048 points); `shed` takes `radiated x share` off
+  the two held holes (by mass) and then off the remnant, at each hole's velocity into the books,
+  and the last of it exactly at the ringdown's end. Equal pair: 0.796 of it gone at the peak; the
+  largest drop between looks 2 M apart 0.224 percent of the mass (4.83 percent at once before);
+  live mass plus `books.radiatedMass` equals the mass that went in to 1e-10 at every look; the
+  remnant ends at the fit's mass exactly. The planet round the giants still ends at e = 0.0505,
+  a x 1.0532 (sudden loss predicts 0.0507, 1.0534). Interpretation, stated: the dynamics' masses
+  are the drawn masses (the lens reads the snapshot), so "keep the dynamics' masses exact" is
+  read as exact books at every step and the fit's mass exactly at the end.
+- [x] **Superkick** (`merger-superkick`). A sweep of the spins' starting angle with the spins
+  turning (4 orbits, 0.9, slices of 2 M): 0.92 to 0.999 of the fit's best from 165 through 0 to
+  105 degrees, one dip to 0.079 at 135. The spins turn about 93 degrees on the way in while the
+  line between the holes turns 4.26 orbits, so started along that line (`KICK_START_ANGLE = 0`)
+  they lie along it again at hand-over: 3,303 km/s headless, 3,307 in the app (fit's best 3,310).
+  A fixed number, not a build-time search: the hand-over moment is read at step ends, so the
+  landscape has narrow dips; the middle of the broad stretch survives the app's slicing. Started
+  135 degrees further round: 145 km/s (the blurb's "three eighths of a turn"). The merger test
+  now asserts, for starts at 0, 60 and 120 degrees, that the kick is the fit's leading term
+  |Delta_perp| V11 |cos Theta| for the spins and line actually reached at hand-over (1,686 against
+  1,681; 1,468 against 1,468; 2,928 against 2,938 km/s), that the spins turned 50 to 54 degrees
+  and stood still while held.
+- [x] **Precessing spins** (`merger-precession`, new): 30 + 20, chi1 0.9 at 60 degrees from the
+  axis, chi2 0.8 in the plane, circular at 20 M by T07's `spinCircularOmega`, warp 0.1. Hand-over
+  after 3.34 s (33 s of a visit), the orbit's axis tilted up to 26.1 degrees and turned 1.79 times
+  about J (spins 1.95 and 1.57 turns), the wave's strength towards the observer (60 degrees off
+  the start axis) 0.80 to 1.17 of its mean pattern, remnant spin 0.815, kick about 340 km/s.
+  "Several cycles" is not reached from 20 M: nearly two. Warp 0.1 makes each wobble about 15 s.
+- [x] **GW150914 in about 19 s** (QA 1): three orbits out (`GW150914_ORBITS`) and warp 0.05: peak
+  after 0.966 s, 19.3 s of a visit headless, 19.2 s in the app (23 s in a fresh page, where the
+  first lens shader compile stalls about 4 s, Rev 2). Still 1,304 km apart, 9.2 orbits a second.
+  The chirp is moved into hearing by T28 whatever the warp. The other scenes still take 39 to 70
+  s; not changed (not asked).
+- [x] **Wave grid and slice on** (QA 2) in every merger scene, automatic exaggeration (the display
+  chose 370 to 1,100 times); the camera stands at `max(4 x separation, 0.4 x wavelength)` so the
+  grid, whole from half a wavelength, shows around the pair. 0.8 wavelengths was tried and left
+  the holes a few pixels across.
+- [x] **Cameras through star fields** (QA 3): Orion (GW150914, superkick, precession: 61 degrees
+  off the axis) or the Southern Cross and the Pointers (giants, ten to one, planet, three holes:
+  43 degrees), directions from T05's `SKY_TO_SIM` and checked against it in a test. The lensed
+  stars show as arcs round the pair. No disk for the giants: the disk model is one hole's thin
+  disk; a circumbinary disk is not something the renderer draws, and a disk on one hole would be
+  mislabelled as one.
+
+Measured in the production build (`shots/kick/dist`, port 5311, GPU Chromium): the scenes above
+merged with no page error when each was opened in a fresh page. Opened one after another, the
+second scene logged `Render layer "gw.slice" (and "gw.grid", "gw.label") was switched off:
+DataTexture.update: 1024 by 2 texels of rgba32f need 8192 numbers, got 32768`: T26's
+`src/render/gw/shared.ts` line 219 passes the whole grown `tex.data` (sized for an earlier
+4,096-sample history) where the texture wants `cols x rows x 4`. Reported, not fixed (T26's path);
+with the grid now on by default it hides the waves after the first long scene of a visit.
+
 ## Decision log
 
 - 2026-12-04. The wave history is kept by the worker for every scene, merger or not, so the
@@ -327,3 +395,18 @@ Asked for by the orchestrator, with four findings of an independent review added
   have no active gravitational mass (orchestrator's ruling after the review).
 - 2026-12-04 (Rev 2). The plunge workaround stays: the current T24 model still puts the peak
   of a head-on pair 2.4e8 M away.
+- 2026-12-05 (Rev 3). Held spins are frozen by writing them back in `place`, in this plan's
+  paths, rather than by the spin system skipping claimed bodies (T07's paths); the extra integrator
+  restarts were measured and are small at the app's warps.
+- 2026-12-05 (Rev 3). The radiated mass follows the model's own energy curve from hand-over,
+  normalised to the fit's whole radiated mass; the part the inspiral radiated before hand-over
+  (the binding energy) is spread along the same curve rather than removed at hand-over, which
+  would have been a jump of its own. The kick still comes at once at the peak.
+- 2026-12-05 (Rev 3). The share needs the energy's total, so nothing leaves until the sliced power
+  search has finished (16 held steps, far less than 1e-3 of the energy); a hold shorter than that
+  finishes the search at once.
+- 2026-12-05 (Rev 3). `tests/sim/systems/merger/scenes.ts`'s `hosted` now runs the spin system too,
+  as the app does (`spins: false` leaves it out).
+- 2026-12-05 (Rev 3). The superkick's start angle and the star-field directions are constants
+  with tests that fail when the laws or T05's frame move them, not computed at build: the
+  simulation layer may not import the renderer, and a build-time search would chase narrow dips.

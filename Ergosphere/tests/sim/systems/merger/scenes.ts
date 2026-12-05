@@ -15,6 +15,9 @@ import { waveSystemDef } from '../../../../src/sim/systems/gw/engine';
 import { GW_SYSTEM_ID, isGwExtra, type GwExtra } from '../../../../src/sim/systems/gw/wire';
 import { createMergerSystem, mergerSystemDef, type MergerSystem } from '../../../../src/sim/systems/merger/engine';
 import { isMergerExtra, type MergerExtra } from '../../../../src/sim/systems/merger/wire';
+import { systems as spinSystems } from '../../../../src/sim/systems/spin/system';
+
+const spinSystemDef = spinSystems[0]!;
 import { hole, sceneOf } from '../../core/scenes';
 
 export interface PairOptions {
@@ -43,11 +46,15 @@ export function mergerCore(scene: Scene): SimCore {
   return hosted(scene).core;
 }
 
-/** The same, with a way to reach the merger system of the scene loaded last (systems are made afresh at every load). */
-export function hosted(scene: Scene): { readonly core: SimCore; readonly merger: () => MergerSystem } {
+/**
+ * The same, with a way to reach the merger system of the scene loaded last (systems are made
+ * afresh at every load). The spin system (plan T07 Rev 6) runs too, as in the app, so spins turn
+ * on the way in; `spins: false` leaves it out.
+ */
+export function hosted(scene: Scene, opts: { readonly spins?: boolean } = {}): { readonly core: SimCore; readonly merger: () => MergerSystem } {
   let system: MergerSystem | null = null;
   const def: SimSystemDef = { ...mergerSystemDef, create: (world) => (system = createMergerSystem(world)) };
-  const core = new SimCore({ systems: [def, waveSystemDef] });
+  const core = new SimCore({ systems: opts.spins === false ? [def, waveSystemDef] : [spinSystemDef, def, waveSystemDef] });
   core.handle({ type: 'load', scene });
   return { core, merger: () => system! };
 }

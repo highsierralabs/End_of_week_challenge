@@ -12,7 +12,9 @@
 // take the pull inside a step from the model's stored phase: it is only once differentiable,
 // and an integrator of this order answers a force that is not smooth by cutting its step to
 // nothing. The wave of a held pair never comes from this drawn motion: the wave system adds the
-// model's own quadrupole (src/sim/systems/gw/link.ts).
+// model's own quadrupole (src/sim/systems/gw/link.ts). Two more things are written back after
+// every step (Rev 3): the spins as they were at hand-over, and the mass the waves have carried off
+// so far along the model's own energy curve (`shed`), so the mass falls smoothly to the remnant's.
 import { GW_STRIDE } from '../../../contracts/gw';
 import { basisFromAxis, cross, dot, norm, normalize, smoothstep, type Vec3 } from '../../../contracts/math';
 import { LIGHT_RATIO, type RemnantInfo } from '../../../contracts/physics';
@@ -98,6 +100,21 @@ interface Held {
   /** The search for the largest power, a slice at a time (`searchPower`). */
   readonly power: PowerSearch;
   readonly cause: string;
+  /**
+   * The two spins at hand-over (of `model.i1`, then `model.i2`), which the remnant's fit was given.
+   * `place` writes them back after every step, so the spins stay frozen while the pair is drawn
+   * (Rev 3: the spin system would otherwise turn them with the drawn motion).
+   */
+  readonly chi1: Vec3;
+  readonly chi2: Vec3;
+  /**
+   * Mass the waves have carried off so far, of the fit's `info.radiated` (Rev 3). It leaves
+   * along the model's own energy curve (`shed`), not all at the peak, so the holes' mass, and
+   * the shadow drawn from it, falls smoothly from the pair's to the remnant's.
+   */
+  lost: number;
+  /** False once the remnant's mass was edited during the ringdown: the visitor's number stands. */
+  shedding: boolean;
   stage: Stage;
   /** World time at which the two were made one; the model's own peak time until then. */
   tPeak: number;
@@ -113,11 +130,30 @@ interface PowerSearch {
   best: number;
   before: number;
   here: number;
+  /** The model's energy radiated from hand-over to each of the points, by the same power (Rev 3): `cum[k]` up to point k. */
+  readonly cum: Float64Array;
 }
 
 function startPowerSearch(wave: MergerWaveform): PowerSearch {
   const a = wave.amplitudeAt(0);
-  return { k: 0, best: 0, before: a, here: a };
+  return { k: 0, best: 0, before: a, here: a, cum: new Float64Array(POWER_POINTS + 1) };
+}
+
+/**
+ * The share of the model's whole energy that it has radiated by model time `tau`, 0 to 1, read
+ * off the search's running sum (Rev 3). Null while the search has not yet looked at every point:
+ * the share needs the total.
+ */
+function radiatedShare(wave: MergerWaveform, s: PowerSearch, tau: number): number | null {
+  if (s.k < POWER_POINTS) return null;
+  const total = s.cum[POWER_POINTS]!;
+  if (!(total > 0)) return tau >= wave.duration ? 1 : 0;
+  const x = (tau / wave.duration) * POWER_POINTS;
+  if (!(x > 0)) return 0;
+  if (x >= POWER_POINTS) return 1;
+  const k = Math.floor(x);
+  const e = s.cum[k]! + (x - k) * (s.cum[k + 1]! - s.cum[k]!);
+  return Math.min(1, Math.max(0, e / total));
 }
 
 /**
@@ -136,6 +172,7 @@ function searchPower(wave: MergerWaveform, s: PowerSearch, count: number): numbe
     const omega = wave.omegaAt(k * step);
     const p = 1.6 * omega * omega * s.here * s.here + 0.4 * slope * slope;
     if (p > s.best) s.best = p;
+    s.cum[k + 1] = s.cum[k]! + (Number.isFinite(p) ? p : 0) * step;
     s.before = s.here;
     s.here = after;
   }
@@ -255,6 +292,14 @@ export function createMergerSystem(world: World): MergerSystem {
       world.pos[3 * b + c] = x + fb * rel[c]!;
       world.vel[3 * a + c] = v + fa * u;
       world.vel[3 * b + c] = v + fb * u;
+      // The spins stay as they were at hand-over (Rev 3). The spin system (plan T07 Rev 6) goes on
+      // turning every hole's spin inside a step, these two included, from the drawn motion, which
+      // is not an orbit the precession equations know: left alone the spins swung round by more
+      // than their length during the hold and once grew to 1e164. The fit already used these
+      // values, and the core takes this write as an edit and starts the next step afresh, as it
+      // does for the drawn positions.
+      world.chi[3 * a + c] = h.chi1[c]!;
+      world.chi[3 * b + c] = h.chi2[c]!;
     }
   }
 
@@ -293,7 +338,9 @@ export function createMergerSystem(world: World): MergerSystem {
     // The pair's own quadrupole second derivative about its centre of mass: that of one point of
     // the reduced mass at the relative position (plan T24's `quadrupole2Into`).
     const q2 = quadrupole2Into([0, 0, 0, 0, 0, 0], 1, [mu], pos, vel, a);
-    const state = { m1, m2, chi1: vecAt(world.chi, s), chi2: vecAt(world.chi, b), pos, vel, ...(usable ? { acc: a, q2 } : {}) };
+    const chi1 = vecAt(world.chi, s);
+    const chi2 = vecAt(world.chi, b);
+    const state = { m1, m2, chi1, chi2, pos, vel, ...(usable ? { acc: a, q2 } : {}) };
     // No rate of the frequency is passed: the rate at one instant swings with the least
     // eccentricity (plan T24 measured 0.5 to 2 times Peters' within one run), and the model's
     // own default, Peters' rate at the hand-over frequency, is what its tests were measured with.
@@ -340,6 +387,10 @@ export function createMergerSystem(world: World): MergerSystem {
       info,
       power: startPowerSearch(wave),
       cause,
+      chi1,
+      chi2,
+      lost: 0,
+      shedding: true,
       stage: 'pair',
       tPeak: t0 + wave.peakTime,
       expired: false,
@@ -354,29 +405,80 @@ export function createMergerSystem(world: World): MergerSystem {
     place(h, 0);
   }
 
+  /** Take `d` of mass off body `i`, booking it and the momentum it carries at the body's velocity. */
+  function lose(i: number, d: number): void {
+    world.mass[i] = world.mass[i]! - d;
+    radiatedMass += d;
+    for (let c = 0; c < 3; c++) radiatedMomentum[c]! += d * world.vel[3 * i + c]!;
+  }
+
+  /**
+   * Let the waves carry off the part of the fit's radiated mass that the model has radiated by
+   * model time `tau` (Rev 3), from both held holes in proportion to their masses before the peak,
+   * from the remnant after it. `final` takes the rest, so the remnant ends at the fit's mass
+   * exactly (plus any gas it was fed). Mass leaves at the velocity of the hole it leaves, so the
+   * worker's momentum plus the books' is unchanged. Mass only ever leaves: the share is monotone.
+   */
+  function shed(h: Held, tau: number, final: boolean): void {
+    if (!h.shedding) return;
+    const radiated = h.info.radiated;
+    let share = final ? 1 : radiatedShare(h.wave, h.power, tau);
+    // The search for the peak power runs ahead of the hold a slice at a time, and the share needs
+    // all of it. Before it is done nothing leaves, unless the hold has already got past what the
+    // search has looked at (a short plunge): then it is finished now.
+    if (share === null) {
+      if (tau <= (h.power.k / POWER_POINTS) * h.wave.duration) return;
+      searchPower(h.wave, h.power, POWER_POINTS);
+      share = radiatedShare(h.wave, h.power, tau) ?? 0;
+    }
+    const want = radiated * share;
+    const d = want - h.lost;
+    if (!(d > 0)) return;
+    h.lost = want;
+    if (h.stage === 'pair') {
+      const a = h.model.i1;
+      const b = h.model.i2;
+      const m = world.mass[a]! + world.mass[b]!;
+      if (!(m > 0)) return;
+      const da = (d * world.mass[a]!) / m;
+      lose(a, da);
+      lose(b, d - da);
+      return;
+    }
+    const i = world.indexOf(h.ids[0]);
+    if (i < 0) return;
+    lose(i, d);
+    // Rounding in the sum of the small losses must not leave the remnant a hair off the fit's mass.
+    if (final && Math.abs(world.mass[i]! - h.wave.remnant.mass) < 1e-12 * (h.masses[0] + h.masses[1])) {
+      radiatedMass += world.mass[i]! - h.wave.remnant.mass;
+      world.mass[i] = h.wave.remnant.mass;
+    }
+  }
+
   /** The model's peak: the heavier hole becomes the remnant and the lighter one is removed. */
   function peak(h: Held): void {
+    // What the waves have carried off up to the peak leaves first (about 80 percent of it for an
+    // equal pair); the remnant starts with the pair's mass as it then is, and the rest leaves
+    // over the ringdown (Rev 3: before, all of it left here at once, and the shadow jumped).
+    searchPower(h.wave, h.power, POWER_POINTS);
+    shed(h, h.wave.peakTime, false);
     const a = h.model.i1;
     const b = h.model.i2;
     const ma = world.mass[a]!;
     const mb = world.mass[b]!;
     const m = ma + mb;
     const rem = h.wave.remnant;
-    // What the holes gained since hand-over (gas fed to them) is not lost: only the fit's share is radiated.
-    const gained = Math.max(0, m - (h.masses[0] + h.masses[1]));
-    const mass = rem.mass + gained;
     for (let c = 0; c < 3; c++) {
       const x = (ma * world.pos[3 * a + c]! + mb * world.pos[3 * b + c]!) / m;
       const v = (ma * world.vel[3 * a + c]! + mb * world.vel[3 * b + c]!) / m;
       const out = v + rem.kick[c]!;
       // The books: what the pair's momentum was, less what the remnant carries.
-      radiatedMomentum[c]! += m * v - mass * out;
+      radiatedMomentum[c]! += m * (v - out);
       world.pos[3 * a + c] = x;
       world.vel[3 * a + c] = out;
       world.chi[3 * a + c] = rem.chi[c]!;
     }
-    world.mass[a] = mass;
-    radiatedMass += m - mass;
+    world.mass[a] = m;
     // The remnant keeps a disk if either hole had one, the heavier hole's first.
     const metaA = world.meta[a]!;
     const metaB = world.meta[b]!;
@@ -570,6 +672,7 @@ export function createMergerSystem(world: World): MergerSystem {
           else {
             place(h, t - h.t0);
             searchPower(h.wave, h.power, POWER_SLICE);
+            shed(h, t - h.t0, false);
           }
         } else if (h.expired) {
           forget(h);
@@ -577,7 +680,10 @@ export function createMergerSystem(world: World): MergerSystem {
           // Not dropped yet: the wave system (order 900) samples the step just taken after this
           // hook, and that step may reach back into the ringdown. A long step across the end
           // would otherwise erase the ringdown from the history. It goes after the next step.
+          shed(h, t - h.t0, true);
           h.expired = true;
+        } else {
+          shed(h, t - h.t0, false);
         }
       }
       watch();
@@ -605,6 +711,9 @@ export function createMergerSystem(world: World): MergerSystem {
           world.emit({ type: 'notice', t: world.t, reason: `The merger of ${h.names[0]} and ${h.names[1]} was interrupted because one of them was changed while it was being played. What is left of the pair is back under the ordinary laws of motion.` });
         } else if (h.stage === 'ringdown' && cmd.type === 'removeBody' && cmd.id === h.ids[0]) {
           forget(h);
+        } else if (h.stage === 'ringdown' && cmd.type === 'editBody' && cmd.id === h.ids[0] && cmd.patch.mass !== undefined) {
+          // The visitor set the remnant's mass: what the waves had still to carry off does not leave it.
+          h.shedding = false;
         }
       }
     },

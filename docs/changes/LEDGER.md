@@ -382,3 +382,4 @@
 | EOWC-CHG-20261205-192 | Give Ergosphere black-hole pairs spin-orbit and spin-spin forces and precessing spins (Kidder 1995), with the total angular momentum counted orbit plus spins. |
 | EOWC-CHG-20261205-193 | Give the Ergosphere disk sheared filaments that rotate at the orbital rate around a true Page-Thorne mean, a diffraction-sized bloom, a warmed two-hole shader and a disk that brightens with accretion. |
 | EOWC-DOC-20261205-194 | Describe the Ergosphere disk pattern as sheared streaks that keep each ring average. |
+| EOWC-FIX-20261205-195 | Retune the Ergosphere superkick and kick-out mission for precessing spins, ease the radiated mass, add a precession scene, and open merger scenes with waves on and stars behind. |

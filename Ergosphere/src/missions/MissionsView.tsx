@@ -146,6 +146,10 @@ function Play({ app, c, m }: { readonly app: AppServices; readonly c: MissionCon
   const s = c.status.value;
   return (
     <div class="ms">
+      <div class="ms-row">
+        {/* Rev 3 (visitor QA): a way back to the list while playing; it ends the attempt, as "Change the set-up" does. */}
+        <Button variant="quiet" icon="chevron" class="ms-back" onClick={() => c.leave()}>All missions</Button>
+      </div>
       <h3 class="ms-title">{m.title}</h3>
       {s && <GoalBars goals={s.goals} title="Goals" />}
       {s && <GoalBars goals={s.bonus} title="Bonus" />}

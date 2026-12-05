@@ -164,12 +164,13 @@ export function pairMasses(q: number): readonly [number, number] {
 }
 
 /**
- * Two holes one orbit before plan T24's model takes them over (plan T25's `startOf`, read off a
- * run of the simulation's own laws), centre of mass at rest at the origin, orbiting about +z.
+ * Two holes `orbits` orbits (one unless a mission asks for more) before plan T24's model takes
+ * them over (plan T25's `startOf`, read off a run of the simulation's own laws), centre of mass
+ * at rest at the origin, orbiting about +z, the larger hole on the +x side.
  */
-export function buildPair(title: string, q: number, chi1: Vec3, chi2: Vec3): Scene {
+export function buildPair(title: string, q: number, chi1: Vec3, chi2: Vec3, orbits: number = PAIR_ORBITS): Scene {
   const [m1, m2] = pairMasses(q);
-  const s = startOf(m1, m2, PAIR_ORBITS);
+  const s = startOf(m1, m2, orbits);
   const m = m1 + m2;
   const bodies: Body[] = [
     { kind: 'blackhole', id: 'primary', name: 'Larger hole', mass: m1, pos: tidy(scale(s.pos, m2 / m)), vel: tidy(scale(s.vel, m2 / m)), chi: tidy(chi1), disk: null },
@@ -186,22 +187,9 @@ export function buildPair(title: string, q: number, chi1: Vec3, chi2: Vec3): Sce
 export const PAIR_PLAYBACK_M = 6000;
 
 /** Simulation time from the start of a pair scene to the end of its ringing, about. */
-export function pairTime(q: number): number {
+export function pairTime(q: number, orbits: number = PAIR_ORBITS): number {
   const [m1, m2] = pairMasses(q);
-  return startOf(m1, m2, PAIR_ORBITS).timeToHandOver + PAIR_PLAYBACK_M * PAIR_MASS;
-}
-
-/**
- * The direction in the orbit's plane that the line between the holes will point along when the
- * model takes over, as plan T25's superkick scene finds it: the pair starts along +x and turns
- * about +z through the counted orbits. Spins along this line give the largest kick (plan T24's
- * recoil fit measures its phase from it).
- */
-export function handOverLine(q: number): Vec3 {
-  const [m1, m2] = pairMasses(q);
-  const s = startOf(m1, m2, PAIR_ORBITS);
-  const angle = 2 * Math.PI * (s.orbits - Math.floor(s.orbits));
-  return [Math.cos(angle), Math.sin(angle), 0];
+  return startOf(m1, m2, orbits).timeToHandOver + PAIR_PLAYBACK_M * PAIR_MASS;
 }
 
 /** One kilometre per second in units of c. */

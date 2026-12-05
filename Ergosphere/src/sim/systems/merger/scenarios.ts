@@ -1,5 +1,5 @@
 // The merging pairs of the catalog (plan T25): GW150914, two giants, a lopsided pair, the
-// superkick, a planet round a merging pair, and three holes. The registry finds this file by
+// superkick, a pair with precessing spins, a planet round a merging pair, and three holes. The registry finds this file by
 // its name (src/registry/scenarios.ts); the scenes themselves are built in scenes.ts.
 //
 // The one thing to know before changing anything: every number in a caption or a blurb below is
@@ -10,7 +10,7 @@
 // either changes, and change the text with the numbers.
 import { type ScenarioDef } from '../../../contracts/scenario';
 import { GW_SYSTEM_ID } from '../gw/wire';
-import { buildCircumbinary, buildGiants, buildGw150914, buildSuperkick, buildTenToOne, buildThreeHoles } from './scenes';
+import { buildCircumbinary, buildGiants, buildGw150914, buildPrecession, buildSuperkick, buildTenToOne, buildThreeHoles } from './scenes';
 import { MERGER_ID } from './wire';
 
 /** Every scene here needs the merger model and the wave history: the catalog hides them without both. */
@@ -21,11 +21,11 @@ export const scenarios: ScenarioDef[] = [
     id: 'gw150914',
     title: 'GW150914: the last orbits',
     caption: 'Two black holes of about 36 and 31 solar masses, a second before they become one.',
-    blurb: 'The pair behind the first gravitational waves ever detected, with the masses the detection gave: about 36 and 31 times the Sun\'s. They start about 1,300 km apart, circling each other nine times a second, about fifteen orbits before the end. Time is slowed fifty times; at true speed all of this takes about a second. The orbit shrinks as the waves carry its energy away. For the first four orbits that is the simulation itself; then, where its equations stop being reliable, a model of the last orbits, the merger and the ringing afterwards takes over, and the two holes are drawn from it. They become one hole of about 63 solar masses, spinning at about 0.68 of the most a hole can, and about 3 solar masses of energy leave as waves. The spins of the two were not measured and are left at zero. On Earth the signal swept up from 35 hertz to its peak in about a fifth of a second.',
+    blurb: 'The pair behind the first gravitational waves ever detected, with the masses the detection gave: about 36 and 31 times the Sun\'s. They start about 1,300 km apart, circling each other nine times a second, about fourteen orbits before the end. Time is slowed twenty times; at true speed all of this takes about a second. The orbit shrinks as the waves carry its energy away. For the first three orbits that is the simulation itself; then, where its equations stop being reliable, a model of the last orbits, the merger and the ringing afterwards takes over, and the two holes are drawn from it. They become one hole of about 63 solar masses, spinning at about 0.68 of the most a hole can, and about 3 solar masses of energy leave as waves. The spins of the two were not measured and are left at zero. On Earth the signal swept up from 35 hertz to its peak in about a fifth of a second.',
     group: 'merger',
     order: 500,
     needs: NEEDS,
-    warp: 0.02,
+    warp: 0.05,
     knownHole: 'gw150914',
     build: buildGw150914,
   },
@@ -54,13 +54,24 @@ export const scenarios: ScenarioDef[] = [
   {
     id: 'merger-superkick',
     title: 'The superkick',
-    caption: 'Two equal holes with opposite spins in the plane of their orbit. The remnant leaves at about 3,200 km/s.',
-    blurb: 'Two equal holes of 30 solar masses, each spinning fast, at 0.9 of the most possible, with the spins lying in the plane of the orbit and pointing opposite ways. Nothing looks unusual until the end. Then the waves leave far more strongly towards one side of the orbit\'s plane than the other, and the new hole is thrown the other way, straight out of the plane, at about 3,200 km/s: one percent of the speed of light, enough to leave a large galaxy. The speed depends on where in their orbit the holes are at the last moment. This scene is set up to land near the largest value; a quarter of an orbit away from it the kick would vanish. The laws of motion here do not yet turn the spins as the holes orbit, which real spins this large would do.',
+    caption: 'Two equal holes with opposite spins in the plane of their orbit. The remnant leaves at about 3,300 km/s.',
+    blurb: 'Two equal holes of 30 solar masses, each spinning fast, at 0.9 of the most possible, with the spins lying in the plane of the orbit and pointing opposite ways. Watch the spin axes: each hole drags space round with it, so as the holes circle, their spins slowly turn about the orbit\'s axis, about a quarter turn on the way in. At the end the waves leave far more strongly towards one side of the orbit\'s plane than the other, and the new hole is thrown the other way, straight out of the plane, at about 3,300 km/s: one percent of the speed of light, enough to leave a large galaxy. How fast depends on the angle between the spins and the line joining the holes at the moment they merge: largest when the spins lie along that line, nothing when they lie across it. In nature that angle is a matter of chance. This scene starts the spins along the line between the holes, and after their quarter turn they lie along it again at the merger. Started three eighths of a turn further round, the same pair would give hardly any kick.',
     group: 'merger',
     order: 530,
     needs: NEEDS,
     warp: 0.02,
     build: buildSuperkick,
+  },
+  {
+    id: 'merger-precession',
+    title: 'Precessing spins',
+    caption: 'Two holes with spins tilted from their orbit. The orbit\'s plane wobbles as they spiral in.',
+    blurb: 'A hole of 30 solar masses spinning at 0.9 of the most possible, its axis tilted 60 degrees from the orbit\'s axis, and one of 20 spinning at 0.8 with its axis lying in the plane of the orbit. They start on a circle about 1,500 km apart, seven orbits a second. A spinning hole drags space round with it, so spins that are not lined up with the orbit pull on it sideways. Watch the orbit\'s plane wobble: it tips by up to about 26 degrees and swings round nearly twice before the merger, and the spin axes turn round with it. The waves are heard from well off to one side, so as the plane tips towards that direction and away again their strength swells and fades, about a fifth either way, on top of the slow rise of the chirp. Detectors look for exactly this beat to measure how black holes spin. Time is slowed ten times: the spiral takes about three and a third seconds of the holes\' own time, half a minute here, and then the two become one.',
+    group: 'merger',
+    order: 535,
+    needs: NEEDS,
+    warp: 0.1,
+    build: buildPrecession,
   },
   {
     id: 'merger-planet',

@@ -4,12 +4,12 @@
 import { describe, expect, it } from 'vitest';
 import { strainAt } from '../../../../src/contracts/gw';
 import { type Scene } from '../../../../src/contracts/scene';
-import { OFF_MASS, OFF_POS, OFF_VEL, indexOfBody, numOf, vecOf, type SimEvent, type SimSnapshot } from '../../../../src/contracts/sim';
+import { OFF_CHI, OFF_MASS, OFF_POS, OFF_VEL, indexOfBody, numOf, vecOf, type SimEvent, type SimSnapshot } from '../../../../src/contracts/sim';
 import { C_M_S, DAY_S, G_SI, SIM_TIME_S } from '../../../../src/contracts/units';
 import { KNOWN_HOLES } from '../../../../src/data/blackholes';
 import { elementsFromState, mergerTime, semiMajorAxis } from '../../../../src/physics/orbits';
 import { scenarios } from '../../../../src/sim/systems/merger/scenarios';
-import { KICK_SPIN, orbitAxis, startOf } from '../../../../src/sim/systems/merger/scenes';
+import { GW150914_ORBITS, KICK_SPIN, KICK_START_ANGLE, PRECESSION, START_ORBITS, orbitAxis, startOf } from '../../../../src/sim/systems/merger/scenes';
 import { gwOf, hosted, mergerOf, runLogged, type RunLog } from './scenes';
 
 const KM_S = 1e3 / C_M_S;
@@ -26,17 +26,21 @@ interface Played {
   /** The largest face-on strain amplitude seen in the wave history at any snapshot, times the observer's distance. */
   readonly peakAmplitude: number;
   readonly wallMs: number;
+  /** The first hole's spin in the snapshot that reported the hand-over: held still from then on, so the spin the model was given. */
+  readonly spinAtHandOver: readonly [number, number, number];
 }
 
 /** Run a scenario until its merger has rung down. */
-function play(id: string): Played {
+function play(id: string, change?: (scene: Scene) => Scene): Played {
   const def = scenarios.find((s) => s.id === id)!;
-  const scene = def.build();
+  const scene = change ? change(def.build()) : def.build();
   const total = scene.bodies[0]!.mass + scene.bodies[1]!.mass;
   const { core, merger } = hosted(scene);
   let peakAmplitude = 0;
+  let spinAtHandOver: readonly [number, number, number] = [0, 0, 0];
   const began = performance.now();
   const log = runLogged(core, 100000 * total, 25 * total, (snap) => {
+    if (snap.events.some((e) => e.type === 'merger-start')) spinAtHandOver = vecOf(snap, indexOfBody(snap, 'primary'), OFF_CHI);
     const g = gwOf(snap);
     // The newest part of the history, read as the strain panel does: face on, at distance 1.
     for (let k = Math.max(0, g.count - g.appended - 1); k < g.count; k++) {
@@ -47,9 +51,9 @@ function play(id: string): Played {
   });
   const wallMs = performance.now() - began;
   const latest = merger().latest!;
-  const simulated = startOf(scene.bodies[0]!.mass, scene.bodies[1]!.mass).orbits;
+  const simulated = startOf(scene.bodies[0]!.mass, scene.bodies[1]!.mass, id === 'gw150914' ? GW150914_ORBITS : START_ORBITS).orbits;
   const modelled = latest.wave.sample(latest.wave.peakTime).phase / (2 * Math.PI);
-  return { scene, log, latest, orbits: simulated + modelled, peakAmplitude, wallMs };
+  return { scene, log, latest, orbits: simulated + modelled, peakAmplitude, wallMs, spinAtHandOver };
 }
 
 function describeRun(id: string, p: Played): void {
@@ -65,7 +69,7 @@ function expectOneMerger(p: Played): void {
   expect(gwOf(p.log.last).q2.every(Number.isFinite)).toBe(true);
 }
 
-describe('GW150914 from four orbits before hand-over to the ringdown', () => {
+describe('GW150914 from three orbits before hand-over to the ringdown', () => {
   const p = play('gw150914');
   const def = scenarios.find((s) => s.id === 'gw150914')!;
   const record = KNOWN_HOLES.find((h) => h.id === 'gw150914')!;
@@ -92,16 +96,21 @@ describe('GW150914 from four orbits before hand-over to the ringdown', () => {
     for (let c = 0; c < 3; c++) expect(Math.abs(p.log.last.diag.momentum[c]! + books.radiatedMomentum[c]!)).toBeLessThan(1e-10);
   });
 
-  it('takes about fifteen orbits and about a second, as its text says', () => {
-    expect(def.blurb).toContain('about fifteen orbits before the end');
-    expect(p.orbits).toBeGreaterThan(13.5);
-    expect(p.orbits).toBeLessThan(17);
+  it('takes about fourteen orbits and about a second, and about 19 s of a visit, as its text says', () => {
+    expect(def.blurb).toContain('about fourteen orbits before the end');
+    expect(p.orbits).toBeGreaterThan(13);
+    expect(p.orbits).toBeLessThan(15.5);
+    // Visitor QA (Rev 3): the merger within 15 to 20 s of a visit at the scene's warp.
+    console.log(`gw150914: peak after ${(last.tPeak * SIM_TIME_S / def.warp).toFixed(1)} s of a visit at warp ${def.warp}`);
+    expect((last.tPeak * SIM_TIME_S) / def.warp).toBeGreaterThan(15);
+    expect((last.tPeak * SIM_TIME_S) / def.warp).toBeLessThan(20);
     expect(def.blurb).toContain('takes about a second');
     const seconds = last.tPeak * SIM_TIME_S;
     expect(seconds).toBeGreaterThan(0.85);
     expect(seconds).toBeLessThan(1.25);
-    // "For the first four orbits that is the simulation itself".
-    expect(Math.abs(p.orbits - p.latest.wave.sample(p.latest.wave.peakTime).phase / (2 * Math.PI) - 4)).toBeLessThan(0.3);
+    // "For the first three orbits that is the simulation itself".
+    expect(def.blurb).toContain('For the first three orbits');
+    expect(Math.abs(p.orbits - p.latest.wave.sample(p.latest.wave.peakTime).phase / (2 * Math.PI) - GW150914_ORBITS)).toBeLessThan(0.3);
   });
 
   it('sweeps from 35 Hz to its peak in about ten cycles of the wave', () => {
@@ -180,23 +189,36 @@ describe('the other merging pairs', () => {
     expect(eventsOf(p.log.events, 'notice').length).toBe(last.energyMatched ? 0 : 1);
   });
 
-  it('superkick: the remnant leaves along the orbit\'s axis at about 3,200 km/s, and the momentum books balance', () => {
+  it('superkick: the spins turn a quarter turn, the remnant leaves along the orbit\'s axis at about 3,300 km/s, and the momentum books balance', () => {
     const p = play('merger-superkick');
     describeRun('merger-superkick', p);
     expectOneMerger(p);
     const last = mergerOf(p.log.last).last!;
     const speed = last.kickSpeed / KM_S;
     // The fit's largest value for these spins is chi V11 = 0.9 x 3677.76 = 3,310 km/s (Gerosa
-    // and Kesden 2016, equations 44 to 47); the scene aims at it to within a twelfth of an orbit.
+    // and Kesden 2016, equations 44 to 47). Rev 3: the spins turn on the way in (plan T07 Rev 6),
+    // and the scene starts them where the turn brings them along the line at hand-over.
     const best = KICK_SPIN * 3677.76;
-    console.log(`merger-superkick: ${speed.toFixed(0)} km/s, ${(100 * speed / best).toFixed(1)} percent of the fit's best ${best.toFixed(0)}`);
+    // "about a quarter turn on the way in", and "they lie along it again at the merger": the spin
+    // as the model holds it against the line between the holes at hand-over.
+    const start = p.scene.bodies[0]!.kind === 'blackhole' ? p.scene.bodies[0]!.chi : [0, 0, 0];
+    const [toFirst, , handAxis] = p.latest.wave.basis;
+    const spinAt = p.spinAtHandOver;
+    const turned = Math.acos((spinAt[0] * start[0] + spinAt[1] * start[1] + spinAt[2] * start[2]) / (KICK_SPIN * KICK_SPIN)) * 180 / Math.PI;
+    const alongLine = Math.abs(spinAt[0] * toFirst[0] + spinAt[1] * toFirst[1] + spinAt[2] * toFirst[2]) / KICK_SPIN;
+    console.log(`merger-superkick: ${speed.toFixed(0)} km/s, ${(100 * speed / best).toFixed(1)} percent of the fit's best ${best.toFixed(0)}; spins turned ${turned.toFixed(1)} deg by hand-over, |cos| of their angle to the line ${alongLine.toFixed(4)}`);
+    expect(turned).toBeGreaterThan(70);
+    expect(turned).toBeLessThan(115);
+    expect(alongLine).toBeGreaterThan(0.95);
     expect(speed).toBeLessThanOrEqual(best * 1.001);
-    expect(speed).toBeGreaterThan(0.86 * best);
-    expect(Math.abs(speed / 3200 - 1)).toBeLessThan(0.1);
-    // Straight out of the plane.
-    const axis = orbitAxis(p.scene);
+    expect(speed).toBeGreaterThan(0.95 * best);
+    expect(Math.abs(speed / 3300 - 1)).toBeLessThan(0.05);
+    // Straight out of the plane the orbit has at hand-over, which the turning spins have barely tilted.
     const kick = last.remnant.kick;
-    expect(Math.abs(kick[0] * axis[0] + kick[1] * axis[1] + kick[2] * axis[2]) / last.kickSpeed).toBeGreaterThan(0.999);
+    expect(Math.abs(kick[0] * handAxis[0] + kick[1] * handAxis[1] + kick[2] * handAxis[2]) / last.kickSpeed).toBeGreaterThan(0.999);
+    const axis = orbitAxis(p.scene);
+    expect(axis[0] * handAxis[0] + axis[1] * handAxis[1] + axis[2] * handAxis[2]).toBeGreaterThan(0.999);
+    expect(KICK_START_ANGLE).toBe(0);
     // The remnant moves at the kick (the pair was at rest), and the worker's momentum plus the waves' is still zero.
     const i = indexOfBody(p.log.last, 'primary');
     expect(Math.hypot(...vecOf(p.log.last, i, OFF_VEL)) / last.kickSpeed).toBeCloseTo(1, 9);
@@ -205,6 +227,99 @@ describe('the other merging pairs', () => {
     for (let c = 0; c < 3; c++) expect(Math.abs(momentum[c]! + books.radiatedMomentum[c]!)).toBeLessThan(1e-10);
     expect(Math.hypot(...momentum)).toBeGreaterThan(0.5);
     expect(last.remnant.outsideCalibration).toBe(false);
+  });
+
+  it('superkick: "started three eighths of a turn further round, the same pair would give hardly any kick"', () => {
+    const turn = (3 / 8) * 2 * Math.PI;
+    const c = Math.cos(turn);
+    const s = Math.sin(turn);
+    const p = play('merger-superkick', (scene) => ({
+      ...scene,
+      bodies: scene.bodies.map((b) => (b.kind === 'blackhole' ? { ...b, chi: [c * b.chi[0] - s * b.chi[1] + 0, s * b.chi[0] + c * b.chi[1] + 0, b.chi[2]] as const } : b)),
+    }));
+    const speed = mergerOf(p.log.last).last!.kickSpeed / KM_S;
+    console.log(`merger-superkick with the spins started 135 deg further round: ${speed.toFixed(0)} km/s, ${(100 * speed / (KICK_SPIN * 3677.76)).toFixed(1)} percent of the fit's best`);
+    expect(speed).toBeLessThan(0.15 * KICK_SPIN * 3677.76);
+  });
+
+  it('precessing spins: the plane tips by up to about 26 degrees and swings round nearly twice in about 3.3 s, the waves\' strength swells and fades by about a fifth, then one merger', () => {
+    const def = scenarios.find((s) => s.id === 'merger-precession')!;
+    const scene = def.build();
+    const total = PRECESSION.m1 + PRECESSION.m2;
+    const { core } = hosted(scene);
+    const inc = scene.observer.inclination;
+    const toObserver = [Math.sin(inc) * Math.cos(scene.observer.azimuth), Math.sin(inc) * Math.sin(scene.observer.azimuth), Math.cos(inc)];
+    const dot = (u: readonly number[], w: readonly number[]): number => u[0]! * w[0]! + u[1]! * w[1]! + u[2]! * w[2]!;
+    // Total angular momentum to lowest order, J = L_N + S1 + S2 with S = chi m^2 (Kidder 1995,
+    // equation 2.8): the orbit's axis turns about it.
+    const mu = (PRECESSION.m1 * PRECESSION.m2) / total;
+    let basis: [number[], number[]] | null = null;
+    let tilt = 0;
+    let turned = 0;
+    let lastAngle: number | null = null;
+    let low = Infinity;
+    let high = 0;
+    let handOver: number | null = null;
+    let steps = 0;
+    const began = performance.now();
+    const log = runLogged(core, 60000 * total, 5 * total, (snap) => {
+      steps += snap.diag.steps;
+      if (handOver === null && snap.events.some((e) => e.type === 'merger-start')) handOver = snap.t;
+      if (handOver !== null) return mergerOf(snap).last !== null && mergerOf(snap).active.length === 0;
+      const a = indexOfBody(snap, 'primary');
+      const b = indexOfBody(snap, 'secondary');
+      const r = [0, 1, 2].map((k) => vecOf(snap, a, OFF_POS)[k]! - vecOf(snap, b, OFF_POS)[k]!);
+      const v = [0, 1, 2].map((k) => vecOf(snap, a, OFF_VEL)[k]! - vecOf(snap, b, OFF_VEL)[k]!);
+      const h = [r[1]! * v[2]! - r[2]! * v[1]!, r[2]! * v[0]! - r[0]! * v[2]!, r[0]! * v[1]! - r[1]! * v[0]!];
+      const l = h.map((x) => x / Math.hypot(...h));
+      if (!basis) {
+        const c1 = vecOf(snap, a, OFF_CHI);
+        const c2 = vecOf(snap, b, OFF_CHI);
+        const j = [0, 1, 2].map((k) => mu * h[k]! + PRECESSION.m1 ** 2 * c1[k]! + PRECESSION.m2 ** 2 * c2[k]!);
+        const jHat = j.map((x) => x / Math.hypot(...j));
+        const e1 = [1 - jHat[0]! * jHat[0]!, -jHat[0]! * jHat[1]!, -jHat[0]! * jHat[2]!];
+        const e1Hat = e1.map((x) => x / Math.hypot(...e1));
+        basis = [e1Hat, [jHat[1]! * e1Hat[2]! - jHat[2]! * e1Hat[1]!, jHat[2]! * e1Hat[0]! - jHat[0]! * e1Hat[2]!, jHat[0]! * e1Hat[1]! - jHat[1]! * e1Hat[0]!]];
+      }
+      tilt = Math.max(tilt, Math.acos(Math.min(1, l[2]!)));
+      const angle = Math.atan2(dot(l, basis[1]), dot(l, basis[0]));
+      if (lastAngle !== null) {
+        let d = angle - lastAngle;
+        if (d > Math.PI) d -= 2 * Math.PI;
+        if (d < -Math.PI) d += 2 * Math.PI;
+        turned += d;
+      }
+      lastAngle = angle;
+      // The quadrupole wave's strength towards the observer, for a circular orbit whose axis is
+      // at angle iota to the line of sight: |h| goes as sqrt(((1 + cos^2 iota) / 2)^2 + cos^2 iota),
+      // the two polarizations of the textbook pattern (contracts/gw.ts).
+      const ci = dot(l, toObserver);
+      const f = Math.hypot((1 + ci * ci) / 2, ci);
+      low = Math.min(low, f);
+      high = Math.max(high, f);
+      return false;
+    });
+    const seconds = (handOver ?? NaN) * SIM_TIME_S;
+    const mean = (low + high) / 2;
+    const last = mergerOf(log.last).last;
+    console.log(`merger-precession: hand-over after ${seconds.toFixed(3)} s (${(seconds / def.warp).toFixed(1)} s of a visit at warp ${def.warp}); orbit's axis tilted up to ${(tilt * 180 / Math.PI).toFixed(1)} deg, turned ${(Math.abs(turned) / (2 * Math.PI)).toFixed(2)} times about J; wave strength towards the observer ${low.toFixed(3)} to ${high.toFixed(3)} (${(100 * (high - mean) / mean).toFixed(1)} percent either way); ${steps} steps in ${(performance.now() - began).toFixed(0)} ms; remnant spin ${last?.spin.toFixed(3)}, kick ${((last?.kickSpeed ?? NaN) / KM_S).toFixed(0)} km/s`);
+    // Plan T07 Rev 6 measured the axis of a misaligned 30 + 20 pair from 20 M tilting up to 26.6 degrees.
+    expect(tilt * 180 / Math.PI).toBeGreaterThan(22);
+    expect(tilt * 180 / Math.PI).toBeLessThan(30);
+    // "swings round nearly twice".
+    expect(Math.abs(turned) / (2 * Math.PI)).toBeGreaterThan(1.5);
+    expect(Math.abs(turned) / (2 * Math.PI)).toBeLessThan(2);
+    // "about three and a third seconds of the holes' own time, half a minute here".
+    expect(seconds).toBeGreaterThan(3.1);
+    expect(seconds).toBeLessThan(3.6);
+    expect(seconds / def.warp).toBeGreaterThan(25);
+    expect(seconds / def.warp).toBeLessThan(40);
+    // "about a fifth either way".
+    expect((high - mean) / mean).toBeGreaterThan(0.15);
+    expect((high - mean) / mean).toBeLessThan(0.25);
+    // "and then the two become one".
+    expect(log.events.filter((e) => e.type !== 'notice').map((e) => e.type)).toEqual(['merger-start', 'merger-peak', 'remnant']);
+    expect(Array.from(log.last.state).every(Number.isFinite)).toBe(true);
   });
 
   it('planet: its circle becomes an oval about five percent wider, with eccentricity about 0.05', () => {
@@ -233,7 +348,8 @@ describe('the other merging pairs', () => {
     };
     const first = core.handle({ type: 'advance', until: 0, budgetMs: Infinity }) as SimSnapshot;
     const before = about(first);
-    const log = runLogged(core, 100000 * total, 25 * total, (snap) => mergerOf(snap).last !== null);
+    // To the end of the ringdown: the radiated mass leaves over it (Rev 3), not all at the peak.
+    const log = runLogged(core, 100000 * total, 25 * total, (snap) => mergerOf(snap).last !== null && mergerOf(snap).active.length === 0);
     const after = about(log.last);
     const f = mergerOf(log.last).last!.remnant.radiated / total;
     console.log(`merger-planet: eccentricity ${before.e.toExponential(1)} -> ${after.e.toFixed(4)} (a sudden loss of ${(100 * f).toFixed(2)} percent predicts ${(f / (1 - f)).toFixed(4)}), semi-major axis x ${(after.a / before.a).toFixed(4)} (predicted ${((1 - f) / (1 - 2 * f)).toFixed(4)})`);

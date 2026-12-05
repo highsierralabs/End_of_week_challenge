@@ -21,7 +21,7 @@ import {
 } from './goals';
 import {
   CLOCK_HOLE, KM_S, ORBIT_HOLE_MASS, TDE_HOLE_MASS, buildClockStart, buildLaunch, buildPair, buildStarFall, buildStarPass, buildSwingMission, buildThief,
-  circularPeriod, fallTime, handOverLine, pairTime, starPassTime,
+  circularPeriod, fallTime, pairTime, starPassTime,
 } from './scenes';
 import { type Format, type GoalDef, type Levers, type MissionDef, type SolutionStep } from './types';
 
@@ -42,8 +42,11 @@ const rosette: MissionDef = {
   group: 'orbits',
   order: 10,
   needs: [],
-  brief: 'A probe is about to be launched sideways, 150 gravitational radii from a black hole of a million suns. Far from a hole an orbit is an ellipse that closes on itself. Close in, it does not: each time round, the ellipse turns a little, and the path draws a rosette. Choose the launch speed so that the orbit turns a full circle within 20 orbits.',
-  levers: [{ kind: 'slider', id: 'speed', label: 'Launch speed', min: 0.3, max: 1, scale: 'linear', digits: 3, initial: 1, text: (v) => percent(v) }],
+  brief: 'A probe is about to be launched sideways, 150 gravitational radii from a black hole of a million suns. Far from a hole an orbit is an ellipse that closes on itself. Close in, it does not: each time round, the ellipse turns a little, and the path draws a rosette. Choose the launch speed so that the orbit turns a full circle within 20 orbits. As set, the probe would go round on a wide, gentle ellipse that turns far too slowly.',
+  // Rev 3 (visitor QA): starts at 85 percent, an ellipse that visibly needs a change, not at
+  // circular speed, where no ellipse turns at all. Its closest approach is then about 84 M, where
+  // the orbit turns about 6 pi M / p, 10 degrees an orbit: some 36 orbits to a full turn.
+  levers: [{ kind: 'slider', id: 'speed', label: 'Launch speed', min: 0.3, max: 1, scale: 'linear', digits: 3, initial: 0.85, text: (v) => percent(v) }],
   build: (l) => buildLaunch('Rosette', ROSETTE_START_M, num(l, 'speed', 1)),
   warp: () => warpFor(20 * circularPeriod(100, ORBIT_HOLE_MASS), 60),
   allow: [],
@@ -427,14 +430,24 @@ const stopSpin: MissionDef = {
 };
 
 const KICK_TARGET = 2000;
+/**
+ * Orbits before hand-over for this mission (Rev 3): four, as plan T25's superkick scene. With the
+ * spins turning (plan T07 Rev 6) one orbit was too few: the kick then jumped by up to 2,967 km/s
+ * between neighbouring 10-degree steps of the angle (3,205 at 130, 238 at 140), and only 7 of 19
+ * steps won. From four orbits it changes smoothly with the angle, with one dip, so a visitor can
+ * find it by trying.
+ */
+const KICK_ORBITS = 4;
 const kickSpins = (l: Levers): [Vec3, Vec3] => {
   const size = num(l, 'size', 0.5);
   const how = choice(l, 'direction', ['aligned', 'plane-same', 'plane-opposite'] as const, 'aligned');
   if (how === 'aligned') return [[0, 0, size], [0, 0, size]];
-  const line = handOverLine(1);
+  // Rev 3: the angle is from the line joining the holes at the start, which the visitor sees (the
+  // pair starts along +x and turns about +z), turned about the orbit's axis with the orbit. It was
+  // from the line predicted for the hand-over; since plan T07 Rev 6 the spins turn on the way in
+  // and move the orbit's phase, so that prediction no longer held (the recorded 0 gave 1,051 km/s).
   const a = (num(l, 'angle', 0) * Math.PI) / 180;
-  // Turned by the chosen angle about the orbit's axis, from the line the holes will lie along.
-  const dir: Vec3 = [line[0] * Math.cos(a) - line[1] * Math.sin(a), line[0] * Math.sin(a) + line[1] * Math.cos(a), 0];
+  const dir: Vec3 = [Math.cos(a), Math.sin(a), 0];
   return [scale(dir, size), scale(dir, how === 'plane-same' ? size : -size)];
 };
 
@@ -444,17 +457,17 @@ const kickOut: MissionDef = {
   group: 'merger',
   order: 120,
   needs: MERGER_NEEDS,
-  brief: `Two equal holes of 30 solar masses each, one orbit from merging. The waves of a merger can carry momentum away to one side, and the remnant recoils. Set the spins so that it is kicked out at more than ${KICK_TARGET.toLocaleString('en-US')} km/s, fast enough to leave most galaxies.`,
+  brief: `Two equal holes of 30 solar masses each, a few orbits from merging. The waves of a merger can carry momentum away to one side, and the remnant recoils. Set the spins so that it is kicked out at more than ${KICK_TARGET.toLocaleString('en-US')} km/s, fast enough to leave most galaxies.`,
   levers: [
     { kind: 'slider', id: 'size', label: 'Spin of each hole', min: 0, max: 0.95, scale: 'linear', digits: 3, initial: 0.5, text: (v) => v.toFixed(2) },
     { kind: 'choice', id: 'direction', label: 'The spins point', options: [{ value: 'aligned', label: 'Along the orbit\'s axis' }, { value: 'plane-same', label: 'In the orbit\'s plane, the same way' }, { value: 'plane-opposite', label: 'In the orbit\'s plane, opposite ways' }], initial: 'aligned' },
-    { kind: 'slider', id: 'angle', label: 'Angle in the plane', min: 0, max: 180, scale: 'linear', digits: 3, initial: 90, text: (v) => `${v.toFixed(0)} degrees` },
+    { kind: 'slider', id: 'angle', label: 'Angle from the line between the holes', min: 0, max: 180, scale: 'linear', digits: 3, initial: 90, text: (v) => `${v.toFixed(0)} degrees` },
   ],
   build: (l) => {
     const [a, b] = kickSpins(l);
-    return buildPair('Kick it out', 1, a, b);
+    return buildPair('Kick it out', 1, a, b, KICK_ORBITS);
   },
-  warp: () => warpFor(pairTime(1), 25),
+  warp: () => warpFor(pairTime(1, KICK_ORBITS), 25),
   allow: [],
   goals: [firstEvent({
     id: 'kick', text: `Kick the remnant out faster than ${KICK_TARGET.toLocaleString('en-US')} km/s`, type: 'remnant',
@@ -470,15 +483,15 @@ const kickOut: MissionDef = {
       return { ok: kms > 3000, detail: `About ${Math.round(kms).toLocaleString('en-US')} km/s` };
     },
   })],
-  timeLimit: () => 1.5 * pairTime(1),
+  timeLimit: () => 1.5 * pairTime(1, KICK_ORBITS),
   hints: [
     'Equal holes with spins along the orbit\'s axis are symmetric: nothing is kicked.',
     'Spins lying in the orbit\'s plane and pointing opposite ways make the waves stronger above the plane than below it.',
-    'With opposite spins in the plane, the angle decides the kick: near 0 or 180 degrees it is largest.',
+    'The spins turn as the holes orbit, so the angle that counts is the one they reach at the merger. Spin both hard, about 0.9: then most starting angles work, though not those around 130 degrees.',
   ],
-  why: 'Spins lying in the plane and pointing opposite ways drag space round in opposite senses on the two sides of the pair, and in the last orbits this throws the waves out more strongly on one side of the plane. The waves carry momentum, so the remnant recoils the other way, straight out of the plane: the superkick, up to a few thousand km/s. How strong depends on where in their orbit the spins are at the last moment, which the angle sets.',
+  why: 'Spins lying in the plane and pointing opposite ways drag space round in opposite senses on the two sides of the pair, and in the last orbits this throws the waves out more strongly on one side of the plane. The waves carry momentum, so the remnant recoils the other way, straight out of the plane: the superkick, up to a few thousand km/s. How strong depends on the angle between the spins and the line joining the holes at the moment they merge: largest along it, nothing across it. The spins turn on the way in, and their pull on each other also shifts where in the orbit the holes are when they merge, so most starting angles end up close to the best one and only a narrow range ends across the line.',
   note: 'merger-kick',
-  solution: { levers: { size: 0.9, direction: 'plane-opposite', angle: 0 }, steps: () => [], within: 1.5 * pairTime(1), look: 2 * 60 },
+  solution: { levers: { size: 0.9, direction: 'plane-opposite', angle: 0 }, steps: () => [], within: 1.5 * pairTime(1, KICK_ORBITS), look: 2 * 60 },
 };
 
 /** Every mission of the build, in the order the list shows them. */

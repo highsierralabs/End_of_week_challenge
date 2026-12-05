@@ -14,10 +14,17 @@ import { R_EARTH_M, GM_EARTH_M3_S2, GM_SUN_M3_S2, SIM_LENGTH_M } from '../../../
 import { KNOWN_HOLES } from '../../../data/blackholes';
 import { inSimUnits } from '../../../data/types';
 import { remnant, skipTo, type SkipState } from '../../../physics/merger/index';
+import { spinCircularOmega } from '../../../physics/nbody/index';
 import { DEG, defaultView, sceneOf, viewFrom } from '../../../scenarios/helpers';
 
 /** Orbits before hand-over that every scene here starts at. */
 export const START_ORBITS = 4;
+
+/**
+ * GW150914 starts three orbits out, not four (Rev 3, visitor QA): with its warp of 0.05 the
+ * merger then comes after about 19 s of a visit instead of the 54 s it took at four orbits and 0.02.
+ */
+export const GW150914_ORBITS = 3;
 
 export interface PairSpec {
   readonly m1: number;
@@ -25,6 +32,32 @@ export interface PairSpec {
   readonly chi1?: Vec3;
   readonly chi2?: Vec3;
   readonly names?: readonly [string, string];
+  /** Orbits before hand-over; `START_ORBITS` if left out. */
+  readonly orbits?: number;
+}
+
+/**
+ * Rich star fields for the cameras to look through, so the holes' lensing of the stars shows
+ * against a dark sky (Rev 3, visitor QA). Each is the unit vector, in the simulation's axes, of
+ * the equatorial J2000 direction given: plan T05's `SKY_TO_SIM` (the J2000 ecliptic, obliquity
+ * 84,381.406 arcseconds) applied to it, worked out once and written here because the simulation
+ * layer may not import the renderer; tests/sim/systems/merger/scenarios.test.ts recomputes each
+ * with T05's own functions.
+ */
+export const SKY_FIELDS = {
+  /** The Orion nebula, RA 83.82 deg, Dec -5.39 deg: Orion's belt, Betelgeuse and Rigel, Sirius 20 degrees away. */
+  orion: { ra: 83.82, dec: -5.39, sim: [0.1071763, 0.8707521, -0.4799] as Vec3 },
+  /** Between the Southern Cross and the Pointers (alpha and beta Centauri), RA 203.0 deg, Dec -61.0 deg: the Milky Way at its brightest in bright stars. */
+  centaurus: { ra: 203.0, dec: -61.0, sim: [-0.4462696, -0.5217024, -0.727097] as Vec3 },
+} as const;
+
+export type SkyField = keyof typeof SKY_FIELDS;
+
+/** The camera's polar angle and azimuth (as `viewFrom` takes them) that look from the target towards a star field. */
+export function lookingAt(field: SkyField): { readonly polar: number; readonly azimuth: number } {
+  const d = SKY_FIELDS[field].sim;
+  // The camera sits on the far side of the target from the field: back = -d.
+  return { polar: Math.acos(Math.max(-1, Math.min(1, -d[2]))), azimuth: Math.atan2(-d[1], -d[0]) };
 }
 
 const placed = new Map<string, SkipState>();
@@ -40,9 +73,9 @@ export function startOf(m1: number, m2: number, orbits = START_ORBITS): SkipStat
   return state;
 }
 
-/** The two holes of a pair `START_ORBITS` before hand-over, their centre of mass at rest at the origin. Ids 'primary' (the first mass) and 'secondary'. */
+/** The two holes of a pair `spec.orbits` (default `START_ORBITS`) before hand-over, their centre of mass at rest at the origin. Ids 'primary' (the first mass) and 'secondary'. */
 export function pairBodies(spec: PairSpec): [BlackHoleBody, BlackHoleBody] {
-  const s = startOf(spec.m1, spec.m2);
+  const s = startOf(spec.m1, spec.m2, spec.orbits ?? START_ORBITS);
   const m = spec.m1 + spec.m2;
   const f1 = spec.m2 / m;
   const f2 = -spec.m1 / m;
@@ -55,12 +88,32 @@ export function pairBodies(spec: PairSpec): [BlackHoleBody, BlackHoleBody] {
 /** The same vector with any negative zero made a plain zero: a scene is JSON, and JSON has only the one. */
 const plain = (v: Vec3): Vec3 => [v[0] + 0, v[1] + 0, v[2] + 0];
 
-/** A scene of a pair and whatever goes with it, the camera on the first hole from far enough to see both. */
-function pairScene(name: string, given: readonly Body[], polar: number): Scene {
+/**
+ * How far the camera stands, in wavelengths of the pair's wave at the start (Rev 3, visitor QA):
+ * far enough that the wave grid, which fades in from about a sixth of a wavelength out, shows
+ * crests leaving the pair, near enough that the holes are not lost in it.
+ */
+export const CAMERA_WAVELENGTHS = 0.4;
+
+/** Wavelength of a pair's quadrupole wave at the start: half its orbital period times c, pi / Omega. */
+export function startWavelength(a: Body, b: Body): number {
+  const r = sub(a.pos, b.pos);
+  const rate = norm(cross(r, sub(a.vel, b.vel))) / (norm(r) * norm(r));
+  return rate > 0 ? Math.PI / rate : 0;
+}
+
+/**
+ * A scene of a pair and whatever goes with it: the camera on the first hole, looking through a
+ * star field, from far enough to see both holes and the waves leaving them, and the wave grid and
+ * slice on, scaled automatically by the wave display (plan T26).
+ */
+function pairScene(name: string, given: readonly Body[], field: SkyField): Scene {
   const bodies = given.map((body): Body => (body.kind === 'blackhole' ? { ...body, pos: plain(body.pos), vel: plain(body.vel), chi: plain(body.chi) } : { ...body, pos: plain(body.pos), vel: plain(body.vel) }));
   const [a, b] = bodies as unknown as readonly [Body, Body];
   const separation = norm(sub(a.pos, b.pos));
-  return sceneOf(name, bodies, a.id, viewFrom({ target: a.id, distance: 4 * separation, polar }), defaultView(bodies));
+  const distance = Math.max(4 * separation, CAMERA_WAVELENGTHS * startWavelength(a, b));
+  const view = defaultView(bodies);
+  return sceneOf(name, bodies, a.id, viewFrom({ target: a.id, distance, ...lookingAt(field) }), { ...view, waves: { ...view.waves, grid: true, slice: true } });
 }
 
 const GW150914 = KNOWN_HOLES.find((h) => h.id === 'gw150914');
@@ -76,8 +129,8 @@ export function gw150914Masses(): readonly [number, number] {
 /** GW150914: the catalogued masses, no spins (they were not measured), and the wave observer at the catalogued distance, face on. */
 export function buildGw150914(): Scene {
   const [m1, m2] = gw150914Masses();
-  const bodies = pairBodies({ m1, m2, names: ['Larger hole', 'Smaller hole'] });
-  const scene = pairScene('GW150914', bodies, 50 * DEG);
+  const bodies = pairBodies({ m1, m2, names: ['Larger hole', 'Smaller hole'], orbits: GW150914_ORBITS });
+  const scene = pairScene('GW150914', bodies, 'orion');
   const distance = GW150914 ? inSimUnits(GW150914.distance) : scene.observer.distance;
   return { ...scene, observer: { distance, inclination: 0, azimuth: 0 } };
 }
@@ -91,7 +144,7 @@ export function giantMass(): number {
 /** Two equal supermassive holes. */
 export function buildGiants(): Scene {
   const m = giantMass();
-  return pairScene('Two giants', pairBodies({ m1: m, m2: m, names: ['First hole', 'Second hole'] }), 50 * DEG);
+  return pairScene('Two giants', pairBodies({ m1: m, m2: m, names: ['First hole', 'Second hole'] }), 'centaurus');
 }
 
 /** The masses of the lopsided pair, solar masses. */
@@ -99,7 +152,7 @@ export const LOPSIDED = [50, 5] as const;
 
 /** A pair of mass ratio ten to one. */
 export function buildTenToOne(): Scene {
-  return pairScene('Ten to one', pairBodies({ m1: LOPSIDED[0], m2: LOPSIDED[1] }), 50 * DEG);
+  return pairScene('Ten to one', pairBodies({ m1: LOPSIDED[0], m2: LOPSIDED[1] }), 'centaurus');
 }
 
 /** Mass of each hole of the superkick pair, and the size of the spins. */
@@ -107,25 +160,33 @@ export const KICK_MASS = 30;
 export const KICK_SPIN = 0.9;
 
 /**
- * The two spins of the superkick pair: equal and opposite, lying in the orbital plane, along
- * the line that will join the holes when the model takes over. The fitted kick is largest for
- * spins along that line (plan T24's recoil.ts: its phase angle is measured from it); the line
- * is predicted from the orbits the placement counted, which is good to a twelfth of a turn.
- * The dynamics carry no spin terms yet, so the spins keep their direction on the way in.
+ * Angle of the first hole's spin at the start, in the orbital plane, from the line joining the
+ * holes (+x: the pair starts along it and turns about +z). Rev 3, chosen from a sweep of the whole
+ * scene with the spins turning (plan T07 Rev 6): started along the line, the spins turn about 93
+ * degrees on the way in while the line turns 4.26 orbits, so at hand-over they lie along it again
+ * and the kick is 0.998 of the fit's best (3,303 km/s; 3,307 with the app's slices). Every start
+ * from 0 to 105 degrees gave more than 0.9 of it, 135 degrees almost nothing. A number, not a
+ * search at build time: where the pair is handed over depends on the integrator's steps, so the
+ * landscape has narrow dips, and a start in the middle of a broad high stretch survives the app's
+ * different slicing. scenarios.slow.test.ts fails if a change to the laws moves it.
+ */
+export const KICK_START_ANGLE = 0;
+
+/**
+ * The two spins of the superkick pair: equal and opposite, lying in the orbital plane, at
+ * `KICK_START_ANGLE` from the line between the holes. The fitted kick is largest for spins along
+ * that line at hand-over (plan T24's recoil.ts measures its phase angle from it).
  */
 export function kickSpins(): readonly [Vec3, Vec3] {
-  const s = startOf(KICK_MASS, KICK_MASS);
-  const angle = 2 * Math.PI * (s.orbits - Math.floor(s.orbits));
-  // The pair starts along +x and turns about +z.
-  const line: Vec3 = [Math.cos(angle), Math.sin(angle), 0];
+  const line: Vec3 = [Math.cos(KICK_START_ANGLE), Math.sin(KICK_START_ANGLE), 0];
   return [scale(line, KICK_SPIN), scale(line, -KICK_SPIN)];
 }
 
 /** Two equal holes with opposite spins in the orbital plane. */
 export function buildSuperkick(): Scene {
   const [chi1, chi2] = kickSpins();
-  // Seen from lower down, because the remnant leaves along the orbit's axis.
-  return pairScene('Superkick', pairBodies({ m1: KICK_MASS, m2: KICK_MASS, chi1, chi2, names: ['First hole', 'Second hole'] }), 72 * DEG);
+  // Seen from about 61 degrees off the axis (through Orion), so that the remnant's flight along the axis shows.
+  return pairScene('Superkick', pairBodies({ m1: KICK_MASS, m2: KICK_MASS, chi1, chi2, names: ['First hole', 'Second hole'] }), 'orion');
 }
 
 /** Distance of the planet from the pair of giants, in gravitational radii of the pair's total mass. */
@@ -143,7 +204,47 @@ export function buildCircumbinary(): Scene {
   const r = PLANET_RADII * 2 * m;
   // A circular orbit round the pair's total mass, in the plane of the pair and turning the same way.
   const planet = earth([0, -r, 0], [Math.sqrt((2 * m) / r), 0, 0]);
-  return pairScene('A planet round two giants', [...pair, planet], 50 * DEG);
+  return pairScene('A planet round two giants', [...pair, planet], 'centaurus');
+}
+
+/** The precessing pair (Rev 3): masses, spins, and the starting separation in gravitational radii of the total mass. */
+export const PRECESSION = {
+  m1: 30,
+  m2: 20,
+  /** The larger hole's spin, and its angle from the orbit's axis (radians). */
+  chi1: 0.9,
+  tilt1: 60 * DEG,
+  /** The smaller hole's spin, lying in the orbital plane. */
+  chi2: 0.8,
+  radii: 20,
+  /** The wave observer's inclination from the starting orbit's axis: side on enough that a tipping plane shows in the wave's strength. */
+  inclination: 60 * DEG,
+} as const;
+
+/**
+ * Two spinning holes whose spins are not along the orbit's axis, on a circle of the dynamics'
+ * own law: T07's `spinCircularOmega` (Kidder 1995, equation 4.5), which for tilted spins is the
+ * orbit's average rate. The orbit starts in the x-y plane turning about +z, the larger hole on
+ * the +x side; its spin leans from +z towards +x, the smaller hole's lies along +y. No inward
+ * drift is given: the pair starts on the circle and the waves start the spiral.
+ */
+export function buildPrecession(): Scene {
+  const { m1, m2, chi1, tilt1, chi2, radii } = PRECESSION;
+  const m = m1 + m2;
+  const r = radii * m;
+  const s1: Vec3 = [chi1 * Math.sin(tilt1), 0, chi1 * Math.cos(tilt1)];
+  const s2: Vec3 = [0, chi2, 0];
+  const omega = spinCircularOmega(m1, m2, s1, s2, [0, 0, 1], r);
+  const f1 = m2 / m;
+  const f2 = -m1 / m;
+  const bodies: [BlackHoleBody, BlackHoleBody] = [
+    { id: 'primary', kind: 'blackhole', name: 'Larger hole', mass: m1, pos: [f1 * r, 0, 0], vel: [0, f1 * r * omega, 0], chi: s1, disk: null },
+    { id: 'secondary', kind: 'blackhole', name: 'Smaller hole', mass: m2, pos: [f2 * r, 0, 0], vel: [0, f2 * r * omega, 0], chi: s2, disk: null },
+  ];
+  // Seen from about 61 degrees off the axis (through Orion), so that the plane's wobble shows; the
+  // waves are heard from 60 degrees off the starting axis, where a tipping plane changes their strength.
+  const scene = pairScene('Precessing spins', bodies, 'orion');
+  return { ...scene, observer: { ...scene.observer, inclination: PRECESSION.inclination } };
 }
 
 /** The third hole: its mass in solar masses, and its distance from the inner pair in that pair's gravitational radii. */
@@ -162,7 +263,7 @@ export function buildThreeHoles(): Scene {
   const drift: Vec3 = [0, -share * speed, 0];
   const pair = inner.map((b) => ({ ...b, pos: add(b.pos, shift), vel: add(b.vel, drift) })) as [BlackHoleBody, BlackHoleBody];
   const third: BlackHoleBody = { id: 'third', kind: 'blackhole', name: 'Third hole', mass: THIRD_MASS, pos: [(1 - share) * r, 0, 0], vel: [0, (1 - share) * speed, 0], chi: [0, 0, 0], disk: null };
-  return pairScene('Three holes', [...pair, third], 50 * DEG);
+  return pairScene('Three holes', [...pair, third], 'centaurus');
 }
 
 /** What plan T24's fits make of a scene's first two holes, as they stand: for the scenario texts and their tests. */

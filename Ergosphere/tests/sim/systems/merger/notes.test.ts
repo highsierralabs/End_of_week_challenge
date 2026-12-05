@@ -28,10 +28,11 @@ describe('notes of src/sim/systems/merger', () => {
 
   it('name the approximations the system makes', () => {
     const all = notes.flatMap((n) => n.approximations).join(' ');
-    // The drawn path and the pull inside a step, the centre of mass, the mass and the kick at
-    // once, the end of the step, the books, no swallowing, plunges, spins, the energy notice,
-    // a save in the middle of a merger, and the three of skipping ahead.
-    for (const phrase of ['illustrative path', 'spring-like pull', 'one rigid body', 'all at once at the peak of the wave', 'end of the calculation step', 'separate book', 'not booked', 'cannot swallow', 'without orbiting', 'keep their directions', 'loudness is then approximate', 'saved or shared', 'as if it were alone', 'lowest-order formula', 'nearly circular orbit']) {
+    // The drawn path and the pull inside a step, the centre of mass, the mass along the model's
+    // energy (Rev 3) and the kick at once, the end of the step, the books, no swallowing,
+    // plunges, spins held from hand-over (Rev 3), the energy notice, a save in the middle of a
+    // merger, and the three of skipping ahead.
+    for (const phrase of ['illustrative path', 'spring-like pull', 'one rigid body', 'in step with the energy of the model', 'feels the loss at once', 'all at once at the peak', 'end of the calculation step', 'separate book', 'not booked', 'cannot swallow', 'without orbiting', 'held still', 'loudness is then approximate', 'saved or shared', 'as if it were alone', 'lowest-order formula', 'nearly circular orbit']) {
       expect(all, phrase).toContain(phrase);
     }
   });
@@ -48,6 +49,8 @@ describe('notes of src/sim/systems/merger', () => {
     expect(100 * f).toBeCloseTo(4.8, 1);
     expect(text).toContain('eccentricity of about 0.05');
     expect(f / (1 - f)).toBeCloseTo(0.05, 2);
+    // "about four fifths of it by the peak": measured in merger.test.ts (0.796 for an equal pair).
+    expect(text).toContain('about four fifths of it by the peak');
     // "lighter than a thousandth of its partner".
     expect(text).toContain('a thousandth of its partner');
     expect(LIGHT_RATIO).toBe(1e-3);

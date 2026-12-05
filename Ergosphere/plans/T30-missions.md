@@ -90,7 +90,7 @@ of physics by making the visitor use it.
 
 | Id | Needs | Goal | Recorded solution |
 |---|---|---|---|
-| rosette | none | orbit turns a full circle within 20 orbits | launch at 50 % of circular speed |
+| rosette | none | orbit turns a full circle within 20 orbits (starts at 85 %, Rev 3) | launch at 50 % of circular speed |
 | thread-the-needle | none | 20 passes inside 10 M, survive (bonus: inside 6 M) | 68 % |
 | steal-neptune | none | hole leaves with Neptune bound, without the Sun | 30 au, 6 km/s |
 | oberth | probe, ship | leave 0.035 c faster, delta-v at most 0.025 c | prograde at 0.5 local g inside 14 M, to 0.019 c |
@@ -101,13 +101,13 @@ of physics by making the visitor use it.
 | swallowed-whole | tde | swallowed whole | hole of 1.6e8 suns |
 | spin-up | merger, gw | remnant spin above 0.8 | equal, both 0.6 aligned |
 | stop-spin | merger, gw | remnant spin below 0.3 | four to one, larger -0.9 |
-| kick-out | merger, gw | kick above 2,000 km/s | 0.9, in-plane opposite, angle 0 |
+| kick-out | merger, gw | kick above 2,000 km/s | 0.9, in-plane opposite, 0 degrees from the line between the holes (Rev 3) |
 
 ## Smoke check handed to T17
 
 Through the interface (as `shots/t30-play.mjs` did on 2026-12-04, not tracked): show the
 panel "Missions", press the button whose name starts with the mission's title, set each
-slider named as the lever's label with the keyboard (focus, arrow keys; wait for
+slider named as the lever's label (kick-out's angle: "Angle from the line between the holes" since Rev 3) with the keyboard (focus, arrow keys; wait for
 `aria-valuenow` between presses), select a choice lever in the combobox named by its label,
 press "Start", and wait for `.ms-card__title` to read "Mission complete". Ship missions: after
 Start, show "Ship", set the slider "Closest approach" and press "Burn to that closest
@@ -137,6 +137,28 @@ approach". The recorded solutions in `list.ts` give the values.
   (separation growing) and past the radius; a launch at 30 au and 60 km/s starts the hole 196.6 au
   out, coming in, and was lost at once.
 - **`geodesicFacts`** returns null for a state that is not timelike (`orbitFacts(...).timelike`).
+
+## Rev 3 (2026-12-05): kick-out under turning spins, visitor QA
+
+- **Kick it out.** With T07 Rev 6's spin forces and turning spins the recorded solution reached
+  1,051 km/s (1,030 replayed). The angle's old reference, the hand-over line predicted without
+  spins (`handOverLine`, removed), no longer held. One orbit out the kick was not fair either: a
+  sweep of 10-degree steps at spin 0.9 jumped by up to 2,967 km/s between neighbours (3,205 at 130,
+  238 at 140), 7 of 19 winning. Now: the pair starts four orbits out (`KICK_ORBITS`, as T25's
+  superkick scene; `buildPair` and `pairTime` take an orbit count), and the angle lever is "Angle
+  from the line between the holes" at the start, which the visitor sees. At spin 0.9 the kick runs
+  smoothly from 3,306 (0 degrees) through 3,072 (50) and 3,289 (90) to a single dip, 473 at 130,
+  and back to 3,248 at 170: 15 of 19 steps win; at spin 0.6, 6 of 19. Recorded solution unchanged
+  in levers (0.9, in-plane opposite, 0 degrees): 3,306 km/s headless, 3,291 in the production
+  build, with the bonus; 130 degrees lost there with 479 km/s. Brief ("a few orbits from
+  merging"), third hint and the why text say that the angle that counts is the one reached at the
+  merger. Test: `tests/missions/kick.slow.test.ts`.
+- **"All missions" while playing** (visitor QA): the play view has the button the brief and the
+  result already had; it ends the attempt, as "Change the set-up" does. Seen in the build.
+- **Rosette starts at 85 percent of circular speed** (visitor QA), not 100, where no ellipse turns:
+  a visible ellipse whose closest approach (about 84 M) turns about 10 degrees an orbit, some 36
+  orbits to a full turn, so the untouched start still loses (`untouched.slow.test.ts`) and the
+  brief says it turns far too slowly as set.
 
 ## Decision log
 
@@ -168,3 +190,4 @@ approach". The recorded solutions in `list.ts` give the values.
 - 2026-12-04. Sliders use three significant figures: with two, one arrow key on a log slider
   (1 percent of its track) rounds back to the same value and keyboard users are stuck.
 - 2026-12-05 (Rev 2). Departure is judged by the sign of the radial velocity, not by a crossing: a launch that starts beyond the radius on its way out is judged at once, as it should be.
+- 2026-12-05 (Rev 3). Kick-out starts four orbits out rather than one: from one orbit the hand-over moment, read at step ends, swung with the spins' angle and made the result look random. Its angle is measured from the line the visitor sees at the start, not from a predicted line.
