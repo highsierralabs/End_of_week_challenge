@@ -38,7 +38,9 @@ describe('diskShaderParams', () => {
   it('shows the hottest ring at the display temperature, or at its true one', () => {
     const h = hole(10, 0.7);
     const shown = diskShaderParams(spec(1, 60, 6500), h);
-    expect(shown.shownPeakKelvin).toBe(6500);
+    // At ten times the reference rate (Rev 3): 10^(1/4) times the display temperature.
+    expect(shown.shownPeakKelvin).toBeCloseTo(6500 * 10 ** 0.25, 9);
+    expect(diskShaderParams(spec(0.1, 60, 6500), h).shownPeakKelvin).toBeCloseTo(6500, 9);
     expect(shown.truePeakKelvin).toBeCloseTo(peakTemperature(spec(1, 60, 6500), h), 6);
     expect(shown.modulation).toBeGreaterThan(0);
     const trueColour = diskShaderParams(spec(1, 60, null), h);
@@ -71,7 +73,7 @@ describe('diskShaderParams', () => {
     expect(out[DISK_PARAM_FLOATS]).toBeCloseTo(0.9, 6);
     expect(out[DISK_PARAM_FLOATS + 1]).toBeCloseTo(p.inner, 5);
     expect(out[DISK_PARAM_FLOATS + 2]).toBe(30);
-    expect(out[DISK_PARAM_FLOATS + 3]).toBe(5000);
+    expect(out[DISK_PARAM_FLOATS + 3]).toBe(Math.fround(5000 * 2 ** 0.25));
     expect(Array.from(out.subarray(DISK_PARAM_FLOATS + 4, DISK_PARAM_FLOATS + 8))).toEqual(p.roots.map(Math.fround));
     expect(Array.from(out.subarray(DISK_PARAM_FLOATS + 8, DISK_PARAM_FLOATS + 12))).toEqual(p.coef.map(Math.fround));
     expect(out[DISK_PARAM_FLOATS + 12]).toBeCloseTo(p.modulation, 7);
@@ -113,8 +115,7 @@ describe('the GLSL chunks', () => {
       ['float diskRedshift(', disk.diskRedshift],
       ['vec4 diskFourVelocity(', disk.diskFourVelocity],
       ['uint diskHash(', disk.diskHash],
-      ['float diskNoise(', disk.diskNoise],
-      ['float diskPattern(', disk.diskPattern],
+      ['float diskFilamentLayer(', disk.diskFilamentLayer],
       ['float diskModulation(', disk.diskModulation],
     ];
     for (const [signature, twin] of twins) {
@@ -136,7 +137,7 @@ describe('the GLSL chunks', () => {
     chunks.register('selftest', SELFTEST_CHUNK);
     chunks.register('disk', DISK_CHUNK);
     chunks.register('blackbody', BLACKBODY_CHUNK);
-    const expanded = expandShader(DISK_SELF_TEST, chunks, { name: 'selftest:disk', defines: { SELFTEST_TEXELS_IN: 5, SELFTEST_COLS: 16 } });
+    const expanded = expandShader(DISK_SELF_TEST, chunks, { name: 'selftest:disk', defines: { SELFTEST_TEXELS_IN: 9, SELFTEST_COLS: 16 } });
     expect(expanded.text.startsWith('#version 300 es')).toBe(true);
     expect(expanded.text).not.toMatch(/^\s*#include/m);
     expect(expanded.sources.map((s) => s.name)).toEqual(['selftest:disk', 'selftest', 'disk', 'blackbody']);
@@ -186,7 +187,7 @@ describe('diskSelfTest', () => {
       if (flux === 0) inside++;
       if (flux > 0.5) bright++;
       if (flux > 0 && flux < 0.01) dark++;
-      if (t.inputs[c * 20 + 2]! > 0) approaching++;
+      if (t.inputs[c * 4 * t.texelsIn + 2]! > 0) approaching++;
       else receding++;
       if (t.expected[c * 16 + 2] !== 1) patterned++;
     }

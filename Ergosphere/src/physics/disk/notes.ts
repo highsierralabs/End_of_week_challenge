@@ -23,6 +23,13 @@ const BARDEEN: Source = {
   where: 'Rotating black holes: locally nonrotating frames, energy extraction, and scalar synchrotron radiation. Astrophysical Journal 178, 347',
   url: 'https://ui.adsabs.harvard.edu/abs/1972ApJ...178..347B',
 };
+// The turbulence of accretion disks (the magnetorotational instability). Cited from memory for
+// the streaks' motivation only; no number is taken from it.
+const BALBUS_HAWLEY: Source = {
+  cite: 'Balbus and Hawley 1991',
+  where: 'A powerful local shear instability in weakly magnetized disks. I. Linear analysis. Astrophysical Journal 376, 214',
+  url: 'https://ui.adsabs.harvard.edu/abs/1991ApJ...376..214B',
+};
 const JAMES: Source = {
   cite: 'James, von Tunzelmann, Franklin and Thorne 2015',
   where: 'Gravitational lensing by spinning black holes in astrophysics, and in the movie Interstellar. Classical and Quantum Gravity 32, 065001',
@@ -109,6 +116,7 @@ export const notes: PhysicsNote[] = [
     body: [
       'The colour of a glowing surface depends only on its temperature: dull red near 1,000 kelvin, yellow-white like the Sun near 5,800, blue-white above 10,000. The disk of a black hole ten times the Sun\'s mass, fed at the Eddington rate, peaks at about 7 million kelvin. Around a hole of 4 million solar masses the same disk peaks at about 280,000 kelvin. Both shine mostly in X-rays or ultraviolet, and to the eye both would be the same blue-white all over.',
       'So by default the picture rescales the temperatures: the hottest ring is shown at a temperature you choose, and every other part keeps its exact ratio to it, including the shifts from motion and gravity. The pattern of colour and brightness is the real one; the scale is not. *True colour* removes the rescaling. The makers of the film Interstellar met the same problem and chose a cool, 4,500 kelvin disk.',
+      'The chosen temperature is the one at a tenth of the Eddington rate, the rate the scenes use where no rate is measured. A disk fed faster or slower than that keeps the real proportions: ten times the feeding makes it ten times as bright and about 1.8 times as hot (the fourth root of ten), as it would be. So the flare of gas after a star is torn apart, or a change of the rate in the editor, shows in the picture, not only in true colour.',
       'The colour for each temperature comes from one table: the spectrum of a hot surface, weighed by the standard measurements of how human eyes respond to each wavelength, and converted to the colours a screen can show.',
     ].join('\n\n'),
     approximations: [
@@ -122,13 +130,17 @@ export const notes: PhysicsNote[] = [
   {
     id: 'disk-pattern',
     feature: 'disk',
-    title: 'The faint moving pattern on the disk is decoration',
+    title: 'The streaks on the disk: illustration on a true average',
     order: 60,
     body: [
-      'A perfectly steady disk is perfectly smooth, and a smooth disk looks the same whether it turns or not. To let you see the rotation, a faint pattern of slightly brighter and darker patches, up to about 8 percent either way, is painted on the disk and carried round at the true orbital speed of the gas at each radius. The inner parts lap the outer parts, so the patches are drawn out into streaks, as real ones would be.',
-      'The pattern is made up. Its speed is real; its shapes are not. It is switched off in true colour.',
+      'A real accretion disk is not smooth. Its gas is stirred by magnetic turbulence, and because the inner gas orbits faster than the outer, every clump is sheared into a thin streak that trails behind. Computer simulations of disks show fine spiral filaments, tightly wound.',
+      'The disk here shows streaks of that kind. Each is carried round at the true orbital speed of the gas at its radius, so when time runs the inner rings overtake the outer ones. A brighter streak is also a little hotter, and so a little bluer, as a hotter patch of gas would be.',
+      'The streaks themselves are made up: they are not computed from a simulation of the gas, and their shapes, sizes and contrast (typically about a fifth brighter or dimmer, the brightest filaments up to about two and a half times) are chosen to look like simulated disks. What is real is the average. Round every ring the streaks add up to exactly the brightness of Page and Thorne\'s formula, so the disk as a whole sends out what it would without them. They are switched off in true colour, and with the "Disk pattern" setting.',
     ].join('\n\n'),
-    approximations: ['The pattern is not a simulation of turbulence, and it fades out and starts afresh from time to time so that it does not wind up for ever.'],
-    sources: [BARDEEN],
+    approximations: [
+      'The streaks are illustration, not a simulation of turbulence. Each set of them lives for about half an orbit and fades as the next appears, so that they do not wind up into ever finer lines.',
+      'Streaks finer than a pixel fade out instead of flickering. Where the disk is seen very slanted this can move the brightness of a ring on screen by up to about 3 percent.',
+    ],
+    sources: [BARDEEN, BALBUS_HAWLEY, PAGE_THORNE],
   },
 ];

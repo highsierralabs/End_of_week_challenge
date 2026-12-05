@@ -31,7 +31,7 @@ export const LENS_SCENE_UNIFORMS = {
   maxSteps: 'u_maxSteps',
   /** vec4 x 4 per hole: the disk's 16 floats (`diskParamsInto`), with float 13 the display view's brightness scale (0 for true colour); all zero for no disk. */
   disk: 'u_disk',
-  /** vec4 per hole: the pattern's phase (`diskModulationPhase`). */
+  /** vec4 x DISK_PATTERN_LEVELS / 2 per hole: the fine structure's phases (`diskModulationPhase`, plan T03). */
   diskPhase: 'u_diskPhase',
   /** int and arrays: the nearby bodies drawn as spheres. */
   sphereCount: 'u_sphereCount',
@@ -106,6 +106,7 @@ const float LENS_BLEND_BAND = ${f(LENS.blendBand)};
 const float LENS_BEND_THIRD = ${f(LENS.bendThird)};
 const float LENS_SPHERE_PAD = ${f(LENS.spherePadM)};
 const float LENS_DISK_EDGE_FADE = ${f(LENS.diskEdgeFade)};
+const float LENS_IMAGE_DEMAG = ${f(LENS.imageDemagnification)};
 const float LENS_LIMB = ${f(STAR_LIMB_U)};
 
 const int LENS_SKY = ${LENS_OUTCOME.sky};
@@ -127,7 +128,7 @@ uniform vec2 ${S.resolution};
 uniform vec2 ${S.jitter};
 uniform int ${S.maxSteps};
 uniform vec4 ${S.disk}[4 * KERR_MAX_HOLES];
-uniform vec4 ${S.diskPhase}[KERR_MAX_HOLES];
+uniform vec4 ${S.diskPhase}[(DISK_PATTERN_LEVELS / 2) * KERR_MAX_HOLES];
 uniform int ${S.sphereCount};
 uniform vec4 ${S.sphere}[LENS_MAX_SPHERES];
 uniform vec4 ${S.sphereKind}[LENS_MAX_SPHERES];
@@ -326,13 +327,12 @@ float lensStep(float r, float mass, bool inward) {
 
 // Whether a ray of the one hole that is moving inwards at x, with covariant momentum q at unit
 // energy, can never turn round (see march.ts): its radial potential has no zero outside the
-// horizon below it. Carter's constant is written as in the Kerr module's constantsOfMotion
-// (Bardeen, Press and Teukolsky 1972, eq 2.8, in the form with no pole on the axis).
+// horizon below it. Carter's constant and the radial potential are the Kerr chunk's
+// (carterConstant, radialPotential; Bardeen, Press and Teukolsky 1972, eq 2.8 and 2.9).
 bool lensDoomed(vec3 x, vec3 q, float M, float a, float horizon) {
   float r = max(ksRadius(x, a), KERR_R_FLOOR * M);
   float lz = x.x * q.y - x.y * q.x;
-  float c = clamp(x.z / r, -1.0, 1.0);
-  float carter = c * c * (r * r + a * a) * (q.x * q.x + q.y * q.y) - 2.0 * x.z * (x.x * q.x + x.y * q.y) * q.z + (r * r - x.z * x.z) * q.z * q.z - c * c * a * a;
+  float carter = carterConstant(x, vec4(-1.0, q), 0.0, M, a);
   float K = max(carter + (lz - a) * (lz - a), 0.0);
   float p = a * a - a * lz - 0.5 * K;
   float d = 0.5 * M * K;
@@ -343,8 +343,7 @@ bool lensDoomed(vec3 x, vec3 q, float M, float a, float horizon) {
   if (slope > 0.0) t -= (t * t * t + p * t + d) / slope;
   if (!(t > horizon)) return true;
   if (r < t) return true;
-  float w = t * t + a * a - a * lz;
-  return w * w - (t * t - 2.0 * M * t + a * a) * K > 0.0;
+  return radialPotential(t, 1.0, lz, carter, 0.0, M, a) > 0.0;
 }
 
 // Where within a step a ray passes through a plane, on the parabola through the step's start,
@@ -367,9 +366,11 @@ float lensCrossing(float z0, float z1, float vz) {
 
 // Colour of hole k's disk where a ray crosses it. xh: the point in the hole's frame (lens
 // units). lz: the photon's angular momentum about the hole's axis per unit energy at infinity
-// (lens units). gCam: energy at the camera over energy at infinity. w: the disk's opacity
+// (lens units). gCam: energy at the camera over energy at infinity. dh: the ray's direction
+// there, in the hole's frame; pixel: the width a pixel covers across the ray there, in lens
+// units (for fading the fine structure where it is finer than a pixel). w: the disk's opacity
 // there (the outer edge fades), 0 where there is no disk. g: the whole redshift factor.
-vec3 lensDisk(int k, vec3 xh, float lz, float gCam, out float w, out float g) {
+vec3 lensDisk(int k, vec3 xh, float lz, float gCam, vec3 dh, float pixel, out float w, out float g) {
   vec4 d0 = ${S.disk}[4 * k];
   vec2 ms = uKerrHoleMassSpin[k];
   w = 0.0;
@@ -381,7 +382,17 @@ vec3 lensDisk(int k, vec3 xh, float lz, float gCam, out float w, out float g) {
   w = 1.0 - smoothstep(d0.z * (1.0 - LENS_DISK_EDGE_FADE), d0.z, r);
   float spin = d0.x;
   float b = lz * im;
-  float flux = pageThorneFluxNorm(r, spin, ${S.disk}[4 * k + 1], ${S.disk}[4 * k + 2]) * diskModulation(xh.xy * im, diskOmega(r, spin), ${S.diskPhase}[k], ${S.disk}[4 * k + 3].x);
+  // The pixel's footprint on the disk: as wide as the pixel across the ray's own direction in the
+  // plane, stretched along it by the slant (one over the cosine of the angle to the axis).
+  float dl = length(dh);
+  float cosI = dl > 0.0 ? abs(dh.z) / dl : 1.0;
+  float pl = length(dh.xy);
+  vec2 e2 = pl > 0.0 ? dh.xy / pl : vec2(1.0, 0.0);
+  float across = pixel * im;
+  vec4 view = vec4(e2, across, across / max(cosI, 0.02));
+  vec4 phase[DISK_PATTERN_LEVELS / 2];
+  for (int i = 0; i < DISK_PATTERN_LEVELS / 2; i++) phase[i] = ${S.diskPhase}[(DISK_PATTERN_LEVELS / 2) * k + i];
+  float flux = pageThorneFluxNorm(r, spin, ${S.disk}[4 * k + 1], ${S.disk}[4 * k + 2]) * diskModulation(xh.xy * im, r, spin, phase, ${S.disk}[4 * k + 3].x, view);
   g = diskRedshift(r, spin, b) * gCam;
   float kelvin = g * diskTemperatureShown(flux, d0.w);
   float displayScale = ${S.disk}[4 * k + 3].y;
@@ -545,6 +556,10 @@ void main() {
       }
 
       float zone2 = zone * zone;
+      // For fading the disk's fine structure: the angle one lens pixel spans, and how many times
+      // the ray has already passed through a hole's equatorial plane (each pass a smaller image).
+      float pixelAngle = 2.0 * ${U.tanFov}.y / max(${S.resolution}.y, 1.0);
+      float crossings = 0.0;
       bool escaped = false;
       bool stopped = false;
       vec3 dx1;
@@ -619,7 +634,8 @@ void main() {
               vec3 q0 = holeVec(k, q);
               vec3 q1 = holeVec(k, qn);
               float lz = mix(a.x * q0.y - a.y * q0.x, xl.x * q1.y - xl.y * q1.x, t);
-              vec3 c = lensDisk(k, vec3(a.xy + t * vl.xy + t * t * (xl.xy - a.xy - vl.xy), 0.0), lz, gCam, w, g);
+              float pixel = (path + t * chord) * pixelAngle * pow(LENS_IMAGE_DEMAG, min(crossings, 4.0));
+              vec3 c = lensDisk(k, vec3(a.xy + t * vl.xy + t * t * (xl.xy - a.xy - vl.xy), 0.0), lz, gCam, vl, pixel, w, g);
               if (w > 0.0) {
                 acc += trans * w * c;
                 if (w > 0.5 && hit >= LENS_SKY_DISTANCE) {
@@ -634,6 +650,10 @@ void main() {
                 }
               }
             }
+            // Only a pass close to the hole makes the next image a thin, squeezed one; a ray that
+            // crossed the plane far out (the big image under the shadow seen edge-on, whose ray
+            // first passes beyond the disk's outer edge) is hardly squeezed.
+            crossings += 1.0 - smoothstep(4.0, 10.0, r / uKerrHoleMassSpin[k].x);
           }
           // Below the smallest photon orbit a ray traced backwards that is moving inwards never
           // turns round, and inside a horizon its radius can only grow (see march.ts).

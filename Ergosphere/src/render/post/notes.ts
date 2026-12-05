@@ -24,6 +24,12 @@ const JIMENEZ: Source = {
   where: 'Next generation post processing in Call of Duty: Advanced Warfare. SIGGRAPH 2014 course, Advances in Real-Time Rendering in Games',
   url: 'https://advances.realtimerendering.com/s2014/',
 };
+// Rayleigh's encircled-energy formula for a round aperture (quoted from memory; bloom.test.ts
+// checks the far-field form used against Bessel's integral).
+const BORN_WOLF: Source = {
+  cite: 'Born and Wolf',
+  where: 'Principles of Optics, section 8.5.2: the Fraunhofer pattern of a circular aperture and the light it encircles',
+};
 const SRGB: Source = {
   cite: 'IEC 61966-2-1:1999',
   where: 'Multimedia systems and equipment. Colour measurement and management. Part 2-1: Default RGB colour space, sRGB',
@@ -73,13 +79,13 @@ export const notes: PhysicsNote[] = [
     order: 64,
     body: [
       'Around the brightest parts of the picture there is a soft glow. It is not gas and it is not gravity. It is *glare*: in any real camera, and in the eye, a little of the light from a bright object is scattered inside the lens and lands around it. Without it a picture of something very bright looks flat, because the screen cannot show how bright it really is, and the glow is what tells you.',
-      'Here about a twentieth of the light is spread this way. No light is added: what glows around a bright spot is taken from the spot itself. You can switch the glow off in the settings, and nothing else about the picture changes.',
+      'The glow here is that of a sharp camera lens: the diffraction of light at a round aperture whose central spot is a quarter of a pixel across. Such a lens spreads about 2 percent of a point\'s light beyond two pixels, and each doubling of the distance holds half the light of the one before, so the glow falls off quickly. No light is added: what glows around a bright spot is taken from the spot itself. So the black shadow beside a dazzling patch of disk stays black, as it would in a good photograph. You can switch the glow off in the settings, and nothing else about the picture changes.',
     ].join('\n\n'),
     approximations: [
-      'The spread is a smooth shape chosen to look like a good lens. A real lens also makes streaks, rings and ghost images, which are left out.',
+      'The spread follows the far part of a round aperture\'s diffraction pattern only on average: it is built from a chain of ever blurrier copies of the picture, not from the pattern\'s rings. A real lens also makes streaks, rings and ghost images, which are left out.',
       'Light from just outside the edge of the picture does not glare into it.',
     ],
-    sources: [JIMENEZ],
+    sources: [JIMENEZ, BORN_WOLF],
   },
   {
     id: 'post-refine',

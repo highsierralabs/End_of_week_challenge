@@ -8,7 +8,7 @@
 // allocates freely and is slow; nothing at run time calls it.
 import { type Vec3, type Vec4 } from '../../contracts/math';
 import { createKerrField, kerrField, ksRadius, type HoleFrame } from '../../physics/kerr/field';
-import { constantsOfMotion, geodesicRhsInto } from '../../physics/kerr/geodesic';
+import { constantsOfMotion, geodesicRhsInto, radialPotential } from '../../physics/kerr/geodesic';
 import { photonMomentum } from '../../physics/kerr/observers';
 import { weakDeflection } from '../../physics/kerr/radii';
 import { LENS, type LensOutcome } from './constants';
@@ -284,8 +284,8 @@ export function lensDoomed(hole: LensHole, x: Vec3, q: Vec3): boolean {
   if (slope > 0) t -= (t * t * t + p * t + d) / slope;
   if (!(t > hole.horizon)) return true;
   if (ksRadius(x, a) < t) return true;
-  const w = t * t + a * a - a * c.lz;
-  return w * w - (t * t - 2 * M * t + a * a) * K > 0;
+  // R(t) for a photon of unit energy: [t^2 + a^2 - a L]^2 - Delta(t) K, the Kerr module's radialPotential.
+  return radialPotential(t, 1, c.lz, c.carter, 0, { mass: M, a }) > 0;
 }
 
 /**

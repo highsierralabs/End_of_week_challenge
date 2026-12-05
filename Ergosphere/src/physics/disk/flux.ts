@@ -257,15 +257,50 @@ export function peakTemperature(spec: DiskSpec, hole: HoleParams): number {
 }
 
 /**
+ * The accretion rate, in Eddington units, at which the display view draws a disk's hottest ring
+ * at exactly `spec.displayKelvin` and at the display view's reference brightness (Rev 3). It is
+ * the rate the scenarios give a disk where the data give none (plan T10's ILLUSTRATIVE_MDOT), so
+ * those scenes look as they did. A disk fed faster or slower is drawn brighter or dimmer in
+ * proportion (the flux is linear in the rate, Page and Thorne 1974 eq. 15n) and hotter or cooler
+ * as the fourth root (T = (F / sigma)^(1/4)), so a flare after a star is torn apart shows.
+ */
+export const DISPLAY_REFERENCE_MDOT = 0.1;
+
+/** Rate over the reference rate; 0 for a rate that is not a positive finite number. */
+function displayRateRatio(spec: DiskSpec): number {
+  return spec.mdot > 0 && Number.isFinite(spec.mdot) ? spec.mdot / DISPLAY_REFERENCE_MDOT : 0;
+}
+
+/**
+ * The temperature the display view draws the disk's hottest ring at, in kelvin:
+ * `displayKelvin * (mdot / DISPLAY_REFERENCE_MDOT)^(1/4)`. With `displayKelvin` null (true
+ * colour) the true peak temperature.
+ */
+export function displayPeakKelvin(spec: DiskSpec, hole: HoleParams): number {
+  if (spec.displayKelvin === null) return peakTemperature(spec, hole);
+  const k = spec.displayKelvin * Math.sqrt(Math.sqrt(displayRateRatio(spec)));
+  return Number.isFinite(k) && k > 0 ? k : 0;
+}
+
+/**
+ * The display view's brightness relative to the same disk at the reference rate:
+ * `mdot / DISPLAY_REFERENCE_MDOT`, the factor the disk's flux has over the reference disk's.
+ */
+export function displayBrightness(spec: DiskSpec): number {
+  return displayRateRatio(spec);
+}
+
+/**
  * The temperature a part of the disk is drawn at (architecture.md section 5.3): `kelvin`
- * scaled so that the hottest ring is shown at `spec.displayKelvin`. Every ratio of
- * temperatures, the redshift included, is kept. With `displayKelvin` null this is the
- * identity: true colour.
+ * scaled so that the hottest ring is shown at `displayPeakKelvin` (the display temperature at
+ * the reference rate, moving with the rate's fourth root). Every ratio of temperatures, the
+ * redshift included, is kept. With `displayKelvin` null this is the identity: true colour.
  */
 export function displayTemperature(kelvin: number, spec: DiskSpec, hole: HoleParams): number {
   // A temperature that is not a positive finite number is "nothing glowing": 0, never NaN.
   if (!(kelvin > 0) || !Number.isFinite(kelvin)) return 0;
   if (spec.displayKelvin === null) return kelvin;
   const peak = peakTemperature(spec, hole);
-  return peak > 0 && spec.displayKelvin > 0 ? (kelvin * spec.displayKelvin) / peak : 0;
+  const shown = displayPeakKelvin(spec, hole);
+  return peak > 0 && shown > 0 ? (kelvin * shown) / peak : 0;
 }

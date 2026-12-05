@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { type HoleParams } from '../../../src/contracts/physics';
 import { blackbodyXYZ, xyzToLinearSrgb } from '../../../src/physics/disk/blackbody';
-import { efficiency, fluxPeak, peakTemperature } from '../../../src/physics/disk/flux';
-import { DISK_MODULATION_AMOUNT } from '../../../src/physics/disk/modulation';
+import { DISPLAY_REFERENCE_MDOT, efficiency, fluxPeak, peakTemperature } from '../../../src/physics/disk/flux';
+import { DISK_MODULATION_AMOUNT, DISK_PATTERN_LIFE_ORBITS } from '../../../src/physics/disk/modulation';
 import { notes } from '../../../src/physics/disk/notes';
 import { orbitIscoRadius } from '../../../src/physics/disk/orbit';
 
@@ -63,8 +63,20 @@ describe('the disk notes', () => {
     expect(text).toContain('Below about 1,900 kelvin');
     expect(Math.min(...xyzToLinearSrgb(...blackbodyXYZ(1850)))).toBeLessThan(0);
     expect(Math.min(...xyzToLinearSrgb(...blackbodyXYZ(1950)))).toBeGreaterThan(0);
-    // "up to about 8 percent either way"
-    expect(text).toContain('up to about 8 percent');
-    expect(DISK_MODULATION_AMOUNT).toBe(0.08);
+    // "typically about a fifth brighter or dimmer, the brightest filaments up to about two and a
+    // half times": modulation.test.ts prints the rms of the factor (0.16 to 0.30 over the radii,
+    // spins and times it samples) and its range (0.66 to 2.58) for this amount.
+    expect(text).toContain('typically about a fifth brighter or dimmer');
+    expect(text).toContain('up to about two and a half times');
+    expect(DISK_MODULATION_AMOUNT).toBe(0.3);
+    // "a tenth of the Eddington rate ... ten times as bright and about 1.8 times as hot" (Rev 3)
+    expect(text).toContain('a tenth of the Eddington rate');
+    expect(DISPLAY_REFERENCE_MDOT).toBe(0.1);
+    expect(text).toContain('about 1.8 times as hot');
+    expect(10 ** 0.25).toBeCloseTo(1.78, 2);
+    // "about half an orbit", "up to about 3 percent"
+    expect(text).toContain('about half an orbit');
+    expect(DISK_PATTERN_LIFE_ORBITS).toBe(0.5);
+    expect(text).toContain('up to about 3 percent');
   });
 });

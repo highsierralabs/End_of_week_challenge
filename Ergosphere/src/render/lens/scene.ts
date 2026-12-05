@@ -15,7 +15,8 @@ import { type ViewSettings } from '../../contracts/scene';
 import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_VEL, type SimSnapshot } from '../../contracts/sim';
 import { T_EFF_SUN_K } from '../../contracts/units';
 import { blackbodyLookup } from '../../physics/disk/blackbody';
-import { diskModulationPhase } from '../../physics/disk/modulation';
+import { displayBrightness } from '../../physics/disk/flux';
+import { DISK_PATTERN_PHASE_FLOATS, diskModulationPhase } from '../../physics/disk/modulation';
 import { DISK_PARAM_FLOATS, diskParamsInto, diskShaderParams, pageThorneFluxNorm, type DiskShaderParams } from '../../physics/disk/params';
 import { diskRedshift } from '../../physics/disk/redshift';
 import { STAR_SUN_RADIANCE, bodyTint, planetLook } from '../bodies/appearance';
@@ -56,7 +57,7 @@ export function createLensSceneData(): LensSceneData {
   const four = (): Float32Array => new Float32Array(4 * MAX_SPHERES);
   return {
     disk: new Float32Array(DISK_PARAM_FLOATS * MAX_HOLES),
-    diskPhase: new Float32Array(4 * MAX_HOLES),
+    diskPhase: new Float32Array(DISK_PATTERN_PHASE_FLOATS * MAX_HOLES),
     diskScaleCache: new Float64Array(4 * MAX_HOLES),
     logExposure: 0,
     logExposureStar: starLogExposure(),
@@ -161,11 +162,13 @@ export function packLensDisks(out: LensSceneData, setup: LensSetup, inputs: read
     // Float 13 (unused by the disk module): the display view's brightness scale, whose brightness
     // is the disk's total brightness (`diskDisplayScale`, always above 0); 0 for true colour,
     // which is the visible band of the real temperature.
-    out.disk[DISK_PARAM_FLOATS * k + 13] = spec.displayKelvin === null ? 0 : cachedDisplayScale(out.diskScaleCache, k, params);
+    // Since Rev 5 the scale also follows the accretion rate (plan T03 Rev 3): a disk fed at
+    // DISPLAY_REFERENCE_MDOT draws its face-on brightest ring at LENS.faceOnRadiance, and one fed
+    // faster or slower is brighter or dimmer in proportion, so a flare shows.
+    out.disk[DISK_PARAM_FLOATS * k + 13] = spec.displayKelvin === null ? 0 : cachedDisplayScale(out.diskScaleCache, k, params) * displayBrightness(spec);
     hottest = Math.max(hottest, params.shownPeakKelvin);
     // The pattern's clock runs in the hole's own M; simulation time is in the same length unit as its mass.
-    const phase = diskModulationPhase(time / input.hole.mass, LENS.patternPeriodM);
-    out.diskPhase.set(phase, 4 * k);
+    diskModulationPhase(time / input.hole.mass, out.diskPhase, DISK_PATTERN_PHASE_FLOATS * k);
   }
   out.logExposure = diskLogExposure(hottest);
   return hottest;

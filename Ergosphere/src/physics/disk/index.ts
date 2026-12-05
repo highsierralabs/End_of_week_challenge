@@ -5,7 +5,10 @@
 // that leaves it is a promise. The GLSL chunks are in disk.glsl.ts and the physics notes in
 // notes.ts (found by the registry, not re-exported here).
 export {
+  DISPLAY_REFERENCE_MDOT,
   FLUX_SPIN_LIMIT,
+  displayBrightness,
+  displayPeakKelvin,
   SIM_POWER_W,
   diskAccretionRate,
   diskLuminosity,
@@ -36,14 +39,17 @@ export {
   type DiskShaderParams,
 } from './params';
 export {
+  DISK_FILAMENT_MODES,
+  DISK_FILAMENT_TABLE,
   DISK_MODULATION_AMOUNT,
-  DISK_MODULATION_ANGULAR_CELLS,
-  DISK_MODULATION_RADIAL_SCALE,
+  DISK_PATTERN_LEVELS,
+  DISK_PATTERN_PHASE_FLOATS,
+  diskFilamentLayer,
   diskHash,
+  diskHash01,
   diskModulation,
   diskModulationPhase,
-  diskNoise,
-  diskPattern,
+  type FilamentMode,
 } from './modulation';
 export {
   BLACKBODY_MAX_KELVIN,

@@ -8,13 +8,31 @@
 // function and its twin together. Lengths are in units of the hole's mass and temperatures in
 // kelvin; nothing here knows a metre or a watt, and no simulation coordinate comes in.
 import { BLACKBODY_MAX_KELVIN, BLACKBODY_MIN_KELVIN, BLACKBODY_TABLE_SIZE } from './blackbody';
-import { DISK_MODULATION_ANGULAR_CELLS, DISK_MODULATION_RADIAL_SCALE } from './modulation';
+import {
+  DISK_FILAMENT_FADE_FROM,
+  DISK_FILAMENT_FADE_TO,
+  DISK_FILAMENT_LINEAR,
+  DISK_FILAMENT_LINEAR_GAIN,
+  DISK_FILAMENT_MODES,
+  DISK_FILAMENT_TABLE,
+  DISK_PATTERN_BASE_PERIOD,
+  DISK_PATTERN_CYCLE_WRAP,
+  DISK_PATTERN_LEVELS,
+  DISK_PATTERN_LEVEL_RATIO,
+  DISK_PATTERN_LIFE_ORBITS,
+  type FilamentMode,
+} from './modulation';
 import { DISK_REDSHIFT_MAX } from './redshift';
 
 /** A number as a GLSL float literal: always with a decimal point or an exponent. */
 function glslFloat(value: number): string {
   const text = String(value);
   return /[.e]/.test(text) ? text : `${text}.0`;
+}
+
+/** One column of the filament table as a GLSL list of floats (the values are already Float32). */
+function list(pick: (m: FilamentMode) => number): string {
+  return DISK_FILAMENT_TABLE.map((m) => glslFloat(pick(m))).join(', ');
 }
 
 /**
@@ -94,8 +112,9 @@ vec4 diskFourVelocity(vec3 p, float a) {
   return vec4(ut, -ut * w * p.y, ut * w * p.x, 0.0);
 }
 
-// From here on: decoration. A faint pattern carried round with the gas so that the disk's
-// rotation can be seen. The integer hash gives the same bits on every GPU and in TypeScript.
+// From here on: the illustrative fine structure (modulation.ts says what it is and why its
+// average round every ring is exactly zero). The integer hash gives the same bits on every GPU
+// and in TypeScript.
 uint diskHash(uint i, uint j, uint seed) {
   uint h = i * 0x9e3779b1u + j * 0x85ebca77u + seed * 0xc2b2ae3du;
   h ^= h >> 15;
@@ -110,46 +129,102 @@ float diskHash01(uint i, uint j, uint seed) {
   return float(diskHash(i, j, seed) >> 8) / 16777216.0;
 }
 
-// Smooth value noise in [0, 1] that repeats every "cells" steps of v, so it has no seam
-// round the disk. u does not repeat.
-float diskNoise(float u, float v, float cells, uint seed) {
-  float uc = clamp(u, -4000.0, 4000.0);
-  float vw = v - cells * floor(v / cells);
-  float iu = floor(uc);
-  float iv = floor(vw);
-  float fu = uc - iu;
-  float fv = vw - iv;
-  float su = fu * fu * (3.0 - 2.0 * fu);
-  float sv = fv * fv * (3.0 - 2.0 * fv);
-  uint n = uint(cells);
-  uint i0 = uint(int(iu) + 4096);
-  uint j0 = uint(iv) % n;
-  uint j1 = (j0 + 1u) % n;
-  float lo = mix(diskHash01(i0, j0, seed), diskHash01(i0 + 1u, j0, seed), su);
-  float hi = mix(diskHash01(i0, j1, seed), diskHash01(i0 + 1u, j1, seed), su);
-  return mix(lo, hi, sv);
+const int DISK_FILAMENT_MODES = ${String(DISK_FILAMENT_MODES)};
+const float DISK_FIL_M[DISK_FILAMENT_MODES] = float[DISK_FILAMENT_MODES](${list((m) => m.m)});
+const float DISK_FIL_K[DISK_FILAMENT_MODES] = float[DISK_FILAMENT_MODES](${list((m) => m.k)});
+const float DISK_FIL_CHI[DISK_FILAMENT_MODES] = float[DISK_FILAMENT_MODES](${list((m) => m.chi)});
+const float DISK_FIL_KAPPA[DISK_FILAMENT_MODES] = float[DISK_FILAMENT_MODES](${list((m) => m.kappa)});
+const float DISK_FIL_ETA[DISK_FILAMENT_MODES] = float[DISK_FILAMENT_MODES](${list((m) => m.eta)});
+const float DISK_FIL_AMP[DISK_FILAMENT_MODES] = float[DISK_FILAMENT_MODES](${list((m) => m.amp)});
+const int DISK_PATTERN_LEVELS = ${String(DISK_PATTERN_LEVELS)};
+const float DISK_PATTERN_BASE_PERIOD = ${glslFloat(DISK_PATTERN_BASE_PERIOD)};
+const float DISK_PATTERN_LEVEL_RATIO = ${glslFloat(DISK_PATTERN_LEVEL_RATIO)};
+const float DISK_PATTERN_LIFE_ORBITS = ${glslFloat(DISK_PATTERN_LIFE_ORBITS)};
+const float DISK_PATTERN_RATIO_LOG2 = ${glslFloat(Math.log2(DISK_PATTERN_LEVEL_RATIO))};
+const uint DISK_PATTERN_CYCLE_WRAP = ${String(DISK_PATTERN_CYCLE_WRAP)}u;
+
+// One layer of filaments: mean zero round every circle, at least -1. view = (e2, f1, f2): a
+// pixel covers f2 M along the unit vector e2 of the disk's plane and f1 M across it.
+float diskFilamentLayer(float r, float lr, float cosPhi, float sinPhi, float phi, float omega, float shear, float age, uint cycle, uint seed, vec4 view) {
+  float rot = DISK_TWO_PI * diskHash01(cycle, 11u, seed);
+  float shift = DISK_TWO_PI * diskHash01(cycle, 12u, seed);
+  float w = phi - omega * age + rot;
+  w -= DISK_TWO_PI * floor(w / DISK_TWO_PI);
+  float wind = shear * age;
+  float ir = 1.0 / r;
+  float n = 0.0;
+  float sAtt = 0.0;
+  float sRef = 0.0;
+  float sAbs = 0.0;
+  for (int i = 0; i < DISK_FILAMENT_MODES; i++) {
+    float e = 0.55 + 0.45 * cos(DISK_FIL_KAPPA[i] * lr + DISK_FIL_ETA[i] + shift);
+    float amp = DISK_FIL_AMP[i] * e;
+    float kr = (DISK_FIL_K[i] + DISK_FIL_M[i] * wind) * ir;
+    float kp = DISK_FIL_M[i] * ir;
+    float kx = kr * cosPhi - kp * sinPhi;
+    float ky = kr * sinPhi + kp * cosPhi;
+    float a1 = (kx * -view.y + ky * view.x) * view.z;
+    float a2 = (kx * view.x + ky * view.y) * view.w;
+    float perPixel = sqrt(a1 * a1 + a2 * a2) / DISK_TWO_PI;
+    float att = amp * (1.0 - smoothstep(${glslFloat(DISK_FILAMENT_FADE_FROM)}, ${glslFloat(DISK_FILAMENT_FADE_TO)}, perPixel));
+    n += att * cos(DISK_FIL_M[i] * w + DISK_FIL_K[i] * lr + DISK_FIL_CHI[i] + shift);
+    sAtt += att * att;
+    sRef += amp * amp;
+    sAbs += amp;
+  }
+  float ridges = (2.0 * n * n - sAtt) / max(sRef, 1.0e-12);
+  float lanes = n / max(sAbs, 1.0e-12);
+  return ${glslFloat(1 - DISK_FILAMENT_LINEAR)} * ridges + ${glslFloat(DISK_FILAMENT_LINEAR * DISK_FILAMENT_LINEAR_GAIN)} * lanes;
 }
 
-// Two octaves at one place of the pattern's own (co-rotating) frame, in [-1, 1].
-float diskPattern(float logRadius, float angle, uint seed) {
-  float u = logRadius * ${glslFloat(DISK_MODULATION_RADIAL_SCALE)};
-  float v = angle / DISK_TWO_PI * ${glslFloat(DISK_MODULATION_ANGULAR_CELLS)};
-  float coarse = diskNoise(u, v, ${glslFloat(DISK_MODULATION_ANGULAR_CELLS)}, seed);
-  float fine = diskNoise(2.0 * u + 17.5, 2.0 * v, ${glslFloat(2 * DISK_MODULATION_ANGULAR_CELLS)}, seed + 1u);
-  return 2.0 * (0.65 * coarse + 0.35 * fine) - 1.0;
-}
-
-// Factor on the disk's flux at point p of its plane: 1 + amount * pattern. omega is the
-// gas's angular velocity there; phase = (t1, w1, t2, w2) from diskModulationPhase on the CPU.
-// amount 0 (true colour) returns exactly 1.
-float diskModulation(vec2 p, float omega, vec4 phase, float amount) {
-  float r2 = dot(p, p);
-  if (!(abs(amount) > 0.0) || !(r2 > 0.0)) return 1.0;
-  float logRadius = 0.5 * log(r2);
-  float angle = atan(p.y, p.x);
-  float p1 = diskPattern(logRadius, angle - omega * phase.x, 11u);
-  float p2 = diskPattern(logRadius, angle - omega * phase.z, 29u);
-  return 1.0 + amount * (phase.y * p1 + phase.w * p2);
+// Factor on the disk's flux at point p of its plane (radius r, spin a): 1 + amount * pattern,
+// never below 0, its average round every circle exactly 1. phase: the rungs' (fraction, cycle)
+// pairs from diskModulationPhase on the CPU. amount 0 (true colour) returns exactly 1.
+float diskModulation(vec2 p, float r, float a, vec4 phase[DISK_PATTERN_LEVELS / 2], float amount, vec4 view) {
+  float rho = length(p);
+  if (!(abs(amount) > 0.0) || !(r > 0.0) || !(rho > 0.0)) return 1.0;
+  float lr = log(r);
+  float r15 = r * sqrt(r);
+  float kepler = r15 + a;
+  if (!(kepler > 0.0)) return 1.0;
+  float omega = 1.0 / kepler;
+  float shear = 1.5 * r15 * omega * omega;
+  float cosPhi = p.x / rho;
+  float sinPhi = p.y / rho;
+  float phi = atan(p.y, p.x);
+  float life = DISK_TWO_PI * kepler * DISK_PATTERN_LIFE_ORBITS;
+  float s = clamp(log(life / DISK_PATTERN_BASE_PERIOD) / log(DISK_PATTERN_LEVEL_RATIO), 0.0, float(DISK_PATTERN_LEVELS) - 1.001);
+  float fj = floor(s);
+  float f = s - fj;
+  int j0 = int(fj);
+  float sum = 0.0;
+  float norm = 0.0;
+  // Four layers: two rungs, two layers each. One call site in one loop, so that the compiler
+  // has one copy of the layer's code to build, not four.
+  for (int l = 0; l < 4; l++) {
+    int j = j0 + l / 2;
+    float wl = l < 2 ? 1.0 - f : f;
+    // Selected with constant indices only: indexing an array with a variable makes the Direct3D
+    // compiler build an indexable copy, which was measured to slow the lens pass's build.
+    vec4 pair = phase[0];
+    for (int i = 1; i < DISK_PATTERN_LEVELS / 2; i++) if (i == j / 2) pair = phase[i];
+    vec2 cn = (j % 2 == 0) ? pair.xy : pair.zw;
+    float c1 = cn.x;
+    uint n1 = uint(max(cn.y, 0.0));
+    bool second = c1 >= 0.5;
+    float w1 = wl * (1.0 - abs(2.0 * c1 - 1.0));
+    bool late = l % 2 == 1;
+    // The second layer of a rung started half a cycle after the first.
+    float c = late ? (second ? c1 - 0.5 : c1 + 0.5) : c1;
+    float w = late ? wl - w1 : w1;
+    uint cycle = late ? 2u * ((n1 + (second ? 1u : 0u)) % DISK_PATTERN_CYCLE_WRAP) + 1u : 2u * n1;
+    // The rung's period, DISK_PATTERN_BASE_PERIOD * DISK_PATTERN_LEVEL_RATIO^j, as a power of two.
+    float period = DISK_PATTERN_BASE_PERIOD * exp2(DISK_PATTERN_RATIO_LOG2 * float(j));
+    if (w > 0.0) sum += w * diskFilamentLayer(r, lr, cosPhi, sinPhi, phi, omega, shear, c * period, cycle, uint(101 + 2 * j), view);
+    norm += w * w;
+  }
+  float pattern = sum / sqrt(max(norm, 1.0e-6));
+  return max(1.0 + amount * pattern, 0.0);
 }
 `;
 
@@ -188,7 +263,7 @@ vec3 blackbodyRadiance(highp sampler2D table, float kelvin, float logExposure) {
 `;
 
 /**
- * Fragment shader for the kit's `runSelfTest` (src/gfx/selftest.ts): five input texels and
+ * Fragment shader for the kit's `runSelfTest` (src/gfx/selftest.ts): nine input texels and
  * four outputs per case, laid out as selftest.ts says. Register the chunks `disk` and
  * `blackbody` first and pass the table texture as the uniform `u_blackbodyTable`.
  */
@@ -211,9 +286,10 @@ void main() {
   vec4 roots = selfTestInput(1);
   vec4 coef = selfTestInput(2);
   vec4 place = selfTestInput(3);   // x, y of a point of the disk, kelvin, log exposure
-  vec4 phase = selfTestInput(4);
+  vec4 phase[DISK_PATTERN_LEVELS / 2] = vec4[DISK_PATTERN_LEVELS / 2](selfTestInput(4), selfTestInput(5), selfTestInput(6), selfTestInput(7));
+  vec4 view = selfTestInput(8);
   float flux = pageThorneFluxNorm(orbit.x, orbit.y, roots, coef);
-  float pattern = diskModulation(place.xy, diskOmega(orbit.x, orbit.y), phase, orbit.w);
+  float pattern = diskModulation(place.xy, orbit.x, orbit.y, phase, orbit.w, view);
   o_flux = vec4(flux, diskRedshift(orbit.x, orbit.y, orbit.z), pattern, diskTemperatureShown(flux, place.z));
   o_colour = blackbodyLookup(u_blackbodyTable, place.z);
   o_velocity = diskFourVelocity(vec3(place.xy, 0.0), orbit.y);

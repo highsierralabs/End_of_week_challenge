@@ -17,7 +17,10 @@ const JAMES_2015: Source = {
 const VISSER_2007: Source = { cite: 'Visser 2007', where: 'The Kerr spacetime: a brief introduction, arXiv:0706.0622', arxiv: '0706.0622' };
 const KEETON_PETTERS_2005: Source = { cite: 'Keeton and Petters 2005', where: 'Physical Review D 72, 104006', doi: '10.1103/PhysRevD.72.104006', arxiv: 'gr-qc/0511019' };
 const GRALLA_LENSING: Source = { cite: 'Gralla and Lupsasca 2020', where: 'Physical Review D 101, 044031', doi: '10.1103/PhysRevD.101.044031', arxiv: '1910.12873' };
-const ASADA_KASAI_2000: Source = { cite: 'Asada and Kasai 2000', where: 'Can we see a rotating gravitational lens?, arXiv:astro-ph/0006157', arxiv: 'astro-ph/0006157' };
+// Named in architecture.md section 5.4 for the superposed picture and for what a real merger looks like.
+const COMBI_2021: Source = { cite: 'Combi et al. 2021', where: 'Physical Review D 104, 044041', url: 'https://ui.adsabs.harvard.edu/abs/2021PhRvD.104d4041C' };
+const BOHN_2015: Source = { cite: 'Bohn et al. 2015', where: 'Classical and Quantum Gravity 32, 065002', url: 'https://ui.adsabs.harvard.edu/abs/2015CQGra..32f5002B' };
+const ASADA_KASAI_2000: Source ={ cite: 'Asada and Kasai 2000', where: 'Can we see a rotating gravitational lens?, arXiv:astro-ph/0006157', arxiv: 'astro-ph/0006157' };
 
 export const notes: PhysicsNote[] = [
   {
@@ -85,7 +88,7 @@ export const notes: PhysicsNote[] = [
     approximations: [
       'The disk has no thickness and nothing can be seen through it, except that its outermost few hundredths fade out so that it does not end in a jagged line. A real disk has no sharp outer edge either, but this fade is drawn, not computed.',
       'In the default view colour and brightness are worked out separately: the colour is that of the temperature the disk is shown at, shifted by the ray\'s ratio, and the brightness is the total over all wavelengths. A surface that really had the shown temperature would look more lopsided still.',
-      'Each disk\'s brightness on screen is scaled to its own brightest ring as seen from straight above, so changing how fast the hole is fed changes the disk\'s colour in true-colour mode but not how bright the picture is, and a disk round a fast-spinning hole is not drawn darker than one round a slow hole. Within one disk every ratio of brightness is kept.',
+      'Each disk\'s brightness on screen is scaled to its own brightest ring as seen from straight above, at a tenth of the Eddington feeding rate, so a disk round a fast-spinning hole is not drawn darker than one round a slow hole. Feeding it faster or slower changes its brightness in proportion and its colour as the fourth root of the rate, as the physics says. Within one disk every ratio of brightness is kept.',
       'With more than one hole the gas of each disk is taken to orbit its own hole only.',
     ],
     sources: [LUMINET_1979, JAMES_2015],
@@ -106,6 +109,22 @@ export const notes: PhysicsNote[] = [
       'Where a body passes from one way of drawing to the other, its place in the picture can shift by a few pixels.',
     ],
     sources: [JAMES_2015],
+  },
+  {
+    id: 'lens-pair',
+    feature: 'picture',
+    title: 'Two holes in one picture',
+    order: 55,
+    body: [
+      'No one has an exact formula for the space round two black holes. To bend light round a pair, the picture adds the two holes\' pulls together, each hole\'s as if it were alone, frozen at the moment shown. Far apart that is very nearly right: each hole casts its own shadow, and each shadow is bent and stretched by the other, as two lenses would bend each other\'s images.',
+      'In the last orbits it is only a picture. There the real space and time are known only from full computer simulations, and the sum used here stops being a proper description of space and time at all once the holes are closer than about 8 times their mass. At the moment the merger model says they become one, the two are drawn at the same place and then replaced by the single remnant, with its own mass and spin.',
+    ].join('\n\n'),
+    approximations: [
+      'The pulls of the holes are added; at close range the true combined spacetime is different, and the shapes of the two shadows as they meet are illustration.',
+      'At the hand-over the shadow shrinks by about 5 percent in one frame: the remnant is lighter than the pair by the energy the waves carried away, which in reality leaves over the last few orbits and the ringing.',
+      'The wobble of the remnant\'s shape while it rings is not drawn; the remnant is a steady spinning hole from its first frame.',
+    ],
+    sources: [JAMES_2015, COMBI_2021, BOHN_2015],
   },
   {
     id: 'lens-inside',

@@ -12,14 +12,40 @@
 /** Most levels the chain may have, and the shortest side a level may have. */
 export const BLOOM_MAX_LEVELS = 8;
 export const BLOOM_MIN_SIDE = 4;
-/** Share of the picture that is the bloom image: glare is a few percent of the light in a good lens. */
-export const BLOOM_WEIGHT = 0.05;
+
+// Since Rev 4 (2026-12-05) the bloom's two numbers come from the point-spread function of a
+// camera, not from taste: the diffraction pattern of a circular aperture (Airy). Its light
+// outside a radius v (in the pattern's own unit, first dark ring at v = 3.8317) is
+// J0(v)^2 + J1(v)^2 (Rayleigh's formula for the encircled energy; Born and Wolf, Principles of
+// Optics, section 8.5.2; quoted from memory, and checked against Bessel's integral in the tests),
+// which far out tends to 2 / (pi v). So the wings hold light in proportion to 1/radius: each
+// doubling of radius holds half the light of the one before (BLOOM_SPREAD = 0.5, an intensity
+// falling as radius^-3), and the share beyond the chain's finest level, about two pixels out,
+// is 2 / (pi v) there (BLOOM_WEIGHT). Until Rev 4 these were 0.05 and 0.65: wings falling as
+// radius^-2.6 with two and a half times the light, which laid a grey haze over the shadow
+// beside a disk's beamed spot (radiance 70 to 95 at spin 0.998 and 80 degrees, plan T04 Rev 2).
+
+/** First dark ring of the camera's Airy pattern, in pixels of the picture: a lens a little sharper than its sensor, as a good camera's is. */
+export const BLOOM_AIRY_RING_PX = 0.25;
+/** The chain's finest level is a half-size picture, so the bloom image carries the light from about this many pixels out. */
+export const BLOOM_INNER_PX = 2;
+/** The first zero of the Bessel function J1: the first dark ring of the Airy pattern, in its own unit. */
+export const AIRY_FIRST_ZERO = 3.8317;
+
+/** The far-field approximation of an Airy pattern's light outside `radiusPx` (2 / (pi v)), for a pattern whose first dark ring is at `ringPx`. */
+export function airyOutside(radiusPx: number, ringPx: number): number {
+  const v = (AIRY_FIRST_ZERO * radiusPx) / ringPx;
+  return v > 0 ? Math.min(1, 2 / (Math.PI * v)) : 1;
+}
+
+/** Share of the picture that is the bloom image: the camera's light outside its finest level, about 2 percent. */
+export const BLOOM_WEIGHT = airyOutside(BLOOM_INNER_PX, BLOOM_AIRY_RING_PX);
 /**
  * On the way back up, the share each level takes from the level below it. The wider levels
- * carry this much of the light, so it sets how far the glare reaches: at 0.65 each doubling of
- * radius holds 0.65 times the light of the one before.
+ * carry this much of the light, so it sets how far the glare reaches: at 0.5 each doubling of
+ * radius holds half the light of the one before, as an Airy pattern's wings do.
  */
-export const BLOOM_SPREAD = 0.65;
+export const BLOOM_SPREAD = 0.5;
 
 export interface Tap {
   /** Offset in texels of the texture being read. */

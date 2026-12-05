@@ -9,18 +9,18 @@
 //     { texelsIn: t.texelsIn, outputs: t.outputs, uniforms: { u_blackbodyTable: table.texture } });
 //   const verdict = t.compare(got);          // verdict.ok, verdict.worst, verdict.failures
 //
-// The one thing to know before changing anything: the layout of a case (five input texels,
+// The one thing to know before changing anything: the layout of a case (nine input texels,
 // four output texels) is written three times, here in `inputs`, here in `expected`, and in
 // DISK_SELF_TEST in disk.glsl.ts. They move together.
 import { createRng } from '../../contracts/math';
 import { BLACKBODY_TABLE, blackbodyLookup, blackbodyRadiance } from './blackbody';
-import { diskModulation, diskModulationPhase } from './modulation';
+import { DISK_MODULATION_AMOUNT, DISK_PATTERN_PHASE_FLOATS, diskModulation, diskModulationPhase } from './modulation';
 import { diskTemperatureShown, pageThorneFluxNorm } from './params';
 import { fluxPeak, pageThorneRoots } from './flux';
 import { orbitIscoRadius } from './orbit';
-import { diskFourVelocity, diskOmega, diskRedshift, diskUt } from './redshift';
+import { diskFourVelocity, diskRedshift, diskUt } from './redshift';
 
-export const DISK_SELF_TEST_TEXELS_IN = 5;
+export const DISK_SELF_TEST_TEXELS_IN = 9;
 export const DISK_SELF_TEST_OUTPUTS = 4;
 
 export interface SelfTestVerdict {
@@ -53,13 +53,13 @@ const NAMES = [
 
 // Allowed difference per output, absolute plus relative. Float32 carries about seven digits;
 // the flux bracket cancels to a few digits just outside the inner edge (an absolute error near
-// 1e-6 of a quantity that is itself below 1e-3 there), and the pattern multiplies an angle of
-// up to a hundred radians by a lattice frequency before taking its fraction. Run on 2026-12-04
+// 1e-6 of a quantity that is itself below 1e-3 there), and the pattern (Rev 2) sums waves whose
+// phases reach thousands of radians, where a Float32 keeps about 1e-3 rad. Run on 2026-12-04
 // through the kit's harness on ANGLE over Direct3D 11 and on SwiftShader: all 256 cases passed,
 // the worst output at 0.10 and 0.12 of its allowance (relative differences up to 4e-4 in the
 // flux, 1e-4 in the temperature, 5e-5 in the radiance).
-const ABS = [2e-4, 2e-5, 2e-3, 0, 2e-5, 2e-5, 2e-5, 2e-4, 2e-5, 2e-5, 2e-5, 1e-9, 0, 0, 0, 2e-5];
-const REL = [2e-3, 2e-4, 0, 2e-3, 2e-5, 2e-5, 2e-5, 2e-5, 2e-4, 2e-4, 2e-4, 0, 5e-4, 5e-4, 5e-4, 2e-4];
+const ABS = [2e-4, 2e-5, 1e-2, 0, 2e-5, 2e-5, 2e-5, 2e-4, 2e-5, 2e-5, 2e-5, 1e-9, 0, 0, 0, 2e-5];
+const REL = [2e-3, 2e-4, 5e-3, 2e-3, 2e-5, 2e-5, 2e-5, 2e-5, 2e-4, 2e-4, 2e-4, 0, 5e-4, 5e-4, 5e-4, 2e-4];
 // The outputs that depend on the orbit of the gas. Inside the inner edge there is no disk, and
 // near the photon orbit u^t is a ratio of numbers that cancel, where Float32 keeps few digits:
 // for the cases placed there these outputs are only required to be finite.
@@ -85,10 +85,14 @@ export function diskSelfTest(cases = 256, seed = 20261204): DiskSelfTest {
     // Every eighth case is inside the inner edge, where the flux must be exactly zero.
     const r = c < 2 ? fluxPeak(spin).radius : c % 8 === 7 ? inner * (0.5 + 0.5 * rng.next()) : inner * Math.exp(rng.next() * Math.log(200 / inner));
     const b = (rng.next() * 2 - 1) * 12;
-    const amount = c % 4 === 0 ? 0 : 0.08;
+    const amount = c % 4 === 0 ? 0 : DISK_MODULATION_AMOUNT;
     const angle = rng.next() * 2 * Math.PI;
     const kelvin = 300 * Math.exp(rng.next() * Math.log(1e9 / 300));
-    const phase = diskModulationPhase(rng.next() * 5000, 300);
+    const phase = diskModulationPhase(rng.next() * 2e5);
+    // A pixel's footprint on the disk: a direction in the plane and its two sizes (every fourth case none).
+    const turn = rng.next() * 2 * Math.PI;
+    const pixel = c % 4 === 1 ? 0 : 0.002 * Math.exp(rng.next() * Math.log(500));
+    const view = [Math.cos(turn), Math.sin(turn), pixel, pixel * (1 + 10 * rng.next())];
     const at = c * texelsIn * 4;
     inputs.set([r, spin, b, amount], at);
     inputs.set([k.x0, k.x1, k.x2, k.x3], at + 4);
@@ -97,6 +101,7 @@ export function diskSelfTest(cases = 256, seed = 20261204): DiskSelfTest {
     const rho = Math.sqrt(r * r + spin * spin);
     inputs.set([rho * Math.cos(angle), rho * Math.sin(angle), kelvin, Math.log(kelvin) * 2 - 10], at + 12);
     inputs.set(phase, at + 16);
+    inputs.set(view, at + 32);
 
     // The reference is evaluated on the inputs as the GPU receives them: rounded to Float32.
     const f = (i: number): number => inputs[at + i]!;
@@ -104,7 +109,8 @@ export function diskSelfTest(cases = 256, seed = 20261204): DiskSelfTest {
     const coef = [f(8), f(9), f(10), f(11)] as const;
     const flux = pageThorneFluxNorm(f(0), f(1), roots, coef);
     insideEdge[c] = f(0) < inner ? 1 : 0;
-    const pattern = diskModulation(f(12), f(13), diskOmega(f(0), f(1)), [f(16), f(17), f(18), f(19)], f(3));
+    const phaseIn = Array.from({ length: DISK_PATTERN_PHASE_FLOATS }, (_, i) => f(16 + i));
+    const pattern = diskModulation(f(12), f(13), f(0), f(1), phaseIn, f(3), [f(32), f(33), f(34), f(35)]);
     const colour = blackbodyLookup(f(14), BLACKBODY_TABLE.data);
     const u = diskFourVelocity([f(12), f(13), 0], f(1));
     const radiance = blackbodyRadiance(f(14), f(15), BLACKBODY_TABLE.data);

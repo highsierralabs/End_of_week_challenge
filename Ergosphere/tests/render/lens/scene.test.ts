@@ -6,6 +6,7 @@ import { MAX_HOLES, MAX_SPHERES, type DiskSpec } from '../../../src/contracts/ph
 import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_VEL, type BodyMeta, type SimSnapshot } from '../../../src/contracts/sim';
 import { T_EFF_SUN_K } from '../../../src/contracts/units';
 import { blackbodyRadiance } from '../../../src/physics/disk/blackbody';
+import { DISK_PATTERN_PHASE_FLOATS, diskModulationPhase } from '../../../src/physics/disk/modulation';
 import { DISK_PARAM_FLOATS, diskShaderParams, pageThorneFluxNorm } from '../../../src/physics/disk/params';
 import { diskRedshift } from '../../../src/physics/disk/redshift';
 import { STAR_SUN_RADIANCE } from '../../../src/render/bodies/appearance';
@@ -71,14 +72,29 @@ describe('packLensDisks', () => {
     expect(out.disk[12]).toBeGreaterThan(0);
     expect(out.disk.length).toBe(DISK_PARAM_FLOATS * MAX_HOLES);
     expect(out.logExposure).toBe(diskLogExposure(4500));
-    // The phase weights add to 1.
-    expect(out.diskPhase[1]! + out.diskPhase[3]!).toBeCloseTo(1, 6);
+    // The fine structure's phases (plan T03 Rev 2), in the hole's own M: time 1234 over mass 10.
+    expect(out.diskPhase.length).toBe(DISK_PATTERN_PHASE_FLOATS * MAX_HOLES);
+    expect(Array.from(out.diskPhase.slice(0, DISK_PATTERN_PHASE_FLOATS))).toEqual(Array.from(Float32Array.from(diskModulationPhase(123.4))));
     // The display view carries its brightness scale: the disk's total brightness, on the disk's own scale.
     expect(out.disk[13]).toBeCloseTo(diskDisplayScale(p), 3);
 
     packLensDisks(out, setup, [{ hole, disk: null }], VIEW, 0);
     expect(Array.from(out.disk.slice(0, 16)).every((x) => x === 0)).toBe(true);
     expect(out.logExposure).toBe(starLogExposure());
+  });
+
+  it('shows a change of accretion rate in the display view (plan T03 Rev 3)', () => {
+    const at = (mdot: number): Float32Array => {
+      const out = createLensSceneData();
+      packLensDisks(out, setup, [{ hole, disk: { ...DISK, mdot } }], VIEW, 0);
+      return out.disk;
+    };
+    const ref = at(0.1);
+    const flare = at(10);
+    // A hundred times the rate: a hundred times the brightness, the fourth root of it in temperature.
+    expect(flare[13]! / ref[13]!).toBeCloseTo(100, 3);
+    expect(flare[3]! / ref[3]!).toBeCloseTo(100 ** 0.25, 5);
+    expect(ref[3]).toBe(4500);
   });
 
   it('follows the view: true colour shows the real temperature without the pattern, and the pattern can be switched off', () => {

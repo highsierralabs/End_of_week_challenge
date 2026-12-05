@@ -9,6 +9,9 @@ import {
   diskAccretionRate,
   diskLuminosity,
   diskTemperature,
+  DISPLAY_REFERENCE_MDOT,
+  displayBrightness,
+  displayPeakKelvin,
   displayTemperature,
   eddingtonAccretionRate,
   eddingtonLuminosity,
@@ -259,6 +262,26 @@ describe('the temperature of the disk', () => {
     const trueColour = disk(0.1, 100, null);
     expect(displayTemperature(12345, trueColour, h)).toBe(12345);
     expect(displayTemperature(1000, disk(0, 100, 6500), h)).toBe(0);
+  });
+
+  it('follows the accretion rate in the display view: brightness in proportion, temperature as its fourth root (Rev 3)', () => {
+    const h = hole(4e6, 0.5);
+    expect(DISPLAY_REFERENCE_MDOT).toBe(0.1);
+    // At the reference rate nothing changes: the default scenes look as before.
+    expect(displayPeakKelvin(disk(0.1, 100, 6500), h)).toBeCloseTo(6500, 9);
+    expect(displayBrightness(disk(0.1, 100, 6500))).toBe(1);
+    // A flare a hundred times the rate: flux linear in mdot (Page and Thorne 1974, eq. 15n), so a
+    // hundred times brighter, and T = (F / sigma)^(1/4), so 100^(1/4) = 3.16 times hotter, exactly
+    // as the true peak temperature moves.
+    const flare = disk(10, 100, 6500);
+    expect(displayBrightness(flare)).toBeCloseTo(100, 12);
+    expect(displayPeakKelvin(flare, h) / 6500).toBeCloseTo(100 ** 0.25, 12);
+    expect(peakTemperature(flare, h) / peakTemperature(disk(0.1, 100, 6500), h)).toBeCloseTo(100 ** 0.25, 9);
+    expect(displayTemperature(peakTemperature(flare, h), flare, h)).toBeCloseTo(6500 * 100 ** 0.25, 6);
+    // True colour does not use the reference; a rate of 0 shows nothing.
+    expect(displayPeakKelvin(disk(10, 100, null), h)).toBe(peakTemperature(disk(10, 100, null), h));
+    expect(displayPeakKelvin(disk(0, 100, 6500), h)).toBe(0);
+    expect(displayBrightness(disk(Number.NaN, 100, 6500))).toBe(0);
   });
 
   it('never returns NaN', () => {

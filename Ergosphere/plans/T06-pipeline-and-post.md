@@ -328,6 +328,39 @@ without float targets was tried.
 **Gate.** `npm run check:task -- T06`: PASS (typecheck 0 errors in T06's paths, 13 elsewhere;
 lint clean; 3 shader files, 0 findings; 7 test files, 134 tests).
 
+### Rev 4 (2026-12-05): bloom as a camera's point-spread function
+
+**Reported** (T04 Rev 2): at spin 0.998 and 80 degrees and more, the disk's beamed spot
+(radiance 70 to 95) laid a faint grey-blue haze over the shadow, gone with bloom off.
+
+**Cause.** Bloom weight 0.05 with spread 0.65: wings falling as radius^-2.6, with two and a half
+times the light of a sharp lens's, so a source a hundred times over white greyed a shadow
+50 px away.
+
+**Change** (`bloom.ts`). The two numbers now come from the diffraction pattern of a round
+aperture. Its light outside radius v is J0(v)^2 + J1(v)^2 (Rayleigh), which far out tends to
+2 / (pi v): the share beyond a radius falls as 1/radius, so each doubling holds half the light of
+the one before, `BLOOM_SPREAD` = 0.5 (intensity as radius^-3). With the first dark ring at a
+quarter pixel (`BLOOM_AIRY_RING_PX`, a fast lens a little sharper than its sensor) the share
+beyond the chain's finest level, about 2 px, is `BLOOM_WEIGHT` = `airyOutside(2, 0.25)` = 0.0208.
+Energy is still conserved (the filters did not change). The note `post-bloom` says so.
+
+**Measured** (production build, GPU Chromium on Direct3D 11, 1440x900, exposure 0, mean of the
+brightest channel in a box inside the shadow, of 255):
+
+| | before (0.05, 0.65) | after (0.021, 0.5) | bloom off |
+|---|---|---|---|
+| Cygnus X-1 (spin 0.998), 85 degrees, 120 M | 18.2 | 4.5 | 0.0 |
+| Cygnus X-1, 80 degrees, 120 M, a box that also takes in the ring | 29.1 | 13.0 | |
+| TON 618, 80 degrees | 10.8 | 2.0 | |
+
+Tried on the way (same view, 85 degrees): 0.05 and 0.5 gave 10.4; 0.05 and 0.4 gave 5.8.
+Shots `shots/look/h-*`, `before-cygnus-x-1-85.png`, `after-cygnus-x-1-85.png` (not tracked).
+Tests: the far-field share against Rayleigh's formula by Bessel's integral (5.0 percent of the
+share at 2 px, less farther out) and the Airy pattern's 83.8 percent inside its first dark ring.
+
+**Gate.** `npm run check:task -- T06`: PASS (137 tests in 7 files).
+
 ## Decision log
 
 - 2026-12-04. Overlays after tone mapping: a diagram line should have the colour the theme
@@ -426,3 +459,9 @@ lint clean; 3 shader files, 0 findings; 7 test files, 134 tests).
   none drew without throwing: success of a layer is not presentation (bloom and exposure never
   touch the output). Opt-in by the presenting layer, because the pipeline knows no layer by
   name and the contract has no field for it.
+- 2026-12-05 (rev 4). Bloom from an Airy point-spread function (weight 0.021, spread 0.5) with
+  its first dark ring at a quarter pixel, instead of a dimmer copy of the old shape: the spread
+  sets the wings' slope and diffraction fixes it at radius^-3; the ring size is the one free
+  choice and a quarter pixel is a fast lens (about f/1.4 with 4 micrometre pixels). With the
+  ring at one pixel (weight 0.083) the haze would have been worse than before. The bloom's
+  near field is the chain's blur, not the Airy rings; said in the note.

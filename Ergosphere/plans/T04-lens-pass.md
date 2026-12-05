@@ -10,7 +10,7 @@ owns:
   - dev/lens.html
   - dev/lens.ts
 depends: [T00, T01, T02, T03, T06, T16]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T04 Lens pass, the relativistic ray march
@@ -179,6 +179,8 @@ Firefox and Safari; the several-hole picture against a reference (revision 2).
 ## Revisions
 
 - **Rev 2 (done 2026-12-04): the disk's brightness scale.** See the section below.
+- **Rev 4 (done 2026-12-05): disk detail in the march, the several-hole program's freeze, the
+  pair at merger looked at, the kerr chunk's Carter constant.** See the section at the end.
 - **Several-hole picture (build-out, with T25; planned as "rev 2" before the revision above was
   made, and so named in `BACKLOG.md` A8 and plan T25):** tune step rule and termination
   for two to four holes, the hand-over to one remnant term during merger, and the label shown
@@ -366,9 +368,78 @@ editor, so it was not shot.
   below it shows.
 - 2026-12-04 (Rev 2). The disk's float 13 carries the display scale instead of a 0/1 flag; 0
   still means true colour. Nothing outside this plan reads it.
+- 2026-12-05 (Rev 4). The several-hole program is warmed by one draw into a one-texel target of
+  the lens formats, outside the frame and after the first picture, not by a draw into a texel of
+  the real lens target inside the frame: the in-frame version ran before the first picture was
+  on screen in one run of two and delayed it by 2.4 s.
+- 2026-12-05 (Rev 4). The footprint's higher-order-image factor counts a plane crossing only
+  near the hole (weight 1 inside 4 M, 0 beyond 10 M): counting every crossing faded the texture
+  of the large image under the shadow seen nearly edge-on, whose ray first crosses the plane
+  beyond the disk's outer edge.
+- 2026-12-05 (Rev 4). The shadow's 5 percent step at the merger hand-over is left to the merger
+  model: the lens pass draws the masses the snapshot gives and has no business easing them.
+- 2026-12-05 (Rev 5). The rate factor multiplies the cached face-on scale rather than entering
+  the cache: the scale's 257-radius search depends on spin and edges only, and the rate changes
+  every frame during a flare.
 
 ## Rev 3 (2026-12-05, orchestrator)
 
 T02 Rev 2 added the (128/3)u^3 term to `weakDeflection` itself, so the lens pass no longer adds
 it: the extra term is removed from `march.ts` and `lens.glsl.ts` (it was counted twice). The
 Carter constant and radial potential T02 now provides in the `kerr` chunk are not yet used here.
+
+## Rev 4 (2026-12-05): disk detail, the several-hole program's freeze, the pair at merger
+
+**1. The disk's fine structure (T03 Rev 2) in the march.** `lensDisk` takes the ray's direction
+and the width a pixel covers at the crossing and hands `diskModulation` the pixel's footprint on
+the disk (across, and stretched by one over the cosine of the slant along the ray's direction in
+the plane), so streaks finer than about two pixels fade instead of sparkling. The footprint is
+the path length times the lens pixel's angle, times e^pi (`LENS.imageDemagnification`) for each
+earlier pass through the equatorial plane within about 4 to 10 M of the hole (a squeezed
+higher-order image). `u_diskPhase` is 4 vec4 per hole (`diskModulationPhase`, 16 floats).
+`LENS.patternPeriodM` is gone.
+
+**2. The several-hole program froze the page for 2.4 to 2.9 s** the first time a two-hole scene
+opened, eight seconds after boot with its link long finished (measured: frame gaps around
+`load('gw150914')`). On ANGLE's Direct3D 11 back end the pixel shader is also built for the kind
+of target at the first draw, and that blocks the GPU process. The layer now draws the program
+once into a one-texel target with the lens target's formats, outside the frame, 1 s after the
+lens pass has drawn 20 frames (counted in frames because the first draw is queued about 2 s
+before the first picture shows). Measured, production build, GPU Chromium on Direct3D 11:
+
+| | before | after |
+|---|---|---|
+| Open `gw150914` after boot: load plus 30 frames | 2654 to 3084 ms | 203 to 358 ms |
+| Worst frame gap during that | 2389 to 2886 ms | 12 to 42 ms |
+| Ready (first picture) after page load | 4.3 to 4.5 s | 4.4 to 6.4 s (other agents' load varied) |
+| A pause after the first picture | none | 2.5 to 2.8 s, about 1 s after it, in some runs absorbed |
+
+The pause moves; it is not removed. A visitor who opens a merger within the first five seconds
+still meets it there.
+
+**3. The pair at merger (backlog A8), looked at frame by frame** in `gw150914` and
+`merger-giants` (`shots/look/mf-*`, `mg-*`, the grid debug view, every frame through the
+hand-over): the holes stay where the snapshot puts them, the secondary reaches the primary's
+place on the last two-hole frame and the remnant takes over in the next, with no jump of
+position. The one step: the shadow's equivalent diameter goes 45.2, 47.7 (the two terms on one
+spot, mass M1 + M2), 45.1 px (the remnant, 4.8 percent lighter) in two frames, in both scenes.
+That is the merger model handing over its masses at once (T25's paths), not a lens defect;
+reported to the orchestrator. The new note `lens-pair` says the pair is a superposition, the
+last orbits are illustrative, and the shadow steps by about 5 percent at the hand-over.
+
+**4. Carter constant and radial potential from the `kerr` chunk** (T02 Rev 2): `lensDoomed`
+calls `carterConstant` and `radialPotential` (GLSL), and its mirror calls `radialPotential`
+(TypeScript); the local copies are gone. The dev page's checks gave the same numbers to every
+printed digit as before: shadow 10.3627 M, spin 0.998 edges -2.127 and 6.982 M, outcome agreement
+99.8 to 100 percent in the six grids, mirror median 2.6e-8 to 6.3e-7 rad, approaching over
+receding 30.665, 12.969, 7.632, no bad pixels in the eight scenes.
+
+**Gate.** `npm run check:task -- T04`: PASS (66 tests in 6 files). `npm run smoke`: 120 passed.
+
+## Rev 5 (2026-12-05): the display brightness follows the accretion rate
+
+The disk's float 13 is now `diskDisplayScale(params) * displayBrightness(spec)` (`scene.ts`):
+a disk fed at `DISPLAY_REFERENCE_MDOT` (0.1) looks as before; one fed faster or slower is drawn
+brighter or dimmer in proportion, and its shown temperature moves as the fourth root (T03
+Rev 3). A star disruption's flare now shows in the default view. Test in `scene.test.ts`; note
+`lens-disk` updated. Gate PASS (67 tests).

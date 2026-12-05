@@ -13,7 +13,7 @@
 import { MAX_HOLES } from '../../contracts/physics';
 import { type FrameContext, type RenderLayer, type RenderLayerDef } from '../../contracts/render';
 import { holesOf } from '../../contracts/sim';
-import { FULLSCREEN_VERT, type DataTexture, type Gfx, type Program } from '../../gfx/index';
+import { FULLSCREEN_VERT, type DataTexture, type Gfx, type Program, type Target, type TargetFormat } from '../../gfx/index';
 import { BLACKBODY_TABLE } from '../../physics/disk/blackbody';
 import { BLACKBODY_CHUNK, DISK_CHUNK } from '../../physics/disk/disk.glsl';
 import { KERR_CHUNK } from '../../physics/kerr/kerr.glsl';
@@ -28,6 +28,14 @@ export const LENS_LAYER_ID = 'lens';
 
 /** Bands the lens pass is drawn in, so that no single draw call is long (architecture.md section 7). */
 const TILE_ROWS = 4;
+
+/**
+ * The program for several holes is warmed up this long after the lens pass has drawn this many
+ * frames (see createLens). Counted in frames because the first draw is queued long before the
+ * first picture shows: the one-hole program's own first-draw build takes about 2 s.
+ */
+const WARM_AFTER_DRAWS = 20;
+const WARM_DELAY_MS = 1000;
 
 function registerChunks(gfx: Gfx): void {
   if (!gfx.hasChunk('kerr')) gfx.registerChunk('kerr', KERR_CHUNK);
@@ -51,6 +59,39 @@ function createLens(gfx: Gfx): RenderLayer {
   const severalProgram = (): Program => {
     several ??= gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, several holes' });
     return several;
+  };
+  // Linking is not the whole cost. On ANGLE's Direct3D 11 back end the program's pixel shader is
+  // also built for the kind of target it first draws into, at that first draw, and that build
+  // blocks the GPU process (measured: a 2.4 to 2.9 s frame with no picture the first time a
+  // two-hole scene opened, eight seconds after boot, the link long finished). So once the first
+  // picture has been on screen for a moment and the program has linked, the layer draws it once
+  // into a target of one texel with the lens target's formats, outside any frame. The pause moves
+  // to the first seconds after the first picture, where the page is still settling, instead of
+  // the moment a visitor opens a merger.
+  let severalWarm = false;
+  let warmFormats: readonly TargetFormat[] | null = null;
+  let warmTimer: ReturnType<typeof setTimeout> | null = null;
+  let drawsBeforeWarm = 0;
+  const warmSeveral = (): void => {
+    if (disposed || gfx.lost || severalWarm || !warmFormats) return;
+    const program = severalProgram();
+    gfx.compile().then(
+      () => {
+        if (disposed || gfx.lost || severalWarm || program.status !== 'ready') return;
+        severalWarm = true;
+        const probe = gfx.target({ width: 1, height: 1, format: warmFormats ?? 'rgba16f' });
+        gfx.bind(probe);
+        gfx.state();
+        gfx.uniforms(program, values);
+        gfx.drawFullscreen();
+        gfx.bind(null);
+        probe.dispose();
+      },
+      () => {
+        // A shader that failed is reported where it is used; there is nothing to warm.
+        severalWarm = true;
+      },
+    );
   };
   const warmUp = setTimeout(() => {
     if (!disposed && !gfx.lost) severalProgram();
@@ -141,12 +182,19 @@ function createLens(gfx: Gfx): RenderLayer {
       values[S.distanceScale] = distanceScale;
       values[S.debugView] = lensDebugIndex();
 
+      if (!isSingle) severalWarm = true;
+      else if (!severalWarm && warmTimer === null && ++drawsBeforeWarm >= WARM_AFTER_DRAWS) {
+        const formats = (target as Partial<Target>).formats;
+        warmFormats = formats && formats.length > 0 ? [...formats] : ['rgba16f', 'r32f'];
+        warmTimer = setTimeout(warmSeveral, WARM_DELAY_MS);
+      }
       gfx.uniforms(isSingle ? single : severalProgram(), values);
       gfx.drawTiled(TILE_ROWS, drawBand);
     },
     dispose(): void {
       disposed = true;
       clearTimeout(warmUp);
+      if (warmTimer !== null) clearTimeout(warmTimer);
       single.dispose();
       several?.dispose();
       table.dispose();

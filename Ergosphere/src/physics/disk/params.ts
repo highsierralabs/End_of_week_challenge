@@ -7,7 +7,7 @@
 // number between 0 and 1, and takes its fourth root. `diskParamsInto` fixes the order of the
 // floats, and DISK_PARAM_FLOATS, the GLSL in disk.glsl.ts and the lens pass must agree on it.
 import { type DiskSpec, type HoleParams } from '../../contracts/physics';
-import { diskSpin, fluxPeak, pageThorneRoots, pageThorneShape, peakTemperature } from './flux';
+import { diskSpin, displayPeakKelvin, fluxPeak, pageThorneRoots, pageThorneShape, peakTemperature } from './flux';
 import { DISK_MODULATION_AMOUNT } from './modulation';
 import { orbitIscoRadius } from './orbit';
 
@@ -47,7 +47,8 @@ export function diskShaderParams(spec: DiskSpec, hole: HoleParams): DiskShaderPa
   // The hottest ring of this disk: the natural peak, or the outer edge of a disk cut off inside it.
   const hottest = pageThorneShape(Math.min(fluxPeak(spin).radius, outer), spin, k);
   const truePeakKelvin = peakTemperature(spec, hole);
-  const shown = spec.displayKelvin === null ? truePeakKelvin : spec.displayKelvin;
+  // The display view moves with the accretion rate as the fourth root (Rev 3, `displayPeakKelvin`).
+  const shown = spec.displayKelvin === null ? truePeakKelvin : displayPeakKelvin(spec, hole);
   return {
     spin,
     inner,

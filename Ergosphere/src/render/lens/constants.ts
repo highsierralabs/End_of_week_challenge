@@ -82,8 +82,16 @@ export const LENS = {
    * surface is marched. Light at the far limit is pulled about 2 M sideways on its way in.
    */
   spherePadM: 4,
-  /** The disk's decorative pattern starts over after this many M of the hole's time. */
-  patternPeriodM: 400,
+  /**
+   * The disk's fine structure (plan T03 Rev 2) fades out where it is finer than a pixel. A ray
+   * that crossed a hole's equatorial plane before it met the disk draws a demagnified image (the
+   * one under the shadow, the thin rings near the photon ring): its pixel covers about this many
+   * times more disk per earlier crossing, e^pi, the demagnification from one image to the next
+   * for a hole without spin (the Lyapunov exponent gamma = pi of the photon orbit; Johnson et al.
+   * 2020, Science Advances 6, eaaz1310; quoted from memory, not re-read for this). Only used to
+   * fade texture, so a factor of two either way changes nothing that matters.
+   */
+  imageDemagnification: Math.exp(Math.PI),
 } as const;
 
 /** The debug pictures the lens shader can draw in place of the image (dev page, plan T04). */

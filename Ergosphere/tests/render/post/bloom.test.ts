@@ -7,7 +7,20 @@ import { ChunkRegistry, expandShader } from '../../../src/gfx/chunks';
 import { FULLSCREEN_VERT, QUAD_CHUNK, SELFTEST_CHUNK } from '../../../src/gfx/index';
 import { collect } from '../../../src/registry/collect';
 import { ACCUMULATE_FRAG, COMPOSE_FRAG, DISTANCE_FRAG, FALLBACK_FRAG, HDR_SAFE_CHUNK, PIPELINE_SELF_TEST, SCENE_DEPTH_CHUNK } from '../../../src/render/pipeline/pipeline.glsl';
-import { BLOOM_DOWN_TAPS, BLOOM_MAX_LEVELS, BLOOM_MIN_SIDE, BLOOM_SPREAD, BLOOM_UP_TAPS, BLOOM_WEIGHT, bloomLevelCount, bloomSide } from '../../../src/render/post/bloom';
+import {
+  AIRY_FIRST_ZERO,
+  BLOOM_AIRY_RING_PX,
+  BLOOM_DOWN_TAPS,
+  BLOOM_INNER_PX,
+  BLOOM_MAX_LEVELS,
+  BLOOM_MIN_SIDE,
+  BLOOM_SPREAD,
+  BLOOM_UP_TAPS,
+  BLOOM_WEIGHT,
+  airyOutside,
+  bloomLevelCount,
+  bloomSide,
+} from '../../../src/render/post/bloom';
 import * as postLayerModule from '../../../src/render/post/layer';
 import { BLOOM_DOWN_FRAG, BLOOM_UP_FRAG, OUTPUT_FRAG, POST_SELF_TEST, TONEMAP_CHUNK } from '../../../src/render/post/post.glsl';
 import { TEST_BARS_FRAG, TEST_CARD_FRAG, TEST_OVERLAY_FRAG } from '../../../src/render/post/testcard.glsl';
@@ -60,6 +73,50 @@ describe('bloom filters', () => {
     expect(BLOOM_WEIGHT).toBeLessThanOrEqual(0.1);
     expect(BLOOM_SPREAD).toBeGreaterThan(0);
     expect(BLOOM_SPREAD).toBeLessThan(1);
+  });
+});
+
+describe('the bloom as a camera\'s point-spread function (Rev 4)', () => {
+  // Bessel's integral, J_n(x) = (1/pi) * integral from 0 to pi of cos(n t - x sin t) dt, by
+  // Simpson's rule: the reference the far-field formula is checked against.
+  const bessel = (n: number, x: number): number => {
+    const steps = 2000;
+    let sum = 0;
+    for (let i = 0; i <= steps; i++) {
+      const t = (Math.PI * i) / steps;
+      const w = i === 0 || i === steps ? 1 : i % 2 === 1 ? 4 : 2;
+      sum += w * Math.cos(n * t - x * Math.sin(t));
+    }
+    return sum / (3 * steps);
+  };
+  // Light of an Airy pattern outside radius v: J0(v)^2 + J1(v)^2 (Rayleigh; Born and Wolf section 8.5.2).
+  const outside = (v: number): number => bessel(0, v) ** 2 + bessel(1, v) ** 2;
+
+  it('takes the first dark ring at the first zero of J1, 3.8317', () => {
+    expect(Math.abs(bessel(1, AIRY_FIRST_ZERO))).toBeLessThan(1e-4);
+    // The Airy pattern's well-known 84 percent inside the first dark ring.
+    expect(1 - outside(AIRY_FIRST_ZERO)).toBeCloseTo(0.838, 3);
+  });
+
+  it('uses the far-field share 2 / (pi v), which the exact formula approaches beyond a few rings', () => {
+    let worst = 0;
+    for (const radius of [2, 3, 4, 8, 16, 32]) {
+      const v = (AIRY_FIRST_ZERO * radius) / BLOOM_AIRY_RING_PX;
+      // The exact share wobbles round 2 / (pi v) by a term of order 1/v^2; average over one wobble.
+      let mean = 0;
+      for (let k = 0; k < 64; k++) mean += outside(v + (Math.PI * k) / 64) / 64;
+      worst = Math.max(worst, Math.abs(airyOutside(radius, BLOOM_AIRY_RING_PX) / mean - 1));
+    }
+    // Measured: 5.0 percent of the share (0.1 percent of the light) at 2 px, falling as 1/v farther out.
+    console.log(`Airy far field against Rayleigh's formula, 2 to 32 px: worst ${(100 * worst).toFixed(2)} percent`);
+    expect(worst).toBeLessThan(0.06);
+  });
+
+  it('puts the camera\'s light beyond two pixels in the bloom, and halves it with each doubling of radius', () => {
+    expect(BLOOM_WEIGHT).toBeCloseTo(2 / (Math.PI * ((AIRY_FIRST_ZERO * BLOOM_INNER_PX) / BLOOM_AIRY_RING_PX)), 12);
+    expect(BLOOM_WEIGHT).toBeCloseTo(0.0208, 4);
+    // The share beyond radius 2R over the share beyond R, for the 1/radius far field.
+    expect(airyOutside(8, BLOOM_AIRY_RING_PX) / airyOutside(4, BLOOM_AIRY_RING_PX)).toBeCloseTo(BLOOM_SPREAD, 12);
   });
 });
 

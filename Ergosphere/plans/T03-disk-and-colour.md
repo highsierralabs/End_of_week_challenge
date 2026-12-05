@@ -8,7 +8,7 @@ owns:
   - src/physics/disk/
   - tests/physics/disk/
 depends: [T00]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T03 Accretion disk and blackbody colour
@@ -69,7 +69,9 @@ hole's mass, temperatures in kelvin):
 - `params.ts`: `diskShaderParams(spec, hole)` and `diskParamsInto(out, offset, p)`
   (`DISK_PARAM_FLOATS` = 16 per disk), `pageThorneFluxNorm`, `diskTemperatureShown`,
   `diskModulationAmount(spec)`.
-- `modulation.ts`: `diskModulation`, `diskModulationPhase(time, period)` (computed on the CPU).
+- `modulation.ts`: `diskModulation(x, y, r, a, phase, amount, view)`,
+  `diskModulationPhase(time, out?, offset?)` (16 floats, computed on the CPU), `diskFilamentLayer`,
+  `DISK_FILAMENT_TABLE` and the constants (since Rev 2).
 - `blackbody.ts`: `BLACKBODY_TABLE` (`{ size: 512, data: Float32Array, exact }`, one RGBA32F row,
   nearest filtering), `blackbodyLookup`, `blackbodyRadiance`, `blackbodyXYZ`,
   `blackbodyChromaticity`, `planckRadiance`, `xyzToLinearSrgb`.
@@ -80,7 +82,7 @@ hole's mass, temperatures in kelvin):
 What the lens pass does at a disk crossing at Kerr-Schild radius `r` (units of M), point `p`:
 
 ```glsl
-float flux = pageThorneFluxNorm(r, a, roots, coef) * diskModulation(p.xy, diskOmega(r, a), phase, amount);
+float flux = pageThorneFluxNorm(r, a, roots, coef) * diskModulation(p.xy, r, a, phase, amount, view);  // Rev 2
 float g = diskRedshift(r, a, lz / energy) * cameraFactor;          // one hole
 float kelvin = g * diskTemperatureShown(flux, shownPeakKelvin);
 vec3 colour = blackbodyRadiance(u_blackbodyTable, kelvin, logExposure);
@@ -131,6 +133,66 @@ Measured on 2026-12-04 (printed by the tests):
   ANGLE over Direct3D 11 (a discrete desktop GPU) with the worst output at 0.10 of its
   allowance, and on SwiftShader at 0.12; no NaN. The scratch page is `shots/t03-selftest.*`
   (not tracked); T17 owns the permanent run.
+
+## Revisions
+
+### Rev 2 (2026-12-05): fine structure, illustrative texture on a physical mean
+
+**Why.** The operator asked for a "physically rendered", "rich and detailed" black hole. After
+T04 Rev 2 the disk's brightness was right but it was a smooth gradient: the 8 percent value-noise
+pattern was there but not visible, and with a single 400 M period it wound the inner disk into
+mush while the outer disk barely moved.
+
+**What changed** (`modulation.ts`, its GLSL twin in `disk.glsl.ts`, `selftest.ts`, `notes.ts`).
+
+- The pattern is now sheared filaments: one layer is `n^2` rescaled plus a share of `n`, with
+  `n = sum_i A_i(r) cos(m_i phi + k_i ln r + ...)` over twelve distinct whole wave numbers
+  (3 to 262, amplitude m^-0.9, starting pitch 22 to 51 degrees, a slow swell across radius). Round
+  any circle cos(m phi + psi) and every cross term average to zero, so the ring average of the
+  flux is exactly Page and Thorne's at every radius, spin and time (tested to 3e-15). The factor
+  `1 + 0.3 P` never goes below 0.04 (the pattern's floor is -3.2), so no clamp biases it.
+- Each layer is carried round at Omega(r) (`phi - Omega(r) age`); the shear winds it into a
+  trailing spiral as it ages. Layers live on a ladder of periods (16 M times 4^j, eight rungs);
+  each radius blends the two rungs nearest half its orbital period, with two cross-fading layers
+  per rung, so inner and outer rings renew on their own clocks. Each restart is turned and
+  shifted by a hash of its cycle count, so nothing repeats. `diskModulationPhase(time, out, offset)`
+  now gives 16 floats (fraction and cycle count per rung), in Float64.
+- Anti-aliasing: `diskModulation(x, y, r, a, phase, amount, view)` takes the pixel's footprint
+  on the disk (`view = e2, f1, f2`) and fades each term whose wavelength is under about two
+  pixels. A round footprint keeps the ring average exact; a slanted one moves it by up to 2.8
+  percent (tested; said in the notes). The emitted light is the unfaded pattern.
+- Self-test: nine input texels per case (phases in four, the footprint in one); tolerance of
+  the pattern output 1e-2 absolute plus 5e-3 relative, because its phases reach thousands of
+  radians.
+- Note `disk-pattern` rewritten: "The streaks on the disk: illustration on a true average".
+
+**Measured** (tests and the app, production build, GPU Chromium on Direct3D 11, 1440x900):
+rms of the factor 0.16 to 0.30 and range 0.66 to 2.58 over the sampled radii, spins and times;
+largest step across a layer restart 1.8e-4 and across a rung 5.5e-6. GPU self-test in the app
+and the smoke test: disk worst error 0.11 of its allowance, all 256 cases. Shader cost: the
+one-hole lens program's first-draw build about 0.35 s longer (2.7 s with the pattern compiled
+out, 3.0 s with it, the same build); lens GPU time 1.40 to 1.48 ms (TON 618, 80 degrees) and
+1.54 to 1.64 ms (Cygnus X-1) at 1440x900 in a quiet run. Shots: `shots/look/after-*` against
+`before-*` (not tracked).
+
+### Rev 3 (2026-12-05): the display view follows the accretion rate
+
+**Why** (orchestrator): the star-disruption unit feeds the hole's disk the measured rate
+(`disk.mdot`, a flare after a disruption, capped at 100), but the display view normalised each
+disk to its own brightest ring and showed every rate the same, so the flare showed only in true
+colour. Architecture 5.3 also says the editor's rate changes "the temperature and brightness".
+
+**Change.** `DISPLAY_REFERENCE_MDOT` = 0.1 (the scenarios' illustrative rate, plan T10):
+`displayPeakKelvin(spec, hole)` = displayKelvin times (mdot / 0.1)^(1/4) (T = (F / sigma)^(1/4))
+is what `diskShaderParams` now shows the hottest ring at, and `displayTemperature` scales to it;
+`displayBrightness(spec)` = mdot / 0.1 (flux linear in the rate, Page and Thorne 1974 eq. 15n)
+multiplies the lens pass's display scale (T04 Rev 5). True colour is unchanged. Notes
+`disk-colour` and `lens-disk` say so.
+
+**Measured.** Every scene at 0.1 is unchanged; TON 618 (published 0.14) is 1.4 times brighter
+and 1.09 times hotter than before (`shots/look/final-ton-618-60.png`). The disruption in
+`known-asassn-14li`, in the app: rate 0.045, 0.61, 0.78, 0.27, 0.07, 0.16 over 20 s, the disk going
+dim brown, blue-white, white, brown, pale (`shots/look/tde-sheet.png`). Gate: PASS.
 
 ## Decision log
 
@@ -183,3 +245,30 @@ Measured on 2026-12-04 (printed by the tests):
   (`eddingtonLuminosityWatts`).
 - 2026-12-04. `BLACKBODY_TABLE` is built when the module is first imported (about 11 ms), so
   that it is a plain constant as the Interfaces section promised.
+- 2026-12-05 (Rev 2). Fine structure from a sum of azimuthal modes with distinct whole wave
+  numbers, squared and re-centred, instead of value noise: the ring average of a sum of
+  cosines and of its square is known exactly, so the Page-Thorne mean survives at any contrast;
+  value noise has a ring mean that would have to be computed cell by cell.
+- 2026-12-05 (Rev 2). Contrast 0.3 (rms of the factor about 0.16 to 0.30), lifetime half an
+  orbit, pitch 22 to 51 degrees, amplitude m^-0.9, a 0.4 share of `n` itself: chosen by looking
+  at the app at 30, 60, 80 and 85 degrees and close up. A first try (amount 0.4, one orbit,
+  pitch 15 to 40, pure `n^2`, m^-0.75) gave concentric record grooves at 80 degrees and a
+  white, washed-out disk (`shots/look/b-*`); this one gives trailing spiral filaments
+  (`shots/look/c-*`, `after-*`).
+- 2026-12-05 (Rev 2). A ladder of global periods (16 M times 4^j) rather than a per-radius
+  clock: Omega(r) t cannot be reduced modulo a lifetime in a Float32 when t is large, but the
+  fraction of each global period can be computed in Float64 on the CPU. The cycle count wraps
+  at 4096; the second layer's count is taken modulo 4096 the same way, so a wrap never changes
+  a layer in mid-life.
+- 2026-12-05 (Rev 2). In GLSL the four layers are one loop with one call site, and the rung's
+  phases are picked with constant indices: four call sites, or indexing the phase array with a
+  variable, made the Direct3D build of the lens program about 1 s longer.
+- 2026-12-05 (Rev 2). The anti-aliasing fade uses the slanted footprint, though that moves a
+  ring's average by up to 2.8 percent: a round footprint (exact) blurred the radial streaks on
+  the beamed side, the most visible part of the disk at high inclination.
+- 2026-12-05 (Rev 3). One fixed reference rate, 0.1 of Eddington, for every hole, not one per
+  class or one remembered per hole: a remembered rate would make the same state look different
+  after a reload or a shared link, and per-class values would change the scenes that use the
+  illustrative 0.1. The cost is that TON 618, the one scene with a published rate (0.14), is
+  1.4 times brighter than before; the automatic exposure closes down for brighter disks, so a
+  big flare reads as a colour shift towards blue-white and a brief brightening.
