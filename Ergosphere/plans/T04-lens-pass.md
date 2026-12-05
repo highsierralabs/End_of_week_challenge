@@ -99,6 +99,10 @@ As built (2026-12-04), all in `src/render/lens/`:
   body's light, for the bodies layer (T16) to use so that a star keeps its brightness at the
   hand-over.
 - `notes.ts`: six notes under the feature `picture`.
+- `volume.ts` (Rev 7): the gas volume's grid and atlas layout (`LENS_GAS_CELLS`, `lensGasTiles`,
+  `lensGasTile`, `lensGasCellOf`, `LENS_GAS_BLOCK`, `lensGasBlocks`), the source the gas layer
+  registers (`setLensGasSource`, `LensGasSource`, `LensGasFrame`, `LensGasVolume`) and the
+  hand-over of the gathered light (`publishLensGas`, `takeLensGas`, `resetLensGas`).
 - `dev/lens.html`: the page; `window.lensDev` has `set`, `settle`, `capture`, `probe`, `compare`,
   `shadow`, `badPixels`, `diskPairs`, `timing`, `burst`, `runChecks`.
 
@@ -187,7 +191,8 @@ Firefox and Safari; the several-hole picture against a reference (revision 2).
   made, and so named in `BACKLOG.md` A8 and plan T25):** tune step rule and termination
   for two to four holes, the hand-over to one remnant term during merger, and the label shown
   with it. Check against T02's superposed reference.
-- **Lensed gas volume (build-out, "rev 3" in `BACKLOG.md`):** inside the march.
+- **Rev 7 (done 2026-12-05): the lensed gas volume (backlog B2, called "rev 3" there; with T23
+  Rev 6).** See the section at the end.
 
 ### Rev 2 (2026-12-04): the disk's brightness scale
 
@@ -391,6 +396,40 @@ editor, so it was not shot.
   and the colour output did not have to change.
 - 2026-12-05 (Rev 6). The edge-on band of the QA shot is the disk seen from inside 1.33 of its
   outer radius: measured against asin(outer / distance) at three distances; nothing changed.
+- 2026-12-05 (Rev 7). The gas's light leaves the march by a fourth output into a target of the
+  lens layer's own, and the gas layer adds it to its splats before its key and stretch, rather
+  than being added to the lens colour: the display stretch is non-linear and keyed on the
+  brightest gas in view, so only one stretch over both kinds of gas keeps the hand-over at the
+  grid's edge from popping. The fourth attachment lives on a framebuffer of the layer's own that
+  holds the pipeline's three lens textures at their places; the pipeline's target is untouched.
+- 2026-12-05 (Rev 7). The grid is a 2D atlas of slices (`cells` slices of `cells`^2, square),
+  not a 3D texture: one instanced draw fills it through the kit's targets, at the cost of two
+  filtered fetches per sample instead of one. Two RGBA16F attachments: emission and
+  emission-weighted velocity, and emission times log2 of the shown temperature.
+- 2026-12-05 (Rev 7). The grid is centred on the hole nearest the fluid's anchor and is twice the
+  tier's far limit wide, never wider than that hole's `far`: every ray that can pass through it
+  is marched. 64 cells on the desktop tier (0.94 M), 40 on the laptop (1.25 M), 80 on ultra
+  (1 M), none on the phone.
+- 2026-12-05 (Rev 7). g in the volume is the photon's own: `gCam / (u^t (1 - q.v))`, with the
+  ray's momentum q mixed along the step and u^t from the kerr chunk's `properTimeRate` of the
+  nearest hole, the arithmetic of `lensSphere`. That is T23's splat rule (temperature times g,
+  brightness times g^4) along the bent ray; the second image gets its own Doppler shift.
+- 2026-12-05 (Rev 7). Empty space is skipped by an occupancy grid of 4^3-cell blocks built each
+  frame from the atlas (block plus a one-cell rim, 216 fetches a texel): a sample in an empty
+  block jumps to the block's far side along the chord. The first version, sampling every cell,
+  cost about 1 ms at 80 M and 3 ms with the camera inside the grid at 2560 by 1440 (noisy:
+  other agents' jobs); with the skipping 0.8 to 0.9 ms in both views.
+- 2026-12-05 (Rev 7). With gas in the volume, a ray known to end on the hole (`lensDoomed`) is
+  marched to the capture radius instead of stopping before its first step, so gas in front of the
+  shadow is gathered; it is lost as soon as it turns outwards, which a doomed ray cannot do (the
+  march's own capture rule had let a few out before the shortcut existed). Without gas the
+  shortcut is as before. The Float64 mirror (march.ts) has neither the gas nor this branch: they
+  change no outcome.
+- 2026-12-05 (Rev 7). Emission only, no absorption: T23's gas is optically thin and its splats
+  hide nothing, so the volume does not either. Absorption would need an opacity the fluid does
+  not provide; left out and said in the notes.
+- 2026-12-05 (Rev 7). Debug view `splats`: the ordinary picture with the volume off, for
+  comparing the two at one paused moment (`probe('lensDebug', 'splats')`).
 
 ## Rev 3 (2026-12-05, orchestrator)
 
@@ -482,3 +521,64 @@ edge in a little); outside those angles there is no disk pixel. The plane-crossi
 the radius against the outer edge at every crossing (`lensDisk`), and rays not marched never
 meet a disk (no infinite plane anywhere). Shots: `shots/sky2/edge-a-d40-*.png`, `-d60-*`,
 `-d100-*`.
+
+## Rev 7 (2026-12-05): the lensed gas volume (backlog B2, with T23 Rev 6)
+
+**Why.** The debris of a disrupted star was drawn as splats moved to their first lensed image
+(T23, T02's `lensmap`). Near the hole that misses the second image of the stream and gets the
+shadow's silhouette wrong: splats of gas behind the hole were lifted round it into a clumpy
+crown over the shadow (`shots/b2/before-*`).
+
+**What changed** (decisions in the log above).
+
+- `volume.ts` (new): the grid, the atlas layout, `LensGasSource` (the gas layer fills the grid
+  when asked), and the hand-over of the gathered light (`publishLensGas` / `takeLensGas`, one
+  take per publication, so a frame whose lens pass did not draw hands the gas layer nothing).
+- `layer.ts`: each frame with fluid, before the march, picks the grid (`gasGridOf`: the hole
+  nearest the fluid's anchor, half edge = the tier's far limit, at most that hole's `far`), asks
+  the source to deposit, builds the occupancy grid (`LENS_GAS_COARSE_FRAG`), and draws the march
+  into its own framebuffer (the pipeline's lens textures plus `gasOut` at attachment 3); then
+  publishes `gasOut`. Without fluid, on the phone tier or with the debug view `splats`, nothing
+  of this runs and the draw is as before.
+- `lens.glsl.ts`: `lensGasStep` per march step (the chord's piece inside the grid's sphere and
+  before whatever ends the step; a partly transparent disk crossing dims what lies behind it),
+  `lensGasSlice`, `lensGasTile`, `lensGasEmpty`, `lensGasClock`; output `o_gas` at location 3;
+  doomed rays marched to the capture radius while gas is on; uniforms `u_gasOn`,
+  `u_gasEmission`, `u_gasColour`, `u_gasGrid`, `u_gasAtlas`, `u_gasBlocks`, `u_gasBlockAtlas`.
+- `constants.ts`: debug view `splats`. `notes.ts`: `lens-picture` says what the march gathers
+  and how it is approximated.
+
+**Measured** (production build `shots/b2/dist`, GPU Chromium on ANGLE Direct3D 11, desktop tier,
+2560 by 1440, lens scale 1, `tde-tight-orbit` paused at about 15,000 s, the volume switched on
+and off by the debug view four times each at one moment; pass times are the pipeline's running
+means; other agents' jobs shared the GPU):
+
+| Camera | lens pass, volume | lens pass, splats only | gas layer, volume / splats |
+|---|---|---|---|
+| 80 M, 0.3 rad up | 3.16 to 3.28 ms | 2.25 to 2.47 ms (one 3.81) | 0.57 / 0.55 to 0.57 ms |
+| 30 M (inside the grid) | 4.63 to 4.92 ms | 3.82 to 3.97 ms | 0.60 / 0.90 to 0.91 ms |
+
+The deposit and the occupancy pass together: about 0.1 ms (3.95 to 3.99 against 3.80 to 3.86 ms
+with the march's sampling switched off in a test build). Within the plan's 10 ms.
+
+Light kept at the hand-over: the gas layer's accumulated light summed over the screen at one
+paused moment, 9.08e6 with the volume and 9.04e6 without (0.4 percent; the volume adds the
+second images). In Node, a particle laid into the grid by the deposit's arithmetic and summed
+along straight rays by the march's sends 0.9998 (h = 0.3 M) and 1.0005 (h = 1.6 M) of its
+splat's light (`tests/render/gas/volume.test.ts`).
+
+**Looked at** (`shots/b2/`, not tracked): `a5-tde-tight-orbit-a*-d80-e0.08.png` against
+`*-splats.png` at the same moment from four sides, and `a5-...-d150-e0.7`: the stream's far side
+arches over the shadow, a thin second image runs along the shadow's lower edge, and the shadow is
+a clean dark disc where the splats had put a crown of beads over it; the stream crosses the
+grid's edge with no step. `after-*` and `before-*` are the final build and the build before this
+revision at about 15,000 s (the stream moves fast, so their moments differ by 260 s).
+`tde-star-torn-apart` (pass at 47 M, outside the grid) and `known-asassn-14li`: the volume
+engaged without fault, but no frame caught their gas near the hole before the fed disk's glare
+(T22's disk feed, drawn by this pass) dominated the exposure.
+
+**Gate.** `npm run check:task -- T04`: PASS (73 tests in 7 files). The app's 31 GPU self-tests
+pass; `npm run smoke` on this build: 139 passed, 0 failed.
+
+**Not done.** Absorption. The march's mirror has no gas. Shader compile time after the change was
+not measured.

@@ -29,7 +29,7 @@ export const notes: PhysicsNote[] = [
     title: 'How the picture is made',
     order: 10,
     body: [
-      'The picture is what a camera at your position would record. For every pixel the program takes the ray of light that would arrive from that direction and follows it *backwards*, away from the camera, through the curved space and time round the hole, until it finds where the light came from: the glowing disk, a star or planet close to the hole, the distant sky, or nowhere, because the ray ends on the hole.',
+      'The picture is what a camera at your position would record. For every pixel the program takes the ray of light that would arrive from that direction and follows it *backwards*, away from the camera, through the curved space and time round the hole, until it finds where the light came from: the glowing disk, a star or planet close to the hole, the distant sky, or nowhere, because the ray ends on the hole. On its way it gathers the glow of any torn-apart gas close to the hole that it passes through.',
       'Nothing is drawn "on top" of the hole. The far side of the disk appears above and below the hole because rays from those pixels really do curve over and under it; a star behind the hole appears as arcs on either side for the same reason.',
       'Near the hole the ray is followed in small steps, each a little shorter the closer it is. A step is about a fifth of the distance to the hole. The camera itself counts too: one that is deep in the hole\'s pull, or moving fast, sees the sky ahead of it shifted towards blue and brightened.',
     ].join('\n\n'),
@@ -37,6 +37,7 @@ export const notes: PhysicsNote[] = [
       'One ray is followed per pixel, in steps, with numbers of about seven digits; away from the edge of the shadow the result agrees with a slower, far more careful calculation to a few thousandths of a degree.',
       'The scene is frozen while the picture is made: the time light takes to cross it is ignored, so fast bodies are drawn slightly out of place.',
       'A ray that has not finished after the step limit of the quality setting (128 to 400 steps) is drawn black. This only happens in a hair-thin band at the edge of the shadow.',
+      'The glow of gas near the hole is read from a grid of boxes about one gravitational radius across, about one box apart along each ray, at an offset that differs from pixel to pixel; a stretch of the ray with no gas in or near it is passed over. The gas glows but does not dim what is behind it. On a phone the gas is not traced at all (see the notes on the gas).',
     ],
     sources: [LUMINET_1979, JAMES_2015, VISSER_2007],
   },

@@ -20,10 +20,11 @@ import { BLACKBODY_CHUNK, DISK_CHUNK } from '../../physics/disk/disk.glsl';
 import { KERR_CHUNK } from '../../physics/kerr/kerr.glsl';
 import { PLANET_SURFACE_CHUNK } from '../bodies/bodies.glsl';
 import { HDR_SAFE_CHUNK, LENS_SKY_DISTANCE, SCENE_DEPTH_CHUNK, lensJitter } from '../pipeline/index';
-import { lensDebugIndex } from './debug';
-import { LENS_FRAG, LENS_SCENE_UNIFORMS } from './lens.glsl';
+import { lensDebugIndex, lensDebugView } from './debug';
+import { LENS_FRAG, LENS_GAS_COARSE_FRAG, LENS_SCENE_UNIFORMS } from './lens.glsl';
 import { createLensSceneData, lensSceneValues, packLensDisks, packLensFrames, packLensSpheres, skyLod, type LensHoleInput } from './scene';
-import { createLensUniformData, lensSetup, lensUniformValues, packLensUniforms } from './setup';
+import { createLensUniformData, lensSetup, lensUniformValues, packLensUniforms, type LensSetup } from './setup';
+import { LENS_GAS_CELLS, lensGasBlocks, lensGasSource, lensGasTiles, publishLensGas, resetLensGas, type LensGasGrid } from './volume';
 
 export const LENS_LAYER_ID = 'lens';
 
@@ -126,6 +127,80 @@ function createLens(gfx: Gfx): RenderLayer {
 
   const drawBand = (): void => gfx.drawFullscreen();
 
+  // Rev 7: the gas volume. The march writes the gas's light into a fourth attachment, which only
+  // this layer's own framebuffer has: the pipeline's lens textures at their places and the gas
+  // target at 3. Rebuilt whenever a handle changes (a resize keeps them, a restored context does not).
+  const gl = gfx.gl;
+  let lastSetup: LensSetup | null = null;
+  let gasOut: Target | null = null;
+  let gasFbo: WebGLFramebuffer | null = null;
+  let gasFboBroken = false;
+  const fboHandles: (WebGLTexture | null)[] = [null, null, null, null];
+  const gasGrid = new Float32Array(4);
+  const gasAtlas = new Float32Array(4);
+  const gasClear = new Float32Array(4);
+  const coarse: Program = gfx.program(FULLSCREEN_VERT, LENS_GAS_COARSE_FRAG, { name: 'lens, gas occupancy' });
+  let occupancy: Target | null = null;
+  const blockLayout = new Float32Array(4);
+  const gasBlockAtlas = new Float32Array(2);
+  const offRestore = gfx.onRestore(() => {
+    gasFbo = null;
+    fboHandles.fill(null);
+    resetLensGas();
+  });
+  const gasFramebuffer = (target: FrameContext['targets']['lens'], out: Target): WebGLFramebuffer | null => {
+    const textures = target.textures;
+    const want = [textures[0] ?? null, textures[1] ?? null, textures[2] ?? null, out.textures[0] ?? null];
+    if (gasFbo && want.every((t, i) => t === fboHandles[i])) return gasFbo;
+    if (gasFbo) gl.deleteFramebuffer(gasFbo);
+    gasFbo = gl.createFramebuffer();
+    if (!gasFbo) return null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, gasFbo);
+    const buffers: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const t = want[i] ?? null;
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0);
+      buffers.push(t ? gl.COLOR_ATTACHMENT0 + i : gl.NONE);
+      fboHandles[i] = t;
+    }
+    gl.drawBuffers(buffers);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    if (!ok && !gl.isContextLost()) {
+      // Seen nowhere; if a GPU refuses the mix of formats, the gas is drawn as splats alone.
+      gasFboBroken = true;
+      gl.deleteFramebuffer(gasFbo);
+      gasFbo = null;
+      return null;
+    }
+    return gasFbo;
+  };
+
+  /** The grid round the hole the fluid is anchored on, or null (no fluid, no tier volume, a hole not marched). */
+  const gasGridOf = (ctx: FrameContext, setup: LensSetup): LensGasGrid | null => {
+    const fluid = ctx.fluid;
+    const cells = LENS_GAS_CELLS[ctx.tier] ?? 0;
+    if (!fluid || fluid.count <= 0 || !(cells > 0) || gasFboBroken || setup.holes.length === 0 || gfx.caps.maxDrawBuffers < 4) return null;
+    if (lensDebugView() === 'splats') return null;
+    const m = setup.rot;
+    const a = fluid.anchor;
+    const d = [a[0] - setup.origin[0], a[1] - setup.origin[1], a[2] - setup.origin[2]];
+    const anchor = [0, 1, 2].map((i) => (m[3 * i]! * d[0]! + m[3 * i + 1]! * d[1]! + m[3 * i + 2]! * d[2]!) / setup.unit);
+    let best = setup.holes[0]!;
+    let nearest = Infinity;
+    for (const h of setup.holes) {
+      const r = Math.hypot(h.pos[0] - anchor[0]!, h.pos[1] - anchor[1]!, h.pos[2] - anchor[2]!);
+      if (r < nearest) {
+        nearest = r;
+        best = h;
+      }
+    }
+    // Rays are marched wherever they pass within `far` of the hole (0: too small to march).
+    const halfSize = Math.min(ctx.budget.farLimitM * best.mass, best.far);
+    if (!(halfSize > 0) || !Number.isFinite(halfSize)) return null;
+    return { centre: [best.pos[0], best.pos[1], best.pos[2]], halfSize, cells };
+  };
+
   return {
     draw(ctx: FrameContext): void {
       const target = ctx.targets.lens;
@@ -153,6 +228,7 @@ function createLens(gfx: Gfx): RenderLayer {
         Object.assign(values, lensUniformValues(uniformData));
         lensSceneValues(sceneData, values as Record<string, number | Float32Array>);
         isSingle = setup.holes.length <= 1;
+        lastSetup = setup;
         distanceScale = setup.unit / (ctx.frame.unit > 0 ? ctx.frame.unit : 1);
         tanFovY = setup.tanFov[1];
         lastSnapshot = ctx.snapshot;
@@ -189,11 +265,78 @@ function createLens(gfx: Gfx): RenderLayer {
         warmFormats = formats && formats.length > 0 ? [...formats] : ['rgba16f', 'r32f'];
         warmTimer = setTimeout(warmSeveral, WARM_DELAY_MS);
       }
+      // Rev 7: this frame's gas into the volume, by the gas layer's source, before the march.
+      const source = lensGasSource();
+      const grid = source && lastSetup ? gasGridOf(ctx, lastSetup) : null;
+      const volume = grid && lastSetup ? source!.volume({ ctx, origin: lastSetup.origin, unit: lastSetup.unit, rot: lastSetup.rot, grid }) : null;
+      let fbo: WebGLFramebuffer | null = null;
+      if (volume && grid) {
+        // The occupancy grid the march skips empty space by, from the atlas just filled.
+        const blocks = lensGasBlocks(grid.cells);
+        const blockTiles = lensGasTiles(blocks);
+        const side = blocks * blockTiles;
+        if (!occupancy) occupancy = gfx.target({ width: side, height: side, format: 'rgba16f' });
+        else occupancy.resize(side, side);
+        blockLayout[0] = grid.cells;
+        blockLayout[1] = volume.tiles;
+        blockLayout[2] = blocks;
+        blockLayout[3] = blockTiles;
+        gasBlockAtlas[0] = blocks;
+        gasBlockAtlas[1] = blockTiles;
+        gfx.state();
+        gfx.pass(coarse, occupancy, { u_fine: volume.emission, u_layout: blockLayout });
+      }
+      if (grid) {
+        // The source may have drawn into targets of its own: the lens target is bound again as the pipeline bound it.
+        gfx.bind(target as Target);
+        gfx.state();
+      }
+      if (volume && grid) {
+        if (!gasOut) gasOut = gfx.target({ width, height, format: 'rgba16f', filter: 'linear' });
+        else gasOut.resize(width, height);
+        fbo = gasFramebuffer(target, gasOut);
+      }
+      if (fbo && volume && grid) {
+        gasGrid[0] = grid.centre[0];
+        gasGrid[1] = grid.centre[1];
+        gasGrid[2] = grid.centre[2];
+        gasGrid[3] = (2 * grid.halfSize) / grid.cells;
+        gasAtlas[0] = grid.cells;
+        gasAtlas[1] = volume.tiles;
+        gasAtlas[2] = volume.width;
+        gasAtlas[3] = volume.height;
+        values[S.gasOn] = 1;
+        values[S.gasEmission] = volume.emission;
+        values[S.gasColour] = volume.colour;
+        values[S.gasGrid] = gasGrid;
+        values[S.gasAtlas] = gasAtlas;
+        values[S.gasBlocks] = occupancy ? occupancy.textures[0]! : null;
+        values[S.gasBlockAtlas] = gasBlockAtlas;
+      } else {
+        values[S.gasOn] = 0;
+        values[S.gasEmission] = null;
+        values[S.gasColour] = null;
+        values[S.gasBlocks] = null;
+      }
       gfx.uniforms(isSingle ? single : severalProgram(), values);
-      gfx.drawTiled(TILE_ROWS, drawBand);
+      if (fbo && gasOut) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.clearBufferfv(gl.COLOR, 3, gasClear);
+        gfx.drawTiled(TILE_ROWS, drawBand);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+        publishLensGas(gasOut.textures[0]!, width, height);
+      } else {
+        gfx.drawTiled(TILE_ROWS, drawBand);
+      }
     },
     dispose(): void {
       disposed = true;
+      offRestore();
+      if (gasFbo && !gfx.lost) gl.deleteFramebuffer(gasFbo);
+      gasFbo = null;
+      gasOut?.dispose();
+      occupancy?.dispose();
+      coarse.dispose();
       clearTimeout(warmUp);
       if (warmTimer !== null) clearTimeout(warmTimer);
       single.dispose();

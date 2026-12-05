@@ -94,8 +94,12 @@ export const LENS = {
   imageDemagnification: Math.exp(Math.PI),
 } as const;
 
-/** The debug pictures the lens shader can draw in place of the image (dev page, plan T04). */
-export const LENS_DEBUG_VIEWS = ['off', 'steps', 'redshift', 'distance', 'branch', 'nan', 'direction', 'grid'] as const;
+/**
+ * The debug pictures the lens shader can draw in place of the image (dev page, plan T04).
+ * `splats` (Rev 7) is the ordinary picture with the gas volume switched off, so that the gas is
+ * drawn as first-image splats alone, for comparing the two at one moment.
+ */
+export const LENS_DEBUG_VIEWS = ['off', 'steps', 'redshift', 'distance', 'branch', 'nan', 'direction', 'grid', 'splats'] as const;
 export type LensDebugView = (typeof LENS_DEBUG_VIEWS)[number];
 
 /** What became of a ray, as the shader's `direction` debug view and the mirror both number it. */

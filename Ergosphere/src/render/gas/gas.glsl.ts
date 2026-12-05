@@ -15,6 +15,7 @@ import { LENSMAP_MIN_RADIUS_M } from '../../physics/kerr/lensmap';
 import { SPH_MAX_POOLS } from '../../sph/passes.glsl';
 import { LENS_FULL_RADIUS_M, LENS_REACH_M } from '../bodies/apparent';
 import { GAS_ACCUM_SCALE, GAS_DECADES, GAS_DISPLAY_POWER, GAS_GAMMA, GAS_SHOULDER, GAS_KEY_BLEND, GAS_KEY_GRID, GAS_KEY_MAX, GAS_KEY_MIN, GAS_TOP, SPLAT_AREA, SPLAT_MIN_RADIUS_PX, SPLAT_PROFILE_POWER, SPLAT_SUPPORT_H } from './physics';
+import { GAS_VOLUME, GAS_VOLUME_SLICES } from './volume';
 
 // The fragment shader squares twice: the profile's power is written into it as 4.
 if (SPLAT_PROFILE_POWER !== 4) throw new Error('gas.glsl.ts: the splat profile is written for the power 4');
@@ -74,6 +75,17 @@ float gasGravityShift(float r, float mass) {
   if (!(mass > 0.0) || !(r > 0.0)) return 1.0;
   return sqrt(max(1.0 - 2.0 * mass / r, 0.0025));
 }
+
+// Rev 6, volume.ts gasVolumeWeight: the share of a particle's light that the lens pass's volume
+// draws. rel: the particle from the grid's centre; h: its smoothing length; halfSize: the grid's
+// half edge; cell.x: one cell, cell.y: 1 when the volume is used this frame (fluid units).
+float gasVolumeWeight(vec3 rel, float h, float stretch, float halfSize, vec4 cell) {
+  if (!(cell.y > 0.5) || !(cell.x > 0.0) || !(halfSize > 0.0)) return 0.0;
+  float hEff = max(h, ${f(GAS_VOLUME.minHCells)} * cell.x);
+  float inner = 1.0 - smoothstep(${f(GAS_VOLUME.edgeIn)} * halfSize, ${f(GAS_VOLUME.edgeOut)} * halfSize, length(rel) + 2.0 * hEff);
+  float compact = 1.0 - smoothstep(${f(GAS_VOLUME.hLoCells)} * cell.x, ${f(GAS_VOLUME.hHiCells)} * cell.x, hEff);
+  return clamp(stretch, 0.0, 1.0) * inner * compact;
+}
 // ---- end of chunk gas ----
 `;
 
@@ -116,6 +128,10 @@ uniform vec4 u_poolShift[${GAS_MAX_POOLS}];
 uniform vec2 u_law;
 uniform float u_kelvinPerC2;
 uniform float u_trueColour;
+// Rev 6: the lens pass's gas volume this frame (volume.ts GasVolumeState): its centre relative to
+// the anchor and half edge (fluid units), and one cell with 1 when it is used (gasVolumeWeight).
+uniform vec4 u_volume;
+uniform vec4 u_volumeCell;
 
 out vec2 v_q;
 out vec3 v_colour;
@@ -188,7 +204,14 @@ void main() {
   // Flux: radiance times steradians, with the distance in texture lengths.
   float dTex = d / max(u_toRender, 1.0e-30);
   float g2 = g * g;
-  float flux = ref.z * st.y * gasEmissivity(st.x, u, ref.x, ref.y, u_law) * g2 * g2 / (dTex * dTex) * shift.y;
+  // Rev 6: the share the lens pass's volume draws along the bent rays is left out here.
+  float inVolume = gasVolumeWeight(p.xyz - u_volume.xyz, p.w, shift.w, u_volume.w, u_volumeCell);
+  float kept = 1.0 - inVolume;
+  if (!(kept > 1.0e-4)) {
+    cull();
+    return;
+  }
+  float flux = ref.z * st.y * gasEmissivity(st.x, u, ref.x, ref.y, u_law) * g2 * g2 / (dTex * dTex) * shift.y * kept;
 
   // Size: the kernel's reach (SPLAT_SUPPORT_H smoothing lengths) as an angle, never under
   // SPLAT_MIN_RADIUS_PX pixels, and never so wide that the quad reaches behind the camera.
@@ -215,7 +238,8 @@ void main() {
   float w = max(dot(q, u_fwd), 1.0e-6 * d);
   // The whole splat is tested against the lens stage's hit distance as one point at its distance.
   v_dist = d;
-  v_stretch = clamp(shift.w, 0.0, 1.0);
+  // The volume takes stretched light only, so the unstretched share of what is kept is larger.
+  v_stretch = clamp(1.0 - (1.0 - clamp(shift.w, 0.0, 1.0)) / kept, 0.0, 1.0);
   gl_Position = vec4(dot(q, u_right) / u_tan.x, dot(q, u_up) / u_tan.y, 0.0, w);
 }
 `;
@@ -325,6 +349,173 @@ void main() {
   float shown = plain + max(debris, tone);
   vec3 outc = val > 1.0e-30 ? c * (shown / val) : vec3(0.0);
   o_colour = vec4(hdrSafe(outc), 0.0);
+}
+`;
+
+/**
+ * Rev 6: the deposit of the particles into the lens pass's volume (deposit.ts; the grid and its
+ * atlas are T04's, src/render/lens/volume.ts). Instanced quads, GAS_VOLUME_SLICES per particle:
+ * instance i * SLICES + k is particle i's footprint on the k-th slice from its own, the disc where
+ * its kernel cuts that slice, placed on the slice's tile of the atlas. The particle's emission
+ * (the splat's light without g^4 and distance, times its volume share) goes in flat; the fragment
+ * shader multiplies it by the kernel at the cell's centre.
+ */
+export const GAS_DEPOSIT_VERT = `#version 300 es
+precision highp float;
+precision highp int;
+
+#include <quad>
+#include <gas>
+
+const int GAS_SLICES = ${GAS_VOLUME_SLICES};
+
+uniform highp sampler2D u_pos;
+uniform highp sampler2D u_vel;
+uniform highp sampler2D u_state;
+uniform int u_texWidth;
+uniform vec4 u_poolRef[${GAS_MAX_POOLS}];
+uniform vec4 u_poolShift[${GAS_MAX_POOLS}];
+uniform vec2 u_law;
+uniform float u_kelvinPerC2;
+uniform float u_trueColour;
+// The grid (volume.ts GasVolumeState): centre relative to the anchor, half edge; one cell, 1 when
+// used, cells along an edge, slices to a row of the atlas (fluid units); scene axes to grid axes.
+uniform vec4 u_volume;
+uniform vec4 u_volumeCell;
+uniform mat3 u_volumeRot;
+uniform vec2 u_atlasSize;
+uniform float u_depositScale;
+
+flat out vec4 v_emit;
+flat out vec4 v_centre;
+flat out vec4 v_slice;
+
+void cull() {
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  v_emit = vec4(0.0);
+  v_centre = vec4(0.0);
+  v_slice = vec4(0.0);
+}
+
+void main() {
+  int particle = gl_InstanceID / GAS_SLICES;
+  int k = gl_InstanceID - particle * GAS_SLICES - GAS_SLICES / 2;
+  ivec2 tc = ivec2(particle % u_texWidth, particle / u_texWidth);
+  vec4 p = texelFetch(u_pos, tc, 0);
+  if (!(p.w > 0.0)) {
+    cull();
+    return;
+  }
+  vec4 st = texelFetch(u_state, tc, 0);
+  int pool = clamp(int(st.z + 0.5), 0, ${GAS_MAX_POOLS - 1});
+  vec4 ref = u_poolRef[pool];
+  vec4 shift = u_poolShift[pool];
+  if (!(shift.y > 0.0) || !(ref.z > 0.0)) {
+    cull();
+    return;
+  }
+  vec3 rel = p.xyz - u_volume.xyz;
+  float share = gasVolumeWeight(rel, p.w, shift.w, u_volume.w, u_volumeCell);
+  if (!(share > 0.0)) {
+    cull();
+    return;
+  }
+  float cell = u_volumeCell.x;
+  float cells = u_volumeCell.z;
+  vec3 gc = (u_volumeRot * rel) / cell + 0.5 * cells;
+  float hEff = max(p.w / cell, ${f(GAS_VOLUME.minHCells)});
+  float reach = 2.0 * hEff;
+  float z = floor(gc.z) + float(k);
+  float dz = z + 0.5 - gc.z;
+  if (z < 0.0 || z > cells - 1.0 || abs(dz) >= reach) {
+    cull();
+    return;
+  }
+  float rxy = sqrt(max(reach * reach - dz * dz, 0.0));
+  vec2 lo = max(gc.xy - rxy, vec2(0.0));
+  vec2 hi = min(gc.xy + rxy, vec2(cells));
+  if (!(hi.x > lo.x) || !(hi.y > lo.y)) {
+    cull();
+    return;
+  }
+  vec4 v = texelFetch(u_vel, tc, 0);
+  float u = max(v.w, 0.0);
+  float kelvin = u * u_kelvinPerC2;
+  // The temperature shown before any shift, as the splats have it (physics.ts gasDisplayKelvin).
+  float shown = u_trueColour > 0.5 ? kelvin : ref.w * gasPow(kelvin, ${f(GAS_DISPLAY_POWER)});
+  float e = ref.z * st.y * gasEmissivity(st.x, u, ref.x, ref.y, u_law) * shift.y * share * u_depositScale;
+  if (isnan(e) || isinf(e)) e = 0.0;
+  float tiles = u_volumeCell.w;
+  float row = floor((z + 0.5) / tiles);
+  vec2 tile = vec2(z - row * tiles, row) * cells;
+  vec2 corner = quadCorner() * 0.5 + 0.5;
+  vec2 px = tile + mix(lo, hi, corner);
+  v_emit = vec4(e, u_volumeRot * v.xyz);
+  v_centre = vec4(gc, hEff);
+  v_slice = vec4(z, log2(max(shown, 1.0)), tile);
+  gl_Position = vec4(px / u_atlasSize * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+/** Fragment shader of the deposit: the particle's kernel (T21's sphKernel, per cell^3) at this cell's centre. */
+export const GAS_DEPOSIT_FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+
+#include <sphkernel>
+#include <hdrsafe>
+
+flat in vec4 v_emit;
+flat in vec4 v_centre;
+flat in vec4 v_slice;
+layout(location = 0) out vec4 o_emission;
+layout(location = 1) out vec4 o_colour;
+
+void main() {
+  vec3 at = vec3(gl_FragCoord.xy - v_slice.zw, v_slice.x + 0.5);
+  float E = v_emit.x * sphKernel(length(at - v_centre.xyz), v_centre.w);
+  o_emission = vec4(hdrSafe(vec3(E)).x, E * v_emit.yzw);
+  o_colour = vec4(E * v_slice.y, 0.0, 0.0, 0.0);
+}
+`;
+
+/**
+ * Rev 6: the GPU self-test of gasVolumeWeight (selftest.ts). One case is two input texels,
+ * (rel.xyz, h) and (stretch, halfSize, cell, on), and one output, (weight, 0, 0, 1).
+ */
+export const GAS_VOLUME_SELF_TEST = `#version 300 es
+precision highp float;
+precision highp int;
+
+#include <selftest>
+#include <gas>
+
+layout(location = 0) out vec4 o_0;
+
+void main() {
+  vec4 a = selfTestInput(0);
+  vec4 b = selfTestInput(1);
+  o_0 = vec4(gasVolumeWeight(a.xyz, a.w, b.x, b.y, vec4(b.z, b.w, 0.0, 0.0)), 0.0, 0.0, 1.0);
+}
+`;
+
+/**
+ * Rev 6: the lens pass's gathered gas light (T04's LensGasOutput, lens resolution) added into the
+ * gas's own target before the key and the stretch, so the two ways of drawing the gas share them.
+ */
+export const GAS_LENS_FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+
+#include <hdrsafe>
+
+uniform highp sampler2D u_lensGas;
+uniform vec2 u_size;
+out vec4 o_colour;
+
+void main() {
+  vec3 c = textureLod(u_lensGas, gl_FragCoord.xy / max(u_size, vec2(1.0)), 0.0).rgb;
+  o_colour = vec4(hdrSafe(c), 0.0);
 }
 `;
 

@@ -12,6 +12,7 @@ import { MAX_SPHERES } from '../../contracts/physics';
 import { STAR_LIMB_U } from '../bodies/appearance';
 import { LENS, LENS_DEBUG_VIEWS, LENS_OUTCOME } from './constants';
 import { LENS_UNIFORMS } from './setup';
+import { LENS_GAS_BLOCK, LENS_GAS_MAX_SAMPLES, LENS_GAS_SAMPLE_CELLS, LENS_GAS_SPREAD } from './volume';
 
 /** A number as a GLSL float literal. */
 const f = (x: number): string => {
@@ -65,6 +66,19 @@ export const LENS_SCENE_UNIFORMS = {
   distanceScale: 'u_distanceScale',
   /** int: index into LENS_DEBUG_VIEWS. */
   debugView: 'u_debugView',
+  /** int: 1 when the gas volume is filled this frame (Rev 7, volume.ts). */
+  gasOn: 'u_gasOn',
+  /** The volume's atlases: emission and velocity, and emission times log2 of the temperature (volume.ts LensGasVolume). */
+  gasEmission: 'u_gasEmission',
+  gasColour: 'u_gasColour',
+  /** vec4: the volume's centre (lens coordinates) and the edge of one cell (lens units). */
+  gasGrid: 'u_gasGrid',
+  /** vec4: cells along an edge, slices to a row of the atlas, the atlas's width and height in texels. */
+  gasAtlas: 'u_gasAtlas',
+  /** The occupancy grid (LENS_GAS_COARSE_FRAG): above 0 where a block or the cells round it hold gas. */
+  gasBlocks: 'u_gasBlocks',
+  /** vec2: blocks along an edge, block slices to a row of its atlas. */
+  gasBlockAtlas: 'u_gasBlockAtlas',
 } as const;
 
 const U = LENS_UNIFORMS;
@@ -146,6 +160,20 @@ uniform highp sampler2D ${S.blackbody};
 uniform float ${S.logExposure};
 uniform float ${S.distanceScale};
 uniform int ${S.debugView};
+uniform int ${S.gasOn};
+uniform highp sampler2D ${S.gasEmission};
+uniform highp sampler2D ${S.gasColour};
+uniform vec4 ${S.gasGrid};
+uniform vec4 ${S.gasAtlas};
+uniform highp sampler2D ${S.gasBlocks};
+uniform vec2 ${S.gasBlockAtlas};
+
+const int LENS_GAS_MAX_SAMPLES = ${LENS_GAS_MAX_SAMPLES};
+const float LENS_GAS_SAMPLE_CELLS = ${f(LENS_GAS_SAMPLE_CELLS)};
+const float LENS_GAS_SPREAD = ${f(LENS_GAS_SPREAD)};
+const float LENS_GAS_BLOCK = ${f(LENS_GAS_BLOCK)};
+// Emission below this (gas layer units per lens unit of path) is empty space.
+const float LENS_GAS_FLOOR = 1.0e-7;
 
 layout(location = 0) out vec4 o_color;
 layout(location = 1) out vec4 o_distance;
@@ -154,6 +182,10 @@ layout(location = 1) out vec4 o_distance;
 // by, which is above 0 only where the pixel is sky and nothing else (no disk, body or debug
 // picture in front of it). A target without a third attachment drops it.
 layout(location = 2) out vec4 o_sky;
+// The light of the gas volume this ray passed through (Rev 7, volume.ts), in the gas layer's
+// accumulated units, for the gas layer to add to its splats. Only the lens layer's own
+// framebuffer has a fourth attachment; every other target drops it.
+layout(location = 3) out vec4 o_gas;
 
 // ---- the holes, in lens coordinates ----
 #ifdef LENS_SINGLE
@@ -484,6 +516,115 @@ vec3 lensSkyColour(vec3 dir, float gCam) {
   return hdrSafe(textureLod(${S.sky}, ${S.skyFromLens} * dir, ${S.skyParams}.y).rgb) * g4;
 }
 
+// ---- the gas volume (Rev 7, volume.ts) ----
+
+// dtau/dt of gas at x moving at v (lens axes, units of c), from the hole it is nearest to (the
+// Kerr chunk's properTimeRate; shift.ts bodyClockRate does the same on the CPU).
+float lensGasClock(vec3 x, vec3 v) {
+  int best = 0;
+  float nearest = 1.0e30;
+  for (int k = 0; k < LENS_HOLES; k++) {
+    if (k >= uKerrHoleCount) break;
+    float d = length(x - holePos(k));
+    if (d < nearest) {
+      nearest = d;
+      best = k;
+    }
+  }
+  return properTimeRate(holeLocal(best, x), holeVec(best, v), uKerrHoleMassSpin[best].x, uKerrHoleMassSpin[best].y);
+}
+
+// Texel of the atlas where cell (0, 0) of slice z lies (volume.ts lensGasTile).
+vec2 lensGasTile(float z) {
+  float row = floor((z + 0.5) / ${S.gasAtlas}.y);
+  return vec2(z - row * ${S.gasAtlas}.y, row) * ${S.gasAtlas}.x;
+}
+
+// One slice of an atlas at cell position xy, filtered between the four nearest cells.
+vec4 lensGasSlice(highp sampler2D atlas, vec2 xy, float z) {
+  vec2 p = lensGasTile(z) + clamp(xy, vec2(0.5), vec2(${S.gasAtlas}.x - 0.5));
+  return textureLod(atlas, p / ${S.gasAtlas}.zw, 0.0);
+}
+
+// True when the block of the occupancy grid holding cell position c has no gas in it or within
+// one cell of it (LENS_GAS_COARSE_FRAG).
+bool lensGasEmpty(vec3 c) {
+  int blocks = int(${S.gasBlockAtlas}.x);
+  int tiles = int(${S.gasBlockAtlas}.y);
+  ivec3 k = clamp(ivec3(floor(c / LENS_GAS_BLOCK)), ivec3(0), ivec3(blocks - 1));
+  ivec2 tile = ivec2(k.z % tiles, k.z / tiles) * blocks;
+  return !(texelFetch(${S.gasBlocks}, tile + k.xy, 0).x > 0.0);
+}
+
+// The gas's light along the piece of a step from x0 (t = 0) to x1 (t = 1) that lies inside the
+// volume's sphere and before tEnd, sampled about a cell apart on the chord with a per-pixel
+// offset; a sample that falls in an empty block of the occupancy grid moves on to the block's
+// far side instead. Each sample is the deposited emission times g^4 per lens unit of path,
+// coloured by the blackbody at g T, with g = E(camera) / E(gas) from the photon's own momentum q
+// (unit energy at infinity; mixed along the step) and the gas's mean velocity: the rule of the
+// gas layer's splats (plan T23) along the bent ray. Light from beyond a partly transparent disk
+// crossing at tDisk is dimmed by what the disk let through.
+void lensGasStep(vec3 x0, vec3 x1, vec3 q0, vec3 q1, float tEnd, float tDisk, float transPre, float transPost, float gCam, float dither, inout vec3 gas) {
+  vec3 d = x1 - x0;
+  float a = dot(d, d);
+  float cell = ${S.gasGrid}.w;
+  if (!(a > 0.0) || !(tEnd > 0.0) || !(cell > 0.0)) return;
+  float mid = 0.5 * ${S.gasAtlas}.x;
+  float R = mid * cell;
+  vec3 o = x0 - ${S.gasGrid}.xyz;
+  float b = dot(o, d);
+  float disc = b * b - a * (dot(o, o) - R * R);
+  if (!(disc > 0.0)) return;
+  float sq = sqrt(disc);
+  float t0 = max((-b - sq) / a, 0.0);
+  float t1 = min((-b + sq) / a, tEnd);
+  if (!(t1 > t0)) return;
+  float len = sqrt(a);
+  // Sample spacing along the step (in t), and the chord in cells per unit of t.
+  float dt = max(LENS_GAS_SAMPLE_CELLS * cell / len, (t1 - t0) / LENS_GAS_SPREAD);
+  float ds = dt * len;
+  vec3 dc = d / cell;
+  float top = ${S.gasAtlas}.x - 1.0;
+  float t = t0 + dither * dt;
+  for (int i = 0; i < LENS_GAS_MAX_SAMPLES; i++) {
+    if (!(t < t1)) break;
+    vec3 xs = x0 + t * d;
+    vec3 c = (xs - ${S.gasGrid}.xyz) / cell + mid;
+    if (lensGasEmpty(c)) {
+      // To the far side of this block along the chord, then on at the pixel's own offset.
+      vec3 lo = floor(c / LENS_GAS_BLOCK) * LENS_GAS_BLOCK;
+      vec3 ex = vec3(1.0e30);
+      if (dc.x > 1.0e-9) ex.x = (lo.x + LENS_GAS_BLOCK - c.x) / dc.x;
+      else if (dc.x < -1.0e-9) ex.x = (c.x - lo.x) / -dc.x;
+      if (dc.y > 1.0e-9) ex.y = (lo.y + LENS_GAS_BLOCK - c.y) / dc.y;
+      else if (dc.y < -1.0e-9) ex.y = (c.y - lo.y) / -dc.y;
+      if (dc.z > 1.0e-9) ex.z = (lo.z + LENS_GAS_BLOCK - c.z) / dc.z;
+      else if (dc.z < -1.0e-9) ex.z = (c.z - lo.z) / -dc.z;
+      t += max(min(ex.x, min(ex.y, ex.z)), 0.0) + max(dither, 0.05) * dt;
+      continue;
+    }
+    float ts = t;
+    t += dt;
+    float zf = c.z - 0.5;
+    float z0 = floor(zf);
+    float fz = zf - z0;
+    float za = clamp(z0, 0.0, top);
+    float zb = clamp(z0 + 1.0, 0.0, top);
+    vec4 e = mix(lensGasSlice(${S.gasEmission}, c.xy, za), lensGasSlice(${S.gasEmission}, c.xy, zb), fz);
+    if (!(e.x > LENS_GAS_FLOOR)) continue;
+    float logT = mix(lensGasSlice(${S.gasColour}, c.xy, za).x, lensGasSlice(${S.gasColour}, c.xy, zb).x, fz) / e.x;
+    vec3 v = e.yzw / e.x;
+    float vv = dot(v, v);
+    if (vv > 0.98) v *= sqrt(0.98 / vv);
+    vec3 q = mix(q0, q1, ts);
+    float seen = max(1.0 - dot(q, v), 0.05) / max(lensGasClock(xs, v), 0.02);
+    float g = clamp(gCam / seen, 0.02, 50.0);
+    vec3 colour = blackbodyLookup(${S.blackbody}, max(g * exp2(clamp(logT, 0.0, 30.0)), 1.0)).rgb;
+    float g2 = g * g;
+    gas += (ts < tDisk ? transPre : transPost) * colour * (e.x * g2 * g2 * ds);
+  }
+}
+
 vec3 lensRamp(float t) {
   float x = clamp(t, 0.0, 1.0);
   return clamp(vec3(1.5 - abs(4.0 * x - 3.0), 1.5 - abs(4.0 * x - 2.0), 1.5 - abs(4.0 * x - 1.0)), 0.0, 1.0);
@@ -508,6 +649,11 @@ void main() {
   vec3 skyDir = vec3(0.0, 0.0, 1.0);
   float path = 0.0;
   float skyOnly = 0.0;
+  // Rev 7: the gas volume's light, and a fixed per-pixel offset of its samples along each step
+  // (interleaved gradient noise), so that the samples' spacing does not show as bands.
+  vec3 gas = vec3(0.0);
+  bool gasOn = ${S.gasOn} > 0;
+  float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 
   if (!(energy > 1.0e-6)) {
     // No photon with this momentum can have come in from far away: only inside an ergosphere.
@@ -578,15 +724,20 @@ void main() {
       vec3 dx1;
       vec3 dq1;
       outcome = LENS_EXHAUSTED;
+      bool doomed = false;
 #ifdef LENS_SINGLE
       // With one hole the fate of a ray that starts inwards is known before a step is taken. A
       // ray that will end on the hole is followed only as far as something could still be in
       // its way: to the inner edge of the disk, or not at all. Nearby bodies switch this off.
+      // Gas in the volume (Rev 7) can be in its way anywhere outside the capture radius, so with
+      // gas the ray is followed there, and lost as soon as it turns outwards (it cannot).
       if (${S.sphereCount} == 0 && radius[0] > ${U.holeAux}[0].y * 1.001) {
         lensRhs(x, q, dx1, dq1);
         if (dot(x, dx1) > 0.0 && lensDoomed(x, q, uKerrHoleMassSpin[0].x, uKerrHoleMassSpin[0].y, ${U.holeAux}[0].y)) {
           vec4 d0 = ${S.disk}[0];
-          if (d0.z > d0.y) {
+          if (gasOn) {
+            doomed = true;
+          } else if (d0.z > d0.y) {
             guard[0] = max(guard[0], d0.y * uKerrHoleMassSpin[0].x);
           } else {
             outcome = LENS_CAPTURED;
@@ -601,6 +752,12 @@ void main() {
         lensRhs(x, q, dx1, dq1);
         if (dot(x, x) > zone2 && dot(x, dx1) < 0.0) {
           escaped = true;
+          break;
+        }
+        if (doomed && dot(x, dx1) <= 0.0) {
+          outcome = LENS_CAPTURED;
+          if (hit >= LENS_SKY_DISTANCE) hit = path;
+          stopped = true;
           break;
         }
         float ds = 1.0e30;
@@ -627,6 +784,9 @@ void main() {
         // A body in the way of this step: nothing behind it on the step counts.
         float tS = 2.0;
         int sphere = ${S.sphereCount} > 0 ? lensSphereHit(x, xn, tS) : -1;
+        // For the gas (Rev 7): what got through before this step, and where on it a disk was met.
+        float transPre = trans;
+        float tDisk = 2.0;
 
         for (int k = 0; k < LENS_HOLES; k++) {
           if (k >= uKerrHoleCount) break;
@@ -650,6 +810,7 @@ void main() {
               float pixel = (path + t * chord) * pixelAngle * pow(LENS_IMAGE_DEMAG, min(crossings, 4.0));
               vec3 c = lensDisk(k, vec3(a.xy + t * vl.xy + t * t * (xl.xy - a.xy - vl.xy), 0.0), lz, gCam, vl, pixel, w, g);
               if (w > 0.0) {
+                tDisk = min(tDisk, t);
                 acc += trans * w * c;
                 if (w > 0.5 && hit >= LENS_SKY_DISTANCE) {
                   hit = path + t * chord;
@@ -679,6 +840,12 @@ void main() {
           if (r > aux.x * 1.02) guard[k] = max(guard[k], aux.x);
           radius[k] = r;
           zPrev[k] = z1;
+        }
+        if (gasOn) {
+          // The gas in front of whatever ends this step: a body, an opaque disk, or nothing.
+          float tEnd = min(tS, 1.0);
+          if (stopped && outcome == LENS_DISK) tEnd = min(tEnd, tDisk);
+          lensGasStep(x, xn, q, qn, tEnd, tDisk, transPre, trans, gCam, dither, gas);
         }
         if (stopped) break;
         if (sphere >= 0) {
@@ -729,14 +896,14 @@ void main() {
     if (outcome == LENS_SKY && trans > 0.0) {
       // Nothing but sky in this pixel: the pipeline may look it up again at full resolution.
       // An equality, so that a NaN in acc counts as something in front.
-      if (trans >= 1.0 && dot(acc, acc) == 0.0 &&${S.skyParams}.x > 0.5 && ${S.debugView} == ${view('off')}) skyOnly = lensSkyFactor(gCam);
+      if (trans >= 1.0 && dot(acc, acc) == 0.0 &&${S.skyParams}.x > 0.5 && (${S.debugView} == ${view('off')} || ${S.debugView} == ${view('splats')})) skyOnly = lensSkyFactor(gCam);
       acc += trans * lensSkyColour(skyDir, gCam);
       if (gSeen <= 0.0) gSeen = gCam;
     }
   }
 
   // A NaN or an infinity anywhere shows up here, before the clean-up hides it.
-  bool bad = !(acc.r >= 0.0 && acc.r < 1.0e30) || !(acc.g >= 0.0 && acc.g < 1.0e30) || !(acc.b >= 0.0 && acc.b < 1.0e30) || !(hit >= 0.0);
+  bool bad = !(acc.r >= 0.0 && acc.r < 1.0e30) || !(acc.g >= 0.0 && acc.g < 1.0e30) || !(acc.b >= 0.0 && acc.b < 1.0e30) || !(hit >= 0.0) || !(gas.r >= 0.0 && gas.r < 1.0e30) || !(gas.g >= 0.0 && gas.g < 1.0e30) || !(gas.b >= 0.0 && gas.b < 1.0e30);
   vec3 colour = hdrSafe(acc);
   float branch = float(outcome) + (marched ? 0.5 : 0.0);
 
@@ -753,5 +920,54 @@ void main() {
   vec3 skyAxes = ${S.skyFromLens} * skyDir;
   bool skyClean = skyOnly > 0.0 && !bad && dot(skyAxes, skyAxes) > 0.25;
   o_sky = skyClean ? vec4(skyAxes, skyOnly) : vec4(0.0);
+  o_gas = vec4(hdrSafe(gas), 0.0);
+}
+`;
+
+/**
+ * Rev 7: the occupancy grid of the gas volume, one texel per block of LENS_GAS_BLOCK^3 cells,
+ * laid out as the atlas is (volume.ts lensGasTile, with blocks in place of cells): the emission
+ * summed over the block and the cells within one cell of it, so that a sample filtered between
+ * neighbouring cells never finds gas in a block marked empty. Drawn by the lens layer each frame
+ * the volume is filled, with FULLSCREEN_VERT.
+ */
+export const LENS_GAS_COARSE_FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+
+const int LENS_GAS_BLOCK = ${LENS_GAS_BLOCK};
+
+uniform highp sampler2D u_fine;
+// Cells along an edge, slices to a row of the atlas, blocks along an edge, block slices to a row.
+uniform vec4 u_layout;
+out vec4 o_occupied;
+
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  int cells = int(u_layout.x);
+  int tiles = int(u_layout.y);
+  int blocks = int(u_layout.z);
+  int blockTiles = int(u_layout.w);
+  ivec2 tileOf = p / max(blocks, 1);
+  int k = tileOf.y * blockTiles + tileOf.x;
+  ivec2 ij = p - tileOf * blocks;
+  float sum = 0.0;
+  if (k < blocks && tileOf.x < blockTiles) {
+    for (int dz = -1; dz <= LENS_GAS_BLOCK; dz++) {
+      int z = k * LENS_GAS_BLOCK + dz;
+      if (z < 0 || z >= cells) continue;
+      ivec2 tile = ivec2(z % tiles, z / tiles) * cells;
+      for (int dy = -1; dy <= LENS_GAS_BLOCK; dy++) {
+        int y = ij.y * LENS_GAS_BLOCK + dy;
+        if (y < 0 || y >= cells) continue;
+        for (int dx = -1; dx <= LENS_GAS_BLOCK; dx++) {
+          int x = ij.x * LENS_GAS_BLOCK + dx;
+          if (x < 0 || x >= cells) continue;
+          sum += max(texelFetch(u_fine, tile + ivec2(x, y), 0).x, 0.0);
+        }
+      }
+    }
+  }
+  o_occupied = vec4(sum > 0.0 ? 1.0 : 0.0, 0.0, 0.0, 1.0);
 }
 `;

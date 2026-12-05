@@ -9,7 +9,7 @@ owns:
   - src/ui/tde/
   - tests/render/gas/
   - tests/ui/tde/
-depends: [T00, T01, T02, T03, T06, T12, T21, T22]
+depends: [T00, T01, T02, T03, T04, T06, T12, T21, T22]
 updated: 2026-12-05
 ---
 
@@ -125,7 +125,8 @@ winds into a disk, and a panel that shows what the debris is doing against what 
 ## Revisions
 
 - **Rev 2 (build-out):** gas as a lensed volume in the ray march, with T04 rev 3. See
-  `BACKLOG.md`. (Not started.)
+  `BACKLOG.md`. Done as Rev 6 below (with T04 Rev 7): the number 2 was taken by the time it was
+  built.
 
 - **Rev 3 (2026-12-05): the light curve, the cooling choice, the eating scene, and the second
   review's findings 6 and 7.** With T22 Rev 3 (cooling, disk feed, accretion history) and T21 Rev 2.
@@ -196,6 +197,32 @@ winds into a disk, and a panel that shows what the debris is doing against what 
     the first load. The build no longer warns that `sph/index` is imported both ways; the fluid's
     chunk (about 24 kB gzipped) now loads after the first picture.
   - `npm run check:task -- T23`: PASS (5 files, 25 tests).
+- **Rev 6 (2026-12-05): the gas near the hole as a lensed volume (backlog B2, with T04 Rev 7).**
+  - Within the lens pass's grid (a cube round the hole, twice the tier's far limit wide, 64 cells
+    on the desktop tier) each particle's light is split by one weight, `gasVolumeWeight`
+    (`volume.ts`, GLSL twin in the `gas` chunk): the splat keeps 1 - w, the volume gets w. w is
+    the pool's debris share (a star still whole stays splats, unstretched), times a fade from 0.7
+    to 0.95 of the half edge measured at the particle's kernel's far side, times a fade for
+    kernels wider than 1.5 to 2 cells (too diffuse for the grid's few slices).
+  - `deposit.ts` (new): called by the lens layer through T04's `LensGasSource` before the march,
+    with this frame's `packGas` uniforms. One instanced draw of 9 quads per particle (its
+    kernel's cut through each of the slices it touches) into an atlas of two RGBA16F
+    attachments: emission E per lens unit of path in the gas layer's accumulated units (the
+    splat's light without g^4 and distance, times w, times T21's `sphKernel` per cell^3, times
+    GAS_ACCUM_SCALE s^2 / c^3), E times the velocity in lens axes, and E times log2 of the shown
+    temperature. Kernels narrower than a cell are widened to one cell.
+  - The march (T04) gathers g^4 E coloured by the blackbody at g T along each bent ray, with g from
+    the ray's own momentum. `layer.ts` takes what it gathered (`takeLensGas`), adds it into the
+    gas's own target before the splats, and the key and the stretch then act on both: one display
+    stretch for all the gas, so nothing pops at the grid's edge. `GAS_LENS_FRAG` does the add.
+  - `selftest.ts` (new): `runGasSelfTest(gfx)`, gasVolumeWeight on the GPU against TypeScript,
+    512 cases: worst 3.2e-7 (tolerance 1e-5) in GPU Chromium on Direct3D 11. Not wired into the
+    app's self-tests: `src/app/boot.ts` is T14's (reported).
+  - `gasStats.volume` says whether the volume drew part of the last frame. Notes `gas-lensing`,
+    `gas-colours` and `gas-missing` say what the volume does and approximates.
+  - Measured, light at the hand-over and GPU time: see T04 Rev 7. The gas layer's own time fell
+    from 0.90 to 0.60 ms with the camera inside the grid (fewer splats).
+  - `npm run check:task -- T23`: PASS (6 files, 29 tests).
 
 ## Decision log
 
@@ -252,3 +279,7 @@ winds into a disk, and a panel that shows what the debris is doing against what 
 - 2026-12-05. Rev 4: the panel's fate sentence follows the measured share still a star, not the verdict of the depth; the verdict is said only before the closest pass or before the gas is measured.
 - 2026-12-05. Rev 5: the layer puts back the stage's viewport after each bind rather than drawing its target with a viewport of its own: the pipeline alone knows where a window falls, and an ordinary frame then reads no GL state. The key is held in a window so the tiles of one photo share one stretch.
 - 2026-12-05. Rev 5: sph types come in with `import type` from their own files; `import { type X }` from the barrel kept the barrel, and the fluid with it, in the first load.
+- 2026-12-05. Rev 6: the deposit lives here and is called by the lens layer through a source this layer registers (`setLensGasSource`), because the lens stage draws before this layer: the volume must be filled before the march, and the pool uniforms are this plan's. `packGas` runs twice a frame (deposit and splats), deterministically, on the same memory.
+- 2026-12-05. Rev 6: one weight for both ways of drawing, computed by the same chunk function in both shaders from the same uniforms, rather than a hard boundary: a particle straddling the edge is shared, and the light adds up to the splat's (0.9998 and 1.0005 in Node).
+- 2026-12-05. Rev 6: particles with kernels wider than two cells stay splats instead of being squeezed into the deposit's nine slices or spread over hundreds of cells: diffuse gas is faint and its bending matters least; in `tde-tight-orbit` almost every particle inside the grid had h under half a cell (measured: 10,551 of 10,971 within 0.66 of the half edge at one moment).
+- 2026-12-05. Rev 6: the velocity and temperature in a cell are emission-weighted means; temperature as the mean of log2 T so a few hot particles do not wash out a cell's colour.
