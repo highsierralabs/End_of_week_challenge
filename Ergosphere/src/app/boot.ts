@@ -21,12 +21,9 @@ import { GfxError, createGfx, explainTier, readDevice, type Gfx, type TierPick }
 import { setToolOverlayHost } from '../interact/overlay';
 import { BLACKBODY_CHUNK, DISK_CHUNK, DISK_SELF_TEST } from '../physics/disk/disk.glsl';
 import { diskSelfTest } from '../physics/disk/selftest';
+import { registry } from '../registry/lazy';
 import { layers } from '../registry/layers';
-import { notes } from '../registry/notes';
-import { panels } from '../registry/panels';
 import { scenarios } from '../registry/scenarios';
-import { systems } from '../registry/systems';
-import { rigs, tools } from '../registry/tools';
 import { type LensDebugView } from '../render/lens/constants';
 import { lensDebugView, setLensDebugView } from '../render/lens/debug';
 import { linkGas } from '../render/gas/link';
@@ -34,16 +31,17 @@ import { labelAnchors, type LabelAnchor } from '../render/overlays/anchors';
 import { DIAGRAM_NOTE_ID, diagramOverlaysOn, overlayOptions } from '../render/overlays/layer';
 import { chooseFrame, createFrame, createPipeline, runPipelineSelfTest } from '../render/pipeline/index';
 import { postControls, runPostSelfTest } from '../render/post/index';
-import { loadSky, type Sky } from '../render/sky/index';
+import { STARS_FAINT_URL, fetchStars, loadSky, type Sky, type StarCatalog } from '../render/sky/index';
 import { createSimClient } from '../sim/core/client';
 import { isMergerExtra } from '../sim/systems/merger/wire';
-import { createFluid, createTdeDriver, fluidFrameBudgetMs } from '../sph/index';
+import type { Fluid, TdeDriver } from '../sph/index';
 import { createStore, type TierChoice } from '../state/index';
 import { dismissToast, toast } from '../ui/kit/Toast';
 import { formatNumber } from '../ui/kit/quantity-core';
 import { setPitchShift } from '../ui/gw/sound-link';
 import { requestNote } from '../ui/notes/request';
 import { NARROW_QUERY, initialLayout, isNarrow, reduceLayout, savedLayout, type LayoutState } from '../ui/shell/layout';
+import { afterFirstPicture, lazyPanelDef, lazyToolDef } from '../ui/shell/lazy';
 import { sheetClearedByScene } from './guides';
 import { type BootState, type Fault, type HudInfo, type ShellContext, type ShellDialog } from './context';
 import { eventLine, layerLine } from './events';
@@ -122,11 +120,31 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     },
   });
   const post = postControls(gfx);
-  // The gas (plan T22): a star a hole pulls apart becomes particles on the GPU.
-  const fluid = createFluid(gfx, TIER_BUDGET[tier.peek().tier]);
-  // The gas's render layer (plan T23) draws from this fluid.
-  linkGas(fluid);
-  const tde = createTdeDriver(fluid, (command) => client.send(command));
+  // The gas (plan T22): a star a hole pulls apart becomes particles on the GPU. Rev 5 (backlog
+  // D6): its code loads after the first picture, or before it when the scene being opened has a
+  // star or a cloud. Until then the worker has not heard that a fluid exists and turns no star
+  // into gas: it waits while the star is still on its way in (src/sim/systems/tde/system.ts).
+  let fluid: Fluid | null = null;
+  let tde: TdeDriver | null = null;
+  let fluidFrameBudgetMs: (targetFps: number) => number = () => 0;
+  let fluidLoad: Promise<void> | null = null;
+  const loadFluid = (): Promise<void> => {
+    fluidLoad ??= import('../sph/index').then(
+      (m) => {
+        const made = m.createFluid(gfx, TIER_BUDGET[tier.peek().tier]);
+        fluid = made;
+        // The gas's render layer (plan T23) draws from this fluid.
+        linkGas(made);
+        tde = m.createTdeDriver(made, (command) => client.send(command));
+        fluidFrameBudgetMs = m.fluidFrameBudgetMs;
+      },
+      (e: unknown) => {
+        fluidLoad = null;
+        toast(`The gas simulation could not be loaded, so stars stay points: ${describe(e)}`, { tone: 'danger', timeout: 0 });
+      },
+    );
+    return fluidLoad;
+  };
   /** True while the gas sets the pace of time; the worker cannot know it, so the time bar is told here. */
   const fluidPacing = signal(false);
 
@@ -138,11 +156,19 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
 
   let sky: Sky | null = null;
   let skyCube = 0;
+  /**
+   * The fainter stars (plan T05's second file), fetched once after the first picture (Rev 5,
+   * backlog D6) and drawn into every sky made from then on. `loadSky` would fetch them as soon as
+   * the bright ones are in, which on a fast connection put about 114 kB and their drawing before
+   * the first picture.
+   */
+  let faintStars: StarCatalog | null = null;
   const fetchSky = async (): Promise<void> => {
     const want = TIER_BUDGET[tier.peek().tier].skyCube;
     if (sky !== null && skyCube === want) return;
     try {
-      const next = await loadSky(gfx, TIER_BUDGET[tier.peek().tier]);
+      const next = await loadSky(gfx, TIER_BUDGET[tier.peek().tier], { faintUrl: null });
+      if (faintStars) next.addStars(faintStars);
       const old = sky;
       sky = next;
       skyCube = want;
@@ -179,6 +205,10 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
   const narrow = signal(narrowQuery ? narrowQuery.matches : isNarrow(window.innerWidth, window.innerHeight, !finePointer));
   narrowQuery?.addEventListener('change', () => { narrow.value = narrowQuery.matches; });
 
+  // Rev 5 (backlog D6): tabs and tool buttons come from the registry's manifest; each panel's and
+  // tool's code loads when it is first used (src/ui/shell/lazy.tsx).
+  const panels = registry.panels.map((entry) => lazyPanelDef(entry, registry));
+  const tools = registry.tools.map((entry) => lazyToolDef(entry, registry));
   const layout = signal<LayoutState>(initialLayout(panels, !startPrefs.visited, startPrefs.panels, finePointer));
   const caption = signal('');
   const fault = signal<Fault | null>(null);
@@ -211,8 +241,9 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     if (n) say(n.text);
   });
 
-  const features = new Set<string>([...systems.map((s) => s.id), ...panels.map((p) => p.id), ...tools.map((t) => t.id), ...layers.map((l) => l.id), ...rigs.map((r) => r.id)]);
-  const noteIds = new Set(notes.map((n) => n.id));
+  // From the manifest, so `has` is right before any panel's or tool's code has loaded (Rev 5).
+  const features = new Set<string>([...registry.systemIds, ...panels.map((p) => p.id), ...tools.map((t) => t.id), ...layers.map((l) => l.id), ...camera.rigList().map((r) => r.id)]);
+  const noteIds = registry.noteIds;
   // Changes only when a ship comes or goes, so the camera switch redraws then and not per snapshot.
   const shipAboard = computed(() => shipInSnapshot(store.snapshot.value));
 
@@ -254,7 +285,8 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
 
   // The sound (plan T28), made once the app exists; it waits for the visitor's gesture to play.
   // What it shifts the chirp's pitch by is handed to the wave panel's read-out (Rev 3).
-  void import('../audio/controller').then((m) => {
+  // Rev 5 (backlog D6): after the first picture, so its code is not in the first load.
+  void afterFirstPicture().then(() => import('../audio/controller')).then((m) => {
     m.soundFor(app).shiftFactor.subscribe(setPitchShift);
   });
 
@@ -264,7 +296,10 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
   // `ToolDef.palette` in the shell's view: a tool and its palette find their shared state by it.
   setToolOverlayHost(canvas);
   let tool: Tool | null = null;
+  /** The tool last asked for: a tool whose code arrives after another was asked for is not taken up (Rev 5). */
+  let wantedTool: string | null = null;
   const setTool = (id: string | null): void => {
+    wantedTool = id;
     if (tool) {
       camera.setTool(null);
       tool.cancel();
@@ -272,6 +307,16 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
       tool = null;
     }
     const def = id === null ? undefined : tools.find((t) => t.id === id);
+    if (def && id !== null && registry.loadedTool(id) === null) {
+      // Rev 5: the tool's code loads on its first use; it is taken up when it arrives, if still wanted.
+      activeTool.value = null;
+      canvas.classList.toggle('eg-view--tool', false);
+      void afterFirstPicture().then(() => registry.loadTool(id)).then(
+        () => { if (wantedTool === id) setTool(id); },
+        (e: unknown) => { if (wantedTool === id) toast(`The ${def.title} tool could not be loaded: ${describe(e)}`, { tone: 'danger' }); },
+      );
+      return;
+    }
     if (def) {
       try {
         tool = def.create(app);
@@ -305,7 +350,9 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
   let firstViewFor: string | null = null;
   let heldFrames = 0;
   store.onLoad((scene, reason) => {
-    tde.reset();
+    tde?.reset();
+    // A scene with a star or a cloud may tear one apart: the gas's code is wanted now (Rev 5).
+    if (scene.bodies.some((b) => b.kind === 'star' || b.kind === 'cloud')) void loadFluid();
     // Answers already owed come first (the worker answers in order); the load's comes after them.
     answersBeforeScene = loop.awaiting + 1;
     loop.expectAnswer();
@@ -407,7 +454,7 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     targetTime: (dt) => {
       const want = store.targetTime(dt);
       const snapshot = client.snapshot.peek();
-      if (snapshot === null) return want;
+      if (snapshot === null || tde === null || fluid === null) return want;
       // While gas exists it sets the pace: the worker is advanced only as far as the gas got.
       const step = tde.frame(snapshot, fluidFrameBudgetMs(TIER_BUDGET[tier.peek().tier].targetFps), want);
       pipeline.setFluid(fluid.textures);
@@ -439,7 +486,7 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
         sinceFocus = 0;
         setFocus(camera.pose().target ?? store.loaded.peek().focus);
         // What the gas has to tell the visitor: a star given fewer particles than it asked for, or none.
-        for (const line of tde.notices()) toast(line, { timeout: 10_000 });
+        if (tde) for (const line of tde.notices()) toast(line, { timeout: 10_000 });
       }
       if (store.view.peek().overlays.labels) {
         const ratio = pixelRatio();
@@ -504,6 +551,10 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     if (!store.loadLastSession()) openFirst();
   }
 
+  // A first scene with a star or a cloud has asked for the gas's code (onLoad above): wait for it,
+  // so the worker hears of the fluid before the star can pass its hole. Otherwise it comes after
+  // the first picture.
+  if (fluidLoad) await fluidLoad;
   runner.start();
   const firstFrame = (async (): Promise<void> => {
     let stop = (): void => {};
@@ -518,6 +569,17 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
       stop();
     }
   })();
+  void firstFrame.then(() => {
+    void loadFluid();
+    fetchStars(STARS_FAINT_URL).then(
+      (faint) => {
+        faintStars = faint;
+        sky?.addStars(faint);
+      },
+      // Without them the sky is the bright stars (plan T05).
+      () => undefined,
+    );
+  }, () => {});
 
   // --- What the views and the test hook get ---------------------------------------------------
   // The shader self-tests of every plan that has one (architecture.md section 10). The cases
@@ -703,7 +765,8 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
         setLensDebugView(typeof args === 'string' ? (args as LensDebugView) : 'off');
         return lensDebugView();
       },
-      fluid: () => ({ pacing: fluidPacing.peek(), time: fluid.time, unavailable: fluid.unavailableReason, ...fluid.stats }),
+      // Before the gas's code has loaded (Rev 5): no particles, and the reason says so.
+      fluid: () => (fluid ? { pacing: fluidPacing.peek(), time: fluid.time, unavailable: fluid.unavailableReason, ...fluid.stats } : { pacing: false, time: 0, unavailable: 'not loaded yet', particles: 0 }),
       features: () => [...features].sort(),
       // Rev 3: one system's payload in the newest snapshot (args: its id, such as 'tde'), for the smoke checks.
       extra(args) {

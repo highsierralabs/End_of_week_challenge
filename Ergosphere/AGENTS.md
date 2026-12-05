@@ -108,6 +108,15 @@ one under another name (`layer.wip.ts`) until it typechecks and runs. Do not nam
 file `layer.ts`, `system.ts`, `panel.tsx`, `tool.ts`, `rig.ts`, `scenarios.ts` or `notes.ts`
 where a pattern would find it.
 
+**Lazy loading (since 2026-12-05, T00 Rev 2, T14 Rev 5).** A Vite plugin in `vite.config.ts`
+scans the same patterns at build time and writes a manifest of ids, titles and order
+(`virtual:ergosphere-registry`; `src/registry/manifest.ts`, `scan.ts`, `lazy.ts`). The shell answers
+`has(id)`, shows panel tabs and tool buttons from the manifest, and loads a panel's or tool's code
+on first use, after the first picture. You need do nothing to take part: add your file as before.
+Keep a plug-in file's top-level exports plain literals for ids, titles and order so the scan can
+read them, and do not import a plug-in module from code that runs before the first picture (it
+drags that module into the first load: check `npm run build` output).
+
 ## Contracts in brief
 
 Import from the file, not from a barrel: `src/contracts/units.ts` (sim units, display units),

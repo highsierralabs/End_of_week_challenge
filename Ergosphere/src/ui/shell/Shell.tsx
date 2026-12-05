@@ -24,10 +24,14 @@ import { cx, useReadable } from '../kit/util';
 import '../kit/theme.css';
 import { ShellDialogs } from './Dialogs';
 import { isOpen } from './layout';
-import { TouchControls } from '../touch/index';
+import { lazyView } from './lazy';
 import { TimeBar } from './TimeBar';
 import { RigSwitch, ToolButtons, TopBar } from './TopBar';
 import './shell.css';
+
+// Rev 5 (backlog D6): the touch controls (plan T31) load after the first picture; they draw
+// nothing on a fine pointer anyway.
+const TouchControls = lazyView(() => import('../touch/index').then((m) => m.TouchControls));
 
 // ---------------------------------------------------------------------------------------------
 // The boot screen.

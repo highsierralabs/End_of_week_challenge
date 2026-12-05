@@ -543,6 +543,12 @@ body {
   line-height: var(--lh-body);
 }
 
+/* Rev 5: a panel whose code is still on its way (src/ui/shell/lazy.tsx). */
+.eg-lazy {
+  margin: 0;
+  color: var(--c-text-faint);
+}
+
 /* The narrow layout: one column of chrome at the top and bottom, nothing at the sides. */
 @media (max-width: 899px), (pointer: coarse) and (max-height: 500px) {
   /* A tool is used by pressing on the picture, so its sheet stays low. */

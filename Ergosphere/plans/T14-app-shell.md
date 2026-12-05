@@ -243,6 +243,55 @@ Cross-cutting fixes collected from many builders' reports (the orchestrator's in
   cube at the lens target's scale (0.5 here) and the picture is upscaled (T04/T06, see the
   orchestrator report).
 
+## Rev 5 (2026-12-05): the first load (backlog D6)
+
+With T00 Rev 2 (the lazy registry). Goal: the first picture under the 500 kB of architecture
+section 7, and sooner.
+
+- **Panels and tools** come from `registry` (`src/registry/lazy.ts`): tabs, tool buttons, `has`
+  and the first layout from the manifest; each component and tool from `src/ui/shell/lazy.tsx`
+  (`lazyPanelDef`, `lazyToolDef`). A panel shows "Loading" until its code is in, and "could not
+  be loaded" with Try again on a failure. `setTool` loads a tool first and takes it up when it
+  arrives, if it is still the one asked for. `has` also takes the rigs from `camera.rigList()`.
+- **Nothing loads before the first picture**: `firstPictureShown()` (main.tsx, after `ready`)
+  opens the gate, or 20 s pass. The catalog open on a first visit fills in just after.
+- **After the first picture**: the touch controls and the sound button (`lazyView`), the sound
+  controller, the gas (`src/sph`, by dynamic import; before the first picture only when the
+  first scene has a star or a cloud, so the worker hears of the fluid before a star can pass its
+  hole) and the fainter stars (`loadSky(..., { faintUrl: null })`, then `fetchStars` and
+  `addStars` on this sky and any sky made after a tier change). The hook's `fluid` probe answers
+  `particles: 0, unavailable: 'not loaded yet'` until the gas is in.
+- `index.html` preloads `./data/stars.bin`, so the bright stars come while the scripts load.
+- Checks: `tests/app/first-load.test.ts` (no static import of an eager plug-in list, a panel, a
+  tool, the touch controls, the sound or `sph/index` from `src/app` or `src/ui/shell`).
+  `npm run check` PASS (209 files, 2,402 tests). Build to `shots/load/dist`; smoke on port 5316
+  with that build: 126 passed, 0 failed. Dev server on 5316: boots, features as before, the notes
+  panel loads on open.
+
+Measured 2026-12-05, production build served gzipped (level 9, as Pages does) under
+`/ergosphere/` on port 5316, GPU Chromium, fresh profile each run, median of 3
+(`shots/load/measure.mjs`; Fast 3G is DevTools' preset, 1.44 Mbit/s down and 562.5 ms latency,
+with a 4x CPU slowdown). Bytes are gzipped bytes of every request finished before `ready`.
+
+| | before | after |
+|---|---|---|
+| main script | 1,160 kB (415 kB gzipped) | 499 kB (182 kB gzipped); no chunk-size warning |
+| bytes before the first picture, fast line | 710 kB (faint stars included) | 449 kB |
+| bytes before the first picture, Fast 3G | 596 kB | 449 kB |
+| time to first picture, 1440 by 900, fast line | 5.6 s | 5.6 s |
+| time to first picture, 1440 by 900, Fast 3G and 4x CPU | 8.8 s | 8.1 s |
+| time to first picture, 412 by 915, fast line | 5.3 s | 4.7 s |
+| time to first picture, 412 by 915, Fast 3G and 4x CPU | 8.4 s | 8.1 s |
+
+The time on a fast line is the GPU's: a CPU profile of the boot spends about 3 s of the main
+thread in the kit's `Target.allocate` while the shaders compile (T01, T06), not in loading.
+Reported, not done (other owners' paths): `src/camera/index.ts` imports `rigs` from
+`registry/tools.ts` (keeps both tools in the first chunk); `src/render/gas/gas.glsl.ts` imports
+`SPH_MAX_POOLS` and `link.ts` types from the `sph/index` barrel (keeps the whole fluid, about
+22 kB gzipped, in it); with both changed in a scratch build the first load was about 409 kB.
+`loadSky` fetches the faint stars as soon as the bright ones are in, where its comment says
+"after the first picture" (T05).
+
 ## Decision log
 
 - 2026-12-04. Panels float over a full-window canvas rather than shrinking it: the picture is
@@ -321,3 +370,11 @@ Cross-cutting fixes collected from many builders' reports (the orchestrator's in
 - 2026-12-05 (Rev 4). Guided panels keep their sheet when they open scenes: their card is what the scene is opened for.
 - 2026-12-05 (Rev 4). The sheet height is capped from measured boxes (top bar, bars) on the root, not in the kit: the kit is T12's and knows nothing of a top bar.
 - 2026-12-05 (Rev 4). The tour offer is recorded as made when shown, not when answered: an unanswered offer came back in every scene.
+- 2026-12-05 (Rev 5). No panel or tool code loads before the first picture, not even the catalog
+  open on a first visit: on a slow line every byte before the picture delays it, and the
+  catalog is read after the picture is seen.
+- 2026-12-05 (Rev 5). The gas waits for the first picture unless the first scene has a star or a
+  cloud: the worker turns no star into gas until a fluid has said it exists, and a star that
+  passes its hole first stays a point (src/sim/systems/tde/system.ts).
+- 2026-12-05 (Rev 5). The faint stars are fetched by the shell after the first picture with
+  T05's own `fetchStars` and `addStars`, not by `loadSky`, which fetched them at once.

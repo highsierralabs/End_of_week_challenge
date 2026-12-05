@@ -7,7 +7,7 @@
 import { type PhysicsNote } from '../contracts/notes';
 import { collect } from './collect';
 
-export const notes: PhysicsNote[] = collect<PhysicsNote>(
+export const notes: PhysicsNote[] = /* @__PURE__ */ collect<PhysicsNote>(
   import.meta.glob(['../**/notes.ts', '!../registry/**', '!../contracts/**'], { eager: true }),
   'notes',
 );

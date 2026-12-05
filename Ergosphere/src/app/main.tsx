@@ -8,6 +8,7 @@
 import { render } from 'preact';
 import { signal } from '@preact/signals';
 import { Root } from '../ui/shell/Shell';
+import { firstPictureShown } from '../ui/shell/lazy';
 import { BootError, boot } from './boot';
 import { type BootState, type ShellContext } from './context';
 import { createHook } from './hook';
@@ -47,6 +48,8 @@ async function start(): Promise<void> {
   await up.firstFrame;
   status.value = { stage: 'running', progress: 1, message: 'Ready' };
   control.ready();
+  // Rev 5 (backlog D6): what the first picture did not need (panels, tools) may load from now on.
+  firstPictureShown();
 }
 
 start().catch(fail);

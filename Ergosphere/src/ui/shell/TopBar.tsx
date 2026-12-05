@@ -9,12 +9,15 @@
 import { type ShellContext } from '../../app/context';
 import { guidesIn } from '../../app/guides';
 import { rigOffered } from '../../app/rigs';
-import { SoundButton } from '../../audio/SoundView';
 import { Button, IconButton } from '../kit/Button';
 import { Segmented, type ChoiceOption } from '../kit/Choice';
 import { isIconName, type IconName } from '../kit/icons';
 import { useReadable } from '../kit/util';
 import { isOpen } from './layout';
+import { lazyView } from './lazy';
+
+// Rev 5 (backlog D6): the sound's code (plan T28) loads after the first picture, and its button with it.
+const SoundButton = lazyView(() => import('../../audio/SoundView').then((m) => m.SoundButton));
 
 const RIG_ICONS: Readonly<Record<string, IconName>> = { orbit: 'orbit', fly: 'fly', ship: 'ship' };
 

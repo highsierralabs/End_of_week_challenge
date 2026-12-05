@@ -11,6 +11,8 @@
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <!-- The bright stars are needed for the first picture: fetched while the scripts load (plan T14 Rev 5). -->
+    <link rel="preload" href="./data/stars.bin" as="fetch" type="application/octet-stream" crossorigin="anonymous" />
     <style>
       /* Before the app loads (and without script): the ground colour, so there is no white flash. */
       html, body { margin: 0; height: 100%; background: #05060a; color: #e8e6df; }

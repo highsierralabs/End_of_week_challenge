@@ -28,7 +28,7 @@ owns:
   - docs/screenshots/
   - THIRD-PARTY.md
 depends: []
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T00 Foundation, contracts and integration
@@ -268,6 +268,40 @@ Each request is recorded here with who asked, what changed and why.
   rounding step past either end of the history as the end, so asking for exactly
   `t0 + (count - 1) dt` no longer returns zeros (T28 heard it as a click every few frames).
 
+## Rev 2 (2026-12-05): lazy plug-ins (backlog D6)
+
+The first load was about 596 kB gzipped before the first picture (Fast 3G; 710 kB on a fast
+line, where the faint stars also arrived first), against the 500 kB of architecture section 7,
+with one 1,160 kB (415 kB gzipped) script. Panels and tools now load on first use; the main
+thread no longer carries the worker's systems. Owner: the D6 loading unit (Claude Code agent),
+with T14 Rev 5 and `vite.config.ts` authorised by the orchestrator for this unit.
+
+- **Manifest** (`src/registry/manifest.ts`, `scan.ts`). `scan.ts` imports every panel, tool,
+  system and note file eagerly, keyed by file. A plugin in `vite.config.ts` imports it in Node
+  through Vite's `runnerImport` (stylesheets stubbed) and serves `manifestOf(scan)` as the module
+  `virtual:ergosphere-registry`: per file, the ids, and for panels title, order, dock and icon,
+  for tools title, order, icon and whether there is a palette. Nobody writes it by hand; adding a
+  plug-in file is still all it takes. A file without its list or with a repeated id fails the
+  build, naming the file. The dev server builds it again when a plug-in file is added, changed
+  or removed. About 1.3 s of build time.
+- **Lazy registry** (`lazy-core.ts`, pure; `lazy.ts`, the globs and the manifest). `has(id)` and
+  the panel and tool lists answer from the manifest before any code loads; `loadPanel(id)` and
+  `loadTool(id)` import the file once (again after a failure) and check that it still exports
+  the id, naming the file if not.
+- **The eager lists stay** (`panels.ts`, `tools.ts`, `systems.ts`, `notes.ts`) for the tests and
+  for modules that need them whole; the app shell no longer imports them. `tools`, `panels`,
+  `systems` and `notes` are marked `/* @__PURE__ */`.
+- **Not lazy**: layers (the pipeline compiles them at boot), scenarios (the store, T13, imports
+  them), rigs (the camera, T11, imports them from `tools.ts`).
+- Checks: `tests/registry/lazy.test.ts` (the manifest equals the eager lists field by field;
+  `has` answers before any load; a load gives the eager list's own object, once; stale entries
+  and unknown ids are refused naming the file; a failed load is retried; the glob strings of
+  `scan.ts`, `lazy.ts` and the eager lists are the same). `npm run check` PASS (209 files,
+  2,402 tests). Measured: see T14 Rev 5.
+- Open, for other owners: `src/camera/index.ts` imports `rigs` from `registry/tools.ts`, which
+  keeps both tools' code in the first chunk (the lazy import cannot split it: Vite warns
+  INEFFECTIVE_DYNAMIC_IMPORT). A rigs-only module, imported by the camera, would move it out.
+
 ## Decision log
 
 - 2026-12-04. Raw WebGL2, no scene graph: the picture is a ray march and GPGPU passes; a scene
@@ -289,3 +323,9 @@ Each request is recorded here with who asked, what changed and why.
   two libs declare conflicting globals.
 - 2026-12-04. `npm run check` includes `plans:check` and the GLSL gate, so CI refuses a plan
   overlap or a mediump shader, not only a type error.
+- 2026-12-05 (Rev 2). The manifest is built from the plug-in files at build time, not written by
+  hand and checked by a test: in a tree where several agents add plug-ins at once a hand list
+  goes stale, and `has` would answer wrongly until someone noticed.
+- 2026-12-05 (Rev 2). Panels and tools load on first use, and none before the first picture
+  (T14 Rev 5). This settles the Approach's open question: layers and systems eager, panels and
+  tools lazy.
