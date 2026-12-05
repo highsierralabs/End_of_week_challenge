@@ -433,3 +433,4 @@
 | EOWC-FIX-20261205-243 | Swallow an Ergosphere plunge whole with no fed disk, let fed disks fade, frame companion stars fully, carry warp in share links, and word the Roche caption, orbit hint and size strip better. |
 | EOWC-FIX-20261205-244 | Word the Ergosphere disruption mission verdict for a star swallowed whole by a plunge as well as above the Hills mass. |
 | EOWC-FIX-20261205-245 | Bring the Ergosphere first picture to about 3.8 s: one-output lens programs, a lean first-view shader, and the ringed, gas and several-hole programs built after it. |
+| EOWC-FIX-20261205-246 | Test the Ergosphere orbit explorer hint for a lone hole. |

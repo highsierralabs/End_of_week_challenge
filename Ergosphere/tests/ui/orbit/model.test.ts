@@ -44,6 +44,10 @@ describe('the subject', () => {
     expect(subjectIndex(snap, 'gone')).toBe(1);
     const lone = analyseOrbit(snap, 0);
     expect(lone.status).toBe('alone');
+    // Visitor QA 3: the message says what to do to see an orbit.
+    expect(lone.status !== 'ok' && lone.message).toContain('Select another body, or throw one with the Throw tool, to see its orbit.');
+    const alone = analyseOrbit(snapshotOf([{ id: 'hole', kind: 'blackhole', mass: 10, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0] }]), 0);
+    expect(alone.status !== 'ok' && alone.message).toContain('Throw a star or a probe near it with the Throw tool, then select it, to see its orbit.');
     expect(analyseOrbit(snap, -1).status).toBe('none');
   });
 });
