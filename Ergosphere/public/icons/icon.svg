@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Ergosphere's home-screen icon (plan T31): a black hole's shadow, the far side of its disk
+       lifted over the top by lensing, and the near side of the disk across the front. Drawn, not
+       rendered; the PNG sizes beside it are this file rasterised. -->
+  <rect width="512" height="512" rx="96" fill="#05060a"/>
+  <path d="M100 268 A156 150 0 0 1 412 268" fill="none" stroke="#ffc670" stroke-width="20" stroke-linecap="round"/>
+  <circle cx="256" cy="268" r="96" fill="#000"/>
+  <circle cx="256" cy="268" r="104" fill="none" stroke="#f2a33a" stroke-width="6" opacity="0.8"/>
+  <path d="M40 276 A216 64 0 0 0 472 276" fill="none" stroke="#f2a33a" stroke-width="30" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The same drawing as icon.svg for a launcher that crops icons to its own shape: full bleed,
+       and the picture shrunk into the middle 80 percent, the part every mask keeps. -->
+  <rect width="512" height="512" fill="#05060a"/>
+  <g transform="translate(256 262) scale(0.72) translate(-256 -268)">
+    <path d="M100 268 A156 150 0 0 1 412 268" fill="none" stroke="#ffc670" stroke-width="20" stroke-linecap="round"/>
+    <circle cx="256" cy="268" r="96" fill="#000"/>
+    <circle cx="256" cy="268" r="104" fill="none" stroke="#f2a33a" stroke-width="6" opacity="0.8"/>
+    <path d="M40 276 A216 64 0 0 0 472 276" fill="none" stroke="#f2a33a" stroke-width="30" stroke-linecap="round"/>
+  </g>
+</svg>

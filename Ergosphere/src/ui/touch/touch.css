@@ -1,0 +1,170 @@
+/*
+ * The on-screen controls of a phone or tablet (plan T31). They sit in the shell's foot, above
+ * the camera switch and the time bar, where a thumb reaches them, and leave the rest of the
+ * picture to the drag that turns the view.
+ *
+ * The one thing to know before changing anything: the layer itself takes no pointer events;
+ * only its boxes do. Anything between them is the picture, and a finger there must reach the
+ * canvas underneath. Every size comes from the kit's tokens, which grow to 40 CSS px on a
+ * coarse pointer.
+ */
+
+.tc {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--sp-3);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 var(--sp-3);
+  pointer-events: none;
+  color: var(--c-text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+}
+.tc:empty { display: none; }
+
+.tc-box {
+  box-sizing: border-box;
+  padding: var(--sp-2);
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-3);
+  background: var(--c-panel);
+  box-shadow: 0 var(--sp-2) var(--sp-5) var(--c-shadow);
+  -webkit-backdrop-filter: blur(var(--blur));
+  backdrop-filter: blur(var(--blur));
+  pointer-events: auto;
+}
+
+.tc-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.tc-side {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+/* The stick: a ring the thumb pushes a knob round in. */
+.tc-stick {
+  --tc-stick: calc(var(--hit) * 2.8);
+  position: relative;
+  flex: none;
+  width: var(--tc-stick);
+  height: var(--tc-stick);
+  box-sizing: border-box;
+  border: var(--rule-w) solid var(--c-edge);
+  border-radius: var(--r-round);
+  background: var(--c-panel);
+  -webkit-backdrop-filter: blur(var(--blur));
+  backdrop-filter: blur(var(--blur));
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  pointer-events: auto;
+  outline: none;
+}
+.tc-stick:focus-visible { box-shadow: 0 0 0 var(--focus-w) var(--c-focus); }
+.tc-stick[data-active] { border-color: var(--c-accent); }
+.tc-stick__ring {
+  position: absolute;
+  inset: 22%;
+  border: var(--rule-w) dashed var(--c-rule);
+  border-radius: var(--r-round);
+}
+.tc-stick__knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: calc(var(--hit) * 1.15);
+  height: calc(var(--hit) * 1.15);
+  margin: calc(var(--hit) * -0.575) 0 0 calc(var(--hit) * -0.575);
+  border-radius: var(--r-round);
+  background: var(--c-raise);
+  border: var(--rule-w) solid var(--c-edge);
+  color: var(--c-text-dim);
+  pointer-events: none;
+}
+.tc-stick[data-active] .tc-stick__knob {
+  background: var(--c-accent);
+  border-color: var(--c-accent-strong);
+  color: var(--c-accent-ink);
+}
+
+/* The up and down rocker, with the help button on top. */
+.tc-rise {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.tc-hold {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.tc-hold[aria-pressed="true"] {
+  border-color: var(--c-accent);
+  background: var(--c-accent-wash);
+}
+.tc-hold__arrow { display: grid; place-items: center; transform: rotate(180deg); }
+.tc-hold__arrow--down { transform: none; }
+
+/* The ship's pads: four direction locks, engines off, and the throttle under them. */
+.tc-pads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  max-width: calc(var(--hit) * 6);
+}
+.tc-pads__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+.tc-pad { min-width: 0; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
+.tc-pad .ek-btn__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-pads__grid > .ek-btn--icon,
+.tc-pads__grid > .ek-tip > .ek-btn--icon { justify-self: end; }
+.tc-pads__grid .ek-btn--icon .ek-icon { transform: none; }
+.tc-throttle { gap: var(--sp-3); }
+.tc-throttle > .ek-field__label { flex: 0 0 auto; color: var(--c-text-dim); font-size: var(--fs-sm); }
+.tc-throttle .ek-sliderfield__value { display: none; }
+
+/* The first-use help card. */
+.tc-help {
+  align-self: center;
+  width: min(100%, 28rem);
+  padding: var(--sp-4) var(--sp-5);
+}
+.tc-help__title {
+  margin: 0 0 var(--sp-2);
+  color: var(--c-accent-strong);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-strong);
+}
+.tc-help__list {
+  margin: 0 0 var(--sp-4);
+  padding: 0 0 0 var(--sp-6);
+  color: var(--c-text-dim);
+  line-height: var(--lh-body);
+}
+.tc-help__ok { width: 100%; }
+
+/* A short window (a phone held sideways): the stick shrinks so the picture keeps its middle. */
+@media (max-height: 500px) {
+  .tc-stick { --tc-stick: calc(var(--hit) * 2.3); }
+  .tc-help { width: min(100%, 36rem); }
+}
