@@ -199,3 +199,18 @@ Measured 2026-12-04 (`npm run check:task -- T27`: PASS, 37 tests in 6 files; the
 - 2026-12-05 (Rev 2). The switch reads the controller's `on`, not the store's mute flag: the flag said on while nothing had been started.
 - 2026-12-05 (Rev 3). Time by frequency, not by osculating a: the frequency is gauge-free, and it is what the merger model starts its chirp from, so the two estimates join at hand-over.
 - 2026-12-05 (Rev 4). The circular test compares the angular rate with the circular PN rate rather than keeping a history of radial excursions: it needs no state between snapshots, and a tolerance of 0.1 lets through about what the e < 0.2 test does (a turning point turns at sqrt(1 -/+ e) of the circular rate).
+
+## Rev 5 (2026-12-05): a quieter panel (accessibility audit, WCAG 4.1.3)
+
+- The line under "Automatic exaggeration" is no longer `role=status`: it changed 54 times in about
+  27 s of GW150914. A screen-reader-only line says "Strain now shown at least N times larger" when
+  the automatic factor moves into another power of ten, by a margin of 0.05 decade, and nothing
+  while the factor is set by hand (`exaggerationNews` in `text.ts`). Phase changes (merger,
+  ringdown) are still said by the status line above the plots. Seen in the audit's script on the
+  built site: no change of the hint was announced; two decade lines were.
+- Test: `tests/ui/gw/announce.test.ts` (new, the audit's run of factors). `npm run check:task -- T27`:
+  PASS (7 files, 43 tests).
+
+Decision log of Rev 5:
+
+- 2026-12-05 (Rev 5). Announce by decade with a small margin, not by time: a factor wobbling across 100 says nothing, and the merger's fall from about 430 to 15 says one line.

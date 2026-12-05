@@ -87,6 +87,7 @@ export class Trail {
    */
   add(x: number, y: number, z: number, t: number, tolerance: number): void {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || !Number.isFinite(t)) return;
+    const tol = tolerance > 0 ? tolerance : 0;
     const n = this.count;
     if (n > 0) {
       const lx = this.x(n - 1);
@@ -99,7 +100,13 @@ export class Trail {
         if (step === 0) return;
         // Velocities are in units of c: nothing travels more than (t - lt) in that time. The
         // slack is the rounding of a difference of positions this far from the scene's origin.
-        const slack = 1e-9 + 1e-12 * (Math.abs(x) + Math.abs(y) + Math.abs(z));
+        // Rev 5 (2026-12-05): plus the tolerance. The worker's recorded point and the
+        // snapshot's position of the same instant were seen to differ by about 1e-4 to 5e-3
+        // sim lengths in GW150914; read as a jump faster than light, that restarted every trail
+        // at every frame, and where frames are slow (Firefox) no trail grew longer than a few
+        // segments. A step no one can see is not an edit; an edit made while time stands still
+        // moves a body much farther than that and still restarts its trail.
+        const slack = 1e-9 + 1e-12 * (Math.abs(x) + Math.abs(y) + Math.abs(z)) + tol;
         if (step > (t - lt) * 1.0001 + slack) this.clear();
         else if (t === lt) return;
       }
@@ -108,7 +115,6 @@ export class Trail {
       this.keep(x, y, z, t);
       return;
     }
-    const tol = tolerance > 0 ? tolerance : 0;
     if (this.windowCount > 0) {
       // The line from the last kept point to the new sample would replace every sample in the
       // window. If one of them is farther from it than the tolerance, keep the newest of them.

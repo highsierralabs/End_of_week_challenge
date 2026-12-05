@@ -78,6 +78,25 @@ describe('thinning a trail', () => {
     expect(trail.count).toBe(1);
   });
 
+  it('keeps going when two sources give one instant a little apart, and restarts on an edit at a standing time (Rev 5)', () => {
+    // GW150914 in a browser, 2026-12-05: the worker's point and the snapshot's position at the
+    // same time differed by about 1e-4 to 5e-3 sim lengths, and every such pair restarted the trail.
+    const trail = new Trail(64);
+    trail.add(0, 0, 0, 0, 0.01);
+    trail.add(0.5, 0, 0, 1, 0.01);
+    trail.add(1.0, 0.2, 0, 2, 0.01);
+    const before = trail.count;
+    trail.add(1.0, 0.205, 0, 2, 0.01);
+    expect(trail.count).toBe(before);
+    expect(trail.y(trail.count - 1)).toBe(0.2);
+    // A sample just after, within the tolerance of light's reach, also goes on.
+    trail.add(1.0, 0.208, 0, 2.000001, 0.01);
+    expect(trail.count).toBeGreaterThanOrEqual(before);
+    // Time stands still and the body is dragged across the scene: an edit.
+    trail.add(40, 0, 0, 2.000001, 0.01);
+    expect(trail.count).toBe(1);
+  });
+
   it('does not mistake rounding for a jump far from the origin', () => {
     // 40 au from the origin in sim lengths a Float64 steps by 4.8e-7. A body moving at half the
     // speed of light, sampled every 1e-8 time units, truly moves 5e-9 per sample, but its stored

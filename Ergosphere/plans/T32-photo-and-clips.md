@@ -149,3 +149,15 @@ duration over 2.5 s. Both need `acceptDownloads: true` in the context.
 - 2026-12-05. 8K is offered on a touch device only when `navigator.deviceMemory` says 6 GB or
   more, and nowhere where the largest texture side is under the photo's long side (the
   viewport of a tile is as large as the whole photo).
+
+## Rev 2 (2026-12-05): accessibility audit
+
+- Escape out of photo mode now goes through `leave()`, and the focus returns to Photo mode (or to
+  Record clip after a recording with the interface hidden) in a layout effect, after the page's
+  hidden mark is removed; before, Escape left it on the body. Checked in Chromium and Firefox.
+- The two menus named "Size" are "Photo size" and "Clip size".
+- `npm run check:task -- T32`: PASS (3 files, 27 tests).
+
+Decision log of Rev 2:
+
+- 2026-12-05 (Rev 2). The hidden mark on the root moved to a layout effect so the button it hid can take the focus in the same commit; a timer after the effect raced the mark's removal.

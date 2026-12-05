@@ -31,16 +31,25 @@ export interface PanelProps {
   actions?: ComponentChildren;
   /** False keeps it a docked box at any width (the kit's own gallery uses this). */
   sheet?: boolean;
+  /**
+   * Rev 6: data attributes for the frame, `{ 'panel-id': 'catalog' }` becoming
+   * `data-panel-id="catalog"`, so the shell can find the frame again, for instance to put the
+   * keyboard focus back after the frame is replaced or closed.
+   */
+  marks?: Readonly<Record<string, string>>;
   class?: string;
 }
 
-export function Panel({ title, icon, dock, children, collapsed = false, onCollapse, onClose, actions, sheet = true, class: cls }: PanelProps) {
+export function Panel({ title, icon, dock, children, collapsed = false, onCollapse, onClose, actions, sheet = true, marks, class: cls }: PanelProps) {
   const id = useId();
+  const data: Record<string, string> = {};
+  if (marks) for (const [k, v] of Object.entries(marks)) data[`data-${k}`] = v;
   return (
-    <section class={cx('ek-panel', sheet && 'ek-panel--sheet', cls)} data-dock={dock} data-collapsed={collapsed ? 'true' : 'false'} aria-labelledby={`${id}-t`}>
+    <section {...data} class={cx('ek-panel', sheet && 'ek-panel--sheet', cls)} data-dock={dock} data-collapsed={collapsed ? 'true' : 'false'} aria-labelledby={`${id}-t`}>
       <header class="ek-panel__head">
         {icon && <Icon name={icon} class="ek-panel__icon" />}
-        <h2 id={`${id}-t`} class="ek-panel__title">{title}</h2>
+        {/* Rev 6: focusable by script (not by Tab), so the focus has somewhere to go when the panel's view changes under it. */}
+        <h2 id={`${id}-t`} class="ek-panel__title" tabIndex={-1}>{title}</h2>
         {actions !== undefined && <div class="ek-panel__actions">{actions}</div>}
         {onCollapse && (
           <IconButton

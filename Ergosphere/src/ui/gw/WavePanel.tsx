@@ -32,7 +32,7 @@ import { type WaveEngine, createWaveEngine } from './engine';
 import { angleBetween, gwExtraOf, knownHoleOf, mergerExtraOf, observerDirection, observerFromCamera, orbitAxis, strongestPair } from './model';
 import { pitchShift } from './sound-link';
 import { soundFor, type SoundView } from '../../audio/controller';
-import { type Readout, readout } from './text';
+import { type Readout, exaggerationNews, readout } from './text';
 import './gw.css';
 
 const length = (id: string, label: string, metres: number, menuLabel?: string): QuantityUnit => ({ id, label, sim: metres / SIM_LENGTH_M, ...(menuLabel ? { menuLabel } : {}) });
@@ -147,6 +147,8 @@ export function WaveView({ app, scenarios = registeredScenarios }: WaveViewProps
   const [text, setText] = useState<Readout>(() => read(app, engine, known));
   const textKey = useRef('');
   const [display, setDisplay] = useState<string | null>(null);
+  const decade = useRef<number | null>(null);
+  const [decadeLine, setDecadeLine] = useState('');
   const [distUnit, setDistUnit] = useState('Mpc');
   const [skip, setSkip] = useState('5');
   const [remnantOpen, setRemnantOpen] = useState(true);
@@ -166,6 +168,11 @@ export function WaveView({ app, scenarios = registeredScenarios }: WaveViewProps
       const key = JSON.stringify([next.status, next.rows, next.remnant, next.summary]);
       if (key !== textKey.current) { textKey.current = key; setText(next); }
       setDisplay(displayText(app));
+      // Rev 5: a line for screen readers only when the factor reaches another power of ten.
+      const d = waveDisplay;
+      const news = d.active && (d.grid || d.slice) ? exaggerationNews(decade.current, d.exaggeration, d.manual) : { decade: null, line: null };
+      decade.current = news.decade;
+      if (news.line) setDecadeLine(news.line);
       // For the screenshot scripts and the smoke test: what drawing the plots costs (plan T27, under 2 ms).
       root.current?.setAttribute('data-draw-ms', engine.drawMs().toFixed(3));
       root.current?.setAttribute('data-draw-parts', engine.costs().map((x) => x.toFixed(3)).join(' '));
@@ -287,7 +294,10 @@ export function WaveView({ app, scenarios = registeredScenarios }: WaveViewProps
           <Toggle label="Wave slice" hint="A plane through the orbit, coloured by the wave." checked={waves.slice} onChange={(v) => setWaves({ slice: v })} />
           <Segmented label="Slice shows" value={waves.sliceScalar} onChange={(v) => setWaves({ sliceScalar: v })} options={[{ value: 'plus', label: 'Strain h+' }, { value: 'power', label: 'Power' }]} disabled={!waves.slice} />
           <Toggle label="Automatic exaggeration" hint="Real strain is far too small to see; the displays enlarge it and print by how much." checked={waves.exaggeration === null} onChange={(v) => setWaves({ exaggeration: v ? null : manualStart() })} />
-          {display && <p class="gw-hint ek-num" role="status">{display}</p>}
+          {/* Rev 5: not a live region. It changed about twice a second through a merger (54 times
+              in 27 s, accessibility audit); what is worth hearing is said by the line below. */}
+          {display && <p class="gw-hint ek-num">{display}</p>}
+          <p class="ek-sr" role="status">{decadeLine}</p>
           {waves.exaggeration !== null && (
             <Slider label="Exaggeration" value={waves.exaggeration} min={1} max={1e24} scale="log" digits={2} valueText={(v) => `${formatNumber(v, 2, { notation: 'times' })} times`} onChange={(v) => setWaves({ exaggeration: v })} />
           )}

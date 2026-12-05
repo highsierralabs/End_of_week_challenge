@@ -153,3 +153,23 @@ export function readout(input: ReadoutInput): Readout {
   else if (finished) parts.push('the merger is over');
   return { status, idle, rows, remnant, summary: `${parts.join(', ')}.`, live };
 }
+
+/** How far past a power of ten the factor must go before a new one is announced (Rev 5): no chatter at 99 and 101. */
+const DECADE_MARGIN = 0.05;
+
+/**
+ * What the wave panel says aloud about the displays' exaggeration (Rev 5, accessibility audit):
+ * a line only when the automatic factor moves into another power of ten, by a little margin, and
+ * nothing while the visitor sets it by hand (the slider speaks for itself then). `before` is the
+ * power of ten last announced, null at the start. Returns the power to remember and the line.
+ */
+export function exaggerationNews(before: number | null, factor: number, manual: boolean): { readonly decade: number | null; readonly line: string | null } {
+  if (!Number.isFinite(factor) || !(factor >= 1)) return { decade: null, line: null };
+  const log = Math.log10(factor);
+  if (before === null) return { decade: Math.floor(log), line: null };
+  if (log >= before + 1 + DECADE_MARGIN || log < before - DECADE_MARGIN) {
+    const decade = Math.floor(log);
+    return { decade, line: manual ? null : `Strain now shown at least ${formatNumber(10 ** decade, 2, { notation: 'times' })} times larger.` };
+  }
+  return { decade: before, line: null };
+}

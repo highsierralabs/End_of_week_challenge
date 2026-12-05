@@ -5,6 +5,7 @@
 // eye. A Toggle is a switch (role "switch"), on or off at once; a Button with `pressed` is a
 // toggle button, for a mode that stays down (orbit, fly).
 import { type ComponentChildren } from 'preact';
+import { useId } from 'preact/hooks';
 import { type IconName, Icon } from './icons';
 import { Tooltip } from './Tooltip';
 import { cx } from './util';
@@ -93,15 +94,20 @@ export interface ToggleProps {
   class?: string;
 }
 
-/** An on or off switch with its label; the whole row is the target. */
+/**
+ * An on or off switch with its label; the whole row is the target. Rev 6: its name is the label
+ * alone and the hint is its description (before, the name ran the two together: "Keep
+ * throwingOff: the tool stands down...").
+ */
 export function Toggle({ checked, onChange, label, hint, adornment, disabled, class: cls }: ToggleProps) {
+  const id = useId();
   return (
-    <button type="button" role="switch" class={cx('ek-switch', cls)} aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}>
+    <button type="button" role="switch" class={cx('ek-switch', cls)} aria-checked={checked} aria-labelledby={`${id}-l`} aria-describedby={hint ? `${id}-h` : undefined} disabled={disabled} onClick={() => onChange(!checked)}>
       <span class="ek-switch__track" aria-hidden="true"><span class="ek-switch__thumb" /></span>
       {adornment !== undefined && <span class="ek-switch__adorn">{adornment}</span>}
       <span class="ek-switch__text">
-        <span class="ek-switch__label">{label}</span>
-        {hint && <span class="ek-switch__hint">{hint}</span>}
+        <span id={`${id}-l`} class="ek-switch__label">{label}</span>
+        {hint && <span id={`${id}-h`} class="ek-switch__hint">{hint}</span>}
       </span>
     </button>
   );

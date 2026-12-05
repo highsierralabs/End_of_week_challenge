@@ -219,3 +219,18 @@
   justify-items: end;
   transform: translateX(-100%);
 }
+/*
+ * Forced colours (Rev 4): every mark of the strip is a small box drawn by its background, which
+ * the browser drops there, so the strip lost all its marks. They take the theme's system colours
+ * instead: the line and ticks in the text colour, the chosen hole in Highlight.
+ */
+@media (forced-colors: active) {
+  .ct-strip { forced-color-adjust: none; color: CanvasText; }
+  .ct-strip__axis,
+  .ct-strip__decade,
+  .ct-strip__hole,
+  .ct-strip__stem { background: CanvasText; }
+  .ct-strip__hole--chosen { background: Highlight; }
+  .ct-strip__name { color: Highlight; }
+  .ct-strip__ref { color: CanvasText; }
+}

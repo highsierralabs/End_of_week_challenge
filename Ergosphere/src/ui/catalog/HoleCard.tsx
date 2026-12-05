@@ -12,9 +12,14 @@ import { Citations } from '../notes/body';
 import { type HoleCard, type ValueRow } from './cards';
 import { STATUS_MEANING } from './measured';
 
-/** One value: what it is, the value, its status, where it is from, and (behind the expander) the data's note. */
+/**
+ * One value: what it is, the value, its status, where it is from, and (behind the expander) the
+ * data's note. Rev 4: the source is a link only inside "All values and sources" (`detail`). In
+ * the headline rows it is the same words as plain text, so a card costs two presses of Tab, not
+ * five, and the catalog is no longer a run of about 220 before the panels on the right.
+ */
 function MeasuredRow({ row, detail = false }: { row: ValueRow; detail?: boolean }) {
-  const href = safeHref(row.href);
+  const href = detail ? safeHref(row.href) : null;
   return (
     <div class="ek-data__row ct-row">
       <dt class="ek-data__label">{row.label}</dt>

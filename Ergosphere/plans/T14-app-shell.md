@@ -384,3 +384,40 @@ Reported, not done (other owners' paths): `src/camera/index.ts` imports `rigs` f
 Boot calls `linkCapture({ canvas, gfx, pipeline, post })` so the photo panel can take tiled
 stills, and the shell reads `?embed=1` to show one scene with minimal chrome
 (`src/capture/EmbedChrome.tsx`, loaded lazily).
+
+## Rev 7 (2026-12-05): accessibility audit (focus, regions, reflow, labels)
+
+- **Focus that has nowhere to go** (WCAG 2.4.3). `src/ui/shell/focus.ts` (new): a guard watches
+  for the element with the focus leaving the page and, only when the body is left holding it,
+  puts it on the tab that opened the panel (Close Catalog, Escape on a sheet), the new view's
+  first heading in the same panel (a mission opened, Start, the result card, Launch a ship here)
+  or the tool's button (Escape with the Throw palette up). The choice is the pure `rescuePlan`.
+  Panels carry `data-panel-id` (kit `Panel` `marks`), their tabs `data-panel-tab`, a tool's
+  palette `data-tool-id`. Checked in Chromium and Firefox on the built site
+  (`shots/a11yfix/v-focus.mjs`): every action of the audit now lands on a named control or heading.
+- **Regions** (WCAG 2.4.1). F6 and Shift+F6 walk the top bar, each rail and panel, the middle,
+  a sheet, the foot and the picture (`focusRegion`, `REGION_SELECTORS`; `keys.ts` actions
+  `next-region`, `prev-region`, also from a text field). Each docked panel starts with a
+  "Skip past <title> (F6)" button, shown only while focused. The Help sheet lists F6.
+- **Escape** keeps closing only a dialog, a sheet on a narrow window, or a tool: the side panels
+  of a wide window are not on top of anything. The Help text now says so.
+- **Reflow at 400 percent** (320 by 256, WCAG 1.4.10): below 421 px tall the top bar stays one
+  row, the time bar drops its second line, the tab bar shows icons only (names stay as labels)
+  and scrolls; below 301 px with a sheet up the time bar steps aside (`.eg-bars[data-sheet]`).
+  The Editor sheet's body went from 24 to 140 px; no control is left off screen.
+- **Phone tabs**: each bottom tab is at least `--eg-tab-min` (the 40 px hit plus 16) wide and the
+  bar scrolls sideways, centred by auto margins; at 412 px no target is under 40 px.
+- **Names on the picture** (WCAG 1.4.3): a solid pill of `--c-panel-solid` behind the full text
+  colour, 15.5 to 1 measured on TON 618's disk (was 1.69 to 1).
+- **Forced colours**: an open panel's tab is a Highlight fill; names on the picture get a border.
+- Tests: `tests/ui/shell/focus.test.ts` (new, 11), `tests/app/keys.test.ts` (F6, the Escape text).
+  `npm run check:task -- T14`: PASS (10 files, 128 tests).
+
+Decision log of Rev 7:
+
+- 2026-12-05 (Rev 7). The focus guard is one mutation observer on the body, acting only when the remembered element has left the page and the body holds the focus; views that place the focus themselves do it first (layout effects, the tour's own effect), so it never fights them.
+- 2026-12-05 (Rev 7). A blur onto nothing (a press on empty panel space) forgets the element, so its later removal does not pull the focus back.
+- 2026-12-05 (Rev 7). Escape still leaves the side panels of a wide window alone (the layout tests' rule); the Help text was the defect, and it was changed instead of the behaviour.
+- 2026-12-05 (Rev 7). F6 lands on a panel's title (tabindex -1), so a screen reader names the panel; elsewhere on the first control.
+- 2026-12-05 (Rev 7). The skip button is the panel's first content, not a link at the top of the page: the long run is inside the catalog, and the first Tab of the page already reaches the picture and the bar.
+- 2026-12-05 (Rev 7). Labels keep 4 px padding: `src/app/pick.ts` counts 8 px in a name's width.

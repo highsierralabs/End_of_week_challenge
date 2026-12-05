@@ -251,3 +251,13 @@ holds the thing; there is no barrel.
 - 2026-12-05. Rev 2: direction and boundness decide capture below the critical angular momentum; the radial direction is rel . vel (exact without spin, a^2/(2r) off with it).
 - 2026-12-05. Rev 3: a thrown star starts at three tidal radii of the hole, moved straight out in the working plane, not refused: the visitor still gets the throw they aimed, from where it can begin whole.
 - 2026-12-05. Rev 3: the read-out box anchors on the pointer when the body is off the canvas or hidden under a panel, and avoids the kit's panels and the shell's boxes by their class names (`.ek-panel`, `.eg-box`, `.eg-title`, `.eg-caption`).
+
+### Rev 4 (2026-12-05): one announcement per throw (accessibility audit)
+
+- The palette's status line is no longer a live region: every notice also goes to the app's
+  caption (`session.ts` `say`), which is, so each throw was read twice. The line still shows.
+- `npm run check:task -- T20`: PASS (7 files, 111 tests).
+
+Decision log of Rev 4:
+
+- 2026-12-05 (Rev 4). The caption was kept as the one voice, not the palette line: the palette goes away when the tool stands down after a throw, the caption does not.

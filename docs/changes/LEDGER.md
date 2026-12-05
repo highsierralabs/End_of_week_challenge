@@ -404,3 +404,4 @@
 | EOWC-CHG-20261205-214 | Add four Go deeper branches to the Ergosphere tour (spin, how we found them, time, eating), each ending with a related mission. |
 | EOWC-DOC-20261205-215 | Measure Ergosphere per pass at each tier with a performance script, and record the results and recommendations. |
 | EOWC-FIX-20261205-216 | Give the Ergosphere desktop tier 8,192 fluid particles so a disruption keeps pace (CCR-12). |
+| EOWC-FIX-20261205-217 | Fix Ergosphere accessibility: focus kept after closing and leaving views, a quiet waves panel, reflow at 400% zoom, forced colours, a skip control, readable labels, wider phone tabs, and orbit trails in Firefox. |

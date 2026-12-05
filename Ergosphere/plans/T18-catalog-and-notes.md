@@ -221,3 +221,17 @@ apart (ASASSN-14li, AT2018hyz). `tests/ui/catalog/cards.test.ts` failed 6 tests.
 
 A merger whose lighter body the source calls a likely neutron star (GW200105, GW200115) labels
 its rows "the neutron star", not "the second hole".
+
+## Rev 4 (2026-12-05): accessibility audit (Tab run, forced colours)
+
+- **Tab run** (WCAG 2.4.1): a card's headline rows show their source as plain text; the links are
+  inside "All values and sources" only. The catalog's Tab stops went from about 219 to 141 (67
+  cards: Open and the disclosure each, the search, the menu, the shell's skip button). The shell's
+  F6 and skip button (T14 Rev 7) cover the rest.
+- **Forced colours**: the size strip's line, ticks, marks and stems are drawn in CanvasText and the
+  chosen hole in Highlight, with `forced-color-adjust: none` (`catalog.css`); before, they vanished.
+- `npm run check:task -- T18`: PASS (7 files, 152 tests).
+
+Decision log of Rev 4:
+
+- 2026-12-05 (Rev 4). Headline rows keep the citation's words, so a reader still sees where a number is from at a glance; only the link moved into the disclosure, where every source is listed anyway.

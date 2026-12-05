@@ -11,7 +11,7 @@
 // The picture takes the focus when it is pressed (plan T11), which is what gives space back to
 // the time bar after a visitor has used a panel.
 
-export type ShortcutAction = 'toggle-play' | 'step' | 'warp-down' | 'warp-up' | 'focus-selection' | 'close-top' | 'help' | 'undo' | 'redo' | 'next-rig' | 'toggle-inside';
+export type ShortcutAction = 'toggle-play' | 'step' | 'warp-down' | 'warp-up' | 'focus-selection' | 'close-top' | 'help' | 'undo' | 'redo' | 'next-rig' | 'toggle-inside' | 'next-region' | 'prev-region';
 
 /** What holds the keyboard focus, as far as shortcuts care. */
 export type FocusKind = 'none' | 'text' | 'control';
@@ -29,6 +29,8 @@ export interface KeyLike {
 
 /** The action a key press asks for, or null when it is not a shortcut here and now. */
 export function shortcutFor(key: KeyLike, focus: FocusKind): ShortcutAction | null {
+  // Rev 7: F6 moves between the parts of the page from anywhere, a text field too: it types nothing.
+  if (key.key === 'F6' && !key.ctrl && !key.meta && !key.alt) return key.shift ? 'prev-region' : 'next-region';
   if (focus === 'text') return null;
   if (key.alt) return null;
   if (key.ctrl || key.meta) {
@@ -91,6 +93,9 @@ export const APP_KEYS: readonly { readonly keys: string; readonly does: string }
   { keys: 'V', does: 'Next camera: orbit, fly, and the ship when there is one' },
   { keys: 'Ctrl Z', does: 'Undo the last change' },
   { keys: 'Ctrl Shift Z', does: 'Redo' },
-  { keys: 'Esc', does: 'Close the sheet or dialog on top, or put down a tool' },
+  // Rev 7: what Escape really does. On a wide window the panels at the sides are not on top of
+  // anything and stay; the Help sheet said they closed (accessibility audit).
+  { keys: 'Esc', does: 'Close the dialog on top, or the sheet on a narrow window, or put down a tool' },
+  { keys: 'F6', does: 'Go to the next part of the page: bar, panels, time bar, picture (Shift F6: back)' },
   { keys: '?', does: 'Show this list' },
 ];

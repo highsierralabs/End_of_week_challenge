@@ -273,3 +273,20 @@ Decision log of Rev 4:
 Decision log of Rev 5:
 
 - 2026-12-05 (Rev 5). An overflow is an error that keeps the last valid value, not a clamp to the field's `max`: most fields have no `max`, and Infinity is a typing mistake.
+
+## Rev 6 (2026-12-05): accessibility audit (forced colours, switch names, focus targets)
+
+- **Forced colours** (WCAG 1.4.11): a pressed button, a chosen segment and tab take a Highlight
+  fill with HighlightText; a switch's track and thumb, a slider's track, fill and thumb and the
+  progress line use system colours with `forced-color-adjust: none` (`controls.css`, `panel.css`).
+  Seen in Chromium with forced colours on: Orbit, Throw and the open tab now stand out.
+- **Switch names**: `Toggle` is named by its label (`aria-labelledby`) and described by its hint
+  (`aria-describedby`); before, its name ran the two together.
+- **Focus targets**: a `Panel`'s title has `tabindex="-1"` and `[tabindex="-1"]:focus-visible`
+  draws the focus ring; `Panel` takes `marks` (data attributes) so the shell can find a frame.
+- Tests: `tests/ui/kit/theme.test.ts` (forced-colour rules present). `npm run check:task -- T12`:
+  PASS (3 files, 82 tests).
+
+Decision log of Rev 6:
+
+- 2026-12-05 (Rev 6). System colour keywords (Highlight, Canvas, CanvasText, GrayText) are allowed in the kit's sheets inside forced-colours blocks: they are the visitor's theme, not our palette, and the token test only forbids literal colours.

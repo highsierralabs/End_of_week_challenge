@@ -183,6 +183,19 @@ describe('the kit stylesheets', () => {
     expect(/--hit:\s*40px;/.test(coarse![1]!)).toBe(true);
   });
 
+  it('show every chosen state in forced colours too, where backgrounds and shadows are dropped (Rev 6)', () => {
+    // An accessibility audit, Windows contrast theme: a pressed Throw, the chosen Orbit and the
+    // switches' thumbs all looked like the others, because each was drawn by a fill or a shadow.
+    const body = css('controls.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const forced = /@media \(forced-colors: active\)\s*\{([\s\S]*)\}\s*$/.exec(body);
+    expect(forced).not.toBeNull();
+    for (const sel of ['.ek-btn[aria-pressed="true"]', '.ek-seg__item[aria-checked="true"]', '.ek-tabs__tab[aria-selected="true"]', '.ek-switch[aria-checked="true"] .ek-switch__thumb', '.ek-slider__fill']) {
+      expect(forced![1], sel).toContain(sel);
+    }
+    expect(forced![1]).toMatch(/Highlight/);
+    expect(css('panel.css')).toMatch(/@media \(forced-colors: active\)[\s\S]*\.ek-progress__bar/);
+  });
+
   it('leave only opacity to change when the visitor asked for less motion', () => {
     expect(theme).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*transition-property: opacity !important/);
     expect(theme).toMatch(/:root\[data-reduced-motion="true"\] \*[\s\S]*transition-property: opacity !important/);

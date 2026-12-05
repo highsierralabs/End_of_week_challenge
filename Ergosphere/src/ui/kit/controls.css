@@ -533,3 +533,37 @@
   font-size: var(--fs-xs);
   line-height: var(--lh-tight);
 }
+
+/* Rev 6: an element the app moves the focus to that Tab does not reach (a heading). */
+[tabindex="-1"]:focus-visible {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: var(--rule-w);
+}
+
+/*
+ * Forced colours (Windows contrast themes), Rev 6. The browser drops backgrounds and shadows
+ * there, which is how a pressed button, a chosen segment or tab and a switch's thumb are shown
+ * above. Each chosen state takes the system's Highlight instead, as a fill with its own text
+ * colour, and keeps it with forced-color-adjust so the theme's colours, not ours, are used.
+ * System colour keywords are the one exception to the tokens rule: they are the theme's.
+ */
+@media (forced-colors: active) {
+  .ek-btn[aria-pressed="true"],
+  .ek-seg__item[aria-checked="true"],
+  .ek-tabs__tab[aria-selected="true"] {
+    forced-color-adjust: none;
+    border: var(--rule-w) solid Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .ek-switch__track { forced-color-adjust: none; border-color: CanvasText; background: Canvas; }
+  .ek-switch__thumb { forced-color-adjust: none; background: CanvasText; }
+  .ek-switch[aria-checked="true"] .ek-switch__track { border-color: Highlight; }
+  .ek-switch[aria-checked="true"] .ek-switch__thumb { background: Highlight; }
+  .ek-switch:disabled .ek-switch__track { border-color: GrayText; }
+  .ek-switch:disabled .ek-switch__thumb { background: GrayText; }
+  .ek-slider__track { forced-color-adjust: none; background: Canvas; box-shadow: inset 0 0 0 var(--rule-w) CanvasText; }
+  .ek-slider__fill { forced-color-adjust: none; background: Highlight; }
+  .ek-slider__thumb { forced-color-adjust: none; border-color: Canvas; background: CanvasText; }
+  .ek-slider:focus-visible .ek-slider__thumb { outline-color: Highlight; }
+}

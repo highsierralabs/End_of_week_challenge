@@ -378,3 +378,23 @@ Decision log of Rev 4:
 - 2026-12-05 (Rev 4). Long paths are cut by true distance from the body, not by a fade per vertex: Cygnus X-1's orbit has its vertices 2e5 sim lengths apart against a view of 2,544, so a per-vertex fade left the line bright across the screen.
 - 2026-12-05 (Rev 4). An open path is scaled by its own distance from the primary: the planets the intruder swings by have hyperbolic osculating orbits about it whose arms ran across the whole view.
 - 2026-12-05 (Rev 4). A planet marker is a filled dot, drawn as a circle stroked as wide as its radius with the line batch (no new geometry).
+
+### Rev 5 (2026-12-05): trails missing in Firefox (accessibility audit, finding 9)
+
+- **Cause, measured.** Not a GL feature: in Firefox the trails program drew with no GL error and
+  showed when its fragment output was forced. Counting `Trail.clear` calls showed every trail
+  restarted at every frame: the worker's recorded point and the snapshot's position of the same
+  instant differ by about 1e-4 to 5e-3 sim lengths in GW150914, and a step at zero elapsed time
+  was read as a jump faster than light. Chromium, drawing many more frames, kept about 95
+  segments; Firefox, at about two frames a second headless, kept 2 to 12.
+- **Fix** (`trails.ts`): the allowance for a step is light's reach plus rounding plus the
+  trail's own tolerance (half a pixel at the body). After the fix Firefox draws 400 and more
+  segments at the audit's moment (t about 95,600), and its picture matches Chromium's
+  (`shots/a11yfix/out/crop-s17-firefox.png`, `crop-s17-chromium.png`).
+- Test: `tests/render/bodies/trails.test.ts` (two sources of one instant a little apart; an edit
+  at a standing time still restarts). `npm run check:task -- T16`: PASS (8 files, 82 tests).
+
+Decision log of Rev 5:
+
+- 2026-12-05 (Rev 5). A step within the tolerance is not an edit at any elapsed time, including zero; an edit while paused moves a body much farther than half a pixel and still restarts its trail.
+- 2026-12-05 (Rev 5). Why the two sources disagree at one instant is upstream (the trail recorder against the snapshot, plan T08); reported, not changed here.

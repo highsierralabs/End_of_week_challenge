@@ -105,7 +105,28 @@ describe('focusKindOf', () => {
 describe('the shortcut sheet', () => {
   it('lists every action once', () => {
     expect(new Set(APP_KEYS.map((k) => k.keys)).size).toBe(APP_KEYS.length);
-    // Eight of the first version, plus V (Rev 2). I stays in the camera's own list (plan T11), whose text still fits.
-    expect(APP_KEYS.length).toBe(9);
+    // Eight of the first version, plus V (Rev 2) and F6 (Rev 7). I stays in the camera's own list (plan T11), whose text still fits.
+    expect(APP_KEYS.length).toBe(10);
+  });
+
+  it('says what Escape does on a wide window, where the side panels stay (Rev 7)', () => {
+    const esc = APP_KEYS.find((k) => k.keys === 'Esc')!;
+    expect(esc.does).toMatch(/sheet on a narrow window/);
+    expect(APP_KEYS.some((k) => k.keys === 'F6')).toBe(true);
+  });
+});
+
+describe('F6 (Rev 7, accessibility audit)', () => {
+  it('moves between the parts of the page from anywhere, a text field too', () => {
+    for (const focus of ['none', 'control', 'text'] as const) {
+      expect(shortcutFor(key('F6', 'F6'), focus)).toBe('next-region');
+      expect(shortcutFor(key('F6', 'F6', { shift: true }), focus)).toBe('prev-region');
+    }
+  });
+
+  it('leaves Ctrl, Alt and the command key with F6 to the browser', () => {
+    expect(shortcutFor(key('F6', 'F6', { ctrl: true }), 'none')).toBeNull();
+    expect(shortcutFor(key('F6', 'F6', { alt: true }), 'none')).toBeNull();
+    expect(shortcutFor(key('F6', 'F6', { meta: true }), 'none')).toBeNull();
   });
 });

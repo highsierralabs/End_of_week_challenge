@@ -23,6 +23,7 @@ import { ToastHost } from '../kit/Toast';
 import { cx, useReadable } from '../kit/util';
 import '../kit/theme.css';
 import { ShellDialogs } from './Dialogs';
+import { focusRegion, installFocusGuard } from './focus';
 import { isOpen } from './layout';
 import { lazyView } from './lazy';
 import { TimeBar } from './TimeBar';
@@ -94,9 +95,25 @@ function DockedPanel({ shell, def, fold }: { readonly shell: ShellContext; reado
       collapsed={folded}
       onCollapse={fold?.set}
       onClose={() => shell.panel({ type: 'close', id: def.id })}
+      // Rev 7: the focus guard finds the frame, and the tab that opened it, by this id.
+      marks={{ 'panel-id': def.id }}
     >
+      <SkipPast title={def.title} />
       <PanelContent def={def} app={shell.app} />
     </Panel>
+  );
+}
+
+/**
+ * Rev 7 (accessibility audit, WCAG 2.4.1): a button at the head of every panel's content, shown
+ * only while it has the focus, that jumps to the next part of the page as F6 does. The catalog
+ * alone was about 220 presses of Tab before the panels on the right.
+ */
+function SkipPast({ title }: { readonly title: string }) {
+  return (
+    <button type="button" class="eg-skip" onClick={(e) => { focusRegion(false, e.currentTarget); }}>
+      Skip past {title} (F6)
+    </button>
   );
 }
 
@@ -109,7 +126,7 @@ function useFolds(): (id: string) => { readonly folded: boolean; readonly set: (
 function PanelTab({ shell, def }: { readonly shell: ShellContext; readonly def: PanelDef }) {
   const open = isOpen(shell.layout.value, def.id, shell.narrow.value);
   return (
-    <button type="button" class="eg-tabbtn" aria-pressed={open} aria-label={open ? `Hide ${def.title}` : `Show ${def.title}`} onClick={() => shell.panel({ type: 'toggle', id: def.id })}>
+    <button type="button" class="eg-tabbtn" data-panel-tab={def.id} aria-pressed={open} aria-label={open ? `Hide ${def.title}` : `Show ${def.title}`} onClick={() => shell.panel({ type: 'toggle', id: def.id })}>
       <Icon name={def.icon ?? 'layers'} />
       <span class="eg-tabbtn__text">{def.title}</span>
     </button>
@@ -323,12 +340,33 @@ function useShortcuts(shell: ShellContext): void {
           if (shell.activeTool.peek() !== null) shell.setTool(null);
           else shell.panel({ type: 'close-top' });
           break;
+        case 'next-region':
+        case 'prev-region':
+          focusRegion(action === 'prev-region');
+          break;
       }
       ev.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [shell]);
+}
+
+/**
+ * Rev 7 (accessibility audit, WCAG 2.4.3): when what had the focus goes (a closed panel, a
+ * mission's card replaced by the next, a palette put down), the focus goes to the tab that opened
+ * the panel, the new view's heading, or the tool's button, instead of falling to the page's body.
+ */
+function useFocusGuard(shell: ShellContext): void {
+  useEffect(() => installFocusGuard((id) => {
+    const tool = shell.tools.find((t) => t.id === id);
+    if (!tool) return null;
+    for (const b of Array.from(document.querySelectorAll<HTMLElement>('[role="group"][aria-label="Tools"] button'))) {
+      const name = b.getAttribute('aria-label') ?? b.textContent?.trim();
+      if (name === tool.title && b.getClientRects().length > 0) return b;
+    }
+    return null;
+  }), [shell]);
 }
 
 /**
@@ -398,6 +436,8 @@ function ToolPalette({ shell, narrow }: { readonly shell: ShellContext; readonly
       collapsed={narrow && folded}
       onCollapse={narrow ? setFolded : undefined}
       onClose={() => shell.setTool(null)}
+      // Rev 7: when the palette goes, the focus guard gives the focus to this tool's button.
+      marks={{ 'tool-id': def.id }}
     >
       {h(def.palette as FunctionComponent<{ readonly app: AppServices }>, { app: shell.app })}
     </Panel>
@@ -411,6 +451,7 @@ function ShellView({ shell }: { readonly shell: ShellContext }) {
   const bars = useBarsHeight(shell);
   const labelHost = useCallback((el: HTMLElement | null) => shell.setLabelHost(el), [shell]);
   useShortcuts(shell);
+  useFocusGuard(shell);
 
   const docked = shell.panels.filter((p) => p.dock !== 'modal');
   const sheet = narrow ? docked.find((p) => p.id === layout.sheet) : undefined;
@@ -458,7 +499,7 @@ function ShellView({ shell }: { readonly shell: ShellContext }) {
           <div class="eg-caption" role="status" aria-live="polite">{shell.caption.value}</div>
           {bottom && <DockedPanel key={bottom.id} shell={shell} def={bottom} fold={foldOf(bottom.id)} />}
           {sheet && sheetFolded && <DockedPanel key={`folded-${sheet.id}`} shell={shell} def={sheet} fold={foldOf(sheet.id)} />}
-          <div class="eg-bars" ref={bars}>
+          <div class="eg-bars" ref={bars} data-sheet={sheet && !sheetFolded ? 'true' : 'false'}>
             <TimeBar shell={shell} />
             {bottomTabs.length > 0 && (
               <nav class="eg-box eg-tabs" aria-label="Panels">

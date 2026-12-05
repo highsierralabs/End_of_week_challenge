@@ -14,6 +14,8 @@
 :root {
   /* Width of a rail tab and height of the bottom tab bar's tabs. */
   --eg-tab: calc(var(--ctl-h) + var(--sp-7));
+  /* Least width of a tab in the bottom tab bar (Rev 7): a finger's 40 px and a little more. */
+  --eg-tab-min: calc(var(--hit) + var(--sp-6));
   --eg-gap: var(--sp-4);
   /* Height of a line of label text; src/app/pick.ts lays names out with the same number. */
   --eg-label-h: 16px;
@@ -73,18 +75,27 @@ body {
   overflow: hidden;
   pointer-events: none;
 }
+/*
+ * Rev 7 (accessibility audit, WCAG 1.4.3): each name sits on a solid dark pill. With only a
+ * glow behind it, "TON 618" in the dim text colour measured 1.69 to 1 against the bright disk.
+ * The pill is the panels' solid ground and the text the full text colour, which the theme's test
+ * holds at 4.5 to 1 and more on that ground whatever the picture does behind.
+ */
 .eg-label {
   position: absolute;
   top: 0;
   left: 0;
+  box-sizing: border-box;
   height: var(--eg-label-h);
+  /* src/app/pick.ts counts 8 px of padding in a name's width (LABEL_CHAR_PX). */
   padding: 0 var(--sp-2);
-  color: var(--c-text-dim);
+  border-radius: var(--r-round);
+  background: var(--c-panel-solid);
+  color: var(--c-text);
   font-size: var(--fs-xs);
   line-height: var(--eg-label-h);
   letter-spacing: var(--tracking-label);
   white-space: nowrap;
-  text-shadow: 0 0 var(--sp-2) var(--c-ground), 0 0 var(--sp-1) var(--c-ground);
   will-change: transform;
 }
 .eg-label[hidden] { display: none; }
@@ -416,12 +427,55 @@ body {
   white-space: nowrap;
 }
 .eg-time__sub--short { color: var(--c-accent-strong); }
+/*
+ * The tab bar. Rev 7 (accessibility audit): every tab keeps at least --eg-tab-min across, more
+ * than the 40 px a finger is promised, and when they do not all fit the bar scrolls sideways
+ * instead of squeezing them (at 412 px six of ten were 31 to 38 px wide).
+ */
 .eg-tabs {
   align-self: stretch;
-  justify-content: space-around;
+  /* Centred by auto margins, not space-around, which would push the first tabs out of reach to the left once the bar overflows. */
+  justify-content: flex-start;
   gap: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-edge) transparent;
 }
-.eg-tabs .eg-tabbtn { flex: 1 1 0; width: auto; max-width: calc(var(--eg-tab) * 2.5); }
+.eg-tabs .eg-tabbtn { flex: 1 0 auto; width: auto; min-width: var(--eg-tab-min); max-width: calc(var(--eg-tab) * 2.5); }
+.eg-tabs > .eg-tabbtn:first-child { margin-left: auto; }
+.eg-tabs > .eg-tabbtn:last-child { margin-right: auto; }
+
+/* Rev 7: shown only while it has the focus; see SkipPast in Shell.tsx. */
+.eg-skip {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.eg-skip:focus {
+  position: static;
+  width: auto;
+  height: auto;
+  min-height: var(--ctl-h);
+  padding: var(--sp-2) var(--sp-5);
+  overflow: visible;
+  clip-path: none;
+  border: var(--rule-w) solid var(--c-focus);
+  border-radius: var(--r-2);
+  background: var(--c-raise);
+  color: var(--c-text);
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+.eg-skip:focus-visible { outline: var(--focus-w) solid var(--c-focus); outline-offset: var(--rule-w); }
 
 /* The camera switch and the tools on a phone: over the picture, above the bars. */
 .eg-float {
@@ -595,4 +649,37 @@ body {
     white-space: normal;
     overflow-wrap: anywhere;
   }
+}
+
+/*
+ * A short narrow window (Rev 7, accessibility audit, WCAG 1.4.10): at 400 percent zoom a laptop
+ * window is about 320 by 256 CSS px, and the top bar, the time bar and the tab bar left an open
+ * sheet a body 24 px tall. Here the bars fold to one line each: the top bar keeps the scene's
+ * name on the buttons' row, the time bar drops its second line, the tabs show their icons only
+ * (each keeps its name, "Show Editor", as its label) and the tab bar scrolls.
+ */
+@media (max-height: 420px) and (max-width: 899px), (max-height: 420px) and (pointer: coarse) {
+  .eg-top { flex-wrap: nowrap; padding: var(--sp-2) var(--sp-3); }
+  .eg-title { flex: 0 1 auto; min-height: 0; }
+  .eg-scene { display: block; white-space: nowrap; }
+  .eg-time { padding-top: 0; padding-bottom: 0; }
+  .eg-time__sub:not(.eg-time__sub--short) { display: none; }
+  .eg-tabs .eg-tabbtn { min-height: var(--hit); max-width: none; padding: var(--sp-1); }
+  .eg-tabs .eg-tabbtn__text { display: none; }
+}
+/* Shorter still, with a sheet up: the time bar steps aside for the sheet (the space bar still plays and pauses). */
+@media (max-height: 300px) and (max-width: 899px), (max-height: 300px) and (pointer: coarse) {
+  .eg-bars[data-sheet="true"] .eg-time { display: none; }
+}
+
+/* Forced colours (Rev 7): an open panel's tab is shown by its fill, which the browser drops there. */
+@media (forced-colors: active) {
+  .eg-tabbtn[aria-pressed="true"] {
+    forced-color-adjust: none;
+    outline: var(--focus-w) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-w));
+    background: Highlight;
+    color: HighlightText;
+  }
+  .eg-label { border: var(--rule-w) solid CanvasText; }
 }

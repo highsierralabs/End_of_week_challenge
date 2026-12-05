@@ -7,7 +7,7 @@
 // change made to the app for a shot (paused time, a locked exposure, the hidden interface) is
 // undone in a `finally` or an effect's cleanup, whatever happens to the shot.
 import { createPortal } from 'preact/compat';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { type Scene } from '../contracts/scene';
 import { type AppServices, type Readable } from '../contracts/ui';
@@ -272,6 +272,7 @@ export function CaptureView({ app }: { readonly app: AppServices }) {
   const on = photoMode.value;
   const now = busy.value;
   const modeButton = useRef<HTMLDivElement>(null);
+  const clipButton = useRef<HTMLDivElement>(null);
   const view = viewSize();
   const clips = useMemo(() => clipSizes(view.width, view.height), [view.width, view.height]);
   const size = sizes.find((s) => s.id === sizeId && s.available) ?? sizes.find((s) => s.available) ?? sizes[0]!;
@@ -280,10 +281,27 @@ export function CaptureView({ app }: { readonly app: AppServices }) {
 
   // The interface is hidden while photo mode is on or a clip records with it hidden, and the
   // exposure is held at the screen's for as long as photo mode lasts.
-  useEffect(() => {
+  // Rev 2: a layout effect, so the mark is gone before the focus is put back below (a control
+  // under the hidden interface cannot take the focus).
+  useLayoutEffect(() => {
     if (!hidden) return undefined;
     document.documentElement.dataset.egPhoto = '';
     return () => { delete document.documentElement.dataset.egPhoto; };
+  }, [hidden]);
+  // Rev 2 (accessibility audit): when the interface comes back, the focus goes back to the button
+  // that hid it, Photo mode or Record clip. Before, Escape out of photo mode left it on the page's
+  // body, and a keyboard user had to start again from the top.
+  const hiddenBy = useRef<'photo' | 'clip'>('photo');
+  if (hidden) hiddenBy.current = on ? 'photo' : 'clip';
+  const returnFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (hidden) return;
+    const a = document.activeElement;
+    const lost = !a || a === document.body || !a.isConnected;
+    if (!returnFocus.current && !lost) return;
+    returnFocus.current = false;
+    const row = hiddenBy.current === 'photo' ? modeButton.current : clipButton.current;
+    row?.querySelector<HTMLElement>('button')?.focus();
   }, [hidden]);
   useEffect(() => {
     const h = captureHost.peek();
@@ -297,16 +315,16 @@ export function CaptureView({ app }: { readonly app: AppServices }) {
       if (ev.key !== 'Escape') return;
       ev.preventDefault();
       if (busy.peek() !== null) stopCurrent?.abort();
-      else photoMode.value = false;
+      else leave();
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
   }, [hidden]);
-  // Leaving photo mode puts the keyboard back on the button that entered it.
-  const leave = (): void => {
+  // Leaving photo mode puts the keyboard back on the button that entered it (the layout effect above).
+  function leave(): void {
+    returnFocus.current = true;
     photoMode.value = false;
-    setTimeout(() => modeButton.current?.querySelector<HTMLElement>('button')?.focus(), 0);
-  };
+  }
   // The panel going away ends photo mode.
   useEffect(() => () => { photoMode.value = false; }, []);
 
@@ -316,7 +334,8 @@ export function CaptureView({ app }: { readonly app: AppServices }) {
     <div class="eg-capture">
       <PanelSection title="Photo">
         {!host && <p class="eg-capture__note eg-capture__note--warn">Photos are not connected in this build: the app does not hand the picture to this panel yet.</p>}
-        <Select label="Size" value={size.id} onChange={setSizeId} options={sizes.map((s) => ({ value: s.id, label: s.label, disabled: !s.available }))} />
+        {/* Rev 2: "Photo size" and "Clip size", not two menus named "Size" (accessibility audit). */}
+        <Select label="Photo size" value={size.id} onChange={setSizeId} options={sizes.map((s) => ({ value: s.id, label: s.label, disabled: !s.available }))} />
         {chosen && !chosen.available && <p class="eg-capture__note">{chosen.reason}</p>}
         {sizes.filter((s) => !s.available).length > 0 && (chosen?.available ?? true) && (
           <p class="eg-capture__note">Not offered here: {sizes.filter((s) => !s.available).map((s) => s.label.split(' (')[0]).join(', ')}. {sizes.find((s) => !s.available)?.reason}</p>
@@ -332,12 +351,12 @@ export function CaptureView({ app }: { readonly app: AppServices }) {
 
       <PanelSection title="Clip">
         {!recordable && <p class="eg-capture__note eg-capture__note--warn">This browser cannot record video to a file.</p>}
-        <Select label="Size" value={clip.id} onChange={setClipId} options={clips.map((c) => ({ value: c.id, label: c.label }))} />
+        <Select label="Clip size" value={clip.id} onChange={setClipId} options={clips.map((c) => ({ value: c.id, label: c.label }))} />
         <Select label="Length" value={clipSeconds} onChange={setClipSeconds} options={CLIP_SECONDS.map((s) => ({ value: s, label: `${s} seconds` }))} />
         <Toggle checked={sound} onChange={setSound} label="Record the sound" hint="Only when sound is on." />
         <Toggle checked={hideForClip} onChange={setHideForClip} label="Hide the interface while recording" />
         <Toggle checked={holdExposure} onChange={setHoldExposure} label="Hold the exposure" hint="No brightening or dimming during the clip." />
-        <div class="eg-capture__row">
+        <div class="eg-capture__row" ref={clipButton}>
           {now === 'clip'
             ? <Button onClick={() => stopCurrent?.abort()}>Stop recording</Button>
             : <Button variant="primary" disabled={!recordable || now !== null} onClick={() => void record(app, clip.width, clip.height, Number(clipSeconds), sound, holdExposure)}>Record clip</Button>}

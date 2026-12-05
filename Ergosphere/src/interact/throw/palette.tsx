@@ -95,7 +95,9 @@ function Readout({ session }: { readonly session: ThrowSession }) {
           {preview.prediction && preview.prediction.refId && <li>{PATH_LABEL}.</li>}
         </ul>
       )}
-      <p class="ix-status" role="status">{notice}</p>
+      {/* Rev 4: shown, not spoken. Every notice also goes to the app's caption, which is the live
+          region; with both, each throw was announced twice (accessibility audit). */}
+      <p class="ix-status">{notice}</p>
     </>
   );
 }
