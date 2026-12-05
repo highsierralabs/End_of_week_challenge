@@ -10,7 +10,7 @@ import { R_SUN_M, SIM_LENGTH_M } from '../../../../src/contracts/units';
 import { tidalRadius } from '../../../../src/physics/tidal/index';
 import { SimCore } from '../../../../src/sim/core/core';
 import { TDE_SYSTEM_ID, type TdeExtra, type TdePayload, type TdePoolReport } from '../../../../src/sim/systems/tde/protocol';
-import { FED_DISK_KELVIN, FED_DISK_RING_SHARE, FEED_STEP, WATCH_RADII, systems } from '../../../../src/sim/systems/tde/system';
+import { FED_DISK_KELVIN, FED_DISK_RING_SHARE, FEED_RISE_FROM, FEED_RISE_SHARE, FEED_RISE_TICKS, FEED_STEP, WATCH_RADII, systems } from '../../../../src/sim/systems/tde/system';
 import { eddingtonAccretionRate } from '../../../../src/physics/disk/flux';
 import { parabolicApproach } from '../../../../src/sph/orbits';
 
@@ -367,6 +367,48 @@ describe('the fed disk after the flare (Rev 9, visitor QA)', () => {
     expect(below).toBeLessThan(0.25 * tau);
     expect(gone).toBeLessThan(7 * tau);
     expect(gone).toBeGreaterThan(5 * tau);
+  });
+});
+
+describe('the fed disk coming up (Rev 11, release-candidate test)', () => {
+  it('fades in geometrically over FEED_RISE_SHARE of an orbit instead of switching on at the cap', () => {
+    const { core, events, tidal } = coreWith(1e6, 1);
+    report(core, { kind: 'ready', available: true });
+    let snap = runToWatch(core, events, tidal);
+    const tau = 2 * Math.PI * Math.sqrt((2 * tidal) ** 3 / 1e6);
+    const edd = eddingtonAccretionRate(1e6, 0);
+    const scene = extraOf(snap).scene;
+    // A burst at a hundred thousand Eddington rates, the returning stream of tde-tight-orbit: the
+    // smoothed rate reaches the cap at its first fold, a sixteenth of an orbit in.
+    const step = tau / 200;
+    const seen: { t: number; mdot: number }[] = [];
+    for (let k = 0; k < 200; k++) {
+      const r: TdePoolReport = { poolId: 'star', t: snap.t, accreted: [{ holeId: 'hole', mass: 1e5 * edd * step, angMom: [0, 0, 0] }], bound: 0.5, unbound: 0.4, com: [tidal, 0, 0], comVel: [0, 0, 0], retired: false, absorbed: [], condensed: null, coreMass: 0 };
+      report(core, { kind: 'pools', scene, reports: [r] });
+      snap = advance(core, snap.t + step, events);
+      const disk = snap.meta[indexOfBody(snap, 'hole')]!.disk;
+      if (disk) seen.push({ t: snap.t, mdot: disk.mdot });
+    }
+    expect(seen.length).toBeGreaterThan(0);
+    const on = seen[0]!;
+    console.log(`fed disk: first shown at ${on.mdot.toPrecision(3)} Eddington rates; ${new Set(seen.map((s) => s.mdot)).size} values on the way up`);
+    // Before Rev 11 the first disk shown was at the cap (100).
+    expect(on.mdot).toBeLessThanOrEqual(FEED_RISE_FROM * 1.0001);
+    // It never steps down on the way up, and no step multiplies it by more than two ticks' worth of
+    // the rise (a tick lands on the first advance after it is due, here up to a two-hundredth of an
+    // orbit late): (100 / FEED_RISE_FROM)^(2 / FEED_RISE_TICKS).
+    const most = Math.pow(100 / FEED_RISE_FROM, 2 / FEED_RISE_TICKS);
+    for (let i = 1; i < seen.length; i++) {
+      expect(seen[i]!.mdot).toBeGreaterThanOrEqual(seen[i - 1]!.mdot);
+      expect(seen[i]!.mdot / seen[i - 1]!.mdot).toBeLessThan(most);
+    }
+    // Half-way through the rise it shows about the geometric mean of the start and the cap; after it, the cap, exactly.
+    const mid = seen.find((s) => s.t >= on.t + 0.5 * FEED_RISE_SHARE * tau)!;
+    const mean = Math.sqrt(FEED_RISE_FROM * 100);
+    expect(mid.mdot).toBeGreaterThan(mean / 2);
+    expect(mid.mdot).toBeLessThan(mean * 2);
+    expect(seen[seen.length - 1]!.mdot).toBe(100);
+    expect(seen.find((s) => s.mdot === 100)!.t - on.t).toBeLessThan(1.1 * FEED_RISE_SHARE * tau);
   });
 });
 

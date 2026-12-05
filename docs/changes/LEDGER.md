@@ -440,3 +440,4 @@
 | EOWC-FIX-20261205-250 | Show the Gaia companions outside the Einstein ring, shorten the phone wave legend, frame Jupiter s debris, pick up the better ring in a paused scene, and fade slice and trails per tile. |
 | EOWC-DOC-20261205-251 | Keep the sixth Codex review of Ergosphere, of the last changes before release, with the status of each finding. |
 | EOWC-DOC-20261205-252 | Refresh the Ergosphere README counts (tests, smoke, six reviews, three QA passes), describe the lens image precisely, and name two more limits. |
+| EOWC-FIX-20261205-253 | Keep the Ergosphere header on one row from 900 px with icon tools, open shared links without the catalogue or hint, and fade a fed disk in. |

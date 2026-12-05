@@ -72,6 +72,20 @@ const MDOT_MAX = 100;
 export const FEED_FALL_SHARE = 0.5;
 /** Rev 9: orbits at the ring the fed rate must stay below FEED_OFF before the disk it made is taken away. */
 export const FEED_OFF_HOLD = 1;
+/**
+ * Rev 11 (release-candidate test, 2026-12-05): the share of an orbit at the ring over which a fed
+ * disk comes up to the rate it is fed at, in FEED_RISE_TICKS steps. Before, it appeared at once at
+ * the full rate, which after a burst of returning gas is the cap of 100 Eddington rates: in
+ * tde-tight-orbit a white disk switched on between two frames, and the picture's mean brightness
+ * went from about 4.4 to 7.5. A quarter orbit is about two seconds there at the scene's own speed.
+ * The rise is geometric, from FEED_RISE_FROM Eddington rates (a hundredth of the light of the
+ * reference disk of a tenth, src/physics/disk/flux.ts), because the disk's light goes as the rate
+ * and the eye and the tone curve go about as its logarithm: an even rise in the rate was white
+ * after its first step. A display choice, not physics.
+ */
+export const FEED_RISE_SHARE = 0.25;
+export const FEED_RISE_TICKS = 24;
+export const FEED_RISE_FROM = 1e-3;
 
 /** What a hole has been fed. Sim units. */
 interface Feed {
@@ -89,6 +103,10 @@ interface Feed {
   shown: DiskSpec | null;
   /** Rev 9: since when the shown disk's rate has been below FEED_OFF (null: it is not); it goes after FEED_OFF_HOLD orbits of that. */
   lowSince: number | null;
+  /** Rev 11: when the shown disk appeared, for its rise (FEED_RISE_SHARE); null while none is shown. */
+  onSince: number | null;
+  /** Rev 11: true until the shown disk's rise has been written out to its last step. */
+  rising: boolean;
 }
 
 interface Watch {
@@ -363,7 +381,7 @@ function createTdeSystem(world: World): SimSystem {
     if (!f) {
       const m = world.mass[j]!;
       const ring = Math.max(w && w.periapsis > 0 ? 2 * w.periapsis : 20 * m, 6 * m);
-      f = { rate: 0, pending: 0, since: world.t, tau: 2 * Math.PI * Math.sqrt((ring * ring * ring) / m), ring, own: world.meta[j]!.disk, shown: null, lowSince: null };
+      f = { rate: 0, pending: 0, since: world.t, tau: 2 * Math.PI * Math.sqrt((ring * ring * ring) / m), ring, own: world.meta[j]!.disk, shown: null, lowSince: null, onSince: null, rising: false };
       feeds.set(holeId, f);
     }
     f.pending += mass;
@@ -380,7 +398,11 @@ function createTdeSystem(world: World): SimSystem {
     feedsDue = Infinity;
     for (const [holeId, f] of feeds) {
       const dt = world.t - f.since;
-      if (!(dt >= f.tau / 16)) {
+      const fold = dt >= f.tau / 16;
+      // Rev 11: while a shown disk is still coming up, it is rewritten between the folds as well.
+      const riseTime = FEED_RISE_SHARE * f.tau;
+      const rising = f.shown !== null && f.rising;
+      if (!fold && !rising) {
         feedsDue = Math.min(feedsDue, f.since + f.tau / 16);
         continue;
       }
@@ -392,16 +414,18 @@ function createTdeSystem(world: World): SimSystem {
       const m = world.mass[j]!;
       const chi = Math.hypot(world.chi[3 * j]!, world.chi[3 * j + 1]!, world.chi[3 * j + 2]!);
       const edd = eddingtonAccretionRate(m, chi);
-      // Rev 9 (visitor QA): the rate rises over one orbit at the ring, as before, but follows the
-      // measured rate down over FEED_FALL_SHARE of that, and is never held above what the largest
-      // disk shows (MDOT_MAX): a burst of hundreds of thousands of Eddington rates used to keep the
-      // disk at the cap for a dozen smoothing times after the gas had stopped falling in.
-      const measured = f.pending / dt;
-      const tau = measured < f.rate ? FEED_FALL_SHARE * f.tau : f.tau;
-      f.rate += (measured - f.rate) * (1 - Math.exp(-dt / tau));
-      if (edd > 0) f.rate = Math.min(f.rate, MDOT_MAX * edd);
-      f.pending = 0;
-      f.since = world.t;
+      if (fold) {
+        // Rev 9 (visitor QA): the rate rises over one orbit at the ring, as before, but follows the
+        // measured rate down over FEED_FALL_SHARE of that, and is never held above what the largest
+        // disk shows (MDOT_MAX): a burst of hundreds of thousands of Eddington rates used to keep the
+        // disk at the cap for a dozen smoothing times after the gas had stopped falling in.
+        const measured = f.pending / dt;
+        const tau = measured < f.rate ? FEED_FALL_SHARE * f.tau : f.tau;
+        f.rate += (measured - f.rate) * (1 - Math.exp(-dt / tau));
+        if (edd > 0) f.rate = Math.min(f.rate, MDOT_MAX * edd);
+        f.pending = 0;
+        f.since = world.t;
+      }
       feedsDue = Math.min(feedsDue, f.since + f.tau / 16);
       const fed = edd > 0 ? f.rate / edd : 0;
       const meta = world.meta[j]!;
@@ -419,12 +443,27 @@ function createTdeSystem(world: World): SimSystem {
           world.meta[j] = { ...meta, disk: f.own };
           f.shown = null;
           f.lowSince = null;
+          f.onSince = null;
+          f.rising = false;
           continue;
         }
       } else f.lowSince = null;
+      // Rev 11: the fed rate shown rises geometrically from FEED_RISE_FROM over riseTime after the
+      // disk appears, so that its light fades in rather than switching on. Every step of the rise
+      // is written, its last one too; after it, only changes of FEED_STEP are.
+      if (f.shown === null || f.onSince === null) {
+        f.onSince = world.t;
+        f.rising = true;
+      }
+      const rise = riseTime > 0 ? Math.min(1, (world.t - f.onSince) / riseTime) : 1;
+      const exact = f.rising;
+      f.rising = rise < 1;
+      if (f.rising) feedsDue = Math.min(feedsDue, world.t + riseTime / FEED_RISE_TICKS);
       // Never zero (a scene's disk must have a positive rate): the held disk can reach a rate of none.
-      const mdot = Math.min(MDOT_MAX, Math.max(1e-6, (f.own ? f.own.mdot : 0) + fed));
-      if (f.shown && mdot < FEED_STEP * f.shown.mdot && mdot > f.shown.mdot / FEED_STEP) continue;
+      const from = Math.min(fed, FEED_RISE_FROM);
+      const shownFed = rise >= 1 || !(from > 0) ? fed : from * Math.pow(fed / from, rise);
+      const mdot = Math.min(MDOT_MAX, Math.max(1e-6, (f.own ? f.own.mdot : 0) + shownFed));
+      if (f.shown && !exact && mdot < FEED_STEP * f.shown.mdot && mdot > f.shown.mdot / FEED_STEP) continue;
       const disk: DiskSpec = f.own
         ? { ...f.own, mdot }
         : { mdot, outer: Math.min(1e6, Math.max(FED_DISK_MIN_M, (FED_DISK_RING_SHARE * f.ring) / m)), displayKelvin: FED_DISK_KELVIN };
@@ -513,6 +552,8 @@ function createTdeSystem(world: World): SimSystem {
           f.own = cmd.patch.disk;
           f.shown = null;
           f.lowSince = null;
+          f.onSince = null;
+          f.rising = false;
         }
       } else if (cmd.type === 'removeBody') {
         feeds.delete(cmd.id);

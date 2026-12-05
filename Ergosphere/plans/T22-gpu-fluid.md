@@ -510,6 +510,22 @@ eccentricity under 0.3.
   hole while the star is still a point (each pass is judged in one hole's field; the swallow may not
   happen in a pair of holes). `npm run check:task -- T22 --slow`: PASS (13 files, 112 tests; no
   slow tests found).
+- **Rev 11 (2026-12-05): the fed disk fades in (release-candidate test).** In "A star on a tight
+  orbit", about 11 s after opening, a white ring and glow appeared round the shadow between two
+  samples half a second apart. Measured in the production build (GPU Chromium, ANGLE D3D11): the
+  exposure meter and the gas's accumulation scale and probe did not move; the hole's disk went from
+  none to `mdot` 100 (the cap) in one snapshot, and the picture's mean brightness from 4.4 to 7.5.
+  The returning stream arriving is physical, but the smoothed rate's first fold after a burst of
+  returning gas is already at the cap, so the disk switched on at full light. Now a fed disk rises
+  over `FEED_RISE_SHARE` (a quarter) of an orbit at the ring in `FEED_RISE_TICKS` (24) steps,
+  geometrically from `FEED_RISE_FROM` (1e-3 Eddington rates) to the rate it is fed at; every step
+  of the rise is written (the `FEED_STEP` gate applies after it). In the app it now goes 0.001,
+  0.003, 0.01, ..., 0.5, 0.9, 6, 100 over about 3.7 s at the scene's own speed, the mean brightness
+  4.3, 4.4, 4.6, 4.7, 4.9, 5.0, 5.2, 6.0. The shadow's inside turning grey-blue at full rate is the
+  post pass's bloom from the disk at 1,000 times the reference disk's light, not gas in front of it:
+  with bloom off the middle of the shadow measured 0 (with it, 86); left as it is (plan T06's).
+  New test in `tests/sim/systems/tde/system.test.ts` ("the fed disk coming up"); `src/sph/notes.ts`
+  says the fade is for the eye.
 
 ## Decision log
 
@@ -671,3 +687,4 @@ eccentricity under 0.3.
 - 2026-12-05 (Rev 8). Encounters are per star and perturber, and a tie between two disruptions in one step is broken by fate, then penetration factor, then id: never by body order, so a scene saved and loaded with its bodies reordered behaves the same.
 - 2026-12-05 (Rev 9). A plunge is swallowed whole in the worker as in the throw tool: no gas, no disk; the fate stays `disrupted` so the panel's plunge words still apply. The fed disk falls twice as fast as it rises and is held one orbit below the floor before it goes, because the measured rate is bursty (an eighth flickered in the app).
 - 2026-12-05 (Rev 10). Of a swallow and a disruption decided for one star in the same step, the swallow acts: each pass is judged in one hole's field, so which would come first is not known, and a swallow leaves nothing on screen that the other could contradict (debris after "swallowed whole" was the finding). Only one event per star per step.
+- 2026-12-05 (Rev 11). A fed disk comes up over a quarter orbit at the ring, geometrically from a thousandth of the Eddington rate, rather than at once: the disk's light goes as the rate and the tone curve about as its logarithm, so an even rise (tried first) was white after its first step. Done in the worker (the disk's rate), not in the renderer, so the panel, the sound and the picture agree on one rate.

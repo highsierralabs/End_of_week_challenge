@@ -71,6 +71,7 @@ export const notes: PhysicsNote[] = [
     approximations: [
       'The disk is the thin, steady disk of the picture, made brighter by the rate; the real flow round a freshly fed hole is thick and far from steady.',
       'The disk is not fed through a viscous disk: it follows what crosses the horizon, rising over one orbit and falling over half of one, so it rises and falls far faster than a real one would.',
+      'A disk the gas makes fades in over about a quarter of an orbit at the ring when it first appears, from very faint up to the rate it is fed at, so that it does not switch on at full brightness between two frames. That fade is for the eye, not physics.',
       'Rates above 100 times Eddington are shown as 100, the most a scene can hold.',
       'A disk the gas made is drawn out to about two thirds of the way to the ring the gas settles into, so that the ring shows outside it; where that edge lies is a choice for the picture, not a calculation.',
     ],

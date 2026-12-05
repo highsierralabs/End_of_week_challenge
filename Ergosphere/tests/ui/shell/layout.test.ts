@@ -1,7 +1,7 @@
 // The layout reducer at both widths: one panel per side on a wide window, one sheet at a time
 // on a narrow one, and one state shared by the two.
 import { describe, expect, it } from 'vitest';
-import { EMPTY_LAYOUT, NARROW_PX, NARROW_QUERY, initialLayout, isNarrow, isOpen, reduceLayout, savedLayout, visiblePanels, type LayoutAction, type LayoutState, type PanelInfo } from '../../../src/ui/shell/layout';
+import { EMPTY_LAYOUT, NARROW_PX, NARROW_QUERY, initialLayout, isNarrow, isOpen, reduceLayout, savedLayout, visiblePanels, withoutPanel, type LayoutAction, type LayoutState, type PanelInfo } from '../../../src/ui/shell/layout';
 
 const PANELS: readonly PanelInfo[] = [
   { id: 'catalog', dock: 'left' },
@@ -61,6 +61,15 @@ describe('a first visit', () => {
   it('drops saved panels the build no longer has, or has at another side', () => {
     expect(initialLayout(PANELS, false, { left: 'gone', right: 'catalog', bottom: 'waves' })).toEqual({ ...EMPTY_LAYOUT, bottom: 'waves' });
     expect(initialLayout(PANELS, false, null)).toEqual({ ...EMPTY_LAYOUT, left: 'catalog' });
+  });
+
+  it('by a shared link drops the catalog at either width, and nothing else (Rev 12)', () => {
+    const start = initialLayout(PANELS, true);
+    const linked = withoutPanel(start, 'catalog');
+    expect(visiblePanels(linked, WIDE)).toEqual([]);
+    expect(visiblePanels(linked, NARROW)).toEqual([]);
+    const busy: LayoutState = { left: 'catalog', right: 'notes', bottom: 'waves', modal: null, sheet: 'catalog' };
+    expect(withoutPanel(busy, 'catalog')).toEqual({ ...EMPTY_LAYOUT, right: 'notes', bottom: 'waves' });
   });
 });
 

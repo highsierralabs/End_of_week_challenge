@@ -70,6 +70,15 @@ export function initialLayout(panels: readonly PanelInfo[], firstVisit: boolean,
   return { ...EMPTY_LAYOUT, [first.dock]: first.id };
 }
 
+/**
+ * Rev 12 (release-candidate test): the layout with one panel shut wherever it is, at its dock side
+ * and as the sheet, at either width (a visit that opened a shared link drops the first visit's catalog).
+ */
+export function withoutPanel(state: LayoutState, id: string): LayoutState {
+  const drop = (slot: string | null): string | null => (slot === id ? null : slot);
+  return { left: drop(state.left), right: drop(state.right), bottom: drop(state.bottom), modal: drop(state.modal), sheet: drop(state.sheet) };
+}
+
 /** True when the panel is on screen in this layout. */
 export function isOpen(state: LayoutState, id: string, narrow: boolean): boolean {
   if (state.modal === id) return true;

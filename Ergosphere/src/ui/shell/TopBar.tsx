@@ -6,6 +6,7 @@
 // registry has (orbit and fly today, the ship's when plan T19 lands), and the tool buttons
 // whatever tools it has (plan T20's). Nothing here names a rig or a tool, so a new one appears
 // without this file changing.
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { type ShellContext } from '../../app/context';
 import { guidesIn } from '../../app/guides';
 import { rigOffered } from '../../app/rigs';
@@ -18,6 +19,28 @@ import { lazyView } from './lazy';
 
 // Rev 5 (backlog D6): the sound's code (plan T28) loads after the first picture, and its button with it.
 const SoundButton = lazyView(() => import('../../audio/SoundView').then((m) => m.SoundButton));
+
+/**
+ * Rev 12 (release-candidate test): below this width the wide layout's top bar shows the camera
+ * switch, the tools and the guides as icons, each keeping its name as its accessible name and
+ * tooltip. With their words they need about 1,020 px, and at 900 to 1,100 px the camera switch
+ * wrapped into a column over the title and the scene's name.
+ */
+export const COMPACT_TOP_QUERY = '(max-width: 1279px)';
+
+/** Whether a media query matches now, re-rendering when that changes; false without `matchMedia`. */
+function useMatches(query: string): boolean {
+  const list = useMemo(() => (typeof matchMedia === 'function' ? matchMedia(query) : null), [query]);
+  const [on, setOn] = useState(() => list?.matches ?? false);
+  useEffect(() => {
+    if (!list) return undefined;
+    const update = (): void => setOn(list.matches);
+    update();
+    list.addEventListener('change', update);
+    return () => list.removeEventListener('change', update);
+  }, [list]);
+  return on;
+}
 
 const RIG_ICONS: Readonly<Record<string, IconName>> = { orbit: 'orbit', fly: 'fly', ship: 'ship' };
 
@@ -72,6 +95,7 @@ export function GuideButtons({ shell, iconsOnly }: { readonly shell: ShellContex
 export function TopBar({ shell }: { readonly shell: ShellContext }) {
   const { store } = shell;
   const narrow = shell.narrow.value;
+  const compact = useMatches(COMPACT_TOP_QUERY);
   const scene = useReadable(store.loaded);
   const history = useReadable(store.history);
   return (
@@ -83,11 +107,11 @@ export function TopBar({ shell }: { readonly shell: ShellContext }) {
       <span class="eg-spacer" />
       {!narrow && (
         <div class="eg-box">
-          <RigSwitch shell={shell} />
+          <RigSwitch shell={shell} iconsOnly={compact} />
         </div>
       )}
-      {!narrow && <ToolButtons shell={shell} />}
-      <GuideButtons shell={shell} iconsOnly={narrow} />
+      {!narrow && <ToolButtons shell={shell} iconsOnly={compact} />}
+      <GuideButtons shell={shell} iconsOnly={narrow || compact} />
       <span class="eg-spacer" />
       <div class="eg-box eg-actions" role="group" aria-label="Scene and app">
         <IconButton icon="undo" label={history.undoLabel ? `Undo: ${history.undoLabel}` : 'Undo'} disabled={history.undoCount === 0} onClick={() => store.undo()} />

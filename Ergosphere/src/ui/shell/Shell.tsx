@@ -610,7 +610,8 @@ function ShellView({ shell }: { readonly shell: ShellContext }) {
           {prefs.hud && <Hud shell={shell} />}
           {!narrow && <ToolPalette shell={shell} narrow={false} />}
           <span class="eg-mid__fill" />
-          {!prefs.hintSeen && !sheet && <Hint shell={shell} />}
+          {/* Rev 12: not over a scene someone shared (shell.linked). */}
+          {!prefs.hintSeen && !shell.linked && !sheet && <Hint shell={shell} />}
           {offerShown && <TourOffer shell={shell} done={offer.done} />}
         </div>
         {!narrow && <Side shell={shell} side="right" />}

@@ -43,7 +43,7 @@ import { dismissToast, toast } from '../ui/kit/Toast';
 import { formatNumber } from '../ui/kit/quantity-core';
 import { setPitchShift } from '../ui/gw/sound-link';
 import { requestNote } from '../ui/notes/request';
-import { NARROW_QUERY, initialLayout, isNarrow, isOpen, reduceLayout, savedLayout, type LayoutState } from '../ui/shell/layout';
+import { FIRST_PANEL_ID, NARROW_QUERY, initialLayout, isNarrow, isOpen, reduceLayout, savedLayout, withoutPanel, type LayoutState } from '../ui/shell/layout';
 import { afterFirstPicture, lazyPanelDef, lazyToolDef } from '../ui/shell/lazy';
 import { requestInspector } from '../ui/editor/request';
 import { EDITOR_PANEL_ID, GUIDE_PANELS, holeToEdit, isBuildScenario, sheetClearedByScene } from './guides';
@@ -638,6 +638,11 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
   if (link === null || !link.ok) {
     if (!store.loadLastSession()) openFirst();
   }
+  // Rev 12 (release-candidate test): someone opening a shared link wants to see what was shared, so
+  // a first visit by a link does not open the catalog over it (the hint stays away too: `linked`).
+  // Not saved: the next plain visit opens it as a first visit would.
+  const linked = link !== null && link.ok;
+  if (linked && !startPrefs.visited) layout.value = withoutPanel(layout.peek(), FIRST_PANEL_ID);
 
   // A first scene with a star or a cloud has asked for the gas's code (onLoad above): wait for it,
   // so the worker hears of the fluid before the star can pass its hole. Otherwise it comes after
@@ -747,6 +752,7 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     activeTool,
     dialog,
     shareLink,
+    linked,
     diagram: computed(() => diagramOverlaysOn(store.view.value)),
     diagramNote: noteIds.has(DIAGRAM_NOTE_ID) ? DIAGRAM_NOTE_ID : null,
     panel,

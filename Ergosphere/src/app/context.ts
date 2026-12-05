@@ -73,6 +73,12 @@ export interface ShellContext {
   readonly dialog: Signal<ShellDialog>;
   /** The link the share dialog shows when it could not be put on the clipboard. */
   readonly shareLink: Signal<ShareLink | null>;
+  /**
+   * Rev 12 (release-candidate test): true when this visit opened a shared link. The visitor came to
+   * see what was shared, so the first visit's hint stays away for this visit (and the catalog is
+   * not opened by itself, which the boot sees to).
+   */
+  readonly linked: boolean;
   /** True while any diagram overlay is on (plan T16). */
   readonly diagram: Readable<boolean>;
   /** Id of the note the diagram tag opens, if the build has it. */

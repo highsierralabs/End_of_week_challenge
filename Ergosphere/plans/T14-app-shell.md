@@ -569,3 +569,32 @@ Decision log of Rev 11:
 - 2026-12-05 (Rev 11). The note's dismissal is not saved: it says something new each time diagram lines are switched on.
 - 2026-12-05 (Rev 11). Notices stack above the caption by moving the toasts' floor (a CSS variable the kit already reads) rather than putting the caption into the kit's toast stack: the caption is a live region of its own, in the foot's flow.
 - 2026-12-05 (Rev 9). The warp note sits inside the measured bars: outside, the camera's toast covered its Undo (seen at 1440 by 900).
+
+## Rev 12 (2026-12-05): release-candidate test, the top bar at medium widths, a shared link
+
+- **The top bar from 900 to 1,279 px** (`shots/rc/size-900x700.png`, `resize-900x700.png`): with
+  their words the camera switch, the tools and the guides need about 1,020 px, and below that the
+  camera switch wrapped into a column over the title and the scene's name (at 1,100 px too, which
+  the tester's note called fine: the name was cut to "T..."). Below `COMPACT_TOP_QUERY`
+  (`(max-width: 1279px)`, `TopBar.tsx`) the three groups show icons only; each keeps its name as
+  its accessible name, and its tooltip (`IconButton`) or title (`Segmented`). Measured on the
+  production build with "A star on a tight orbit" open (scratch `shots/rcfix/sizes.mjs`): before, at
+  900, 1,024 and 1,100 px the bar was 110 px tall in two rows and the name 0, 9 and 54 px wide (cut);
+  after, at 900, 1,024, 1,100 and 1,279 px, one row 54 px tall, nothing overlapping, the name whole
+  (147 px). 1,280 and 1,440 px are as before (words, 54 px); a phone at 412 by 915 measured the same
+  before and after. On a coarse pointer (1,024 by 768 and 1,180 by 820, touch) every top-bar button
+  is at least 40 by 40 px; on a fine pointer the camera switch's items are the kit's 28 px tall, as
+  they were with words.
+- **A shared link** (`shots/rc/share-linked.png`): a first visit by a link no longer opens the
+  catalog (`withoutPanel` in `layout.ts`, applied in `boot.ts` once the link has loaded, not saved),
+  and the first-visit hint stays away for that visit (`ShellContext.linked`, `Shell.tsx`). Checked
+  with a link to "The S stars around Sagittarius A*" opened in a fresh browser: before, catalog open
+  and hint shown; after, neither; a plain first visit still has both (scratch `shots/rcfix/share.mjs`,
+  `after-share-linked.png`).
+- Tests: `tests/ui/shell/layout.test.ts` (`withoutPanel`, 1).
+
+Decision log of Rev 12:
+
+- 2026-12-05 (Rev 12). Icons below 1,280 px rather than two rows: two rows would push the side rails and panels down on every window of that width, and the icons keep their names for the ear and the pointer. The wordmark stays: with icons there is room for it and the name at 900 px.
+- 2026-12-05 (Rev 12). The breakpoint is a media query read in `TopBar.tsx`, not a CSS rule hiding the words: hidden words would leave the buttons without tooltips, and `IconButton` and `Segmented` already have an icons-only form with names.
+- 2026-12-05 (Rev 12). A link's visit does not record the hint as seen and does not save the closed catalog: the next plain visit is still greeted as a first one would be.
