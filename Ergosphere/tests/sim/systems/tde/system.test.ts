@@ -472,20 +472,53 @@ describe('a star near two heavy bodies at once (Rev 8, final review finding 1)',
   it('picks the same hole in either body order when two would both tear the star apart', () => {
     // A second hole of two million solar masses, 2 r_t(1e6) ahead of the star across its path:
     // both passes disrupt; the choice is by fate, then depth, then id, never by array order.
+    // Rev 10: the second hole now moves past the star (about a parabolic pass at half its tidal
+    // radius). Until then it moved with the star, so the star fell straight into it: a plunge,
+    // swallowed whole, and this test passed with `swallowed-whole` and `resolve-star` for the same
+    // star in the same step, the defect of the final review's finding 1.
     const anchors: string[] = [];
     for (const order of ['small-first', 'big-first'] as const) {
       const tidal = tidalRadius(1e6, 1, SUN_RADIUS);
-      const { core, events } = twoHoles(order, { id: 'other', mass: 2e6, offset: [-1.5 * tidal, 1.5 * tidal, 0], relVel: [0, 0, 0] });
+      const { core, events } = twoHoles(order, { id: 'other', mass: 2e6, offset: [-1.5 * tidal, 1.5 * tidal, 0], relVel: [0.04, -0.196, 0] });
       const snap = advance(core, 1, events);
       const resolves = events.filter((e) => e.type === 'resolve-star');
       expect(resolves.length).toBe(1);
       const list = extraOf(snap).encounters.filter((e) => e.bodyId === 'star');
       expect(list.length).toBe(2);
-      // Both are real disruptions, so the two compete.
+      // Both are real disruptions (not a plunge, Rev 10), so the two compete.
       for (const e of list) expect(['partial', 'disrupted']).toContain(e.fate);
+      for (const e of list) expect(e.periapsis).toBeGreaterThan(0);
+      expect(events.some((e) => e.type === 'swallowed-whole')).toBe(false);
       expect(list.filter((e) => e.state === 'resolved').length).toBe(1);
       anchors.push(resolves[0]!.type === 'resolve-star' ? resolves[0]!.anchorId : '');
     }
     expect(anchors[0]).toBe(anchors[1]);
+  });
+
+  it('is either swallowed or turned into gas in a step, never both, in either body order (Rev 10, final review finding 1)', () => {
+    // A second hole of 1e5 solar masses falling straight at the star from 3e7 M_sun away (inside
+    // its watch radius, three of its tidal radii, about 6.6e7): a plunge, so swallowed whole. The
+    // massive hole's pass at beta = 2 would tear the star apart in the same step. Before Rev 10 the
+    // reply carried `swallowed-whole` for the one and `resolve-star` for the other, both at t = 1.
+    const outcomes: string[] = [];
+    for (const order of ['small-first', 'big-first'] as const) {
+      const d = 3e7;
+      const { core, events } = twoHoles(order, { id: 'plunge', mass: 1e5, offset: [d, 0, 0], relVel: [-0.01, 0, 0] });
+      const snap = advance(core, 1, events);
+      const acted = events.filter((e) => (e.type === 'resolve-star' || e.type === 'swallowed-whole') && e.bodyId === 'star');
+      expect(acted.length).toBe(1);
+      const list = extraOf(snap).encounters.filter((e) => e.bodyId === 'star');
+      expect(list.length).toBe(2);
+      // Both passes were decided in this step, and would each have acted on the star.
+      const plunge = list.find((e) => e.heavyId === 'plunge')!;
+      expect(Number.isFinite(plunge.beta)).toBe(false);
+      expect(list.find((e) => e.heavyId === 'big')!.fate).toBe('disrupted');
+      expect(list.filter((e) => e.state === 'resolved' || e.state === 'swallowed').length).toBe(1);
+      const e = acted[0]!;
+      outcomes.push(`${e.type}:${e.type === 'swallowed-whole' ? e.holeId : e.type === 'resolve-star' ? e.anchorId : ''}`);
+      expect(ghostOf(snap, 'star')).toBe(e.type === 'resolve-star');
+    }
+    // The swallow is chosen, in either order.
+    expect(outcomes).toEqual(['swallowed-whole:plunge', 'swallowed-whole:plunge']);
   });
 });

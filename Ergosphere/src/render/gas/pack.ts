@@ -67,6 +67,16 @@ export interface GasPool {
   readonly fade: number;
 }
 
+/**
+ * Rev 10: whether a star still whole adds its own light among this frame's splats (a pool shown,
+ * whose stretched share is under 1), from `packGas`'s output. The frame then adds its gas up at the
+ * fixed scale (physics.ts gasFrameScale); the lens pass's deposit and the splats both ask this.
+ */
+export function gasPoolsPlain(pools: readonly GasPool[], uniforms: GasUniforms): boolean {
+  for (const p of pools) if (p.fade > 0 && uniforms.u_poolShift[4 * p.slot + 3]! < 1) return true;
+  return false;
+}
+
 /** What the layer keeps between frames: pool references by pool id, and the worker's scene number they belong to. */
 export interface GasMemory {
   readonly refs: Map<string, { readonly body: GasBody; readonly ref: PoolReference; readonly law: EmissivityLaw }>;

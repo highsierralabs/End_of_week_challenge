@@ -492,6 +492,25 @@ eccentricity under 0.3.
     orbit; the Rev 2 claim test now uses a deep pass (beta 4), since a radial fall is a plunge.
   - Notes `gas-feeds-disk`: the fade and the plunge.
 
+- **Rev 10 (2026-12-05): one star, one event a step (final Codex review, finding 1, high).** Two
+  holes could act on the same star in the same step: `watch` emitted `swallowed-whole` inside its
+  loop over heavy bodies and `resolve-star` for another hole's disruption after it, so a visitor saw
+  debris from a star the simulation had just declared swallowed (reproduced: `swallowed-whole` for
+  hole B and `resolve-star` for hole A, both at t = 1). `system.ts` now collects the step's
+  candidates first (the swallowing pass and the disrupting pass, each chosen by `stronger`) and acts
+  on one: a swallow before a disruption, then fate, depth and id; every other pending pass of the
+  star is marked `passed`. Tests (`tests/sim/systems/tde/system.test.ts`): a Sun with a hole of 1e6
+  disrupting it at beta 2 and a hole of 1e5 it falls straight into, both body orders: one event,
+  `swallowed-whole` by the plunging hole, one acting encounter (seen failing first on the old code:
+  2 events). The Rev 8 test "picks the same hole in either body order" had the second hole moving
+  with the star, which made the star plunge into it: it passed with both events, the defect itself.
+  Its hole now moves past the star (`relVel` [0.04, -0.196, 0], about a parabolic pass at half its
+  tidal radius) and it asserts both closest approaches are outside the horizon and no swallow.
+  Not changed: a swallow decided in an earlier step does not stop a later disruption by another
+  hole while the star is still a point (each pass is judged in one hole's field; the swallow may not
+  happen in a pair of holes). `npm run check:task -- T22 --slow`: PASS (13 files, 112 tests; no
+  slow tests found).
+
 ## Decision log
 
 - 2026-12-04. All-pairs sums first: exact self-gravity, no sort, no domain, nothing subtle.
@@ -651,3 +670,4 @@ eccentricity under 0.3.
   wake them), which is Saitoh and Makino's own propagation.
 - 2026-12-05 (Rev 8). Encounters are per star and perturber, and a tie between two disruptions in one step is broken by fate, then penetration factor, then id: never by body order, so a scene saved and loaded with its bodies reordered behaves the same.
 - 2026-12-05 (Rev 9). A plunge is swallowed whole in the worker as in the throw tool: no gas, no disk; the fate stays `disrupted` so the panel's plunge words still apply. The fed disk falls twice as fast as it rises and is held one orbit below the floor before it goes, because the measured rate is bursty (an eighth flickered in the app).
+- 2026-12-05 (Rev 10). Of a swallow and a disruption decided for one star in the same step, the swallow acts: each pass is judged in one hole's field, so which would come first is not known, and a swallow leaves nothing on screen that the other could contradict (debris after "swallowed whole" was the finding). Only one event per star per step.

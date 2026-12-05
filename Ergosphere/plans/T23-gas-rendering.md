@@ -336,6 +336,36 @@ winds into a disk, and a panel that shows what the debris is doing against what 
     stars, the deposit scaled alike), `tests/render/gas/pack.test.ts` (the display factor).
     `npm run check:task -- T23`: PASS (8 files, 43 tests). Smoke not run.
 
+- **Rev 10 (2026-12-05): the scale's probe and one scale a frame (final Codex review, findings 3
+  and 4, medium).**
+  - Finding 3: if every contribution rounds to zero in the half float, the key pass finds no lit
+    cell and leaves the key as it was, so the scale (from the key) is never raised and the gas stays
+    invisible after a sudden fall in its brightness. The key target is now 2 by 1: its second texel
+    holds the frame's count of lit cells, written unblended (`GAS_KEY_FRAG`). `readKey` reads it with
+    the key; `gasProbeFloor` (`physics.ts`) raises a floor under the scale by `GAS_PROBE_UP` (8) per
+    read with none lit while the fluid holds gas, up to `GAS_ACCUM_MAX`, and lowers it by
+    `GAS_PROBE_DOWN` (64) per read with some lit, to none; no probe while a star still whole adds its
+    light. Unit test (a model of the layer's loop): debris seven decades under a stale key of 1e-8 is
+    lit at the third read (scale 1.6e9), stays lit, and the floor goes, the scale settling on the
+    key's own.
+  - Finding 4: the lens pass's deposit used the last frame's scale, the splats a lower one when a
+    star still whole came in. Both now take `gasFrameScale(accumScale, gasPoolsPlain(pools))`
+    (`physics.ts`, `pack.ts`) from the same packed pools; the lens rescale is 1 unless the two packs
+    differ. `gasStats.rescale` and `gasStats.probe` are new, for checks.
+  - In the real app (production build `shots/rv6/dist`, port 5349, GPU Chromium on Direct3D 11,
+    1440 x 900, drivers `shots/rv6/run.mjs` and `throw.mjs`, not tracked): lit cells at 10 / 30 / 60 s
+    of wall time, AT2018hyz 30 / 539 / 1,975 (Rev 9: 24 / 459 / 1,558), `tde-star-torn-apart`
+    42 / 463 / 848, `tde-three-stars` 30 / 66 / 109; gas drawn in every sample; the probe engaged
+    only in the first second, before the first debris, and released within a read. A second Sun
+    thrown into `tde-star-torn-apart` at 30 s (scale then about 1e6 to 2e7): with the old deposit
+    scale (a build with only that line reverted) one frame had a lens rescale of 9.4e-5; with the
+    fix, 0 of 706 frames had a rescale other than 1. Not tested: how long gas met again after the
+    camera has looked away for over a second stays clipped (the probe then stands near
+    `GAS_ACCUM_MAX`; by the constants the floor is gone in seven reads, about 0.7 s, and the key's own
+    correction follows).
+  - Tests: `tests/render/gas/accumulation.test.ts` (5 new). `npm run check:task -- T23`: PASS
+    (8 files, 48 tests). Smoke not run.
+
 ## Decision log
 
 - 2026-12-04. Splats with a first-image displacement before a lensed volume: it shows the
@@ -401,3 +431,4 @@ winds into a disk, and a panel that shows what the debris is doing against what 
 - 2026-12-05. Rev 9: a scale that follows the key, not a float32 gas target: float32 blending needs EXT_float_blend (not on every phone) and would not help the lens volume's half-float atlas and T04's gathered-light target, which the same scale now keeps in range. The CPU sets it from an async read of the key a few frames old (the key moves under a tenth of an e-fold a frame) rather than a GPU texel, so the deposit's scale stays a plain uniform.
 - 2026-12-05. Rev 9: the scale stays at 2,048 while a star still whole draws its own light: its centre (about 8, beamed to 30) overflows the half float at any larger scale; the debris of that moment is then as limited as before Rev 9.
 - 2026-12-05. Rev 8: the deep plunge's camera has no lead: its debris direction is turned by tens of degrees from the Newtonian one at a periapsis of 16 M; centred, 57 to 91 percent of the particles stayed in view through 90 s.
+- 2026-12-05. Rev 10: the probe raises a floor under the key's scale rather than replacing it, steps up by 8 and down by 64 per read: the key, eased at GAS_KEY_BLEND a frame, catches up with a probe that found faint gas before the floor is gone, and gas met again at too high a scale (it overflows, its key reads low) is back on the key's scale within about seven reads. The lit count is a second texel of the key target, not a read of the cell grid, so the read stays one small texel pair. The frame's scale is chosen from the packed pools in both passes, not stored from one for the other, because the lens pass may not run.

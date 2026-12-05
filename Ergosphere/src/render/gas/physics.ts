@@ -315,6 +315,43 @@ export function gasAccumScale(key: number, plain: boolean): number {
 }
 
 /**
+ * Rev 10 (final review finding 3): the probe's factor up per read of the key pass that found no
+ * lit cell while the fluid held gas, and its factor down per read that found some. The key is read
+ * every few frames, so the probe climbs from GAS_ACCUM_SCALE to GAS_ACCUM_MAX in about 13 reads.
+ * Down faster than up, so that gas met again at a scale too high for it (it overflows the half float
+ * and its key reads low) comes back to the key's scale within a few reads; the key, eased at
+ * GAS_KEY_BLEND a frame, catches up with a probe that found faint gas long before the floor is gone.
+ */
+export const GAS_PROBE_UP = 8;
+export const GAS_PROBE_DOWN = 64;
+
+/**
+ * Rev 10: the floor the probe holds the accumulation scale at (0: none), from the last floor, a
+ * read of the key pass (`lit`: it found a lit cell), the scale that frame was added up at, and
+ * whether a star still whole was among the splats (then the scale is the fixed one and no probe
+ * runs). Without it, debris that all rounds to zero in the half float leaves the key pass nothing
+ * to measure, the key keeps its old value and the scale (from the key) is never raised: the gas
+ * stayed invisible after a sudden fall in its brightness.
+ */
+export function gasProbeFloor(floor: number, lit: boolean, scale: number, plain: boolean): number {
+  if (plain) return 0;
+  if (!lit) return Math.min(Math.max(floor, scale, GAS_ACCUM_SCALE) * GAS_PROBE_UP, GAS_ACCUM_MAX);
+  const down = floor / GAS_PROBE_DOWN;
+  return down > GAS_ACCUM_SCALE ? down : 0;
+}
+
+/**
+ * Rev 10: the scale one frame adds its gas up at, chosen once from the packed pools before the lens
+ * pass's deposit and the splats, which both use it (final review finding 4: the deposit used the last
+ * frame's scale and the splats a lower one when a star still whole came in, and the lensed gas dimmed
+ * for a frame). `scale` is the one the last frame chose for this one (`gasAccumScale`, with the
+ * probe's floor); `plain`: a star still whole adds its own light.
+ */
+export function gasFrameScale(scale: number, plain: boolean): number {
+  return plain ? Math.min(scale, GAS_ACCUM_SCALE) : scale;
+}
+
+/**
  * The display stretch of the debris's brightness V (the largest of its red, green and blue,
  * scene units): the larger of V itself and a tone curve of V over the key K (the brightest
  * debris over a grid of samples of the picture, taken each frame and eased over a few dozen

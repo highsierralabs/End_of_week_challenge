@@ -197,7 +197,9 @@ function createTdeSystem(world: World): SimSystem {
    * Of two passes that would both turn a star into gas in the same step, the one that does (Rev 8):
    * a complete disruption over a partial one, then the deeper pass (larger penetration factor),
    * then the heavy body whose id sorts first. It compares only the passes, never their order in
-   * the body array, so the choice does not depend on which body the scene lists first.
+   * the body array, so the choice does not depend on which body the scene lists first. Rev 10: the
+   * same order chooses between two holes that would both swallow the star whole (a plunge, whose
+   * fate is `disrupted`, before a pass inside the horizon above the Hills mass).
    */
   function stronger(a: Watch | null, b: Watch): Watch {
     if (a === null) return b;
@@ -232,6 +234,9 @@ function createTdeSystem(world: World): SimSystem {
       const mine = watches.get(meta.id);
       // The pass that turns the star into gas this step, if several heavy bodies would (Rev 8).
       let pick: Watch | null = null;
+      // The pass that swallows it whole this step, if any would (Rev 10): chosen below with `pick`,
+      // so that one star gets one event and one state change per step.
+      let swallow: Watch | null = null;
       for (let j = 0; j < n; j++) {
         if (j === i) continue;
         const heavy = world.meta[j]!;
@@ -285,18 +290,28 @@ function createTdeSystem(world: World): SimSystem {
         // verdict): the star is stretched on the way in, but the hole takes it before a stream can
         // form, so no gas is made and no disk is fed. The fate stays T21's `disrupted` (the panel's
         // plunge wording keys on it); the state and the event are those of a star swallowed whole.
-        if (w.fate === 'swallowed-whole' || isPlunge(w)) {
-          w.state = 'swallowed';
-          world.emit({ type: 'swallowed-whole', t: world.t, bodyId: meta.id, holeId: heavy.id });
-        } else if (w.fate === 'partial' || w.fate === 'disrupted') {
+        if (w.fate === 'swallowed-whole' || isPlunge(w)) swallow = stronger(swallow, w);
+        else if (w.fate === 'partial' || w.fate === 'disrupted') {
           // Nobody has said yet whether there is a fluid: wait (above). A fluid that cannot take it: a point it stays.
           if (fluidReady) pick = stronger(pick, w);
           else w.state = heard ? 'passed' : 'approaching';
         } else w.state = 'passed';
       }
-      if (pick) {
-        // Every other pass that would have torn the star apart this step is not acted on: the star is gas now.
-        for (const w of watches.get(meta.id)!.values()) if (w !== pick && w.state === 'approaching') w.state = 'passed';
+      // Rev 10 (final review finding 1): before, a swallow was emitted inside the loop and a
+      // disruption by another hole after it, so one star could be both swallowed whole and turned
+      // into gas in the same step. Now one pass acts: a swallow before a disruption, and among
+      // several of a kind `stronger`'s order (fate, depth, id), never the body array's order. Each
+      // pass is judged in one hole's field alone, so which would come first is not known here; the
+      // swallow is a labelled choice because it puts nothing on screen that the other could contradict.
+      const chosen = swallow ?? pick;
+      if (chosen) {
+        // Every other pass that would have acted on the star this step is not acted on.
+        for (const w of watches.get(meta.id)!.values()) if (w !== chosen && w.state === 'approaching') w.state = 'passed';
+      }
+      if (swallow) {
+        swallow.state = 'swallowed';
+        world.emit({ type: 'swallowed-whole', t: world.t, bodyId: meta.id, holeId: swallow.heavyId });
+      } else if (pick) {
         resolve(i, pick, pick.heavyId);
         // One star becomes gas at a time in this loop: its entry in `meta` was just replaced.
         return;

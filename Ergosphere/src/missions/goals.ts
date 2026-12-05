@@ -234,6 +234,21 @@ export function encounterOf(s: SimSnapshot, body: string): TdeEncounter | null {
   return x.encounters.find((e) => e.bodyId === body) ?? null;
 }
 
+/** The encounter of `body` with the heavy body `heavyId`, or null. */
+function encounterWith(s: SimSnapshot, body: string, heavyId: string): TdeEncounter | null {
+  const x = s.extras[TDE_SYSTEM_ID] as TdeExtra | undefined;
+  if (!x || !Array.isArray(x.encounters)) return null;
+  return x.encounters.find((e) => e.bodyId === body && e.heavyId === heavyId) ?? null;
+}
+
+/** Why a star swallowed whole fails a goal (Rev 7): by its cause, and for a goal that wanted it swallowed, a plunge below the Hills mass. */
+const SWALLOWED_WHY = {
+  hills: 'The star was swallowed whole before its tides could tear it: the hole is above its Hills mass.',
+  plunge: 'The star fell straight in and was swallowed whole before its tides could spread it into a stream.',
+  unknown: 'The star was swallowed whole before its tides could tear it: the hole is above its Hills mass, or the star fell straight in.',
+  'below-hills': 'The star fell straight in and vanished, but this hole is below its Hills mass: its tides were already pulling the star apart on the way in. Try a heavier hole.',
+} as const;
+
 const FATE_WORDS: Readonly<Record<Fate, string>> = {
   untouched: 'passed by untouched',
   partial: 'lost its outer layers and kept a core',
@@ -249,15 +264,31 @@ const FATE_WORDS: Readonly<Record<Fate, string>> = {
 export function fateIs(opts: { readonly id: string; readonly text: string; readonly body: string; readonly wanted: readonly Fate[] }): GoalDef {
   return goal(opts.id, opts.text, () => {
     let verdict: GoalStatus | null = null;
+    /** The hole that swallowed the star whole, once its event has been seen (Rev 7): it stays the verdict's cause. */
+    let swallowedBy: string | null = null;
     return tracker((f) => {
       if (verdict) return verdict;
-      for (const e of f.events) {
-        if (e.type === 'swallowed-whole' && e.bodyId === opts.body && !opts.wanted.includes('swallowed-whole')) {
-          verdict = status(0, false, 'The star was swallowed whole before its tides could tear it: the hole is above its Hills mass, or the star fell straight in.', 'Swallowed whole');
+      for (const e of f.events) if (e.type === 'swallowed-whole' && e.bodyId === opts.body && swallowedBy === null) swallowedBy = e.holeId;
+      const enc = (swallowedBy !== null ? encounterWith(f.snapshot, opts.body, swallowedBy) : null) ?? encounterOf(f.snapshot, opts.body);
+      if (swallowedBy === null && enc?.state === 'swallowed') swallowedBy = enc.heavyId;
+      if (swallowedBy !== null) {
+        // Rev 7 (final review finding 2): a star swallowed whole is judged by that, whatever comes
+        // after (the core's capture, an encounter whose fate is T21's `disrupted`). The worker
+        // swallows a star whole in two cases (T22 Rev 9): a hole above the star's Hills mass (fate
+        // `swallowed-whole`), or an orbit that falls straight in (fate `disrupted`, no closest
+        // approach). Before, a plunge at the swallow mission's million suns was reported as "torn
+        // apart completely" once the capture had taken the star.
+        // A goal that wants the star swallowed whole is met only above the Hills mass, and then, as
+        // before, once the visitor has seen the star go (below); a plunge into a lighter hole fails
+        // it, because the tides were already tearing the star on the way in (the mission's lesson).
+        const cause = enc === null || enc.heavyId !== swallowedBy ? 'unknown' : enc.fate === 'swallowed-whole' ? 'hills' : 'plunge';
+        const wantsWhole = opts.wanted.includes('swallowed-whole');
+        if (!wantsWhole || cause === 'plunge') {
+          const detail = cause === 'hills' ? 'Swallowed whole, the hole above the star\'s Hills mass' : cause === 'plunge' ? 'Swallowed whole, falling straight in' : 'Swallowed whole';
+          verdict = status(0, false, SWALLOWED_WHY[wantsWhole ? 'below-hills' : cause], detail);
           return verdict;
         }
       }
-      const enc = encounterOf(f.snapshot, opts.body);
       if (!enc) return status(0, false);
       const beta = Number.isFinite(enc.beta) ? `penetration factor about ${enc.beta.toFixed(2)}` : 'on a plunging orbit';
       // The fate is decided on the way in; the verdict waits until the visitor has seen it

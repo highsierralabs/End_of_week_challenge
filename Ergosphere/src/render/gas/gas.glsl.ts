@@ -343,9 +343,10 @@ const KEY_LOOP_Y = GAS_KEY_CELLS[1] + 1;
  * logarithm of the key in scene units (Rev 9: in accumulated units until then, when the scale the
  * gas is added up at was fixed), physics.ts `gasKeyLog` over the lit cells' brightest
  * debris. Green: one less the tone curve's top for the share of cells lit to GAS_COVER_LEVEL of the
- * key (physics.ts `gasCoverTop`), so that a cleared texel means the full top. Written to a 1 by 1
- * target with alpha GAS_KEY_BLEND under alpha blending, so the key follows the picture over a few
- * dozen frames instead of jumping. Where no gas is seen the key is left as it was.
+ * key (physics.ts `gasCoverTop`), so that a cleared texel means the full top. Written to the first
+ * texel of a 2 by 1 target with alpha GAS_KEY_BLEND under alpha blending, so the key follows the
+ * picture over a few dozen frames instead of jumping. Where no gas is seen the key is left as it
+ * was. Rev 10: the second texel holds this frame's count of lit cells, unblended.
  */
 export const GAS_KEY_FRAG = `#version 300 es
 precision highp float;
@@ -377,6 +378,12 @@ void main() {
         n += 1.0;
       }
     }
+  }
+  // Rev 10: the second texel is the meter the accumulation scale's probe reads (layer.ts,
+  // physics.ts gasProbeFloor): the number of lit cells, written over what was there (alpha 1).
+  if (gl_FragCoord.x >= 1.0) {
+    o_key = vec4(n, 0.0, 0.0, 1.0);
+    return;
   }
   if (!(n > 0.0)) {
     o_key = vec4(0.0);

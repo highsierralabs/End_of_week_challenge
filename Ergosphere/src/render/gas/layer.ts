@@ -28,8 +28,8 @@ import { HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK } from '../pipeline/index';
 import { createGasDeposit } from './deposit';
 import { GAS_CELLS_FRAG, GAS_CHUNK, GAS_COMPOSITE_FRAG, GAS_FRAG, GAS_KEY_FRAG, GAS_LENS_FRAG, GAS_VERT } from './gas.glsl';
 import { gasSource, noteGas, noteScene, gasHistory } from './link';
-import { createGasMemory, createGasUniforms, forgetGas, gasSceneOf, packGas, type GasPool } from './pack';
-import { GAS_ACCUM_SCALE, KELVIN_PER_C2, emissivityLaw, gasAccumScale, gasKeyGrid } from './physics';
+import { createGasMemory, createGasUniforms, forgetGas, gasPoolsPlain, gasSceneOf, packGas, type GasPool } from './pack';
+import { GAS_ACCUM_SCALE, KELVIN_PER_C2, emissivityLaw, gasAccumScale, gasFrameScale, gasKeyGrid, gasProbeFloor } from './physics';
 import { createGasVolumeState } from './volume';
 
 /** The id other features ask `has()` about. */
@@ -69,6 +69,9 @@ export const gasStats = {
   top: 1,
   /** Rev 9: the scale the gas was added up at in the last frame (physics.ts gasAccumScale). */
   accum: GAS_ACCUM_SCALE,
+  /** Rev 10, for checks: the factor the lens volume's light was rescaled by in the last frame (1: the deposit and the splats shared the scale), and the probe's floor. */
+  rescale: 1,
+  probe: 0,
   cellsLit: 0,
   cells: 0,
   particles: null as { alive: number; inView: number; x: number[]; y: number[] } | null,
@@ -82,8 +85,9 @@ function createGas(gfx: Gfx): RenderLayer {
   const composite = gfx.program(FULLSCREEN_VERT, GAS_COMPOSITE_FRAG, { name: 'gas.composite' });
   const keyProgram = gfx.program(FULLSCREEN_VERT, GAS_KEY_FRAG, { name: 'gas.key' });
   const cellsProgram = gfx.program(FULLSCREEN_VERT, GAS_CELLS_FRAG, { name: 'gas.cells' });
-  // One texel: the eased key of the gas picture and the tone curve's top (physics.ts GAS_KEY_*).
-  const key: Target = gfx.target({ width: 1, height: 1, format: 'rgba16f' });
+  // First texel: the eased key of the gas picture and the tone curve's top (physics.ts GAS_KEY_*).
+  // Rev 10, second texel: the count of lit cells of the last frame, for the scale's probe.
+  const key: Target = gfx.target({ width: 2, height: 1, format: 'rgba16f' });
   // Rev 8: the brightest and the mean debris of each key cell.
   let cells: Target | null = null;
   const cellsSize = new Int32Array(2);
@@ -119,6 +123,8 @@ function createGas(gfx: Gfx): RenderLayer {
   let keySeen = 0;
   let keyBusy = false;
   let keyFrame = 0;
+  // Rev 10: the floor the probe holds the scale at while the key pass finds no lit cell (physics.ts gasProbeFloor; 0: none).
+  let probeFloor = 0;
   const packFrame = (ctx: FrameContext, fluid: NonNullable<FrameContext['fluid']>): GasPool[] =>
     packGas(uniforms, memory, {
       textures: fluid,
@@ -135,9 +141,11 @@ function createGas(gfx: Gfx): RenderLayer {
       volumeState.on = false;
       const fluid = frame.ctx.fluid;
       if (!fluid || fluid.count <= 0) return null;
-      if (packFrame(frame.ctx, fluid).length === 0) return null;
-      depositAccum = accumScale;
-      return deposit.deposit(frame, fluid, uniforms, volumeState, accumScale);
+      const pools = packFrame(frame.ctx, fluid);
+      if (pools.length === 0) return null;
+      // Rev 10: the frame's scale, chosen here from the packed pools as the splats choose it below.
+      depositAccum = gasFrameScale(accumScale, gasPoolsPlain(pools, uniforms));
+      return deposit.deposit(frame, fluid, uniforms, volumeState, depositAccum);
     },
   };
   setLensGasSource(lensSource);
@@ -204,7 +212,8 @@ function createGas(gfx: Gfx): RenderLayer {
   // Rev 9: the key texel read back without stalling, every few frames, for the accumulation scale.
   // The key moves by under a tenth of an e-fold a frame (GAS_KEY_BLEND), and the scale keeps it
   // six decades clear of the half float's floor, so a read a few frames old is plenty.
-  function readKey(): void {
+  // Rev 10: with it the count of lit cells; none while the fluid holds gas raises the probe's floor.
+  function readKey(scale: number, plain: boolean): void {
     if (keyBusy || ++keyFrame % 6 !== 0) return;
     keyBusy = true;
     gfx
@@ -212,6 +221,8 @@ function createGas(gfx: Gfx): RenderLayer {
       .then((k) => {
         const l = k[0]!;
         if (Number.isFinite(l)) keySeen = Math.exp(l);
+        const lit = k[4]!;
+        if (!Number.isNaN(lit)) probeFloor = gasProbeFloor(probeFloor, lit > 0, scale, plain);
       })
       .catch(() => {})
       .finally(() => {
@@ -306,6 +317,7 @@ function createGas(gfx: Gfx): RenderLayer {
         gasStats.splats = 0;
         gasStats.pools = 0;
         accumScale = GAS_ACCUM_SCALE;
+        probeFloor = 0;
         return;
       }
       const source = gasSource();
@@ -350,10 +362,10 @@ function createGas(gfx: Gfx): RenderLayer {
       drawSpheres(pools, !ctx.view.trueColour);
 
       // Rev 9: a star still whole adds its own light, unstretched and as bright as a star: the
-      // fixed scale then, at once (the lens light deposited at another scale is put right below).
-      let plain = false;
-      for (const p of pools) if (p.fade > 0 && uniforms.u_poolShift[4 * p.slot + 3]! < 1) plain = true;
-      const accumNow = plain ? Math.min(accumScale, GAS_ACCUM_SCALE) : accumScale;
+      // fixed scale then, at once. Rev 10: the lens pass's deposit chose the same scale from the
+      // same pools (above); the rescale below is 1 unless the two packs differed.
+      const plain = gasPoolsPlain(pools, uniforms);
+      const accumNow = gasFrameScale(accumScale, plain);
       gasStats.accum = accumNow;
 
       const w = Math.max(1, ctx.targets.scene.width);
@@ -372,7 +384,8 @@ function createGas(gfx: Gfx): RenderLayer {
         // tiled photo), so it is laid over all of it, before the stage's viewport is put back.
         lensSize[0] = w;
         lensSize[1] = h;
-        gfx.uniforms(lensAdd, { u_lensGas: lensGas.texture, u_size: lensSize, u_rescale: depositAccum > 0 ? accumNow / depositAccum : 1 });
+        gasStats.rescale = depositAccum > 0 ? accumNow / depositAccum : 1;
+        gfx.uniforms(lensAdd, { u_lensGas: lensGas.texture, u_size: lensSize, u_rescale: gasStats.rescale });
         gfx.drawFullscreen();
       }
       restoreViewport();
@@ -415,7 +428,7 @@ function createGas(gfx: Gfx): RenderLayer {
         gfx.uniforms(keyProgram, { u_cells: cells.textures[0]!, u_grid: grid, u_accum: accumNow });
         gfx.drawFullscreen();
         readDebug(g.cols * g.rows);
-        readKey();
+        readKey(accumNow, plain);
       }
 
       // Back to the scene target (the pipeline's own target object, which the contract types as TargetCore).
@@ -428,7 +441,9 @@ function createGas(gfx: Gfx): RenderLayer {
       gasStats.drawn = true;
       // Rev 9: the next frame's scale, from the key last read back. Held in a window of a tiled
       // photo, as the key is, so every tile is added up alike.
-      if (!windowed) accumScale = gasAccumScale(keySeen, plain);
+      // Rev 10: never below the probe's floor, which rises while no cell is lit (physics.ts gasProbeFloor).
+      if (!windowed) accumScale = Math.max(gasAccumScale(keySeen, plain), plain ? 0 : probeFloor);
+      gasStats.probe = probeFloor;
       if ((globalThis as { ergosphereGasDebug?: boolean }).ergosphereGasDebug && ++particleFrame % 60 === 7) {
         particleDebug(fluid);
         gasStats.debugPools = pools.map((p) => ({ slot: p.slot, poolId: p.poolId, bodyId: p.bodyId, fade: p.fade, ref: [...uniforms.u_poolRef.subarray(4 * p.slot, 4 * p.slot + 4)], shift: [...uniforms.u_poolShift.subarray(4 * p.slot, 4 * p.slot + 4)] }));

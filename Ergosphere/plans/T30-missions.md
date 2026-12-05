@@ -253,6 +253,25 @@ An independent review found "Make it wobble" (and the daily tilt challenge, whic
   brief then said about 45 Hz, within hearing.
 - [x] `npm run check:task -- T30 --slow`: PASS (92 tests in 8 files, 27 slow tests in 2 files).
 
+## Rev 7 (2026-12-05): the verdict after a star swallowed whole (final Codex review, finding 2)
+
+- [x] At "Swallowed whole"'s starting million suns the star falls straight in; since T22 Rev 9 the
+  worker swallows a plunge whole (`swallowed-whole`, then the core's `capture`) but keeps T21's fate
+  `disrupted`. `fateIs` skipped the event for a goal that wanted a swallow and then read the fate
+  after the capture: "The star was torn apart completely." Now (`goals.ts`) the first
+  `swallowed-whole` for the body, or an encounter in state `swallowed`, fixes the verdict's cause and
+  nothing later overrides it. The cause comes from that hole's encounter: fate `swallowed-whole`
+  means above the star's Hills mass, anything else a straight plunge. A goal that does not want a
+  swallow fails at once with the cause named; "Let the star be swallowed whole" is met only above
+  the Hills mass, as before once the star is gone, and a plunge into a lighter hole fails with "The
+  star fell straight in and vanished, but this hole is below its Hills mass: its tides were already
+  pulling the star apart on the way in. Try a heavier hole."
+- [x] Tests (`tests/missions/goals.test.ts`, 3): swallowed-whole then capture with the plunge's
+  encounter, for both goals, never "torn apart" and the same verdict after the capture; the Hills
+  case named, and met when wanted; the verdict from the encounter's state when the event came
+  before the first look. `npm run check:task -- T30`: PASS (8 files, 95 tests). Not looked at in
+  the app.
+
 ## Decision log
 
 - 2026-12-04. Every mission ships with a recorded solution that a test replays: a goal that
@@ -293,3 +312,4 @@ An independent review found "Make it wobble" (and the daily tilt challenge, whic
 - 2026-12-05 (Rev 4). An attempt is bound to its load by `SimSnapshot.rev` and the start time, both already in the snapshot, rather than by a load generation the client would have to add.
 - 2026-12-05 (Rev 5). The wobble's tilt is read from L = J - S, not r x v: r x v nods by most of a degree twice an orbit and a coarse look caught that by chance (25.104 against 24.960 degrees, every look against every 32nd). Between looks the precession arc is held at the smaller polar angle so a coarse stream never reads more; no extrapolation to the merger's start (it over-counted).
 - 2026-12-05 (Rev 6). A lever-dependent brief is a function beside the fixed `brief`, not a replacement: every other mission, the tests and the tour's mission links read `brief` as before.
+- 2026-12-05 (Rev 7). A plunge below the Hills mass fails "Let the star be swallowed whole" even though the worker swallows it whole (T22 Rev 9): the mission teaches the Hills mass, its solution and bonus sit above it, and a win at the starting setting would teach the opposite. The failure says what the visitor saw (it vanished) and why it does not count.

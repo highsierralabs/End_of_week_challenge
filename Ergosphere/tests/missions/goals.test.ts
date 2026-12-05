@@ -162,6 +162,50 @@ describe('fateIs', () => {
     expect(stream(def, [snap(0, [], [], tde('partial', 1))])[0]!.failed).toMatch(/kept a core/);
     expect(stream(def, [snap(0, [], [{ type: 'swallowed-whole', t: 0, bodyId: 'star', holeId: 'hole' }])])[0]!.failed).toMatch(/swallowed whole/);
   });
+
+  describe('a star swallowed whole (Rev 7, final review finding 2)', () => {
+    const swallowed: SimEvent = { type: 'swallowed-whole', t: 1, bodyId: 'star', holeId: 'hole' };
+    const capture: SimEvent = { type: 'capture', t: 2, bodyId: 'star', holeId: 'hole', mass: 1 };
+    // The worker's encounter of a star falling straight in (T22 Rev 9): T21's fate `disrupted`, no
+    // closest approach (periapsis 0, beta infinite), state `swallowed`.
+    const plunge: Record<string, unknown> = {
+      [TDE_SYSTEM_ID]: { encounters: [{ bodyId: 'star', heavyId: 'hole', tidalRadius: 47, periapsis: 0, beta: Infinity, fate: 'disrupted', state: 'swallowed', t: 1 }], fluid: true, heard: true } as unknown as TdeExtra,
+    };
+    // Above the Hills mass: fate `swallowed-whole`, the tidal radius inside the horizon.
+    const hills: Record<string, unknown> = {
+      [TDE_SYSTEM_ID]: { encounters: [{ bodyId: 'star', heavyId: 'hole', tidalRadius: 0.5, periapsis: 1, beta: 0.5, fate: 'swallowed-whole', state: 'swallowed', t: 1 }], fluid: true, heard: true } as unknown as TdeExtra,
+    };
+    const falling = [HOLE, { id: 'star', kind: 'star' as const, mass: 1, pos: [100, 0, 0] as [number, number, number], vel: [-0.1, 0, 0] as [number, number, number] }];
+    const whole = fateIs({ id: 'w', text: '', body: 'star', wanted: ['swallowed-whole'] });
+
+    it('a plunge is never reported as torn apart once the capture has taken the star', () => {
+      // The swallow mission at its default million suns: swallowed-whole, then capture. Before Rev 7
+      // the verdict read the encounter's fate after the capture: "The star was torn apart completely."
+      for (const d of [def, whole]) {
+        const s = stream(d, [snap(1, falling, [swallowed], plunge), snap(2, [HOLE], [capture], plunge)]);
+        expect(s[0]!.failed).not.toBeNull();
+        expect(s[1]).toEqual(s[0]);
+        for (const x of s) expect(`${x.failed} ${x.detail}`).not.toMatch(/torn apart completely/);
+        expect(s[0]!.detail).toBe('Swallowed whole, falling straight in');
+      }
+      expect(stream(def, [snap(1, falling, [swallowed], plunge)])[0]!.failed).toMatch(/fell straight in and was swallowed whole/);
+      expect(stream(whole, [snap(1, falling, [swallowed], plunge)])[0]!.failed).toMatch(/below its Hills mass/);
+    });
+
+    it('says the hole is above the Hills mass when that was the cause, and is met then when it was wanted', () => {
+      expect(stream(def, [snap(1, falling, [swallowed], hills)])[0]!.failed).toMatch(/^The star was swallowed whole before its tides could tear it: the hole is above its Hills mass\.$/);
+      // Wanted: met once the star has gone, as before.
+      const s = stream(whole, [snap(1, falling, [swallowed], hills), snap(2, [HOLE], [capture], hills)]);
+      expect(s[0]).toMatchObject({ met: false, failed: null });
+      expect(s[1]!.met).toBe(true);
+      expect(s[1]!.detail).toMatch(/was swallowed whole/);
+    });
+
+    it('is judged by the encounter\'s state when the event itself came before the first look', () => {
+      const s = stream(def, [snap(2, [HOLE], [capture], plunge)]);
+      expect(s[0]!.failed).toMatch(/fell straight in/);
+    });
+  });
 });
 
 /** A ship read-out with the given fields over plain defaults. */
