@@ -337,8 +337,8 @@ has long since passed any structure's strength.
   builder takes every value from the cited paper, not from this page or from memory.
 - **The solar system** (`src/data/solarsystem.ts`): the eight planets and Pluto from the JPL
   "Approximate Positions of the Planets" Keplerian elements (Standish and Williams), masses from
-  the IAU and JPL mass parameters; the larger moons in build-out. A US government work, public
-  domain.
+  the IAU and JPL mass parameters; the larger moons from JPL Horizons. Only the numerical values are
+  used, as cited facts: JPL publishes the table with its author's permission and states no licence (`data-src/SOURCES.md`).
 - **Star types** for throwing: a small table of main-sequence, giant and white-dwarf types with
   mass, radius, temperature and polytropic index (Pecaut and Mamajek 2013 for the main sequence).
 

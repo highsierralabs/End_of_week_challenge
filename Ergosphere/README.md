@@ -93,7 +93,7 @@ a shared scene travels inside its link.
 **Mergers and waves**
 
 - Eight binary scenes: GW150914, the first detection, merging in about 19 s of a visit; GW190412, the unequal pair
-  whose overtone was first heard; two giant holes; a ten-to-one pair; a superkick; precessing spins; a planet round a
+  whose higher harmonic was first seen; two giant holes; a ten-to-one pair; a superkick; precessing spins; a planet round a
   merging pair; and three holes. A *skip to the last N orbits* control spares you the long inspiral.
 - The holes spiral in under the simulation's own equations. Close in, a published merger model takes over: the chirp,
   the peak and the ringdown of the new hole, which is lighter, spinning, and kicked by up to a few thousand km/s.
@@ -103,7 +103,7 @@ a shared scene travels inside its link.
   choose, with the bands of ground, space and pulsar-timing detectors, and a remnant card that sets the published
   values beside the simulated ones. The trace exports as CSV, the spectrogram as PNG.
 - Hear it. The sound is the computed strain itself, resampled: a stellar-mass merger at warp 1 plays at its true
-  pitch, and anything outside hearing is moved by a stated power of two. An unequal pair adds its overtones as voices a
+  pitch, and anything outside hearing is moved by a stated power of two. An unequal pair adds its higher harmonics as voices a
   fifth above and an octave below. Every sound has a caption. A quiet ambient bed, marked as illustration, can be
   switched off on its own.
 

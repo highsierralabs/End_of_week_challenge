@@ -1,6 +1,6 @@
 # Third-party notices
 
-The built site contains three.js (in Cascade, Wheelwork and Loom), in Wheelwork also fflate and earcut, in Endpaper earcut, and in Afterglow Preact, @preact/signals and @preact/signals-core. Their licence texts are reproduced below as the libraries ship them. The builds' own licence is in [LICENSE](LICENSE).
+The built site contains three.js (in Cascade, Wheelwork and Loom), in Wheelwork also fflate and earcut, in Endpaper earcut, and in Afterglow and Ergosphere Preact, @preact/signals and @preact/signals-core. Their licence texts are reproduced below as the libraries ship them. The builds' own licence is in [LICENSE](LICENSE).
 
 Drumhead ships no third-party code, fonts or images. Its reference eigenvalues and the geometry of its isospectral drums are taken, as published facts with citation, from T. A. Driscoll, "Eigenmodes of isospectral drums", SIAM Review 39 (1997) 1-17 (Table 3.1 and Figure 1.1), and its free square plate reference values from R. Porter, "Eigenfrequencies and eigenmodes for a thin rectangular elastic plate with free edges", technical report, University of Bristol (2017), Table 1.
 
@@ -53,6 +53,12 @@ Afterglow ships three libraries (Preact, @preact/signals and @preact/signals-cor
 Disco Salvage generates its graphics, original score and sound effects in the browser. It ships no third-party code, fonts, data or assets. Playwright is a development dependency used for browser verification.
 
 Low Water’s fictional village, writing, artwork, score and environmental sounds were created for this challenge. The site draws with Canvas 2D and synthesizes audio in the browser. Playwright, axe-core, ESLint and TypeScript are development tools and are excluded from the published browser assets.
+
+Ergosphere ships two libraries (Preact and @preact/signals, with @preact/signals-core; licences below) and no fonts, images or sound files: its pictures are computed in shaders and its sounds synthesized in the page. It ships star data that is not covered by this repository's MIT licence:
+
+- **Star catalogue** (`Ergosphere/public/data/stars.bin` and `Ergosphere/public/data/stars-faint.bin.gz`): adapted from the Hipparcos Catalogue (ESA 1997, ESA SP-1200; CDS I/239). **Credit: ESA.** Licensed CC BY-NC 3.0 IGO (https://creativecommons.org/licenses/by-nc/3.0/igo/). Changes: the 25,723 stars of V magnitude 7.5 or brighter only (8,874 to V 6.5 in the first file, 16,849 from V 6.5 to 7.5 in the second); positions moved from epoch J1991.25 to J2000.0; values rounded. `Ergosphere/data-src/stars/SOURCE.md` gives the address, checksum and terms. The Yale Bright Star Catalogue was not used, because its archives give no permission to redistribute it.
+
+Its other data are published values reproduced as cited facts, each with its source in `Ergosphere/data-src/SOURCES.md`: black-hole masses, spins and distances from their papers, planetary elements from JPL's "Approximate Positions of the Planets" (E. M. Standish) and reference vectors and moons from JPL Horizons (courtesy NASA/JPL-Caltech), and exoplanet systems from their discovery papers.
 
 ## three.js 0.187.0
 
