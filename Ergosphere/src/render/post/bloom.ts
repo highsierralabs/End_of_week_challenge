@@ -91,6 +91,42 @@ export const BLOOM_UP_TAPS: readonly Tap[] = [
   { x: 1, y: 1, weight: 0.0625 },
 ];
 
+/**
+ * In the display view, the glare of a surface is at most that of one this bright after exposure
+ * (Rev 9, 2026-12-05): 64 times white, six stops. The display view draws a disk at a display
+ * scale (its brightest ring face-on at 0.5, plan T04) but a star's surface at its own radiance
+ * (plan T16), up to about 500 for a 31,000 K companion, so the star's glare at that radiance laid
+ * a haze of 17 of 255 over Cygnus X-1's shadow once the exposure no longer closed down for it.
+ * The disk's own brightest spot (70 to 95 at spin 0.998 seen at 80 degrees) covers a few pixels
+ * and averages far below the ceiling at every bloom level, so its glare is unchanged. True colour
+ * has no ceiling.
+ */
+export const BLOOM_DISPLAY_CEILING = 64;
+/** The ceiling's value when there is none: the largest radiance `hdrSafe` lets through. */
+export const BLOOM_NO_CEILING = 65000;
+
+/**
+ * The ceiling on a bloom level's radiance, in scene radiance (before exposure), for a view and
+ * the exposure factor in use: `BLOOM_DISPLAY_CEILING / exposure` in the display view, none in
+ * true colour.
+ */
+export function bloomCeiling(trueColour: boolean, exposure: number): number {
+  if (trueColour || !(exposure > 0) || !Number.isFinite(exposure)) return BLOOM_NO_CEILING;
+  return Math.min(BLOOM_NO_CEILING, BLOOM_DISPLAY_CEILING / exposure);
+}
+
+/**
+ * A colour no brighter than `ceiling` in its largest channel, hue kept: the colour scaled down
+ * if its peak is above the ceiling, unchanged otherwise. Twin of the GLSL `bloomLimit`.
+ */
+export function bloomLimit(color: readonly [number, number, number], ceiling: number): [number, number, number] {
+  const limit = ceiling > 0 ? ceiling : 0;
+  const peak = Math.max(color[0], color[1], color[2]);
+  if (!(peak > limit)) return [color[0], color[1], color[2]];
+  const k = limit / peak;
+  return [color[0] * k, color[1] * k, color[2] * k];
+}
+
 /** One side of level `index` (0 is the largest, half the frame) for a frame side. */
 export function bloomSide(frameSide: number, index: number): number {
   return Math.max(1, Math.floor(frameSide / 2 ** (index + 1)));

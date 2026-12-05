@@ -8,7 +8,9 @@
 // mid-grey burns the disk out completely. So texels darker than a few stops below the frame's
 // highlights are counted as if they were at that level: the black sky cannot pull the exposure
 // up without limit, and a frame that is evenly lit is still metered exactly as the textbook
-// says.
+// says. How many stops "a few" is depends on the view (Rev 9): 4 in true colour, 16 in the
+// display view, where a star's surface is far brighter than the disk's display scale and must be
+// allowed to clip rather than set the exposure.
 
 /** Luminance of linear sRGB (ITU-R BT.709 primaries, D65): the Y row of the RGB to XYZ matrix. */
 export function luminance(r: number, g: number, b: number): number {
@@ -22,8 +24,27 @@ export function luminance(r: number, g: number, b: number): number {
  * from memory, the paper was not re-read for this build).
  */
 export const EXPOSURE_KEY = 0.18;
-/** Texels this many stops below the brightest texel, or darker, count as being at that level. */
+/**
+ * Texels this many stops below the brightest texel, or darker, count as being at that level. The
+ * meter of true colour, where every surface is drawn at its physical radiance: a camera exposed
+ * for the brightest thing in view.
+ */
 export const METER_RANGE_STOPS = 4;
+/**
+ * The same range in the display view (Rev 9, 2026-12-05). There the disk is drawn at a display
+ * scale (its brightest ring face-on at radiance 0.5, plan T04) while a star's surface keeps its
+ * radiance, up to about 500 for a 31,000 K companion (plan T16), so the two are not on one scale
+ * and metering for the brightest patch put the disk 8 stops down. With 16 stops the floor sits
+ * near the sky's own level: the frame is metered as a plain log-average of what is in it, so a
+ * star in a corner clips to white, as a highlight does in a camera, and only a star covering
+ * about a third of the frame or more closes the exposure down.
+ */
+export const METER_DISPLAY_RANGE_STOPS = 16;
+
+/** The meter's range for a view: the display view's wide one, or true colour's narrow one. */
+export function meterRangeStops(trueColour: boolean): number {
+  return trueColour ? METER_RANGE_STOPS : METER_DISPLAY_RANGE_STOPS;
+}
 /**
  * The most the automatic exposure may be, in stops: 0, the exposure the scene is drawn for.
  * The sky map puts the faintest naked-eye stars just above black where radiance 1 is white
@@ -67,17 +88,18 @@ function metered(texels: ArrayLike<number>, i: number): number {
 /**
  * The frame's metered luminance from RGBA texels (four numbers each, linear radiance): the
  * log-average (Reinhard et al. 2002, equation 1) of the texels' luminances, each raised to at
- * least `2^-METER_RANGE_STOPS` of the brightest. The texels are those of the smallest bloom
- * level, each already the mean of a large patch of the frame, so the brightest of them is a
- * bright region and not a stray pixel. Null for a frame with no light in it, which says
- * nothing about what exposure to use. Allocates nothing.
+ * least `2^-rangeStops` of the brightest (`METER_RANGE_STOPS` unless told otherwise). The
+ * texels are those of the smallest bloom level, each already the mean of a large patch of the
+ * frame, so the brightest of them is a bright region and not a stray pixel. Null for a frame
+ * with no light in it, which says nothing about what exposure to use. Allocates nothing.
  */
-export function meterLuminance(texels: ArrayLike<number>): number | null {
+export function meterLuminance(texels: ArrayLike<number>, rangeStops: number = METER_RANGE_STOPS): number | null {
   const n = Math.floor(texels.length / 4);
   let high = 0;
   for (let i = 0; i < n; i++) high = Math.max(high, metered(texels, i));
   if (!(high > 0)) return null;
-  const floor = high * 2 ** -METER_RANGE_STOPS;
+  const range = rangeStops > 0 && Number.isFinite(rangeStops) ? rangeStops : METER_RANGE_STOPS;
+  const floor = high * 2 ** -range;
   let sum = 0;
   for (let i = 0; i < n; i++) sum += Math.log(Math.max(metered(texels, i), floor));
   return Math.exp(sum / n);
@@ -90,8 +112,8 @@ export interface MeterReading {
 }
 
 /** `meterLuminance` and the brightest patch it was measured against. Null for a frame with no light. Allocates one small object. */
-export function meterFrame(texels: ArrayLike<number>): MeterReading | null {
-  const lum = meterLuminance(texels);
+export function meterFrame(texels: ArrayLike<number>, rangeStops: number = METER_RANGE_STOPS): MeterReading | null {
+  const lum = meterLuminance(texels, rangeStops);
   if (lum === null) return null;
   const n = Math.floor(texels.length / 4);
   let high = 0;

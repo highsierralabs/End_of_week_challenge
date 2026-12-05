@@ -124,20 +124,37 @@ ${taps(BLOOM_DOWN_TAPS)}
 `;
 
 /**
+ * Chunk <bloomlimit>: `bloomLimit(c, ceiling)`, the colour scaled down, hue kept, so that its
+ * largest channel is at most `ceiling`. Twin of `bloomLimit` in bloom.ts. The division happens
+ * only where the peak is above a ceiling of zero or more, so it is by a positive number.
+ */
+export const BLOOM_LIMIT_CHUNK = `vec3 bloomLimit(vec3 c, float ceiling) {
+  float limit = (ceiling > 0.0) ? ceiling : 0.0;
+  float peak = max(c.r, max(c.g, c.b));
+  if (!(peak > limit)) return c;
+  return c * (limit / peak);
+}`;
+
+/**
  * A level of the bloom chain spread into the one above it: the 3 by 3 tent of bloom.ts, drawn
- * with alpha blending so that the target becomes `old * (1 - u_weight) + this * u_weight`.
+ * with alpha blending so that the target becomes `old * (1 - u_weight) + this * u_weight`. Each
+ * texel read is first held under `u_ceiling` (bloom.ts, `bloomCeiling`: the display view's
+ * limit on a star surface's glare; 65000, no limit, in true colour). Every level but the finest
+ * is read here on the way up, so the limit holds for the glare beyond the finest level's reach.
  */
 export const BLOOM_UP_FRAG = `${HEAD}
 #include <hdrsafe>
+#include <bloomlimit>
 
 uniform highp sampler2D u_source;
 uniform vec2 u_texel;
 uniform float u_weight;
+uniform float u_ceiling;
 in vec2 v_uv;
 out vec4 o_color;
 
 vec3 tap(vec2 offset) {
-  return hdrSafe(texture(u_source, v_uv + offset * u_texel).rgb);
+  return bloomLimit(hdrSafe(texture(u_source, v_uv + offset * u_texel).rgb), u_ceiling);
 }
 
 void main() {
@@ -184,15 +201,18 @@ void main() {
  * Self-test of the chunk (gfx.runSelfTest; two texels in, three out per case). In: a colour and
  * the curve (texel 0: r, g, b, curve), and a pixel, seed, channel and code value (texel 1).
  * Out 0: tonemap(colour), tonemapCurve(peak). Out 1: linearToSrgb(colour limited to 0..1) and
- * ditherAmplitude. Out 2: ditherTriangle, and the hash as two 16-bit halves.
+ * ditherAmplitude. Out 2: ditherTriangle, and the hash as two 16-bit halves. Out 3 (Rev 9):
+ * bloomLimit(colour, ceiling = code value of texel 1).
  */
 export const POST_SELF_TEST = `${HEAD}
 #include <selftest>
 #include <tonemap>
+#include <bloomlimit>
 
 layout(location = 0) out vec4 o_tone;
 layout(location = 1) out vec4 o_srgb;
 layout(location = 2) out vec4 o_noise;
+layout(location = 3) out vec4 o_limit;
 
 void main() {
   vec4 a = selfTestInput(0);
@@ -202,5 +222,6 @@ void main() {
   o_srgb = vec4(linearToSrgb(a.rgb), ditherAmplitude(b.w));
   uint h = hash32(uint(b.x));
   o_noise = vec4(ditherTriangle(uint(b.x), uint(b.y), uint(b.z), uint(a.w)), float(h & 0xffffu), float(h >> 16), 0.0);
+  o_limit = vec4(bloomLimit(a.rgb, b.w), 0.0);
 }
 `;

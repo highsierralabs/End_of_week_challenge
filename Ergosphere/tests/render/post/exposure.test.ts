@@ -18,6 +18,8 @@ import {
   exposureStops,
   luminance,
   meterLuminance,
+  METER_DISPLAY_RANGE_STOPS,
+  meterRangeStops,
 } from '../../../src/render/post/exposure';
 
 /** RGBA texels of the given grey levels. */
@@ -223,5 +225,58 @@ describe('the reference exposure of the sky itself (QA rev, 2026-12-05)', () => 
     expect(r.high).toBeCloseTo(0.004, 7);
     expect(r.luminance).toBeCloseTo(meterLuminance(texels)!, 12);
     expect(meterFrame(new Float32Array(8))).toBeNull();
+  });
+});
+
+describe('a star in view in the display view (Rev 9, 2026-12-05)', () => {
+  // Fifty patches, as the smallest bloom level of a 1440 by 900 frame has about. A 31,000 K
+  // star's surface is about 500 (plan T16's starRadiance), the display view's disk at most a
+  // few tenths in a patch (plan T04: its brightest ring face-on at 0.5), the sky about 0.001.
+  const frame = (star: number, disk: number): Float32Array => greys([...fill(star, 500), ...fill(disk, 0.2), ...fill(50 - star - disk, 0.001)]);
+
+  it('meters the display view over 16 stops and true colour over 4', () => {
+    expect(meterRangeStops(false)).toBe(METER_DISPLAY_RANGE_STOPS);
+    expect(meterRangeStops(true)).toBe(METER_RANGE_STOPS);
+    expect(METER_DISPLAY_RANGE_STOPS).toBe(16);
+  });
+
+  it('lets a star in a corner clip in the display view, and exposes for it in true colour', () => {
+    // Six patches of star (12 percent of the frame, as Cygnus X-1's companion is framed).
+    const texels = frame(6, 4);
+    const display = meterFrame(texels, meterRangeStops(false))!;
+    const truth = meterFrame(texels, meterRangeStops(true))!;
+    expect(autoExposureStops(display.luminance, display.high)).toBe(EXPOSURE_SKY_STOPS);
+    // Log-average with the floor at 500 / 16 (hand-computed): 43.7, so about -7.9 stops.
+    expect(autoExposureStops(truth.luminance, truth.high)).toBeCloseTo(Math.log2(EXPOSURE_KEY / 43.72), 2);
+    expect(autoExposureStops(truth.luminance, truth.high)).toBeLessThan(-7);
+  });
+
+  it('closes down in the display view too once the star fills most of the frame', () => {
+    const texels = frame(30, 0);
+    const r = meterFrame(texels, METER_DISPLAY_RANGE_STOPS)!;
+    // (30 ln 500 + 20 ln(500 / 2^16)) / 50, hand-computed: 5.9, so about -5 stops.
+    expect(autoExposureStops(r.luminance, r.high)).toBeLessThan(-4.5);
+    // And grows smoothly with the star's share: more star, never more exposure.
+    let last = Infinity;
+    for (let star = 1; star <= 50; star++) {
+      const m = meterFrame(frame(star, 0), METER_DISPLAY_RANGE_STOPS)!;
+      const stops = autoExposureStops(m.luminance, m.high);
+      expect(stops).toBeLessThanOrEqual(last);
+      last = stops;
+    }
+  });
+
+  it('meters an evenly lit frame the same in both views, and never darker in the display view', () => {
+    const even = greys(fill(50, 8));
+    expect(meterLuminance(even, METER_DISPLAY_RANGE_STOPS)).toBeCloseTo(meterLuminance(even, METER_RANGE_STOPS)!, 12);
+    for (let s = 0; s <= 50; s += 5) {
+      const texels = frame(s, Math.min(4, 50 - s));
+      expect(meterLuminance(texels, METER_DISPLAY_RANGE_STOPS)!).toBeLessThanOrEqual(meterLuminance(texels, METER_RANGE_STOPS)!);
+    }
+  });
+
+  it('falls back to the narrow range for a range that is not a positive number', () => {
+    const texels = frame(6, 4);
+    for (const bad of [0, -3, Number.NaN, Infinity]) expect(meterLuminance(texels, bad)).toBe(meterLuminance(texels));
   });
 });

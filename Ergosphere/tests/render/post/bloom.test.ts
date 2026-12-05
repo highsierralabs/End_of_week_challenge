@@ -18,12 +18,16 @@ import {
   BLOOM_SPREAD,
   BLOOM_UP_TAPS,
   BLOOM_WEIGHT,
+  BLOOM_DISPLAY_CEILING,
+  BLOOM_NO_CEILING,
   airyOutside,
+  bloomCeiling,
   bloomLevelCount,
+  bloomLimit,
   bloomSide,
 } from '../../../src/render/post/bloom';
 import * as postLayerModule from '../../../src/render/post/layer';
-import { BLOOM_DOWN_FRAG, BLOOM_UP_FRAG, OUTPUT_FRAG, POST_SELF_TEST, TONEMAP_CHUNK } from '../../../src/render/post/post.glsl';
+import { BLOOM_DOWN_FRAG, BLOOM_LIMIT_CHUNK, BLOOM_UP_FRAG, OUTPUT_FRAG, POST_SELF_TEST, TONEMAP_CHUNK } from '../../../src/render/post/post.glsl';
 import { TEST_BARS_FRAG, TEST_CARD_FRAG, TEST_OVERLAY_FRAG } from '../../../src/render/post/testcard.glsl';
 
 describe('bloom filters', () => {
@@ -147,6 +151,38 @@ describe('bloom levels', () => {
   });
 });
 
+describe('the display view ceiling on glare (Rev 9, 2026-12-05)', () => {
+  it('is 64 times white after exposure in the display view, and absent in true colour', () => {
+    expect(BLOOM_DISPLAY_CEILING).toBe(64);
+    expect(bloomCeiling(false, 1)).toBe(64);
+    // Closed down three stops, a surface may be eight times brighter in the scene before it is limited.
+    expect(bloomCeiling(false, 2 ** -3)).toBe(512);
+    expect(bloomCeiling(false, 4)).toBe(16);
+    for (const exposure of [1, 2 ** -8, 2 ** 8]) expect(bloomCeiling(true, exposure)).toBe(BLOOM_NO_CEILING);
+    for (const bad of [0, -1, Number.NaN, Infinity]) expect(bloomCeiling(false, bad)).toBe(BLOOM_NO_CEILING);
+    expect(bloomCeiling(false, 1e-9)).toBe(BLOOM_NO_CEILING);
+  });
+
+  it('keeps hue and brings the largest channel down to the ceiling, leaving dimmer colours alone', () => {
+    // A 31,000 K star's surface, about (420, 500, 640) in linear sRGB.
+    const star = bloomLimit([420, 500, 640], 64);
+    expect(Math.max(...star)).toBeCloseTo(64, 10);
+    expect(star[0] / star[2]).toBeCloseTo(420 / 640, 12);
+    expect(star[1] / star[2]).toBeCloseTo(500 / 640, 12);
+    expect(bloomLimit([0.5, 0.3, 0.1], 64)).toEqual([0.5, 0.3, 0.1]);
+    expect(bloomLimit([64, 1, 0], 64)).toEqual([64, 1, 0]);
+    expect(bloomLimit([2, 1, 0], 0)).toEqual([0, 0, 0]);
+    expect(bloomLimit([2, 1, 0], -5)).toEqual([0, 0, 0]);
+  });
+
+  it('is applied to every texel the way up reads', () => {
+    expect(BLOOM_UP_FRAG).toMatch(/#include <bloomlimit>/);
+    expect(BLOOM_UP_FRAG).toMatch(/return bloomLimit\(hdrSafe\(texture\(u_source, v_uv \+ offset \* u_texel\)\.rgb\), u_ceiling\);/);
+    // The way down, which the exposure meter reads, is not limited.
+    expect(BLOOM_DOWN_FRAG).not.toMatch(/bloomLimit/);
+  });
+});
+
 describe('the post layers as the registry finds them', () => {
   it('are three layers of the post stage, in the order bloom, exposure, output', () => {
     const found = collect<(typeof postLayerModule.layers)[number]>({ 'src/render/post/layer.ts': postLayerModule }, 'layers');
@@ -167,6 +203,7 @@ describe('shader text', () => {
   chunks.register('skystar', SKY_STAR_CHUNK);
   chunks.register('skypoints', SKY_POINTS_CHUNK);
   chunks.register('tonemap', TONEMAP_CHUNK);
+  chunks.register('bloomlimit', BLOOM_LIMIT_CHUNK);
   const shaders = { DISTANCE_FRAG, COMPOSE_FRAG, ACCUMULATE_FRAG, FALLBACK_FRAG, PIPELINE_SELF_TEST, SKY_RESOLVE_SELF_TEST, STAR_POINTS_SELF_TEST, BLOOM_DOWN_FRAG, BLOOM_UP_FRAG, OUTPUT_FRAG, POST_SELF_TEST, TEST_CARD_FRAG, TEST_BARS_FRAG, TEST_OVERLAY_FRAG, FULLSCREEN_VERT };
 
   it('expands with only the chunks this plan registers', () => {

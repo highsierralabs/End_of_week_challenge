@@ -457,6 +457,22 @@ that the full-size lookup from the cube alone left the phone's stars unchanged.
 
 ## Decision log
 
+- 2026-12-05 (Rev 9). A companion star is let clip in the display view by widening the meter's
+  floor (16 stops under the brightest patch, not 4), not by ignoring a top share of the patches:
+  a quantile flips the floor by several stops the moment the star's share crosses it, while the
+  log-average with a low floor grows smoothly with the star's share (tested, star 1 to 50 of 50
+  patches). The floor still guards against a black frame; the ceiling of Rev 2 and Rev 5 does
+  the rest. True colour keeps 4 stops: the camera exposes for the brightest thing, as before.
+- 2026-12-05 (Rev 9). The glare ceiling applies only on the way up and in exposed units. The way
+  down is what the meter reads, so limiting it there would have fed the exposure back into its
+  own measurement; and a ceiling in scene units would have kept a star's glare when the exposure
+  closes down for a star that fills the frame. 64 (six stops over white) leaves the disk's beamed
+  spot untouched (TON 618's shadow 4.1 of 255 before and after) and takes the star's extra haze
+  in Cygnus X-1's shadow from about 3.5 to about 2 of 255; a lower ceiling was not tried.
+- 2026-12-05 (Rev 9). A star's face is left white at exposure 0 here, not compressed in the post
+  stage: what a star's surface is drawn at is T16's and T04's (`starRadiance` is shared by the
+  bodies layer, the lens pass and the gas), and the tone curve is the same for every pixel. The
+  change that would make the star white-blue is in Rev 9's report to them.
 - 2026-12-05 (Rev 6). The sky is looked up again at full size in the compose pass from the lens
   rays' directions rather than marched at full size: a direction is smooth across a lens texel
   wherever the four around a pixel are sky alone and close together, and interpolating it costs
@@ -607,3 +623,91 @@ progress line. On ANGLE Direct3D 11 that first draw rebuilds the shader and stal
 the lens's build happened at the first frame before as well, so the boot is no longer, but the gas
 deposit's no longer stalls the first disruption. Test: `compile` calls `prepare` after `compile`
 (`tests/render/pipeline/pipeline.test.ts`). Measurements are in T04 Rev 8.
+
+## Rev 9 (2026-12-05): a companion star in view no longer hides the disk
+
+**Reported.** With any part of a companion star in view (Cygnus X-1, LMC X-3, M33 X-7, framed in
+view since T10 Rev 6), the automatic exposure dropped by 6 to 8 stops and the disk nearly
+vanished; a +2.5-stop trim did not bring it back.
+
+**Cause.** The display view draws a disk at a display scale (its brightest ring face-on at radiance
+0.5, T04 Rev 2) and a star's face at its own radiance, `starRadiance(gT)` (T16 Rev 2): about 166 in
+luminance at 15,500 K and 554 at 31,000 K. The two are not on one scale. The meter counted every
+patch at least 4 stops under the brightest, so with a star in a corner every patch of the frame
+counted as at least 500 / 16, and the exposure went to about log2(0.18 / 44) = -7.9 stops.
+
+**Change.**
+
+- [x] `exposure.ts`: `METER_DISPLAY_RANGE_STOPS = 16`, `meterRangeStops(trueColour)`;
+  `meterLuminance` and `meterFrame` take the range (default `METER_RANGE_STOPS` = 4, as before).
+  `layer.ts` meters with the range of the view the frame was drawn in. In the display view the
+  floor is then near the sky's own level, so the frame is metered as a plain log-average: a star in
+  a corner clips to white, as a highlight does in a camera, and the exposure starts to close down
+  only once a star covers about a third of the frame. True colour is metered as before.
+- [x] `bloom.ts`, `post.glsl.ts`: in the display view each texel the bloom's way up reads is held
+  under `bloomCeiling` = `BLOOM_DISPLAY_CEILING` (64) divided by the exposure factor in use (the
+  last frame's), hue kept (`bloomLimit`, chunk `bloomlimit`). Without it a star's glare at exposure
+  0 laid a blue haze over the frame. The way down, which the meter reads, is not limited, so there
+  is no feedback. True colour: no ceiling (`BLOOM_NO_CEILING`, 65000).
+- [x] Self-test: `bloomLimit` GLSL against TypeScript, a fourth output of `POST_SELF_TEST`.
+- [x] Tests (exposure.test.ts, bloom.test.ts): a star in six of fifty patches gives 0 stops in the
+  display view and -7.9 in true colour (hand-computed); thirty of fifty close the display view
+  below -4.5; the exposure never rises as the star's share grows; an evenly lit frame meters the
+  same in both views; the ceiling's values and its hue.
+- [x] `dev/post.ts`: the bloom's energy check runs in true colour (the ceiling takes light out by
+  design); the exposure check meters with the view's range and the brightest patch, as the layer.
+- [x] Notes: `post-exposure` explains the companion star, and that in true colour a camera
+  exposed for the star loses the disk; `post-bloom` names the ceiling.
+
+**Measured** (production builds `shots/expo/before` and `shots/expo/dist`, `scripts/serve.mjs` on
+port 5340, GPU Chromium on Direct3D 11, 1440x900, overlays off, the exposure three seconds after
+loading; picture: mean of the brightest channel and share of pixels at 40 or more, of 255).
+
+| | exposure, stops, before | after | picture mean before / after | lit, percent |
+|---|---|---|---|---|
+| Cygnus X-1 | -7.98 | -0.16 | 32.3 / 51.4 | 12.6 / 32.9 |
+| Cygnus X-1, trim +2.5 | -7.98 | -0.20 | 34.9 / 67.8 | 13.6 / 42.8 |
+| Cygnus X-1, true colour | -7.98 | -7.98 | 33.0 / 33.0 | 12.8 / 12.8 |
+| LMC X-3 | -6.38 | 0.00 | 29.1 / 49.3 | 11.4 / 28.9 |
+| LMC X-3, true colour | -6.37 | -6.37 | 30.8 / 30.8 | 11.0 / 11.0 |
+| M33 X-7 | -7.89 | -0.45 | 28.7 / 48.6 | 11.1 / 32.3 |
+| M33 X-7, true colour | -7.90 | -7.89 | 29.3 / 29.4 | 11.0 / 11.1 |
+| TON 618 (true colour: the same stops, 14.6 / 14.6) | 0.00 | 0.00 | 15.8 / 15.8 | 13.3 / 13.3 |
+| Solar system, Gaia BH1, Sun and black hole, precessing orbit, ASASSN-14li | 2.49 to 2.50 | 2.49 to 2.50 | same to 0.01 | |
+
+- **Looked at** (`shots/expo/before-*.png`, `final-*.png`, not tracked): before, a pale blue star and
+  a disk barely above black; after, the star white with a white-blue limb and glow, the disk at
+  the lens pass's own scale, the shadow black. True colour unchanged. Gaia BH1 (no disk): stars
+  as points on a black sky, as before.
+- **The shadow.** Mean of a 7 by 7 box on the hole, of 255: Cygnus X-1 15.3 with the star in view;
+  12.8 (before) and 13.1 to 13.2 (after) with the camera turned so the star is out of view, which
+  is the disk's own glare at exposure 0 (spin 0.998, Rev 4). Without the ceiling it was 16.5, and a
+  sky box beside the star 24.9 against 17.4 with it. LMC X-3 2.2, M33 X-7 2.1, TON 618 4.1 (4.1
+  before). Bloom off: 0.
+- **No pumping.** No reversal of direction in any of the three-second traces. M33 X-7 opens at
+  -2.76 stops and eases to -0.45: the first frame after loading shows the star over about 40
+  percent of the frame (`shots/expo/a3-first-m33-x-7.png`), and the scene moves on.
+- **Self-tests on the GPU:** `bloomLimit` worst 6.9e-8 (tolerance 2e-5); the other post and
+  pipeline self-tests as before.
+
+**Gate.** `npm run check:task -- T06`: PASS (159 tests in 8 files). `npm run smoke` on this build
+(`ERGOSPHERE_DIST=shots/expo/dist`, port 5340): PASS, 143 checks.
+
+**Not done, found, for others.**
+
+- *For T16 and T04 (not changed: their files).* The star's face stays white at exposure 0, with
+  only its limb white-blue. To make it white-blue in the display view, hold a star's disc-centre
+  luminance at the Sun's: in the display view multiply `starRadiance(g T)` by
+  `k = min(1, STAR_SUN_RADIANCE / Y(starRadiance(T)))` (Y the BT.709 luminance; k from the
+  unshifted T so Doppler ratios across a star are kept), in `src/render/bodies/pack.ts` (line 200)
+  and in the lens pass's star spheres, which must match it (T16 Rev 2's hand-over); true colour
+  unchanged. Through this tone curve the 31,000 K centre would then store (231, 236, 255) instead
+  of (255, 255, 255), 15,500 K (232, 238, 255); the Sun and cooler stars are unchanged. Computed
+  with the TypeScript twins, not drawn. The glare ceiling would then rarely act.
+- *Dev page, before this revision too.* `dev/post.html`'s picture checks (dark ramp, exposure,
+  bad texels, depth, resize, capture, still frames, a layer that throws) read a black picture:
+  8 fail, identically with HEAD's versions of every file this revision changed (run against a dev
+  server on port 5340). Not looked into. The self-tests and the bloom's energy check pass.
+- *Before this revision too.* Loading a sky-only scene right after a scene with a disk sometimes
+  meters the old scene's frame first (solar system after TON 618: first frame 0 stops, then eased
+  to 2.5 over about two seconds; seen in one of four loads in each build).

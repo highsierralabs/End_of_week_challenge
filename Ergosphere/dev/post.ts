@@ -13,7 +13,7 @@ import { DEFAULT_VIEW, type ViewSettings } from '../src/contracts/scene';
 import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_RADIUS, type BodyMeta, type SimSnapshot } from '../src/contracts/sim';
 import { FULLSCREEN_VERT, createGfx, type Gfx, type Target } from '../src/gfx/index';
 import { ACCUM_FRAMES, createPipeline, lensJitter, runPipelineSelfTest, type PipelineStats } from '../src/render/pipeline/index';
-import { CURVES, autoExposureStops, linearToSrgb, luminance, meterLuminance, postControls, runPostSelfTest, tonemap, type CurveId } from '../src/render/post/index';
+import { CURVES, autoExposureStops, linearToSrgb, luminance, meterFrame, meterRangeStops, postControls, runPostSelfTest, tonemap, type CurveId } from '../src/render/post/index';
 import { layers as postLayers } from '../src/render/post/layer';
 import { CARD, TEST_BARS_FRAG, TEST_CARD_FRAG, TEST_OVERLAY_FRAG } from '../src/render/post/testcard.glsl';
 
@@ -389,6 +389,10 @@ async function banding(): Promise<{ pass: boolean; detail: string }> {
 async function bloomEnergy(): Promise<{ pass: boolean; detail: string }> {
   const parts: string[] = [];
   let pass = true;
+  // In true colour: the display view holds glare under a ceiling (bloom.ts, Rev 9), which by
+  // design takes light out of the brightest patches of the test card.
+  const before = view;
+  view = { ...view, trueColour: true };
   for (const [w, h] of [[1280, 720], [1279, 719], [824, 1830]] as const) {
     pipeline.resize(w, h, 1);
     spyArmed = true;
@@ -408,6 +412,7 @@ async function bloomEnergy(): Promise<{ pass: boolean; detail: string }> {
     if (!(Math.abs(off) <= 0.02)) pass = false;
     parts.push(`${w}x${h}: mean light of the scene ${fixed(scene, 5)}, of the bloom image ${fixed(bloom, 5)} (${(off * 100).toFixed(2)} percent), of the smallest level ${fixed(smallest, 5)} (${((smallest / scene - 1) * 100).toFixed(2)} percent)`);
   }
+  view = before;
   pipeline.resize(1280, 720, 1);
   return { pass, detail: parts.join('; ') };
 }
@@ -576,8 +581,9 @@ async function exposure(): Promise<{ pass: boolean; detail: string }> {
   const got = takeSpied();
   if (!got) return { pass: false, detail: 'the spy layer did not run' };
   // The same texels metered here on the CPU: what the layer should have found.
-  const metered = meterLuminance(await got.smallest);
-  const want = metered === null ? Number.NaN : autoExposureStops(metered);
+  // With the view's range (Rev 9) and the brightest patch (Rev 5), as the layer meters.
+  const metered = meterFrame(await got.smallest, meterRangeStops(view.trueColour));
+  const want = metered === null ? Number.NaN : autoExposureStops(metered.luminance, metered.high);
   // The readbacks that follow take a few frames each; the scene does not change, so neither may the exposure.
   for (let i = 0; i < 40; i++) {
     await nextFrame();

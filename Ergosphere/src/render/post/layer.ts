@@ -12,9 +12,9 @@ import { type FrameContext, type RenderLayer, type RenderLayerDef } from '../../
 import { FORMATS, FULLSCREEN_VERT, type Gfx, type Target } from '../../gfx/index';
 import { markPresented } from '../pipeline/pipeline';
 import { HDR_SAFE_CHUNK } from '../pipeline/pipeline.glsl';
-import { bloomLevelCount, bloomSide } from './bloom';
-import { autoExposureStops, easeExposure, exposureFactor, meterFrame } from './exposure';
-import { BLOOM_DOWN_FRAG, BLOOM_UP_FRAG, OUTPUT_FRAG, TONEMAP_CHUNK } from './post.glsl';
+import { bloomCeiling, bloomLevelCount, bloomSide } from './bloom';
+import { autoExposureStops, easeExposure, exposureFactor, meterFrame, meterRangeStops } from './exposure';
+import { BLOOM_DOWN_FRAG, BLOOM_LIMIT_CHUNK, BLOOM_UP_FRAG, OUTPUT_FRAG, TONEMAP_CHUNK } from './post.glsl';
 import { postState } from './state';
 
 /** The exposure is measured again every this many frames: a readback allocates, and the eye is slower than that anyway. */
@@ -23,6 +23,7 @@ const METER_EVERY = 6;
 function registerChunks(gfx: Gfx): void {
   if (!gfx.hasChunk('hdrsafe')) gfx.registerChunk('hdrsafe', HDR_SAFE_CHUNK);
   if (!gfx.hasChunk('tonemap')) gfx.registerChunk('tonemap', TONEMAP_CHUNK);
+  if (!gfx.hasChunk('bloomlimit')) gfx.registerChunk('bloomlimit', BLOOM_LIMIT_CHUNK);
 }
 
 /**
@@ -37,7 +38,7 @@ function createBloom(gfx: Gfx): RenderLayer {
   const up = gfx.program(FULLSCREEN_VERT, BLOOM_UP_FRAG, { name: 'bloom up' });
   const texel = new Float32Array(2);
   const uDown = { u_source: null as WebGLTexture | null, u_texel: texel };
-  const uUp = { u_source: null as WebGLTexture | null, u_texel: texel, u_weight: 0 };
+  const uUp = { u_source: null as WebGLTexture | null, u_texel: texel, u_weight: 0, u_ceiling: 0 };
   const levels = state.levels;
 
   return {
@@ -71,6 +72,10 @@ function createBloom(gfx: Gfx): RenderLayer {
       // Each level is mixed into the one above it, in place: old * (1 - spread) + this * spread.
       gfx.state({ blend: 'alpha' });
       uUp.u_weight = Math.min(1, Math.max(0, state.settings.bloomSpread));
+      // The display view's ceiling on glare, in scene radiance for the exposure in use (the last
+      // frame's: the exposure layer runs after this one). The meter reads the smallest level,
+      // which the way up never writes, so the ceiling cannot feed back into the exposure.
+      uUp.u_ceiling = bloomCeiling(ctx.view.trueColour, exposureFactor(state.lockStops ?? state.exposureStops ?? 0, ctx.view.exposureTrim));
       for (let i = count - 2; i >= 0; i--) {
         const below = levels[i + 1]!;
         uUp.u_source = below.textures[0]!;
@@ -118,8 +123,10 @@ function createExposure(gfx: Gfx): RenderLayer {
     return floats;
   };
 
-  const metered = (texels: ArrayLike<number>, bytesIn: boolean): void => {
-    const reading = meterFrame(texels);
+  // The meter's range follows the view the texels were drawn in: true colour meters for the
+  // brightest patch, the display view lets a star's surface clip (exposure.ts, Rev 9).
+  const metered = (texels: ArrayLike<number>, bytesIn: boolean, trueColour: boolean): void => {
+    const reading = meterFrame(texels, meterRangeStops(trueColour));
     if (reading === null) return;
     const scale = bytesIn ? 1 / 255 : 1;
     // The ceiling opens for a frame of stars alone (exposure.ts, `skyCeilingStops`).
@@ -134,7 +141,7 @@ function createExposure(gfx: Gfx): RenderLayer {
 
       if (state.exposureStops === null) {
         // The first frame of a scene: measure it now, so that it is not shown at a wrong exposure.
-        metered(readNow(smallest), false);
+        metered(readNow(smallest), false, ctx.view.trueColour);
         if (state.meteredStops !== null) state.exposureStops = state.lockStops ?? state.meteredStops;
         return;
       }
@@ -144,11 +151,12 @@ function createExposure(gfx: Gfx): RenderLayer {
         state.meterPending = true;
         const isBytes = !FORMATS[smallest.format].float;
         const epoch = state.meterEpoch;
+        const trueColour = ctx.view.trueColour;
         gfx.readPixelsAsync(smallest).then(
           (texels) => {
             state.meterPending = false;
             // A reading of the picture as it was before the exposure was reset says nothing about this one.
-            if (epoch === state.meterEpoch) metered(texels, isBytes);
+            if (epoch === state.meterEpoch) metered(texels, isBytes, trueColour);
           },
           () => {
             // A lost context: the next frame after the restore asks again.

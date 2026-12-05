@@ -419,3 +419,4 @@
 | EOWC-FIX-20261205-229 | Commit the Ergosphere swarm photo test left out of the review 4 fixes. |
 | EOWC-FIX-20261205-230 | Frame Ergosphere companion stars in view, colour disks by the ring that gives most of their light, make mission texts follow their levers, show the D-shaped shadow in the tour, and keep the near-horizon notice up. |
 | EOWC-FIX-20261205-231 | Open Ergosphere phone sheets small with the picture visible, give every tab its own icon and label, adapt the time warp after a throw or a large mass edit with undo, and open the editor on Build your own. |
+| EOWC-FIX-20261205-232 | Keep the Ergosphere disk visible beside a bright companion star: in the display view the meter lets small bright surfaces clip and caps their glare. |

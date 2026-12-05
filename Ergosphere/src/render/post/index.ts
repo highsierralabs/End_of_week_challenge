@@ -4,7 +4,7 @@
 // The one thing to know before changing anything: `TONEMAP_CHUNK` is the chunk the contracts
 // name `tonemap` (src/contracts/render.ts, `GLSL_CHUNKS`). A layer that draws after tone
 // mapping and needs a colour to match the picture includes it; nothing else should tone map.
-export { BLOOM_DOWN_TAPS, BLOOM_MAX_LEVELS, BLOOM_MIN_SIDE, BLOOM_SPREAD, BLOOM_UP_TAPS, BLOOM_WEIGHT, bloomLevelCount, bloomSide, type Tap } from './bloom';
+export { BLOOM_DISPLAY_CEILING, BLOOM_DOWN_TAPS, BLOOM_MAX_LEVELS, BLOOM_MIN_SIDE, BLOOM_SPREAD, BLOOM_UP_TAPS, BLOOM_WEIGHT, bloomCeiling, bloomLevelCount, bloomLimit, bloomSide, type Tap } from './bloom';
 export {
   ADAPT_BRIGHTEN_S,
   ADAPT_DARKEN_S,
@@ -12,6 +12,7 @@ export {
   EXPOSURE_LIMIT_STOPS,
   EXPOSURE_SKY_STOPS,
   EXPOSURE_STARS_STOPS,
+  METER_DISPLAY_RANGE_STOPS,
   METER_RANGE_STOPS,
   STARFIELD_PATCH_MAX,
   autoExposureStops,
@@ -22,6 +23,7 @@ export {
   luminance,
   meterFrame,
   meterLuminance,
+  meterRangeStops,
   skyCeilingStops,
   type MeterReading,
 } from './exposure';
