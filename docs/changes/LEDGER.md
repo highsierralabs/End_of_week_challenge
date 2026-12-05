@@ -372,3 +372,4 @@
 | EOWC-CHG-20261205-182 | Replace the Ergosphere boot check with the real smoke test: shadow size, Doppler side, dynamics, editor, share link, merger, ship, throw and touch on GPU and software. |
 | EOWC-CHG-20261205-183 | Add the Ergosphere guided tour: seventeen stops from the horizon and the lopsided disk to a star eaten and a merger chirping. |
 | EOWC-CHG-20261205-184 | Add twelve Ergosphere missions, from a rosette orbit and an Oberth slingshot to tearing a star apart and kicking a remnant out. |
+| EOWC-DOC-20261205-185 | Keep the first Codex review of Ergosphere in its docs, with the status of each finding. |
