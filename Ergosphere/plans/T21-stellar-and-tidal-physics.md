@@ -172,7 +172,22 @@ PASS (1 slow test).
     away"). The GPU twin is T22's `u_shockHeat`; T22's self-test compares the two (case 3).
     Test: same accelerations, du/dt equal to the inviscid one, energy lost, half kept is half.
 
+- **Rev 3 (2026-12-05, backlog B11 with T33 Rev 2 and T34).** `roche.ts`: `rocheLimit(primaryMass,
+  mass, radius, rigidity)` = k `tidalRadius`, `ROCHE_FLUID` 2.455 (Chandrasekhar 1963, as
+  restated by Sumida et al. 2020, arXiv:2005.06744, eq. 10; the 1963 paper not opened),
+  `ROCHE_RIGID` 2^(1/3) (this build's algebra: tide 2 M R / d^3 equal to surface gravity m / R^2);
+  `planetRigidity` (fluid at 10 Earth masses or more and 2.5 g/cm^3 or less), `meanDensityGcm3`,
+  `planetRocheLimit`. Tests `tests/physics/tidal/roche.test.ts` (5): the Moon's rigid limit at the
+  Earth within 1 percent of 9,481 km (density form, NASA fact-sheet densities); Jupiter's fluid
+  limit at the Sun 1.78 million km; the giants fluid, rocky planets and large moons rigid.
+
 ## Decision log
+
+- 2026-12-05. Rev 3: rocky bodies take the rigid limit and giants the fluid one; real rock lies
+  between (strength, friction), and the fluid limit assumes a homogeneous body turning with its
+  orbit, so a centrally condensed giant on a fast pass may come closer. Both are in T34's notes.
+  A compressible (n = 1) Roche limit (Lai, Rasio and Shapiro 1993) was looked for and not found in
+  a form that could be read here; not used.
 
 - 2026-12-05. Rev 2: the efficient-cooling limit is made by dropping the viscous heating, not by
   holding each particle's thermal energy (their locally isothermal equation of state): the gas

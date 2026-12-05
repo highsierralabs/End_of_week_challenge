@@ -51,6 +51,17 @@ export {
   type FallbackOptions,
 } from './fallback';
 export {
+  GIANT_MAX_DENSITY,
+  GIANT_MIN_EARTH_MASSES,
+  ROCHE_FLUID,
+  ROCHE_RIGID,
+  meanDensityGcm3,
+  planetRigidity,
+  planetRocheLimit,
+  rocheLimit,
+  type Rigidity,
+} from './roche';
+export {
   SPH_ALPHA,
   SPH_BETA,
   SPH_C_COURANT,

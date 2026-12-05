@@ -11,15 +11,16 @@
 import { type Vec3 } from '../../contracts/math';
 import { type FrameContext, type QualityTier, type RenderLayer, type RenderLayerDef } from '../../contracts/render';
 import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_VEL, type SimSnapshot } from '../../contracts/sim';
-import { type Gfx, type Target } from '../../gfx/index';
-import { createFlatView, pixelScale, setFlatView } from '../bodies/view';
+import { type Gfx } from '../../gfx/index';
+import { createFlatView } from '../bodies/view';
 import { buildFrameField, type BodyMemory } from '../../swarm/field';
 import { SWARM_ETA, SWARM_MAX_SUBSTEPS, type SwarmField } from '../../swarm/integrate';
 import { sampleSwarm, type SampleBody } from '../../swarm/sample';
-import { swarmSpecFor, type SwarmSpec } from '../../swarm/specs';
+import { swarmSpecFor, type SwarmLook, type SwarmSpec } from '../../swarm/specs';
 import { createPointUniforms, createSwarmEngine, type SwarmEngine } from './engine';
-import { createStepUniforms, packLensHoles, packStep } from './pack';
-import { SWARM_MAX_POPULATIONS } from './swarm.glsl';
+import { createDebris } from './debris';
+import { drawSwarmPoints } from './draw';
+import { createStepUniforms, packStep } from './pack';
 
 /** What the swarm did lately, for checks and scripts (also `globalThis.ergosphereSwarm`). */
 export const swarmStats = {
@@ -46,6 +47,17 @@ const ID = 'swarm';
 function sceneNumber(snapshot: SimSnapshot): number | null {
   const tde = snapshot.extras['tde'] as { scene?: unknown } | undefined;
   return tde && typeof tde.scene === 'number' ? tde.scene : null;
+}
+
+const looks = new Map<SwarmSpec, readonly SwarmLook[]>();
+/** Each population's look, kept so the frame loop allocates nothing. */
+function looksOf(spec: SwarmSpec): readonly SwarmLook[] {
+  let out = looks.get(spec);
+  if (!out) {
+    out = spec.populations.map((p) => p.look);
+    looks.set(spec, out);
+  }
+  return out;
 }
 
 function bodiesOf(snapshot: SimSnapshot): Map<string, SampleBody> {
@@ -183,30 +195,7 @@ function createSwarm(gfx: Gfx): RenderLayer {
       swarmStats.gpuMs = gfx.timers.mean(`scene:${ID}`);
 
       // Draw: the camera and the holes relative to the anchor, in L, subtracted in Float64.
-      const L = spec.unit;
-      setFlatView(view, ctx.camera, ctx.frame, ctx.width, ctx.height);
-      const a = anchor ?? [0, 0, 0];
-      point.u_cam[0] = (ctx.camera.pos[0] - a[0]) / L;
-      point.u_cam[1] = (ctx.camera.pos[1] - a[1]) / L;
-      point.u_cam[2] = (ctx.camera.pos[2] - a[2]) / L;
-      point.u_toRender = L / view.unit;
-      point.u_right.set([view.rx, view.ry, view.rz]);
-      point.u_up.set([view.ux, view.uy, view.uz]);
-      point.u_fwd.set([view.fx, view.fy, view.fz]);
-      point.u_tan[0] = view.tanX;
-      point.u_tan[1] = view.tanY;
-      point.u_holeCount = packLensHoles(field, point.u_hole);
-      const px = pixelScale(gfx.canvas, ctx.width);
-      point.u_look.fill(0);
-      spec.populations.forEach((p, k) => {
-        if (k >= SWARM_MAX_POPULATIONS) return;
-        point.u_look[4 * k] = p.look.colour[0];
-        point.u_look[4 * k + 1] = p.look.colour[1];
-        point.u_look[4 * k + 2] = p.look.colour[2];
-        point.u_look[4 * k + 3] = Math.max(p.look.sizePx * px, 1);
-      });
-      gfx.bind(ctx.targets.scene as Target);
-      engine.draw(point, count);
+      drawSwarmPoints(gfx, engine, point, view, ctx, spec.unit, anchor, field, looksOf(spec), count);
     },
     dispose(): void {
       offRestore();
@@ -216,4 +205,8 @@ function createSwarm(gfx: Gfx): RenderLayer {
   };
 }
 
-export const layers: RenderLayerDef[] = [{ id: ID, stage: 'scene', order: 25, create: (gfx: Gfx) => createSwarm(gfx) }];
+export const layers: RenderLayerDef[] = [
+  { id: ID, stage: 'scene', order: 25, create: (gfx: Gfx) => createSwarm(gfx) },
+  // Rev 2 (backlog B11): the debris of planets the Roche system tore apart.
+  { id: 'swarm-debris', stage: 'scene', order: 26, create: (gfx: Gfx) => createDebris(gfx) },
+];

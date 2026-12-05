@@ -12,7 +12,7 @@ owns:
   - dev/swarm.html
   - dev/swarm.ts
 depends: [T00, T01, T02, T06, T07, T10, T16]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T33 Swarms: belts, rings and clusters
@@ -140,7 +140,38 @@ the stars round an intermediate-mass hole, so a passing hole visibly rakes them.
   oval and spread. The Kuiper belt is stirred and the Sun dragged. The cluster is a dense swarm
   round the hole. No page errors, nothing swallowed in the scenes' first 20 s, 0 to 2 particles
   lagging a frame.
+## Revisions
+
+- **Rev 2 (2026-12-05, backlog B11 with T21 Rev 3 and T34).** Debris of torn planets.
+  - `src/swarm/debris.ts`: `sampleDebris(source, count, seed)` lays out test particles through a
+    torn planet (an n = 1 polytrope for a giant, uniform for a rocky body, via T21's
+    `polytropeRadiusOfMass`), each with the planet's velocity: the frozen-in picture, whose energy
+    spread G M R / d^2 (Stone, Sari and Loeb 2013, eq. 3) shears the cloud into a stream.
+    `DEBRIS_COUNTS` (2,048 to 16,384), `debrisSeed`, `debrisColour`, `debrisRadiusOfMass`.
+  - `src/render/swarm/debris.ts`: layer `swarm-debris` (scene stage, order 26, in `layer.ts`'s
+    list): reads `extras.roche` (T34's protocol), one swarm engine per torn planet, up to four,
+    anchored to the primary, unit the Roche limit; `debrisStats` (also `globalThis.ergosphereDebris`).
+  - `src/render/swarm/draw.ts`: the point drawing shared by both layers (moved out of `layer.ts`,
+    no change in what it does; the belt was checked in the app afterwards).
+  - Tests `tests/swarm/debris.test.ts` (6): pieces fill the planet with its velocity; the n = 1
+    half-mass radius against the closed form; energy half-spread 0.95 to 1.02 of G M R / d^2
+    (rocky), 0.8 to 1.02 (giant), and T21's `energySpread` at the tidal radius; 47 to 53 percent
+    bound after a parabolic pass.
+  - Real app (production build on 5325, `shots/b11/`): Jupiter torn at about 2 days, a crescent
+    a day later, at 11 days the bound half on a loop round the hole and the rest streaming away.
+    GPU time of `scene:swarm-debris`: 0.04 to 0.45 ms on the desktop tier (8,192 pieces), 0.3 to
+    0.4 ms on the phone tier (2,048) on the development GPU.
+
 ## Decision log
+
+- 2026-12-05. Rev 2: an engine for debris is compiled ahead as soon as a scene has a planet.
+  Observed: laid out while its programs compiled, a cloud's first step covered about 700 L/c, the
+  particles lagged hundreds of steps, and on the GPU (not on the Float64 twin) they were flung far
+  out. Not root-caused; probably the Hermite paths of the bodies evaluated far outside the frame
+  for a lagging particle. The same can happen to a belt after a long stall; not seen so far.
+- 2026-12-05. Rev 2: the debris unit is the Roche limit and the anchor the primary; a camera
+  too close to the hole sees none of it a day later (8 Roche limits out), so the scene looks
+  from 1.5 au.
 
 - 2026-12-04. The swarm steps inside its render layer, not in the worker: WebGL2 offers no
   compute in a worker sharing textures with the renderer, and test particles never need to
