@@ -1,0 +1,122 @@
+/*
+ * The orbit explorer panel (plan T35): the plot, its legend, the verdict and the read-out.
+ *
+ * The one thing to know before changing anything: every colour, space and size is a token of
+ * the kit's theme (src/ui/kit/theme.css). The canvas takes its font from here (font-size and
+ * font-family on .ob-canvas), and plot.ts reads the colour tokens from the canvas element, so
+ * nothing in the drawing is a literal either.
+ */
+.ob {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+.ob-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin: 0;
+  color: var(--c-text-dim);
+}
+.ob-head strong {
+  color: var(--c-text);
+  font-weight: var(--fw-strong);
+}
+.ob-badge {
+  padding: var(--sp-1) var(--sp-4);
+  border: var(--rule-w) solid var(--c-edge);
+  border-radius: var(--r-round);
+  color: var(--c-text);
+  font-size: var(--fs-sm);
+}
+.ob-badge[data-verdict="bound"],
+.ob-badge[data-verdict="circular"] {
+  border-color: var(--c-ok);
+  color: var(--c-ok);
+}
+.ob-badge[data-verdict="plunging"],
+.ob-badge[data-verdict="collides"],
+.ob-badge[data-verdict="inside"],
+.ob-badge[data-verdict="forbidden"] {
+  border-color: var(--c-danger);
+  color: var(--c-danger);
+}
+.ob-badge[data-verdict="escaping"] {
+  border-color: var(--c-accent);
+  color: var(--c-accent);
+}
+.ob-plot {
+  min-width: 0;
+  width: 100%;
+}
+.ob-canvas {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-2);
+  background: var(--c-well);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  touch-action: none;
+  cursor: ns-resize;
+}
+.ob-canvas[data-mode="radial"] {
+  cursor: default;
+  touch-action: pan-y;
+}
+.ob-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+}
+.ob-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.ob-legend .ek-swatch {
+  width: 22px;
+  height: 6px;
+}
+.ob-swatch {
+  display: inline-block;
+  width: 22px;
+  height: 2px;
+  background: var(--c-text-dim);
+}
+.ob-legend [data-key="energy"] .ob-swatch {
+  background: var(--c-accent);
+}
+.ob-legend [data-key="allowed"] .ob-swatch {
+  height: 8px;
+  background: var(--c-accent-wash);
+  border: var(--rule-w) solid var(--c-accent);
+}
+.ob-verdict,
+.ob-text {
+  margin: 0;
+  color: var(--c-text);
+  line-height: var(--lh-body);
+}
+.ob-note {
+  margin: 0;
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+}
+.ob-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.ob .ek-section {
+  display: grid;
+  gap: var(--sp-4);
+}

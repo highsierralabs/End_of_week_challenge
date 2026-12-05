@@ -413,3 +413,4 @@
 | EOWC-CHG-20261205-223 | Show the Ergosphere overtones in the strain trace and spectrogram, and the share of energy they carry on the remnant card. |
 | EOWC-FIX-20261205-224 | Fix Ergosphere review items: photos no longer reset a swarm and place its points right, a second-order swarm integrator, the host keeps its slot, Roche eligibility by contact distance, a cadence-free wobble goal, and no leak when a clip fails to start. |
 | EOWC-CHG-20261205-225 | Add an Ergosphere Shape of space diagram: the embedding funnel of each hole with its radii and the bodies riding it, labelled as a diagram. |
+| EOWC-CHG-20261205-226 | Add an Ergosphere orbit explorer: the selected body effective potential, turning points, verdict, epicyclic and fundamental frequencies, precession, and what-if handles. |
