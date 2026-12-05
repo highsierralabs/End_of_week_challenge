@@ -125,6 +125,29 @@ export function massLossFraction(beta: number, polytrope: number): number {
   return Math.min(1, Math.max(0, Math.exp(exponent)));
 }
 
+/**
+ * Rev 4 (visitor QA, 2026-12-05): the hole must outweigh the star at least this many times for the
+ * encounter to be a tidal disruption at all. Everything in this file treats the hole as fixed and
+ * the star as a small body in its field: r_t = R* (M / m*)^(1/3) compares the hole's tide across
+ * the star with the star's own gravity in the star's frame, and the debris energies are measured
+ * about a hole that does not move. Neither holds for comparable masses. The two bodies orbit
+ * their common centre, which lies a fraction m* / (M + m*) of the way from the hole to the star (a
+ * tenth at m* = M / 10, over 9 percent of their separation); at M / m* = 10 the tidal radius is only
+ * 2.15 R*, so the star's own size is no longer small against the distance at which it comes apart,
+ * and for m* > M a hole a few kilometres across meets a star a million kilometres across: the hole
+ * falls into the star, it does not tear it into a stream. The ratio 10 is the same one this build
+ * already uses for a star pulled apart by a heavier star (T22's `HEAVY_RATIO`), so one rule
+ * decides both. It is a choice where the approximation is fair, not a published sharp limit: no
+ * paper giving one was opened for this build (simulations of stars torn apart by holes of a few to
+ * a few tens of solar masses exist; their mass ratios and findings are not checked here).
+ */
+export const TIDAL_MASS_RATIO_MIN = 10;
+
+/** True when a hole of `holeMass` is heavy enough against `starMass` for `fate` and the tidal radius to apply (TIDAL_MASS_RATIO_MIN). */
+export function tidalApplies(holeMass: number, starMass: number): boolean {
+  return holeMass > 0 && starMass > 0 && holeMass >= TIDAL_MASS_RATIO_MIN * starMass;
+}
+
 /** What becomes of a star on one pass. */
 export const FATES = ['untouched', 'partial', 'disrupted', 'swallowed-whole'] as const;
 export type Fate = (typeof FATES)[number];

@@ -295,12 +295,17 @@ export const TORN_BELOW = 0.1;
  * the depth predicted (orchestrator's finding, 2026-12-05: "Torn apart completely" was shown as
  * soon as the star was turned into gas).
  */
-export function fateText(e: Pick<TdeEncounter, 'fate' | 'beta' | 'state'>, measure: FateMeasure | null = null): string {
+export function fateText(e: Pick<TdeEncounter, 'fate' | 'beta' | 'state'> & { readonly comparable?: boolean }, measure: FateMeasure | null = null): string {
+  // Rev 8: a star at least a tenth of the hole's mass (T21 TIDAL_MASS_RATIO_MIN) is not torn apart as a tidal disruption.
+  if (e.comparable) return 'Not a tidal disruption: the star weighs more than a tenth of the hole, so the two move as comparable bodies. If they meet, the hole sinks into the star.';
   if (e.fate === 'swallowed-whole') return 'Swallowed whole: the tidal radius is inside the horizon, so the star crosses it before the tide can pull it apart.';
   const m = measure && Number.isFinite(measure.whole) ? measure : null;
   const before = e.state === 'approaching' || (m !== null && !m.passed);
+  // Rev 8: an orbit that falls into the hole (no closest approach outside it) leaves no stream.
+  const plunge = e.fate === 'disrupted' && !Number.isFinite(e.beta);
   if (before) {
     const now = m ? ` For now ${percent(m.whole)} of it is still a star.` : '';
+    if (plunge) return `It falls straight in: the tide stretches it on the way, but the hole swallows it before a stream can form.${now}`;
     if (e.fate === 'disrupted') return `It will come apart: it comes in deep enough to be torn apart completely.${now}`;
     if (e.fate === 'partial') return `It will lose its outer layers: it comes in deep enough to be partly torn, but not all of itself.${now}`;
     return `Passing too far out to lose any gas.${now}`;
@@ -311,6 +316,7 @@ export function fateText(e: Pick<TdeEncounter, 'fate' | 'beta' | 'state'>, measu
     return `Torn apart: ${percent(1 - m.whole)} of the star is now loose gas.`;
   }
   // No measurement yet: the verdict of the depth, said as one.
+  if (plunge) return 'Falling straight in: stretched by the tide and swallowed before a stream can form.';
   switch (e.fate) {
     case 'disrupted':
       return 'Deep enough to be torn apart completely; the gas has not been measured yet.';

@@ -257,3 +257,17 @@ describe('the fate of a star', () => {
     expect(fate(sun, million, Infinity)).toBe('untouched');
   });
 });
+
+describe('when the tidal picture applies at all (Rev 4, visitor QA)', () => {
+  it('needs the hole at least TIDAL_MASS_RATIO_MIN times heavier than the star', async () => {
+    const { TIDAL_MASS_RATIO_MIN, tidalApplies, tidalRadius } = await import('../../../src/physics/tidal/index');
+    expect(TIDAL_MASS_RATIO_MIN).toBe(10);
+    expect(tidalApplies(1e6, 1)).toBe(true);
+    expect(tidalApplies(10, 1)).toBe(true);
+    expect(tidalApplies(10, 1.01)).toBe(false);
+    expect(tidalApplies(10, 20)).toBe(false);
+    expect(tidalApplies(0, 1)).toBe(false);
+    // At the limit the tidal radius is only 10^(1/3) = 2.15 stellar radii: the star is not small against it.
+    expect(tidalRadius(10, 1, 1)).toBeCloseTo(Math.cbrt(10), 12);
+  });
+});

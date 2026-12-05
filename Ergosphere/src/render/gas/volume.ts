@@ -62,7 +62,7 @@ export interface GasVolumeState {
   cell: number;
   cells: number;
   tiles: number;
-  /** Rotation from the scene's axes to the grid's (lens) axes, column-major for a GLSL mat3. */
+  /** Rotation from the scene's axes to the grid's (lens) axes, row-major (the kit transposes it for GLSL; Rev 8). */
   readonly rot: Float32Array;
   /**
    * Light per particle into emission per lens unit of path: GAS_ACCUM_SCALE s^2 / c^3, with s the
@@ -95,8 +95,11 @@ export function packGasVolume(frame: LensGasFrame, fluid: FluidTextures, tiles: 
   out.cells = grid.cells;
   out.cell = (2 * out.halfSize) / grid.cells;
   out.tiles = tiles;
-  // Column j of the GLSL matrix is column j of the row-major rotation.
-  for (let col = 0; col < 3; col++) for (let row = 0; row < 3; row++) out.rot[3 * col + row] = rot[3 * row + col]!;
+  // Row-major, as the kit takes every matrix uniform (src/gfx/uniforms.ts transposes on the way to
+  // GLSL's columns). Until Rev 8 this was written column-major, so the kit's transpose gave the
+  // shader the inverse rotation: wrong cells for every hole whose lens frame is turned (a spinning
+  // hole, T04 setup.ts `holeFrame`).
+  for (let i = 0; i < 9; i++) out.rot[i] = rot[i]!;
   const s = fu / unit;
   const cellLens = (2 * grid.halfSize) / grid.cells;
   out.depositScale = (GAS_ACCUM_SCALE * s * s) / (cellLens * cellLens * cellLens);

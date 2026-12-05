@@ -177,3 +177,11 @@ describe('the light curve (Rev 2)', () => {
     expect(lightCurve(null, 1e6, 0, 0, 3)).toBeNull();
   });
 });
+describe('the fate in words for a plunge and for comparable masses (Rev 8)', () => {
+  it('says a plunging star leaves no stream, and a star too heavy for the hole is no tidal disruption', () => {
+    expect(fateText({ fate: 'disrupted', beta: Infinity, state: 'approaching' })).toMatch(/falls straight in.*before a stream/i);
+    expect(fateText({ fate: 'disrupted', beta: Infinity, state: 'resolved' })).toMatch(/before a stream/);
+    expect(fateText({ fate: 'disrupted', beta: 1, state: 'approaching' })).toMatch(/come apart/);
+    expect(fateText({ fate: 'untouched', beta: 2, state: 'passed', comparable: true })).toMatch(/Not a tidal disruption.*tenth of the hole/);
+  });
+});

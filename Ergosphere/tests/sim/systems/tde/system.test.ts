@@ -311,3 +311,39 @@ describe('a star thrown at a hole of a billion solar masses', () => {
     expect(indexOfBody(snap, 'star')).toBe(-1);
   });
 });
+
+describe('a star heavier than a tenth of the hole (Rev 7, visitor QA)', () => {
+  it('is not turned into gas: the encounter says the bodies are comparable', () => {
+    // An O-type star of 20 solar masses and about 7 solar radii thrown at a hole of 10: the hole
+    // is not TIDAL_MASS_RATIO_MIN (10) times heavier, so the fixed-hole tidal radius does not apply.
+    const holeMass = 10;
+    const radius = 7 * SUN_RADIUS;
+    const tidal = tidalRadius(holeMass, 20, radius);
+    const bodies: Body[] = [
+      { kind: 'blackhole', id: 'hole', name: 'Hole', mass: holeMass, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0], disk: null },
+      { kind: 'star', id: 'star', name: 'Star', mass: 20, radius, pos: [2.5 * tidal, 0, 0], vel: [-0.002, 0.0005, 0], teff: 35000, polytrope: 3 },
+    ];
+    const core = new SimCore({ systems });
+    core.handle({ type: 'load', scene: { ...emptyScene('Test'), bodies } });
+    report(core, { kind: 'ready', available: true });
+    const events: SimEvent[] = [];
+    const snap = advance(core, 1, events);
+    const enc = extraOf(snap).encounters.find((x) => x.bodyId === 'star');
+    expect(enc).toBeDefined();
+    expect(enc!.comparable).toBe(true);
+    expect(enc!.state).toBe('passed');
+    expect(enc!.fate).toBe('untouched');
+    expect(events.some((x) => x.type === 'resolve-star')).toBe(false);
+    expect(ghostOf(snap, 'star')).toBe(false);
+    expect(extraOf(snap).resolving.length).toBe(0);
+  });
+
+  it('a Sun at a hole of exactly ten solar masses is still judged as a tidal encounter', () => {
+    const { core, events, tidal } = coreWith(10, 1);
+    report(core, { kind: 'ready', available: true });
+    const snap = runToWatch(core, events, tidal, 0.01 * Math.sqrt(tidal ** 3 / 10));
+    const enc = extraOf(snap).encounters[0]!;
+    expect(enc.comparable).toBeUndefined();
+    expect(enc.fate).not.toBe('untouched');
+  });
+});

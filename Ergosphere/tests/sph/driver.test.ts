@@ -158,3 +158,20 @@ describe('the frame budget', () => {
     expect(FLUID_ALL_PAIRS_MAX).toBe(16384);
   });
 });
+
+describe('a star too heavy for the hole (Rev 7, visitor QA)', () => {
+  it('is said once per approach, by name, and never resolved; a star that only steps (no gas) leaves time alone', () => {
+    const { fluid, resolved } = stub();
+    const driver = createTdeDriver(fluid, () => undefined);
+    const enc = { bodyId: 'star', heavyId: 'hole', tidalRadius: 1, periapsis: 2, beta: 0.5, fate: 'untouched' as const, state: 'passed' as const, t: 3, comparable: true };
+    const r1 = driver.frame(withExtra(4, [], { scene: 1, encounters: [enc], resolving: [], fluid: true, heard: true }), 10);
+    driver.frame(withExtra(5, [], { scene: 1, encounters: [enc], resolving: [], fluid: true, heard: true }), 10);
+    const said = driver.notices();
+    expect(said.length).toBe(1);
+    expect(said[0]).toMatch(/^Star weighs more than a tenth of Hole, so this is not a tidal disruption/);
+    expect(driver.notices()).toEqual([]);
+    expect(resolved.length).toBe(0);
+    // No gas: the driver's step is not active, so the shell keeps the warp (boot.ts targetTime).
+    expect(r1.active).toBe(false);
+  });
+});

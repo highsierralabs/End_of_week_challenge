@@ -181,7 +181,22 @@ PASS (1 slow test).
   Earth within 1 percent of 9,481 km (density form, NASA fact-sheet densities); Jupiter's fluid
   limit at the Sun 1.78 million km; the giants fluid, rocky planets and large moons rigid.
 
+- **Rev 4 (2026-12-05, visitor QA finding 2, with T22 Rev 7).** `tidal.ts`: `TIDAL_MASS_RATIO_MIN`
+  = 10 and `tidalApplies(holeMass, starMass)` (hole at least ten times the star). The tidal radius,
+  the penetration factor, the fates and the debris energies all treat the hole as fixed and the
+  star as small in its field; with comparable masses the barycentre moves off the hole (a tenth of
+  the separation at m* = M / 10), the tidal radius shrinks to 10^(1/3) = 2.15 R*, and for m* > M a
+  hole kilometres across meets a star a million kilometres across and sinks into it. `fate` itself
+  is unchanged (its `Fate` type is used as a record key by T20 and T30); callers ask `tidalApplies`
+  first. Notes: one approximation added to `tidal-radius`. Test: `tests/physics/tidal/tidal.test.ts`.
+
 ## Decision log
+
+- 2026-12-05. Rev 4: the line at ten times, not a published limit: it is where the fixed-hole picture
+  is still fair to about ten percent (the barycentre offset) and is the ratio the tde system already
+  used for a star pulled apart by a heavier star (`HEAVY_RATIO`), so one rule decides both. No paper on
+  stars torn apart by holes of comparable mass was opened for this build (unverified; the notes say
+  it is this build's choice).
 
 - 2026-12-05. Rev 3: rocky bodies take the rigid limit and giants the fluid one; real rock lies
   between (strength, friction), and the fluid limit assumes a homogeneous body turning with its

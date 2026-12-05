@@ -62,22 +62,62 @@ function registerChunks(gfx: Gfx): void {
   for (const [name, text] of want) if (!gfx.hasChunk(name)) gfx.registerChunk(name, text);
 }
 
+/**
+ * Rev 4 (backlog, the freeze investigation of 2026-12-05): the three programs, made once per kit
+ * and shared by every engine (the belt's and each torn planet's). Until Rev 4 each engine linked
+ * its own copies, so the debris layer linked the same programs again for every cloud, and the step
+ * program, which writes two attachments, was built a second time at its first draw on ANGLE's
+ * Direct3D 11 back end (T01 Rev 3, src/gfx/warm.ts): about 0.4 s with the page frozen, at the
+ * moment the planet came apart. Now `gfx.prepare` links them and warms the step program once, one
+ * per animation frame, before any engine steps.
+ */
+interface SwarmPrograms {
+  readonly step: Program;
+  readonly point: Program;
+  readonly copy: Program;
+  ready: boolean;
+}
+
+const shared = new WeakMap<Gfx, SwarmPrograms>();
+
+function swarmPrograms(gfx: Gfx): SwarmPrograms {
+  const known = shared.get(gfx);
+  if (known && known.step.status !== 'disposed') return known;
+  registerChunks(gfx);
+  const made: SwarmPrograms = {
+    step: gfx.program(FULLSCREEN_VERT, SWARM_STEP_FRAG, { name: 'swarm step' }),
+    point: gfx.program(SWARM_POINT_VERT, SWARM_POINT_FRAG, { name: 'swarm points' }),
+    copy: gfx.program(FULLSCREEN_VERT, SWARM_COPY_FRAG, { name: 'swarm pin' }),
+    ready: false,
+  };
+  shared.set(gfx, made);
+  // Never rejects: a program that failed keeps its error, thrown at its first use, and the
+  // pipeline then turns the layer off with it.
+  void gfx.prepare([made.step, made.point, made.copy]).finally(() => {
+    made.ready = true;
+  });
+  return made;
+}
+
+/** Rev 4: true while the swarm's shared programs are being linked and warmed (for a caption; see the plan's report). */
+export function swarmPreparing(gfx: Gfx): boolean {
+  const p = shared.get(gfx);
+  return p !== undefined && !p.ready;
+}
+
 /** An engine for `capacity` particles (rounded up to whole rows), or null where RGBA32F cannot be rendered to. */
 export function createSwarmEngine(gfx: Gfx, capacity: number): SwarmEngine | null {
   if (!gfx.caps.colorFloat32) return null;
-  registerChunks(gfx);
   const width = SWARM_TEX_WIDTH;
   const height = Math.max(1, Math.ceil(capacity / width));
   const texels = width * height;
-  const stepProgram: Program = gfx.program(FULLSCREEN_VERT, SWARM_STEP_FRAG, { name: 'swarm step' });
-  const pointProgram: Program = gfx.program(SWARM_POINT_VERT, SWARM_POINT_FRAG, { name: 'swarm points' });
-  const copyProgram: Program = gfx.program(FULLSCREEN_VERT, SWARM_COPY_FRAG, { name: 'swarm pin' });
+  const programs = swarmPrograms(gfx);
+  const stepProgram = programs.step;
+  const pointProgram = programs.point;
+  const copyProgram = programs.copy;
   // Made on the first pin: most sessions never take a photo.
   let pinned: Target | null = null;
   const copyValues: Record<string, unknown> = { u_src: null };
-  let ready = false;
-  // Settled either way: a program of ours that failed throws at its first use, and the pipeline then turns the layer off with the error.
-  gfx.compile().then(() => { ready = true; }, () => { ready = true; });
   const state: DoubleTarget = gfx.doubleTarget({ width, height, format: 'rgba32f', count: 2 });
   const index = new Float32Array(texels);
   for (let i = 0; i < texels; i++) index[i] = i;
@@ -86,7 +126,7 @@ export function createSwarmEngine(gfx: Gfx, capacity: number): SwarmEngine | nul
 
   return {
     capacity: texels,
-    get ready() { return ready; },
+    get ready() { return programs.ready; },
     seed(pos, vel) {
       state.read.write(0, pos);
       state.read.write(1, vel);
@@ -119,11 +159,9 @@ export function createSwarmEngine(gfx: Gfx, capacity: number): SwarmEngine | nul
       return { pos, vel };
     },
     dispose() {
+      // The programs are shared by every engine of this kit and live as long as it does (Rev 4).
       points.dispose();
       state.dispose();
-      stepProgram.dispose();
-      pointProgram.dispose();
-      copyProgram.dispose();
       pinned?.dispose();
     },
   };

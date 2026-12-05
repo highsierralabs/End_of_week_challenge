@@ -201,6 +201,22 @@ the stars round an intermediate-mass hole, so a passing hole visibly rakes them.
   - Contract request for the orchestrator: a `capture` flag (or the held snapshot) in
     `FrameContext` would replace the identity test; the pin would then be taken only for photos.
 
+- **Rev 4 (2026-12-05, the freeze investigation; with T01 Rev 3's `gfx.prepare`).** `engine.ts`: the
+  step, point and pin programs are made once per kit (`swarmPrograms`, a WeakMap on the kit) and
+  shared by every engine; the debris layer made an engine per torn planet (and a spare) and each
+  linked the same three programs again. They are handed to `gfx.prepare([...])` once, which links
+  them off the page's path and warms the two-attachment step program into a 1 x 1 target one frame
+  later; `SwarmEngine.ready` is that promise settled, so no engine steps (and no cloud is laid out)
+  before. An engine's `dispose` leaves the shared programs. `swarmPreparing(gfx)` says whether the
+  preparation is running, for a caption: a layer has no way to show one, so it is offered to the
+  shell (reported). Test: `tests/render/swarm/engine.test.ts` (three engines, three programs made, one
+  prepare, none ready before it settles). Measured in the production build (`roche-jupiter`, every
+  animation-frame gap over 25 s, `shots/gasvis/freeze.mjs`): before, 417 ms (and 50 ms) at 12.4 s,
+  the frame the torn planet's cloud first stepped; after, the cloud appears at 12.2 s with no gap
+  over 17 ms, and the one stall left, 383 ms, is at 0.9 s, while the scene loads (the warm-up of the
+  step program: one build, which no scheduling can split). `npm run check:task -- T33`: PASS (7
+  files, 41 tests).
+
 ## Decision log
 
 - 2026-12-05. Rev 3: a held photo frame is recognised by snapshot identity (one the layer has

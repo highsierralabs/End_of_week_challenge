@@ -7,8 +7,9 @@
 // directly (FrameContext.fluid); nothing is read back. They are added up in a half-float target
 // of the layer's own, each tested against the lens stage's hit distance (StageTargets
 // .lensDistance), so gas behind the shadow or the disk adds nothing; then one full-screen pass
-// lays that target over the scene with the display stretch (physics.ts), after a one-texel pass
-// that finds the stretch's key. Overlapping gas adds up to a column brightness. Bodies the
+// lays that target over the scene with the display stretch (physics.ts), after a pass that keeps
+// the brightest and mean debris of each cell of the picture and a one-texel pass that finds the
+// stretch's key and top from those cells (Rev 8). Overlapping gas adds up to a column brightness. Bodies the
 // bodies layer drew do not hide gas behind them: only the lens stage's depth is tested.
 import { type FrameContext, type RenderLayer, type RenderLayerDef } from '../../contracts/render';
 import { holesOf } from '../../contracts/sim';
@@ -25,10 +26,10 @@ import { SPH_KERNEL_CHUNK } from '../../physics/tidal/sph.glsl';
 import { lensGasSource, setLensGasSource, takeLensGas, type LensGasSource } from '../lens/volume';
 import { HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK } from '../pipeline/index';
 import { createGasDeposit } from './deposit';
-import { GAS_CHUNK, GAS_COMPOSITE_FRAG, GAS_FRAG, GAS_KEY_FRAG, GAS_LENS_FRAG, GAS_VERT } from './gas.glsl';
+import { GAS_CELLS_FRAG, GAS_CHUNK, GAS_COMPOSITE_FRAG, GAS_FRAG, GAS_KEY_FRAG, GAS_LENS_FRAG, GAS_VERT } from './gas.glsl';
 import { gasSource, noteGas, noteScene, gasHistory } from './link';
 import { createGasMemory, createGasUniforms, forgetGas, gasSceneOf, packGas, type GasPool } from './pack';
-import { KELVIN_PER_C2, emissivityLaw } from './physics';
+import { GAS_ACCUM_SCALE, KELVIN_PER_C2, emissivityLaw, gasKeyGrid } from './physics';
 import { createGasVolumeState } from './volume';
 
 /** The id other features ask `has()` about. */
@@ -55,16 +56,38 @@ function registerChunks(gfx: Gfx): void {
  * What the last frame drew, for checks: texels of particles handed to the GPU, pools drawn,
  * whether the splats were drawn at all, and whether the lens pass's volume (Rev 6) drew part of it.
  */
-export const gasStats = { splats: 0, pools: 0, drawn: false, volume: false };
+export const gasStats = {
+  splats: 0,
+  pools: 0,
+  drawn: false,
+  volume: false,
+  /**
+   * Rev 8, for checks only: with `globalThis.ergosphereGasDebug` true, about twice a second the key
+   * texel is read back: the display key (scene units), the tone curve's top, and the cells lit.
+   */
+  key: 0,
+  top: 1,
+  cellsLit: 0,
+  cells: 0,
+  particles: null as { alive: number; inView: number; x: number[]; y: number[] } | null,
+};
+(globalThis as { ergosphereGas?: typeof gasStats }).ergosphereGas = gasStats;
 
 function createGas(gfx: Gfx): RenderLayer {
   registerChunks(gfx);
   const program = gfx.program(GAS_VERT, GAS_FRAG, { name: 'gas' });
   const composite = gfx.program(FULLSCREEN_VERT, GAS_COMPOSITE_FRAG, { name: 'gas.composite' });
   const keyProgram = gfx.program(FULLSCREEN_VERT, GAS_KEY_FRAG, { name: 'gas.key' });
-  // One texel: the eased key of the gas picture (physics.ts GAS_KEY_*).
+  const cellsProgram = gfx.program(FULLSCREEN_VERT, GAS_CELLS_FRAG, { name: 'gas.cells' });
+  // One texel: the eased key of the gas picture and the tone curve's top (physics.ts GAS_KEY_*).
   const key: Target = gfx.target({ width: 1, height: 1, format: 'rgba16f' });
-  const keySize = new Float32Array(2);
+  // Rev 8: the brightest and the mean debris of each key cell.
+  let cells: Target | null = null;
+  const cellsSize = new Int32Array(2);
+  const grid = new Int32Array(2);
+  let debugFrame = 0;
+  let debugBusy = false;
+  let particleFrame = 0;
   const sphere = gfx.program(BODY_VERT, BODY_FRAG, { name: 'gas.sphere' });
   // The gas is added up here first, then laid over the scene with the display stretch.
   let accum: Target | null = null;
@@ -145,6 +168,61 @@ function createGas(gfx: Gfx): RenderLayer {
     if (ownViewport) gl.viewport(viewport[0]!, viewport[1]!, viewport[2]!, viewport[3]!);
   }
 
+  // Rev 8, checks only: the key texel and the lit cells, read back without stalling, about twice a second.
+  function readDebug(cellCount: number): void {
+    if (!(globalThis as { ergosphereGasDebug?: boolean }).ergosphereGasDebug || debugBusy || ++debugFrame % 30 !== 0 || !cells) return;
+    debugBusy = true;
+    const c = cells;
+    Promise.all([gfx.readFloatsAsync(key), gfx.readFloatsAsync(c)])
+      .then(([k, cl]) => {
+        gasStats.key = Math.exp(k[0]!) / GAS_ACCUM_SCALE;
+        gasStats.top = 1 - k[1]!;
+        let lit = 0;
+        for (let i = 0; i < cl.length; i += 4) if (cl[i]! > 0) lit++;
+        gasStats.cellsLit = lit;
+        gasStats.cells = cellCount;
+      })
+      .catch(() => {})
+      .finally(() => {
+        debugBusy = false;
+      });
+  }
+
+  // Rev 8, checks only (the debug flag): where the particles fall on the screen, read from the
+  // particle textures (a synchronous read, so never in an ordinary frame) and projected without
+  // lensing: the share of live particles in view and the 5th and 95th percentiles of their screen
+  // coordinates. It is how "the stream left the picture" was told apart from "the stream is too
+  // faint" in visitor QA (2026-12-05).
+  function particleDebug(fluid: NonNullable<FrameContext['fluid']>): void {
+    const fb = gl.createFramebuffer();
+    if (!fb) return;
+    const n = fluid.width * fluid.height;
+    const pos = new Float32Array(4 * n);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fluid.position, 0);
+    gl.readPixels(0, 0, fluid.width, fluid.height, gl.RGBA, gl.FLOAT, pos);
+    gl.deleteFramebuffer(fb);
+    let alive = 0;
+    let inView = 0;
+    const nx: number[] = [];
+    const ny: number[] = [];
+    for (let i = 0; i < Math.min(n, fluid.count); i++) {
+      if (!(pos[4 * i + 3]! > 0)) continue;
+      alive++;
+      const cx = pos[4 * i]! - uniforms.u_cam[0]!;
+      const cy = pos[4 * i + 1]! - uniforms.u_cam[1]!;
+      const cz = pos[4 * i + 2]! - uniforms.u_cam[2]!;
+      const along = cx * camera.u_fwd[0]! + cy * camera.u_fwd[1]! + cz * camera.u_fwd[2]!;
+      if (!(along > 0)) continue;
+      const X = (cx * camera.u_right[0]! + cy * camera.u_right[1]! + cz * camera.u_right[2]!) / camera.u_tan[0]! / along;
+      const Y = (cx * camera.u_up[0]! + cy * camera.u_up[1]! + cz * camera.u_up[2]!) / camera.u_tan[1]! / along;
+      nx.push(X);
+      ny.push(Y);
+      if (Math.abs(X) < 1 && Math.abs(Y) < 1) inView++;
+    }
+    const q = (a: number[], f: number): number => (a.length ? a.sort((x, y) => x - y)[Math.floor(f * (a.length - 1))]! : Number.NaN);
+    gasStats.particles = { alive, inView: alive > 0 ? inView / alive : 0, x: [q(nx, 0.05), q(nx, 0.95)], y: [q(ny, 0.05), q(ny, 0.95)] };
+  }
   function drawSpheres(pools: readonly GasPool[]): void {
     let count = 0;
     for (const p of pools) {
@@ -277,13 +355,24 @@ function createGas(gfx: Gfx): RenderLayer {
       splats.draw(program, Math.min(fluid.count, MAX_INSTANCES));
 
       // The key, eased by alpha blending into its one texel; held in a window of a tiled photo.
+      // Rev 8: from cells that keep their brightest and mean debris, so no stream falls between samples.
       if (!windowed) {
+        const g = gasKeyGrid(w, h);
+        if (!cells) cells = gfx.target({ width: g.cols, height: g.rows, format: 'rgba16f' });
+        else if (cells.width !== g.cols || cells.height !== g.rows) cells.resize(g.cols, g.rows);
+        gfx.bind(cells);
+        gfx.state();
+        cellsSize[0] = w;
+        cellsSize[1] = h;
+        gfx.uniforms(cellsProgram, { u_gas: accum.textures[0]!, u_size: cellsSize, u_cell: g.cell, u_stride: g.stride });
+        gfx.drawFullscreen();
         gfx.bind(key);
         gfx.state({ blend: 'alpha' });
-        keySize[0] = w;
-        keySize[1] = h;
-        gfx.uniforms(keyProgram, { u_gas: accum.textures[0]!, u_size: keySize });
+        grid[0] = g.cols;
+        grid[1] = g.rows;
+        gfx.uniforms(keyProgram, { u_cells: cells.textures[0]!, u_grid: grid });
         gfx.drawFullscreen();
+        readDebug(g.cols * g.rows);
       }
 
       // Back to the scene target (the pipeline's own target object, which the contract types as TargetCore).
@@ -294,6 +383,11 @@ function createGas(gfx: Gfx): RenderLayer {
       gfx.drawFullscreen();
       gfx.state();
       gasStats.drawn = true;
+      if ((globalThis as { ergosphereGasDebug?: boolean }).ergosphereGasDebug && ++particleFrame % 60 === 7) {
+        particleDebug(fluid);
+        gfx.bind(ctx.targets.scene as Target);
+        restoreViewport();
+      }
     },
     dispose(): void {
       if (lensGasSource() === lensSource) setLensGasSource(null);
@@ -302,8 +396,10 @@ function createGas(gfx: Gfx): RenderLayer {
       splats.dispose();
       spheres.dispose();
       accum?.dispose();
+      cells?.dispose();
       composite.dispose();
       keyProgram.dispose();
+      cellsProgram.dispose();
       key.dispose();
       table.dispose();
       program.dispose();

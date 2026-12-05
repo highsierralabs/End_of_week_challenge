@@ -14,7 +14,10 @@ import { LENSMAP_MIN_RADIUS_M } from '../../physics/kerr/lensmap';
 // From the file, not the sph barrel (Rev 5): the barrel would bring the whole fluid into the first load.
 import { SPH_MAX_POOLS } from '../../sph/passes.glsl';
 import { LENS_FULL_RADIUS_M, LENS_REACH_M } from '../bodies/apparent';
-import { GAS_ACCUM_SCALE, GAS_DECADES, GAS_DISPLAY_POWER, GAS_GAMMA, GAS_SHOULDER, GAS_KEY_BLEND, GAS_KEY_GRID, GAS_KEY_MAX, GAS_KEY_MIN, GAS_TOP, SPLAT_AREA, SPLAT_MIN_RADIUS_PX, SPLAT_PROFILE_POWER, SPLAT_SUPPORT_H } from './physics';
+import {
+  GAS_ACCUM_SCALE, GAS_CELL_LOOP, GAS_COVER_LEVEL, GAS_COVER_REF, GAS_DECADES, GAS_DISPLAY_POWER, GAS_GAMMA, GAS_SHOULDER, GAS_KEY_BLEND, GAS_KEY_CELLS, GAS_KEY_MAX, GAS_KEY_MIN, GAS_KEY_SIGMA,
+  GAS_KEY_SPAN, GAS_TOP, SPLAT_AREA, SPLAT_FADE_FROM, SPLAT_FADE_TO, SPLAT_MIN_RADIUS_PX, SPLAT_PROFILE_POWER, SPLAT_SUPPORT_H,
+} from './physics';
 import { GAS_VOLUME, GAS_VOLUME_SLICES } from './volume';
 
 // The fragment shader squares twice: the profile's power is written into it as 4.
@@ -223,7 +226,16 @@ void main() {
   float cap = 0.5 * depthAlong / d;
   float wrap = clamp(2.0 - 2.0 * reach / cap, 0.0, 1.0);
   reach = min(reach, cap);
-  float peak = wrap * flux / (${f(SPLAT_AREA)} * reach * reach);
+  // Rev 8, physics.ts splatScreenFade: a splat wider than a good part of the screen (a particle
+  // near the camera, or one too diffuse to be anything but a sheet) fades out instead of laying a
+  // disc over the picture.
+  float screenShare = reach / max(u_tan.y, 1.0e-6);
+  float near = 1.0 - smoothstep(${f(SPLAT_FADE_FROM)}, ${f(SPLAT_FADE_TO)}, screenShare);
+  if (!(near > 0.0)) {
+    cull();
+    return;
+  }
+  float peak = wrap * near * flux / (${f(SPLAT_AREA)} * reach * reach);
   v_colour = colour * peak;
   if (isnan(peak) || isinf(peak)) v_colour = vec3(0.0);
 
@@ -277,40 +289,108 @@ void main() {
 `;
 
 /**
- * The key of the gas picture: the natural logarithm of the brightest debris (largest channel, times
- * GAS_ACCUM_SCALE) over a grid of GAS_KEY_GRID samples, written to a 1 by 1
- * target with alpha GAS_KEY_BLEND under alpha blending, so the key follows the picture over a
- * few dozen frames instead of jumping. Where no gas is seen the key is left as it was.
+ * Rev 8, the first half of the key: one fragment per cell of `u_cell` by `u_cell` pixels of the
+ * gas's own target (physics.ts GAS_KEY_CELLS), keeping the brightest debris of the cell (largest
+ * channel, less the share of stars still whole, in accumulated units) and its mean. Every pixel is
+ * read, so a stream one pixel wide still lights its cells.
  */
-export const GAS_KEY_FRAG = `#version 300 es
+export const GAS_CELLS_FRAG = `#version 300 es
 precision highp float;
 precision highp int;
 
 #include <hdrsafe>
 
 uniform highp sampler2D u_gas;
-uniform vec2 u_size;
-out vec4 o_key;
+uniform ivec2 u_size;
+uniform int u_cell;
+uniform int u_stride;
+out vec4 o_cell;
 
 void main() {
+  ivec2 base = ivec2(gl_FragCoord.xy) * u_cell;
+  float top = 0.0;
   float sum = 0.0;
   float n = 0.0;
-  for (int j = 0; j < ${GAS_KEY_GRID[1]}; j++) {
-    for (int i = 0; i < ${GAS_KEY_GRID[0]}; i++) {
-      vec2 uv = (vec2(float(i), float(j)) + 0.5) / vec2(${f(GAS_KEY_GRID[0])}, ${f(GAS_KEY_GRID[1])});
-      vec4 raw = texelFetch(u_gas, ivec2(uv * u_size), 0);
+  for (int j = 0; j < ${GAS_CELL_LOOP}; j++) {
+    int y = base.y + j * u_stride;
+    if (j * u_stride >= u_cell || y >= u_size.y) break;
+    for (int i = 0; i < ${GAS_CELL_LOOP}; i++) {
+      int x = base.x + i * u_stride;
+      if (i * u_stride >= u_cell || x >= u_size.x) break;
+      vec4 raw = texelFetch(u_gas, ivec2(x, y), 0);
       vec3 rgb = hdrSafe(raw.rgb);
       float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
       // Brightness as the largest channel (physics.ts gasStretch), less the share of stars still whole.
       float share = lum > 0.0 ? clamp(hdrSafe(raw.a) / lum, 0.0, 1.0) : 0.0;
       float debris = max(rgb.r, max(rgb.g, rgb.b)) * (1.0 - share);
-      if (debris > ${f(GAS_ACCUM_SCALE * GAS_KEY_MIN)}) {
-        sum = n > 0.0 ? max(sum, log(debris)) : log(debris);
+      top = max(top, debris);
+      sum += debris;
+      n += 1.0;
+    }
+  }
+  o_cell = vec4(top, n > 0.0 ? sum / n : 0.0, 0.0, 1.0);
+}
+`;
+
+/** Rev 8: the largest key grid the key pass loops over (physics.ts GAS_KEY_CELLS, plus one for a partial cell). */
+const KEY_LOOP_X = GAS_KEY_CELLS[0] + 1;
+const KEY_LOOP_Y = GAS_KEY_CELLS[1] + 1;
+
+/**
+ * The key of the gas picture (Rev 8: from the cells of `GAS_CELLS_FRAG`). Red: the natural
+ * logarithm of the key in accumulated units, physics.ts `gasKeyLog` over the lit cells' brightest
+ * debris. Green: one less the tone curve's top for the share of cells lit to GAS_COVER_LEVEL of the
+ * key (physics.ts `gasCoverTop`), so that a cleared texel means the full top. Written to a 1 by 1
+ * target with alpha GAS_KEY_BLEND under alpha blending, so the key follows the picture over a few
+ * dozen frames instead of jumping. Where no gas is seen the key is left as it was.
+ */
+export const GAS_KEY_FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+
+uniform highp sampler2D u_cells;
+uniform ivec2 u_grid;
+out vec4 o_key;
+
+void main() {
+  float s1 = 0.0;
+  float s2 = 0.0;
+  float n = 0.0;
+  float topLog = -1.0e30;
+  for (int j = 0; j < ${KEY_LOOP_Y}; j++) {
+    if (j >= u_grid.y) break;
+    for (int i = 0; i < ${KEY_LOOP_X}; i++) {
+      if (i >= u_grid.x) break;
+      float v = texelFetch(u_cells, ivec2(i, j), 0).r;
+      if (v > ${f(GAS_ACCUM_SCALE * GAS_KEY_MIN)} && v < 1.0e30) {
+        float l = log(v);
+        s1 += l;
+        s2 += l * l;
+        topLog = max(topLog, l);
         n += 1.0;
       }
     }
   }
-  o_key = n > 0.0 ? vec4(sum, 0.0, 0.0, ${f(GAS_KEY_BLEND)}) : vec4(0.0);
+  if (!(n > 0.0)) {
+    o_key = vec4(0.0);
+    return;
+  }
+  float mean = s1 / n;
+  float sd = sqrt(max(s2 / n - mean * mean, 0.0));
+  float keyLog = min(topLog, max(mean + ${f(GAS_KEY_SIGMA)} * sd, topLog - ${f(GAS_KEY_SPAN * Math.LN10)}));
+  // The share of cells whose mean debris is lit to GAS_COVER_LEVEL of this key.
+  float level = exp(keyLog) * ${f(GAS_COVER_LEVEL)};
+  float lit = 0.0;
+  for (int j = 0; j < ${KEY_LOOP_Y}; j++) {
+    if (j >= u_grid.y) break;
+    for (int i = 0; i < ${KEY_LOOP_X}; i++) {
+      if (i >= u_grid.x) break;
+      if (texelFetch(u_cells, ivec2(i, j), 0).g >= level) lit += 1.0;
+    }
+  }
+  float cover = lit / max(float(u_grid.x * u_grid.y), 1.0);
+  float top = cover > ${f(GAS_COVER_REF)} ? sqrt(${f(GAS_COVER_REF)} / min(cover, 1.0)) : 1.0;
+  o_key = vec4(keyLog, 1.0 - top, 0.0, ${f(GAS_KEY_BLEND)});
 }
 `;
 
@@ -341,11 +421,14 @@ void main() {
   float plain = val * share;
   float debris = val - plain;
   // physics.ts gasStretch and gasTone: an optically thin tone curve of the debris over the key.
-  float logKey = clamp(texelFetch(u_key, ivec2(0), 0).r - ${f(Math.log(GAS_ACCUM_SCALE))}, ${f(Math.log(GAS_KEY_MIN))}, ${f(Math.log(GAS_KEY_MAX))});
+  vec4 key = texelFetch(u_key, ivec2(0), 0);
+  float logKey = clamp(key.r - ${f(Math.log(GAS_ACCUM_SCALE))}, ${f(Math.log(GAS_KEY_MIN))}, ${f(Math.log(GAS_KEY_MAX))});
+  // Rev 8: the top, lowered when gas covers much of the picture (physics.ts gasCoverTop).
+  float top = clamp(1.0 - key.g, 0.0, 1.0);
   float x = debris > 0.0 ? debris * exp(-logKey) : 0.0;
   float xg = x > 0.0 ? pow(x, ${f(GAS_GAMMA)}) : 0.0;
   float s = max((xg - ${f(TONE_FLOOR)}) * ${f(1 / (1 - TONE_FLOOR))}, 0.0);
-  float tone = ${f(GAS_TOP)} * s * inversesqrt(1.0 + s * s * ${f(1 / (GAS_SHOULDER * GAS_SHOULDER))});
+  float tone = top * ${f(GAS_TOP)} * s * inversesqrt(1.0 + s * s * ${f(1 / (GAS_SHOULDER * GAS_SHOULDER))});
   float shown = plain + max(debris, tone);
   vec3 outc = val > 1.0e-30 ? c * (shown / val) : vec3(0.0);
   o_colour = vec4(hdrSafe(outc), 0.0);

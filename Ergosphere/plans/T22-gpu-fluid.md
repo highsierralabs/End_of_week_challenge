@@ -422,6 +422,37 @@ eccentricity under 0.3.
   tier. The largest single build left is the block force sums pass (27 kB, four attachments), about
   0.35 s: one shader, so it cannot be split further by scheduling.
 
+- **Rev 7 (2026-12-05): a star heavier than a tenth of the hole is no tidal disruption (visitor QA
+  finding 2), and the pace after a throw (orchestrator's question).** With T21 Rev 4 and T23 Rev 8.
+  - `system.ts`: before deciding a pass by a hole, `tidalApplies(M, m*)` (T21): when the hole is not
+    TIDAL_MASS_RATIO_MIN (10) times the star, the watch is recorded with `comparable: true`, fate
+    `untouched`, state `passed`, no `resolve-star`, no ghost; the core moves the two as points
+    (and captures at the horizon as it would any star). `TdeEncounter.comparable` (protocol.ts) and
+    `comparableNotice(star, hole)`; the driver says it once per approach as a notice (the shell
+    shows driver notices as toasts). The threshold is the one `HEAVY_RATIO` already uses for star
+    on star, argued in T21 Rev 4. A Sun at the default 10-solar-mass hole is exactly at the line and
+    is still a tidal encounter (a test holds both sides).
+  - Pace, measured in the production build (`shots/gasvis/pace.mjs`, sim time every 0.5 s of wall
+    time; units of the sim clock, 1 = 4.93 microseconds): "Build your own" (hole of 10, Sun-like star
+    thrown, the shell's warp 8.3 minutes per second, closest approach promised in 9.8 s). `pacing`
+    (StepResult.active) was false for the first 0.9 s while the worker waited for the programs
+    ("Preparing the gas simulation", time held by the shell, not by the gas), true from 1.4 s when
+    the 8,192 particles existed; from 1.4 to 11.6 s the clock ran at 0.85e8 to 1.3e8 per second,
+    which is the warp (8.3 min/s = 1.0e8): the gas did not throttle the approach. The slowdown starts
+    at the closest approach, 11.6 s: 7e6, then 1.4e5 to 2.3e5 per second (0.7 to 1.1 s of sim time
+    per second), set by one particle (`activeByLevel` 1) 100 to 190 gravitational radii from the
+    hole at 0.06 to 0.12 c on the finest tick (116 clock units, 12 M of the hole's time), 14 to 29
+    ticks a frame. That is the orbital step limit of debris swinging past a 10-solar-mass hole, where
+    a whole orbit takes milliseconds: real, not a pacing error. At Sagittarius A* the same throw kept
+    the warp (1e8 per second) from the throw until the star was swallowed at 13.8 s. `active` is
+    therefore already false until the star is resolved (`anyPool`); not changed. What would lift the
+    stellar-mass case: taking particles that will surely cross the horizon early (their constants of
+    motion are already what the hole gains), or a cap on how far a single particle may hold the
+    clock; neither done here (reported).
+  - Tests: `tests/sim/systems/tde/system.test.ts` (2: a 20-solar-mass star at a 10-solar-mass hole is
+    comparable and never resolved; a Sun at a hole of 10 is still judged), `tests/sph/driver.test.ts`
+    (1: the notice once, by name, nothing resolved, the step not active).
+
 ## Decision log
 
 - 2026-12-04. All-pairs sums first: exact self-gravity, no sort, no domain, nothing subtle.

@@ -21,7 +21,7 @@ import { lawWeights, type DiskSpec } from '../../../contracts/physics';
 import { type BodyMeta, type SimCommand, type SimSystem, type SimSystemDef, type World } from '../../../contracts/sim';
 import { eddingtonAccretionRate } from '../../../physics/disk/flux';
 import { holeFrame } from '../../../physics/kerr/field';
-import { betaThresholds, fate, penetrationFactor, tidalRadius, type Fate } from '../../../physics/tidal/index';
+import { betaThresholds, fate, penetrationFactor, tidalApplies, tidalRadius, type Fate } from '../../../physics/tidal/index';
 import { geodesicPeriapsis, newtonPeriapsis } from './encounter';
 import { TDE_SYSTEM_ID, type TdeEncounter, type TdeExtra, type TdePayload, type TdePoolReport, type TdeResolving, type TdeState } from './protocol';
 
@@ -87,6 +87,8 @@ interface Watch {
   fate: Fate;
   state: TdeState;
   t: number;
+  /** Rev 7: the hole is not TIDAL_MASS_RATIO_MIN times heavier than the star: no tidal disruption, no gas. */
+  comparable?: boolean;
 }
 
 interface Ghost {
@@ -213,6 +215,17 @@ function createTdeSystem(world: World): SimSystem {
           continue;
         }
         if (!approaching) continue;
+        if (isHole && !tidalApplies(mj, mi)) {
+          // Rev 7 (visitor QA): a star at least a tenth of the hole's mass is not a small body in
+          // the hole's field, and the tidal radius and the fates assume it is (T21 tidal.ts,
+          // TIDAL_MASS_RATIO_MIN). Not turned into gas: the two move as the point bodies they are,
+          // and the encounter says why.
+          const x: Vec3 = [dx, dy, dz];
+          const v: Vec3 = [world.vel[3 * i]! - world.vel[3 * j]!, world.vel[3 * i + 1]! - world.vel[3 * j + 1]!, world.vel[3 * i + 2]! - world.vel[3 * j + 2]!];
+          const periapsis = newtonPeriapsis(x, v, mi + mj);
+          watches.set(meta.id, { heavyId: heavy.id, tidalRadius: rt, periapsis, beta: penetrationFactor(rt, periapsis), fate: 'untouched', state: 'passed', t: world.t, comparable: true });
+          continue;
+        }
         const w = decide(i, j, rt);
         watches.set(meta.id, w);
         if (w.fate === 'swallowed-whole') {
@@ -433,7 +446,7 @@ function createTdeSystem(world: World): SimSystem {
     snapshot(_w: World, extras: Record<string, unknown>): void {
       const encounters: TdeEncounter[] = [];
       for (const [bodyId, w] of watches) {
-        encounters.push({ bodyId, heavyId: w.heavyId, tidalRadius: w.tidalRadius, periapsis: w.periapsis, beta: w.beta, fate: w.fate, state: w.state, t: w.t });
+        encounters.push({ bodyId, heavyId: w.heavyId, tidalRadius: w.tidalRadius, periapsis: w.periapsis, beta: w.beta, fate: w.fate, state: w.state, t: w.t, ...(w.comparable ? { comparable: true } : {}) });
       }
       const resolving: TdeResolving[] = [];
       for (const g of ghosts.values()) if (!g.reported) resolving.push(g.start);

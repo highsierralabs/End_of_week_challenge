@@ -46,8 +46,9 @@ describe('the grid in the fluid frame', () => {
     expect(Array.from(state.centre).map((x) => Math.round(x * 1e6) / 1e6 + 0)).toEqual([-2, 0, -6]);
     expect(state.halfSize).toBeCloseTo(120, 12);
     expect(state.cell).toBeCloseTo(240 / 64, 12);
-    // The GLSL matrix is column-major: column j holds row-major column j.
-    expect(Array.from(state.rot)).toEqual([0, -1, 0, 1, 0, 0, 0, 0, 1]);
+    // Rev 8: row-major, as the kit takes matrices (src/gfx/uniforms.ts transposes them for GLSL).
+    // Column-major here (the Rev 6 answer, [0, -1, 0, 1, 0, 0, 0, 0, 1]) gave the shader the inverse.
+    expect(Array.from(state.rot)).toEqual([0, 1, 0, -1, 0, 0, 0, 0, 1]);
     const s = 0.5 / 2;
     const cellLens = 60 / 64;
     expect(state.depositScale).toBeCloseTo((GAS_ACCUM_SCALE * s * s) / cellLens ** 3, 6);

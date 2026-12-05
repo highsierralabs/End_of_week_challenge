@@ -40,6 +40,7 @@ export const notes: PhysicsNote[] = [
       'The four numbers come from published simulations of stars on open orbits past a hole of a million solar masses, with Newton\'s gravity; they are used here for every hole and every orbit.',
       'Each kind of star is one of two idealised gas balls (see "What the star is made of"); a real star of the same mass and size may hold together a little longer or less long.',
       'A giant star is treated like the others, but its small, dense core would in truth survive any pass.',
+      'All of this assumes the hole is far heavier than the star, so that the hole stays put while the star swings past it. Here a hole must weigh at least ten times as much as the star for an encounter to count as a tidal disruption; below that the two are left to move as point bodies, and a hole that meets a heavier star sinks into it rather than tearing it into a stream. The line at ten times is this build\'s choice, the same one it uses for a star pulled apart by a heavier star, not a published limit.',
     ],
     sources: [HILLS_1975, GUILLOCHON_2013, MACLEOD_2012],
   },

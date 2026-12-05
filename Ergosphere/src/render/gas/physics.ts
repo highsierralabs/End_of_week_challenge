@@ -321,9 +321,87 @@ export const GAS_DECADES = 3.5;
 /** Debris fainter than this is left out of the key, and the key never falls below it or above GAS_KEY_MAX. */
 export const GAS_KEY_MIN = 1e-12;
 export const GAS_KEY_MAX = 64;
-/** Samples of the key (columns, rows) and the share of a new frame's key in the eased one. */
-export const GAS_KEY_GRID: readonly [number, number] = [64, 40];
+/**
+ * Rev 8: the key is found from cells, not from points. The picture is cut into at most
+ * GAS_KEY_CELLS columns and rows of square cells, and each cell keeps the brightest debris and the
+ * mean debris of its pixels (`GAS_CELLS_FRAG`). Until Rev 8 the key was the brightest of 64 by 40
+ * single-pixel samples: a stream two or three pixels wide fell between them, the key stayed where a
+ * compact, bright cloud had put it a day earlier, and the stream, a thousandth as bright per pixel,
+ * sank under the tone curve's floor (visitor QA, 2026-12-05: "a red streak for 1.5 s, then nothing").
+ * The share of a new frame's key in the eased one is GAS_KEY_BLEND.
+ */
+export const GAS_KEY_CELLS: readonly [number, number] = [96, 60];
 export const GAS_KEY_BLEND = 0.08;
+/** Rev 8: the longest side of a key cell the cell pass reads texel by texel; larger cells are read with a stride. */
+export const GAS_CELL_LOOP = 48;
+
+/** Rev 8: the side of a key cell in pixels, the stride the cell pass reads it with, and the grid for a picture of w by h pixels. */
+export function gasKeyGrid(w: number, h: number): { cell: number; stride: number; cols: number; rows: number } {
+  const cell = Math.max(4, Math.ceil(w / GAS_KEY_CELLS[0]), Math.ceil(h / GAS_KEY_CELLS[1]));
+  return { cell, stride: Math.max(1, Math.ceil(cell / GAS_CELL_LOOP)), cols: Math.ceil(w / cell), rows: Math.ceil(h / cell) };
+}
+/**
+ * Rev 8: the key is not the brightest cell but exp(mean + GAS_KEY_SIGMA sd) of the natural
+ * logarithms of the lit cells' brightest debris (about their 84th percentile if they are spread
+ * log-normally), never more than GAS_KEY_SPAN decades under the brightest (a guard that a sane picture never meets: 4 decades was tried first and let a knot a million times brighter than the stream push the stream down to 0.06). So one bright knot (the
+ * remnant core, a clump at the hole) runs into the shoulder instead of setting the exposure, and the
+ * typical stream cell sits at a tenth to a third of the key, where the tone curve shows it at 0.2 to
+ * 0.45. ILLUSTRATIVE, chosen by eye on 2026-12-05.
+ */
+export const GAS_KEY_SIGMA = 1;
+export const GAS_KEY_SPAN = 8;
+/**
+ * Rev 8: a picture mostly covered by gas is dimmed, so that gas never lays an opaque sheet over
+ * the screen: when the share of cells whose mean debris is at least GAS_COVER_LEVEL of the key is
+ * c, the tone curve's top is scaled by min(1, sqrt(GAS_COVER_REF / c)), down to 0.32 at a screen
+ * full of gas. The stretch shows gas relative to its own brightest, so without this a faint
+ * diffuse cloud filling the view was shown as bright as a stream (QA: "Three stars" at 33 s).
+ * ILLUSTRATIVE.
+ */
+export const GAS_COVER_LEVEL = 0.03;
+export const GAS_COVER_REF = 0.1;
+
+/** The tone curve's top for a picture whose lit share is `coverage` (0 to 1). Twin of the key shader's arithmetic. */
+export function gasCoverTop(coverage: number): number {
+  if (!(coverage > GAS_COVER_REF)) return 1;
+  return Math.sqrt(GAS_COVER_REF / Math.min(coverage, 1));
+}
+
+/**
+ * The key (natural log) from the lit cells' brightest debris, `logs` their natural logarithms
+ * (GAS_KEY_SIGMA, GAS_KEY_SPAN). Twin of the key shader's arithmetic; NaN for no cells.
+ */
+export function gasKeyLog(logs: readonly number[]): number {
+  if (logs.length === 0) return Number.NaN;
+  let s1 = 0;
+  let s2 = 0;
+  let top = -Infinity;
+  for (const l of logs) {
+    s1 += l;
+    s2 += l * l;
+    top = Math.max(top, l);
+  }
+  const mean = s1 / logs.length;
+  const sd = Math.sqrt(Math.max(s2 / logs.length - mean * mean, 0));
+  return Math.min(top, Math.max(mean + GAS_KEY_SIGMA * sd, top - GAS_KEY_SPAN * Math.LN10));
+}
+
+/**
+ * Rev 8: a splat as wide as a good part of the screen is a particle close to the camera, or one so
+ * diffuse that its light belongs to the whole sky; drawn, it laid a disc over the picture (QA:
+ * "Three stars" at 33 s, a red disc over the top of the screen). Its light fades out as its reach
+ * grows from SPLAT_FADE_FROM to SPLAT_FADE_TO of the screen's half height. ILLUSTRATIVE: the light
+ * of those particles is left out, and the notes say so.
+ */
+export const SPLAT_FADE_FROM = 0.2;
+export const SPLAT_FADE_TO = 0.45;
+
+/** The share of a splat's light kept when its reach is `screenShare` of the screen's half height. Twin of the vertex shader's. */
+export function splatScreenFade(screenShare: number): number {
+  if (!(screenShare > SPLAT_FADE_FROM)) return 1;
+  const t = Math.min(1, (screenShare - SPLAT_FADE_FROM) / (SPLAT_FADE_TO - SPLAT_FADE_FROM));
+  return 1 - t * t * (3 - 2 * t);
+}
 
 /** The tone curve of debris at `x` times the key (see GAS_TOP). Twin of the composite shader's arithmetic. */
 export function gasTone(x: number): number {
@@ -338,10 +416,10 @@ export function gasTone(x: number): number {
  * comes from stars still whole and is kept as it is, with the picture's key `key` (the same
  * measure). Twin of the composite shader's arithmetic.
  */
-export function gasStretch(lum: number, plain: number, key: number): number {
+export function gasStretch(lum: number, plain: number, key: number, top = 1): number {
   if (!(lum > 0) || !Number.isFinite(lum)) return 0;
   const kept = Math.min(Math.max(plain, 0), lum);
   const debris = lum - kept;
   const k = Math.min(Math.max(key > 0 ? key : GAS_KEY_MIN, GAS_KEY_MIN), GAS_KEY_MAX);
-  return kept + Math.max(debris, gasTone(debris / k));
+  return kept + Math.max(debris, Math.min(Math.max(top, 0), 1) * gasTone(debris / k));
 }

@@ -67,6 +67,17 @@ export interface TdeEncounter {
   readonly state: TdeState;
   /** Simulation time the fate was decided at. */
   readonly t: number;
+  /**
+   * Rev 7: true when the hole is less than TIDAL_MASS_RATIO_MIN (T21) times as heavy as the star.
+   * Then nothing is a tidal disruption: `fate` is 'untouched', `state` 'passed', no gas is made,
+   * and the two bodies meet as points (the hole sinks into the star if they collide).
+   */
+  readonly comparable?: boolean;
+}
+
+/** Rev 7: what the visitor is told, once, when a star meets a hole too light to tear it apart (the driver's notice). */
+export function comparableNotice(starName: string, holeName: string): string {
+  return `${starName} weighs more than a tenth of ${holeName}, so this is not a tidal disruption: the hole is too light to tear it into a stream, and the formula for where a star comes apart assumes a far heavier hole. The two move as point bodies; if they meet, the hole sinks into the star.`;
 }
 
 /** A star's state at the moment it was turned into gas. Sim units, scene frame. */

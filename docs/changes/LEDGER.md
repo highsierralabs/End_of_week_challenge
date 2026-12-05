@@ -422,3 +422,4 @@
 | EOWC-FIX-20261205-232 | Keep the Ergosphere disk visible beside a bright companion star: in the display view the meter lets small bright surfaces clip and caps their glare. |
 | EOWC-DOC-20261205-233 | Draft the Ergosphere README and bring the merger and wave notes up to date with spin precession and the overtones in the strain panel. |
 | EOWC-DOC-20261205-234 | Keep the second, third and fourth Codex reviews of Ergosphere in its docs, with the status of each finding. |
+| EOWC-FIX-20261205-235 | Keep torn Ergosphere stars in view: disruption cameras frame the stream, the gas display ignores single bright knots, a star heavier than a tenth of the hole is not resolved into gas, and swarm programs are shared. |

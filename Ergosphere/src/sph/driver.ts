@@ -10,7 +10,7 @@
 import { type SimCommand, type SimSnapshot, BODY_STRIDE, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_VEL } from '../contracts/sim';
 import { type SphPoolSpec } from '../contracts/sph';
 import { sampleCloud, sampleStar, type ParticleSet } from '../physics/tidal/index';
-import { TDE_SYSTEM_ID, type TdeExtra, type TdePayload, type TdeResolving } from '../sim/systems/tde/protocol';
+import { TDE_SYSTEM_ID, comparableNotice, type TdeExtra, type TdePayload, type TdeResolving } from '../sim/systems/tde/protocol';
 import { coolingMode, shockHeatingOf, type CoolingMode } from './cooling';
 import { type Fluid, type StepResult } from './fluid';
 import { particlesFor } from './layout';
@@ -128,6 +128,17 @@ export function createTdeDriver(fluid: Fluid, send: (command: SimCommand) => voi
             resolve(snapshot, r.bodyId, r.anchorId, r);
           }
         } else for (const event of snapshot.events) if (event.type === 'resolve-star') resolve(snapshot, event.bodyId, event.anchorId, null);
+        // Rev 7: a star too heavy for the hole to tear apart is said once per approach.
+        if (extra && Array.isArray(extra.encounters)) {
+          for (const e of extra.encounters) {
+            if (!e.comparable) continue;
+            const key = `comparable|${extra.scene}|${e.bodyId}|${e.t}`;
+            if (asked.has(key)) continue;
+            asked.add(key);
+            const name = (id: string): string => snapshot.meta.find((m) => m.id === id)?.name ?? id;
+            said.push(comparableNotice(name(e.bodyId), name(e.heavyId)));
+          }
+        }
         if (snapshot.rev !== lastRev) {
           lastRev = snapshot.rev;
           // A ghost the visitor deleted takes its gas with it.

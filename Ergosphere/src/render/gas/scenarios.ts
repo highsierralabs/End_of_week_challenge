@@ -62,9 +62,60 @@ function thrown(h: BlackHoleBody, s: StarSpec, beta: number, start = START_TIDAL
   return { id: s.id, kind: 'star', name: s.name, mass: s.mass, pos: state.pos, vel: state.vel, radius: s.radius, teff: s.teff, polytrope: s.polytrope, ...(s.type ? { type: s.type } : {}) };
 }
 
+/**
+ * The half-height of view, as a tangent, of the scenes' cameras: viewFrom's default field of view
+ * of 0.8 radians (src/scenarios/helpers.ts).
+ */
+const VIEW_TAN = Math.tan(0.4);
+
+/**
+ * Rev 8 (visitor QA, 2026-12-05): how far the camera must stand back from the hole for the debris
+ * of star `s` to stay in the picture, sim lengths. Debris that comes back `returns` most-bound
+ * return times after the pass (T21's `mostBoundReturnTime`) is on a Kepler orbit of that period,
+ * semi-major axis a = (M (T / 2 pi)^2)^(1/3) (Kepler's third law; Lodato, King and Pringle 2009,
+ * eq. 1, is the same relation), and swings out to about 2a from the hole on its nearly parabolic
+ * orbit. The camera sees that radius at the edge of the picture's half height. Before Rev 8 the
+ * camera stood 80 tidal radii out in "A star torn apart" (half the most-bound apocentre: the
+ * stream left the picture within three days, measured with the gas layer's `particles` read-out)
+ * and 30 in "Three stars" (the debris of three stars passed round and through the camera). The
+ * cost: the closest approach and the ring are a few pixels across; the panel's camera buttons go
+ * close.
+ */
+export function debrisViewDistance(holeMass: number, s: Pick<StarSpec, 'mass' | 'radius'>, returns: number): number {
+  const period = returns * mostBoundReturnTime(holeMass, s.mass, s.radius);
+  const a = Math.cbrt(holeMass * Math.pow(period / (2 * Math.PI), 2));
+  return (2 * a) / VIEW_TAN;
+}
+
+/**
+ * Rev 8: the direction in which the debris of a star on a parabolic orbit leaves the hole: the
+ * outgoing asymptote, opposite to the periapsis, i.e. minus the unit eccentricity vector
+ * e = ((v^2 - M / r) r - (r . v) v) / M of the Newtonian orbit (any mechanics text; for a parabola
+ * the true anomaly tends to 180 degrees). Null when the orbit has no periapsis direction. Newtonian:
+ * a pass near the horizon turns further (the deep plunge does not use it).
+ */
+export function debrisDirection(h: Pick<BlackHoleBody, 'mass' | 'pos' | 'vel'>, s: Pick<StarBody, 'pos' | 'vel'>): Vec3 | null {
+  const r: Vec3 = [s.pos[0] - h.pos[0], s.pos[1] - h.pos[1], s.pos[2] - h.pos[2]];
+  const v: Vec3 = [s.vel[0] - h.vel[0], s.vel[1] - h.vel[1], s.vel[2] - h.vel[2]];
+  const rn = Math.hypot(r[0], r[1], r[2]);
+  const v2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+  const rv = r[0] * v[0] + r[1] * v[1] + r[2] * v[2];
+  if (!(rn > 0) || !(h.mass > 0)) return null;
+  const e: Vec3 = [0, 1, 2].map((i) => ((v2 - h.mass / rn) * r[i]! - rv * v[i]!) / h.mass) as unknown as Vec3;
+  const en = Math.hypot(e[0], e[1], e[2]);
+  return en > 1e-9 ? [-e[0] / en, -e[1] / en, -e[2] / en] : null;
+}
+
+/** Rev 8: the share of the picture's half height by which the camera looks past the hole along the debris. */
+export const DEBRIS_VIEW_LEAD = 0.5;
+
 /** A scene of a hole and stars, the camera on the hole from `distance` (sim lengths) seen from `polar` off the orbit's axis. */
-function scene(name: string, bodies: readonly Body[], distance: number, polar = 0.55) {
-  return sceneOf(name, bodies, 'hole', viewFrom({ target: 'hole', distance, polar, azimuth: -Math.PI / 2 }), defaultView(bodies, { orbitPaths: false, trails: false }));
+function scene(name: string, bodies: readonly Body[], distance: number, polar = 0.55, lead: Vec3 | null = null) {
+  const pose = viewFrom({ target: 'hole', distance, polar, azimuth: -Math.PI / 2 });
+  // Rev 8: look past the hole along the debris, so the hole sits near the edge and the stream fills the picture.
+  const k = DEBRIS_VIEW_LEAD * distance * VIEW_TAN;
+  const camera = lead ? { ...pose, offset: [k * lead[0], k * lead[1], k * lead[2]] as Vec3 } : pose;
+  return sceneOf(name, bodies, 'hole', camera, defaultView(bodies, { orbitPaths: false, trails: false }));
 }
 
 /** The time warp that shows `simTime` (sim times) in about `wallSeconds`, in sim seconds per wall second. The gas may hold time back below it. */
@@ -79,36 +130,37 @@ function warpOver(simTime: number, wallSeconds: number): number {
 function buildBeta1() {
   const h = hole(1e6);
   const star = thrown(h, sunLike('star', 'Sun-like star', 1.5), 1);
-  // Far out (80 tidal radii, about 3,800 M, looking down on the orbit): the stream grows to
-  // thousands of M within days and must stay in view; from closer the camera ends up inside it.
-  return scene('A star torn apart', [h, star], 80 * tidalRadius(h.mass, 1, SUN_RADIUS), 0.3);
+  // Rev 8: far enough out that debris returning within 1.5 most-bound return times (the first
+  // minute at this warp) stays in the picture: about 310 tidal radii, 14,600 M, looking down on the orbit.
+  return scene('A star torn apart', [h, star], debrisViewDistance(h.mass, star, 1.5), 0.3, debrisDirection(h, star));
 }
 
 function buildDeep() {
   // Spin 0.9 about an axis tilted 45 degrees out of the orbit's plane: the returning stream misses itself.
   const h = hole(1e6, [0, 0.9 * Math.sin(Math.PI / 4), 0.9 * Math.cos(Math.PI / 4)]);
   const star = thrown(h, sunLike('star', 'Sun-like star', 1.5), 3);
-  return scene('A deep plunge past a spinning hole', [h, star], 8 * tidalRadius(h.mass, 1, SUN_RADIUS), 0.7);
+  // Rev 8: the stream's first loop in view (was 8 tidal radii: the stream left it within a day).
+  return scene('A deep plunge past a spinning hole', [h, star], debrisViewDistance(h.mass, star, 1), 0.7);
 }
 
 function buildPartial() {
   const h = hole(1e6);
   const star = thrown(h, sunLike('star', 'The Sun', 3), 1);
-  return scene('A star that survives', [h, star], 9 * tidalRadius(h.mass, 1, SUN_RADIUS));
+  return scene('A star that survives', [h, star], debrisViewDistance(h.mass, star, 1), 0.55, debrisDirection(h, star));
 }
 
 function buildGiant() {
   const h = hole(1e6);
   const s = typed('red-giant', 'giant', 'Red giant');
   const star = thrown(h, s, 1);
-  return scene('A red giant loses its envelope', [h, star], 8 * tidalRadius(h.mass, s.mass, s.radius));
+  return scene('A red giant loses its envelope', [h, star], debrisViewDistance(h.mass, s, 1.5), 0.55, debrisDirection(h, star));
 }
 
 function buildWhiteDwarf() {
   const h = hole(2000);
   const s = typed('white-dwarf', 'dwarf', 'White dwarf');
   const star = thrown(h, s, 1);
-  return scene('A white dwarf and a small black hole', [h, star], 10 * tidalRadius(h.mass, s.mass, s.radius));
+  return scene('A white dwarf and a small black hole', [h, star], debrisViewDistance(h.mass, s, 1.5), 0.55, debrisDirection(h, star));
 }
 
 function buildThree() {
@@ -119,7 +171,8 @@ function buildThree() {
     { id: 'star-c', name: 'Third star', start: 5.2, beta: 1.2, radial: [-0.8, -0.5, -0.3], tangent: [0.3, -0.6, 1] },
   ];
   const stars = plan.map((p) => thrown(h, sunLike(p.id, p.name, 1.5), p.beta, p.start, p.radial, p.tangent));
-  return scene('Three stars, one after another', [h, ...stars], 30 * tidalRadius(h.mass, 1, SUN_RADIUS), 0.9);
+  // Rev 8: was 30 tidal radii, inside the debris of the first star by day 18 (QA: a red disc over the screen).
+  return scene('Three stars, one after another', [h, ...stars], debrisViewDistance(h.mass, sunLike('star-a', '', 1.5), 1.5), 0.9);
 }
 
 /**

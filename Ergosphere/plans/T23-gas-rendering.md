@@ -228,6 +228,69 @@ winds into a disk, and a panel that shows what the debris is doing against what 
   runs in the hook's `selfTest` (T14 Rev 8); its header says so. No code of this plan changed. The
   gas deposit program (two attachments) is warmed before the first picture by T06 Rev 8.
 
+- **Rev 8 (2026-12-05): torn stars visible from every disruption scene's camera (visitor QA
+  finding 1), with T22 Rev 7 and T21 Rev 4.** Each QA case was taken apart in the real app with a
+  check-only read-out (`globalThis.ergosphereGasDebug`: the key texel, lit key cells, and where the
+  particles fall on screen, `gasStats.particles`):
+  - *"A star torn apart": the stream left the picture.* With the camera 80 tidal radii out, the
+    accumulation target was exactly 0 from day 3 to day 17; splats drawn with a constant colour
+    after every cull still drew nothing, and the particles' screen coordinates were y = -1.2 to -1.5
+    at day 2.6 and -2.8 to -5.9 at day 10 (off the bottom). Not the stretch, not the lens hand-over:
+    the camera. Now `debrisViewDistance(M, star, k)`: twice the semi-major axis of debris returning
+    after k most-bound return times at the edge of the half height, with `debrisDirection` (minus
+    the Newtonian eccentricity vector) as the camera's offset of DEBRIS_VIEW_LEAD (0.5) half heights.
+    Share of particles in view, before / after: day 2.4 0 / 1.0, day 12 0 / 1.0, 30 s 0.01 / 0.44,
+    60 s 0.01 / 0.36 (the unbound half leaves for good). Scenes: torn apart k 1.5 with lead, deep
+    plunge k 1 (no lead: the Newtonian direction is wrong there), partial k 1, red giant and white
+    dwarf k 1.5 with lead, three stars k 1.5. `tde-tight-orbit` unchanged.
+  - *"Three stars" at 33 s: an opaque disc.* The camera (30 tidal radii) was inside the debris: the
+    5th to 95th percentiles of the screen coordinates were -1.3 to 1.1 and -1.7 to 1.8 with 1 percent
+    in view, so a particle beside the camera drew a splat over the top of the screen. Now the camera
+    of the rule above (0.77 to 1.0 in view through 70 s), and a splat's light fades out as its reach
+    grows from SPLAT_FADE_FROM 0.2 to SPLAT_FADE_TO 0.45 of the screen's half height
+    (`splatScreenFade`, GLSL in GAS_VERT).
+  - *The key adapting to an outlier.* The key was the brightest of 64 x 40 single-pixel samples; a
+    thin stream fell between them and the key stayed where an earlier bright cloud put it. Now a
+    cell pass (`GAS_CELLS_FRAG`, at most GAS_KEY_CELLS 96 x 60 cells, every pixel read) keeps each
+    cell's brightest and mean debris, and the key is exp(mean + GAS_KEY_SIGMA sd) of the lit cells'
+    log brightness, never more than GAS_KEY_SPAN 8 decades under the brightest (`gasKeyLog`; 4 was
+    tried and let a knot a million times brighter push a stream to 0.06). The key texel's green
+    channel holds 1 - the top: `gasCoverTop`, sqrt(GAS_COVER_REF / c) when a share c above
+    GAS_COVER_REF 0.1 of the cells has mean debris over GAS_COVER_LEVEL 0.03 of the key.
+  - *Throwing a Sun-like star at Sagittarius A\*.* Measured: the throw of the QA script gives a
+    plunging orbit (encounter beta Infinity, periapsis 0). The star is drawn (58 lit pixels, in view)
+    while it falls, then swallowed whole-ish about 2.6 s of wall time after the gas starts: there is
+    no stream to show. The panel now says so ("It falls straight in: ... swallowed before a stream
+    can form"); the throw tool's own sentence ("The star is torn apart") is T20's (reported).
+  - *A rotation defect found on the way:* `packGasVolume` wrote the lens rotation column-major and the
+    kit transposes every matrix uniform, so the deposit used the inverse rotation for every turned
+    lens frame (spinning holes). Now row-major; the test expected the column-major answer and was
+    changed with it.
+  - Panel: `fateText` takes `comparable` (T22 Rev 7: the star outweighs a tenth of the hole: "Not a
+    tidal disruption ...", tidal rows hidden) and a plunge (beta Infinity) wording.
+  - Notes: `gas-reading-the-stream` (the far camera, plunges, comparable masses), `gas-colours` (the
+    key, the dimming, the faded splats, in body and approximations).
+  - Tests: `tests/render/gas/visibility.test.ts` (8: the key against a knot, its guard, the cell grid,
+    the dimming, the splat fade, the view distance against r_t^2 / (2 R*), the debris direction, every
+    scene's camera), `tests/ui/tde/model.test.ts` (plunge and comparable words),
+    `tests/render/gas/volume.test.ts` (row-major).
+  - Results (production builds `shots/gasvis/before` and `shots/gasvis/dist`, port 5337, GPU Chromium
+    on Direct3D 11, 1440 x 900; scratch drivers `shots/gasvis/*.mjs`; screenshots looked at, grids
+    `b1-grid.png` before, `w1-grid.png`, `w2-grid.png`, `fin-grid.png` after; none tracked). Share of
+    live particles in view (`gasStats.particles`), sampled at wall seconds:
+    - torn apart: before 0 at 3 and 10 s, 0.01 to 0.02 at 25 to 70 s (nothing drawn from day 3 to 17,
+      then large red blobs at the edge); after 1.0 at 5 s (4.6 days), 0.99 at 15 s, 0.44 at 33 s, 0.34
+      at 60 s, 0.31 at 100 s, with a thin stream from the hole across the picture and the returning
+      gas as a translucent cloud at the hole.
+    - three stars: before 0.67, 0, 0.01, 0.03, 0.04 at 3, 10, 25, 45, 70 s (and the disc); after 1.0,
+      1.0, 0.99 at 5, 15, 33 s, 0.83 at 100 s, three streams and the returning gas, no disc.
+    - deep plunge 1.0 to 0.44, partial 1.0 to 0.49, red giant 1.0 to 0.49, white dwarf 1.0 to 0.32
+      over 3 to 90 s (before: 0 for the deep plunge and the partial survivor's tails from 3 s on);
+      tight orbit 1.0 throughout (unchanged).
+    - the key's cover dimming acted once in these runs (top 0.97, white dwarf at 90 s).
+    - `npm run check:task -- T23`: PASS (7 files, 38 tests). Smoke `--only fluid` on the build: 16
+      passed, 0 failed; the gas layer 0.31 ms.
+
 ## Decision log
 
 - 2026-12-04. Splats with a first-image displacement before a lensed volume: it shows the
@@ -287,3 +350,7 @@ winds into a disk, and a panel that shows what the debris is doing against what 
 - 2026-12-05. Rev 6: one weight for both ways of drawing, computed by the same chunk function in both shaders from the same uniforms, rather than a hard boundary: a particle straddling the edge is shared, and the light adds up to the splat's (0.9998 and 1.0005 in Node).
 - 2026-12-05. Rev 6: particles with kernels wider than two cells stay splats instead of being squeezed into the deposit's nine slices or spread over hundreds of cells: diffuse gas is faint and its bending matters least; in `tde-tight-orbit` almost every particle inside the grid had h under half a cell (measured: 10,551 of 10,971 within 0.66 of the half edge at one moment).
 - 2026-12-05. Rev 6: the velocity and temperature in a cell are emission-weighted means; temperature as the mean of log2 T so a few hot particles do not wash out a cell's colour.
+- 2026-12-05. Rev 8: a camera standing far back, set from the debris's own orbits, rather than a minimum on-screen size for the gas: the stream was not too small or too faint, it was outside the picture (0 particles in view from day 3). A minimum size would not have brought it back; the far camera costs the close-up of the pass, which the panel's camera buttons give.
+- 2026-12-05. Rev 8: splats wider than a share of the screen fade out instead of being capped in size: a capped splat keeps its light on a smaller disc and is brighter there, the opposite of what a particle beside the camera should look like; the light those particles carry is left out and the notes say so.
+- 2026-12-05. Rev 8: the key from every pixel (cells keeping their brightest) and a percentile-like statistic, not the brightest sample: one sample grid missed thin streams, and the brightest anything is an outlier by construction. The dimming of a covered screen is a separate number in the same texel, so a sky full of faint gas cannot become a sheet even when the key is right for it.
+- 2026-12-05. Rev 8: the deep plunge's camera has no lead: its debris direction is turned by tens of degrees from the Newtonian one at a periapsis of 16 M; centred, 57 to 91 percent of the particles stayed in view through 90 s.
