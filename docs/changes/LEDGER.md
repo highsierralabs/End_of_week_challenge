@@ -400,3 +400,4 @@
 | EOWC-FIX-20261205-210 | Fix Ergosphere fluid review items: pool sharing keeps mass and momentum, no stall at low warp, signed energy for gas through a spinning horizon, neighbour steps within a factor two, a surviving core keeps its pull, and a fed disk inside the ring. |
 | EOWC-FIX-20261205-211 | Import the Ergosphere disruption panel types from their files, not the fluid barrel. |
 | EOWC-CHG-20261205-212 | Give Ergosphere mergers their higher harmonics: (3,3), (2,1) and (4,4) in inspiral and ringdown, carried to the observer strain (CCR-11), and a GW190412 scene. |
+| EOWC-CHG-20261205-213 | Let the Ergosphere chirp sound the (3,3) overtone as a second voice a fifth above, with the (2,1) beneath, under one pitch shift. |

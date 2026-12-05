@@ -55,11 +55,25 @@ export function gainWords(gain: number): string {
   return e < 3 ? `about ${Math.round(gain)} times` : `about ${m.toFixed(1)} x 10^${e} times`;
 }
 
+/**
+ * Rev 5: the (3,3) voice is captioned once it is a tenth of the main wave's strength (-20 dB): a
+ * tone a fifth above a louder one is then plainly heard as a second voice.
+ */
+export const OVERTONE_SAY = 0.1;
+
+/** Rev 5: the caption for an unequal pair's harmonics, strengths as amplitude ratios to the main wave. */
+export function overtoneWords(overtone: number, lowVoice: number): string {
+  const pct = (r: number): number => Math.max(5, Math.round((100 * r) / 5) * 5);
+  const low = lowVoice >= OVERTONE_SAY ? ` A third voice, an octave below the main one, is the (2,1) wave, about ${pct(lowVoice)} percent as strong.` : '';
+  return `Chirp: a second voice a fifth above the main one, at one and a half times its pitch, is the overtone an unequal pair sends out, now about ${pct(overtone)} percent as strong.${low}`;
+}
+
 export class Captioner {
   private announcedShift: number | null = null;
   private pendingShift: number | null = null;
   private pendingSince = 0;
   private toldWeak = false;
+  private toldOvertone = false;
   private lastShiftCaption = -1e9;
   /** Rev 3: the loudest strain heard in this scene, and when the scene's playing began. */
   private loudest = 0;
@@ -70,6 +84,7 @@ export class Captioner {
     this.announcedShift = null;
     this.pendingShift = null;
     this.toldWeak = false;
+    this.toldOvertone = false;
     this.loudest = 0;
     this.playingSince = null;
   }
@@ -115,6 +130,11 @@ export class Captioner {
       if (!first) return `Chirp: now ${shiftPhrase(s.shift, warp)}, ${heard}.`;
       const made = s.gain > 0 && s.strain > 0 ? ` Made audible: a strain of about ${s.strain.toExponential(0)}, amplified ${gainWords(s.gain)} before your volume.` : '';
       return `Chirp: ${shiftPhrase(s.shift, warp)}, ${heard}.${made}`;
+    }
+    // Rev 5: an unequal pair's overtone, once a scene, once it is strong enough to hear.
+    if (!this.toldOvertone && this.announcedShift !== null && (s.overtone ?? 0) >= OVERTONE_SAY) {
+      this.toldOvertone = true;
+      return overtoneWords(s.overtone ?? 0, s.lowVoice ?? 0);
     }
     return null;
   }

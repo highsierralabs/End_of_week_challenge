@@ -23,6 +23,15 @@ export interface GridMsg {
   readonly dt: number;
   readonly plus: Float64Array;
   readonly cross: Float64Array;
+  /**
+   * Rev 5: when the history carries the harmonics, `plus`/`cross` hold the mass quadrupole's strain
+   * (the (2,2) wave) only, and these the mass octupole's ((3,3)) and the current quadrupole's
+   * ((2,1)), on the same grid. The four are absent together; the sum of all is the full strain.
+   */
+  readonly plus3?: Float64Array;
+  readonly cross3?: Float64Array;
+  readonly plus21?: Float64Array;
+  readonly cross21?: Float64Array;
 }
 
 /** How fast the simulation runs now (0 when paused), and whether the loudness reference is held (through a merger). */
@@ -75,6 +84,13 @@ export interface SoundStatus {
    */
   readonly gain: number;
   readonly state: ChirpState;
+  /**
+   * Rev 5: the strength of the (3,3) voice, a fifth above the main chirp, against the main wave's
+   * (amplitude ratio at the read position; 0 when there is none). An unequal pair's overtone.
+   */
+  readonly overtone?: number;
+  /** Rev 5: likewise for the (2,1) voice, an octave below the main chirp. */
+  readonly lowVoice?: number;
 }
 
 /** The worklet reports a fault once and goes silent. */

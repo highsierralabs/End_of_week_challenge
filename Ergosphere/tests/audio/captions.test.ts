@@ -2,7 +2,7 @@
 // other things the sound tells (plan T28; architecture.md section 8: captions carry everything
 // the sound does).
 import { describe, expect, it } from 'vitest';
-import { Captioner, WEAK_HOLD_S, aboutSeconds, factorWords, gainWords, shiftPhrase } from '../../src/audio/captions';
+import { Captioner, OVERTONE_SAY, WEAK_HOLD_S, aboutSeconds, factorWords, gainWords, overtoneWords, shiftPhrase } from '../../src/audio/captions';
 import { type SoundStatus } from '../../src/audio/protocol';
 
 const st = (shift: number, strain = 1e-21): SoundStatus => ({ type: 'status', shift, heardHz: 2, outHz: 2 * Math.pow(2, shift), level: 0.1, strain, gain: 0.25 / strain, state: 'playing' });
@@ -48,5 +48,20 @@ describe('captions', () => {
     expect(gainWords(9.96e20)).toBe('about 1.0 x 10^21 times');
     expect(gainWords(12)).toBe('about 12 times');
     expect(gainWords(0)).toBe('by an unknown factor');
+  });
+
+  it('name an unequal pair\'s overtone once it is strong enough to hear, once a scene (Rev 5)', () => {
+    const c = new Captioner();
+    expect(c.status({ ...st(6), overtone: 0.05 }, 0.05, 0)).toMatch(/^Chirp: pitch raised/);
+    expect(c.status({ ...st(6), overtone: 0.05 }, 0.05, 0.1)).toBeNull();
+    const said = c.status({ ...st(6), overtone: 0.21, lowVoice: 0.04 }, 0.05, 0.2);
+    expect(said).toBe('Chirp: a second voice a fifth above the main one, at one and a half times its pitch, is the overtone an unequal pair sends out, now about 20 percent as strong.');
+    expect(c.status({ ...st(6), overtone: 0.3 }, 0.05, 0.3)).toBeNull();
+    expect(overtoneWords(0.12, 0.11)).toContain('A third voice, an octave below the main one, is the (2,1) wave, about 10 percent as strong.');
+    c.reset();
+    // Never before the pitch is told, and not for an equal pair (no overtone reported).
+    expect(c.status({ ...st(6), overtone: 0 }, 0.05, 1)).toMatch(/^Chirp: pitch raised/);
+    expect(c.status({ ...st(6), overtone: 0 }, 0.05, 1.1)).toBeNull();
+    expect(OVERTONE_SAY).toBe(0.1);
   });
 });

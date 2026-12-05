@@ -2,6 +2,7 @@
 // space is silent and the bed is illustration, with their numbers held against the code.
 import { describe, expect, it } from 'vitest';
 import { BED_GAIN } from '../../src/audio/bed';
+import { OVERTONE_SAY } from '../../src/audio/captions';
 import { BAND_HIGH, BAND_LOW, RATE_TRIM, STRAIN_FLOOR, TRUE_LOW } from '../../src/audio/chirp';
 import { notes } from '../../src/audio/notes';
 import { SOUND_NOTE_ID } from '../../src/audio/SoundView';
@@ -42,5 +43,8 @@ describe('notes of src/audio', () => {
     expect(RATE_TRIM).toBe(0.01);
     expect(text).toContain('below about 10^-23');
     expect(STRAIN_FLOOR).toBe(1e-23);
+    // Rev 5: the overtone's caption threshold.
+    expect(text).toContain('about a tenth as strong as the main wave');
+    expect(OVERTONE_SAY).toBe(0.1);
   });
 });

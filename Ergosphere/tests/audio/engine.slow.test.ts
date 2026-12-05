@@ -57,7 +57,7 @@ describe('the engine in the audio thread', () => {
       const file = join(dir, 'probe.mjs');
       await build({ input: join(import.meta.dirname, 'alloc-probe.ts'), platform: 'node', output: { file, format: 'esm' }, logLevel: 'silent' });
       const measured = new Map<string, number>();
-      for (const which of ['chirp', 'bed', 'all', 'worklet-quiet', 'worklet-report', 'worklet-mono']) {
+      for (const which of ['chirp', 'voices', 'bed', 'all', 'worklet-quiet', 'worklet-report', 'worklet-mono']) {
         const run = spawnSync(process.execPath, ['--expose-gc', file, which], { encoding: 'utf8' });
         const m = /bytes-per-block (\S+)/.exec(run.stdout);
         expect(m, run.stderr).not.toBeNull();

@@ -582,7 +582,7 @@ export const KNOWN_HOLES: readonly KnownHole[] = [
       redshift: val(0.15, '1', 'abbott2020-gw190412', 'model-dependent', 0.03, 0.03, CI90),
     },
     method: 'waveform',
-    blurb: 'A black hole of about 30 solar masses that swallowed one of about 8, some 2.4 billion light years away, heard on 12 April 2019. The first clearly unequal pair: its waves carried a measurable tone above the main one, at one and a half times its pitch, which this build\'s waves leave out.',
+    blurb: 'A black hole of about 30 solar masses that swallowed one of about 8, some 2.4 billion light years away, heard on 12 April 2019. The first clearly unequal pair: its waves carried a measurable tone above the main one, at one and a half times its pitch. This build\'s sound plays it as a second voice in the last orbits; the wave pictures show the main tone only.',
   },
   {
     id: 'gw200105',

@@ -20,6 +20,12 @@
 //    stronger one's shifted phase, each at its own loudness. The shift is chosen with hysteresis
 //    to bring the heard frequency into 30 Hz to 3 kHz (a wave heard from 15 Hz up plays unshifted);
 //    changing it crossfades in 15 ms.
+// 5. Rev 5: an unequal pair's harmonics arrive as strains of their own (the (3,3) from the mass
+//    octupole, the (2,1) from the current quadrupole; feed.ts). Each is demodulated and shifted
+//    as a voice of its own (class Voice) on the main wave's clock and shift, so the (3,3) sounds a
+//    fifth above the chirp at its own strength instead of making the main wave flutter at the
+//    orbital rate. A wave without them plays exactly as before: the voices then hold zeros and
+//    are skipped.
 //
 // The one thing to know before changing anything: `process` runs per 128-sample block on the
 // audio thread and must not allocate; every buffer is made in the constructor. The plan's
@@ -137,6 +143,192 @@ class Shifter {
   }
 }
 
+/**
+ * Rev 5: one of the wave's harmonics, (3,3) or (2,1), heard as a voice of its own. The host sends
+ * each harmonic's strain apart from the main (2,2) wave's (feed.ts), so each is one tone and DESA-2
+ * reads it cleanly; demodulating their sum as one tone would make it flutter at the orbital rate.
+ * It shares the main wave's grid, read clock, shift, fades and loudness: the same multiplied phase
+ * keeps its pitch at its own ratio to the main chirp (1.5 for (3,3)) whatever the shift.
+ */
+class Voice {
+  readonly hp = new Float64Array(RING);
+  readonly hx = new Float64Array(RING);
+  readonly fp = new Float64Array(RING);
+  readonly fx = new Float64Array(RING);
+  readonly ap = new Float64Array(RING);
+  readonly ax = new Float64Array(RING);
+  readonly wp = new Float64Array(RING);
+  readonly wx = new Float64Array(RING);
+  readonly sp = new Shifter();
+  readonly sx = new Shifter();
+  /**
+   * [1 while cross leads, the output phase, whole turns P, small rest P, whole turns X, small rest X,
+   * the old phase P, the old phase X]: a typed array, so writing it allocates nothing.
+   */
+  readonly st = new Float64Array(8);
+  /** What `evalAt` gives, as in the player: [phase P, phase X, amplitude P, amplitude X, rate P, rate X]. */
+  readonly ev = new Float64Array(6);
+  /** What `sample` gives: [plus, cross]. */
+  readonly res = new Float64Array(2);
+  /** The newest logical index holding a non-zero sample; -1 when none. Integers only. */
+  newest = -1;
+
+  write(j: number, logical: number, p: number, x: number): void {
+    const pp = Number.isFinite(p) ? p : 0;
+    const xx = Number.isFinite(x) ? x : 0;
+    this.hp[j] = pp;
+    this.hx[j] = xx;
+    if (pp !== 0 || xx !== 0) this.newest = logical;
+  }
+
+  /** DESA-2 on the samples [from, to), as the player measures its own. */
+  measure(from: number, to: number, lo: number, hi: number, o: DesaOut): void {
+    const top = hi - 1;
+    for (let j = from; j < to; j++) {
+      const a = Math.max(j - 2, lo) & MASK;
+      const b = Math.max(j - 1, lo) & MASK;
+      const c = j & MASK;
+      const d = Math.min(j + 1, top) & MASK;
+      const e = Math.min(j + 2, top) & MASK;
+      const first = j <= lo;
+      const pj = (j - 1) & MASK;
+      desa(this.hp[a]!, this.hp[b]!, this.hp[c]!, this.hp[d]!, this.hp[e]!, first ? 0 : this.wp[pj]!, o);
+      this.wp[c] = o.omega;
+      this.ap[c] = Math.sqrt(this.hp[c]! * this.hp[c]! + o.q * o.q);
+      this.fp[c] = unwrap(first, this.fp[pj]!, this.wp[pj]!, o.omega, this.hp[c]!, o.q);
+      desa(this.hx[a]!, this.hx[b]!, this.hx[c]!, this.hx[d]!, this.hx[e]!, first ? 0 : this.wx[pj]!, o);
+      this.wx[c] = o.omega;
+      this.ax[c] = Math.sqrt(this.hx[c]! * this.hx[c]! + o.q * o.q);
+      this.fx[c] = unwrap(first, this.fx[pj]!, this.wx[pj]!, o.omega, this.hx[c]!, o.q);
+    }
+  }
+
+  /**
+   * Phase (with the join, `share` of its rest), amplitude and rate at grid position `pos`, into
+   * `ev`: the player's cubic, through values smoothed by [1, 2, 1] / 4 (`sm`). The smoothing has
+   * no response at the grid's Nyquist rate: just after the wave history is re-sampled (plan T25),
+   * every other sample is a cubic interpolation, and the error alternates from sample to sample;
+   * for the (3,3) wave (1.5 times the frequency, so about 5 times the interpolation error) DESA's
+   * phase then zigzags by a few hundredths of a radian, which the shift multiplies into a rasp.
+   * On a smooth phase it costs a constant offset and a rate error of a quarter of the second
+   * difference, negligible here. The main wave keeps its own unsmoothed path (Rev 5: unchanged).
+   */
+  evalAt(pos: number, lo: number, qhi: number, share: number): void {
+    const top = qhi - 1;
+    let ki = Math.floor(pos);
+    let u = pos - ki;
+    if (ki < lo) {
+      ki = lo;
+      u = 0;
+    } else if (ki > top - 1) {
+      ki = top - 1;
+      u = 1;
+    }
+    const u2 = u * u;
+    const u3 = u2 * u;
+    const h00 = 2 * u3 - 3 * u2 + 1;
+    const h10 = u3 - 2 * u2 + u;
+    const h01 = -2 * u3 + 3 * u2;
+    const h11 = u3 - u2;
+    const km = ki > lo ? ki - 1 : ki;
+    const k2 = ki + 2 <= top ? ki + 2 : ki + 1;
+    const fp0 = sm(this.fp, ki, lo, top);
+    const fp1 = sm(this.fp, ki + 1, lo, top);
+    const fx0 = sm(this.fx, ki, lo, top);
+    const fx1 = sm(this.fx, ki + 1, lo, top);
+    const sp0 = km === ki ? fp1 - fp0 : 0.5 * (fp1 - sm(this.fp, km, lo, top));
+    const sp1 = k2 === ki + 1 ? fp1 - fp0 : 0.5 * (sm(this.fp, k2, lo, top) - fp0);
+    const sx0 = km === ki ? fx1 - fx0 : 0.5 * (fx1 - sm(this.fx, km, lo, top));
+    const sx1 = k2 === ki + 1 ? fx1 - fx0 : 0.5 * (sm(this.fx, k2, lo, top) - fx0);
+    const st = this.st;
+    const ev = this.ev;
+    ev[0] = h00 * fp0 + h10 * sp0 + h01 * fp1 + h11 * sp1 + st[2]! + st[3]! * share;
+    ev[1] = h00 * fx0 + h10 * sx0 + h01 * fx1 + h11 * sx1 + st[4]! + st[5]! * share;
+    ev[2] = sm(this.ap, ki, lo, top) * (1 - u) + sm(this.ap, ki + 1, lo, top) * u;
+    ev[3] = sm(this.ax, ki, lo, top) * (1 - u) + sm(this.ax, ki + 1, lo, top) * u;
+    ev[4] = sm(this.wp, ki, lo, top) * (1 - u) + sm(this.wp, ki + 1, lo, top) * u;
+    ev[5] = sm(this.wx, ki, lo, top) * (1 - u) + sm(this.wx, ki + 1, lo, top) * u;
+  }
+
+  /** Before a re-sampled grid replaces the old one: keep the phases being played at `pos`. */
+  keepOld(pos: number, lo: number, qhi: number, share: number): void {
+    this.evalAt(pos, lo, qhi, share);
+    this.st[6] = this.ev[0]!;
+    this.st[7] = this.ev[1]!;
+  }
+
+  /** After it: move the new grid's phases to meet the kept ones (the rest fades with the player's share). */
+  join(pos: number, lo: number, qhi: number): void {
+    this.clearJoin();
+    this.evalAt(pos, lo, qhi, 0);
+    const dp = this.st[6]! - this.ev[0]!;
+    const dx = this.st[7]! - this.ev[1]!;
+    const rp = wrapAngle(dp);
+    const rx = wrapAngle(dx);
+    this.st[2] = dp - rp;
+    this.st[3] = rp;
+    this.st[4] = dx - rx;
+    this.st[5] = rx;  }
+
+  clearJoin(): void {
+    this.st[2] = this.st[3] = this.st[4] = this.st[5] = 0;
+  }
+
+  /** Start afresh on the next sample. */
+  reset(): void {
+    this.sp.reset();
+    this.sx.reset();
+  }
+
+  /**
+   * One output sample into `res`: as the player's own, the resampled strain (weights given, when
+   * `sinc`) blended with A cos(psi), psi this voice's phase multiplied by `s`.
+   */
+  sample(pos: number, lo: number, top: number, qhi: number, share: number, s: number, moving: boolean, stepNow: number, blend: number, sinc: boolean, first: number, taps: number, weights: Float64Array): void {
+    let p = 0;
+    let x = 0;
+    if (sinc) {
+      for (let j = 0; j < taps; j++) {
+        let k = first + j;
+        k = (k < lo ? lo : k > top ? top : k) & MASK;
+        const w = weights[j]!;
+        p += w * this.hp[k]!;
+        x += w * this.hx[k]!;
+      }
+    }
+    this.evalAt(pos, lo, qhi, share);
+    const ev = this.ev;
+    const aP = ev[2]!;
+    const aX = ev[3]!;
+    const freshP = this.sp.step(ev[0]!, ev[4]! * stepNow, s, moving);
+    const freshX = this.sx.step(ev[1]!, ev[5]! * stepNow, s, moving);
+    const st = this.st;
+    const crossLeads = st[0] === 1;
+    if (crossLeads ? aP > 1.2 * aX : aX > 1.2 * aP) st[0] = crossLeads ? 0 : 1;
+    const lead = st[0] === 1 ? this.sx : this.sp;
+    if (freshP || freshX) st[1] = lead.psi;
+    else {
+      let o = st[1]! + lead.advance;
+      if (s === 1) o += LOCK * wrapAngle(lead.psi - o);
+      st[1] = wrapAngle(o);
+    }
+    const c = Math.cos(st[1]!);
+    this.res[0] = blend * p + (1 - blend) * aP * c;
+    this.res[1] = blend * x + (1 - blend) * aX * c;
+  }
+}
+
+/** Rev 5: the ring's value at logical index k smoothed by [1, 2, 1] / 4, the neighbours clamped to [lo, top]. */
+function sm(a: Float64Array, k: number, lo: number, top: number): number {
+  const m = k > lo ? k - 1 : k;
+  const p = k < top ? k + 1 : k;
+  return 0.25 * (a[m & MASK]! + 2 * a[k & MASK]! + a[p & MASK]!);
+}
+
+/** Rev 5: the voices' order in `ChirpPlayer.voices` and in `voiceRatio`. */
+export const VOICE_33 = 0;
+export const VOICE_21 = 1;
+
 export class ChirpPlayer {
   // The ring of grid samples per channel: strain, unwrapped phase, amplitude, frequency (radians per grid step).
   private readonly hp = new Float64Array(RING);
@@ -199,6 +391,13 @@ export class ChirpPlayer {
    * to the leading psi when the shifters start afresh, and at shift 0 drawn gently onto it.
    */
   private readonly out = new Float64Array(1);
+  /**
+   * Rev 5: the (3,3) and (2,1) voices (VOICE_33, VOICE_21). They sound only while their ring holds
+   * a non-zero sample, so a wave without harmonics (an equal pair's) plays exactly as before.
+   */
+  private readonly voices: readonly [Voice, Voice] = [new Voice(), new Voice()];
+  /** Rev 5: each voice's amplitude against the main wave's at the read position, once a block; 0 when silent. */
+  readonly voiceRatio = new Float64Array(2);
   /** 1 plays the resampled strain, 0 the shifted wave; moves towards 1 at shift 0. */
   private blend = 1;
   private readonly blendStep: number;
@@ -256,20 +455,29 @@ export class ChirpPlayer {
     this.lagUpA = onePoleCoefficient(2, block);
   }
 
-  /** Take strain samples (see GridMsg in protocol.ts). */
-  push(reset: 'none' | 'soft' | 'hard', t0: number, dt: number, plus: Float64Array, cross: Float64Array): void {
+  /**
+   * Take strain samples (see GridMsg in protocol.ts). Rev 5: `higher`, when given, holds the (3,3)
+   * and (2,1) strains on the same grid ([plus3, cross3, plus21, cross21]); without it the voices
+   * get zeros.
+   */
+  push(reset: 'none' | 'soft' | 'hard', t0: number, dt: number, plus: Float64Array, cross: Float64Array, higher?: readonly [Float64Array, Float64Array, Float64Array, Float64Array]): void {
     if (!(dt > 0) || !Number.isFinite(t0)) return;
     let mode = reset;
     if (mode === 'none' && (this.hi === 0 || Math.abs(t0 - (this.t0 + this.hi * this.dt)) > 0.01 * this.dt || Math.abs(dt - this.dt) > 1e-9 * dt)) mode = 'soft';
+    const v33 = this.voices[0];
+    const v21 = this.voices[1];
     // The phases being played now, to join a re-sampled grid onto.
     let joinOld = false;
     let oldP = 0;
     let oldX = 0;
     if (mode === 'soft' && this.started && this.qhi - this.lo > 4) {
-      this.evalAt((this.tRead - this.t0) / this.dt);
+      const pos = (this.tRead - this.t0) / this.dt;
+      this.evalAt(pos);
       oldP = this.ev[0]!;
       oldX = this.ev[1]!;
       joinOld = true;
+      v33.keepOld(pos, this.lo, this.qhi, this.join[4]!);
+      v21.keepOld(pos, this.lo, this.qhi, this.join[4]!);
     }
     if (mode !== 'none') {
       if (mode === 'hard') this.cut(true);
@@ -277,18 +485,29 @@ export class ChirpPlayer {
       this.dt = dt;
       this.lo = this.hi = this.qhi = 0;
       this.join.fill(0);
+      v33.clearJoin();
+      v21.clearJoin();
+      v33.newest = v21.newest = -1;
       if (mode === 'soft' && this.started && this.tRead < t0 + 4 * dt) {
         this.cut(false);
         joinOld = false;
       }
     }
     const n = Math.min(plus.length, cross.length);
+    const h = higher && higher[0].length >= n && higher[1].length >= n && higher[2].length >= n && higher[3].length >= n ? higher : null;
     for (let i = 0; i < n; i++) {
       const j = this.hi & MASK;
       const p = plus[i]!;
       const x = cross[i]!;
       this.hp[j] = Number.isFinite(p) ? p : 0;
       this.hx[j] = Number.isFinite(x) ? x : 0;
+      if (h) {
+        v33.write(j, this.hi, h[0][i]!, h[1][i]!);
+        v21.write(j, this.hi, h[2][i]!, h[3][i]!);
+      } else {
+        v33.write(j, this.hi, 0, 0);
+        v21.write(j, this.hi, 0, 0);
+      }
       this.hi++;
       if (this.hi - this.lo > RING - 64) this.lo = this.hi - (RING - 64);
     }
@@ -296,13 +515,14 @@ export class ChirpPlayer {
     if (joinOld) {
       const pos = (this.tRead - this.t0) / this.dt;
       if (pos >= this.lo + 2 && pos <= this.qhi - 2) {
+        v33.join(pos, this.lo, this.qhi);
+        v21.join(pos, this.lo, this.qhi);
         this.evalAt(pos);
         const dp = oldP - this.ev[0]!;
         const dx = oldX - this.ev[1]!;
         const rp = wrapAngle(dp);
         const rx = wrapAngle(dx);
-        const j = this.join;
-        j[0] = dp - rp;
+        const j = this.join;        j[0] = dp - rp;
         j[1] = rp;
         j[2] = dx - rx;
         j[3] = rx;
@@ -367,6 +587,10 @@ export class ChirpPlayer {
     this.cut(true);
     this.lo = this.hi = this.qhi = 0;
     this.join.fill(0);
+    for (const v of this.voices) {
+      v.clearJoin();
+      v.newest = -1;
+    }
   }
 
   setClock(rate: number, hold: boolean): void {
@@ -382,6 +606,8 @@ export class ChirpPlayer {
     this.started = false;
     this.sp.reset();
     this.sx.reset();
+    this.voices[0].reset();
+    this.voices[1].reset();
     if (level) {
       this.primedLevel = false;
       this.shiftSet = false;
@@ -393,6 +619,12 @@ export class ChirpPlayer {
   private measure(): void {
     const top = this.hi - 1;
     const o = this.desaOut;
+    // Rev 5: the voices are measured over the same samples, always, so no stale slot is ever read
+    // when a harmonic starts; their DESA leaves the main wave's results untouched.
+    const from = this.qhi;
+    const to = Math.max(from, this.hi - 2);
+    this.voices[0].measure(from, to, this.lo, this.hi, o);
+    this.voices[1].measure(from, to, this.lo, this.hi, o);
     while (this.qhi <= this.hi - 3) {
       const j = this.qhi;
       const a = Math.max(j - 2, this.lo) & MASK;
@@ -497,6 +729,17 @@ export class ChirpPlayer {
     const a = aP >= aX ? aP : aX;
     const w = aP >= aX ? this.wp[k0]! * (1 - u) + this.wp[k1]! * u : this.wx[k0]! * (1 - u) + this.wx[k1]! * u;
     this.strain = a;
+    // Rev 5: how strong each voice is against the main wave here (for the status and its caption).
+    for (let v = 0; v < 2; v++) {
+      const vo = this.voices[v]!;
+      let r = 0;
+      if (vo.newest >= this.lo && a > 0) {
+        const vp = vo.ap[k0]! * (1 - u) + vo.ap[k1]! * u;
+        const vx = vo.ax[k0]! * (1 - u) + vo.ax[k1]! * u;
+        r = (vp >= vx ? vp : vx) / a;
+      }
+      this.voiceRatio[v] = Number.isFinite(r) ? r : 0;
+    }
     if (a > 0 && Number.isFinite(a)) {
       if (!this.primedLevel) {
         this.peakRef = Math.max(a, STRAIN_FLOOR);
@@ -558,6 +801,13 @@ export class ChirpPlayer {
     const lo = this.lo;
     const advance = this.rateEff / this.fs;
     const gainTarget = TARGET / this.peakRef;
+    // Rev 5: which voices sound in this block. One that holds nothing starts afresh when it next does.
+    const v33 = this.voices[0];
+    const v21 = this.voices[1];
+    const on33 = v33.newest >= lo;
+    const on21 = v21.newest >= lo;
+    if (!on33) v33.reset();
+    if (!on21) v21.reset();
     for (let i = 0; i < n; i++) {
       let yl = 0;
       let yr = 0;
@@ -566,8 +816,10 @@ export class ChirpPlayer {
         // The resampled strain.
         let p = 0;
         let x = 0;
-        if (this.blend > 0 || blendTarget > 0) {
-          const first = SHORT_SINC.weights(pos, cutoff, this.weights);
+        const sinc = this.blend > 0 || blendTarget > 0;
+        let first = 0;
+        if (sinc) {
+          first = SHORT_SINC.weights(pos, cutoff, this.weights);
           for (let j = 0; j < taps; j++) {
             let k = first + j;
             k = (k < lo ? lo : k > top ? top : k) & MASK;
@@ -604,8 +856,19 @@ export class ChirpPlayer {
           out[0] = wrapAngle(o);
         }
         const c = Math.cos(out[0]!);
-        const outP = this.blend * p + (1 - this.blend) * aP * c;
-        const outX = this.blend * x + (1 - this.blend) * aX * c;
+        let outP = this.blend * p + (1 - this.blend) * aP * c;
+        let outX = this.blend * x + (1 - this.blend) * aX * c;
+        // Rev 5: each harmonic in its own voice, at the same shift, so its pitch keeps its ratio to the main chirp's.
+        if (on33) {
+          v33.sample(pos, lo, top, this.qhi, jr, s, moving, stepNow, this.blend, sinc, first, taps, this.weights);
+          outP += v33.res[0]!;
+          outX += v33.res[1]!;
+        }
+        if (on21) {
+          v21.sample(pos, lo, top, this.qhi, jr, s, moving, stepNow, this.blend, sinc, first, taps, this.weights);
+          outP += v21.res[0]!;
+          outX += v21.res[1]!;
+        }
         this.gain += (gainTarget - this.gain) * this.gainA;
         if (this.fade < target) this.fade = Math.min(target, this.fade + this.fadeStep);
         else if (this.fade > target) this.fade = Math.max(target, this.fade - this.fadeStep);

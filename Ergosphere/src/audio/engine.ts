@@ -8,7 +8,7 @@
 // audio thread builds no object for a report (postMessage clones it). `right` may be null for a
 // one-channel output, so the worklet needs no scratch array of the output's length.
 import { AmbientBed } from './bed';
-import { ChirpPlayer } from './chirp';
+import { ChirpPlayer, VOICE_21, VOICE_33 } from './chirp';
 import { DcBlocker, Smoother, softLimit } from './dsp/filters';
 import { type SoundStatus, type ToSound } from './protocol';
 
@@ -41,7 +41,7 @@ export class SoundEngine {
    * The one status record, refilled by every `status()`. Its numbers start as fractions so V8
    * gives the fields a double representation from the first write (dsp/filters.ts says why).
    */
-  private readonly report: Mutable<SoundStatus> = { type: 'status', shift: 0.5, heardHz: 0.5, outHz: 0.5, level: 0.5, strain: 0.5, gain: 0.5, state: 'idle' };
+  private readonly report: Mutable<SoundStatus> = { type: 'status', shift: 0.5, heardHz: 0.5, outHz: 0.5, level: 0.5, strain: 0.5, gain: 0.5, state: 'idle', overtone: 0.5, lowVoice: 0.5 };
 
   constructor(sampleRate: number, seed = 1) {
     this.sampleRate = sampleRate;
@@ -57,7 +57,8 @@ export class SoundEngine {
   handle(msg: ToSound): void {
     switch (msg.type) {
       case 'grid':
-        this.chirp.push(msg.reset, msg.t0, msg.dt, msg.plus, msg.cross);
+        // Rev 5: the harmonics' strains, when the history carries them, go to their own voices.
+        this.chirp.push(msg.reset, msg.t0, msg.dt, msg.plus, msg.cross, msg.plus3 && msg.cross3 && msg.plus21 && msg.cross21 ? [msg.plus3, msg.cross3, msg.plus21, msg.cross21] : undefined);
         break;
       case 'clear':
         this.chirp.clear();
@@ -132,6 +133,9 @@ export class SoundEngine {
     r.strain = c.strain;
     r.gain = c.amplification * this.level;
     r.state = c.state;
+    // Rev 5: the voices' strength against the main wave, while it is heard.
+    r.overtone = heard > 0 ? c.voiceRatio[VOICE_33]! : 0;
+    r.lowVoice = heard > 0 ? c.voiceRatio[VOICE_21]! : 0;
     return r;
   }
 

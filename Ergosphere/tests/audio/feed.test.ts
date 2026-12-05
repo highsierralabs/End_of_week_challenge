@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { ChirpFeed } from '../../src/audio/feed';
 import { type GridMsg } from '../../src/audio/protocol';
-import { strainAt } from '../../src/contracts/gw';
+import { GW_STRIDE, GW_STRIDE3, strainAt } from '../../src/contracts/gw';
 import { DEFAULT_OBSERVER } from '../../src/contracts/scene';
 import { circularHistory } from './fakes';
 
@@ -66,5 +66,30 @@ describe('the chirp feed', () => {
     expect(feed.update(null, DEFAULT_OBSERVER)).toBeNull();
     feed.update(circularHistory(10, 1, 0, 0.1), DEFAULT_OBSERVER);
     expect(feed.update(null, DEFAULT_OBSERVER)).toEqual({ type: 'clear' });
+  });
+
+  it('splits a history with the harmonics into three strains that add up to strainAt (Rev 5)', () => {
+    const plain = circularHistory(64, 2, 0, 0.1, 1e-19);
+    expect(Object.keys(grid(new ChirpFeed().update(plain, DEFAULT_OBSERVER)))).not.toContain('plus3');
+    // Octupole and current-quadrupole series of a fixed pattern (no physics needed: the split is linear).
+    const i3 = new Float32Array(64 * GW_STRIDE3).map((_, i) => 1e-19 * Math.sin(0.7 * i + 0.3));
+    const j2 = new Float32Array(64 * GW_STRIDE).map((_, i) => 1e-19 * Math.cos(1.3 * i));
+    const h = { ...plain, i3, j2 };
+    const observer = { ...DEFAULT_OBSERVER, inclination: 1.0, azimuth: 0.4 };
+    const m = grid(new ChirpFeed().update(h, observer));
+    const quadrupole = { ...plain };
+    let worst = 0;
+    for (const k of [0, 17, 40, 62]) {
+      const t = plain.t0 + k * plain.dt;
+      const full = strainAt(h, observer, t);
+      // The main wave is the quadrupole's strain exactly, as for a history without the harmonics.
+      expect(m.plus[k]).toBe(strainAt(quadrupole, observer, t).plus);
+      expect(m.cross[k]).toBe(strainAt(quadrupole, observer, t).cross);
+      worst = Math.max(worst, Math.abs(m.plus[k]! + m.plus3![k]! + m.plus21![k]! - full.plus) / Math.abs(full.plus), Math.abs(m.cross[k]! + m.cross3![k]! + m.cross21![k]! - full.cross) / Math.abs(full.cross));
+      expect(Math.abs(m.plus3![k]!)).toBeGreaterThan(0);
+      expect(Math.abs(m.plus21![k]!)).toBeGreaterThan(0);
+    }
+    // The sum is the full strain to rounding.
+    expect(worst).toBeLessThan(1e-12);
   });
 });

@@ -86,6 +86,9 @@ ambient sound for the scene (architecture §9). No samples, no audio library.
 - **`SoundControls`** and **`SoundButton`** (`src/audio/SoundView.tsx`): the panel's content (for
   T27's wave panel too: switch and shift read-out) and a one-press top-bar switch for T14.
 - **Notes** `sound-what-you-hear`, `sound-ambient` (feature 'sound').
+- Rev 5: `GridMsg` optional `plus3`, `cross3`, `plus21`, `cross21`; `SoundStatus` optional `overtone`,
+  `lowVoice`; `OVERTONE_SAY`, `overtoneWords` (captions.ts); `VOICE_33`, `VOICE_21`,
+  `ChirpPlayer.voiceRatio` (chirp.ts).
 - For tests: `SoundEngine` (engine.ts, the worklet's plain class), `ChirpFeed` (feed.ts),
   `AmbientTracker` (ambient.ts), `Captioner` (captions.ts), `SoundHost` (host.ts, with a
   `SoundEnv` of fakes).
@@ -221,6 +224,66 @@ from `src/audio/SoundView`.
   the context). `npm run check:task -- T28` PASS (11 files, 60 tests). Recording a clip with
   sound in the real app was not run: the automated browser does not start sound by itself.
 
+### Rev 5: an unequal pair's overtone as a second voice (2026-12-05)
+
+Asked for by the orchestrator after T24 Rev 4 and T25 Rev 5 (CCR-11: `GwHistory` may carry `i3` and
+`j2`, and `strainAt` adds their strain). T25 Rev 5 had inferred, without listening, that the
+single-tone demodulator would turn the overtone into flutter. Measured here, on GW190412 at its own
+warp (0.05, shift 6), with the same run fed the summed strain the way Revs 1 to 4 fed it: sidebands at
+the heard orbital rate of +17 dB on the main ridge and +23 dB on the overtone's. That is not a second
+voice; it is a warble.
+
+- [x] **Feed** (`feed.ts`): a history with both `i3` and `j2` is sent as three strains, all through
+  the contract's `strainAt`: the mass quadrupole alone (`plus`/`cross`, the (2,2) wave), and the
+  differences made by adding the octupole (`plus3`/`cross3`, the (3,3) wave; T24's model carries no
+  (3,1)) and by adding the current quadrupole (`plus21`/`cross21`, the (2,1) wave). `strainAt` is
+  linear in each series, so the three add up to the full strain (test: to 1e-12 relative), and a
+  history without the harmonics is sent exactly as before.
+- [x] **Voices** (`chirp.ts`, class `Voice`): each harmonic has its own ring, its own DESA-2 phase and
+  amplitude, its own phase multiplier and lead polarisation, on the main wave's grid, read clock,
+  joins, fades, shift and loudness. The same 2^k on every voice keeps the ratios (1.5 and 0.5). A
+  voice whose ring holds only zeros is skipped, so an equal pair (no `i3`/`j2`) plays bit for bit as
+  before: every printed number of the earlier tests is unchanged.
+- [x] **Smoothing, voices only.** Just after T25 re-samples the history onto a finer grid, every other
+  sample is a cubic interpolation and its error alternates; DESA's rate then zigzags sample to sample,
+  by about 1 percent on the (2,2) wave and 5 percent on the (3,3) (interpolation error grows as the
+  fourth power of the frequency). Multiplied by 2^6 that spread the overtone's ridge for about 0.25 s
+  after each re-grid (amplitude read 27 percent low there). The voices read phase, amplitude and rate
+  through a [1, 2, 1] / 4 smoothing, which has no response at that rate. The main wave keeps its own
+  unsmoothed path, so it still has the small zigzag it has had since Rev 1.
+- [x] **Status and captions**: `SoundStatus.overtone` and `lowVoice` (optional on the wire): each voice's
+  amplitude against the main wave's at the read position, while the chirp is heard. The `Captioner`
+  names the overtone once a scene, after the first pitch caption, once it reaches `OVERTONE_SAY` (0.1,
+  -20 dB). It also names the (2,1) voice if that is as strong.
+- [x] Notes: what the voices are, that they start at hand-over, and the smoothing.
+- [x] T09's GW190412 blurb no longer says the build leaves the overtone out (one line in
+  `src/data/blackholes.ts`, at the orchestrator's word; the catalog's 400-character cap holds).
+
+Measured (`tests/audio/gw190412.test.ts`, the real core with T25's systems, 23 s of a visit, the
+spectrum of left plus right in 171 ms Hann windows every 20 ms, from two orbits after hand-over to
+0.1 s of source time before the peak, 8.1 s to 15.3 s of the visit):
+
+- Two ridges, the main wave rising from 128 Hz to 221 Hz and the overtone from 193 Hz to 332 Hz. Their
+  ratio is 1.4938 to 1.5062 (worst 0.42 percent from 1.5; stated tolerance 2 percent).
+- The overtone's strength against the main ridge is 0.157 to 0.185. The strain sent says 0.158 to
+  0.191, read as the largest |h| a cycle either side. Worst frame 5.8 percent off, most within 2.
+  The (2,1) voice is within 9.6 percent of its strain's ratio (about 0.07, not asserted). The model's
+  own ringdown ratio is 0.2484 (T24; Kamaretsos et al. table II: 0.247 at q = 3, 0.267 at q = 4).
+  That ratio is not measured in the sound: the ringdown is too short for this spectrum.
+- Flutter: the ridges' log-amplitude and frequency, less a quadratic trend per 2.5 s stretch, fitted
+  at the orbit's own phase (1.0 to 1.75 Hz heard). The worst stretch gives sidebands of -39.8 dB on the
+  main ridge and -36.9 dB on the overtone's (asserted below -30). Revs 1 to 4 on the same run: +17.3
+  and +23.4 dB.
+- Captions in that run: the pitch caption, then "a second voice a fifth above the main one ... now
+  about 10 percent as strong". The engine reports the (3,3) at up to 0.198 and the (2,1) at up to
+  0.079 by 0.1 s before the peak.
+- `process` with both voices sounding: 0.8 bytes a block, the same as the chirp alone (slow test,
+  plain Node).
+- Checks: `npm run check:task -- T28 --slow` PASS (12 files, 63 tests; slow 2 tests).
+  `npm run check:task -- T09` PASS (4 files, 61 tests).
+- Not done: no listening by ear and no browser run of this revision. Warp 1 (shift 0) is the
+  resampled sum of the three strains, which is the full strain as before, so nothing changes there.
+
 ## Decision log
 
 - 2026-12-04. The chirp is the computed strain itself, resampled, never a synthesized
@@ -263,3 +326,8 @@ from `src/audio/SoundView`.
   pitch" from "nothing playing" (Rev 2).
 - 2026-12-05 (Rev 3). "Too weak to hear" judges the scene's loudest wave, not the moment: a merger's ringdown always dies away.
 - 2026-12-05 (Rev 3). Raise the band's floor to 60 Hz rather than the level: below about 60 Hz small speakers give almost nothing, and the level already has headroom for the merger's peak.
+- 2026-12-05 (Rev 5). Separate the harmonics in the feed by series (quadrupole, octupole, current quadrupole) through `strainAt`, not from `extras.merger.active[i].modes`. The sound stays the computed strain the panel's observer receives, and each series of T24's model holds exactly one harmonic. The modes on the wire are a snapshot a frame, not a waveform.
+- 2026-12-05 (Rev 5). The shift is chosen from the main (2,2) wave alone and applied to every voice, so the voices keep their ratios of 1.5 and 0.5 whatever the octave.
+- 2026-12-05 (Rev 5). Voices are measured always and sounded only while their ring holds a non-zero sample, so no stale slot is read when a harmonic starts and an equal pair costs nothing audible.
+- 2026-12-05 (Rev 5). [1, 2, 1] / 4 smoothing on the voices only. It removes the alternating error that re-sampling leaves, which the shift multiplies. On the main wave it would change every earlier measurement, which the brief kept to the printed digit.
+- 2026-12-05 (Rev 5). The overtone caption waits for a tenth of the main wave's strength (-20 dB), where a tone a fifth above a louder one is plainly a second voice. It is said once a scene, after the pitch caption.
