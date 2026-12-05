@@ -1,0 +1,128 @@
+/*
+ * The missions panel (plan T30): the list, the brief, the goal bars and the result card.
+ *
+ * The one thing to know before changing anything: every colour, space and size here is a token
+ * of the kit's theme (src/ui/kit/theme.css); no literal value of the theme's kinds appears.
+ * Targets take their least size from --hit, which the theme grows to 40 px on a coarse pointer.
+ */
+.ms {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+.ms-text,
+.ms-note,
+.ms-hint,
+.ms-bar__detail {
+  margin: 0;
+  color: var(--c-text-dim);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+}
+.ms-note,
+.ms-bar__detail {
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+}
+.ms-notice {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-2);
+  background: var(--c-accent-wash);
+  color: var(--c-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+.ms-title {
+  margin: 0;
+  color: var(--c-text);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-strong);
+}
+.ms-sub,
+.ms-group__title {
+  margin: 0 0 var(--sp-3);
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tracking-label);
+}
+.ms-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.ms-back .ek-icon { transform: rotate(90deg); }
+.ms-list,
+.ms-goals,
+.ms-bars {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ms-goals { gap: var(--sp-3); color: var(--c-text); font-size: var(--fs-md); line-height: var(--lh-body); }
+.ms-goals > li { padding-left: var(--sp-5); border-left: var(--rule-w) solid var(--c-rule); }
+.ms-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  width: 100%;
+  min-height: var(--hit);
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-2);
+  background: var(--c-well);
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+.ms-item:hover { background: var(--c-well-hover); }
+.ms-item:focus-visible { outline: var(--focus-w) solid var(--c-focus); outline-offset: var(--sp-1); }
+.ms-item__title { min-width: 0; }
+.ms-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--c-text-faint);
+}
+.ms-mark--done { color: var(--c-ok); }
+.ms-levers { display: grid; gap: var(--sp-4); }
+.ms-lever { display: grid; gap: var(--sp-2); min-width: 0; }
+/* A lever's value is said in words ("52 percent of circular speed"): give it its own line, so
+   the track keeps its width in a narrow panel. */
+.ms-lever .ek-sliderfield { flex-wrap: wrap; row-gap: 0; }
+.ms-lever .ek-slider { flex-basis: 8rem; }
+.ms-lever .ek-sliderfield__value { flex-basis: 100%; text-align: left; color: var(--c-text-dim); }
+.ms-hints { display: grid; gap: var(--sp-3); justify-items: start; }
+.ms-hint__n { color: var(--c-accent); font-weight: var(--fw-strong); }
+.ms-bar { display: grid; gap: var(--sp-2); }
+.ms-bar__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--c-text);
+  font-size: var(--fs-md);
+}
+.ms-bar--met .ms-bar__head { color: var(--c-ok); }
+.ms-card {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  border-radius: var(--r-3);
+  border: var(--rule-w) solid var(--c-rule);
+}
+.ms-card--won { background: var(--c-accent-wash); border-color: var(--c-accent); }
+.ms-card--lost { background: var(--c-danger-wash); border-color: var(--c-danger); }
+.ms-card__title { margin: 0; color: var(--c-text); font-size: var(--fs-lg); font-weight: var(--fw-strong); }
+.ms-goal__mark { font-weight: var(--fw-strong); }
+.ms-goal--met .ms-goal__mark { color: var(--c-ok); }
+.ms-goal--missed .ms-goal__mark { color: var(--c-danger); }

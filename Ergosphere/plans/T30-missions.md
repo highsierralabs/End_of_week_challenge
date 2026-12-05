@@ -1,9 +1,9 @@
 ---
 id: T30
 title: Scenario missions
-status: planned
+status: done
 milestone: build-out
-owner: unassigned
+owner: T30 builder (Claude Code subagent)
 owns:
   - src/missions/
   - tests/missions/
@@ -72,17 +72,87 @@ of physics by making the visitor use it.
   hook, see the result card.
 - `npm run check:task -- T30` passes.
 
+## Interfaces
+
+- `src/missions/panel.tsx`: panel `missions` (left dock, order 20, icon `target`).
+- `src/missions/types.ts`: `MissionDef`, `GoalDef`, `GoalTracker`, `Frame`, `Lever`, `Solution`
+  (the mission contract, kept here: T00 left it unwritten on purpose).
+- `src/missions/engine.ts`: `startRun(mission, levers)` gives a `MissionRun` fed with frames;
+  `leversFor`, `available`.
+- `src/missions/goals.ts`: the goal library (`precesses`, `closePasses`, `dipsInside`,
+  `survives`, `firstEvent`, `fateIs`, `shipLeaves`, `shipWithin`, `deltaVWithin`, `clockHeld`,
+  `captured`) and helpers (`relative`, `pairEnergy`, `geodesicFacts`).
+- `src/missions/list.ts`: `MISSIONS` (twelve), `GROUP_TITLES`.
+- `src/missions/controller.ts`: `controllerFor(app)`, one per app, outlives the panel.
+- `src/missions/progress.ts`: marks under the storage key `ergosphere.missions.v1`.
+
+## Missions (2026-12-04)
+
+| Id | Needs | Goal | Recorded solution |
+|---|---|---|---|
+| rosette | none | orbit turns a full circle within 20 orbits | launch at 50 % of circular speed |
+| thread-the-needle | none | 20 passes inside 10 M, survive (bonus: inside 6 M) | 68 % |
+| steal-neptune | none | hole leaves with Neptune bound, without the Sun | 30 au, 6 km/s |
+| oberth | probe, ship | leave 0.035 c faster, delta-v at most 0.025 c | prograde at 0.5 local g inside 14 M, to 0.019 c |
+| slow-clock | probe, ship | clock at most 0.5 of the far rate for 100 M | burn to 2.7 M, circularize there |
+| closest-shave | probe, ship | within 3.5 M and away past 300 M | burn to 3.2 M |
+| disrupt | tde | full disruption (T21's fate) | closest approach 20 M |
+| partial | tde | partial disruption | 50 M |
+| swallowed-whole | tde | swallowed whole | hole of 1.6e8 suns |
+| spin-up | merger, gw | remnant spin above 0.8 | equal, both 0.6 aligned |
+| stop-spin | merger, gw | remnant spin below 0.3 | four to one, larger -0.9 |
+| kick-out | merger, gw | kick above 2,000 km/s | 0.9, in-plane opposite, angle 0 |
+
+## Smoke check handed to T17
+
+Through the interface (as `shots/t30-play.mjs` did on 2026-12-04, not tracked): show the
+panel "Missions", press the button whose name starts with the mission's title, set each
+slider named as the lever's label with the keyboard (focus, arrow keys; wait for
+`aria-valuenow` between presses), select a choice lever in the combobox named by its label,
+press "Start", and wait for `.ms-card__title` to read "Mission complete". Ship missions: after
+Start, show "Ship", set the slider "Closest approach" and press "Burn to that closest
+approach". The recorded solutions in `list.ts` give the values.
+
 ## Progress
 
-- [ ] Engine and goal library
-- [ ] Panel: list, brief, progress, result, hints
-- [ ] First-version missions with recorded solutions
-- [ ] Ship missions
-- [ ] Fluid missions
-- [ ] Merger missions
-- [ ] Smoke checks handed to T17
+- [x] Engine and goal library
+- [x] Panel: list, brief, progress, result, hints
+- [x] First-version missions with recorded solutions (rosette, thread the needle, steal Neptune)
+- [x] Ship missions (Oberth slingshot, slow clock, closest shave)
+- [x] Fluid missions (tear a star apart, just a taste, swallowed whole)
+- [x] Merger missions (spin it up, stop the spin, kick it out)
+- [x] Smoke checks handed to T17 (described above; T17 to write them)
+- [x] Won by hand in the production build on port 5299: rosette, tear a star apart, spin it
+  up, kick it out (with the bonus), closest shave (flown with the ship panel); an editor
+  delete during a mission was undone with the refusal shown; swallowed whole lost as expected
+  with a light hole.
 
 ## Decision log
 
 - 2026-12-04. Every mission ships with a recorded solution that a test replays: a goal that
   the physics makes impossible would otherwise be found by a visitor, not by us.
+- 2026-12-04. Missions are set up by levers in the panel (sliders and choices) that build the
+  starting scene, not by the throw tool or the editor. Any scene edit made by hand during a
+  mission is undone at once with a sentence saying why. Reason: the result must come from the
+  simulation, and an edit can type the answer in; levers also make every solution replayable.
+  The only in-play tool allowed is the ship panel (`allow: ['ship']`), whose thrust and burns
+  are commands, not edits, and are held to a delta-v budget where it matters.
+- 2026-12-04. "Hold the planets", "The long fall", "Feed it", "Two at once" and "Hear it" were
+  not built: twelve missions already cover each feature group, and "Feed it" needs the fluid's
+  accreted mass, which is not settled while T22 is being finished. "Rosette" uses a probe round
+  a hole of a million suns rather than S2, so it runs in seconds.
+- 2026-12-04. Disruption missions are judged by T21's fate as the tde system decides it on the
+  way in (works with or without the fluid), but the verdict waits until the star is past its
+  closest point or gone, so the result does not appear before the visitor sees the pass.
+- 2026-12-04. Passes and precession are counted from the radial motion changing sign, with a 2
+  percent swing required, never from an instant: the app looks once per frame, which at the
+  missions' warps can be a large part of an orbit near the closest point. Precession is read at
+  the farthest point, where a coarse look moves the angle least. The closest approach of a
+  probe is T19's `orbitFacts` turning point, exact for a test body, not a sampled minimum.
+- 2026-12-04. A goal that reports a failure loses the attempt even after it was met (rules such
+  as "keep the probe" and delta-v budgets); a bonus is not latched and counts if it stands met
+  at the moment of the win.
+- 2026-12-04. The untouched-start checks run each mission to its time limit and live in
+  `untouched.slow.test.ts`; the ordinary suite replays the winning solutions (about 2 s).
+- 2026-12-04. Sliders use three significant figures: with two, one arrow key on a log slider
+  (1 percent of its track) rounds back to the same value and keyboard users are stuck.

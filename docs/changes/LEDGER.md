@@ -366,3 +366,9 @@
 | EOWC-FIX-20261205-176 | Fix Ergosphere capture, probe mass, head-on mergers, the ship read-out and the capture label after review: negative-energy infall now lightens a hole. |
 | EOWC-CHG-20261205-177 | Add Ergosphere sound: the gravitational-wave chirp played from the computed waveform at true pitch or shifted by a stated power of two, and an ambient bed, with captions. |
 | EOWC-FIX-20261205-178 | Let the Ergosphere wave history be sampled at its exact end without returning zeros (CCR-9). |
+| EOWC-CHG-20261205-179 | Add the Ergosphere GPU fluid: a star near a hole becomes self-gravitating SPH gas on exact Kerr gravity, torn apart, half bound, half flung away. |
+| EOWC-CHG-20261205-180 | Draw the Ergosphere gas: lensed splats coloured by temperature and Doppler shift, the disruption panel with the fallback rate against t^-5/3, and eight disruption scenes. |
+| EOWC-CHG-20261205-181 | Wire the Ergosphere fluid, gas, tour and missions into the shell; the shell now owns V and I, and opens panels by id. |
+| EOWC-CHG-20261205-182 | Replace the Ergosphere boot check with the real smoke test: shadow size, Doppler side, dynamics, editor, share link, merger, ship, throw and touch on GPU and software. |
+| EOWC-CHG-20261205-183 | Add the Ergosphere guided tour: seventeen stops from the horizon and the lopsided disk to a star eaten and a merger chirping. |
+| EOWC-CHG-20261205-184 | Add twelve Ergosphere missions, from a rosette orbit and an Oberth slingshot to tearing a star apart and kicking a remnant out. |

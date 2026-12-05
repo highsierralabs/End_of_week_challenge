@@ -1,0 +1,244 @@
+// The missions on the main thread (plan T30): which mission is chosen, its levers, the attempt in
+// play and the marks kept between visits. It loads a mission's scene through the app's services,
+// feeds every snapshot to the attempt's engine, and refuses scene edits made by hand while a
+// mission is played.
+//
+// The one thing to know before changing anything: the controller outlives its panel. It is made
+// once per app (`controllerFor`) and listens from then on, so closing the panel does not stop an
+// attempt. Two things it reads are not in the contract: the store's `history` (to see an edit
+// by hand and undo it) and `loaded` (to see that another scene was opened). Both are read only
+// if present, and without them a mission still plays; it just cannot refuse an edit. Asking
+// for them in the contract is in the plan's report.
+import { signal, type ReadonlySignal } from '@preact/signals';
+import { type Scene } from '../contracts/scene';
+import { type SimSnapshot } from '../contracts/sim';
+import { SIM_TIME_S } from '../contracts/units';
+import { type AppServices, type Readable } from '../contracts/ui';
+import { browserStorage, type StorageLike } from '../state/persist';
+import { available, leversFor, startRun, type MissionRun, type RunStatus } from './engine';
+import { MISSIONS } from './list';
+import { NO_PROGRESS, readProgress, withWin, writeProgress, type Progress } from './progress';
+import { type LeverValue, type Levers, type MissionDef } from './types';
+
+export type MissionView = 'list' | 'brief' | 'play' | 'result';
+
+/** What a refused edit is told. */
+export const EDIT_REFUSED = 'Missions are played with their own controls, so that change to the scene was undone. Leave the mission to build freely.';
+
+export interface MissionController {
+  /** The missions this build can offer, in list order. */
+  readonly missions: readonly MissionDef[];
+  readonly view: ReadonlySignal<MissionView>;
+  readonly mission: ReadonlySignal<MissionDef | null>;
+  readonly levers: ReadonlySignal<Levers>;
+  readonly status: ReadonlySignal<RunStatus | null>;
+  /** How many hints of the chosen mission are showing. */
+  readonly hints: ReadonlySignal<number>;
+  readonly progress: ReadonlySignal<Progress>;
+  /** A line for the visitor about something the controller did: an edit undone, an attempt restarted. */
+  readonly notice: ReadonlySignal<string | null>;
+  choose(id: string): void;
+  setLever(id: string, value: LeverValue): void;
+  launch(): void;
+  /** Back to the set-up of the chosen mission, ending any attempt. */
+  setUp(): void;
+  /** Back to the list, ending any attempt. */
+  leave(): void;
+  hint(): void;
+  /** The next mission in the list after the chosen one, or null. */
+  next(): MissionDef | null;
+  dispose(): void;
+}
+
+/** The parts of the store that are not in the contract, read only when present. */
+interface StoreExtras {
+  readonly history?: Readable<{ readonly undoCount: number }>;
+  readonly loaded?: Readable<Scene>;
+}
+
+const isReadable = (x: unknown): x is Readable<unknown> => typeof x === 'object' && x !== null && 'peek' in x && 'subscribe' in x && typeof (x as Readable<unknown>).subscribe === 'function';
+
+const sameIds = (s: SimSnapshot, ids: readonly string[]): boolean => s.meta.length === ids.length && ids.every((id, i) => s.meta[i]?.id === id);
+
+export function createController(app: AppServices, missions: readonly MissionDef[] = MISSIONS, storage: StorageLike | null = browserStorage()): MissionController {
+  const list = available(missions, (f) => app.has(f));
+  const known = missions.map((m) => m.id);
+  const view = signal<MissionView>('list');
+  const mission = signal<MissionDef | null>(null);
+  const levers = signal<Levers>({});
+  const status = signal<RunStatus | null>(null);
+  const hints = signal(0);
+  const progress = signal<Progress>(storage ? readProgress(storage, known) : NO_PROGRESS);
+  const notice = signal<string | null>(null);
+
+  let run: MissionRun | null = null;
+  let scene: Scene | null = null;
+  let startIds: readonly string[] = [];
+  let started = false;
+  let lastT = 0;
+  /** Sim time after the scene's start within which a snapshot of its bodies is taken as the start. */
+  let startSlack = 0;
+  /** Loads the controller asked for itself (an undo of an edit by hand) whose snapshots are not a reset. */
+  let ownLoads = 0;
+
+  const extras = app as unknown as StoreExtras;
+  const history = isReadable(extras.history) ? extras.history : null;
+  const loaded = isReadable(extras.loaded) ? extras.loaded : null;
+
+  const stop = (): void => {
+    run = null;
+    scene = null;
+    started = false;
+  };
+
+  const finish = (s: RunStatus, m: MissionDef): void => {
+    if (s.state === 'won') {
+      const bonus = s.bonus.length > 0 && s.bonus.every((b) => b.met);
+      progress.value = withWin(progress.peek(), m.id, bonus);
+      writeProgress(storage, progress.peek());
+      app.caption(`Mission complete: ${m.title}.`);
+    } else {
+      app.caption(`Mission not complete: ${s.reason ?? m.title}`);
+    }
+    stop();
+    view.value = 'result';
+  };
+
+  const onSnapshot = (s: SimSnapshot | null): void => {
+    const m = mission.peek();
+    if (!run || !s || !m || !scene || view.peek() !== 'play') return;
+    if (!started) {
+      // Snapshots of the scene before the mission's may still be on their way: wait for the
+      // mission's own bodies at its own start.
+      if (!sameIds(s, startIds) || s.t < scene.t || s.t > scene.t + startSlack) return;
+      started = true;
+      lastT = s.t;
+    }
+    if (s.t < lastT) {
+      if (ownLoads > 0) ownLoads--;
+      else if (sameIds(s, startIds) && s.t <= scene.t) {
+        // The time bar's reset: the same start again, so the same attempt starts again.
+        run = startRun(m, levers.peek());
+        notice.value = 'The scene was reset, so the attempt started again.';
+      } else {
+        status.value = run.abandon('Another scene was opened, so the attempt stopped.');
+        finish(status.peek()!, m);
+        return;
+      }
+    }
+    lastT = s.t;
+    const next = run.update({ snapshot: s, events: s.events, format: app.format });
+    status.value = next;
+    if (next.state !== 'running') finish(next, m);
+  };
+
+  const unsubs: (() => void)[] = [app.snapshot.subscribe(onSnapshot)];
+  if (history) {
+    unsubs.push(history.subscribe((h) => {
+      if (!run || view.peek() !== 'play' || !(h.undoCount > 0)) return;
+      ownLoads++;
+      app.undo();
+      notice.value = EDIT_REFUSED;
+      app.caption(EDIT_REFUSED);
+    }));
+  }
+  if (loaded) {
+    unsubs.push(loaded.subscribe((sc) => {
+      const m = mission.peek();
+      if (!run || !scene || !m || view.peek() !== 'play' || sc.name === scene.name) return;
+      status.value = run.abandon('Another scene was opened, so the attempt stopped.');
+      finish(status.peek()!, m);
+    }));
+  }
+
+  return {
+    missions: list,
+    view,
+    mission,
+    levers,
+    status,
+    hints,
+    progress,
+    notice,
+    choose(id) {
+      const m = list.find((x) => x.id === id);
+      if (!m) return;
+      stop();
+      mission.value = m;
+      levers.value = leversFor(m);
+      hints.value = 0;
+      status.value = null;
+      notice.value = null;
+      view.value = 'brief';
+    },
+    setLever(id, value) {
+      const m = mission.peek();
+      if (!m || view.peek() === 'play') return;
+      levers.value = leversFor(m, { ...levers.peek(), [id]: value });
+    },
+    launch() {
+      const m = mission.peek();
+      if (!m) return;
+      const l = leversFor(m, levers.peek());
+      let built: Scene;
+      try {
+        built = m.build(l);
+      } catch (e) {
+        notice.value = `This set-up could not be built: ${e instanceof Error ? e.message : String(e)}`;
+        return;
+      }
+      scene = built;
+      startIds = built.bodies.map((b) => b.id);
+      started = false;
+      ownLoads = 0;
+      // Until the start is seen, any time up to two wall seconds of the new warp counts as the start.
+      startSlack = (2 * m.warp(l)) / SIM_TIME_S;
+      lastT = built.t;
+      run = startRun(m, l);
+      status.value = run.status;
+      notice.value = null;
+      view.value = 'play';
+      app.loadScene(built);
+      app.setWarp(m.warp(l));
+      app.setPaused(false);
+    },
+    setUp() {
+      stop();
+      status.value = null;
+      notice.value = null;
+      view.value = mission.peek() ? 'brief' : 'list';
+    },
+    leave() {
+      stop();
+      mission.value = null;
+      status.value = null;
+      notice.value = null;
+      view.value = 'list';
+    },
+    hint() {
+      const m = mission.peek();
+      if (m) hints.value = Math.min(m.hints.length, hints.peek() + 1);
+    },
+    next() {
+      const m = mission.peek();
+      const i = m ? list.indexOf(m) : -1;
+      return i >= 0 && i + 1 < list.length ? list[i + 1]! : null;
+    },
+    dispose() {
+      stop();
+      for (const u of unsubs.splice(0)) u();
+    },
+  };
+}
+
+const made = new WeakMap<AppServices, MissionController>();
+
+/** The one controller of this app, made on first use. */
+export function controllerFor(app: AppServices): MissionController {
+  let c = made.get(app);
+  if (!c) {
+    c = createController(app);
+    made.set(app, c);
+  }
+  return c;
+}
