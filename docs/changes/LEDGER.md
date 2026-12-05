@@ -402,3 +402,4 @@
 | EOWC-CHG-20261205-212 | Give Ergosphere mergers their higher harmonics: (3,3), (2,1) and (4,4) in inspiral and ringdown, carried to the observer strain (CCR-11), and a GW190412 scene. |
 | EOWC-CHG-20261205-213 | Let the Ergosphere chirp sound the (3,3) overtone as a second voice a fifth above, with the (2,1) beneath, under one pitch shift. |
 | EOWC-CHG-20261205-214 | Add four Go deeper branches to the Ergosphere tour (spin, how we found them, time, eating), each ending with a related mission. |
+| EOWC-DOC-20261205-215 | Measure Ergosphere per pass at each tier with a performance script, and record the results and recommendations. |

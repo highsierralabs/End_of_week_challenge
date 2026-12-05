@@ -10,6 +10,8 @@ owns:
   - scripts/serve.mjs
   - scripts/shot.mjs
   - scripts/clip.mjs
+  - scripts/perf.mjs
+  - docs/performance.md
 depends: [T00, T14]
 updated: 2026-12-05
 ---
@@ -156,6 +158,28 @@ run 61 to 81 s (84 checks pass, the fluid's skipped).
   Capture: 3840 x 2400 PNG, 1.55 MB, 6.0 s; brightness 16.1 against the canvas's 16.7 (ratio
   0.961); clip 1,057 kB WebM, 2.90 s, 1440 x 900. `serve.mjs shots/polish/dist 5322` answered
   200; a missing folder exits 1 with its sentence. `npm run check:task -- T17`: PASS.
+
+## Rev 4 (2026-12-05): the performance measurement (backlog D1)
+
+- New `scripts/perf.mjs` (1.0): seven fixed scenes (TON 618 at the first view, Cygnus X-1 edge-on,
+  GW150914 in the inspiral and at the merger, a disruption with live gas, the asteroid belt swarm,
+  the solar system with an intruder) at the four tiers; per-pass GPU time from the pipeline's own
+  timer queries, CPU time per frame, frame interval, the worker's step time, simulation seconds
+  per wall second, and the longest frame interval while a scene opens; median and 95th
+  percentile; `--scenes`, `--tiers`, `--frames`, `--max-seconds`, `--window`, `--wait-idle`,
+  `--view` (a what-if), `--json`, `--dist`, `--build`, `--port` (default 5327), `--list`. It reads
+  `nvidia-smi` before each tier and says whether other GPU load was present, and prints the commit,
+  the working tree's uncommitted path count and the build's own time.
+- New `docs/performance.md`: how to run it, the tables of three runs on 2026-12-05, what dominates
+  each scene, three recommendations ranked by gain. Both paths added to `owns`.
+- Run (2026-12-05, a build of `7e676e8` with other plans' uncommitted changes, served from
+  `shots/perf/dist`; three full runs of 300 frames a scene; the GPU 59 to 100 percent busy with
+  other programs before every tier): the headline numbers are in the doc. In short: no new frame
+  for 3.6 to 5.2 s, about 1.5 s after the first picture, at every tier; the disruption
+  at ultra and desktop (16,384 particles, 9.4 ms of fluid a frame) plays at about 1.3 percent of
+  the warp asked, while laptop (8,192) keeps up; GW150914's lens 6.5 to 9.8 ms median at full size;
+  CPU 0.5 to 1.6 ms and worker 0.1 to 0.5 ms a frame everywhere. `npm run check:task -- T17`: PASS.
+
 ## Decision log
 
 - 2026-12-04. The smoke test measures physics in the picture (the shadow's size, the bright
@@ -198,4 +222,10 @@ run 61 to 81 s (84 checks pass, the fluid's skipped).
 - 2026-12-05 (Rev 2). The missions check plays "Swallowed whole": its warp makes the fall about 20 wall seconds; the orbit missions take minutes.
 - 2026-12-05 (Rev 2). The tour check enters one stop beyond the first, as the integration brief asked; T29's own script walks them all.
 - 2026-12-05 (Rev 3). `serve.mjs` takes the folder as an argument too, in either order with the port, because two agents passed one expecting it to be served; a folder argument wins over `ERGOSPHERE_DIST` and a missing folder is an error, not a server of 404s.
+- 2026-12-05 (Rev 4). `perf.mjs` takes per-frame GPU times by wrapping browser functions in an init script (`requestAnimationFrame`, `Map.prototype.set` to name each timer query by the kit's pass record, WebGL2 `getQueryParameter`), because the hook's `stats` gives only running means (weight 0.1) and the brief allowed no source edits; if `src/gfx/timers.ts` changes its `{ waiting, last, mean }` record the GPU columns come out empty and the script says so. Asking T00 for a hook probe of per-frame timer results would make this sturdier.
+- 2026-12-05 (Rev 4). The worker's step time is the wall time of its message handler for each `advance`, wrapped from outside through Playwright's worker handle: the snapshot's copy onto the port is in it, which is part of what the worker spends.
+- 2026-12-05 (Rev 4). Vsync on (no `--disable-gpu-vsync`): uncapped frames back the GPU queue up and show stalls a display never shows (Synthwave City's lesson). Headless Chromium paced at the display's 144 Hz on the development machine, so on-time is 6.9 ms there.
+- 2026-12-05 (Rev 4). The phone tier is measured in the phone window by default (`--window auto`), the other tiers at 1440 x 900, pixel ratio 1: each tier where it is used. `--window desktop` puts all four in one window.
+- 2026-12-05 (Rev 4). The probes are read in the same page task as the instruments start and stop: a first version read them in separate calls and a 3.3 s freeze fell between them, counted in the wall time but in no frame interval. The intervals are also watched while a scene opens, so such a freeze is reported, apart from the measurement.
+- 2026-12-05 (Rev 4). The GPU could not be had idle (other programs, 59 to 100 percent); three runs were made and the doc gives the median of the runs' medians with their range, rather than one run's numbers.
 - 2026-12-05 (Rev 3). `96-capture` opens its own window with downloads allowed and reads the files the browser saved, so it tests what a visitor gets; its PNG reader is written in the check, not imported from src/, as image.mjs does.
