@@ -421,3 +421,9 @@ Decision log of Rev 7:
 - 2026-12-05 (Rev 7). F6 lands on a panel's title (tabindex -1), so a screen reader names the panel; elsewhere on the first control.
 - 2026-12-05 (Rev 7). The skip button is the panel's first content, not a link at the top of the page: the long run is inside the catalog, and the first Tab of the page already reaches the picture and the bar.
 - 2026-12-05 (Rev 7). Labels keep 4 px padding: `src/app/pick.ts` counts 8 px in a name's width.
+
+## Rev 7 (2026-12-05, orchestrator)
+
+The worker's `notice` events (CCR-5: fallbacks, refused states, planets torn apart) are now
+captioned with their own sentence; they were not shown before. `torn` is left to the roche
+system's notice, so it is not said twice.

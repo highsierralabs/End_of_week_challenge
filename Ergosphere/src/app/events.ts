@@ -28,6 +28,11 @@ export function eventLine(event: SimEvent, nameOf: (id: string) => string | null
       return { kind: 'notice', text: `The "${event.system}" part of the simulation stopped after an error and is off: ${event.reason}` };
     case 'refused':
       return { kind: 'warning', text: event.reason };
+    // A notice is the worker's own sentence (CCR-5): a fallback taken, a state refused, a planet
+    // torn apart (the roche system words its 'torn' event this way, so 'torn' itself is not
+    // captioned twice).
+    case 'notice':
+      return { kind: 'caption', text: event.reason };
     default:
       return null;
   }

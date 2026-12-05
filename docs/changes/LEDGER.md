@@ -406,3 +406,5 @@
 | EOWC-FIX-20261205-216 | Give the Ergosphere desktop tier 8,192 fluid particles so a disruption keeps pace (CCR-12). |
 | EOWC-FIX-20261205-217 | Fix Ergosphere accessibility: focus kept after closing and leaving views, a quiet waves panel, reflow at 400% zoom, forced colours, a skip control, readable labels, wider phone tabs, and orbit trails in Firefox. |
 | EOWC-CHG-20261205-218 | Add a torn event to the Ergosphere simulation contract for planets pulled apart inside their Roche limit (CCR-13). |
+| EOWC-CHG-20261205-219 | Tear Ergosphere planets and moons apart inside their Roche limit into a stream of debris particles, with a scenario of a hole tearing Jupiter apart. |
+| EOWC-FIX-20261205-220 | Caption the Ergosphere worker notices, which were not shown to the visitor. |
