@@ -1,0 +1,141 @@
+/* The tour's card and the ring it puts round a control (plan T29). Tokens only, from
+   src/ui/kit/theme.css. The one thing to know: the ring is drawn with an outline on the ringed
+   control itself, so it never changes that control's size or layout. */
+
+.eg-tour {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: var(--sp-5) var(--sp-6) var(--sp-6);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+  color: var(--c-text);
+}
+
+.eg-tour__lead {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.eg-tour__small {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-text-faint);
+}
+
+.eg-tour__count {
+  margin: 0;
+  font-size: var(--fs-sm);
+  letter-spacing: var(--tracking-label);
+  color: var(--c-text-dim);
+}
+
+.eg-tour__title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
+  line-height: var(--lh-tight);
+}
+
+.eg-tour__caption {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.eg-tour__try {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: var(--sp-4) var(--sp-5);
+  border-radius: var(--r-2);
+  background: var(--c-accent-wash);
+  color: var(--c-text);
+}
+
+.eg-tour__try > svg {
+  flex: none;
+  margin-top: var(--sp-1);
+  color: var(--c-accent);
+}
+
+.eg-tour__try[data-done='true'] > svg {
+  color: var(--c-ok);
+}
+
+.eg-tour__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+}
+
+.eg-tour:focus {
+  outline: none;
+}
+
+/* Back and next stay in view when the panel is squeezed (a bottom panel open below it). */
+.eg-tour__nav {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-block: var(--sp-4);
+  background: var(--c-panel-solid);
+}
+
+.eg-tour__nav > * {
+  flex: 1 1 0;
+}
+
+.eg-tour__dots {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.eg-tour__dot {
+  flex: 1 1 0;
+  height: var(--sp-2);
+  border-radius: var(--r-round);
+  background: var(--c-raise);
+}
+
+.eg-tour__dot[data-state='done'] {
+  background: var(--c-edge);
+}
+
+.eg-tour__dot[data-state='now'] {
+  background: var(--c-accent);
+}
+
+.eg-tour__stops {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eg-tour__stops .ek-btn {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+/* The ring round the control a stop points at. */
+[data-tour-ring] {
+  outline: var(--focus-w) solid var(--c-accent-strong);
+  outline-offset: var(--sp-1);
+  box-shadow: 0 0 0 var(--sp-3) var(--c-accent-wash);
+}
+
+/* Darkens the picture for a moment when reduced motion turns a camera move into a cut. */
+.eg-tour-veil {
+  position: fixed;
+  inset: 0;
+  background: var(--c-ground);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A finger has no arrow keys: the keyboard hint is for a keyboard. */
+@media (pointer: coarse) {
+  .eg-tour__keys {
+    display: none;
+  }
+}

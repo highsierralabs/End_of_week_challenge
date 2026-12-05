@@ -1,9 +1,9 @@
 ---
 id: T29
 title: Guided tour
-status: planned
+status: done
 milestone: build-out
-owner: unassigned
+owner: T29 builder (Claude Code subagent)
 owns:
   - src/tour/
   - tests/tour/
@@ -69,16 +69,104 @@ visitor sees in the tour they can then do themselves.
   the frame is not black, and the stop's scenario is loaded.
 - `npm run check:task -- T29` passes.
 
+## As built (2026-12-04)
+
+Where this differs from the Approach above, this section is right.
+
+Files in `src/tour/`: `types.ts` (the tour's own types: `TourStop`, `SceneRef`, `CameraMove`,
+`HoleState`, `TryIt`; tour types were left out of the frozen contracts), `scenes.ts` (the one
+scene the tour builds: a black hole of 10 solar masses, alone), `stops.ts` (the content,
+`STOPS`, plus `PENDING_FEATURES`, `cameraTurned`, `warpRaised`), `engine.ts` (`createTour`, no
+DOM), `panel.tsx` (the `PanelDef` and `tourFor(app)`), `TourView.tsx` (the card), `shared.ts`,
+`speech.ts`, `highlight.ts`, `tour.css`. Tests in `tests/tour/` (28 tests, 3 files, plus the
+fake `AppServices` in `fake.ts`).
+
+- **The panel** is `tour`, docked left beside the catalog, icon `play`. The shell (T14) opens it
+  from its top-bar "Tour" button and its first-visit offer (both built by T14 on request).
+- **The tour outlives its panel.** One tour per app (`tourFor`). Closing the panel, or another
+  sheet covering it on a phone, leaves the tour at its stop; opening the panel shows that stop
+  again. "Explore from here" or Escape in the card leaves it with the scene as it stands (and
+  closes the panel through `closePanel`, CCR-8); the start card then offers "Continue" and
+  "Back to the scene you had".
+- **Stops are states, not actions.** A stop names its scene (a registered scenario, the tour's
+  own lone hole, or `current`), and spin, disk, overlay switches, wave switches and exposure
+  that are sticky within a scene; time is per stop. The engine applies the difference from the
+  app's state: an edit for spin and disk when the scene is loaded, the state built into the
+  scene when it has to load it. Stepping back restores; a scene the visitor replaced meanwhile
+  is loaded again.
+- **17 stops** (the plan's list less "sizes" and "an intruder", plus "a lopsided shadow" and
+  "the kick" split out of others): a black hole, the horizon, a disk of gas, light in orbit,
+  why one side is brighter, spin it up, a lopsided shadow, gravity far away is ordinary, a real
+  orbit that turns (S2), over the horizon (ship into M87*), a star comes too close, swallowed
+  whole, two black holes, the chirp, lighter and spinning, the kick, what is left out. With
+  every feature present all 17 show; without T19, T22/T23, T25 or T27 the stops that need them
+  are skipped.
+- **Keys** belong to the card: arrows step and Escape leaves while the focus is in it; on the
+  picture the same keys fly the camera. After a step the focus returns to the card's next button.
+- **Phone**: panels the tour would open are not opened (a sheet would cover the card), camera
+  moves stand back 1.6 times, and the subject is put 0.6 of half a picture higher so the sheet
+  does not cover it.
+- **Reduced motion**: every move is a cut (T11's `goTo`), with a 450 ms darkening of the picture
+  as the cross-fade.
+- **Speech**: "Read captions aloud", off by default, shown only where the browser has speech
+  synthesis; the choice is kept under `ergosphere.tour.v1`.
+
+Measured on the development machine, 2026-12-04, production build (`npx vite build --outDir
+shots/t29-dist`, served by `scripts/serve.mjs 5298` with `ERGOSPHERE_DIST`), GPU Chromium through
+Playwright, scratch scripts `shots/t29-*.mjs`:
+
+| Check | Result |
+|---|---|
+| `npm run check:task -- T29` | PASS: typecheck 0 errors, lint clean, 28 tests in 3 files |
+| Whole tour at 1440 by 900, pointer for stops 1 to 7, keyboard after | 17 of 17 stops entered; each: right scene loaded, no page error, no NaN texel, brightest pixel 142 to 254 of 255; screenshots `shots/t29-desk-01.png` to `-17.png` looked at |
+| End card, ArrowLeft twice, Escape, reopen, back to the scene from before | all pass; the visitor's scene (TON 618) comes back |
+| 412 by 915 with touch, stops 1 to 5 by tap | no control under 40 px, no page error; card is a sheet 446 to 537 px tall |
+| `prefers-reduced-motion: reduce` | the first move is a cut (distance exact after 1.5 s), fade seen |
+
 ## Progress
 
-- [ ] Engine with requirements and restore
-- [ ] Player UI
-- [ ] Stops 1 to 10 (first-version features)
-- [ ] Stops 11 to 17 as their features land
-- [ ] Speech option
-- [ ] Smoke checks handed to T17
+- [x] Engine with requirements and restore
+- [x] Player UI
+- [x] Stops 1 to 10 (first-version features)
+- [x] Stops 11 to 17 as their features land (all features were present on 2026-12-04)
+- [x] Speech option (switch and storage; no voice was listened to: headless Chromium)
+- [ ] Smoke checks handed to T17: what to check is in the Checks above; `shots/t29-tour.mjs` is
+  a working starting point (it enters every stop and reads `capture`, `exportScene`, `probe`)
 
 ## Decision log
 
 - 2026-12-04. The tour scripts the live app rather than playing recordings: it cannot go stale
   and it leaves the visitor in a scene they can keep playing with.
+- 2026-12-04. Docked left, not bottom: the bottom slot is the waves panel's (T27), which the chirp
+  stop points at, and the left side is the catalog's, which would only change the scene under
+  the tour.
+- 2026-12-04. Every number in a caption must appear word for word in one of the stop's notes, or
+  be derived in `tests/tour/stops.test.ts` (2.6 from the square root of 27 over 2; 50 from the
+  scenario's warp; 4 from 36 + 31 - 63; 3,200 from T25's scenario caption).
+- 2026-12-04. The star stops use T23's scenarios (`tde-star-torn-apart`, `tde-swallowed-whole`);
+  the tour's own star-and-hole scenes, written before those existed, were deleted (one
+  implementation). The torn stop opens T23's disruption panel, which plots the return against
+  the t^(-5/3) law, and looks from closer (220 M, 50 degrees up) than the scenario.
+- 2026-12-04. The lone hole is 10 solar masses (a horizon of about 30 km, a figure in the note
+  `ship-tides`), its disk 0.1 Eddington out to 40 M shown at 5,500 K like TON 618's, warp so the
+  innermost orbit turns in about 8 s. The first two stops add 2 stops of exposure: without a
+  disk the shadow is only where stars are missing, and dim stars hid it.
+- 2026-12-04. "Light in orbit" comes after the disk: without a disk the thin ring was not visible
+  at all in the picture; with one it is a sharp arc inside the shadow.
+- 2026-12-04. The chirp stop rings the Waves tab instead of opening the panel: opened, it was
+  430 px tall at 1440 by 900, covered the pair and squeezed this card to 270 px (reported).
+  Back and Next are sticky at the foot of the card so they stay in reach when it is squeezed.
+- 2026-12-04. `start` waits for `exportScene` before loading anything: the store fills the
+  exported scene's name, view and camera when the worker answers, so a load in between gave a
+  scene named "A black hole" with TON 618's bodies (seen in Chromium).
+- 2026-12-04. After a load the tour waits for a snapshot of the new scene, then (free camera
+  only) cuts back to the scene's own camera if the camera is more than 3 times farther: the
+  camera's keep-out is worked out against the previous scene's snapshot, so GW150914 opened
+  after TON 618 at 1.28e11 instead of 3,599 (reported). Panels a stop opens also wait for that
+  snapshot: the ship panel opened on the old scene offered "Launch a ship here" beside the
+  scene's own falling ship (reported).
+- 2026-12-04. A visitor's input ends a camera move (T11), and the tour then drops the rest of
+  that stop's moves: the camera is theirs.
+- 2026-12-04. "Try it" checks are plain functions of the services (camera turned 40 degrees from
+  where the stop left it; warp raised twice), evaluated on each snapshot and time change, and
+  fire once per visit to the stop.

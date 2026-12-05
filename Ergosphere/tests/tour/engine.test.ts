@@ -1,0 +1,231 @@
+// The tour engine against a fake app: stepping, skipping what is not built, restoring on the
+// way back, leaving, scenes loaded once or afresh, and "try it" firing once.
+import { describe, expect, it } from 'vitest';
+import { emptyScene, type Scene } from '../../src/contracts/scene';
+import { type ScenarioDef } from '../../src/contracts/scenario';
+import { createTour, SETTLE_MS } from '../../src/tour/engine';
+import { HOLE_ID, TOUR_DISK, TOUR_SCENES } from '../../src/tour/scenes';
+import { cameraTurned, STOPS, warpRaised } from '../../src/tour/stops';
+import { type TourStop } from '../../src/tour/types';
+import { fakeApp } from './fake';
+
+const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+function scenarioScene(name: string, id: string): Scene {
+  return { ...emptyScene(name), bodies: [{ id, kind: 'blackhole', name, mass: 5, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0], disk: null }], focus: id };
+}
+
+const sceneA = scenarioScene('Scenario A', 'a-hole');
+const sceneB = scenarioScene('Scenario B', 'b-hole');
+const defs: ScenarioDef[] = [
+  { id: 'a', title: 'A', caption: '', blurb: '', group: 'x', order: 0, needs: [], warp: 7, build: () => sceneA },
+  { id: 'b', title: 'B', caption: '', blurb: '', group: 'x', order: 1, needs: ['merger'], warp: 3, build: () => sceneB },
+];
+
+const STOPS_UNDER_TEST: readonly TourStop[] = [
+  { id: 's0', title: 'Alone', caption: 'c', notes: ['n'], scene: { tour: 'hole' }, camera: [{ target: HOLE_ID, distanceM: 30, azimuthDeg: -60, elevationDeg: 10, seconds: 2 }] },
+  { id: 's1', title: 'Horizon', caption: 'c', notes: ['n'], overlays: { horizon: true } },
+  { id: 's2', title: 'Disk', caption: 'c', notes: ['n'], hole: { disk: TOUR_DISK }, overlays: { horizon: false, isco: true } },
+  { id: 's3', title: 'Needs a ship', caption: 'c', notes: ['n'], needs: ['ship'] },
+  { id: 's4', title: 'Spin', caption: 'c', notes: ['n'], hole: { spin: 0.9 }, tryIt: { prompt: 'p', done: warpRaised(2) } },
+  { id: 's5', title: 'Scenario A', caption: 'c', notes: ['n'], scene: { scenario: 'a' } },
+  { id: 's6', title: 'Scenario B', caption: 'c', notes: ['n'], scene: { scenario: 'b' }, fresh: true },
+  { id: 's7', title: 'Either', caption: 'c', notes: ['n'], needsAny: ['waves', 'audio'] },
+  { id: 's8', title: 'End', caption: 'c', notes: ['n'], scene: 'current' },
+];
+
+function setup(features: readonly string[] = ['merger']) {
+  let clock = 0;
+  const fake = fakeApp(features, { a: sceneA, b: sceneB });
+  const tour = createTour(fake.app, STOPS_UNDER_TEST, { scenarios: defs, scenes: TOUR_SCENES, now: () => clock });
+  return { ...fake, tour, advance: (ms: number) => { clock += ms; } };
+}
+
+describe('tour engine: order and skipping', async () => {
+  it('lists only the stops this build can show, and skips the rest in both directions', async () => {
+    const t = setup(['merger']);
+    await t.tour.start();
+    expect(t.tour.state.peek().order).toEqual([0, 1, 2, 4, 5, 6, 8]);
+    t.tour.goTo(2);
+    t.tour.next();
+    expect(t.tour.state.peek().index).toBe(4);
+    t.tour.back();
+    expect(t.tour.state.peek().index).toBe(2);
+  });
+
+  it('skips a stop whose scenario needs a missing system', async () => {
+    const t = setup([]);
+    await t.tour.start();
+    expect(t.tour.state.peek().order).not.toContain(6);
+    expect(t.tour.state.peek().order).not.toContain(7);
+  });
+
+  it('shows a needsAny stop when one of its features is present', async () => {
+    const t = setup(['merger', 'audio']);
+    await t.tour.start();
+    expect(t.tour.state.peek().order).toContain(7);
+  });
+
+  it('ends after the last stop and comes back to it', async () => {
+    const t = setup();
+    await t.tour.start(8);
+    t.tour.next();
+    expect(t.tour.state.peek().phase).toBe('ended');
+    t.tour.back();
+    expect(t.tour.state.peek()).toMatchObject({ phase: 'running', index: 8 });
+  });
+});
+
+describe('tour engine: state and restore', async () => {
+  it('loads the tour scene once and moves the camera in units of the hole mass', async () => {
+    const t = setup();
+    await t.tour.start();
+    expect(t.log.loads).toEqual(['A black hole']);
+    await flush();
+    expect(t.log.goTos).toHaveLength(1);
+    expect(t.log.goTos[0]!.distance).toBeCloseTo(30 * 10, 9);
+    expect(t.log.goTos[0]!.target).toBe(HOLE_ID);
+    t.tour.next();
+    expect(t.log.loads).toHaveLength(1);
+    expect(t.app.view.peek().overlays.horizon).toBe(true);
+  });
+
+  it('applies sticky settings forward and restores them on the way back', async () => {
+    const t = setup();
+    await t.tour.start();
+    t.tour.goTo(2);
+    expect(t.log.edits.at(-1)!.command).toEqual({ type: 'editBody', id: HOLE_ID, patch: { chi: [0, 0, 0], disk: TOUR_DISK } });
+    expect(t.app.view.peek().overlays).toMatchObject({ horizon: false, isco: true });
+    t.tour.next();
+    expect(t.log.edits.at(-1)!.command).toEqual({ type: 'editBody', id: HOLE_ID, patch: { chi: [0, 0, 0.9], disk: TOUR_DISK } });
+    t.tour.back();
+    expect(t.log.edits.at(-1)!.command).toEqual({ type: 'editBody', id: HOLE_ID, patch: { chi: [0, 0, 0], disk: TOUR_DISK } });
+    t.tour.back();
+    expect(t.log.edits.at(-1)!.command).toEqual({ type: 'editBody', id: HOLE_ID, patch: { chi: [0, 0, 0], disk: null } });
+    expect(t.app.view.peek().overlays).toMatchObject({ horizon: true, isco: false });
+    expect(t.log.loads).toHaveLength(1);
+  });
+
+  it('builds the sticky state into the scene when it has to load it, instead of editing', async () => {
+    const t = setup();
+    await t.tour.start(4);
+    expect(t.log.loads).toHaveLength(1);
+    expect(t.log.edits).toHaveLength(0);
+    const hole = t.app.snapshot.peek()!.meta.find((m) => m.id === HOLE_ID)!;
+    expect(hole.disk).toEqual(TOUR_DISK);
+  });
+
+  it('opens a scenario, sets its warp, and reloads a fresh one each time it is entered', async () => {
+    const t = setup();
+    await t.tour.start(5);
+    expect(t.log.scenarios).toEqual(['a']);
+    expect(t.app.time.peek()).toMatchObject({ warp: 7, paused: false });
+    t.tour.next();
+    t.tour.back();
+    t.tour.next();
+    expect(t.log.scenarios).toEqual(['a', 'b', 'a', 'b']);
+  });
+
+  it('loads the scene again when the visitor has replaced it meanwhile', async () => {
+    const t = setup();
+    await t.tour.start();
+    t.advance(SETTLE_MS + 1);
+    t.replaceScene(sceneB);
+    t.tour.next();
+    expect(t.log.loads).toHaveLength(2);
+  });
+
+  it('a closing stop with the current scene loads nothing', async () => {
+    const t = setup();
+    await t.tour.start(5);
+    t.tour.goTo(8);
+    expect(t.log.scenarios).toEqual(['a']);
+    expect(t.log.loads).toHaveLength(0);
+  });
+
+  it('leaves with the scene as it stands, and can continue where it was', async () => {
+    const t = setup();
+    await t.tour.start();
+    t.tour.goTo(2);
+    const before = { loads: t.log.loads.length, edits: t.log.edits.length };
+    t.tour.leave();
+    expect(t.tour.state.peek()).toMatchObject({ phase: 'idle', index: -1, resumeAt: 2 });
+    expect({ loads: t.log.loads.length, edits: t.log.edits.length }).toEqual(before);
+    await t.tour.start(2);
+    expect(t.tour.state.peek().index).toBe(2);
+  });
+
+  it('goes back to the scene the visitor had before the tour', async () => {
+    const t = setup();
+    t.replaceScene(sceneA);
+    await t.tour.start();
+    await flush();
+    expect(t.tour.state.peek().canReturn).toBe(true);
+    t.tour.returnToSaved();
+    expect(t.log.loads.at(-1)).toBe('Scenario A');
+    expect(t.tour.state.peek()).toMatchObject({ phase: 'idle', canReturn: false });
+  });
+
+  it('opens the panels a stop asks for and closes them when no longer wanted', async () => {
+    const fake = fakeApp(['waves', 'merger'], {});
+    const stops: TourStop[] = [
+      { id: 'p0', title: 'P', caption: 'c', notes: ['n'], scene: 'current', panels: ['waves'] },
+      { id: 'p1', title: 'Q', caption: 'c', notes: ['n'], panels: ['waves', 'missing'] },
+      { id: 'p2', title: 'R', caption: 'c', notes: ['n'] },
+    ];
+    const tour = createTour(fake.app, stops, { scenarios: [] });
+    await tour.start();
+    tour.next();
+    tour.next();
+    expect(fake.log.opened).toEqual(['waves']);
+    expect(fake.log.closed).toEqual(['waves']);
+    const narrow = fakeApp(['waves'], {});
+    await createTour(narrow.app, stops, { scenarios: [], allowPanels: () => false }).start();
+    expect(narrow.log.opened).toEqual([]);
+  });
+});
+
+describe('tour engine: try it', async () => {
+  it('fires once, after the stop has set its own warp', async () => {
+    const t = setup();
+    await t.tour.start(4);
+    await flush();
+    expect(t.tour.state.peek().tried).toBe(false);
+    const warp = t.app.time.peek().warp;
+    t.app.setWarp(warp * 2);
+    expect(t.tour.state.peek().tried).toBe(true);
+    t.app.setWarp(warp);
+    expect(t.tour.state.peek().tried).toBe(true);
+    t.tour.back();
+    expect(t.tour.state.peek().tried).toBe(false);
+  });
+
+  it('notices the camera going round', async () => {
+    const t = setup();
+    await t.tour.start();
+    await flush();
+    const ctx = { app: t.app, warp: 1, back: [0, 0, 1] as const };
+    t.setPose({ ...t.app.camera.pose(), orientation: [0, 0, 0, 1] });
+    expect(cameraTurned(40)(ctx)).toBe(false);
+    const s = Math.sin(Math.PI / 4);
+    t.setPose({ ...t.app.camera.pose(), orientation: [s, 0, 0, s] });
+    expect(cameraTurned(40)(ctx)).toBe(true);
+  });
+
+  it('the real stops reach the end with every feature present, and back to the start', async () => {
+    const fake = fakeApp(['merger', 'gw', 'probe', 'ship', 'tde', 'gas', 'waves', 'audio', 'gw.grid'], {});
+    const { scenarios } = await import('../../src/registry/scenarios');
+    const tour = createTour(fake.app, STOPS, { scenarios });
+    await tour.start();
+    const seen: string[] = [];
+    while (tour.state.peek().phase === 'running') {
+      seen.push(STOPS[tour.state.peek().index]!.id);
+      tour.next();
+    }
+    expect(seen).toEqual(STOPS.map((s) => s.id));
+    tour.back();
+    let steps = 0;
+    while (tour.state.peek().index !== 0 && steps++ < 50) tour.back();
+    expect(tour.state.peek().index).toBe(0);
+  });
+});
