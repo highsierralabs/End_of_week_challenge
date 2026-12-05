@@ -11,18 +11,23 @@
 // Newtonian and geodesic pairs, to the next order for post-Newtonian pairs, and not constant
 // where gravitational-wave losses (2.5PN) act or where two laws are being blended. Probes are
 // left out (Rev 5 of plan T07): they pull on nothing, so nothing pulls back, and their momentum
-// is not part of anything the forces conserve.
+// is not part of anything the forces conserve. Since Rev 6 the angular momentum is the total one
+// of Kidder 1995 (equation 2.8): the bodies' orbital angular momentum, each post-Newtonian pair's
+// corrections to it, and the holes' spins, chi m^2. The energy adds the pairs' spin energies.
 import { type Vec3 } from '../../contracts/math';
 import { type World } from '../../contracts/sim';
 import { createSpinFrames, geodesicBindingEnergy, type SpinFrames } from './kerr';
 import { pairPotential, softeningRadii } from './newton';
 import { pairEnergy1pn } from './pn';
+import { addPairAngularMomentumPn, spinPairEnergy } from './spin';
 import { activeMass, geodesicShare, pnShare } from './weights';
 
 // The rotations into the holes' spin frames, kept from call to call (they allocate when built).
 let frames: SpinFrames | null = null;
 let framesFor = 0;
 const REL = new Float64Array(6);
+// The pairs' post-Newtonian corrections to the angular momentum and the spins, summed (Rev 6).
+const ANG = new Float64Array(3);
 
 /** Where each total sits in the array `diagnosticsInto` fills. */
 export const DIAG_ENERGY = 0;
@@ -50,6 +55,7 @@ export function diagnosticsInto(world: World, out: Float64Array): void {
   let lx = 0;
   let ly = 0;
   let lz = 0;
+  ANG.fill(0);
   for (let i = 0; i < n; i++) {
     const mi = activeMass(world, i);
     const xi = pos[3 * i]!;
@@ -106,15 +112,27 @@ export function diagnosticsInto(world: World, out: Float64Array): void {
       if (!(w > 0)) continue;
       const rdot = (dx * du + dy * dv + dz * dw) / r;
       energy += w * ((mi * mj) / m) * pairEnergy1pn(m, (mi * mj) / (m * m), r, du * du + dv * dv + dw * dw, rdot);
+      // Rev 6: the spin energies (Kidder 1995, equations 2.7c and 2.7e) and the post-Newtonian
+      // and spin-orbit parts of the pair's orbital angular momentum (his 2.9b to 2.9d).
+      energy += w * spinPairEnergy(world, i, j);
+      addPairAngularMomentumPn(world, i, j, w, ANG, 0);
     }
+  }
+  // Rev 6: the bodies' own spins, S = chi m^2, are angular momentum too (Kidder's 2.8, J = L + S).
+  const chi = world.chi;
+  for (let i = 0; i < n; i++) {
+    const m2 = activeMass(world, i) ** 2;
+    ANG[0]! += m2 * chi[3 * i]!;
+    ANG[1]! += m2 * chi[3 * i + 1]!;
+    ANG[2]! += m2 * chi[3 * i + 2]!;
   }
   out[DIAG_ENERGY] = energy;
   out[DIAG_MOMENTUM] = px;
   out[DIAG_MOMENTUM + 1] = py;
   out[DIAG_MOMENTUM + 2] = pz;
-  out[DIAG_ANG_MOM] = lx;
-  out[DIAG_ANG_MOM + 1] = ly;
-  out[DIAG_ANG_MOM + 2] = lz;
+  out[DIAG_ANG_MOM] = lx + ANG[0]!;
+  out[DIAG_ANG_MOM + 1] = ly + ANG[1]!;
+  out[DIAG_ANG_MOM + 2] = lz + ANG[2]!;
 }
 
 const SCRATCH = new Float64Array(DIAG_SIZE);

@@ -282,3 +282,10 @@ Measured on 2026-12-04 (the tests print these):
   advance never returns when T07's step control collapses (reported; see `core.test.ts`,
   "always comes back").
 - 2026-12-05. Rev 4: an impossible capture state is rejected (rest mass, notice), not repaired: rescaling a velocity would invent the energy it hands the hole. Negative E is applied with its sign.
+
+## Rev 5 (2026-12-05, orchestrator, for T07 Rev 6)
+
+After `rates.toSystems()` in `afterStep`, the spins the integrator advanced (the spin system's
+extra state is `world.chi`) are recorded as seen, so they are not taken for an edit that resets
+the integrator every step. Spin edits by commands, the merger's remnant spin and absorption are
+still detected.

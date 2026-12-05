@@ -428,6 +428,9 @@ export class SimCore {
     this.trails.record(w, integ, this.startVel);
     // The step is done: give each system its extra state at the step's end before its hooks run.
     this.rates.toSystems();
+    // Spins the integrator advanced itself (the spin system's extra state is world.chi, plan T07
+    // Rev 6) are not an edit; a change a system's afterStep or a command makes is still seen.
+    for (let c = 0; c < 3 * w.count; c++) this.chiSeen[c] = w.chi[c]!;
     const structure = w.structure;
     for (let k = 0; k < this.live.length; k++) {
       const s = this.live[k]!;

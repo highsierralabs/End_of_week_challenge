@@ -379,3 +379,4 @@
 | EOWC-FIX-20261205-189 | Use the Ergosphere phone layout in the editor and tour when a phone is held sideways. |
 | EOWC-CHG-20261205-190 | Let Ergosphere debris radiate its heat and settle into a ring, feed the hole disk from the measured accretion, plot a light curve, and fix five fluid defects from review. |
 | EOWC-DOC-20261205-191 | Say in the Ergosphere architecture that debris radiates its heat by default and that cooling is all or nothing. |
+| EOWC-CHG-20261205-192 | Give Ergosphere black-hole pairs spin-orbit and spin-spin forces and precessing spins (Kidder 1995), with the total angular momentum counted orbit plus spins. |

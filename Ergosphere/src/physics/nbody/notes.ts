@@ -43,6 +43,16 @@ const BPT: Source = {
   where: 'Rotating black holes: locally nonrotating frames, energy extraction, and scalar synchrotron radiation. The Astrophysical Journal 178, 347',
   url: 'https://ui.adsabs.harvard.edu/abs/1972ApJ...178..347B',
 };
+const KIDDER: Source = {
+  cite: 'Kidder 1995',
+  where: 'Coalescing binary systems of compact objects to (post)^5/2-Newtonian order. V. Spin effects. Physical Review D 52, 821',
+  arxiv: 'gr-qc/9506022',
+};
+const CAMPANELLI: Source = {
+  cite: 'Campanelli, Lousto and Zlochower 2006',
+  where: 'Spinning-black-hole binaries: the orbital hang up',
+  arxiv: 'gr-qc/0604012',
+};
 const HORIZONS: Source = {
   cite: 'Jet Propulsion Laboratory, Horizons system',
   where: 'Planetary ephemeris DE441, positions of the planets for 2000 and 2026',
@@ -135,13 +145,33 @@ export const notes: PhysicsNote[] = [
       'The series works while the bodies are many gravitational radii apart. In the last few orbits before two holes merge the speeds approach that of light and the series fails; a separate model takes over there.',
     ].join('\n\n'),
     approximations: [
-      'The series is cut off after the order three and a half, and the terms that depend on the bodies\' spins are not included yet.',
+      'The series is cut off after the order three and a half. The terms that depend on the bodies\' spins are included only at their lowest order (see "Spinning holes turn each other").',
       'A circular pair of equal masses 50 gravitational radii apart closes at the published rate to within 1 percent. Closer than about 12 radii the highest order is faded out, because cut off there it would push the pair apart, and the last orbits before the merger model takes over are only roughly right, tens of percent too fast.',
       'The part of the wave reaction that depends on the orbit\'s whole past (the "tail") is put in by its formula for a circular orbit, whatever the orbit\'s shape.',
       'The mass carried away by the waves is not taken off the bodies during the inspiral.',
       'The formulas are those for a pair in its own centre-of-mass frame, used with plain differences of position and velocity; for a pair moving fast through the scene they are slightly off.',
     ],
     sources: [BLANCHET, WEISBERG_HUANG],
+  },
+  {
+    id: 'motion-spins',
+    feature: 'motion',
+    title: 'Spinning holes turn each other',
+    order: 45,
+    body: [
+      'A spinning black hole drags space round with it. Two spinning holes in orbit therefore pull on each other sideways as well as inwards, and three things follow, all of which this simulation computes.',
+      '- *The spins turn.* Each hole\'s spin axis slowly wheels round, like a tilted top, driven by the orbit and by the other hole\'s spin. Its speed of spin never changes, only its direction.',
+      '- *The orbit tilts and turns.* What the spins lose in one direction the orbit gains, so if the spins are not lined up with the orbit, the plane of the orbit itself wobbles round. The total, orbit plus spins, keeps pointing the same way. For one spinning hole the orbit and the spin turn round that total at the rate Kidder worked out in 1995, which the simulation matches to a few parts in 1,000 at 100 gravitational radii.',
+      '- *The merger comes later or sooner.* Spins pointing the same way as the orbit push the holes apart a little, so they circle longer before they meet; spins pointing the other way pull them together sooner. Supercomputer simulations of merging holes found this "hang-up" in 2006. Here, two equal holes with spins of 0.757 started at the same orbital speed meet after about 4.5 orbits with the spins along the orbit, 3.6 without spin and 2.4 with the spins against it.',
+      'Watch a pair with tilted spins from the side: the orbit\'s plane rocks and the spin arrows sweep round, faster as the holes close in. When they merge, the spins they have at that moment decide the remnant\'s spin and its kick.',
+    ].join('\n\n'),
+    approximations: [
+      'The pull of the spins is included only at its lowest order (the spin-orbit term, about one and a half orders past Newton, and the spin-spin term, two orders); the next order is left out, so the total angular momentum drifts by about 3 parts in 100 of what the spins exchange with the orbit at 100 gravitational radii, less further out.',
+      'A spinning hole is also slightly flattened, which pulls at the same order as the spin-spin term; that flattening is left out, as Kidder left it out.',
+      'The gravitational waves carry away energy as if the holes did not spin: the spins change the orbit, but not yet the rate at which the waves drain it. So the delay or hastening of the merger is roughly, not exactly, right.',
+      'A light body moving on a hole\'s exact path does not turn the hole\'s spin, and its own spin, if it is a small hole, does not turn either.',
+    ],
+    sources: [KIDDER, CAMPANELLI],
   },
   {
     id: 'motion-integrator',

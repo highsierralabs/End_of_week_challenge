@@ -14,6 +14,7 @@ export { createIntegrator, type Force, type Integrator, type IntegratorOptions, 
 export { newton, inverseCube, pairPotential, softeningRadii, type NewtonOptions } from './newton';
 export { kerrGeodesic, createSpinFrames, geodesicBindingEnergy, holeRadius, type KerrForceOptions, type SpinFrames } from './kerr';
 export { pnPairs, pairEnergy1pn, pnCircularOmega, type PnOptions } from './pn';
+export { spinRates, spinRatesInto, spinPairEnergy, addPairAngularMomentumPn, spinCircularOmega, simplePrecessionRate, type SpinRateOptions } from './spin';
 export { activeMass, geodesicShare, pairGeodesicShare, pnShare, type ShareRule } from './weights';
 export { createDetectors, type Detectors, type PairMeasure } from './events';
 export { diagnostics, diagnosticsInto, DIAG_ANG_MOM, DIAG_ENERGY, DIAG_MOMENTUM, DIAG_SIZE, type Diagnostics } from './diagnostics';
@@ -21,8 +22,9 @@ export { diagnostics, diagnosticsInto, DIAG_ANG_MOM, DIAG_ENERGY, DIAG_MOMENTUM,
 /**
  * The three laws of architecture.md section 5.5, in the order they are added up. `higher: false`
  * gives law 3 as the first version had it (1PN and 2.5PN only, without the 2PN, 3.5PN and tail
- * terms of Rev 2), for code that was tuned against it.
+ * terms of Rev 2), for code that was tuned against it. `spins: false` leaves out the spin-orbit
+ * and spin-spin terms of Rev 6. The spins themselves turn only if `spinRates` is integrated too.
  */
-export function standardForces(opts: { readonly higher?: boolean } = {}): Force[] {
-  return [newton(), kerrGeodesic(), pnPairs({ higher: opts.higher ?? true })];
+export function standardForces(opts: { readonly higher?: boolean; readonly spins?: boolean } = {}): Force[] {
+  return [newton(), kerrGeodesic(), pnPairs({ higher: opts.higher ?? true, spins: opts.spins ?? true })];
 }

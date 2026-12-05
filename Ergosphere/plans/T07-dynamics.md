@@ -9,6 +9,8 @@ owns:
   - src/physics/orbits/
   - tests/physics/nbody/
   - tests/physics/orbits/
+  - src/sim/systems/spin/
+  - tests/sim/systems/spin/
 depends: [T00, T02]
 updated: 2026-12-05
 ---
@@ -161,7 +163,8 @@ Measured (the tests assert these):
 ### Rev 4 (build-out)
 
 Spin-orbit (1.5PN) and spin-spin (2PN) terms and spin precession (Kidder 1995), needed for
-honest spinning mergers; the general (not circular-orbit) tail. See `BACKLOG.md`.
+honest spinning mergers; the general (not circular-orbit) tail. See `BACKLOG.md`. The spin part
+is done in Rev 6; the general tail is still open.
 
 ### Rev 5 (2026-12-05): probes pull on nothing (Codex review)
 
@@ -175,6 +178,47 @@ honest spinning mergers; the general (not circular-orbit) tail. See `BACKLOG.md`
 - **After.** Planet pulled by the probe: 0 exactly; probe pulled by the planet: -1.000000e-12.
   `tests/physics/nbody/probes.test.ts`. The share rules see a probe's active mass 0, so a probe
   of any mass is on a hole's geodesics.
+
+### Rev 6 (2026-12-05): spinning holes (backlog B1)
+
+Source: Kidder 1995, Phys. Rev. D 52, 821 (arXiv:gr-qc/9506022), read for this revision;
+equation numbers are beside the code. Hang-up: Campanelli, Lousto and Zlochower 2006
+(arXiv:gr-qc/0604012).
+
+- [x] **Forces** (`pn.ts`, option `spins`, default on, off with `conservative: false`): the
+  spin-orbit acceleration (2.2c, covariant spin condition) and the spin-spin one (2.2e), in
+  law 3's pair loop, same weight and same mass-ratio split as the other terms.
+- [x] **Spin precession** (`spin.ts`): `spinRatesInto` (2.4a, 2.4b, written in chi so nothing
+  divides by a mass), `spinRates(world)`: a `RateSet` whose state is `world.chi` itself, so the
+  integrator writes each substep's spins where the forces read them.
+- [x] **Worker** (`src/sim/systems/spin/system.ts`, new, claimed here with its tests): system
+  `spin`, order 30, only `rates: spinRates(world)`. Needed T08 Rev 5 (applied by the
+  orchestrator): the core no longer takes the integrator's own change of `chi` for an edit.
+  Snapshots, the lens pass and the merger hand-over read the turned `chi` with no change there.
+- [x] **Conserved quantities**: `spinPairEnergy` (2.7c, 2.7e), `addPairAngularMomentumPn` (2.9b
+  to 2.9d), `diagnosticsInto` now reports Kidder's total J = L + S1 + S2 (2.8) and adds the spin
+  energies; `spinCircularOmega` (4.5), `simplePrecessionRate` (2.14).
+
+Measured (tests assert these; `spin.test.ts`, `spin.slow.test.ts`,
+`tests/sim/systems/spin/system.test.ts`):
+
+| Check | Result |
+|---|---|
+| Total J, misaligned 0.6 + 0.4 (chi 0.9 and 0.8), no radiation, one radian of spin turn | drift / spin change = 3.19, 3.08, 3.04 m / r at 30, 60, 120 M (first order, as the left-out next order predicts); 0.5 or more without the spin-orbit force |
+| Spin length | constant to 1e-10 |
+| Simple precession (one spin 0.9 at 45 deg) vs Kidder 2.14 | spin 0.99987, orbit 1.00311 (equal masses, 100 M); 0.99994 / 1.00151 (200 M); 0.99977 / 1.00169 (0.8 + 0.2, 100 M); orbit's tilt to J constant to 1.3 percent |
+| Hang-up, equal masses, chi 0.757, same start frequency M Omega = 0.024, time to contact | aligned 830 M (4.53 orbits), none 655 M (3.58), anti-aligned 408 M (2.36); Campanelli et al. from M Omega = 0.05: 224.5, 161, 105.5 M |
+| Same from M Omega = 0.0112 (slow) | 12,681 M (32.85 orbits), 11,443 (29.26), 10,011 (25.25) |
+| Worker, 30 + 20 at 30 M, 40 orbits | spins turn 61 and 95 deg, orbit's axis 15 deg, J's direction 1.44 deg (56 deg with the spins held still: radiation on) |
+| Worker steps, 10 orbits | 361 with the spins turning, 361 held (before T08 Rev 5 every step restarted the integrator) |
+| Misaligned 30 + 20 from 20 M to 6 M (slow) | 14,951 M, 12,291 steps; orbit's axis tilted up to 26.6 deg |
+
+Modelled now: leading spin-orbit and spin-spin forces, both spins' precession, the orbital
+plane's precession about J, the hang-up from the conservative spin-orbit term. Not modelled:
+next-to-leading spin-orbit terms (the J drift above is their size), the spin-squared
+(quadrupole-monopole) terms of a Kerr hole at 2PN, spin terms in the radiation reaction (Kidder
+3.25c is a flux, not a local force; the hang-up's size is therefore only rough), precession of a
+light body's or a hole's spin under the geodesic law (weight `pnShare` = 0 there).
 
 ## Decision log
 
@@ -328,4 +372,21 @@ honest spinning mergers; the general (not circular-orbit) tail. See `BACKLOG.md`
   hole's motion, the planets pulling on each other, and Jupiter's share are not the cause; the
   law is right and nothing in the forces was changed. For T10: convert the planets in the
   hole's scene, or allow 1e-4 and say "a few parts in 100,000".
+- 2026-12-05 (Rev 6). The spin system's extra state is `world.chi` itself rather than a copy:
+  the core's `toSystems` then puts each substep's trial spin where the forces read it, with no
+  second copy to keep in step. It needed T08 Rev 5 (the core stops calling the integrator's own
+  change of chi an edit); without it the spin system restarted the integrator after every step.
+- 2026-12-05 (Rev 6). Kidder's covariant-condition form of the spin-orbit force (his 2.2c), since
+  his precession equations, J and E are written for it. The precession and the spin forces take
+  the same pair weight (`pnShare`), so what the spins give the orbit takes exactly.
+- 2026-12-05 (Rev 6). J conservation is checked as "first order in m / r of what the spins
+  exchange", not as an absolute bound: Kidder's J includes L_PN, which turns with the orbit, and
+  only the next-to-leading spin-orbit terms (not included) would balance that. L_N + S alone drifts
+  less (0.8 m / r) for the same reason.
+- 2026-12-05 (Rev 6). The hang-up is compared from M Omega = 0.024, not Campanelli's 0.05: from
+  0.05 (about 7 M) law 3 plunges within one orbit for every spin (0.71, 0.70, 0.64 orbits
+  measured), because inside 8 M it is only the 2.5PN drag and the series fails there anyway.
+- 2026-12-05 (Rev 6). Spins on the light body of a geodesic pair do not precess, and the hole's
+  spin is not turned by it: the geodesic law has no reaction on the spin. A small effect (mass
+  ratio below 1e-3), and in the notes.
 - 2026-12-05. Rev 5: a probe's active gravitational mass is zero in every law (`activeMass`); its stored mass is cosmetic. Kept the stored mass (scenes may carry one) rather than forcing it to zero.
