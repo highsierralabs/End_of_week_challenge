@@ -1,0 +1,189 @@
+/*
+ * The pointer tools' overlay and palette (plan T20). Colours, spacing and type come from the
+ * tokens of src/ui/kit/theme.css; the overlay's lines use the overlay palette, whose colours
+ * are told apart without colour vision, and every marker also has its own shape.
+ *
+ * The one thing to know before changing anything: the overlay sits over the canvas and must
+ * never take a pointer event, or a throw would stop the moment the pointer crossed a line.
+ */
+.ix-overlay {
+  position: fixed;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  color: var(--c-text);
+}
+
+.ix-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ix-svg path,
+.ix-svg circle {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.ix-grid {
+  stroke: var(--c-edge);
+  stroke-width: 1;
+  opacity: 0.45;
+}
+
+.ix-grid-label,
+.ix-marker-label {
+  fill: var(--c-text-dim);
+  font-size: var(--fs-xs);
+  paint-order: stroke;
+  stroke: var(--c-ground);
+  stroke-width: 3;
+}
+
+.ix-path {
+  stroke: var(--ov-orbit-paths);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 1 6;
+}
+
+.ix-ring {
+  stroke: var(--ov-alert);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.ix-arrow {
+  stroke: var(--c-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.ix-svg .ix-arrow-head {
+  fill: var(--c-accent);
+  stroke: none;
+}
+
+.ix-svg .ix-body {
+  fill: var(--c-accent);
+  stroke: var(--c-ground);
+  stroke-width: 1.5;
+}
+
+.ix-hover {
+  stroke: var(--c-accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+}
+
+.ix-highlight {
+  stroke: var(--c-text-dim);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+}
+
+.ix-highlight--selected {
+  stroke: var(--c-accent);
+  stroke-dasharray: none;
+}
+
+.ix-svg .ix-handle {
+  fill: var(--c-ground);
+  stroke: var(--c-accent);
+  stroke-width: 2;
+}
+
+.ix-svg .ix-handle--hot {
+  fill: var(--c-accent);
+}
+
+.ix-marker-shape {
+  stroke-width: 2;
+  stroke: var(--ov-orbit-paths);
+}
+
+.ix-marker--horizon .ix-marker-shape {
+  stroke: var(--ov-horizon);
+}
+
+.ix-marker--tidal .ix-marker-shape {
+  stroke: var(--ov-tidal-radius);
+}
+
+.ix-marker--collision .ix-marker-shape {
+  stroke: var(--ov-alert);
+}
+
+.ix-readout {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: none;
+  max-width: 17rem;
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-2);
+  background: var(--c-panel-solid);
+  line-height: var(--lh-tight);
+}
+
+.ix-readout-lead {
+  font-weight: var(--fw-strong);
+}
+
+.ix-readout-line {
+  color: var(--c-text-dim);
+}
+
+.ix-readout-note {
+  margin-top: var(--sp-2);
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+}
+
+/* The palette. */
+.ix-palette {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.ix-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.ix-blurb,
+.ix-hint {
+  margin: 0;
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+
+.ix-status {
+  min-height: var(--ctl-h);
+  margin: 0;
+  color: var(--c-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+
+.ix-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+
+.ix-lines li:first-child {
+  color: var(--c-text);
+  font-weight: var(--fw-strong);
+}

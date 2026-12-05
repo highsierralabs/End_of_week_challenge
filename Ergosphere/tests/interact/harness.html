@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Ergosphere throw tool harness</title>
+    <link rel="icon" href="data:," />
+    <!--
+      A page for using the pointer tools (plan T20) before the app shell is in: the real
+      simulation worker, store and camera, the tools from the registry, and a flat sketch of the
+      scene in place of the picture. Dev only: the dev server serves it from this path and the
+      release build never includes it. The styles lay the page out with the theme's tokens.
+    -->
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: var(--c-ground); }
+      #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+      .th-bar {
+        position: fixed;
+        top: var(--sp-4);
+        left: var(--sp-4);
+        z-index: var(--z-panel);
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--sp-3);
+        align-items: center;
+        max-width: calc(100vw - var(--panel-w) - var(--sp-8));
+        padding: var(--sp-3);
+        border-radius: var(--r-3);
+        background: var(--c-panel);
+        color: var(--c-text);
+        font: var(--fs-sm) var(--font-ui);
+      }
+      .th-dock {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        z-index: var(--z-panel);
+        display: flex;
+        padding: var(--sp-4) 0;
+        box-sizing: border-box;
+      }
+      .th-said {
+        position: fixed;
+        left: var(--sp-4);
+        bottom: var(--sp-4);
+        z-index: var(--z-panel);
+        max-width: min(40rem, calc(100vw - var(--panel-w) - var(--sp-8)));
+        margin: 0;
+        padding: var(--sp-3) var(--sp-4);
+        border-radius: var(--r-2);
+        background: var(--c-panel);
+        color: var(--c-text);
+        font: var(--fs-sm) var(--font-ui);
+      }
+      .th-said:empty { display: none; }
+      @media (max-width: 899px) {
+        .th-bar { max-width: calc(100vw - var(--sp-6)); }
+        .th-dock { top: auto; left: 0; padding: 0; }
+        .th-said { bottom: auto; top: 30dvh; max-width: calc(100vw - var(--sp-6)); }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view" aria-label="A flat sketch of the scene: drag to turn the view, or use the active tool"></canvas>
+    <div id="harness"></div>
+    <script type="module" src="./harness.tsx"></script>
+  </body>
+</html>
