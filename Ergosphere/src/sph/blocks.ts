@@ -20,6 +20,12 @@
 
 /** Steps of neighbours may differ by at most this factor (Price et al. 2018, Phantom, section 2.3.4 and appendix A.6: a factor of two; Saitoh and Makino 2009 found 2 and 4 acceptable, 2 slightly better). */
 export const BLOCK_LIMIT = 2;
+/**
+ * Rounds of the wake at each tick (blocks.glsl.ts pass 10; Rev 5): a particle kicked now and cut by
+ * a neighbour's short step wakes its own neighbours in the next round, so chains of this many hops
+ * are reconciled within the tick. Each round is four small passes.
+ */
+export const BLOCK_WAKE_ROUNDS = 2;
 /** A block is this many powers of two of the finest step long when it starts: 2^12 = 4,096 ticks. */
 export const BLOCK_LEVELS = 12;
 /** The finest tick is never shorter than 2^-SPAN_MAX of the block, so that every time stays exact in Float32 (24-bit significand). */
@@ -98,6 +104,70 @@ export function blockSplitLog2(active: number, capacity: number): number {
   let s = 0;
   while (s < BLOCK_SPLIT_LOG2_MAX && active * 2 ** (s + 1) <= BLOCK_SPLIT_SPREAD * capacity) s++;
   return s;
+}
+
+/** A particle as the step choice of one tick sees it (`blockSelect`): its present step and its stable step if kicked now. */
+export interface BlockParticle {
+  /** Block time its present step started, and its length (shortened if it was woken). */
+  readonly start: number;
+  readonly step: number;
+  /** Its stable step from this tick's forces (used only if it is kicked now). */
+  readonly stable: number;
+  /** Indices of the particles inside either's kernel. */
+  readonly neighbours: readonly number[];
+}
+
+/**
+ * The TypeScript selector of one tick's steps: what passes 9 and 10 of blocks.glsl.ts do, on the
+ * CPU, for checks (Node tests; the GPU self-test holds the shaders to the same invariant). Returns
+ * each particle's (start, step) after the tick.
+ *
+ * 9 (step): a particle kicked now proposes blockStep, within BLOCK_LIMIT of its neighbours' present
+ * steps, and is flagged a waker when a neighbour's present step is more than BLOCK_LIMIT times its
+ * new one, or when its step fell (a neighbour kicked with it may then take up to BLOCK_LIMIT times
+ * its old step, more than BLOCK_LIMIT times its new one). 10 (wake), BLOCK_WAKE_ROUNDS times, each
+ * round reading the last one's steps as the GPU's ping-pong textures do: every particle within a
+ * waker's kernel whose step is more than BLOCK_LIMIT times the waker's is cut by blockWakeEnd
+ * (Saitoh and Makino 2009, section 2); one kicked now is cut too and becomes a waker for the next
+ * round. Rev 5 (review finding 5): before, the wake skipped particles kicked at the same tick and
+ * did not run at a block's end, so two neighbours on step 4 kicked together at 8 with stable steps
+ * 1 and 8 kept 1 and 8. A chain longer than BLOCK_WAKE_ROUNDS hops is finished at the next kicks.
+ */
+export function blockSelect(ps: readonly BlockParticle[], t: BlockTick, rounds = BLOCK_WAKE_ROUNDS): { start: number; step: number }[] {
+  const at = t.full ? 0 : t.end;
+  let out = ps.map((p) => ({ start: p.start, step: p.step, woken: false }));
+  const kicked = ps.map((p) => t.full || p.start + p.step === t.end);
+  const waker = ps.map(() => false);
+  for (let i = 0; i < ps.length; i++) {
+    if (!kicked[i]) continue;
+    const p = ps[i]!;
+    let shortest = Infinity;
+    let longest = 0;
+    for (const j of p.neighbours) {
+      shortest = Math.min(shortest, ps[j]!.step);
+      longest = Math.max(longest, ps[j]!.step);
+    }
+    const step = blockStep(p.stable, p.step, t.end, t.floorNext, t.top, BLOCK_LIMIT * shortest);
+    out[i] = { start: at, step, woken: false };
+    waker[i] = longest > BLOCK_LIMIT * step || step < p.step;
+  }
+  for (let r = 0; r < rounds; r++) {
+    const next = out.map((o) => ({ ...o }));
+    const flagged = waker.slice();
+    for (let j = 0; j < ps.length; j++) {
+      let nearest = Infinity;
+      for (const i of ps[j]!.neighbours) if (flagged[i]) nearest = Math.min(nearest, out[i]!.step);
+      if (!Number.isFinite(nearest)) continue;
+      const o = out[j]!;
+      const end = blockWakeEnd(o.start, o.step, at, nearest);
+      if (end < o.start + o.step) {
+        next[j] = { start: o.start, step: end - o.start, woken: true };
+        if (kicked[j]) waker[j] = true;
+      }
+    }
+    out = next;
+  }
+  return out.map((o) => ({ start: o.start, step: o.step }));
 }
 
 /** One tick of the clock: the substep from `start` to `end` (block time) and what the kick at its end must know. */
@@ -215,6 +285,49 @@ export function createBlockClock(levels = BLOCK_LEVELS): BlockClock {
       idle = true;
     },
   };
+}
+
+/**
+ * The least room before a moment worth a step of the gas whose clock reads `time` (sim units), in
+ * texture time (`unit` sim times per texture time): a few units in the last place of the Float64
+ * clock. Rev 5: it was 1e-9 of the clock, about 5e-7 s of gas time a week into a disruption, more
+ * than a frame's advance at the lowest warps, and the gas waited for good.
+ */
+export function roomFloor(time: number, unit: number): number {
+  return (8 * Number.EPSILON * Math.max(unit, Math.abs(time))) / unit;
+}
+
+/** What the gas does next under a moment it may not pass (`fitTick`). */
+export type TickFit =
+  /** Run this tick of the block clock. */
+  | { readonly kind: 'tick'; readonly tick: BlockTick }
+  /**
+   * No legal tick of the block ends in time: synchronise. Every particle takes one global substep
+   * of `dt` (all kicked, as in the global passes) and a new block starts from there (Rev 5).
+   */
+  | { readonly kind: 'sync'; readonly dt: number }
+  /** Wait: there is no room worth a step. */
+  | { readonly kind: 'wait' };
+
+/**
+ * The next step of the gas that ends no later than `room` (texture time left before the moment it
+ * may not pass): the planned tick of `clock`, or the clock refined to fit (BlockClock.refine), or,
+ * when the block cannot go that fine (a tick is never shorter than 2^-BLOCK_SPAN_MAX of the block),
+ * a synchronising substep of the whole room. Before Rev 5 that last case waited, and at a low warp
+ * it waited for ever: the app asks for at most 0.1 wall seconds times the warp beyond what the
+ * worker reached and the worker waits for the gas (review finding 3: at a warp of 1e-6 a Sun-like
+ * star's finest tick was 2.27 ms of gas time and the lead 1e-7 s). `minRoom` is the least room
+ * worth a step (Float64 rounding of the gas's clock). Does not move the clock unless it refines it.
+ */
+export function fitTick(clock: BlockClock, floorWanted: number, room: number, minRoom = 0): TickFit {
+  if (!(room > minRoom)) return { kind: 'wait' };
+  let t = clock.plan(floorWanted > 0 ? floorWanted : clock.tick);
+  if (t.dt <= room) return { kind: 'tick', tick: t };
+  if (clock.refine(room)) {
+    t = clock.plan(floorWanted > 0 ? floorWanted : clock.tick);
+    if (t.dt <= room) return { kind: 'tick', tick: t };
+  }
+  return { kind: 'sync', dt: room };
 }
 
 /**

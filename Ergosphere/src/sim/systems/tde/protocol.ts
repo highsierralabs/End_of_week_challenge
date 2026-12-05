@@ -22,6 +22,13 @@ export interface TdeCore {
 
 /** A pool's report: the contract's numbers plus what the worker needs for the cases the contract does not name. */
 export interface TdePoolReport extends SphReport {
+  /**
+   * What each hole swallowed: the contract's mass-energy (energy at infinity times rest mass, with
+   * its sign: negative for gas from a spinning hole's ergosphere, Rev 5) and angular momentum, and
+   * `rest`, the rest mass that crossed the horizon, for the gas's budget and the fed disk's rate.
+   * `rest` is absent only in reports made before Rev 5; the worker then takes `mass`.
+   */
+  readonly accreted: readonly { readonly holeId: string; readonly mass: number; readonly angMom: Vec3; readonly rest?: number }[];
   /** Mass and momentum taken by bodies that are not holes (a star or planet the gas fell onto). */
   readonly absorbed: readonly { readonly bodyId: string; readonly mass: number; readonly momentum: Vec3 }[];
   /** Set in one report only: the core has been taken out of the gas and the body is that star again, from now on a point. */

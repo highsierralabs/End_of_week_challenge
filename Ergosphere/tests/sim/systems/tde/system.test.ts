@@ -10,7 +10,7 @@ import { R_SUN_M, SIM_LENGTH_M } from '../../../../src/contracts/units';
 import { tidalRadius } from '../../../../src/physics/tidal/index';
 import { SimCore } from '../../../../src/sim/core/core';
 import { TDE_SYSTEM_ID, type TdeExtra, type TdePayload, type TdePoolReport } from '../../../../src/sim/systems/tde/protocol';
-import { FED_DISK_KELVIN, FEED_STEP, WATCH_RADII, systems } from '../../../../src/sim/systems/tde/system';
+import { FED_DISK_KELVIN, FED_DISK_RING_SHARE, FEED_STEP, WATCH_RADII, systems } from '../../../../src/sim/systems/tde/system';
 import { eddingtonAccretionRate } from '../../../../src/physics/disk/flux';
 import { parabolicApproach } from '../../../../src/sph/orbits';
 
@@ -239,8 +239,11 @@ describe('the hole\'s disk fed by the gas (Rev 2, backlog B4)', () => {
     // An exponential average after four of its times holds 1 - e^-4 = 0.98 of the rate; rewrites come in steps of 10 percent.
     expect(disk.mdot).toBeGreaterThan(50 * 0.98 / FEED_STEP);
     expect(disk.mdot).toBeLessThan(50 * FEED_STEP);
-    // Twice the geodesic periapsis, which the scene set to the tidal radius to about 1e-4.
-    expect(Math.abs(disk.outer / (ring / 1e6) - 1)).toBeLessThan(1e-3);
+    // Rev 5 (orchestrator, from tde-tight-orbit): the fed disk ends inside the ring the gas settles
+    // into at twice the geodesic periapsis (here the tidal radius to about 1e-4), at FED_DISK_RING_SHARE
+    // of it, so that the ring and the disk inside it both show.
+    expect(Math.abs(disk.outer / (FED_DISK_RING_SHARE * ring / 1e6) - 1)).toBeLessThan(1e-3);
+    expect(disk.outer).toBeLessThan(ring / 1e6);
     expect(disk.displayKelvin).toBe(FED_DISK_KELVIN);
     // Nothing more is swallowed: the rate falls as e^(-t / tau) and the gained disk goes below FEED_OFF.
     for (let k = 0; k < 40 && snap.meta[holeIndex(snap)]!.disk !== null; k++) snap = advance(core, snap.t + tau / 2, events);
@@ -267,6 +270,28 @@ describe('the hole\'s disk fed by the gas (Rev 2, backlog B4)', () => {
     expect(fed.displayKelvin).toBe(5500);
     for (let k = 0; k < 40; k++) snap = advance(core, snap.t + tau / 2, events);
     expect(snap.meta[indexOfBody(snap, 'hole')]!.disk).toEqual(own);
+  });
+});
+
+describe('the disk fed by gas with negative energy (Rev 5, review finding 4)', () => {
+  it('counts the rest mass the hole swallowed, not its signed energy', () => {
+    const { core, events, tidal } = coreWith(1e6, 1);
+    report(core, { kind: 'ready', available: true });
+    let snap = runToWatch(core, events, tidal);
+    const tau = 2 * Math.PI * Math.sqrt((2 * tidal) ** 3 / 1e6);
+    const edd = eddingtonAccretionRate(1e6, 0);
+    const scene = extraOf(snap).scene;
+    // Swallowed at 50 times the Eddington rate in rest mass, with energy at infinity below zero:
+    // the disk is fed by the gas that falls in (rest mass), whatever the hole's mass does.
+    for (let k = 0; k < 80; k++) {
+      const rest = 50 * edd * (tau / 20);
+      const r: TdePoolReport = { poolId: 'star', t: snap.t, accreted: [{ holeId: 'hole', mass: -0.4 * rest, angMom: [0, 0, 0], rest }], bound: 0.5, unbound: 0.4, com: [tidal, 0, 0], comVel: [0, 0, 0], retired: false, absorbed: [], condensed: null, coreMass: 0 };
+      report(core, { kind: 'pools', scene, reports: [r] });
+      snap = advance(core, snap.t + tau / 20, events);
+    }
+    const disk = snap.meta[indexOfBody(snap, 'hole')]!.disk;
+    expect(disk).not.toBeNull();
+    expect(disk!.mdot).toBeGreaterThan(50 * 0.98 / FEED_STEP);
   });
 });
 

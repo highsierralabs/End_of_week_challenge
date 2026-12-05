@@ -438,8 +438,10 @@ void main() {
  * 9. The kick state for the next substep: an active particle starts a new step at u_end with the
  * velocity just kicked, its length by blockStep, at most BLOCK_LIMIT times its neighbours' present
  * steps (Saitoh and Makino 2009, condition 1; Price et al. 2018, section 2.3.4). It is flagged a
- * waker (w = WAKER) when a neighbour's step is more than BLOCK_LIMIT times its new one: pass 10
- * wakes those neighbours. The rest carry on.
+ * waker (w = WAKER) when a neighbour's step is more than BLOCK_LIMIT times its new one, or when its
+ * own step fell (Rev 5: a neighbour kicked with it was limited by its old step and may take up to
+ * BLOCK_LIMIT times that): pass 10 wakes those neighbours. The rest carry on. blocks.ts's
+ * `blockSelect` is the TypeScript twin of passes 9 and 10.
  */
 export const BLOCK_STEP_FRAG = `${HEAD}
 ${SPH_COMMON}
@@ -456,6 +458,9 @@ uniform float u_floorNext;
 uniform float u_top;
 // Block time taken off every new start: the block's length when it ends with this substep, else 0.
 uniform float u_rebase;
+// For checks only (the self-test, the dev page): x > 0 replaces the stable step by x for even
+// texels and y for odd ones; z > 0 makes every particle kicked a waker. Zero in the app.
+uniform vec3 u_test;
 layout(location = 0) out vec4 o_kick0;
 layout(location = 1) out vec4 o_kick1;
 ${BLOCK_FUNCTIONS}
@@ -480,18 +485,25 @@ void main() {
     shortest = min(shortest, e.z);
     longest = max(longest, e.w);
   }
-  float step = blockStep(texelFetch(u_aux, tc, 0).x, k1.y, u_end, u_floorNext, u_top, ${f(BLOCK_LIMIT)} * shortest);
+  float stable = texelFetch(u_aux, tc, 0).x;
+  if (u_test.x > 0.0) stable = (sphIndex() & 1) == 0 ? u_test.x : u_test.y;
+  float step = blockStep(stable, k1.y, u_end, u_floorNext, u_top, ${f(BLOCK_LIMIT)} * shortest);
+  bool wakes = longest > ${f(BLOCK_LIMIT)} * step || step < k1.y || u_test.z > 0.0;
   o_kick0 = texelFetch(u_vel, tc, 0);
-  o_kick1 = vec4(u_end - u_rebase, step, step, longest > ${f(BLOCK_LIMIT)} * step ? ${f(WAKER)} : ${f(NOT_WOKEN)});
+  o_kick1 = vec4(u_end - u_rebase, step, step, wakes ? ${f(WAKER)} : ${f(NOT_WOKEN)});
 }
 `;
 
 /**
  * 10. The wake (Saitoh and Makino 2009, section 2: a particle, when integrated, sends its new step
  * to its neighbours, and one whose step is more than BLOCK_LIMIT times longer shortens it): each
- * particle not kicked at this tick looks at the wakers (the list of pass 4 made again in mode 1)
- * and, when one inside either kernel has a step more than BLOCK_LIMIT times shorter than its own,
- * cuts its step to end at blockWakeEnd. Its drift is corrected at the start of the next substep.
+ * particle looks at the wakers (the list of pass 4 made again in mode 1) and, when one inside
+ * either kernel has a step more than BLOCK_LIMIT times shorter than its own, cuts its step to end
+ * at blockWakeEnd. A particle not kicked at this tick has its drift corrected at the start of the
+ * next substep (w = u_end; z keeps the step its drift used, also when an earlier round woke it).
+ * Rev 5 (review finding 5): a particle kicked at this tick is cut too (its new step starts now, so
+ * it stays a power of two) and becomes a waker for the next round; the pass runs BLOCK_WAKE_ROUNDS
+ * times, also at the end of a block (u_end and u_kicked are then 0, the rebased start).
  */
 export const BLOCK_WAKE_FRAG = `${HEAD}
 ${SPH_COMMON}
@@ -511,7 +523,7 @@ void main() {
   vec4 k1 = texelFetch(u_kick1, tc, 0);
   o_kick0 = texelFetch(u_kick0, tc, 0);
   o_kick1 = k1;
-  if (!(pa.w > 0.0) || k1.x == u_kicked) return;
+  if (!(pa.w > 0.0)) return;
   int total = int(texelFetch(u_wakers, ivec2(0, 0), 0).z);
   float nearest = BLOCK_BIG;
   for (int j = 0; j < SPH_N; j++) {
@@ -526,7 +538,9 @@ void main() {
   }
   if (!(nearest < BLOCK_BIG)) return;
   float wake = blockWakeEnd(k1.x, k1.y, u_end, nearest);
-  if (wake < k1.x + k1.y) o_kick1 = vec4(k1.x, wake - k1.x, k1.y, u_end);
+  if (!(wake < k1.x + k1.y)) return;
+  if (k1.x == u_kicked) o_kick1 = vec4(k1.x, wake - k1.x, wake - k1.x, ${f(WAKER)});
+  else o_kick1 = vec4(k1.x, wake - k1.x, k1.w == u_end ? k1.z : k1.y, u_end);
 }
 `;
 

@@ -443,6 +443,22 @@ describe('SimCore: edits', () => {
     expect(vecOf(snap, 0, OFF_CHI)[1]).toBeCloseTo(12 / 121, 14);
     expect(vecOf(snap, 0, OFF_CHI)[2]).toBeCloseTo(50 / 121, 14);
   });
+
+  it('feeds a hole negative energy from its ergosphere, as the point-body capture does, but never more than the hole (T22 Rev 5)', () => {
+    // The gas's swallowed energy has its sign (src/sph/reduce.ts, review finding 4): a particle of
+    // 1e-6 with E = -0.4484314 and L_z = -4.550150 per unit rest mass (chi 0.99, (1.5, 0, 0),
+    // v = (-0.5, 0, 0)) lowers the mass and the spin of a unit hole (Penrose 1969; Christodoulou 1970).
+    const core = coreWith(sceneOf([hole('h', 1, [0, 0, 0], [0, 0, 0], [0, 0, 0.99])]));
+    core.handle({ type: 'accrete', holeId: 'h', mass: -4.484314e-7, angMom: [0, 0, -4.550150e-6] });
+    let snap = core.snapshot();
+    expect(snap.events).toEqual([]);
+    expect(numOf(snap, 0, OFF_MASS)).toBeCloseTo(1 - 4.484314e-7, 15);
+    expect(vecOf(snap, 0, OFF_CHI)[2]).toBeCloseTo((0.99 - 4.550150e-6) / (1 - 4.484314e-7) ** 2, 12);
+    core.handle({ type: 'accrete', holeId: 'h', mass: -2, angMom: [0, 0, 0] });
+    snap = core.snapshot();
+    expect(snap.events[0]).toMatchObject({ type: 'refused' });
+    expect(numOf(snap, 0, OFF_MASS)).toBeCloseTo(1 - 4.484314e-7, 15);
+  });
 });
 
 describe('SimCore: export', () => {

@@ -3,7 +3,9 @@
 // the fluid's self-test; the comparison of whole runs with and without block steps is on the dev
 // page (plans/T22-gpu-fluid.md, Rev 4).
 import { describe, expect, it } from 'vitest';
-import { BLOCK_LEVELS, BLOCK_LIMIT, BLOCK_SPAN_MAX, BLOCK_SPLIT_LOG2_MAX, BLOCK_SPLIT_SPREAD, activeByLevel, blockSplitLog2, blockStep, blockWakeEnd, createBlockClock, onGrid, pow2Floor, type BlockTick } from '../../src/sph/blocks';
+import { BLOCK_LEVELS, BLOCK_LIMIT, BLOCK_SPAN_MAX, BLOCK_SPLIT_LOG2_MAX, BLOCK_SPLIT_SPREAD, activeByLevel, blockSplitLog2, blockStep, blockWakeEnd, blockSelect, createBlockClock, fitTick, onGrid, pow2Floor, roomFloor, type BlockParticle, type BlockTick } from '../../src/sph/blocks';
+import { R_SUN_M, SIM_LENGTH_M, SIM_TIME_S } from '../../src/contracts/units';
+import { createClock } from '../../src/state/time';
 
 describe('pow2Floor and onGrid', () => {
   it('rounds down to a power of two, exactly at powers of two', () => {
@@ -117,5 +119,137 @@ describe('activeByLevel', () => {
     const levels = activeByLevel(stable, (i) => stable[i]! > 0, 1, 3);
     // Steps 1, 1, 2, 4 and 8 (the last capped at level 3); NaN is dead.
     expect(levels).toEqual([2, 3, 4, 5]);
+  });
+});
+
+describe('the gas at a low warp (Rev 5, review finding 3)', () => {
+  // The app's clock (src/state/time.ts) asks for at most 0.1 wall seconds times the warp beyond
+  // what the worker reached, and the worker is held to the gas (src/app/boot.ts). A Sun-like star
+  // (texture unit: one solar radius) whose finest stable step is about 2.3 s gets a block whose
+  // finest legal tick is top / 2^22 = 2.3 s / 1024, about 2.27 ms of gas time; at a warp of 1e-6
+  // the lead is 1e-7 s. This drives the three of them together, frame by frame, as boot.ts does.
+  const SUN_UNIT = R_SUN_M / SIM_LENGTH_M;
+  const floor = pow2Floor(2.32 / SIM_TIME_S / SUN_UNIT);
+
+  function run(warps: { warp: number; frames: number }[], t0 = 0): { times: number[] } {
+    const appClock = createClock();
+    appClock.reset(t0);
+    const clock = createBlockClock();
+    clock.start(floor);
+    let gas = t0;
+    let reached = t0;
+    const times: number[] = [];
+    for (const { warp, frames } of warps) {
+      for (let f = 0; f < frames; f++) {
+        const want = appClock.target(1 / 60, reached, false, warp);
+        for (let n = 0; n < 64; n++) {
+          const fit = fitTick(clock, floor, (want - gas) / SUN_UNIT, roomFloor(gas, SUN_UNIT));
+          if (fit.kind === 'tick') {
+            gas += fit.tick.dt * SUN_UNIT;
+            clock.commit(fit.tick);
+          } else if (fit.kind === 'sync') {
+            // fluid.ts: one global substep to the moment, then a new block from there.
+            gas += fit.dt * SUN_UNIT;
+            clock.start(floor);
+            break;
+          } else break;
+        }
+        reached = Math.min(want, Math.max(reached, gas));
+        times.push(reached);
+      }
+    }
+    return { times };
+  }
+
+  it('keeps moving when the warp is lowered to 1e-6 while gas is active', () => {
+    const { times } = run([{ warp: 2000, frames: 120 }, { warp: 1e-6, frames: 600 }]);
+    const atSwitch = times[119]!;
+    expect(atSwitch).toBeGreaterThan(0);
+    const end = times[times.length - 1]!;
+    // 600 frames of 1/60 s at 1e-6: 1e-5 simulated seconds.
+    expect((end - atSwitch) * SIM_TIME_S).toBeGreaterThan(0.5e-5);
+    expect((end - atSwitch) * SIM_TIME_S).toBeLessThan(2e-5);
+  });
+
+  it('keeps moving at 1e-6 a week into the disruption (the clock of the gas is large: the least room must be its rounding, not 1e-9 of it)', () => {
+    // Seen in the app (tde-star-torn-apart, 5.5e5 s in): the old least room, 1e-9 of the clock in
+    // texture time, was about 5e-7 s of gas time, more than a frame's advance at this warp.
+    const t0 = 5.5e5 / SIM_TIME_S;
+    const { times } = run([{ warp: 1e-6, frames: 600 }], t0);
+    expect((times[times.length - 1]! - t0) * SIM_TIME_S).toBeGreaterThan(0.5e-5);
+  });
+
+  it('starts at all from a low warp', () => {
+    const { times } = run([{ warp: 1e-6, frames: 600 }]);
+    expect(times[times.length - 1]! * SIM_TIME_S).toBeGreaterThan(0.5e-5);
+  });
+});
+
+describe('the steps chosen at one tick, neighbours reconciled (Rev 5, review finding 5)', () => {
+  /** A tick ending at `end` of a block long enough, finest step 1. */
+  const tickAt = (end: number, full = false): BlockTick => ({ start: end - 1, dt: 1, end, floorNext: 1, top: full ? end : 64, full, level: 0 });
+  const ratio = (a: number, b: number): number => Math.max(a, b) / Math.min(a, b);
+
+  it('keeps two neighbours kicked together within BLOCK_LIMIT (the reviewer\'s case: steps 4, stable steps 1 and 8, at 8)', () => {
+    // Both on step 4 from 4 to 8; at 8 one may take 1 and the other 8. Before Rev 5 the force pass
+    // limited each by the other's previous step (8 <= 2 x 4) and the wake skipped particles just
+    // kicked: they kept 1 and 8.
+    const ps: BlockParticle[] = [
+      { start: 4, step: 4, stable: 1, neighbours: [1] },
+      { start: 4, step: 4, stable: 8, neighbours: [0] },
+    ];
+    const got = blockSelect(ps, tickAt(8));
+    expect(got[0]).toEqual({ start: 8, step: 1 });
+    expect(got[1]!.start).toBe(8);
+    expect(ratio(got[0]!.step, got[1]!.step)).toBeLessThanOrEqual(BLOCK_LIMIT);
+  });
+
+  it('does so at the end of a block too, where everyone is kicked', () => {
+    const ps: BlockParticle[] = [
+      { start: 56, step: 8, stable: 1, neighbours: [1] },
+      { start: 56, step: 8, stable: 64, neighbours: [0] },
+    ];
+    const got = blockSelect(ps, tickAt(64, true));
+    expect(got.map((g) => g.start)).toEqual([0, 0]);
+    expect(ratio(got[0]!.step, got[1]!.step)).toBeLessThanOrEqual(BLOCK_LIMIT);
+  });
+
+  it('keeps every pair of neighbours kicked together within BLOCK_LIMIT in chains of two hops, and within twice that in longer ones', () => {
+    let seed = 12345;
+    const rnd = (): number => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      return seed / 4294967296;
+    };
+    const worst = [0, 0];
+    for (let trial = 0; trial < 600; trial++) {
+      // A chain of three to five particles on step 8 ending at 16, each with a random stable step.
+      const n = 3 + Math.floor(rnd() * 3);
+      const links = new Set<string>();
+      for (let i = 0; i + 1 < n; i++) links.add(`${i},${i + 1}`);
+      const nb: number[][] = Array.from({ length: n }, () => []);
+      for (const l of links) {
+        const [a, b] = l.split(',').map(Number) as [number, number];
+        nb[a]!.push(b);
+        nb[b]!.push(a);
+      }
+      const ps: BlockParticle[] = nb.map((neighbours) => ({ start: 8, step: 8, stable: 2 ** Math.floor(rnd() * 5), neighbours }));
+      const got = blockSelect(ps, tickAt(16));
+      for (let i = 0; i < n; i++) for (const j of nb[i]!) worst[n === 3 ? 0 : 1] = Math.max(worst[n === 3 ? 0 : 1]!, ratio(got[i]!.step, got[j]!.step));
+    }
+    // Chains of up to two hops are reconciled within the tick (BLOCK_WAKE_ROUNDS = 2); a longer chain
+    // finishes at the next kick of the particles cut, which then wake their neighbours.
+    expect(worst[0]).toBeLessThanOrEqual(BLOCK_LIMIT);
+    expect(worst[1]).toBeLessThanOrEqual(BLOCK_LIMIT * 2);
+  });
+
+  it('still wakes a neighbour on a long step that was not kicked (Saitoh and Makino 2009)', () => {
+    const ps: BlockParticle[] = [
+      { start: 6, step: 2, stable: 1, neighbours: [1] },
+      { start: 0, step: 16, stable: 16, neighbours: [0] },
+    ];
+    const got = blockSelect(ps, tickAt(8));
+    expect(got[0]).toEqual({ start: 8, step: 1 });
+    // Cut to end at the next multiple of 2 x 1 after 8.
+    expect(got[1]).toEqual({ start: 0, step: 10 });
   });
 });

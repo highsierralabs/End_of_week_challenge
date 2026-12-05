@@ -828,7 +828,10 @@ export class SimCore {
     const w = this.world;
     const i = typeof holeId === 'string' ? w.indexOf(holeId) : -1;
     if (i < 0 || w.meta[i]!.kind !== 'blackhole') return this.refuse(`There is no black hole with the id "${String(holeId)}".`);
-    if (!(finite(mass) && mass >= 0) || !finite3(angMom)) return this.refuse('What a hole is fed must be a mass that is not negative and three numbers of angular momentum.');
+    if (!finite(mass) || !finite3(angMom)) return this.refuse('What a hole is fed must be a mass and three numbers of angular momentum.');
+    // Gas from a spinning hole's ergosphere brings negative energy (plan T22 Rev 5), as a point body
+    // can (absorb.ts, swallow): taken with its sign, but never more than the whole hole.
+    if (!(w.mass[i]! + mass > 0)) return this.refuse('That would take more energy out of the hole than its whole mass, so it was not done.');
     feed(w, i, mass, angMom);
   }
 

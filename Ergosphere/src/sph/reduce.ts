@@ -11,7 +11,8 @@
 // good to about 1e-7 of itself, not n times that. Texture units throughout (layout.ts) unless a
 // name says sim.
 import { cross, mat3MulVec, mat3Transpose, type Vec3 } from '../contracts/math';
-import { isTimelikeVelocity, momentumFromVelocity } from '../physics/kerr/index';
+import { momentumFromVelocity, properTimeRate } from '../physics/kerr/index';
+import { MIN_CAPTURE_RATE } from '../sim/core/absorb';
 import { geodesicBindingEnergy } from '../physics/nbody/index';
 import { type FluidField, type FluidHole } from './external';
 import { type FluidScale } from './layout';
@@ -49,7 +50,7 @@ export interface ReduceInput {
 export interface Tally {
   /** Rest mass of the particles. */
   rest: number;
-  /** Mass-energy the swallower gains: for a hole, each particle's rest mass times its energy at infinity. */
+  /** Mass-energy the swallower gains: for a hole, each particle's rest mass times its energy at infinity, with its sign (Rev 5: negative from the ergosphere). */
   mass: number;
   /** For a hole: angular momentum about it. For another body: linear momentum. */
   readonly vector: [number, number, number];
@@ -144,21 +145,25 @@ export function createReduceScratch(capacity: number): ReduceScratch {
  * What a hole gains from a particle that crossed its horizon at `x` (relative to the hole) with
  * velocity `v` (relative to it): the energy at infinity E = -p_t per unit rest mass and the
  * angular momentum x cross p, as the worker does for a point body (src/sim/core/absorb.ts,
- * after Bardeen, Press and Teukolsky 1972 and Thorne 1974). Where the particle's Float32 state
- * gives no usable geodesic (it is found a little inside the horizon), the rest mass and the
- * Newtonian x cross v stand in.
+ * `swallow`, after Bardeen, Press and Teukolsky 1972 and Thorne 1974). E keeps its sign (Rev 5,
+ * review finding 4): inside a spinning hole's ergosphere a future-directed timelike state can
+ * have E < 0, and swallowing it lowers the hole's mass and brings angular momentum against the
+ * spin (the Penrose process; Christodoulou 1970). Validity is the point body's: the state must be
+ * slower than light by more than MIN_CAPTURE_RATE (T02's `properTimeRate`; a Kerr-Schild
+ * coordinate velocity taken with dt > 0 is always future-directed) and its constants finite.
+ * Where the particle's Float32 state fails that, the rest mass and the Newtonian x cross v stand
+ * in, unrepaired (rescaling the velocity would invent the energy it then hands to the hole).
  */
 function swallowedBy(hole: FluidHole, x: Vec3, v: Vec3): { energy: number; angMom: Vec3 } {
   const xh = mat3MulVec(hole.rot, x);
   const vh = mat3MulVec(hole.rot, v);
   const kerr = { mass: hole.mass, a: hole.spin };
-  // Inside the horizon, or with a Float32 velocity at or past light speed, no momentum exists
-  // (T02's momentumFromVelocity returns NaN there): the fallback below takes over.
-  if (!isTimelikeVelocity(xh, vh, kerr)) return { energy: 1, angMom: cross(x, v) };
+  // At or past light speed no momentum exists (T02's momentumFromVelocity returns NaN there).
+  if (!(properTimeRate(xh, vh, kerr) > MIN_CAPTURE_RATE)) return { energy: 1, angMom: cross(x, v) };
   const p = momentumFromVelocity(xh, vh, kerr);
   const energy = -p[0];
   const l = mat3MulVec(mat3Transpose(hole.rot), cross(xh, [p[1], p[2], p[3]]));
-  if (energy > 0 && energy < 4 && Number.isFinite(energy) && Number.isFinite(l[0] + l[1] + l[2])) return { energy, angMom: l };
+  if (Number.isFinite(energy) && Number.isFinite(l[0] + l[1] + l[2])) return { energy, angMom: l };
   return { energy: 1, angMom: cross(x, v) };
 }
 

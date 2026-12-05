@@ -138,6 +138,21 @@ describe('the frame clock', () => {
     expect(target).toBeLessThanOrEqual(1000 + MAX_FRAME_S * simRate(1));
   });
 
+  it('keeps moving after the warp is lowered while an advance asked at the old warp is still on its way (T22 Rev 5)', () => {
+    // Seen in the app: at a warp of 1e5 the clock asked for U; the visitor lowered the warp to
+    // 1e-6 before the answer came back, which shrank the clock's target to the old time plus a
+    // tenth of a second at the new warp; then the world arrived at U, far ahead of the target,
+    // and every later request (target + 1.7e-8 s a frame) was behind the world: time stood still.
+    const clock = createClock();
+    clock.reset(0);
+    const asked = clock.target(FRAME, 0, false, 1e5);
+    clock.target(FRAME, 0, false, 1e-6);
+    let world = asked;
+    for (let i = 0; i < 600; i++) world = Math.max(world, clock.target(FRAME, world, false, 1e-6));
+    // 600 frames of 1/60 s at 1e-6: 1e-5 simulated seconds.
+    expect((world - asked) * SIM_TIME_S).toBeCloseTo(1e-5, 7);
+  });
+
   it('is not thrown forward by a stale snapshot after an undo to an earlier time', () => {
     const clock = createClock();
     clock.reset(0);

@@ -145,7 +145,9 @@ export function createTdeDriver(fluid: Fluid, send: (command: SimCommand) => voi
       }
       const reports = fluid.reports();
       if (reports.length > 0) {
-        for (const r of reports) for (const a of r.accreted) if (a.mass > 0) send({ type: 'accrete', holeId: a.holeId, mass: a.mass, angMom: a.angMom });
+        // The hole takes the swallowed gas's energy at infinity with its sign (Rev 5: negative from a
+        // spinning hole's ergosphere lowers its mass, as the point-body capture does).
+        for (const r of reports) for (const a of r.accreted) if (a.mass !== 0 && Number.isFinite(a.mass)) send({ type: 'accrete', holeId: a.holeId, mass: a.mass, angMom: a.angMom });
         const payload: TdePayload = { kind: 'pools', scene: scene ?? -1, reports };
         send({ type: 'report', system: TDE_SYSTEM_ID, payload });
       }

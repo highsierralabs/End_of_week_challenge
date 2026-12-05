@@ -570,16 +570,20 @@ async function checkShare(params: Params): Promise<Result> {
   const h = { mass: holeMass, chi: [0, 0, 0] as Vec3, pos: [0, 0, 0] as Vec3, vel: [0, 0, 0] as Vec3 };
   const bodies: Body[] = [hole(holeMass)];
   const starts: number[] = [];
+  // Rev 5: `together=1` throws the first star early and the rest together, each asking for
+  // `ask` particles (default 4,096), so that all their requests are queued before one readback (review finding 1).
+  const together = Number(params.together ?? 0) === 1;
+  const ask = Number(params.ask ?? 4096);
   for (let k = 0; k < stars; k++) {
     const angle = (2 * Math.PI * k) / stars;
-    const start = 3.3 + 1.6 * k;
+    const start = together ? (k === 0 ? 3.3 : 4.9) : 3.3 + 1.6 * k;
     starts.push(start);
     const s = parabolicApproach(h, start * tidal, tidal, [Math.cos(angle), Math.sin(angle), 0.1 * k], [-Math.sin(angle), Math.cos(angle), 0]);
     if (!s) throw new Error(`No orbit for star ${k}.`);
     bodies.push(star(`s${k}`, s.pos, s.vel, 1.5));
   }
   // Every star asks for the whole pool, as one thrown into a scene with no other star would.
-  const rig = makeRig(count, bodies, true, blocksOf(params), () => count);
+  const rig = makeRig(count, bodies, true, blocksOf(params), (_s, id) => (together && id !== 's0' ? ask : count));
   const tEnd = ((Math.SQRT2 / 3) * Math.max(...starts) ** 1.5 + after) * td;
   let most = 0;
   const seen = new Map<string, PoolView>();
@@ -613,8 +617,33 @@ async function checkShare(params: Params): Promise<Result> {
   return result;
 }
 
+/**
+ * Rev 5: the wake pass at its worst. A star of `count` particles (default 16,384) on per-particle
+ * steps; one tick that kicks every particle with every one flagged a waker, so that each
+ * fragment of the wake pass scans the whole pool. The last wake draw is timed by the CPU between
+ * two waits for the GPU (an upper bound); `repeat` times, the largest kept. The plan's limit for one
+ * draw is about 50 ms (AGENTS.md, the GPU watchdog).
+ */
+async function checkWake(params: Params): Promise<Result> {
+  const count = Number(params.count ?? 16384);
+  const repeat = Number(params.repeat ?? 5);
+  const times: number[] = [];
+  for (let k = 0; k < repeat; k++) {
+    const fluid = createFluid(gfx, { fluidParticles: count }, { condenseCores: false, blockSteps: true });
+    const empty = snapshotOf(0, []);
+    fluid.resolve({ id: 'star', anchorId: 'none', polytrope: 1.5, mass: 1, radius: SUN_RADIUS, pos: [0, 0, 0], vel: [0, 0, 0], temperature: null, count }, sampleStar(1.5, count, 3 + k));
+    fluid.substepExact(empty, 0);
+    const td = dynamicalTime(1, SUN_RADIUS);
+    const got = await fluid.blockScriptExact(empty, 1e-3 * td, (tick) => (tick < 1 ? [1e-3 * td, 1e-3 * td, true] : null));
+    if (got) times.push(got.wakeMs);
+    fluid.dispose();
+  }
+  const worst = Math.max(...times);
+  return { pass: times.length === repeat && worst < 50, particles: count, wakeMs: times.map((t) => fix(t, 3)), worstMs: fix(worst, 3), limitMs: 50 };
+}
+
 const CHECKS: Record<string, (params: Params) => Promise<Result>> = {
-  compare: checkCompare, share: checkShare,
+  compare: checkCompare, share: checkShare, wake: checkWake,
   selftest: checkSelfTest, lone: checkLone, disrupt: checkDisrupt, partial: checkPartial, plunge: checkPlunge, swallow: checkSwallow, spin: checkSpin, multi: checkMulti, perf: checkPerf, soak: checkSoak,
 };
 

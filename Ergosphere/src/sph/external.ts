@@ -95,3 +95,17 @@ export function sphExternalAccel(x: Vec3, v: Vec3, field: FluidField, geodesicMa
   }
   return { acc: [ax, ay, az], dtOrbit };
 }
+
+/**
+ * The ids of bodies whose mass the gas holds as particles: the field leaves them out, so that the
+ * gas does not feel itself twice (a ghost follows its gas and is not drawn). Rev 5 (review
+ * finding 6): a pool whose core has been made a star again (`condensed`) holds only the debris;
+ * the star is a point once more, so it must pull on that debris and take what falls on it, and
+ * its id is left out only while some other pool or a waiting body still stands for it.
+ */
+export function gasBodyIds(pools: readonly { readonly bodyId: string; readonly condensed: boolean }[], pending: readonly string[]): Set<string> {
+  const ids = new Set<string>();
+  for (const p of pools) if (!p.condensed) ids.add(p.bodyId);
+  for (const id of pending) ids.add(id);
+  return ids;
+}

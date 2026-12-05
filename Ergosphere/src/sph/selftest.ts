@@ -16,7 +16,7 @@ import { type Body } from '../contracts/scene';
 import { R_SUN_M, SIM_LENGTH_M } from '../contracts/units';
 import { type Gfx } from '../gfx/index';
 import { createSphState, sampleStar, smoothingLengthStep, sphAccelerations, sphTimeStep, type ParticleSet } from '../physics/tidal/index';
-import { blockSplitLog2, blockStep, blockWakeEnd } from './blocks';
+import { BLOCK_LIMIT, blockSplitLog2, blockStep, blockWakeEnd } from './blocks';
 import { BLOCK_SELF_TEST } from './blocks.glsl';
 import { sphExternalAccel } from './external';
 import { createFluid, type FluidDump } from './fluid';
@@ -294,6 +294,47 @@ export async function runFluidSelfTest(gfx: Gfx, count = 2048): Promise<FluidSel
       if (out[4 * k] !== step || out[4 * k + 1] !== wake || out[4 * k + 2] !== split) wrong++;
     });
     rows.push({ name: 'block steps: blockStep, blockWakeEnd and blockSplitLog2 against blocks.ts (cases that differ)', worst: wrong, tolerance: 0, pass: wrong === 0 });
+  }
+
+  // Case 6 (Rev 5, review finding 5): the steps chosen when neighbours are kicked together. Every
+  // particle is brought to a step of 4 ticks ending at tick 8; there even texels take a stable step
+  // of 1 tick and odd ones 8 (the step pass's check-only override). Before Rev 5 neighbours kept 1
+  // and 8; now no two neighbours (inside either's kernel, 2 max(h_a, h_b)) kicked at tick 8 may
+  // differ by more than BLOCK_LIMIT, as blocks.ts's blockSelect does on the CPU.
+  {
+    const empty = snapshotOf(0, []);
+    const fluid = createFluid(gfx, { fluidParticles: count }, { condenseCores: false, blockSteps: true });
+    fluid.resolve({ id: 'star', anchorId: 'none', polytrope: 1.5, mass: 1, radius: SUN_RADIUS, pos: [0, 0, 0], vel: [0, 0, 0], temperature: null, count }, set);
+    fluid.substepExact(empty, 0);
+    const scale = fluid.scale;
+    const first = await fluid.debugRead();
+    if (!scale || !first) throw new Error('The fluid self-test could not read its particles back.');
+    let stable = Infinity;
+    for (let i = 0; i < count; i++) if (first.pos[4 * i + 3]! > 0) stable = Math.min(stable, first.aux[4 * i]!);
+    const tick = 2 ** Math.floor(Math.log2(0.25 * stable)) * scale.unit;
+    const got = await fluid.blockScriptExact(empty, tick, (k) => (k < 7 ? [4 * tick, 4 * tick, false] : k === 7 ? [tick, 8 * tick, false] : null));
+    const dump = await fluid.debugRead();
+    if (!got || !dump) throw new Error('The fluid self-test could not run its block ticks.');
+    let worst = 0;
+    let pairs = 0;
+    const at = 8 * tick;
+    const kicked: number[] = [];
+    for (let i = 0; i < count; i++) if (dump.pos[4 * i + 3]! > 0 && Math.abs(got.start[i]! - at) <= 1e-6 * at) kicked.push(i);
+    for (const i of kicked) {
+      for (const j of kicked) {
+        if (j <= i) continue;
+        const dx = dump.pos[4 * i]! - dump.pos[4 * j]!;
+        const dy = dump.pos[4 * i + 1]! - dump.pos[4 * j + 1]!;
+        const dz = dump.pos[4 * i + 2]! - dump.pos[4 * j + 2]!;
+        const reach = 2 * Math.max(dump.pos[4 * i + 3]!, dump.pos[4 * j + 3]!);
+        if (dx * dx + dy * dy + dz * dz >= reach * reach) continue;
+        pairs++;
+        worst = Math.max(worst, Math.max(got.step[i]!, got.step[j]!) / Math.min(got.step[i]!, got.step[j]!));
+      }
+    }
+    const ok = kicked.length === count && pairs > 0 && worst <= BLOCK_LIMIT * (1 + 1e-6);
+    rows.push({ name: `block steps: neighbours kicked together, largest ratio of their next steps (${pairs} pairs, limit ${BLOCK_LIMIT})`, worst, tolerance: BLOCK_LIMIT, pass: ok });
+    fluid.dispose();
   }
 
   return { pass: rows.every((r) => r.pass), particles: count, rows };

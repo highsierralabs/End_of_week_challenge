@@ -347,6 +347,69 @@ eccentricity under 0.3.
   - Dev page: `compare` (block against global, lone star and beta = 1), `share` (three stars each
     asking for the whole pool at a hole of 4e6), `blocks=0|1` on the other checks.
 
+- **Rev 5 (2026-12-05): fixes from Codex's review of the GPU fluid, and the fed disk's edge.** Done by a
+  build-out agent. Each finding has a test written first and seen failing (the extracted functions were
+  first written with the Rev 4 behaviour, run red, then fixed).
+  1. *Pool sharing kept half the mass* (HIGH). Three newcomers queued before one readback took a
+     16,384-particle star straight to 4,096, and the resize kept every other particle with twice the
+     mass: half the star vanished uncounted, and alternating +-0.01 c velocities left +0.005 solar
+     masses times c. Now `src/sph/share.ts`: `planRoom` (the old `planHalving`, pure) and
+     `coarsenPool`, which cuts the live particles into `target` groups of close neighbours (a k-d
+     split, sizes differing by at most one, whatever the factor), each becoming one particle at the
+     group's centre of mass with its mean velocity, its mean internal energy plus the kinetic energy of
+     the motion inside the group, and h' = (mean h^3 m'/m)^(1/3); every particle weighs live mass over
+     kept; one uniform shift of velocity and position and one uniform change of u put momentum, centre
+     of mass and kinetic plus thermal energy back on the true totals. Test `tests/sph/share.test.ts`:
+     before 0.5 solar masses kept, momentum 0.0050, energy off by 0.50 of itself; after mass 1 to
+     1e-12, momentum under 1e-9, energy to 1e-5, also with 14,043 live particles (groups of 3 and 4).
+     GPU (dev page `share`, `together=1&stars=4`: a star, then three asking 4,096 queued together):
+     16,384 to 4,096 particles of 1/4,096 each, four pools, every mass budget exact, nothing lost.
+  3. *Stall at low warp* (HIGH). Two causes, both fixed. (a) The block clock refuses a tick under
+     top/2^22 and the gas then waited for good: `fitTick` (`blocks.ts`) now answers `sync` when no
+     legal tick fits, and `fluid.step` takes one global substep of the whole room (everyone kicked)
+     and starts a new block (`Work.sync`, `stats.blocks.syncs`); the least room worth a step is now 8
+     units in the last place of the gas's clock (`roomFloor`), not 1e-9 of it (5e-7 s a week in,
+     more than a frame's advance at 1e-6). (b) Found in the app: an advance asked at the old warp and
+     answered after the warp was lowered left the world ahead of the app's clock, and every later
+     request fell behind it (T13 Rev 5). Tests: `tests/sph/blocks.test.ts` drives T13's clock, the
+     block clock and the worker's hold together (warp 2,000 then 1e-6; 1e-6 from the start; 1e-6 a
+     week in): before 0 s of simulated time in 600 frames, after 1e-5 s (the warp). In the app
+     (`tde-star-torn-apart`, warp lowered from 1e5 to 1e-6 with the gas active): before, 0 s in 20 s
+     of wall time; after, 9.9e-6 s in 10 s, one synchronising substep a frame.
+  4. *Signed energy at a Kerr horizon* (MEDIUM). `reduce.ts`'s `swallowedBy` kept E only in (0, 4) and
+     otherwise handed the hole the rest mass and Newtonian L. It now applies the point body's rule
+     (absorb.ts, T08 Rev 4): valid when `properTimeRate` > MIN_CAPTURE_RATE and the constants are
+     finite, E with its sign. Reports carry `rest` beside the signed `mass` (`TdePoolReport.accreted`);
+     the driver sends any non-zero finite `mass`; T08's `accrete` takes a negative one unless it would
+     leave the hole massless (T08 Rev 6); the fed disk counts `rest`. The reviewer's case (chi 0.99,
+     (1.5, 0, 0), v (-0.5, 0, 0), 1e-6): before dM +1e-6, dJz 0; after dM -4.484314e-7, dJz
+     -4.550150e-6 (tests in `reduce`, `driver`, `tde/system` and T08's `core` tests).
+  5. *Neighbours kicked together 8 steps apart* (MEDIUM). The step pass flags a particle a waker also
+     when its own step fell; the wake pass now cuts particles kicked at the same tick too (their new
+     step starts now, so it stays a power of two, and they become wakers), runs BLOCK_WAKE_ROUNDS = 2
+     rounds, and runs at a block's end as well (rebased time 0). `blockSelect` in `blocks.ts` is the
+     TypeScript selector of passes 9 and 10. Tests: the reviewer's case (steps 4 at 8, stable 1 and
+     8): before 1 and 8, after 1 and 2; the same at a block's end; random chains: within 2 over two
+     hops, within 4 over four (a longer chain finishes at the next kicks). GPU self-test case 6
+     (2,048 particles brought to step 4, then stable 1 for even texels and 8 for odd, 71,297
+     neighbour pairs): largest ratio 8 with the wake rounds off (the Rev 4 behaviour for particles
+     kicked together), 2 with them.
+  6. *A surviving core lost its pull* (MEDIUM). The field left out every pool's `bodyId`; a condensed
+     pool now stands for its body no more (`gasBodyIds` in `external.ts`), so the star, a point again
+     once the worker releases it, pulls on its debris and takes what falls on it (it is in the body
+     slots, which are also the absorption slots). Test `tests/sph/gasbodies.test.ts`.
+  - *The wake pass's worst draw* (dev page `wake`: 16,384 particles, one tick that kicks everyone with
+    every particle a waker, the draw timed by the CPU between two waits for the GPU, five runs): 3.9,
+    3.9, 9.5, 8.1, 12.8 ms (others sharing the GPU); limit 50. Not tiled.
+  - *The fed disk's edge* (orchestrator's request): observed in this build at 14.1 M = 2 r_p (not 40 M),
+    i.e. on the ring itself (13 M), covering it at the default camera. Now FED_DISK_RING_SHARE = 0.65 of
+    the ring, at least FED_DISK_MIN_M = 8 M: 9.2 M in `tde-tight-orbit`, the red ring visible outside
+    the disk (screenshots `shots/t22r5/disk-before-100s.png`, `disk-after-100s.png`, not tracked).
+  - New check-only API: `Fluid.blockScriptExact`; the step pass's `u_test` uniform (zero in the app).
+  - Seen, not established: in two `tde-tight-orbit` runs the circular share reached 0.4 to 0.5 at 5.9 h
+    of gas time, against 6.3 to 6.8 h in Rev 4's block runs and 5.7 to 6.0 h in its global runs. The
+    reconciled limiter is a candidate for Rev 4's unresolved delay; two runs do not show it.
+
 ## Decision log
 
 - 2026-12-04. All-pairs sums first: exact self-gravity, no sort, no domain, nothing subtle.
@@ -491,3 +554,16 @@ eccentricity under 0.3.
   geodesic acceleration of a superluminal particle is meaningless and the error spread through its
   neighbours. No timelike geodesic outside the horizon has a Kerr-Schild coordinate speed of 1
   (ingoing light has exactly 1), so the guard touches nothing physical.
+- 2026-12-05. Rev 5: a pool is coarsened by merging close neighbours, not by keeping a subset. Keeping
+  one particle in k cannot keep the mass with one particle mass per pool unless the survivors weigh k
+  times more, and then their velocities are a sample, not the groups' (the momentum the reviewer saw).
+  Merging keeps mass exactly and momentum, centre of mass and kinetic plus thermal energy through the
+  final uniform corrections; the self-gravity inside a group is the one thing lost (said in the notes).
+- 2026-12-05. Rev 5: when no legal tick fits before the moment the gas may not pass, one global substep
+  of the whole room, not a finer block: a block's ticks are dyadic and exact in Float32 only down to
+  top/2^22, and a frame's advance at the lowest warp is far below any useful block. The global passes
+  are the reference the block passes are held to, and a new block starts after them.
+- 2026-12-05. Rev 5: two wake rounds per tick, not until convergence: each round is four draws, and
+  without a readback the CPU cannot know when nothing changed. A chain of cuts longer than two hops
+  is finished when the cut particles are next kicked (they then see neighbours on longer steps and
+  wake them), which is Saitoh and Makino's own propagation.

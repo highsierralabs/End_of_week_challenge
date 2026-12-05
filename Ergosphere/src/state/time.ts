@@ -67,11 +67,14 @@ export function createClock(): Clock {
   let stepPending = false;
   /** While paused after a step, the time that step asked for: the world may still be on its way there. */
   let stepTarget = -Infinity;
+  /** The latest time asked for since the scene was loaded: the world may be on its way there (T22 Rev 5). */
+  let asked = 0;
 
   return {
     reset(t) {
       loadT = Number.isFinite(t) ? t : 0;
       target = loadT;
+      asked = loadT;
       stepPending = false;
       stepTarget = -Infinity;
     },
@@ -90,14 +93,21 @@ export function createClock(): Clock {
           target += STEP_WALL_S * rate;
           stepTarget = target;
         }
+        asked = Math.max(asked, target);
         return target;
       }
       stepPending = false;
       stepTarget = -Infinity;
       const dt = Number.isFinite(frameDt) ? Math.min(Math.max(frameDt, 0), MAX_FRAME_S) : 0;
       // The lead over what the worker reached is capped too, so a worker that cannot keep up
-      // builds no debt: lowering the warp or pausing takes effect at once.
-      target = Math.min(target + dt * rate, base + MAX_FRAME_S * rate);
+      // builds no debt: lowering the warp or pausing takes effect at once. A world ahead of the
+      // clock that this clock asked for (an advance sent at the old warp, answered after the warp
+      // was lowered) is where counting goes on from: otherwise every later request falls behind
+      // the world and time stands still (T22 Rev 5, review finding 3). A snapshot later than
+      // anything asked since the load is stale and is still not followed (see the note at the top).
+      const from = reached !== null && Number.isFinite(reached) && reached > target && reached <= asked ? reached : target;
+      target = Math.min(from + dt * rate, base + MAX_FRAME_S * rate);
+      asked = Math.max(asked, target);
       return target;
     },
   };

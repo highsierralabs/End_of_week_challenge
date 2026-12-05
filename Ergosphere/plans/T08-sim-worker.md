@@ -289,3 +289,12 @@ After `rates.toSystems()` in `afterStep`, the spins the integrator advanced (the
 extra state is `world.chi`) are recorded as seen, so they are not taken for an edit that resets
 the integrator every step. Spin edits by commands, the merger's remnant spin and absorption are
 still detected.
+
+## Rev 6 (2026-12-05, T22 Rev 5's agent, review finding 4)
+
+`accrete` takes a negative mass: gas from a spinning hole's ergosphere brings negative energy at
+infinity, as a point body can since Rev 4. It is refused, with a `refused` event, only when it would
+leave the hole with no mass (`core.ts`, `accrete`); a non-finite mass or angular momentum is refused as
+before. Test: `tests/sim/core/core.test.ts`, "feeds a hole negative energy from its ergosphere"
+(chi 0.99, dM -4.484314e-7, dJz -4.550150e-6; a mass of -2 on a hole of 1 refused). Seen failing
+before the change (the old check refused any negative mass).

@@ -91,6 +91,15 @@ describe('the driver', () => {
     expect(sent[1]!.type).toBe('report');
   });
 
+  it('passes negative energy swallowed from the ergosphere on as it is (Rev 5, review finding 4)', () => {
+    const { fluid, queue } = stub();
+    const sent: SimCommand[] = [];
+    const driver = createTdeDriver(fluid, (c) => sent.push(c));
+    queue.push({ poolId: 'star', t: 1, accreted: [{ holeId: 'hole', mass: -4.484314e-7, angMom: [0, 0, -4.55015e-6], rest: 1e-6 }], bound: 0.5, unbound: 0.49, com: [0, 0, 0], comVel: [0, 0, 0], retired: false, absorbed: [], condensed: null, coreMass: 0 });
+    driver.frame(withExtra(1, [], { scene: 1, encounters: [], resolving: [], fluid: true, heard: true }), 10);
+    expect(sent[0]).toEqual({ type: 'accrete', holeId: 'hole', mass: -4.484314e-7, angMom: [0, 0, -4.55015e-6] });
+  });
+
   it('forgets the gas when the scene number of the worker changes, and tags its reports with the number', () => {
     const { fluid, resets, queue } = stub();
     const sent: SimCommand[] = [];

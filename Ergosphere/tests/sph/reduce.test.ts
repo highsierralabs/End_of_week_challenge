@@ -101,6 +101,40 @@ describe('a readback of one pool about a hole', () => {
   });
 });
 
+describe('gas that crosses the horizon of a spinning hole (Rev 5, review finding 4)', () => {
+  // The reviewer's case: a unit hole with chi = 0.99 along z, a particle of 1e-6 at (1.5, 0, 0)
+  // (Kerr-Schild Cartesian, inside the ergosphere) moving at (-0.5, 0, 0). Its conserved energy
+  // per unit rest mass is E = -p_t = -0.4484314 and L_z = (x cross p)_z = -4.550150: a
+  // future-directed timelike state with negative energy (the Penrose process; Bardeen, Press and
+  // Teukolsky 1972, section II; Christodoulou 1970). The point-body capture (src/sim/core/absorb.ts,
+  // T08 Rev 4) hands the hole exactly dM = E dm and dJ = L dm with their signs; the gas must too.
+  const unit = fluidScale(1, 1);
+  const frame = holeFrame({ mass: 1, chi: [0, 0, 0.99], pos: [0, 0, 0], vel: [0, 0, 0] });
+  const spinning: FluidHole = { id: 'hole', pos: [0, 0, 0], vel: [0, 0, 0], mass: 1, spin: frame.hole.a, rot: frame.rot, massSim: 1 };
+  const pool: ReducePool = { first: 0, count: 1, particleMass: 1e-6, particleMassSim: 1e-6, holeSlot: 0, geodesicMask: 1 };
+
+  it('hands the hole the signed energy and the angular momentum, and keeps the rest mass apart', () => {
+    const input = texels([[1.5, 0, 0, -1, -0.5, 0, 0, 0, 0, 0]]);
+    const scratch = createReduceScratch(1);
+    scratch.seenAlive.fill(1);
+    const sums = [createPoolSums(MAX_HOLES, SPH_MAX_BODIES)];
+    reducePools(input, [pool], field(spinning), unit, scratch, sums);
+    const t = sums[0]!.byHole[0]!;
+    expect(t.rest).toBe(1e-6);
+    expect(t.mass).toBeCloseTo(-4.484314e-7, 12);
+    expect(t.vector[2]).toBeCloseTo(-4.550150e-6, 11);
+  });
+
+  it('still falls back to the rest mass for a state at or past light speed', () => {
+    const input = texels([[1.5, 0, 0, -1, -0.99, 0.5, 0, 0, 0, 0]]);
+    const scratch = createReduceScratch(1);
+    scratch.seenAlive.fill(1);
+    const sums = [createPoolSums(MAX_HOLES, SPH_MAX_BODIES)];
+    reducePools(input, [pool], field(spinning), unit, scratch, sums);
+    expect(sums[0]!.byHole[0]!.mass).toBe(1e-6);
+  });
+});
+
 describe('the self-bound core', () => {
   it('is a ball of gas whose kinetic and thermal energy is less than its depth in the potential, and not the gas streaming past', () => {
     const n = 200;

@@ -52,6 +52,14 @@ export const FEED_OFF = 0.003;
 export const FEED_STEP = 1.1;
 /** The display temperature of a disk the gas made (the editor's default for a new disk is about this; a display choice, not physics). */
 export const FED_DISK_KELVIN = 6500;
+/**
+ * A disk the gas made ends at this share of the ring the gas settles into (about twice the closest
+ * approach, `Feed.ring`), never inside FED_DISK_MIN_M gravitational radii: the disk stands for the
+ * gas that has left the ring and spirals in, so the ring stays visible outside it (Rev 5; before,
+ * the disk reached the ring itself and covered it in tde-tight-orbit). A display choice, not physics.
+ */
+export const FED_DISK_RING_SHARE = 0.65;
+export const FED_DISK_MIN_M = 8;
 /** The largest accretion rate a scene may hold (contracts/scene.ts's validator), Eddington units. */
 const MDOT_MAX = 100;
 
@@ -311,14 +319,20 @@ function createTdeSystem(world: World): SimSystem {
       if (f.shown && mdot < FEED_STEP * f.shown.mdot && mdot > f.shown.mdot / FEED_STEP) continue;
       const disk: DiskSpec = f.own
         ? { ...f.own, mdot }
-        : { mdot, outer: Math.min(1e6, Math.max(12, f.ring / m)), displayKelvin: FED_DISK_KELVIN };
+        : { mdot, outer: Math.min(1e6, Math.max(FED_DISK_MIN_M, (FED_DISK_RING_SHARE * f.ring) / m)), displayKelvin: FED_DISK_KELVIN };
       world.meta[j] = { ...meta, disk };
       f.shown = disk;
     }
   }
 
   function applyPool(r: TdePoolReport): void {
-    for (const a of r.accreted ?? []) if (a && typeof a.holeId === 'string' && Number.isFinite(a.mass)) feed(a.holeId, a.mass, r.poolId);
+    // The disk is fed by the rest mass that fell in (Rev 5): the energy at infinity can be negative
+    // for gas from a spinning hole's ergosphere, and the hole's own mass is the accrete command's.
+    for (const a of r.accreted ?? []) {
+      if (!a || typeof a.holeId !== 'string') continue;
+      const rest = typeof a.rest === 'number' && Number.isFinite(a.rest) ? a.rest : a.mass;
+      if (Number.isFinite(rest)) feed(a.holeId, rest, r.poolId);
+    }
     for (const a of r.absorbed ?? []) {
       const i = world.indexOf(a.bodyId);
       if (i < 0 || !(a.mass > 0) || !finite3(a.momentum)) continue;
