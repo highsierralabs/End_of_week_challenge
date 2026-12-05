@@ -6,7 +6,7 @@ import { type ScenarioDef } from '../../src/contracts/scenario';
 import { createTour, SETTLE_MS } from '../../src/tour/engine';
 import { HOLE_ID, TOUR_DISK, TOUR_SCENES } from '../../src/tour/scenes';
 import { cameraTurned, STOPS, warpRaised } from '../../src/tour/stops';
-import { type TourStop } from '../../src/tour/types';
+import { type TourBranch, type TourStop } from '../../src/tour/types';
 import { fakeApp } from './fake';
 
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
@@ -199,6 +199,125 @@ describe('tour engine: state and restore', async () => {
     const narrow = fakeApp(['waves'], {});
     await createTour(narrow.app, stops, { scenarios: [], allowPanels: () => false }).start();
     expect(narrow.log.opened).toEqual([]);
+  });
+});
+
+describe('tour engine: side branches (Rev 4)', async () => {
+  const BRANCH_STOPS: readonly TourStop[] = [
+    { id: 'b0', title: 'Deeper', caption: 'c', notes: ['n'], scene: { tour: 'hole' }, hole: { spin: 0.5 }, overlays: { ergosphere: true } },
+    { id: 'b1', title: 'Needs a ship', caption: 'c', notes: ['n'], needs: ['ship'] },
+    { id: 'b2', title: 'Elsewhere', caption: 'c', notes: ['n'], scene: { scenario: 'a' } },
+    { id: 'b3', title: 'Last', caption: 'c', notes: ['n'] },
+  ];
+  const branches: TourBranch[] = [
+    { id: 'deep', title: 'Deep', offer: 'O.', from: ['s1'], stops: BRANCH_STOPS, missions: ['m'] },
+    // Offered where the build cannot show the first choice: at the first of its stops that it can.
+    { id: 'fallback', title: 'Fallback', offer: 'O.', from: ['s3', 's2'], stops: BRANCH_STOPS, missions: ['m'] },
+    // Too little of it can be shown: not offered.
+    { id: 'thin', title: 'Thin', offer: 'O.', from: ['s1'], stops: [BRANCH_STOPS[1]!, BRANCH_STOPS[3]!], missions: ['m'] },
+  ];
+
+  function branchSetup(features: readonly string[] = ['merger']) {
+    const fake = fakeApp(features, { a: sceneA, b: sceneB });
+    const tour = createTour(fake.app, STOPS_UNDER_TEST, { scenarios: defs, scenes: TOUR_SCENES, branches });
+    return { ...fake, tour };
+  }
+
+  it('offers a branch at its main stop, or the first of its stops the build shows, and not one with under two stops', async () => {
+    const t = branchSetup();
+    await t.tour.start();
+    expect(t.tour.branchesAt(1).map((b) => b.id)).toEqual(['deep']);
+    expect(t.tour.branchesAt(2).map((b) => b.id)).toEqual(['fallback']);
+    expect(t.tour.branchAvailable('thin')).toBe(false);
+    expect(t.tour.branchesAt(0)).toEqual([]);
+  });
+
+  it('walks a branch on its own order, keeping the scene its main stop had, and comes back to that stop', async () => {
+    const t = branchSetup();
+    await t.tour.start();
+    t.tour.goTo(1);
+    t.tour.enterBranch('deep');
+    expect(t.tour.state.peek()).toMatchObject({ branch: 'deep', origin: 1, index: 0, order: [0, 2, 3] });
+    // Same scene as the main stop: edited, not loaded again.
+    expect(t.log.loads).toHaveLength(1);
+    expect(t.log.edits.at(-1)!.command).toEqual({ type: 'editBody', id: HOLE_ID, patch: { chi: [0, 0, 0.5], disk: null } });
+    expect(t.app.view.peek().overlays.ergosphere).toBe(true);
+    t.tour.next();
+    expect(t.log.scenarios).toEqual(['a']);
+    t.tour.next();
+    t.tour.next();
+    expect(t.tour.state.peek()).toMatchObject({ phase: 'ended', branch: 'deep' });
+    t.tour.back();
+    expect(t.tour.state.peek()).toMatchObject({ phase: 'running', branch: 'deep', index: 3 });
+    t.tour.next();
+    t.tour.backToMain();
+    // The main stop it came from, its scene loaded again and its own state restored.
+    expect(t.tour.state.peek()).toMatchObject({ phase: 'running', branch: null, index: 1, origin: -1 });
+    expect(t.log.loads).toHaveLength(2);
+    expect(t.app.view.peek().overlays).toMatchObject({ horizon: true, ergosphere: false });
+    expect(t.tour.state.peek().order).toEqual([0, 1, 2, 4, 5, 6, 8]);
+  });
+
+  it('goes back to the main tour from the first stop of a branch', async () => {
+    const t = branchSetup();
+    await t.tour.start(2);
+    t.tour.enterBranch('fallback');
+    expect(t.tour.state.peek()).toMatchObject({ branch: 'fallback', origin: 2, index: 0 });
+    t.tour.back();
+    expect(t.tour.state.peek()).toMatchObject({ branch: null, index: 2 });
+  });
+
+  it('continues in the branch after leaving mid-branch, and at the main stop after leaving from its end card', async () => {
+    const t = branchSetup();
+    await t.tour.start();
+    t.tour.goTo(1);
+    t.tour.enterBranch('deep');
+    t.tour.next();
+    t.tour.leave();
+    expect(t.tour.state.peek()).toMatchObject({ phase: 'idle', resumeAt: 2, resumeBranch: 'deep' });
+    await t.tour.resume();
+    expect(t.tour.state.peek()).toMatchObject({ phase: 'running', branch: 'deep', index: 2, origin: 1 });
+    t.tour.next();
+    t.tour.next();
+    expect(t.tour.state.peek().phase).toBe('ended');
+    // As when the visitor goes to play the branch's mission.
+    t.tour.leave();
+    expect(t.tour.state.peek()).toMatchObject({ phase: 'idle', branch: null, resumeAt: 1, resumeBranch: null });
+    await t.tour.resume();
+    expect(t.tour.state.peek()).toMatchObject({ phase: 'running', branch: null, index: 1 });
+  });
+
+  it('starts a branch from the start card, entered as if from the stop it is offered at', async () => {
+    const t = branchSetup();
+    await t.tour.start(undefined, 'deep');
+    expect(t.tour.state.peek()).toMatchObject({ phase: 'running', branch: 'deep', index: 0, origin: 1 });
+    t.tour.backToMain();
+    expect(t.tour.state.peek()).toMatchObject({ branch: null, index: 1 });
+    // A branch the build cannot show does not start.
+    const u = branchSetup();
+    await u.tour.start(undefined, 'thin');
+    expect(u.tour.state.peek().phase).toBe('idle');
+  });
+
+  it('the real branches can each be walked to the end with every feature present', async () => {
+    const fake = fakeApp(['merger', 'gw', 'probe', 'ship', 'tde', 'gas', 'waves', 'audio', 'gw.grid', 'disruption'], {});
+    const { scenarios } = await import('../../src/registry/scenarios');
+    const { BRANCHES } = await import('../../src/tour/branches');
+    const tour = createTour(fake.app, STOPS, { scenarios, branches: BRANCHES });
+    for (const b of BRANCHES) {
+      expect(tour.branchAvailable(b.id), b.id).toBe(true);
+      const origin = tour.originOf(b.id);
+      await tour.start(origin);
+      tour.enterBranch(b.id);
+      const seen: string[] = [];
+      while (tour.state.peek().phase === 'running') {
+        seen.push(b.stops[tour.state.peek().index]!.id);
+        tour.next();
+      }
+      expect(seen, b.id).toEqual(b.stops.map((s) => s.id));
+      tour.backToMain();
+      expect(tour.state.peek(), b.id).toMatchObject({ branch: null, index: origin });
+    }
   });
 });
 

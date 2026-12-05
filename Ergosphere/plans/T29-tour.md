@@ -7,7 +7,7 @@ owner: T29 builder (Claude Code subagent)
 owns:
   - src/tour/
   - tests/tour/
-depends: [T00, T10, T11, T12, T13, T14]
+depends: [T00, T10, T11, T12, T13, T14, T30]
 updated: 2026-12-05
 ---
 
@@ -155,6 +155,67 @@ between. `check:task -- T29`: 29 tests pass.
   holes after 10 s. The other stops' captions are unchanged and were not re-checked by eye.
 - Checks: `npm run check:task -- T29` PASS (4 files, 34 tests; `tests/tour/live.test.ts` new).
 
+### Rev 4: side branches, "Go deeper" (2026-12-05)
+
+Depth without a longer main tour (`BACKLOG.md` C9). The main tour keeps its 17 stops; four side
+branches are offered at the stop they deepen, each a short tour of its own on the same engine.
+
+- **Branches** (`src/tour/branches.ts`, `BRANCHES`; type `TourBranch` in `types.ts`): each names the
+  main stops it is offered at (the first one this build shows), three to five stops, and the
+  missions of T30 it offers at its end, best first.
+  - *Spin* (at "A lopsided shadow", else "Spin it up"): space dragged round and the ergosphere; the
+    D-shaped shadow (2 M and 7 M, size changing by only about 4 percent); the Penrose process; an
+    orbit dragged round (`precessing-orbit`: 67 and 11 degrees a loop); spinning pairs
+    (`merger-precession`, tipping by about 26 degrees; the hang-up, 4.5 / 3.6 / 2.4 orbits). Mission:
+    Penrose, else Make it wobble.
+  - *How we found them* (at "A real orbit that turns"): Cygnus X-1 (`known-cygnus-x-1`), S2 weighing
+    Sagittarius A* (`s-stars`), the Event Horizon Telescope's shadows (`known-m87-star`), GW150914 heard
+    (`known-gw150914`), Gaia BH3's loop on the sky (`known-gaia-bh3`). Mission: Rosette, else Ring the bell.
+  - *Time* (at "Over the horizon", else S2): the two clocks (`ship-clock-orbit`, 38 percent); times
+    grow with the mass (`ship-fall-small`: light crosses M in about 49 microseconds, 21 seconds,
+    9 hours for 10 Suns, Sagittarius A*, M87*); why a merger is quick (`gw150914`); why an inspiral is
+    slow (`merger-giants`, Hulse-Taylor's 300 million years). Mission: Slow clock, else The long fall.
+  - *Eating* (at "A star comes too close", else "Swallowed whole"): half leaves, half returns (41 days);
+    a ring forms (`tde-tight-orbit`, the cooling choice rung); the flare and the light curve (the disk
+    gained above 1 percent of Eddington); the Hills mass (`tde-white-dwarf`: 110 million, 80,000);
+    spin moves the line (`tde-swallowed-whole`: 90 and 630 million). Mission: Tear a star apart, else
+    Swallowed whole.
+- **Engine** (`engine.ts`): the stops shown are a track, the main tour's or a branch's; `enterBranch`,
+  `backToMain`, `branchesAt`, `branchAvailable` (the main stop it is offered at, and at least two of its
+  stops), `originOf`, `resume`, `start(index, branch)`. State gains `branch`, `origin`, `resumeBranch`.
+  Back from a branch's first stop, or "Back to the main tour", enters the main stop it came from.
+  Leaving mid-branch continues in the branch; leaving from its end card (to play the mission)
+  continues the main tour at that stop.
+- **Card** (`TourView.tsx`): "Go deeper: <branch>" with its one-line offer under the caption of the
+  main stop; in a branch the count reads "Side branch: Spin. Stop 2 of 5" with its own dots, Back on
+  the first stop goes back to the main tour, and a quiet "Back to the main tour" is always there. The
+  end card offers "Mission: <title>" (T30's `controllerFor(app).choose` and the missions panel, in
+  `src/tour/missions.ts`) and "Back to the main tour". The start card lists the branches under "All
+  stops" and continues a branch where it was left.
+- **Live lines** (`live.ts`), each read from the scene: the hole's spin and horizon radius (T02's
+  `horizonRadius`); the scene's own time; turns of a known hole's companion (T10's staging period); the
+  shadow's size for the mass in the scene; the remnant's mass and spin; the ship's two clocks and its
+  fall (T19's read-out); what the hole has swallowed and the disk its eating gave it. `shortTime` now
+  says minutes, hours and days, for the giant pair.
+- **Accessibility audit** (orchestrator, same day): leaving the tour (Escape, "Explore from here")
+  gives the focus back to the control that opened it, else the shell's "Show Tour" tab; the "go round
+  the hole" try-it names the keyboard way (the free camera's arrow keys, `CAMERA_KEYS`).
+- **Claims**: the stops test now reads every track. A number in a caption must be in one of the stop's
+  notes, in the caption or text of the scenario it shows (which the scenario's owner tests against the
+  scene or the catalogue's sources), or be derived in the test: the light-crossing times from
+  `SIM_TIME_S` and the catalogue's masses; 12.5 days from `ship-fall-giant`'s text; 20 from
+  `gw150914`'s warp.
+- **Walked in the real app** (production build in `shots/tour2/dist`, `scripts/serve.mjs 5326`, GPU
+  Chromium, scratch `shots/tour2/walk.mjs` and `eatlong.mjs`): all four branches by pointer at 1440 by
+  900, by keyboard only (start card, arrows, ArrowLeft once per branch, Enter on the mission), by touch
+  at 412 by 915, and Spin under reduced motion. 19 of 19 branch stops entered each way, each back to its
+  main stop; no page error; buttons 40 px on the phone; the mission brief opened (Penrose, Tear a star
+  apart) and "Continue" resumed the main tour at the stop left; Escape left the focus on the top bar's
+  Tour button. Screenshots of every stop looked at. On the ring stop the hole gained a disk after about
+  100 s and had swallowed about 1 percent of the star at 150 s. Fixed on the way: the focus lost when a
+  branch was started from the start card, and kept on a reused button at a branch's end.
+- `check:task -- T29`: PASS, 4 files, 47 tests.
+
 ## Progress
 
 - [x] Engine with requirements and restore
@@ -206,4 +267,8 @@ between. `check:task -- T29`: 29 tests pass.
   is called, and set after the load in `returnToSaved`: the store's load leaves time alone, so
   the last stop's would stand (review; Rev 2).
 - 2026-12-05 (Rev 3). A live line under the caption rather than a caption that waits: the set piece goes on while the visitor reads, and the line follows it.
+- 2026-12-05 (Rev 4). Branches are separate tracks played by the same engine, not stops spliced into the main list: the main tour's count, dots and order stay as they were, and stepping and restoring work unchanged within a branch.
+- 2026-12-05 (Rev 4). A branch comes back to the main stop it was entered from, not the one after it: the visitor sees where they were and goes on with Next.
+- 2026-12-05 (Rev 4). The tour does not play a mission: it shows the mission's brief through T30's controller and opens its panel, and the tour waits at the main stop; T29 now depends on T30.
+- 2026-12-05 (Rev 4). A branch stop may take its numbers from the scenario it opens, because each scenario's owner tests its text against the scene (T10, T19, T23, T25) or the catalogue's sources (T09); the tour does not restate them in notes of its own.
 - 2026-12-05 (Codex review, finding 8). The merger stops' live line (`live.ts`, `mergerLive`) took an eccentric turning point for a circular orbit through T27's `liveNumbers`; mended there (T27 Rev 4), so nothing changed here.

@@ -8,6 +8,11 @@
 // back restore what a later stop changed, and lets a visitor wander off mid-tour and come back:
 // a scene that is no longer loaded is loaded again, never patched. No DOM here: the tests drive
 // it with a fake `AppServices`.
+//
+// Rev 4: the stops shown are a *track*: the main tour, or one side branch (`TourBranch`) entered
+// from a main stop. Every rule above holds within a track; the scene loaded is shared, so a
+// branch that starts on the scene its main stop had keeps it running. Leaving a branch, by its
+// end card or by stepping back from its first stop, enters the main stop it was entered from.
 import { signal, type Signal } from '@preact/signals';
 import { quatRotate, type Vec3 } from '../contracts/math';
 import { type DiskSpec } from '../contracts/physics';
@@ -17,7 +22,7 @@ import { indexOfBody, OFF_CHI, vecOf, type SimSnapshot } from '../contracts/sim'
 import { type AppServices, type Readable } from '../contracts/ui';
 import { poseLookingAt } from '../camera/pose';
 import { TOUR_SCENES, type TourScene } from './scenes';
-import { type CameraMove, type HoleState, type SceneRef, type TourSceneId, type TourStop, type TryContext } from './types';
+import { type CameraMove, type HoleState, type SceneRef, type TourBranch, type TourSceneId, type TourStop, type TryContext } from './types';
 
 /** After the tour loads a scene, the snapshot is trusted to show it only after this long, milliseconds. */
 export const SETTLE_MS = 1500;
@@ -34,9 +39,9 @@ export type TourPhase = 'idle' | 'running' | 'ended';
 
 export interface TourState {
   readonly phase: TourPhase;
-  /** Index into the stops of the one shown; -1 when none. */
+  /** Index into the stops of the track shown (the main tour's, or the branch's); -1 when none. */
   readonly index: number;
-  /** Indices of the stops this build can show, in order. */
+  /** Indices of the stops of the track that this build can show, in order. */
   readonly order: readonly number[];
   /** True once the visitor did what the stop's "try it" asks. */
   readonly tried: boolean;
@@ -44,6 +49,12 @@ export interface TourState {
   readonly resumeAt: number;
   /** True when a scene from before the tour is kept and can be gone back to. */
   readonly canReturn: boolean;
+  /** Rev 4: id of the side branch shown, or null for the main tour. 'ended' with a branch is the branch's end card. */
+  readonly branch: string | null;
+  /** Rev 4: the main stop the branch was entered from, gone back to when it is left; -1 on the main tour. */
+  readonly origin: number;
+  /** Rev 4: the branch `resumeAt` counts in, or null for the main tour. */
+  readonly resumeBranch: string | null;
 }
 
 export interface TourDeps {
@@ -65,19 +76,38 @@ export interface TourDeps {
   readonly lookShift?: () => number;
   /** A factor on every camera distance of a stop: above 1 in a tall window, where a picture composed for a wide one is cut at the sides. */
   readonly distanceScale?: () => number;
+  /** Rev 4: the side branches, offered at the main stops they name. */
+  readonly branches?: readonly TourBranch[];
 }
 
 export interface Tour {
   readonly state: Readable<TourState>;
+  /** The main tour's stops. */
   readonly stops: readonly TourStop[];
-  /** True when this build has what the stop needs. */
+  /** Rev 4: every side branch, available or not. */
+  readonly branches: readonly TourBranch[];
+  /** True when this build has what the main stop needs. */
   available(index: number): boolean;
-  /** Start at the first available stop, or at `index`. */
-  start(index?: number): Promise<void>;
+  /** Rev 4: the stops of the track shown: the branch's while in one, else the main tour's. */
+  track(): readonly TourStop[];
+  /** Rev 4: true when this build can show at least two of the branch's stops and the main stop it is offered at. */
+  branchAvailable(id: string): boolean;
+  /** Rev 4: the branches offered at this main stop. */
+  branchesAt(index: number): readonly TourBranch[];
+  /** Rev 4: the index of the main stop a branch is offered at, or -1 when it is not offered. */
+  originOf(id: string): number;
+  /** Start the main tour at its first available stop, or at `index`; with `branch`, start that branch instead (at its stop `index`). */
+  start(index?: number, branch?: string): Promise<void>;
+  /** Rev 4: start again where the visitor left, in the main tour or in a branch. */
+  resume(): Promise<void>;
   next(): void;
   back(): void;
   goTo(index: number): void;
-  /** Leave the tour with the scene as it stands. */
+  /** Rev 4: from a main stop, go into one of the branches offered there. */
+  enterBranch(id: string): void;
+  /** Rev 4: leave the branch for the main stop it was entered from. */
+  backToMain(): void;
+  /** Leave the tour with the scene as it stands. From a branch's end card the tour is then continued at the main stop the branch came from. */
   leave(): void;
   /** Load the scene the visitor had before the tour, if it was kept, with the pause and warp they had. */
   returnToSaved(): void;
@@ -165,7 +195,10 @@ export function createTour(app: AppServices, stops: readonly TourStop[], deps: T
     return { ...pose, offset: [pose.offset[0] - up[0] * s, pose.offset[1] - up[1] * s, pose.offset[2] - up[2] * s] };
   };
 
-  const state: Signal<TourState> = signal({ phase: 'idle', index: -1, order: [], tried: false, resumeAt: -1, canReturn: false });
+  const branches = deps.branches ?? [];
+  const state: Signal<TourState> = signal({ phase: 'idle', index: -1, order: [], tried: false, resumeAt: -1, canReturn: false, branch: null, origin: -1, resumeBranch: null });
+  /** The stops of the track shown (Rev 4): the main tour's, or a branch's. */
+  let trackStops: readonly TourStop[] = stops;
   const builtCache = new Map<string, Built>();
   /** Bumped on every stop change and on leaving: an older camera sequence or watch stops at once. */
   let generation = 0;
@@ -202,12 +235,12 @@ export function createTour(app: AppServices, stops: readonly TourStop[], deps: T
     return built;
   }
 
-  function available(index: number): boolean {
-    const stop = stops[index];
+  function availableIn(list: readonly TourStop[], index: number): boolean {
+    const stop = list[index];
     if (!stop) return false;
     if (stop.needs && !stop.needs.every((id) => app.has(id))) return false;
     if (stop.needsAny && !stop.needsAny.some((id) => app.has(id))) return false;
-    const where = sceneOfStop(stops, index);
+    const where = sceneOfStop(list, index);
     if (where === 'current') return true;
     if ('scenario' in where.ref) {
       const id = where.ref.scenario;
@@ -216,6 +249,26 @@ export function createTour(app: AppServices, stops: readonly TourStop[], deps: T
     }
     return build(where.ref) !== null;
   }
+
+  const available = (index: number): boolean => availableIn(stops, index);
+  const orderOf = (list: readonly TourStop[]): number[] => list.map((_, i) => i).filter((i) => availableIn(list, i));
+  const branchById = (id: string | null): TourBranch | null => (id === null ? null : branches.find((b) => b.id === id) ?? null);
+
+  /** The main stop a branch is offered at: the first of its `from` stops this build shows; -1 for none. */
+  function originOf(id: string): number {
+    const b = branchById(id);
+    if (!b) return -1;
+    for (const from of b.from) {
+      const i = stops.findIndex((s) => s.id === from);
+      if (i >= 0 && available(i)) return i;
+    }
+    return -1;
+  }
+
+  const branchAvailable = (id: string): boolean => {
+    const b = branchById(id);
+    return b !== null && originOf(id) >= 0 && orderOf(b.stops).length >= 2;
+  };
 
   /** True when none of the scene's bodies is in the newest snapshot, long enough after a load to trust it. */
   function sceneGone(built: Built): boolean {
@@ -359,6 +412,7 @@ export function createTour(app: AppServices, stops: readonly TourStop[], deps: T
   }
 
   function enter(index: number): void {
+    const stops = trackStops;
     const stop = stops[index];
     if (!stop) return;
     const gen = ++generation;
@@ -400,12 +454,11 @@ export function createTour(app: AppServices, stops: readonly TourStop[], deps: T
     }
 
     closePanels(stop);
-    set({ phase: 'running', index, tried: false, resumeAt: index });
+    const branch = state.peek().branch;
+    set({ phase: 'running', index, tried: false, resumeAt: index, resumeBranch: branch });
     const cameraDone = runCamera(stop.camera ?? [], built, reloaded, gen, () => openPanels(stop));
     watch(stop, warp, gen, cameraDone);
   }
-
-  const orderNow = (): number[] => stops.map((_, i) => i).filter((i) => available(i));
 
   function stopRunning(): void {
     generation++;
@@ -413,14 +466,39 @@ export function createTour(app: AppServices, stops: readonly TourStop[], deps: T
     stopWatch = null;
   }
 
-  return {
+  /** Show the main tour, or a branch entered from main stop `origin`, from here on. */
+  function useTrack(branch: TourBranch | null, origin: number): number[] {
+    trackStops = branch ? branch.stops : stops;
+    const order = orderOf(trackStops);
+    set({ order, branch: branch ? branch.id : null, origin: branch ? origin : -1 });
+    return order;
+  }
+
+  /** Back to the main tour at the stop the branch was entered from (or the nearest shown before it). */
+  function toMain(): void {
+    const origin = state.peek().origin;
+    const order = useTrack(null, -1);
+    const at = order.includes(origin) ? origin : ([...order].reverse().find((i) => i < origin) ?? order[0]);
+    if (at !== undefined) enter(at);
+  }
+
+  const api: Tour = {
     state,
     stops,
+    branches,
     available,
+    track: () => trackStops,
+    branchAvailable,
+    originOf,
+    branchesAt: (index) => (index < 0 ? [] : branches.filter((b) => originOf(b.id) === index && branchAvailable(b.id))),
 
-    start(index) {
-      const order = orderNow();
-      set({ order });
+    start(index, branchId) {
+      const branch = branchById(branchId ?? null);
+      if (branchId !== undefined && (!branch || !branchAvailable(branch.id))) return Promise.resolve();
+      const s0 = state.peek();
+      // A branch continued where the visitor left it keeps the main stop it came from.
+      const origin = branch ? (s0.resumeBranch === branch.id && s0.origin >= 0 ? s0.origin : originOf(branch.id)) : -1;
+      const order = useTrack(branch, origin);
       if (order.length === 0) return Promise.resolve();
       const first = index !== undefined && order.includes(index) ? index : order[0]!;
       const go = (): void => {
@@ -452,6 +530,29 @@ export function createTour(app: AppServices, stops: readonly TourStop[], deps: T
       });
     },
 
+    resume() {
+      const s = state.peek();
+      if (s.resumeAt < 0) return api.start();
+      if (s.resumeBranch !== null) return api.start(s.resumeAt, s.resumeBranch);
+      return api.start(s.resumeAt);
+    },
+
+    enterBranch(id) {
+      const s = state.peek();
+      if (s.branch !== null || (s.phase !== 'running' && s.phase !== 'ended') || !branchAvailable(id)) return;
+      const branch = branchById(id)!;
+      // Entered from the stop shown, or from the main tour's end card at the stop it is offered at.
+      const origin = s.phase === 'running' ? s.index : originOf(id);
+      const order = useTrack(branch, origin);
+      if (order.length > 0) enter(order[0]!);
+    },
+
+    backToMain() {
+      const s = state.peek();
+      if (s.branch === null || (s.phase !== 'running' && s.phase !== 'ended')) return;
+      toMain();
+    },
+
     next() {
       const s = state.peek();
       if (s.phase !== 'running') return;
@@ -474,6 +575,8 @@ export function createTour(app: AppServices, stops: readonly TourStop[], deps: T
       if (s.phase !== 'running') return;
       const before = [...s.order].reverse().find((i) => i < s.index);
       if (before !== undefined) enter(before);
+      // Back from a branch's first stop is back to the main stop it was entered from.
+      else if (s.branch !== null) toMain();
     },
 
     goTo(index) {
@@ -483,6 +586,13 @@ export function createTour(app: AppServices, stops: readonly TourStop[], deps: T
 
     leave() {
       stopRunning();
+      const s = state.peek();
+      if (s.branch !== null && s.phase === 'ended') {
+        // The branch is done (the visitor went to play its mission): continue with the main tour.
+        trackStops = stops;
+        set({ phase: 'idle', index: -1, tried: false, branch: null, resumeAt: s.origin, resumeBranch: null, origin: -1 });
+        return;
+      }
       set({ phase: 'idle', index: -1, tried: false });
     },
 
@@ -500,12 +610,14 @@ export function createTour(app: AppServices, stops: readonly TourStop[], deps: T
       saved = null;
       savedTime = null;
       loadedKey = null;
-      set({ phase: 'idle', index: -1, tried: false, canReturn: false, resumeAt: -1 });
+      trackStops = stops;
+      set({ phase: 'idle', index: -1, tried: false, canReturn: false, resumeAt: -1, branch: null, origin: -1, resumeBranch: null });
     },
 
     dispose() {
       stopRunning();
     },
   };
+  return api;
 }
 

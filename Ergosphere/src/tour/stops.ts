@@ -86,7 +86,8 @@ export const STOPS: readonly TourStop[] = [
       { target: HOLE_ID, distanceM: 50, azimuthDeg: 0, elevationDeg: 12, seconds: 4 },
       { target: HOLE_ID, distanceM: 50, azimuthDeg: 90, elevationDeg: 8, seconds: 4 },
     ],
-    tryIt: { prompt: 'Drag the picture to go round the hole yourself.', done: cameraTurned(40) },
+    // Rev 4 (accessibility audit): the keyboard way too, the free camera's arrow keys (CAMERA_KEYS in src/camera/freecam.ts).
+    tryIt: { prompt: 'Go round the hole yourself: drag the picture, or with the picture focused hold the left or right arrow key.', done: cameraTurned(40) },
   },
   {
     id: 'spin',

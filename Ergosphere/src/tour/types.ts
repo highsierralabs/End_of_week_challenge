@@ -94,3 +94,22 @@ export interface TourStop {
    */
   readonly live?: (app: AppServices) => string | null;
 }
+
+/**
+ * Rev 4: a side branch, offered at a stop of the main tour ("Go deeper"). It is a short tour of
+ * its own, played by the same engine; at its end the card offers a related mission and the way
+ * back to the main tour, at the stop the branch was entered from.
+ */
+export interface TourBranch {
+  readonly id: string;
+  /** One or two words: "Spin". */
+  readonly title: string;
+  /** One short sentence: what the branch shows. */
+  readonly offer: string;
+  /** Ids of main-tour stops it is offered at; the first one this build shows is used. */
+  readonly from: readonly string[];
+  /** Three to five stops. The first names its scene. */
+  readonly stops: readonly TourStop[];
+  /** Ids of missions (plan T30) to offer at the end, best first; the first this build has is offered. */
+  readonly missions: readonly string[];
+}

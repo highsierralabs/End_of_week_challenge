@@ -7,7 +7,9 @@
 
 const ATTR = 'data-tour-ring';
 
-function byName(name: string): HTMLElement | null {
+/** The first shown control with this accessible name (Rev 4: also where focus goes back to when the tour is left). */
+export function byName(name: string): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
   const all = document.querySelectorAll<HTMLElement>('[aria-label], button');
   for (const el of all) {
     const label = el.getAttribute('aria-label') ?? el.textContent?.trim() ?? '';

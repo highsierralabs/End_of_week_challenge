@@ -7,6 +7,7 @@
 // from here", Escape in the card, or going back to the visitor's own scene ends it.
 import { type AppServices, type PanelDef } from '../contracts/ui';
 import { scenarios } from '../registry/scenarios';
+import { BRANCHES } from './branches';
 import { createTour, type Tour } from './engine';
 import { announceCut, TOUR_PANEL_ID } from './shared';
 import { STOPS } from './stops';
@@ -37,6 +38,7 @@ export function tourFor(app: AppServices): Tour {
       lookShift: () => (wideWindow() ? 0 : 0.6),
       distanceScale: () => (wideWindow() ? 1 : 1.6),
       onCut: announceCut,
+      branches: BRANCHES,
     });
     tours.set(app, tour);
   }

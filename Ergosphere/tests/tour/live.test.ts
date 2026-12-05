@@ -1,7 +1,9 @@
 // The tour's live lines (plan T29 Rev 3): what a set piece is doing now, read from what the
 // panels read, so the card never says a star is torn apart while the panel says it is whole.
 import { describe, expect, it } from 'vitest';
-import { disruptionLine } from '../../src/tour/live';
+import { emptyScene } from '../../src/contracts/scene';
+import { disruptionLine, remnantLive, shortTime, spinLive, suns } from '../../src/tour/live';
+import { fakeApp } from './fake';
 import { STOPS } from '../../src/tour/stops';
 import { type MassBudget } from '../../src/ui/tde/model';
 import { type TdeEncounter } from '../../src/sim/systems/tde/protocol';
@@ -39,6 +41,23 @@ describe('the stops with set pieces', () => {
     for (const id of ['torn', 'whole', 'inspiral', 'chirp', 'remnant', 'kick']) {
       expect(STOPS.find((s) => s.id === id)?.live, id).toBeTypeOf('function');
     }
+  });
+
+  it('Rev 4: say times at every pace, from a merger\'s milliseconds to a giant pair\'s days', () => {
+    expect(shortTime(0.16)).toBe('about 160 ms');
+    expect(shortTime(1.2)).toBe('about 1.2 s');
+    expect(shortTime(600)).toBe('about 10 minutes');
+    expect(shortTime(3.5 * 3600)).toBe('about 3.5 hours');
+    expect(shortTime(1.5 * 86400)).toBe('about 1.5 days');
+  });
+
+  it('Rev 4: read the hole\'s spin and its horizon from the scene', () => {
+    const fake = fakeApp([]);
+    fake.replaceScene({ ...emptyScene('Spin'), bodies: [{ id: 'h', kind: 'blackhole', name: 'h', mass: 10, pos: [0, 0, 0], vel: [0, 0, 0], chi: [0, 0, 0.998], disk: null }], focus: 'h' });
+    // r+ = M (1 + sqrt(1 - a^2)) (Visser 2007, eq. for the outer horizon): 1.063 M at a = 0.998.
+    expect(spinLive(fake.app)).toBe('Now: a hole of about 10 Suns spinning at about 0.998 of the most it can, its horizon about 1.06 M from the centre.');
+    expect(remnantLive(fake.app)).toBe('Now: one hole of about 10 Suns, spinning at about 1.00 of the most it can.');
+    expect(suns(4.297e6)).toBe('4.3 million');
   });
 
   it('do not say the star has come apart before it has', () => {
