@@ -345,4 +345,162 @@ limit for Claude Fable was reached partway through, and Claude Opus agents carri
 
 ## Build cost
 
-<!-- BUILD COST: written by the orchestrator at release -->
+What the build took, from Claude Code's own records of the session: its usage meter, and the transcripts of the main
+session and of every subagent, summed by [`tools/build-cost.mjs`](../tools/build-cost.mjs). The run started on
+4 December 2026 at 12:45 Pacific. These figures stop on 5 December at 04:22 Pacific, when this section was written; the
+release commit, the gate, the tag, the push and the check of the live site came after it and are not counted.
+
+| | |
+|---|---|
+| Elapsed, wall clock | 15 h 36 min |
+| Model time, summed over all agents (many ran in parallel) | 39 h 51 min |
+| Models | Claude Fable 5.2 (`claude-fable-5-2`) for the design and most building subagents until the account's Fable limit was reached on 4 December at 16:03 Pacific; Claude Opus 5.5 (`claude-opus-5-5`) for the main session throughout and for every subagent after that |
+| API responses | 11,837 (Opus 9,564, Fable 2,266, and 7 synthetic entries with no tokens) |
+| Output tokens | 14,801,001 (Opus 8,937,776, Fable 5,863,225) |
+| Input tokens: uncached / written to cache / read from cache | 24,414 / 46,323,236 / 3,532,149,405 |
+| Cost at API prices, as metered by Claude Code | $1,443.97 |
+| The account's weekly meter (all models) during the run | from 0% (the week had just reset) to 81% |
+| Allowance given | 100% of the week |
+
+How to read these:
+
+- **The dollar figure is an estimate, not a bill.** The run was on a subscription; $1,443.97 is what Claude Code's
+  meter says the same calls would cost at API prices.
+- **Almost all input is cache reads.** Every API call re-reads its agent's conversation so far, so 11,837 calls read
+  3.5 billion tokens from cache while writing 46 million new ones.
+- **Not counted:** the six Codex reviews (Codex runs on its own account and meter), the build machine's own work (the
+  GPU, the test and smoke runs, the browsers), and the GitHub Actions run that deploys the site.
+- **Why it stopped at 81% and not nearer 90%.** After the third visitor QA pass, six reviews and a release-candidate
+  regression pass came back without a blocker, what was left was either a core rewrite (lensing the gas round several
+  holes, a separate energy model for head-on mergers) or a check no agent here can do (a real phone, Safari, listening
+  to the sound). Changing the core hours before release risked more than it would add.
+
+The same hours by commit time (Pacific): the design at 13:25, the contracts at 13:38, the physics, data and graphics
+foundations by 14:37, the simulation worker at 15:11, the wave panel at 16:35, missions at 17:41, cooling debris into a
+ring at 18:49, photo and clip export at 20:45, the tour's branches at 21:49, the orbit explorer at 22:58, then reviews,
+QA passes and fixes through the night to the last fix at 04:21. 125 commits in all.
+
+<details>
+<summary>Per agent and model: 117 rows (an agent that also logged an empty synthetic entry, or ran on two models, has two)</summary>
+
+| Agent | Model | API responses | Input (uncached) | Output | Cache writes | Cache reads | Span |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Main session | `claude-opus-5-5` | 571 | 1,388 | 415,332 | 1,090,910 | 301,591,203 | 936 min |
+| Subagent: Build T18 catalog and notes | `claude-fable-5-2` | 73 | 146 | 164,038 | 362,859 | 19,588,649 | 28 min |
+| Subagent: Build T28 sound (Opus) | `claude-opus-5-5` | 192 | 388 | 312,947 | 531,981 | 68,417,775 | 71 min |
+| Subagent: Extract facts: render/kerr plans | `claude-opus-5-5` | 21 | 44 | 26,335 | 180,106 | 3,074,843 | 4 min |
+| Subagent: Build T23 gas rendering (Opus) | `claude-opus-5-5` | 231 | 472 | 242,919 | 672,522 | 104,217,432 | 90 min |
+| Subagent: Research supermassive hole values | `claude-opus-5-5` | 8 | 16 | 9,130 | 177,643 | 845,218 | 2 min |
+| Subagent: QA fixes: clutter, throw, gas (Opus) | `claude-opus-5-5` | 177 | 360 | 142,290 | 454,341 | 52,478,073 | 55 min |
+| Subagent: Build T25 merger wave systems | `claude-fable-5-2` | 99 | 202 | 273,250 | 535,075 | 35,054,633 | 72 min |
+| Subagent: Build T25 merger wave systems | `<synthetic>` | 1 | 0 | 0 | 0 | 0 | 72 min |
+| Subagent: Build T22 GPU SPH fluid | `claude-fable-5-2` | 88 | 178 | 244,459 | 472,328 | 29,206,919 | 51 min |
+| Subagent: Build T22 GPU SPH fluid | `<synthetic>` | 1 | 0 | 0 | 0 | 0 | 51 min |
+| Subagent: Build T10 scenarios | `claude-fable-5-2` | 103 | 210 | 207,052 | 816,732 | 32,143,002 | 77 min |
+| Subagent: Build T29 guided tour (Opus) | `claude-opus-5-5` | 161 | 328 | 167,939 | 484,222 | 52,291,573 | 49 min |
+| Subagent: Review 6 sim and gas fixes (Opus) | `claude-opus-5-5` | 83 | 170 | 75,009 | 244,266 | 15,833,959 | 19 min |
+| Subagent: Verify Kerr frequency formulas | `claude-opus-5-5` | 12 | 24 | 7,447 | 53,012 | 739,285 | 1 min |
+| Subagent: Fix Codex render findings (Opus) | `claude-opus-5-5` | 60 | 122 | 46,938 | 204,477 | 10,206,992 | 11 min |
+| Subagent: Gas cooling and fed disk (Opus) | `claude-opus-5-5` | 209 | 428 | 182,948 | 560,085 | 80,810,669 | 54 min |
+| Subagent: Star tint and grid clutter (Opus) | `claude-opus-5-5` | 161 | 326 | 112,387 | 354,728 | 39,824,024 | 40 min |
+| Subagent: Light-ray tracing tool (Opus) | `claude-opus-5-5` | 130 | 266 | 141,329 | 420,253 | 37,298,446 | 33 min |
+| Subagent: Gas vanishing in AT2018hyz (Opus) | `claude-opus-5-5` | 72 | 156 | 58,319 | 273,871 | 14,842,396 | 24 min |
+| Subagent: Catalog rev for new holes (Opus) | `claude-opus-5-5` | 45 | 92 | 23,035 | 124,000 | 5,051,104 | 8 min |
+| Subagent: T02 Rev 2 lens map fixes (Opus) | `claude-opus-5-5` | 73 | 150 | 128,967 | 274,367 | 16,510,088 | 23 min |
+| Subagent: Higher wave modes and GW190412 (Opus) | `claude-opus-5-5` | 116 | 238 | 180,595 | 470,059 | 40,135,478 | 31 min |
+| Subagent: Build T09 sourced data | `claude-fable-5-2` | 81 | 166 | 161,819 | 792,016 | 22,938,490 | 51 min |
+| Subagent: More known black holes (Opus) | `claude-opus-5-5` | 89 | 182 | 118,583 | 394,774 | 25,979,070 | 25 min |
+| Subagent: T04 Rev 2: disk look (Opus) | `claude-opus-5-5` | 97 | 196 | 71,132 | 242,105 | 17,877,473 | 19 min |
+| Subagent: Fix Codex review 3 fluid items (Opus) | `claude-opus-5-5` | 129 | 262 | 133,151 | 372,467 | 37,217,129 | 35 min |
+| Subagent: Build T24 merger physics | `claude-fable-5-2` | 109 | 222 | 260,838 | 1,199,506 | 46,381,472 | 76 min |
+| Subagent: Find orbital-distribution parameters | `claude-opus-5-5` | 12 | 24 | 7,307 | 127,285 | 1,329,186 | 2 min |
+| Subagent: Photo mode and clip export (Opus) | `claude-opus-5-5` | 107 | 224 | 116,019 | 335,750 | 26,937,056 | 21 min |
+| Subagent: More missions and daily challenge (Opus) | `claude-opus-5-5` | 113 | 230 | 140,162 | 364,555 | 30,168,922 | 31 min |
+| Subagent: QA fixes: visibility and camera (Opus) | `claude-opus-5-5` | 150 | 304 | 150,591 | 436,542 | 44,985,290 | 35 min |
+| Subagent: Fix Codex physics findings (Opus) | `claude-opus-5-5` | 122 | 256 | 112,206 | 326,293 | 27,368,757 | 23 min |
+| Subagent: Release-candidate regression QA (Opus) | `claude-opus-5-5` | 94 | 192 | 55,268 | 262,617 | 17,060,924 | 29 min |
+| Subagent: Finish T17 smoke test (Opus) | `claude-opus-5-5` | 129 | 272 | 92,805 | 293,229 | 26,808,775 | 37 min |
+| Subagent: Build T07 dynamics integrator | `claude-fable-5-2` | 155 | 320 | 424,850 | 1,366,845 | 81,550,149 | 119 min |
+| Subagent: Research X-ray binary and IMBH values | `claude-opus-5-5` | 6 | 12 | 8,855 | 175,719 | 554,768 | 1 min |
+| Subagent: Belts and star clusters swarm (Opus) | `claude-opus-5-5` | 116 | 236 | 158,187 | 428,307 | 34,731,223 | 30 min |
+| Subagent: Tour depth branches (Opus) | `claude-opus-5-5` | 124 | 262 | 106,484 | 806,425 | 37,246,192 | 37 min |
+| Subagent: Fix accessibility audit findings (Opus) | `claude-opus-5-5` | 141 | 286 | 102,855 | 349,304 | 36,596,051 | 35 min |
+| Subagent: Planets torn at Roche limit (Opus) | `claude-opus-5-5` | 146 | 300 | 142,957 | 355,498 | 37,447,854 | 46 min |
+| Subagent: T25 Rev 2 merger fixes (Opus) | `claude-opus-5-5` | 70 | 144 | 53,759 | 206,203 | 11,673,782 | 16 min |
+| Subagent: Design Ergosphere black-hole sandbox | `claude-fable-5-2` | 52 | 106 | 260,046 | 493,969 | 13,054,294 | 45 min |
+| Subagent: Strain trace shows harmonics (Opus) | `claude-opus-5-5` | 64 | 130 | 64,442 | 192,529 | 10,435,529 | 14 min |
+| Subagent: Final QA fixes batch (Opus) | `claude-opus-5-5` | 179 | 360 | 148,717 | 493,114 | 58,169,030 | 50 min |
+| Subagent: Cut the first-load compile time (Opus) | `claude-opus-5-5` | 150 | 304 | 116,109 | 398,403 | 42,633,542 | 53 min |
+| Subagent: Retune kicks for spin physics (Opus) | `claude-opus-5-5` | 161 | 328 | 154,083 | 404,680 | 45,505,271 | 35 min |
+| Subagent: Finish T19 ship (Opus) | `claude-opus-5-5` | 107 | 218 | 48,175 | 215,143 | 18,099,658 | 17 min |
+| Subagent: Embedding diagram layer (Opus) | `claude-opus-5-5` | 134 | 274 | 146,844 | 406,002 | 39,555,650 | 31 min |
+| Subagent: Build T14 app shell | `claude-fable-5-2` | 119 | 242 | 178,370 | 457,834 | 38,165,466 | 51 min |
+| Subagent: Build T14 app shell | `<synthetic>` | 1 | 0 | 0 | 0 | 0 | 51 min |
+| Subagent: Build T20 throw tool | `claude-fable-5-2` | 113 | 228 | 267,380 | 561,989 | 43,759,777 | 50 min |
+| Subagent: Small items: aim text, TDE camera (Opus) | `claude-opus-5-5` | 126 | 264 | 86,954 | 280,987 | 26,670,843 | 32 min |
+| Subagent: Extract facts: UI/tour/missions plans | `claude-opus-5-5` | 40 | 82 | 21,264 | 204,824 | 7,417,392 | 3 min |
+| Subagent: Crisp sky at reduced lens scale (Opus) | `claude-opus-5-5` | 130 | 266 | 150,835 | 388,163 | 37,796,178 | 44 min |
+| Subagent: Startup freeze investigation (Opus) | `claude-opus-5-5` | 138 | 282 | 141,872 | 363,793 | 37,729,305 | 52 min |
+| Subagent: Build T12 UI kit | `claude-fable-5-2` | 73 | 154 | 211,798 | 662,235 | 18,597,658 | 67 min |
+| Subagent: Fix Codex review 4 items (Opus) | `claude-opus-5-5` | 76 | 154 | 62,071 | 192,788 | 11,879,270 | 14 min |
+| Subagent: Last visual polish batch (Opus) | `claude-opus-5-5` | 142 | 286 | 96,324 | 352,390 | 34,808,806 | 32 min |
+| Subagent: Build T04 lens pass | `claude-fable-5-2` | 165 | 336 | 429,167 | 1,295,892 | 91,523,711 | 94 min |
+| Subagent: Build T27 wave panel (Opus) | `claude-opus-5-5` | 122 | 254 | 134,865 | 328,264 | 27,766,621 | 31 min |
+| Subagent: Accessibility and Firefox audit (Opus) | `claude-opus-5-5` | 84 | 170 | 67,036 | 235,631 | 14,405,423 | 26 min |
+| Subagent: Phone shell and adaptive warp (Opus) | `claude-opus-5-5` | 109 | 218 | 110,326 | 369,767 | 29,346,906 | 29 min |
+| Subagent: Build T05 star sky | `claude-fable-5-2` | 96 | 194 | 165,001 | 351,377 | 23,388,247 | 30 min |
+| Subagent: Sound overtone voice (Opus) | `claude-opus-5-5` | 61 | 124 | 94,115 | 250,999 | 12,160,073 | 18 min |
+| Subagent: Other planetary systems content (Opus) | `claude-opus-5-5` | 119 | 242 | 146,930 | 500,644 | 41,769,573 | 29 min |
+| Subagent: SPH block time steps (Opus) | `claude-opus-5-5` | 226 | 464 | 304,191 | 636,621 | 102,735,902 | 93 min |
+| Subagent: Visitor QA pass (Opus) | `claude-opus-5-5` | 90 | 182 | 56,205 | 261,451 | 15,558,806 | 42 min |
+| Subagent: T16 Rev 2 redshift (Opus) | `claude-opus-5-5` | 111 | 224 | 125,179 | 388,072 | 27,617,114 | 24 min |
+| Subagent: Fix audio and tour review items (Opus) | `claude-opus-5-5` | 45 | 92 | 39,540 | 158,031 | 5,994,362 | 10 min |
+| Subagent: Spin PN terms and precession (Opus) | `claude-opus-5-5` | 65 | 138 | 95,659 | 269,287 | 13,519,675 | 22 min |
+| Subagent: Final visitor QA pass (Opus) | `claude-opus-5-5` | 100 | 202 | 64,610 | 296,175 | 18,671,552 | 38 min |
+| Subagent: QA fixes: phone, waves, tour (Opus) | `claude-opus-5-5` | 175 | 356 | 124,282 | 434,512 | 51,476,465 | 48 min |
+| Subagent: Build T21 tidal physics | `claude-fable-5-2` | 56 | 112 | 207,137 | 589,136 | 25,508,305 | 37 min |
+| Subagent: Build T08 simulation worker | `claude-fable-5-2` | 100 | 210 | 249,635 | 1,322,917 | 33,625,618 | 89 min |
+| Subagent: Build T26 wave visuals (Opus) | `claude-opus-5-5` | 103 | 216 | 123,168 | 315,957 | 23,221,094 | 26 min |
+| Subagent: Exposure with a star in view (Opus) | `claude-opus-5-5` | 102 | 206 | 81,966 | 265,707 | 20,123,034 | 26 min |
+| Subagent: Build T30 missions (Opus) | `claude-opus-5-5` | 107 | 214 | 177,296 | 427,778 | 32,489,186 | 36 min |
+| Subagent: Build T31 phone and touch (Opus) | `claude-opus-5-5` | 108 | 226 | 99,167 | 295,796 | 24,817,848 | 22 min |
+| Subagent: Research wave events and TDE values | `claude-opus-5-5` | 7 | 14 | 11,124 | 200,478 | 867,820 | 2 min |
+| Subagent: Build T06 render pipeline | `claude-fable-5-2` | 116 | 236 | 316,697 | 1,145,968 | 45,630,458 | 116 min |
+| Subagent: Build T06 render pipeline | `<synthetic>` | 1 | 0 | 0 | 0 | 0 | 116 min |
+| Subagent: Build T02 Kerr physics | `claude-fable-5-2` | 85 | 170 | 283,676 | 531,383 | 32,669,298 | 48 min |
+| Subagent: Capture release pictures and clip (Opus) | `claude-opus-5-5` | 138 | 284 | 64,932 | 272,083 | 27,273,589 | 37 min |
+| Subagent: RC findings: header, share, glow (Opus) | `claude-opus-5-5` | 92 | 186 | 60,585 | 232,896 | 15,733,429 | 16 min |
+| Subagent: Disk look and shader compile (Opus) | `claude-opus-5-5` | 213 | 430 | 188,939 | 550,851 | 76,912,907 | 63 min |
+| Subagent: Build T01 gfx kit | `claude-fable-5-2` | 64 | 130 | 169,656 | 379,325 | 14,204,051 | 28 min |
+| Subagent: Merger picture fixes (Opus) | `claude-opus-5-5` | 189 | 382 | 172,913 | 501,115 | 68,535,962 | 66 min |
+| Subagent: Build T16 bodies and overlays | `claude-fable-5-2` | 104 | 210 | 264,440 | 1,161,802 | 36,909,316 | 95 min |
+| Subagent: Build T16 bodies and overlays | `<synthetic>` | 1 | 0 | 0 | 0 | 0 | 95 min |
+| Subagent: QA2 small fixes batch (Opus) | `claude-opus-5-5` | 139 | 282 | 116,371 | 378,551 | 38,528,512 | 34 min |
+| Subagent: Loading and code splitting (Opus) | `claude-opus-5-5` | 104 | 210 | 101,134 | 262,452 | 20,545,595 | 32 min |
+| Subagent: Fix wobble goal cadence (finding 6) | `claude-opus-5-5` | 53 | 110 | 48,728 | 137,451 | 6,232,261 | 9 min |
+| Subagent: Finish T14 Rev 2 shell (Opus) | `claude-opus-5-5` | 102 | 210 | 55,471 | 213,586 | 16,535,220 | 19 min |
+| Subagent: Fix Roche eligibility (finding 5) | `claude-opus-5-5` | 12 | 28 | 8,266 | 66,235 | 875,387 | 2 min |
+| Subagent: Lensed gas volume (Opus) | `claude-opus-5-5` | 147 | 296 | 177,940 | 479,458 | 49,126,352 | 57 min |
+| Subagent: Gas visibility and swarm prepare (Opus) | `claude-opus-5-5` | 199 | 406 | 160,042 | 503,846 | 71,220,308 | 59 min |
+| Subagent: Final review fixes batch (Opus) | `claude-opus-5-5` | 39 | 80 | 37,091 | 175,123 | 5,644,720 | 8 min |
+| Subagent: Finish T22 GPU fluid (Opus) | `claude-opus-5-5` | 230 | 474 | 155,407 | 458,707 | 71,746,597 | 69 min |
+| Subagent: Build T11 camera rigs | `claude-fable-5-2` | 68 | 136 | 229,243 | 535,036 | 19,531,882 | 43 min |
+| Subagent: Draft the Ergosphere README (Opus) | `claude-opus-5-5` | 55 | 128 | 37,367 | 244,139 | 9,638,645 | 8 min |
+| Subagent: Extract facts: dynamics/data plans | `claude-opus-5-5` | 22 | 46 | 23,273 | 158,408 | 3,101,459 | 3 min |
+| Subagent: Build T17 smoke and capture | `claude-fable-5-2` | 36 | 74 | 52,066 | 194,733 | 5,637,368 | 10 min |
+| Subagent: Build T17 smoke and capture | `<synthetic>` | 1 | 0 | 0 | 0 | 0 | 10 min |
+| Subagent: Performance measurement script (Opus) | `claude-opus-5-5` | 96 | 202 | 91,548 | 726,924 | 17,187,101 | 40 min |
+| Subagent: Fix Codex review 3 misc items (Opus) | `claude-opus-5-5` | 71 | 146 | 47,124 | 198,610 | 11,426,338 | 9 min |
+| Subagent: Build T15 editor panel | `claude-fable-5-2` | 103 | 210 | 243,211 | 952,879 | 35,592,454 | 91 min |
+| Subagent: Extract facts: fluid/merger/sound plans | `claude-opus-5-5` | 7 | 16 | 17,056 | 126,879 | 658,693 | 2 min |
+| Subagent: Effective potential panel (Opus) | `claude-opus-5-5` | 105 | 216 | 167,100 | 372,588 | 29,171,879 | 32 min |
+| Subagent: Second visitor QA pass (Opus) | `claude-opus-5-5` | 71 | 144 | 52,135 | 239,600 | 11,930,415 | 35 min |
+| Subagent: Build T03 disk and colour | `claude-fable-5-2` | 82 | 164 | 169,948 | 393,017 | 24,033,154 | 29 min |
+| Subagent: Build T13 state store | `claude-fable-5-2` | 47 | 98 | 154,060 | 553,380 | 10,295,641 | 139 min |
+| Subagent: Polish batch: load leaks and gaps (Opus) | `claude-opus-5-5` | 121 | 246 | 80,137 | 296,448 | 25,471,602 | 24 min |
+| Subagent: Integration and shell polish (Opus) | `claude-opus-5-5` | 196 | 402 | 125,414 | 433,623 | 54,435,423 | 32 min |
+| Subagent: Build T19 gravity ship | `claude-fable-5-2` | 79 | 162 | 275,388 | 527,872 | 28,745,305 | 52 min |
+| Subagent: Build T19 gravity ship | `<synthetic>` | 1 | 0 | 0 | 0 | 0 | 52 min |
+| Subagent: Fix clip recorder leak (finding 7) | `claude-opus-5-5` | 15 | 34 | 11,267 | 61,656 | 1,088,756 | 2 min |
+
+</details>
