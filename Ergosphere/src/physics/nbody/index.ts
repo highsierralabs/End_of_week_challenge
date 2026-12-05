@@ -14,7 +14,7 @@ export { createIntegrator, type Force, type Integrator, type IntegratorOptions, 
 export { newton, inverseCube, pairPotential, softeningRadii, type NewtonOptions } from './newton';
 export { kerrGeodesic, createSpinFrames, geodesicBindingEnergy, holeRadius, type KerrForceOptions, type SpinFrames } from './kerr';
 export { pnPairs, pairEnergy1pn, pnCircularOmega, type PnOptions } from './pn';
-export { geodesicShare, pairGeodesicShare, pnShare, type ShareRule } from './weights';
+export { activeMass, geodesicShare, pairGeodesicShare, pnShare, type ShareRule } from './weights';
 export { createDetectors, type Detectors, type PairMeasure } from './events';
 export { diagnostics, diagnosticsInto, DIAG_ANG_MOM, DIAG_ENERGY, DIAG_MOMENTUM, DIAG_SIZE, type Diagnostics } from './diagnostics';
 

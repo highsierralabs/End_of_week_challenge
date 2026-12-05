@@ -15,7 +15,7 @@
 import { smoothstep } from '../../contracts/math';
 import { type World } from '../../contracts/sim';
 import { type Force } from './ias15';
-import { pnShare, type ShareRule } from './weights';
+import { activeMass, pnShare, type ShareRule } from './weights';
 
 /**
  * The 3.5PN terms have full weight while both m / r and v^2 are below the first number (a
@@ -75,13 +75,14 @@ export function pnPairs(opts: PnOptions = {}): Force {
       const n = world.count;
       const pos = world.pos;
       const vel = world.vel;
-      const mass = world.mass;
       const meta = world.meta;
       for (let i = 0; i < n; i++) {
-        const mi = mass[i]!;
+        // Active masses (Rev 5 of plan T07): with a probe in the pair nu = 0 and the probe takes
+        // the whole correction, the test-body limit; the other body takes none.
+        const mi = activeMass(world, i);
         const ki = meta[i]!.kind;
         for (let j = i + 1; j < n; j++) {
-          const mj = mass[j]!;
+          const mj = activeMass(world, j);
           const m = mi + mj;
           if (!(m > 0)) continue;
           // Blanchet's x = y1 - y2 and v = v1 - v2, with body 1 = i.

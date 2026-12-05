@@ -122,8 +122,26 @@ function adjustedCos(cosTheta: number): number {
  * with beta and gamma the angles of the two spins from the orbital angular momentum (adjusted
  * as the paper recommends) and alpha the angle between the spins. `lHat` is the direction of
  * the orbital angular momentum. Not clamped: the caller holds it to the build's spin limit.
+ *
+ * `orbit` (Rev 3, our choice), when given, is the orbital angular momentum the pair really has,
+ * `l` = L / (m1 m2) = |r x v| / M, the same normalisation as the fit's |l| (its equation 13
+ * reads a_fin M^2 = |S1 + S2 + l m1 m2| at the paper's order), and `circular` = sqrt(r / M), the
+ * value of that quantity for a Newtonian circular orbit at the same separation. The fit's |l| is
+ * the angular momentum a quasi-circular inspiral still has when it plunges, and a pair that meets
+ * with less cannot give the remnant more: |l| is replaced by
+ *   min(|l|, l k),   k = max(1, |l| / circular).
+ * In the head-on limit (l = 0) that leaves S1 + S2, and with no spins a remnant without spin, as
+ * the symmetry of a head-on collision requires (axisymmetric about the line of approach, so no
+ * angular momentum can be radiated or kept). Between the limits the spin rises continuously and
+ * monotonically with l, as J / M^2 = nu |r x v| / M for small L when k = 1: angular momentum
+ * conserved and none radiated, which overestimates the spin of grazing fast encounters that
+ * radiate much of theirs (the notes say so). The factor k keeps a quasi-circular pair at the fit
+ * (l about equal to `circular` gives l k >= |l|) even where the fit's |l| exceeds the Newtonian
+ * circular value, as for a light hole falling against a fast spin, where the Newtonian
+ * |r x v| understates the relativistic angular momentum; it can make the small-L spin too large
+ * by at most that same ratio, below 1.25 at a hand-over at 12 M.
  */
-export function finalSpin(m1: number, m2: number, chi1: Vec3, chi2: Vec3, lHat: Vec3): number {
+export function finalSpin(m1: number, m2: number, chi1: Vec3, chi2: Vec3, lHat: Vec3, orbit?: { readonly l: number; readonly circular: number }): number {
   if (!(m1 > 0) || !(m2 > 0)) return m1 > 0 ? Math.min(norm(chi1), 1) : m2 > 0 ? Math.min(norm(chi2), 1) : 0;
   const o = ordered(m1, m2, chi1, chi2, lHat);
   const { q, nu, a1, a2 } = o;
@@ -133,7 +151,12 @@ export function finalSpin(m1: number, m2: number, chi1: Vec3, chi2: Vec3, lHat: 
   const aTot = (a1 * cb + a2 * q * q * cg) / onePlusQ2;
   const aEff = clamp1(aTot + XI * nu * (a1 * cb + a2 * cg));
   const series = nu * (K00 + K01 * aEff + K02 * aEff * aEff) + nu * nu * (K10 + K11 * aEff + K12 * aEff * aEff);
-  const l = Math.abs(iscoAngularMomentum(aEff) - 2 * aTot * (iscoEnergy(aEff) - 1) + series);
+  const lFit = Math.abs(iscoAngularMomentum(aEff) - 2 * aTot * (iscoEnergy(aEff) - 1) + series);
+  let l = lFit;
+  if (orbit && orbit.l >= 0 && Number.isFinite(orbit.l)) {
+    const k = orbit.circular > 0 && lFit > orbit.circular ? lFit / orbit.circular : 1;
+    l = Math.min(lFit, orbit.l * k);
+  }
   const sum = a1 * a1 + a2 * a2 * q * q * q * q + 2 * a1 * a2 * q * q * o.cosAlpha + 2 * (a1 * cb + a2 * q * q * cg) * l * q + l * l * q * q;
   return Math.sqrt(Math.max(0, sum)) / onePlusQ2;
 }
@@ -198,7 +221,10 @@ export function remnant(m1: number, m2: number, chi1: Vec3, chi2: Vec3, orbit: P
   const q = Math.min(ma, mb) / Math.max(ma, mb);
   const nu = (ma * mb) / (total * total);
   const fraction = radiatedFraction(ma, mb, chi1, chi2, lHat);
-  const spin = Math.min(finalSpin(ma, mb, chi1, chi2, lHat), SPIN_MAX);
+  // The angular momentum the orbit really has, per m1 m2 (Rev 3): zero for a head-on meeting.
+  const sep = norm(orbit.pos);
+  const orbitL = { l: hasAxis ? norm(angular) / total : 0, circular: Number.isFinite(sep) ? Math.sqrt(sep / total) : Infinity };
+  const spin = Math.min(finalSpin(ma, mb, chi1, chi2, lHat, orbitL), SPIN_MAX);
   // Direction: the total angular momentum at this separation.
   const mu = (ma * mb) / total;
   const jx = mu * angular[0] + ma * ma * chi1[0] + mb * mb * chi2[0];
@@ -213,7 +239,8 @@ export function remnant(m1: number, m2: number, chi1: Vec3, chi2: Vec3, orbit: P
   const outside = !hasAxis || !bound || q < CALIBRATED_MASS_RATIO_MIN || norm(chi1) > CALIBRATED_SPIN_MAX || norm(chi2) > CALIBRATED_SPIN_MAX;
   return {
     mass: total * (1 - fraction),
-    chi: scale(jHat, spin),
+    // A remnant without spin has no direction: exactly zero, not a signed zero.
+    chi: spin > 0 ? scale(jHat, spin) : [0, 0, 0],
     kick: kick.kick,
     radiated: total * fraction,
     outsideCalibration: outside,

@@ -8,7 +8,7 @@ owns:
   - src/ui/editor/
   - tests/ui/editor/
 depends: [T00, T02, T03, T07, T09, T12, T13, T18]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T15 Editor panel
@@ -135,6 +135,14 @@ Asked for by the orchestrator after T20 found the first item.
 - Left as it was: the note `editor-tidal-radius` now says what T21's `tidal-radius` says at
   greater length. Links already go to T21's when the build has it.
 
+## Rev 3 (2026-12-05)
+
+Asked for by the orchestrator after a Codex review (with T07 Rev 5). A probe's mass now does
+nothing in the motion (it pulls on nothing, and its engine sets its acceleration directly). The
+field stays, so scenes that carry a probe mass still show it, but its hint says so plainly:
+"Only a label: a probe pulls on nothing and its engine sets its acceleration directly, so this
+mass changes nothing in the motion." (`Inspector.tsx`, `ProbeForm`.)
+
 ## Decision log
 
 - 2026-12-04. Derived radii shown beside the mass and spin controls: the visitor learns what
@@ -206,3 +214,4 @@ Asked for by the orchestrator after T20 found the first item.
   and T18 (its `openOwn`); both are first-version plans and neither depends on this one.
 - 2026-12-04. The harness page lives in `tests/ui/editor/` (this plan's path), not `dev/`
   (T12's): the dev server serves any page under the root, and no build includes it.
+- 2026-12-05. Rev 3: the probe mass field is kept and labelled as cosmetic rather than removed, so a scene's stored value stays visible and editable.

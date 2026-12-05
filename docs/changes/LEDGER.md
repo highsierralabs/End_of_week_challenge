@@ -363,3 +363,4 @@
 | EOWC-FIX-20261205-173 | Keep the Ergosphere ringdown in the wave history across large steps, give probes no wave mass, and spread the merger peak search over steps. |
 | EOWC-FIX-20261205-174 | Keep Ergosphere bodies visible on GPUs without float targets and show the plain picture when post-processing fails. |
 | EOWC-FIX-20261205-175 | Make the Ergosphere lens map exact for a non-spinning hole, finish ray tails exactly, add the third-order bend, and fix the shadow outline near the spin axis. |
+| EOWC-FIX-20261205-176 | Fix Ergosphere capture, probe mass, head-on mergers, the ship read-out and the capture label after review: negative-energy infall now lightens a hole. |

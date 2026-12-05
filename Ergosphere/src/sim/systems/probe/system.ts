@@ -19,6 +19,7 @@ import { geodesicAccelInto } from '../../../physics/kerr/geodesic';
 import { tetradFor } from '../../../physics/kerr/observers';
 import { horizonRadius } from '../../../physics/kerr/radii';
 import { createSpinFrames } from '../../../physics/nbody/kerr';
+import { activeMass } from '../../../physics/nbody/weights';
 import { circularizeBurn, periapsisBurn, rapidity, stopBurn, type Burn } from '../../../physics/probe/autopilot';
 import { clockRate, hoverGravity, orbitalFrameInto, planeNormalInto, properAccel, sliceSpeed, thrustAccelInto } from '../../../physics/probe/frame';
 import { orbitFacts, timeToRadius } from '../../../physics/probe/orbit';
@@ -146,7 +147,9 @@ function createProbeSystem(world: World): SimSystem {
       // The hole's own share of the potential is in the metric, not in the weak-field term.
       potential += depth;
       primary = hole;
-      mass = w.mass[hole]! + w.mass[i]!;
+      // A probe pulls on nothing (plan T07 Rev 5), so its own mass is not part of the hole's:
+      // the relative motion is a geodesic of the hole alone, as T07's law 2 now computes it.
+      mass = w.mass[hole]! + activeMass(w, i);
       a = frames.use(w, hole);
       distance = w.mass[hole]! / depth;
       pull = w.mass[hole]! / (distance * distance);
@@ -399,7 +402,18 @@ function createProbeSystem(world: World): SimSystem {
     const rate = rateOf(w, i);
     const { x, v } = stateOf();
     const setting = engines.get(w.meta[i]!.id);
-    const key = [w.pos[3 * i], w.pos[3 * i + 1], w.pos[3 * i + 2], w.vel[3 * i], w.vel[3 * i + 1], w.vel[3 * i + 2], hole, mass, a, potential].join(',');
+    // Rev 2: the slow part depends on the ship's state relative to its hole (s[0..5], in the
+    // hole's own frame, so the hole's position, velocity and spin direction are all in it), on
+    // the hole itself, and on where every other body that pulls is (their tides). The first
+    // version keyed only on the ship's absolute state, and a hole moved while paused left the
+    // read-out stale.
+    const parts: number[] = [s[0]!, s[1]!, s[2]!, s[3]!, s[4]!, s[5]!, w.vel[3 * i]!, w.vel[3 * i + 1]!, w.vel[3 * i + 2]!, hole, primary, mass, a, potential];
+    if (hole >= 0) parts.push(w.chi[3 * hole]!, w.chi[3 * hole + 1]!, w.chi[3 * hole + 2]!);
+    for (let k = 0; k < w.count; k++) {
+      if (k === i || k === hole || w.meta[k]!.kind === 'probe') continue;
+      parts.push(k, w.mass[k]!, w.pos[3 * k]! - w.pos[3 * i]!, w.pos[3 * k + 1]! - w.pos[3 * i + 1]!, w.pos[3 * k + 2]! - w.pos[3 * i + 2]!);
+    }
+    const key = parts.join(',');
     let slow = cache !== null && cache.key === key ? cache.readout : null;
     if (!slow) {
       const body = holeNow();
@@ -450,8 +464,13 @@ function createProbeSystem(world: World): SimSystem {
         stretch = felt.stretch;
         squeeze = felt.squeeze;
         const facts = orbitFacts(x, v, body);
-        orbit = { kind: facts.kind, periapsis: facts.periapsis, apoapsis: facts.apoapsis, energy: facts.energy, lz: facts.lz };
-        if (facts.kind === 'plunging') toHorizon = timeToRadius(x, v, body, horizon)?.proper ?? null;
+        // Since plan T02's Rev 2 a velocity at or beyond the local light cone has no momentum
+        // (NaN, on purpose); such a state has no orbit to describe (`timelike` false), and the
+        // panel gets none.
+        orbit = facts.timelike
+          ? { kind: facts.kind, periapsis: facts.periapsis, apoapsis: facts.apoapsis, energy: facts.energy, lz: facts.lz }
+          : null;
+        if (orbit !== null && facts.kind === 'plunging') toHorizon = timeToRadius(x, v, body, horizon)?.proper ?? null;
         if (inside) remaining = timeToRadius(x, v, body, endRadius(body))?.proper ?? null;
       } else {
         const felt = tidesOf(others);

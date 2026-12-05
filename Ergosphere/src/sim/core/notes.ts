@@ -17,6 +17,11 @@ const THORNE: Source = {
   where: 'Disk-accretion onto a black hole. II. Evolution of the hole. The Astrophysical Journal 191, 507 (cited for the statement that a hole gains the energy and angular momentum of what falls in, and for the spin limit of 0.998; the paper was not re-read for this part of the build)',
   url: 'https://ui.adsabs.harvard.edu/abs/1974ApJ...191..507T',
 };
+const CHRISTODOULOU: Source = {
+  cite: 'Christodoulou 1970',
+  where: 'Reversible and irreversible transformations in black-hole physics. Physical Review Letters 25, 1596 (cited for the statement that a body of negative energy lowers the mass of a spinning hole but never its irreducible mass; the paper was not re-read for this part of the build)',
+  doi: '10.1103/PhysRevLett.25.1596',
+};
 const REIN_SPIEGEL: Source = {
   cite: 'Rein and Spiegel 2015',
   where: 'IAS15: a fast, adaptive, high-order integrator for gravitational dynamics, accurate to machine precision over a billion orbits. Monthly Notices of the Royal Astronomical Society 446, 1424',
@@ -33,12 +38,14 @@ export const notes: PhysicsNote[] = [
     body: [
       'Between steps of the calculation the sandbox looks for bodies that have run into each other, and applies three plain rules.',
       '- A body that crosses a black hole\'s horizon is gone. The hole grows by the energy the body carried, which for something that fell from far away is its mass, and its spin changes by the angular momentum the body carried round it. A body that falls in along the spin speeds the hole up; one that falls in against it slows the hole down.',
+      'Close to a spinning hole, in the region called the ergosphere, a body moving against the spin can carry negative energy. When the hole swallows it, the hole really does get lighter: this is the Penrose process, the way energy can be taken out of a spinning hole. The hole loses spin at the same time, and its horizon never shrinks.',
       '- Two ordinary bodies that overlap, such as a planet and a star, stick together. The heavier one keeps its name; mass and momentum are conserved.',
       '- Two black holes of comparable mass become one when they come within the last stable orbit of the pair: six times their combined mass apart if they are bound to each other, four times if one is flying past. Until the merger model takes this over, their masses and spins are simply added, with nothing carried away by gravitational waves. A star or planet too heavy to count as a small body next to a hole is swallowed at the same distance.',
       'A hole\'s spin is never allowed above 0.998 of the largest possible value, the limit Thorne found for a hole fed by a disk.',
     ].join('\n\n'),
     approximations: [
       'A light body brings the hole the conserved energy and angular momentum of its orbit; for a spinning hole only the part of the angular momentum along the spin is exactly conserved, and the rest is taken as it is at the moment of crossing.',
+      'A light body whose recorded motion is faster than light where it crosses the horizon (which only rounding or an edit can make) is not given the energy of an impossible orbit: the hole takes its rest mass and the Newtonian angular momentum, and a notice says so.',
       'A body too heavy to be treated as a test body brings its rest mass and the Newtonian angular momentum of the pair, which near a horizon is only roughly right.',
       'Comparable bodies are taken to have merged at the last stable orbit of a small body round their combined mass with no spin (six masses when bound, four when not), not where their horizons would really join: the equations that move such a pair here stop being right closer in, and would make the two bounce apart.',
       'The momentum given to a hole by what it swallows is the Newtonian sum, mass times velocity; at a horizon that can be off by a few tenths of the swallowed body\'s mass times the speed of light.',
@@ -46,7 +53,7 @@ export const notes: PhysicsNote[] = [
       'Two holes that touch are combined with no energy radiated and no recoil, which a real merger has: several percent of the mass, and a kick of up to thousands of kilometres per second.',
       'A collision or capture is applied at the end of the calculation step in which it happened, not at the exact instant.',
     ],
-    sources: [BPT, THORNE],
+    sources: [BPT, THORNE, CHRISTODOULOU],
   },
   {
     id: 'motion-leaving',

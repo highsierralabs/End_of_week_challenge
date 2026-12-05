@@ -8,7 +8,7 @@
 // mixture drained the orbit). Change the share in one file and the two no longer add up to one.
 import { type World } from '../../contracts/sim';
 import { type Force } from './ias15';
-import { geodesicShare, type ShareRule } from './weights';
+import { activeMass, geodesicShare, type ShareRule } from './weights';
 
 /**
  * 1 / d^3 for a pair whose point-mass attraction is m d / d^3, softened when two ordinary bodies
@@ -49,16 +49,16 @@ export function newton(opts: NewtonOptions = {}): Force {
     accel(world: World, out: Float64Array): void {
       const n = world.count;
       const pos = world.pos;
-      const mass = world.mass;
       const meta = world.meta;
       for (let i = 0; i < n; i++) {
-        const mi = mass[i]!;
+        // Active masses: a probe pulls on nothing (Rev 5), but is still pulled.
+        const mi = activeMass(world, i);
         const ki = meta[i]!.kind;
         const xi = pos[3 * i]!;
         const yi = pos[3 * i + 1]!;
         const zi = pos[3 * i + 2]!;
         for (let j = i + 1; j < n; j++) {
-          const mj = mass[j]!;
+          const mj = activeMass(world, j);
           if (mi === 0 && mj === 0) continue;
           const dx = pos[3 * j]! - xi;
           const dy = pos[3 * j + 1]! - yi;

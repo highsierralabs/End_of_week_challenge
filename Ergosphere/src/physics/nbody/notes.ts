@@ -92,6 +92,7 @@ export const notes: PhysicsNote[] = [
       '- *Newton\'s law*, for bodies far apart and slow: planets round a star, stars passing each other. It is the starting point for every pair.',
       `- *The exact path round a black hole*, for a body at least a thousand times lighter than a hole${BANDED ? ' and within about a thousand of the hole\'s gravitational radii of it' : ', at any distance from it'}. The body follows a geodesic of the spinning hole's spacetime: the innermost stable orbit, capture, and the dragging of orbits round by the hole's spin all come out of this one law, with nothing added by hand.`,
       '- *Relativistic corrections to Newton* (post-Newtonian terms), for every other pair where gravity is strong enough to notice: two black holes, two neutron stars, a planet close to its star. They turn orbits slowly round and, for close heavy pairs, drain the orbit\'s energy into gravitational waves.',
+      'A probe is a test body under all three laws: it is pulled by everything and pulls on nothing, whatever mass it is given, so near a hole it always follows the exact path.',
       'Where the choice of law changes with distance, there is a band in which the two are mixed, so that nothing jumps as a body crosses over. A gravitational radius is the hole\'s mass written as a length, half the radius of the horizon of a hole that does not spin: 1.5 km for each solar mass.',
     ].join('\n\n'),
     approximations: [

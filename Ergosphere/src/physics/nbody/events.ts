@@ -10,6 +10,7 @@
 import { type World } from '../../contracts/sim';
 import { type Integrator } from './ias15';
 import { createSpinFrames, holeRadius } from './kerr';
+import { activeMass } from './weights';
 
 /**
  * A number that changes sign when the event happens, computed for bodies `i` and `j` from
@@ -169,7 +170,8 @@ export function createDetectors(world: World): Detectors {
       let uz = 0;
       let potential = 0;
       for (let j = 0; j < n; j++) {
-        const mj = world.mass[j]!;
+        // Only bodies that pull can hold one back: a probe's active mass is zero (plan T07 Rev 5).
+        const mj = activeMass(world, j);
         if (j === i || !(mj > 0)) continue;
         m += mj;
         cx += mj * pos[3 * j]!;

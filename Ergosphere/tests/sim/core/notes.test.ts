@@ -24,8 +24,10 @@ describe('notes of src/sim/core', () => {
     // The spin a hole gains, heavy bodies, the momentum at a horizon, where a heavy pair is taken
     // to have merged, the unmodelled merger, instant collisions, the step's end, escape, the
     // limits, the trail's straight segments.
-    for (const phrase of ['along the spin', 'Newtonian angular momentum', 'Newtonian sum', 'last stable orbit', 'no energy radiated', 'at once and completely', 'end of the calculation step', 'Newtonian energy', 'at most 64', 'straight lines']) {
+    for (const phrase of ['along the spin', 'Newtonian angular momentum', 'Newtonian sum', 'last stable orbit', 'no energy radiated', 'at once and completely', 'end of the calculation step', 'Newtonian energy', 'at most 64', 'straight lines', 'faster than light']) {
       expect(all).toContain(phrase);
     }
+    // Rev 4: a swallowed body of negative energy makes the hole lighter, and the notes say so.
+    expect(notes.map((n) => n.body).join(' ')).toContain('Penrose process');
   });
 });

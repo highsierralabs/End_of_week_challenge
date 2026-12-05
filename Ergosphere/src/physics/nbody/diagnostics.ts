@@ -9,13 +9,15 @@
 // for a light body and a hole the exact energy of the geodesic that their separation follows in
 // place of the Newtonian one, each times the weight the law has. It is constant to rounding for
 // Newtonian and geodesic pairs, to the next order for post-Newtonian pairs, and not constant
-// where gravitational-wave losses (2.5PN) act or where two laws are being blended.
+// where gravitational-wave losses (2.5PN) act or where two laws are being blended. Probes are
+// left out (Rev 5 of plan T07): they pull on nothing, so nothing pulls back, and their momentum
+// is not part of anything the forces conserve.
 import { type Vec3 } from '../../contracts/math';
 import { type World } from '../../contracts/sim';
 import { createSpinFrames, geodesicBindingEnergy, type SpinFrames } from './kerr';
 import { pairPotential, softeningRadii } from './newton';
 import { pairEnergy1pn } from './pn';
-import { geodesicShare, pnShare } from './weights';
+import { activeMass, geodesicShare, pnShare } from './weights';
 
 // The rotations into the holes' spin frames, kept from call to call (they allocate when built).
 let frames: SpinFrames | null = null;
@@ -40,7 +42,6 @@ export function diagnosticsInto(world: World, out: Float64Array): void {
   const n = world.count;
   const pos = world.pos;
   const vel = world.vel;
-  const mass = world.mass;
   const meta = world.meta;
   let energy = 0;
   let px = 0;
@@ -50,7 +51,7 @@ export function diagnosticsInto(world: World, out: Float64Array): void {
   let ly = 0;
   let lz = 0;
   for (let i = 0; i < n; i++) {
-    const mi = mass[i]!;
+    const mi = activeMass(world, i);
     const xi = pos[3 * i]!;
     const yi = pos[3 * i + 1]!;
     const zi = pos[3 * i + 2]!;
@@ -66,7 +67,7 @@ export function diagnosticsInto(world: World, out: Float64Array): void {
     lz += mi * (xi * vi - yi * ui);
     if (!(mi > 0)) continue;
     for (let j = i + 1; j < n; j++) {
-      const mj = mass[j]!;
+      const mj = activeMass(world, j);
       if (!(mj > 0)) continue;
       const dx = xi - pos[3 * j]!;
       const dy = yi - pos[3 * j + 1]!;

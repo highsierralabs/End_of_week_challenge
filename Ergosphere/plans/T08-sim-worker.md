@@ -8,7 +8,7 @@ owns:
   - src/sim/core/
   - tests/sim/core/
 depends: [T00, T07]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T08 Simulation worker
@@ -211,6 +211,27 @@ Measured on 2026-12-04 (the tests print these):
 - Checks: 93 tests; `npm run check:task -- T08` passes; the fallback was run again in Chromium
   from a production build (before the batch change, which does not touch the client).
 
+### Rev 4 (2026-12-05): capture states, Penrose infall, probes (Codex review)
+
+- **Defect 1.** `swallow` took any finite positive energy: a 1e-6 planet at r = 1.99 M inside a
+  unit hole without spin, moving at (-0.3, 0.9, 0) (not slower than light there), made the hole
+  2.9648e143 solar masses in one step (the momentum's old 1e-300 floor gave E = 2.96e149).
+- **Defect 2.** A valid negative Killing energy was replaced by the rest mass: a timelike state
+  with E = -0.26616 (chi 0.99, r = 1.38 M in the ergosphere) added +1e-6 instead of subtracting.
+- **Fix.** Invalid states are REJECTED, not repaired: dtau/dt <= `MIN_CAPTURE_RATE` (1e-6, by
+  T02's `properTimeRate`; T02 Rev 2 now also returns NaN momenta, also caught), non-finite
+  constants, or a mass that would not stay positive. The hole then takes the rest mass and
+  Newtonian angular momentum, and a `notice` event says why (`swallow` takes an optional
+  callback; the core emits it). Valid states apply the signed E and L: Penrose-process infall
+  lowers the hole's mass. Past-directed input cannot arise from a coordinate velocity in
+  Kerr-Schild coordinates (t-slices spacelike), so only the timelike test is needed.
+- **After.** Invalid repro: hole 1.00000100000, events notice then capture. Penrose repro: mass
+  change -2.661597e-7 (E = -0.266160, L_z = -5.335186), horizon area up (Christodoulou 1970).
+- **Probes** (with T07 Rev 5): a probe brings a hole nothing, never survives a collision with a
+  body that pulls, moves nothing it hits; centres of mass use active masses.
+- Notes: the Penrose process in the body; the invalid-state fallback in the approximations.
+  Tests: `tests/sim/core/capture.test.ts`, `notes.test.ts`.
+
 ## Decision log
 
 - 2026-12-04. The main thread drives time with `advance { until }`; the worker never runs
@@ -260,3 +281,4 @@ Measured on 2026-12-04 (the tests print these):
   the integrator wants a next step below 16 spacings of the clock. Without this an unlimited
   advance never returns when T07's step control collapses (reported; see `core.test.ts`,
   "always comes back").
+- 2026-12-05. Rev 4: an impossible capture state is rejected (rest mass, notice), not repaired: rescaling a velocity would invent the energy it hands the hole. Negative E is applied with its sign.

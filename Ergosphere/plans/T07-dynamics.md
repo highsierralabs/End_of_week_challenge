@@ -10,7 +10,7 @@ owns:
   - tests/physics/nbody/
   - tests/physics/orbits/
 depends: [T00, T02]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T07 Dynamics, the integrator and the forces
@@ -162,6 +162,19 @@ Measured (the tests assert these):
 
 Spin-orbit (1.5PN) and spin-spin (2PN) terms and spin precession (Kidder 1995), needed for
 honest spinning mergers; the general (not circular-orbit) tail. See `BACKLOG.md`.
+
+### Rev 5 (2026-12-05): probes pull on nothing (Codex review)
+
+- **Defect.** A probe given a mass pulled on other bodies: a unit-mass probe 1e6 from a
+  stationary unit planet accelerated it at 9.99991e-13. Probes are test bodies.
+- **Fix.** `activeMass(world, i)` in `weights.ts` (0 for a probe, the stored mass otherwise),
+  exported from the door, used by every force law and share rule: `newton`, `kerrGeodesic`
+  (the probe moves on the hole's own geodesic, mass M not M + m, and gives no reaction), `pnPairs`
+  (nu = 0, the probe takes the whole correction), `diagnosticsInto` (probes left out of the
+  conserved totals) and `escaping` (a probe holds nothing back).
+- **After.** Planet pulled by the probe: 0 exactly; probe pulled by the planet: -1.000000e-12.
+  `tests/physics/nbody/probes.test.ts`. The share rules see a probe's active mass 0, so a probe
+  of any mass is on a hole's geodesics.
 
 ## Decision log
 
@@ -315,3 +328,4 @@ honest spinning mergers; the general (not circular-orbit) tail. See `BACKLOG.md`
   hole's motion, the planets pulling on each other, and Jupiter's share are not the cause; the
   law is right and nothing in the forces was changed. For T10: convert the planets in the
   hole's scene, or allow 1e-4 and say "a few parts in 100,000".
+- 2026-12-05. Rev 5: a probe's active gravitational mass is zero in every law (`activeMass`); its stored mass is cosmetic. Kept the stored mass (scenes may carry one) rather than forcing it to zero.

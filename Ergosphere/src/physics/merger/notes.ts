@@ -94,6 +94,9 @@ export const notes: PhysicsNote[] = [
     approximations: [
       'The remnant\'s mass and spin come from published fits to numerical-relativity simulations, good to about 0.002 in spin for spins along the orbit\'s axis and about 0.006 for tilted spins, and to about half a percent of the total mass.',
       'The fits are for pairs that spiral together on nearly circular orbits. A head-on or unbound meeting still gets them, and the result is flagged as outside their range.',
+      'A pair that meets with less orbital angular momentum than a circular inspiral brings to the plunge gives the remnant only what it has: a head-on collision of holes without spin makes a hole without spin, as its symmetry demands, and a nearly head-on one a slowly spinning hole. In between, no angular momentum is taken to be radiated (our choice), which overestimates the spin of fast grazing collisions.',
+      'The energy radiated is the circular inspiral\'s fit whatever the meeting: a head-on collision really radiates far less (well under one percent of the mass), so its wave here is too strong.',
+      'For a pair that plunges without orbiting first, the peak of the wave is placed at the time its Newtonian relative orbit takes to reach its closest approach (our choice): an estimate, good to some tens of percent.',
       'Mass ratios beyond four to one and spins above 0.95 are flagged as outside the calibrated range; the formulas are built to be exact for a vanishingly light companion and are extrapolated between.',
       'The remnant\'s spin is given the direction of the pair\'s total angular momentum at hand-over, which simulations find kept to within a few degrees in most cases.',
       'The fits take the two spins as they are at hand-over. The simulated holes\' spins do not precess during the inspiral, as real tilted spins do.',

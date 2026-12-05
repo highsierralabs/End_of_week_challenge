@@ -235,6 +235,33 @@ describe('the capture ring', () => {
     }
   });
 
+  it('knows which way a throw is going: outward and unbound escapes, outward and bound falls back (Rev 2)', () => {
+    // Codex review repro: from r = 100 M straight out at 0.3 c, E = 1.04054 and L = 0, which the
+    // first version called captured because 0 is below the critical angular momentum. With no
+    // angular momentum there is no barrier, and outward with E > 1 there is no outer turning
+    // point either (for E^2 > 1 the radial potential is positive all the way out: Bardeen,
+    // Press and Teukolsky 1972, ApJ 178, 347, eq 2.10 with L = Q = 0), so it leaves.
+    const hole1 = { mass: 1, chi: [0, 0, 0] as Vec3 };
+    const out = captureAim([100, 0, 0], [0.3, 0, 0], hole1)!;
+    console.log(`outward radial throw: E = ${out.constants.energy.toFixed(5)}, L = ${out.constants.angMom}, captured = ${out.captured}`);
+    expect(out.constants.energy).toBeCloseTo(1.04054, 5);
+    expect(out.constants.angMom).toBe(0);
+    expect(out.captured).toBe(false);
+    // The same throw inward falls straight in.
+    expect(captureAim([100, 0, 0], [-0.3, 0, 0], hole1)!.captured).toBe(true);
+    // Outward but bound (0.1 c from 100 M is below the escape speed, sqrt(2/100) = 0.141): it
+    // turns round where E^2 = (1 - 2M/r) and then falls straight in.
+    const slow = captureAim([100, 0, 0], [0.1, 0, 0], hole1)!;
+    expect(slow.constants.energy).toBeLessThan(1);
+    expect(slow.captured).toBe(true);
+    // And the integrator agrees on both outward throws.
+    const predictor = createPredictor();
+    const bodies = viewsOf([hole('sgr', 1)]);
+    const end = (v: Vec3): string => predictor.predict({ bodies, thrown: { id: 'new', kind: 'probe', name: 'new', mass: 0, pos: [100, 0, 0], vel: v, tau: 0, piloted: false }, refId: 'sgr' }).end;
+    expect(end([0.3, 0, 0])).not.toBe('captured');
+    expect(end([0.1, 0, 0])).toBe('captured');
+  });
+
   it('uses the part of the spin along the throw\'s own axis, and goes against it for a retrograde throw', () => {
     const chi: Vec3 = [0, 0, 0.9];
     const pro = orbitConstants([50, 0, 0], [-0.1, 0.05, 0], { mass: 1, chi })!;

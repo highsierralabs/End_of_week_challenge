@@ -116,7 +116,18 @@ export function captureAim(rel: Vec3, vel: Vec3, hole: HoleLike, totalMass = hol
   const speed = norm(vel);
   if (!constants || !(r > 0)) return null;
   const critical = criticalAngMom(constants.energy, constants.hole, constants.sense);
-  const captured = constants.angMom < critical;
+  // Rev 2: below the critical angular momentum there is no barrier between the body and the
+  // hole, but whether it gets there depends on which way it is going. Inward (or at rest), it
+  // falls in. Outward, it falls in only if it has a future turning point further out, that is
+  // if it is bound (E < 1); unbound, the radial potential stays positive all the way out
+  // (Bardeen, Press and Teukolsky 1972, ApJ 178, 347, eq 2.10: for E^2 > 1 the r^4 term wins)
+  // and it leaves. Not handled: a body already inside its barrier (between the horizon and the
+  // peak of the potential) with more than the critical angular momentum, which is trapped
+  // there; such a throw starts within a few M of the horizon, where the predicted path decides.
+  // The sign of dr/dt is that of rel . vel here (exact for a hole without spin, and for spin
+  // the Kerr-Schild r differs from |rel| by a^2 / (2 r), negligible where a throw starts).
+  const inward = dot(rel, vel) <= 0;
+  const captured = constants.angMom < critical && (inward || constants.energy < 1);
   if (!(speed > 0)) return { constants, critical, captured: true, ring: null };
 
   const rHat = scale(rel, 1 / r);

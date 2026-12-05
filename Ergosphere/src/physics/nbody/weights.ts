@@ -13,6 +13,18 @@
 // the contract's rule changes shape, change nothing here until that test fails.
 import { LIGHT_RATIO, PN_COMPACTNESS_OFF, PN_COMPACTNESS_ON, lawWeights } from '../../contracts/physics';
 import { type BodyKind } from '../../contracts/scene';
+import { type World } from '../../contracts/sim';
+
+/**
+ * The active gravitational mass of body `i`: the mass that pulls on other bodies, and the mass
+ * every force law and share rule of this folder is given. A probe is a test body (Rev 5 of plan
+ * T07): it responds to the field and pulls on nothing, whatever mass the scene gives it, so its
+ * active mass is zero. Its stored mass only sets the inertia the ship's thrust works against
+ * (plan T19), and that is not this folder's business. No allocation: the force loops call this.
+ */
+export function activeMass(world: World, i: number): number {
+  return world.meta[i]!.kind === 'probe' ? 0 : world.mass[i]!;
+}
 
 /** A rule giving one share of the laws for body I under body J at a distance; the arguments of `lawWeights`. */
 export type ShareRule = (massI: number, kindI: BodyKind, massJ: number, kindJ: BodyKind, distance: number) => number;

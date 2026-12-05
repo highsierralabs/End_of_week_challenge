@@ -13,9 +13,9 @@ import { mat3MulVec, mat3Transpose, type Vec3 } from '../../contracts/math';
 import { SPIN_MAX, type RemnantInfo } from '../../contracts/physics';
 import { type World } from '../../contracts/sim';
 import { holeFrame, kerrHole } from '../../physics/kerr/field';
-import { momentumFromVelocity } from '../../physics/kerr/geodesic';
+import { momentumFromVelocity, properTimeRate } from '../../physics/kerr/geodesic';
 import { horizonRadius, iscoRadius, marginallyBoundRadius } from '../../physics/kerr/radii';
-import { geodesicShare } from '../../physics/nbody/index';
+import { activeMass, geodesicShare } from '../../physics/nbody/index';
 
 const vec = (a: Float64Array, i: number): Vec3 => [a[3 * i]!, a[3 * i + 1]!, a[3 * i + 2]!];
 /** Entry `b` minus entry `a` of a 3-per-body array. */
@@ -36,7 +36,7 @@ export function horizonOf(world: World, i: number): number {
  */
 export function onGeodesicsOf(world: World, b: number, h: number): boolean {
   const d = Math.hypot(world.pos[3 * b]! - world.pos[3 * h]!, world.pos[3 * b + 1]! - world.pos[3 * h + 1]!, world.pos[3 * b + 2]! - world.pos[3 * h + 2]!);
-  return geodesicShare(world.mass[b]!, world.meta[b]!.kind, world.mass[h]!, world.meta[h]!.kind, d) > 0.5;
+  return geodesicShare(activeMass(world, b), world.meta[b]!.kind, activeMass(world, h), world.meta[h]!.kind, d) > 0.5;
 }
 
 /**
@@ -104,33 +104,69 @@ function orbitalAngMom(world: World, a: number, b: number): Vec3 {
 }
 
 /**
- * Hole `h` swallows body `b`. Returns the mass the hole gained.
+ * The smallest proper-time rate dtau/dt at which a body's coordinate velocity is taken as slower
+ * than light. Below it, u^t = 1 / (dtau/dt) is above a million and is decided by rounding in the
+ * velocity (about 1e-16 in v, so about 1e-8 in the rate), not by the motion: such a state is
+ * treated as invalid, not as a body carrying a million times its mass in energy.
+ */
+export const MIN_CAPTURE_RATE = 1e-6;
+
+/**
+ * Hole `h` swallows body `b`. Returns the mass the hole gained, which is negative when the body
+ * carried negative energy (see below).
  *
  * A body on the hole's geodesics brings its conserved energy at infinity, E = -p_t, and its
  * conserved angular momentum x cross p (Bardeen, Press and Teukolsky 1972, ApJ 178, 347,
  * section II: the constants of a Kerr geodesic; that a hole gains exactly dM = E dm and
  * dJ = L dm is the starting point of Thorne 1974, ApJ 191, 507). Only the component of x cross p
  * along the spin is conserved for a spinning hole; the other two are taken as they are at the
- * crossing. A heavier body brings its rest mass and the pair's Newtonian orbital angular
- * momentum; the caller decides when such a body counts as swallowed (`plungeRadius`).
+ * crossing. E is applied with its sign: inside a spinning hole's ergosphere a body can be on a
+ * future-directed timelike geodesic with E < 0, and swallowing it lowers the hole's mass. That is
+ * the Penrose process (Penrose 1969; Christodoulou 1970, Phys. Rev. Lett. 25, 1596, who showed
+ * the irreducible mass still never falls, because such a body also brings angular momentum
+ * against the spin).
+ *
+ * Validity. A body's coordinate velocity is a physical state only when it is slower than light
+ * there (dtau/dt > MIN_CAPTURE_RATE, by plan T02's `properTimeRate`). In Kerr-Schild coordinates
+ * every surface of constant t is spacelike (g^tt = -(1 + 2H) < 0 with H >= 0), so a timelike
+ * velocity taken with dt > 0 is always future-directed: past-directed input cannot arise from a
+ * coordinate velocity, and only the timelike test is needed. A state that fails it, or whose
+ * constants are not finite, or that would leave the hole with no mass, is REJECTED: the hole
+ * takes the body's rest mass and the pair's Newtonian angular momentum, as for a heavy body, and
+ * `notice` (when given) is told why. The state is not repaired (no velocity is rescaled), because
+ * any rescaling would invent the energy it then hands to the hole.
+ *
+ * A heavier body brings its rest mass and the pair's Newtonian orbital angular momentum; the
+ * caller decides when such a body counts as swallowed (`plungeRadius`).
  */
-export function swallow(world: World, h: number, b: number): number {
+export function swallow(world: World, h: number, b: number, notice?: (reason: string) => void): number {
   const mass = world.mass[h]!;
-  const m = world.mass[b]!;
+  // A probe is a test body whose mass is only cosmetic (plan T07 Rev 5): it brings the hole nothing.
+  const m = activeMass(world, b);
   if (!(m > 0)) return 0;
   let gained = m;
   let brought = orbitalAngMom(world, h, b);
   if (onGeodesicsOf(world, b, h)) {
     const frame = holeFrame({ mass, chi: vec(world.chi, h), pos: vec(world.pos, h), vel: vec(world.vel, h) });
     const x = mat3MulVec(frame.rot, between(world.pos, h, b));
-    const p = momentumFromVelocity(x, mat3MulVec(frame.rot, between(world.vel, h, b)), frame.hole);
-    const energy = -p[0];
-    const l = mat3MulVec(mat3Transpose(frame.rot), cross(x, [p[1], p[2], p[3]]));
-    // A geodesic from outside has positive energy; anything else is a state the metric functions
-    // had to clamp, and the Newtonian sums stand in.
-    if (energy > 0 && Number.isFinite(energy) && finite3(l)) {
-      gained = m * energy;
-      brought = [m * l[0], m * l[1], m * l[2]];
+    const v = mat3MulVec(frame.rot, between(world.vel, h, b));
+    const rate = properTimeRate(x, v, frame.hole);
+    let why: string | null = null;
+    if (!(rate > MIN_CAPTURE_RATE)) {
+      why = 'it was moving at or above the local speed of light, which no real body can';
+    } else {
+      const p = momentumFromVelocity(x, v, frame.hole);
+      const energy = -p[0];
+      const l = mat3MulVec(mat3Transpose(frame.rot), cross(x, [p[1], p[2], p[3]]));
+      if (!Number.isFinite(energy) || !finite3(l)) why = 'its energy could not be computed';
+      else if (!(mass + m * energy > 0)) why = 'its negative energy was larger than the whole hole';
+      else {
+        gained = m * energy;
+        brought = [m * l[0], m * l[1], m * l[2]];
+      }
+    }
+    if (why !== null && notice) {
+      notice(`A body fell into a black hole in a state the physics cannot describe (${why}); the hole took the body's mass and nothing more.`);
     }
   }
   const j = spinOf(world, h);
@@ -160,6 +196,9 @@ export function combineHoles(world: World, s: number, b: number): RemnantInfo {
  * momentum of the collision is not kept: bodies here do not spin.
  */
 export function collide(world: World, s: number, b: number): void {
+  // A probe that hits something is simply gone: its mass is cosmetic (plan T07 Rev 5), and a
+  // body it pulled on nothing cannot be moved by it either.
+  if (world.meta[b]!.kind === 'probe') return;
   shareMotion(world, s, b);
   world.mass[s] = world.mass[s]! + world.mass[b]!;
   world.radius[s] = Math.cbrt(world.radius[s]! ** 3 + world.radius[b]! ** 3);

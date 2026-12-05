@@ -20,7 +20,7 @@ import { type World } from '../../contracts/sim';
 import { createKerrField, kerrField } from '../kerr/field';
 import { geodesicAccelInto } from '../kerr/geodesic';
 import { type Force } from './ias15';
-import { geodesicShare, type ShareRule } from './weights';
+import { activeMass, geodesicShare, type ShareRule } from './weights';
 
 export interface KerrForceOptions {
   /**
@@ -120,7 +120,10 @@ export function kerrGeodesic(opts: KerrForceOptions = {}): Force {
           s[2] = pos[3 * i + 2]! - pos[3 * j + 2]!;
           const d = Math.sqrt(s[0]! * s[0]! + s[1]! * s[1]! + s[2]! * s[2]!);
           if (!(d > 0)) continue;
-          const w = share(mass[i]!, meta[i]!.kind, mj, kj, d);
+          // A probe's active mass is zero (Rev 5): it is always a test body on the hole's own
+          // geodesics, and the hole feels no reaction from it.
+          const mi = activeMass(world, i);
+          const w = share(mi, meta[i]!.kind, mj, kj, d);
           if (!(w > 0)) continue;
           if (a < 0) a = frames.use(world, j);
           s[3] = vel[3 * i]! - vel[3 * j]!;
@@ -130,7 +133,6 @@ export function kerrGeodesic(opts: KerrForceOptions = {}): Force {
           frames.toHole(s, 3);
           // The relative motion is a geodesic of a hole with the mass of both (the spin length
           // stays the hole's own); each body takes its share, as in the Newtonian two-body problem.
-          const mi = mass[i]!;
           const total = mj + mi;
           geodesicAccelInto(s, 6, s[0]!, s[1]!, s[2]!, s[3]!, s[4]!, s[5]!, total, a);
           frames.toScene(s, 6);

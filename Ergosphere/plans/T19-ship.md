@@ -14,7 +14,7 @@ owns:
   - tests/ship/
   - tests/ui/probe/
 depends: [T00, T02, T07, T08, T11, T12, T13]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T19 The ship, a probe on a real geodesic
@@ -115,6 +115,23 @@ horizon, with your clock against a distant clock and the tidal stretch read out
 - [x] Scenarios and notes
 - [x] Smoke checks handed to T17: a draft check is in the T19 report, not in T17's paths
 
+## Revisions
+
+### Rev 2 (2026-12-05): the read-out cache, and states outside the light cone (Codex review)
+
+- **Defect.** The read-out's cache was keyed on the ship's absolute state: with the ship at
+  x = 20 and a unit hole (a = 0.5) moved from x = 0 to x = 10 while paused, the radius stayed
+  19.99 M. **Fix:** keyed on the state relative to the hole in its own frame (so the hole's
+  position, velocity and spin direction), the hole's spin vector, and the relative positions and
+  masses of every other body that pulls. **After:** 9.987492 M (= sqrt(100 - 0.25)).
+- **T02 Rev 2 knock-on.** `momentumFromVelocity` now returns NaN outside the light cone.
+  `orbitFacts` gains `timelike` and returns zeros, not NaN, for such a state; the read-out
+  shows no orbit then. `relativeSpeed` and the burns already checked `clockRate` first.
+- **T07 Rev 5 knock-on.** The ship's own geodesic uses the hole's mass alone (a probe's active
+  mass is zero), as T07's law 2 now does.
+- Tests: `tests/sim/systems/probe/system.test.ts` ("follows an edit of the hole"),
+  `tests/physics/probe/orbit.test.ts` ("a velocity no body can have").
+
 ## Decision log
 
 - 2026-12-04. The ship is a body of the simulation under the same law as any light body, plus
@@ -154,3 +171,4 @@ horizon, with your clock against a distant clock and the tidal stretch read out
   is gone (lost, removed, undone) resets this, so a new one under the same id starts afresh.
 - 2026-12-04. A launch from inside a horizon is taken as it is, at rest (the visitor went there
   on purpose with the free camera); one from just outside is moved out to 1.2 horizon radii.
+- 2026-12-05. Rev 2: the cache key includes every input of the slow read-out rather than invalidating on edits, because systems do not hear every edit command.

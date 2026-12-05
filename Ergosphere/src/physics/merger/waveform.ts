@@ -22,7 +22,7 @@
 import { cross, dot, norm, normalize, scale, smoothstep, sub, type Vec3, ZERO3 } from '../../contracts/math';
 import { GW_STRIDE } from '../../contracts/gw';
 import { kerrHole } from '../kerr/field';
-import { circularOmega, iscoRadius } from '../kerr/radii';
+import { circularOmega, iscoRadius, marginallyBoundRadius } from '../kerr/radii';
 import { pairEnergy1pn } from '../nbody/pn';
 import { petersDaDt } from '../orbits/peters';
 import { qnm, type Qnm } from './qnm';
@@ -136,6 +136,58 @@ const CHIRP_POINTS = 512;
 const SCALE_MIN = 0.5;
 const SCALE_MAX = 1.5;
 
+/**
+ * Time from now until a pair of total mass `total`, hole 1 at `pos` and `vel` relative to hole 2,
+ * reaches its closest approach, when that approach is a plunge; Infinity when it is not (Rev 3,
+ * our choice). The pair plunges when the periapsis of its Newtonian relative orbit is inside the
+ * radius where a test body's orbit about the total mass ends: the innermost stable orbit (6 M)
+ * for a bound pair, the marginally bound one (4 M) for an unbound one (Bardeen, Press and
+ * Teukolsky 1972, ApJ 178, 347, eqs 2.21 and 2.19, through plan T02's functions; the rule plan
+ * T08 uses to decide when a heavy pair has met). An unbound pair moving apart never plunges.
+ *
+ * The time is Kepler's, from the eccentric (or hyperbolic) anomaly, to the next periapsis; for a
+ * head-on pair (L = 0) the periapsis is the collision, and from rest at r0 the time is
+ * pi sqrt(r0^3 / (8 M)), which is also the proper time of a radial geodesic falling from rest in
+ * Schwarzschild's geometry (Misner, Thorne and Wheeler 1973, section 25.5, cited from memory).
+ * Newtonian for comparable masses and close in: an estimate of when the merger peaks, not a
+ * prediction to better than some tens of percent.
+ */
+export function plungeTime(total: number, pos: Vec3, vel: Vec3): number {
+  const r = norm(pos);
+  if (!(total > 0) || !(r > 0) || !Number.isFinite(r) || !Number.isFinite(norm(vel))) return Infinity;
+  const v2 = dot(vel, vel);
+  const rv = dot(pos, vel);
+  const l2 = dot(cross(pos, vel), cross(pos, vel));
+  const energy = 0.5 * v2 - total / r;
+  // Eccentricity and periapsis of the relative orbit: e^2 = 1 + 2 E L^2 / M^2, r_p = (L^2 / M) / (1 + e).
+  const e = Math.sqrt(Math.max(0, 1 + (2 * energy * l2) / (total * total)));
+  const periapsis = l2 / total / (1 + e);
+  const bound = energy < 0;
+  const pair = kerrHole(total, 0);
+  const reach = bound ? iscoRadius(pair, 1) : marginallyBoundRadius(pair, 1);
+  if (!(periapsis < reach)) return Infinity;
+  if (!bound && rv > 0) return Infinity;
+  if (e === 0) return 0;
+  if (bound) {
+    const a = -total / (2 * energy);
+    const n = Math.sqrt(total / (a * a * a));
+    // r = a (1 - e cos E) and r rdot = e sqrt(M a) sin E.
+    const cosE = Math.min(1, Math.max(-1, (1 - r / a) / e));
+    const sinE = rv / (e * Math.sqrt(total * a));
+    const E = Math.atan2(sinE, cosE);
+    // Mean anomaly E - e sin E, by its series where E is small (no cancellation near periapsis).
+    const meanAnomaly = Math.abs(E) < 1e-2 ? (1 - e) * E + e * ((E * E * E) / 6 - (E * E * E * E * E) / 120) : E - e * Math.sin(E);
+    return (meanAnomaly <= 0 ? -meanAnomaly : 2 * Math.PI - meanAnomaly) / n;
+  }
+  // Unbound and closing (a parabolic pair is taken as barely unbound): r = a (e cosh F - 1),
+  // r rdot = e sqrt(M a) sinh F, mean anomaly e sinh F - F, with F < 0 before periapsis.
+  const a = total / (2 * Math.max(energy, 1e-15 * (total / r)));
+  const n = Math.sqrt(total / (a * a * a));
+  const F = Math.asinh(rv / (e * Math.sqrt(total * a)));
+  const meanAnomaly = Math.abs(F) < 1e-2 ? (e - 1) * F + e * ((F * F * F) / 6 + (F * F * F * F * F) / 120) : e * Math.sinh(F) - F;
+  return Math.max(0, -meanAnomaly / n);
+}
+
 /** The model for one hand-over. Everything is fixed here; `sample` only evaluates. */
 export function mergerWaveform(h: HandOver): MergerWaveform {
   const chi1 = h.chi1 ?? ZERO3;
@@ -179,10 +231,6 @@ export function mergerWaveform(h: HandOver): MergerWaveform {
   }
   if (!(rate0 > 0) || !Number.isFinite(rate0)) rate0 = (omega0 * omega0) / 1000;
 
-  // Stage 1, the chirp. Peters' decay da/dt ~ a^-3 with Kepler's law gives dOmega/dt ~ Omega^(11/3),
-  // so Omega(t) = Omega0 (1 - t / tc)^(-3/8) with tc = (3/8) Omega0 / OmegaDot0, and the phase is
-  // (8/5) Omega0 tc [1 - (1 - t / tc)^(5/8)].
-  const chirpRate = (omega: number): number => rate0 * Math.pow(omega / omega0, 11 / 3);
   /** The paper's equation 9 rearranged: with x = tanh((t0 - tp) / tau), 1 + x = 4 tau Omega^3 OmegaDot / (OmegaQNM^4 - Omega^4). */
   const startOf = (omega: number, rate: number): number => (4 * tau * omega ** 3 * rate) / (omegaQ ** 4 - omega ** 4);
   const uMin = 1 + Math.tanh(-EARLIEST);
@@ -191,36 +239,81 @@ export function mergerWaveform(h: HandOver): MergerWaveform {
   // The frequency of the innermost stable orbit of the remnant, where the paper attaches.
   const remHole = kerrHole(remMass, dot(rem.chi, e3));
   const omegaIsco = Math.abs(circularOmega(iscoRadius(remHole, 1), remHole, 1));
-  let omegaA = Math.min(Number.isFinite(omegaIsco) ? omegaIsco : omega0, 0.9 * omegaQ);
-  let hasChirp = omegaA > omega0 * (1 + 1e-9) && startOf(omega0, rate0) < uAttach;
-  if (hasChirp && startOf(omegaA, chirpRate(omegaA)) > uAttach) {
-    // The chirp would be too fast there for the model to start from: attach earlier.
-    let lo = omega0;
-    let hi = omegaA;
-    for (let it = 0; it < 60; it++) {
-      const mid = 0.5 * (lo + hi);
-      if (startOf(mid, chirpRate(mid)) > uAttach) hi = mid;
-      else lo = mid;
-    }
-    omegaA = lo;
-    hasChirp = omegaA > omega0 * (1 + 1e-9);
-  }
-  if (!hasChirp) omegaA = omega0;
-  const tc = (0.375 * omega0) / rate0;
-  const attachTime = hasChirp ? tc * (1 - Math.pow(omega0 / omegaA, 8 / 3)) : 0;
-  const attachPhase = hasChirp ? 1.6 * omega0 * tc * (1 - Math.pow(omega0 / omegaA, 5 / 3)) : 0;
-  const rateA = hasChirp ? chirpRate(omegaA) : rate0;
 
-  // Stage 2, the paper's model from the attachment (equations 7 to 9).
+  /**
+   * Stages 1 and 2 timed from a starting rate of the frequency. Stage 1, the chirp: Peters'
+   * decay da/dt ~ a^-3 with Kepler's law gives dOmega/dt ~ Omega^(11/3), so
+   * Omega(t) = Omega0 (1 - t / tc)^(-3/8) with tc = (3/8) Omega0 / OmegaDot0, and the phase is
+   * (8/5) Omega0 tc [1 - (1 - t / tc)^(5/8)]. Stage 2, the paper's model from the attachment
+   * (equations 7 to 9).
+   */
+  const scheduleFor = (rate: number) => {
+    const chirpRateOf = (omega: number): number => rate * Math.pow(omega / omega0, 11 / 3);
+    let omegaAt = Math.min(Number.isFinite(omegaIsco) ? omegaIsco : omega0, 0.9 * omegaQ);
+    let chirp = omegaAt > omega0 * (1 + 1e-9) && startOf(omega0, rate) < uAttach;
+    if (chirp && startOf(omegaAt, chirpRateOf(omegaAt)) > uAttach) {
+      // The chirp would be too fast there for the model to start from: attach earlier.
+      let lo = omega0;
+      let hi = omegaAt;
+      for (let it = 0; it < 60; it++) {
+        const mid = 0.5 * (lo + hi);
+        if (startOf(mid, chirpRateOf(mid)) > uAttach) hi = mid;
+        else lo = mid;
+      }
+      omegaAt = lo;
+      chirp = omegaAt > omega0 * (1 + 1e-9);
+    }
+    if (!chirp) omegaAt = omega0;
+    const tcOf = (0.375 * omega0) / rate;
+    const attachAt = chirp ? tcOf * (1 - Math.pow(omega0 / omegaAt, 8 / 3)) : 0;
+    const uWant = startOf(omegaAt, chirp ? chirpRateOf(omegaAt) : rate);
+    const uUsed = Math.min(Math.max(uWant, uMin), uMax);
+    const sAt = 0.5 * Math.log(uUsed / (2 - uUsed));
+    return { chirp, omegaAt, tcOf, attachAt, uWant, uUsed, sAt, peak: attachAt - sAt * tau };
+  };
+
+  // Rev 3 (our choice): a pair that will plunge before it could complete another orbit (a
+  // head-on or nearly head-on meeting, `plungeTime`) has no chirp to speak of, and its peak is
+  // set by the fall, not by Peters' rate at a frequency held at 1e-3 of the ring's (which put
+  // a head-on peak 2.4e8 M away). The starting rate is then chosen so that the peak lands at
+  // the time the pair's Newtonian relative orbit takes to reach its closest approach. The
+  // shape of the frequency and amplitude in between stays the model's, which is only a
+  // stand-in for a head-on wave: the timing of the peak is what this fixes.
+  const tPlunge = plungeTime(total, h.pos, h.vel);
+  let plunge = false;
+  if (Number.isFinite(tPlunge) && tPlunge > 0) {
+    plunge = true;
+    // The peak time falls as the rate rises; bisect on the rate's logarithm.
+    let lo = Math.log(1e-30 * omegaQ * omegaQ);
+    let hi = Math.log(1e3 * omegaQ * omegaQ);
+    if (scheduleFor(Math.exp(hi)).peak >= tPlunge) lo = hi;
+    else if (scheduleFor(Math.exp(lo)).peak <= tPlunge) hi = lo;
+    else {
+      for (let it = 0; it < 200 && hi - lo > 1e-13; it++) {
+        const mid = 0.5 * (lo + hi);
+        if (scheduleFor(Math.exp(mid)).peak > tPlunge) lo = mid;
+        else hi = mid;
+      }
+    }
+    rate0 = Math.exp(0.5 * (lo + hi));
+  }
+
+  const plan = scheduleFor(rate0);
+  const chirpRate = (omega: number): number => rate0 * Math.pow(omega / omega0, 11 / 3);
+  const hasChirp = plan.chirp;
+  const omegaA = plan.omegaAt;
+  const tc = plan.tcOf;
+  const attachTime = plan.attachAt;
+  const attachPhase = hasChirp ? 1.6 * omega0 * tc * (1 - Math.pow(omega0 / omegaA, 5 / 3)) : 0;
   const d4 = omegaQ ** 4 - omegaA ** 4;
-  const uWanted = startOf(omegaA, rateA);
-  const u = Math.min(Math.max(uWanted, uMin), uMax);
-  const rateMatched = uWanted >= uMin && uWanted <= uMax;
-  const sA = 0.5 * Math.log(u / (2 - u));
+  const u = plan.uUsed;
+  // A plunge's rate is chosen, not measured, so there is nothing for it to match.
+  const rateMatched = plunge || (plan.uWant >= uMin && plan.uWant <= uMax);
+  const sA = plan.sAt;
   const coshA = Math.cosh(sA);
   /** Equation 8. */
   const k = d4 / (2 - u);
-  const peakTime = attachTime - sA * tau;
+  const peakTime = plan.peak;
   const duration = peakTime + RINGDOWN_TIMES * tau;
   const omegaDot0 = hasChirp ? rate0 : (d4 * u) / (4 * tau * omegaA ** 3);
   /** Equation 7, with the difference of the two hyperbolic tangents written so that it does not cancel. */

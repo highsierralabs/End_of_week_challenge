@@ -17,7 +17,7 @@ import {
   type BodyMeta, type BodyPatch, type EditCommand, type Limiter, type SimCommand, type SimSnapshot, type SimSystemDef,
 } from '../../contracts/sim';
 import { SIM_TIME_S } from '../../contracts/units';
-import { createDetectors, createIntegrator, diagnostics, standardForces, type Detectors, type Force, type Integrator } from '../../physics/nbody/index';
+import { activeMass, createDetectors, createIntegrator, diagnostics, standardForces, type Detectors, type Force, type Integrator } from '../../physics/nbody/index';
 import { EXTRA_DISABLED, MERGER_SYSTEM_ID } from './ids';
 import { PLUNGE_REACH_M, collide, combineHoles, feed, horizonOf, onGeodesicsOf, plungeRadius, swallow } from './absorb';
 import { createSystemRates, type LiveSystem, type SystemRates } from './rates';
@@ -503,7 +503,7 @@ export class SimCore {
         }
         const bodyId = w.meta[i]!.id;
         const holeId = w.meta[j]!.id;
-        const mass = swallow(w, j, i);
+        const mass = swallow(w, j, i, (reason) => w.emit({ type: 'notice', t: w.t, reason }));
         w.emit({ type: 'capture', t: w.t, bodyId, holeId, mass });
         this.remove(i);
         return true;
@@ -583,7 +583,9 @@ export class SimCore {
           hit = det.gap(w, this.densePos, this.denseVel, a, j) < 0;
         }
         if (!hit) continue;
-        const s = w.mass[a]! >= w.mass[j]! ? a : j;
+        // The heavier survives, by active mass: a probe never survives a body that pulls (plan
+        // T07 Rev 5: a probe's mass is only cosmetic).
+        const s = activeMass(w, a) >= activeMass(w, j) ? a : j;
         const b = s === a ? j : a;
         const survivorId = w.meta[s]!.id;
         const absorbedId = w.meta[b]!.id;
@@ -604,7 +606,7 @@ export class SimCore {
     let cy = 0;
     let cz = 0;
     for (let i = 0; i < w.count; i++) {
-      const m = w.mass[i]!;
+      const m = activeMass(w, i);
       total += m;
       cx += m * w.pos[3 * i]!;
       cy += m * w.pos[3 * i + 1]!;
@@ -855,7 +857,7 @@ export class SimCore {
     let cy = 0;
     let cz = 0;
     for (let i = 0; i < w.count; i++) {
-      const m = w.mass[i]!;
+      const m = activeMass(w, i);
       total += m;
       cx += m * w.pos[3 * i]!;
       cy += m * w.pos[3 * i + 1]!;

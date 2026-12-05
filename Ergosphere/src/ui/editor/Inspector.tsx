@@ -533,7 +533,7 @@ function ProbeForm({ ctx, b, units }: FormProps) {
         {...units.mass}
         min={0}
         max={1}
-        hint="A probe pulls on nothing, whatever its mass."
+        hint="Only a label: a probe pulls on nothing and its engine sets its acceleration directly, so this mass changes nothing in the motion."
         onChange={(mass) => ctx.run(ctx.actions.setMass(b.id, mass))}
         onEditing={ctx.onEditing}
       />

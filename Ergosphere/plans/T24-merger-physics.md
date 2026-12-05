@@ -8,7 +8,7 @@ owns:
   - src/physics/merger/
   - tests/physics/merger/
 depends: [T00, T02, T07]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T24 Merger physics, remnant, ringdown, waveform
@@ -224,6 +224,30 @@ equal-mass pair, by Peters' lowest-order chirp, which is why 35 Hz to the peak c
 Peters' 0.16 s; a higher-order chirp for that stretch would need the 3.5PN frequency
 evolution from Blanchet's review, which was not read for this plan.
 
+### Rev 3 (2026-12-05): head-on meetings (Codex review and T25)
+
+- **Defect 1.** Two non-spinning holes meeting head-on got the quasi-circular spin 0.68646: the
+  fit's orbital term is the angular momentum a circular inspiral has at plunge, whatever the pair
+  had. With S1 = S2 = 0 and L = 0 the collision is axisymmetric, so the remnant has no spin (the
+  argument is by symmetry; no numerical-relativity paper was opened for this revision).
+- **Fix (our choice).** `finalSpin` takes the pair's real orbital angular momentum
+  l = |r x v| / M and uses min(l_fit, l k), k = max(1, l_fit / sqrt(r / M)). Head-on: S1 + S2
+  over M^2; small L: J / M^2 (none radiated); quasi-circular: unchanged. Continuous and monotone in
+  L. A remnant without spin has chi exactly [0, 0, 0], and the ringdown uses the remnant's spin.
+- **After.** Head-on, no spins: 0 (was 0.68646). Spin against impact parameter (equal masses,
+  0.25 c, 20 M): 0, 0.0006, 0.0063, 0.0625, 0.1875, 0.375, 0.625, 0.6813, 0.6865 (fit).
+- **Defect 2 (T25).** A head-on pair's `peakTime` was 2.372e8 M at any separation: the zero
+  turn rate was held at 1e-3 of the ring frequency and fed Peters' rate.
+- **Fix (our choice).** `plungeTime(total, pos, vel)`: when the Newtonian relative orbit's
+  periapsis is inside 6 M (bound) or 4 M (unbound, closing), the time to that periapsis by
+  Kepler's equation; Infinity otherwise. `mergerWaveform` then picks the starting rate so the peak
+  lands there (bisection; signature unchanged). From rest at 24 M (M = 20): 130.594 M, equal to
+  pi sqrt(r0^3 / 8M). Circular at 12 M: unchanged (Infinity, chirp).
+- **Not changed, stated in the notes.** The radiated energy is still the quasi-circular fit
+  (a head-on collision radiates far less); the head-on wave's shape is the model's stand-in.
+- Tests: `tests/physics/merger/headon.test.ts`. T25's `merger.test.ts` "10 to 1" recomputes the
+  remnant from unit basis vectors as pos and vel and now disagrees (reported, not T24's file).
+
 ## Decision log
 
 - 2026-12-04. The wave comes from the simulated orbit by the quadrupole formula, and only the
@@ -270,3 +294,4 @@ evolution from Blanchet's review, which was not read for this plan.
 - 2026-12-04. `skipTo` reads its answer off an integration with `standardForces()` looked at
   twelve times per orbit, started from the circular orbit of T07's own 1PN force; Peters only
   picks the starting separation (with 30 percent and three orbits to spare).
+- 2026-12-05. Rev 3: the spin fit's orbital term is capped by the pair's real angular momentum, and a plunging pair's peak is the Kepler time to periapsis; both our choices, both in the notes.

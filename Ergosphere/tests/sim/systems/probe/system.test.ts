@@ -467,6 +467,34 @@ describe('the read-out', () => {
     expect(Math.hypot(...vecOf(after, indexOfBody(after, 'ship'), OFF_VEL)) / Math.sqrt(1 / d)).toBeCloseTo(1, 6);
   });
 
+  it('follows an edit of the hole made while paused: position, velocity and spin direction (Rev 2)', () => {
+    // Codex review repro: probe at x = 20, the unit hole moved from x = 0 to x = 10 while paused;
+    // the clock rate updated but the radius stayed at 20 M (it should be 10 M). The read-out's
+    // cache was keyed on the probe's absolute state, which the edit did not change.
+    const core = coreWith([hole(1, 0.5), probe('ship', [20, 0, 0], [0, 0.2, 0])]);
+    let snap = run(core, 0);
+    expect(shipOf(snap).radius).toBeCloseTo(20, 1);
+    const at = snap.t;
+    core.handle({ type: 'editBody', id: 'hole', patch: { pos: [10, 0, 0] } });
+    snap = run(core, at);
+    console.log(`after moving the hole: radius ${shipOf(snap).radius.toFixed(6)} M (was 20)`);
+    // Kerr-Schild radius of (10, 0, 0) about a hole of a = 0.5 on its equator: sqrt(100 - 0.25).
+    expect(shipOf(snap).radius).toBeCloseTo(Math.sqrt(100 - 0.25), 9);
+    // A velocity edit of the hole changes the orbit read-out (the relative velocity changes).
+    const before = shipOf(snap).orbit!.energy;
+    core.handle({ type: 'editBody', id: 'hole', patch: { vel: [0, 0.1, 0] } });
+    snap = run(core, at);
+    expect(shipOf(snap).orbit!.energy).not.toBe(before);
+    // Turning the spin axis over (same size) changes the hole's frame: the axial angular momentum
+    // about the new axis has the other sign. (Not exactly minus the old value: p_phi = g_{phi a}
+    // u^a includes the frame dragging term, which now opposes the motion.)
+    const lz = shipOf(snap).orbit!.lz;
+    core.handle({ type: 'editBody', id: 'hole', patch: { chi: [0, 0, -0.5] } });
+    snap = run(core, at);
+    expect(Math.sign(shipOf(snap).orbit!.lz)).toBe(-Math.sign(lz));
+    expect(Math.abs(lz)).toBeGreaterThan(0.1);
+  });
+
   it('says nothing about a ship when the scene has none', () => {
     const core = coreWith([hole(1), probe('drone', [0, 30, 0], [0.1, 0, 0], false)]);
     const snap = run(core, 5);

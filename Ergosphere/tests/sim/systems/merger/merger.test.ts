@@ -395,9 +395,14 @@ describe('merger system: pairs that are not tidy inspirals', () => {
     expect(log.last.meta.map((b) => b.id)).toEqual(['a']);
     const wave = merger().latest!.wave;
     // The remnant is plan T24's fit for the state the model was given.
-    const again = fittedRemnant(50, 5, [0, 0, 0], [0, 0, 0], { pos: [wave.basis[0][0], wave.basis[0][1], wave.basis[0][2]], vel: [wave.basis[1][0], wave.basis[1][1], wave.basis[1][2]] });
-    expect(info.mass).toBeCloseTo(again.mass, 9);
-    expect(Math.hypot(...info.chi)).toBeCloseTo(again.spin, 9);
+    // The basis holds unit vectors; since T24 Rev 3 the fit tapers to zero spin as the orbital
+    // angular momentum goes to zero, so give it the hand-over orbit's real size (12 M, circular).
+    const rh = 12 * 55;
+    const vh = Math.sqrt(55 / rh);
+    const again = fittedRemnant(50, 5, [0, 0, 0], [0, 0, 0], { pos: [rh * wave.basis[0][0], rh * wave.basis[0][1], rh * wave.basis[0][2]], vel: [vh * wave.basis[1][0], vh * wave.basis[1][1], vh * wave.basis[1][2]] });
+    // The real hand-over orbit is near, not exactly, circular at 12 M: agreement to about 0.01.
+    expect(Math.abs(info.mass - again.mass) / again.mass).toBeLessThan(1e-3);
+    expect(Math.abs(Math.hypot(...info.chi) - again.spin)).toBeLessThan(0.01);
     const notices = eventsOf(log.events, 'notice');
     console.log(`10 to 1: energy matched ${wave.energy.matched} (scale ${wave.energy.scale.toFixed(3)}), radiated ${(info.radiated / 55 * 100).toFixed(2)} percent, kick ${(Math.hypot(...info.kick) / KM_S).toFixed(1)} km/s`);
     expect(notices.length).toBe(wave.energy.matched ? 0 : 1);

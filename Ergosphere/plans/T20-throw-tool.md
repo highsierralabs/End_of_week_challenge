@@ -8,7 +8,7 @@ owns:
   - src/interact/
   - tests/interact/
 depends: [T00, T07, T09, T11, T12, T13]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T20 Throw tool, placing and flinging bodies
@@ -152,6 +152,20 @@ holds the thing; there is no barrel.
 - [x] Touch behaviour
 - [x] Notes
 
+## Revisions
+
+### Rev 2 (2026-12-05): which way the throw is going (Codex review)
+
+- **Defect.** `captureAim` called a throw captured whenever its angular momentum was below the
+  critical one: from r = 100 M straight out at 0.3 c (E = 1.04054, L = 0) it said captured.
+- **Fix.** Below the critical angular momentum there is no barrier, so the throw is captured
+  when it is moving inward, or moving outward but bound (E < 1: a future turning point further
+  out, then the fall). Outward and unbound it leaves. A body already inside its barrier with more
+  than the critical angular momentum (trapped near the horizon) is not handled; the predicted path
+  decides there.
+- **After.** The repro gives captured = false; inward at 0.3 c and outward at 0.1 c (bound) give
+  true, and the predictor agrees on both (`tests/interact/snaps.test.ts`).
+
 ## Decision log
 
 - 2026-12-04. The predicted path is the simulation's own integrator on a copy of the world with
@@ -210,3 +224,4 @@ holds the thing; there is no barrel.
 
 - 2026-12-04. Drag length is measured against local circular speed, not in absolute units: the
   same gesture must make sense beside a stellar hole and across a planetary system.
+- 2026-12-05. Rev 2: direction and boundness decide capture below the critical angular momentum; the radial direction is rel . vel (exact without spin, a^2/(2r) off with it).

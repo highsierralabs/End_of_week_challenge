@@ -224,3 +224,18 @@ describe('the autopilot\'s burns', () => {
     expect(stopBurn([1.8, 0.95, 0], [0, 0.3, 0], spun)).toBeNull();
   });
 });
+
+describe('a velocity no body can have (Rev 2)', () => {
+  it('gives orbit facts with timelike false and no NaN', () => {
+    // Inside the ergosphere of a hole with a = 0.9 a slow prograde velocity is outside the light
+    // cone (nothing can stand still there); since T02's Rev 2 its momentum is NaN.
+    const hole = kerrHole(1, 0.9);
+    const x: Vec3 = [1.9, 0.9, 0];
+    const v: Vec3 = [0, 0.3, 0];
+    expect(properTimeRate(x, v, hole)).toBe(0);
+    const f = orbitFacts(x, v, hole);
+    expect(f.timelike).toBe(false);
+    for (const n of [f.r, f.energy, f.lz, f.carter]) expect(Number.isFinite(n)).toBe(true);
+    expect(orbitFacts([30, 0, 0], [0, 0.18, 0], hole).timelike).toBe(true);
+  });
+});

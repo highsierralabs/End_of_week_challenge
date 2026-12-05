@@ -68,6 +68,13 @@ export interface OrbitFacts {
   /** Angular momentum about the spin axis per unit rest mass. */
   readonly lz: number;
   readonly carter: number;
+  /**
+   * False when the velocity is at or beyond the local light cone (plan T02's
+   * `isTimelikeVelocity`): no body can move so, there is no geodesic, and the constants are
+   * reported as 0 and the kind as 'unbound' only so that no NaN leaves (Rev 2). Callers that
+   * show the facts check this first.
+   */
+  readonly timelike: boolean;
 }
 
 /** How many times the present radius the search for an outer turning point goes. */
@@ -98,7 +105,11 @@ export function orbitFacts(x: Vec3, v: Vec3, hole: KerrHole): OrbitFacts {
   const c = orbitConstants(x, v, hole);
   const r = ksRadius(x, hole.a);
   const horizon = horizonRadius(hole);
-  const base = { r, energy: c.energy, lz: c.lz, carter: c.carter };
+  // Since plan T02's Rev 2 a velocity outside the light cone has NaN for a momentum (Rev 2 here).
+  if (!Number.isFinite(c.energy) || !Number.isFinite(c.lz) || !Number.isFinite(c.carter)) {
+    return { r: Number.isFinite(r) ? r : 0, energy: 0, lz: 0, carter: 0, timelike: false, kind: 'unbound', periapsis: null, apoapsis: null };
+  }
+  const base = { r, energy: c.energy, lz: c.lz, carter: c.carter, timelike: true };
   if (!(hole.mass > 0) || !Number.isFinite(r)) return { ...base, kind: 'unbound', periapsis: null, apoapsis: null };
   if (r <= horizon) return { ...base, kind: 'inside', periapsis: null, apoapsis: null };
 
