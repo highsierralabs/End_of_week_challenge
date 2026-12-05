@@ -358,3 +358,4 @@
 | EOWC-FIX-20261204-168 | Scale each Ergosphere disk so its brightest ring sits below the tone curve shoulder: the disk now falls off from a near-white inner edge. |
 | EOWC-FIX-20261205-169 | Draw Ergosphere bodies with the lens pass redshift, aberration and lensed size, so a body crossing into the lensed region keeps its light and place. |
 | EOWC-CHG-20261205-170 | Add Ergosphere touch controls for phones and tablets: a fly stick, ship pads and throttle, first-use help and haptics, with a web manifest. |
+| EOWC-CHG-20261205-171 | Add the Ergosphere wave visuals: a spacetime grid rippling with the quadrupole strain at retarded time and a coloured wavefront slice through the orbit. |

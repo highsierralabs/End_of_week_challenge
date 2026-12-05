@@ -1,0 +1,342 @@
+// Shaders of the wave displays (plan T26): the `gwfield` chunk (the quadrupole field at a point
+// at its retarded time, read from the history texture), the grid, the slice, the label, and the
+// self-test shader that compares `gwField` with its TypeScript twin in field.ts.
+//
+// The one thing to know before changing anything: every function of the chunk has a twin of the
+// same name in field.ts, and dev/gw.ts compares them on the GPU. Positions reaching these
+// shaders are relative to the camera or to the source, in render units, subtracted in Float64 on
+// the CPU; the retarded time is a sample index, `u_gwNow - r u_gwPerUnit`, both small numbers
+// worked out in Float64 on the CPU, never an absolute time.
+import { GW_COLS, GW_EDGE_SAMPLES } from './field';
+import { RING_RADIUS } from './geometry';
+
+/** A number as a GLSL float literal. */
+const f = (x: number): string => {
+  const text = x.toExponential();
+  return text.includes('.') ? text : text.replace('e', '.0e');
+};
+
+const HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+`;
+
+/** Chunk <gwfield>. Uniforms: the history texture, the samples it holds, now and samples per render unit. */
+export const GW_FIELD_CHUNK = `uniform highp sampler2D u_gwHistory;
+uniform int u_gwCount;
+uniform float u_gwNow;
+uniform float u_gwPerUnit;
+
+const int GW_COLS = ${GW_COLS};
+const float GW_EDGE_SAMPLES = ${f(GW_EDGE_SAMPLES)};
+
+// Sample k of the history as a symmetric matrix (two texels: xx xy xz yy, then yz zz).
+mat3 gwFetch(int k) {
+  ivec2 at = ivec2(k % GW_COLS, 2 * (k / GW_COLS));
+  vec4 a = texelFetch(u_gwHistory, at, 0);
+  vec4 b = texelFetch(u_gwHistory, at + ivec2(0, 1), 0);
+  return mat3(a.x, a.y, a.z, a.y, a.w, b.x, a.z, b.x, b.y);
+}
+
+// The history at fractional sample index x, held at the newest sample; the weight is 0 before
+// the oldest and rises to 1 over the first GW_EDGE_SAMPLES.
+float gwSample(float x, out mat3 q) {
+  q = mat3(0.0);
+  if (u_gwCount < 1 || !(x >= 0.0)) return 0.0;
+  float last = float(u_gwCount - 1);
+  float xc = min(x, last);
+  int k = min(int(floor(xc)), max(u_gwCount - 2, 0));
+  int k1 = min(k + 1, u_gwCount - 1);
+  float t = u_gwCount > 1 ? xc - float(k) : 0.0;
+  q = gwFetch(k) * (1.0 - t) + gwFetch(k1) * t;
+  return clamp(x / GW_EDGE_SAMPLES, 0.0, 1.0);
+}
+
+// Transverse-traceless part of q for the unit direction n: P q P - P tr(P q) / 2.
+mat3 gwTT(mat3 q, vec3 n) {
+  mat3 p = mat3(1.0) - outerProduct(n, n);
+  mat3 a = p * q * p;
+  float tr = a[0][0] + a[1][1] + a[2][2];
+  return a - (0.5 * tr) * p;
+}
+
+// r h_ij at the point c (render units from the source), normalised, times the history's
+// weight, which is returned.
+float gwField(vec3 c, out mat3 h) {
+  h = mat3(0.0);
+  float r = length(c);
+  if (!(r > 0.0)) return 0.0;
+  vec3 n = c / r;
+  mat3 q;
+  float w = gwSample(u_gwNow - r * u_gwPerUnit, q);
+  h = (2.0 * w) * gwTT(q, n);
+  return w;
+}
+
+// A unit vector perpendicular to n.
+vec3 gwAnyPerp(vec3 n) {
+  vec3 ref = abs(n.x) > 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+  vec3 v = ref - dot(ref, n) * n;
+  float l = length(v);
+  return l > 0.0 ? v / l : vec3(0.0, 0.0, 1.0);
+}
+
+// The plus polarisation of h for direction n, axes fixed by axis: phi = axis x n, theta = phi x n.
+float gwPlus(mat3 h, vec3 n, vec3 axis) {
+  vec3 phi = cross(axis, n);
+  float l = length(phi);
+  phi = l > 1.0e-6 ? phi / l : gwAnyPerp(n);
+  vec3 theta = cross(phi, n);
+  return 0.5 * (dot(theta, h * theta) - dot(phi, h * phi));
+}
+
+float gwCross(mat3 h, vec3 n, vec3 axis) {
+  vec3 phi = cross(axis, n);
+  float l = length(phi);
+  phi = l > 1.0e-6 ? phi / l : gwAnyPerp(n);
+  vec3 theta = cross(phi, n);
+  return dot(theta, h * phi);
+}
+
+float gwSquareNorm(mat3 a) {
+  return dot(a[0], a[0]) + dot(a[1], a[1]) + dot(a[2], a[2]);
+}
+
+// r^2 hdot_ij hdot_ij at c, normalised (per sample squared), times the weight.
+float gwFlux(vec3 c) {
+  float r = length(c);
+  if (!(r > 0.0)) return 0.0;
+  float x = u_gwNow - r * u_gwPerUnit;
+  mat3 q0;
+  mat3 q1;
+  float w0 = gwSample(x - 0.5, q0);
+  float w1 = gwSample(x + 0.5, q1);
+  mat3 tt = gwTT(q1 - q0, c / r);
+  return 4.0 * min(w0, w1) * gwSquareNorm(tt);
+}
+`;
+
+/** The fade both displays share: in from the far-field radius, out at the edge. */
+const FADE = `float gwFade(float r) {
+  return smoothstep(u_rStart, u_rFull, r) * (1.0 - smoothstep(0.85 * u_rOuter, u_rOuter, r));
+}
+`;
+
+/**
+ * The grid: GL lines. Defines GW_RINGS for the lattice of rings; without it, squares in the
+ * orbit's planes. Each vertex is moved by half the exaggerated strain at its square's centre
+ * times its offset from that centre.
+ */
+export const GRID_VERT = `${HEAD}
+#include <gwfield>
+
+uniform vec3 u_src;
+uniform vec3 u_e1;
+uniform vec3 u_e2;
+uniform vec3 u_e3;
+uniform float u_spacing;
+uniform float u_gain;
+uniform float u_maxShift;
+uniform float u_rStart;
+uniform float u_rFull;
+uniform float u_rOuter;
+uniform vec3 u_right;
+uniform vec3 u_up;
+uniform vec3 u_fwd;
+uniform vec2 u_tan;
+
+in vec3 a_cell;
+in vec3 a_corner;
+
+out vec3 v_rel;
+out float v_alpha;
+
+${FADE}
+void main() {
+  vec3 c = (a_cell.x * u_e1 + a_cell.y * u_e2 + a_cell.z * u_e3) * u_spacing;
+  float r = length(c);
+  vec3 n = r > 0.0 ? c / r : u_e3;
+#ifdef GW_RINGS
+  vec3 a = cross(u_e3, n);
+  float la = length(a);
+  a = la > 1.0e-6 ? a / la : gwAnyPerp(n);
+  vec3 b = cross(n, a);
+  vec3 x = (a_corner.x * a + a_corner.y * b) * (${f(RING_RADIUS)} * u_spacing);
+#else
+  vec3 x = (a_corner.x * u_e1 + a_corner.y * u_e2 + a_corner.z * u_e3) * u_spacing;
+#endif
+  mat3 h;
+  gwField(c, h);
+  float inv = 1.0 / max(r, 1.0e-30);
+  vec3 d = (0.5 * u_gain * inv) * (h * x);
+  float dl = length(d);
+  if (dl > u_maxShift) d *= u_maxShift / dl;
+  // The relative stretch drawn here: half the exaggerated strain.
+  float shown = 0.5 * u_gain * inv * sqrt(gwSquareNorm(h));
+  v_alpha = gwFade(r) * (0.25 + 0.75 * clamp(shown / 0.25, 0.0, 1.0));
+  vec3 p = u_src + c + x + d;
+  v_rel = p;
+  gl_Position = vec4(dot(p, u_right) / u_tan.x, dot(p, u_up) / u_tan.y, 0.0, dot(p, u_fwd));
+}
+`;
+
+/** Additive, dim, depth tested against the lens picture, written by nobody. */
+export const GRID_FRAG = `${HEAD}
+#include <scenedepth>
+#include <hdrsafe>
+
+uniform vec3 u_colour;
+
+in vec3 v_rel;
+in float v_alpha;
+
+out vec4 o_color;
+
+void main() {
+  float a = clamp(v_alpha, 0.0, 1.0);
+  if (a < 0.002) discard;
+  o_color = vec4(hdrSafe(u_colour * a), 0.0);
+  gl_FragDepth = sceneDepth(length(v_rel));
+}
+`;
+
+/** The slice: one quad through the source spanned by u_a and u_b, out to u_rOuter. */
+export const SLICE_VERT = `${HEAD}
+#include <quad>
+
+uniform vec3 u_src;
+uniform vec3 u_a;
+uniform vec3 u_b;
+uniform float u_rOuter;
+uniform vec3 u_right;
+uniform vec3 u_up;
+uniform vec3 u_fwd;
+uniform vec2 u_tan;
+
+// Unused per-instance input: the kit draws quads as instances of a geometry.
+in float a_one;
+
+out vec3 v_c;
+out vec3 v_rel;
+
+void main() {
+  vec2 k = quadCorner() * a_one;
+  vec3 c = (k.x * u_a + k.y * u_b) * u_rOuter;
+  vec3 p = u_src + c;
+  v_c = c;
+  v_rel = p;
+  gl_Position = vec4(dot(p, u_right) / u_tan.x, dot(p, u_up) / u_tan.y, 0.0, dot(p, u_fwd));
+}
+`;
+
+/**
+ * Plus mode: r h+ on a diverging map, orange for a stretch across the plane's axis direction,
+ * blue for a squeeze (Okabe and Ito's orange and blue, told apart without colour vision by
+ * lightness as well as hue). Power mode: r^2 times the energy flux on a dark-to-orange ramp.
+ */
+export const SLICE_FRAG = `${HEAD}
+#include <gwfield>
+#include <scenedepth>
+#include <hdrsafe>
+
+uniform int u_mode;
+uniform vec3 u_axis;
+uniform float u_plusNorm;
+uniform float u_fluxNorm;
+uniform float u_rStart;
+uniform float u_rFull;
+uniform float u_rOuter;
+
+in vec3 v_c;
+in vec3 v_rel;
+
+out vec4 o_color;
+
+${FADE}
+const vec3 GW_ORANGE = vec3(0.79, 0.35, 0.0);
+const vec3 GW_BLUE = vec3(0.0, 0.17, 0.45);
+const vec3 GW_HOT = vec3(1.0, 0.75, 0.35);
+const float SLICE_RADIANCE = 0.45;
+const float SLICE_OPACITY = 0.35;
+
+void main() {
+  float r = length(v_c);
+  float fade = gwFade(r);
+  if (fade < 0.002) discard;
+  vec3 colour;
+  float a;
+  if (u_mode == 1) {
+    float s = clamp(gwFlux(v_c) * u_fluxNorm, 0.0, 1.0);
+    a = SLICE_OPACITY * fade * s;
+    colour = mix(GW_ORANGE, GW_HOT, s);
+  } else {
+    mat3 h;
+    gwField(v_c, h);
+    float v = clamp(gwPlus(h, v_c / max(r, 1.0e-30), u_axis) * u_plusNorm, -1.0, 1.0);
+    a = SLICE_OPACITY * fade * abs(v);
+    colour = v >= 0.0 ? GW_ORANGE : GW_BLUE;
+  }
+  // A faint rim marks the slice's edge, so an empty slice is still seen to be there.
+  float rim = smoothstep(0.97 * u_rOuter, 0.985 * u_rOuter, r) * (1.0 - smoothstep(0.985 * u_rOuter, u_rOuter, r));
+  a = clamp(a + 0.25 * rim, 0.0, 1.0);
+  if (a < 0.002) discard;
+  o_color = vec4(hdrSafe(colour * (SLICE_RADIANCE * a)), a);
+  gl_FragDepth = sceneDepth(length(v_rel));
+}
+`;
+
+/** The label: a texture of text on a quad at a rectangle given in device pixels. */
+export const LABEL_VERT = `${HEAD}
+#include <quad>
+
+uniform vec4 u_rect;
+uniform vec2 u_viewport;
+
+in float a_one;
+
+out vec2 v_uv;
+
+void main() {
+  vec2 k = quadCorner() * a_one * 0.5 + 0.5;
+  v_uv = vec2(k.x, k.y);
+  vec2 px = u_rect.xy + k * u_rect.zw;
+  gl_Position = vec4(px / u_viewport * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+export const LABEL_FRAG = `${HEAD}
+uniform highp sampler2D u_text;
+
+in vec2 v_uv;
+
+out vec4 o_color;
+
+void main() {
+  o_color = texture(u_text, v_uv);
+}
+`;
+
+/**
+ * Self-test: each case is a point c (render units from the source) and the uniforms of the
+ * chunk; the outputs are r h_ij (xx, xy, xz, yy), (yz, zz, weight, 0), and the plus, cross and
+ * flux for the axis +z.
+ */
+export const GW_SELF_TEST_FRAG = `${HEAD}
+#include <selftest>
+#include <gwfield>
+
+layout(location = 0) out vec4 o_a;
+layout(location = 1) out vec4 o_b;
+layout(location = 2) out vec4 o_c;
+
+void main() {
+  vec3 c = selfTestInput(0).xyz;
+  mat3 h;
+  float w = gwField(c, h);
+  float r = length(c);
+  vec3 n = r > 0.0 ? c / r : vec3(0.0, 0.0, 1.0);
+  o_a = vec4(h[0][0], h[0][1], h[0][2], h[1][1]);
+  o_b = vec4(h[1][2], h[2][2], w, 0.0);
+  o_c = vec4(gwPlus(h, n, vec3(0.0, 0.0, 1.0)), gwCross(h, n, vec3(0.0, 0.0, 1.0)), gwFlux(c), 0.0);
+}
+`;

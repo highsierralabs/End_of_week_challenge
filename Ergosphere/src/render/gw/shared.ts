@@ -1,0 +1,274 @@
+// What the grid, the slice and their label share each frame (plan T26): the wave history as a
+// texture, the orbit's axes, the spacing and the exaggeration. Worked out once per frame by
+// whichever of the three layers draws first, and published in `waveDisplay` for the wave panel
+// (plan T27) and the tests.
+//
+// The one thing to know before changing anything: what is kept between frames is in sim units
+// (spacing, wavelength, the orbit's normal as a direction); the render-unit numbers handed to
+// the shaders are made again every frame from the frame of reference, because the origin and
+// the unit may change between frames (architecture.md section 4).
+import { type FrameContext } from '../../contracts/render';
+import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_VEL } from '../../contracts/sim';
+import { type DataTexture, type Gfx } from '../../gfx/index';
+import { createGwTexture, packHistory, type GwTexture } from './field';
+import { MAX_SHIFT_CELLS, createScales, peakQdd, radiiOf, stepScales, waveOmegaOf, type WaveScales } from './scale';
+
+/** What the displays show now, for the wave panel and the tests. Overwritten every frame; do not keep it. */
+export const waveDisplay = {
+  /** True when a history is drawn this frame. */
+  active: false,
+  grid: false,
+  slice: false,
+  /** The factor the strain is multiplied by in the grid: the very number printed. */
+  exaggeration: 0,
+  manual: false,
+  /** Sim units. */
+  spacing: 0,
+  wavelength: 0,
+  outerRadius: 0,
+};
+
+/** The orbit's axes and radii for this frame, in the scene's axes, and the history's uniforms. */
+export interface WaveFrame {
+  active: boolean;
+  /** Source relative to the camera, render units. */
+  src: Float32Array;
+  e1: Float32Array;
+  e2: Float32Array;
+  e3: Float32Array;
+  /** Render units. */
+  spacing: number;
+  rStart: number;
+  rFull: number;
+  rOuter: number;
+  maxShift: number;
+  /** Exaggeration times the history's scale over the frame's unit (see field.ts). */
+  gain: number;
+  /** The uniforms of the gwfield chunk. */
+  history: { u_gwHistory: WebGLTexture | null; u_gwCount: number; u_gwNow: number; u_gwPerUnit: number };
+  /** Normalisations of the slice's two colourings. */
+  plusNorm: number;
+  fluxNorm: number;
+  /** The packed history, for tests and the dev page. */
+  tex: GwTexture;
+  scales: WaveScales;
+}
+
+interface Shared {
+  frame: WaveFrame;
+  texture: DataTexture;
+  lastHistory: unknown;
+  lastKey: { snapshot: unknown; time: number; view: unknown; camera: unknown };
+  normal: [number, number, number];
+}
+
+/** The automatic exaggeration never magnifies more than it would a wave this fraction of the history's strongest. */
+export const PEAK_FLOOR = 0.05;
+
+const byGfx = new WeakMap<object, Shared>();
+
+function createShared(gfx: Gfx): Shared {
+  const tex = createGwTexture();
+  return {
+    frame: {
+      active: false,
+      src: new Float32Array(3),
+      e1: new Float32Array([1, 0, 0]),
+      e2: new Float32Array([0, 1, 0]),
+      e3: new Float32Array([0, 0, 1]),
+      spacing: 1,
+      rStart: 0,
+      rFull: 0,
+      rOuter: 0,
+      maxShift: 0,
+      gain: 0,
+      history: { u_gwHistory: null, u_gwCount: 0, u_gwNow: 0, u_gwPerUnit: 0 },
+      plusNorm: 1,
+      fluxNorm: 1,
+      tex,
+      scales: createScales(),
+    },
+    texture: gfx.dataTexture({ width: tex.cols, height: tex.rows, format: 'rgba32f', data: tex.data, filter: 'nearest' }),
+    lastHistory: null,
+    lastKey: { snapshot: null, time: NaN, view: null, camera: null },
+    normal: [0, 0, 1],
+  };
+}
+
+/** The shared state of one graphics kit, made on first use. */
+export function sharedOf(gfx: Gfx): Shared {
+  let s = byGfx.get(gfx);
+  if (!s) {
+    s = createShared(gfx);
+    byGfx.set(gfx, s);
+  }
+  return s;
+}
+
+/** Forget the shared state of a kit (when its last layer is disposed). */
+export function releaseShared(gfx: Gfx): void {
+  const s = byGfx.get(gfx);
+  if (!s) return;
+  s.texture.dispose();
+  byGfx.delete(gfx);
+}
+
+/**
+ * The direction of the total orbital angular momentum of the massive bodies about their
+ * barycentre: the normal of "the orbit's plane". Keeps `prev` when there is none (one body).
+ */
+export function orbitNormal(state: Float64Array, n: number, prev: [number, number, number]): [number, number, number] {
+  let m = 0;
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  let vx = 0;
+  let vy = 0;
+  let vz = 0;
+  for (let i = 0; i < n; i++) {
+    const k = i * BODY_STRIDE;
+    const mi = state[k + OFF_MASS]!;
+    if (!(mi > 0)) continue;
+    m += mi;
+    x += mi * state[k + OFF_POS]!;
+    y += mi * state[k + OFF_POS + 1]!;
+    z += mi * state[k + OFF_POS + 2]!;
+    vx += mi * state[k + OFF_VEL]!;
+    vy += mi * state[k + OFF_VEL + 1]!;
+    vz += mi * state[k + OFF_VEL + 2]!;
+  }
+  if (!(m > 0)) return prev;
+  x /= m;
+  y /= m;
+  z /= m;
+  vx /= m;
+  vy /= m;
+  vz /= m;
+  let lx = 0;
+  let ly = 0;
+  let lz = 0;
+  let scale = 0;
+  for (let i = 0; i < n; i++) {
+    const k = i * BODY_STRIDE;
+    const mi = state[k + OFF_MASS]!;
+    if (!(mi > 0)) continue;
+    const rx = state[k + OFF_POS]! - x;
+    const ry = state[k + OFF_POS + 1]! - y;
+    const rz = state[k + OFF_POS + 2]! - z;
+    const ux = state[k + OFF_VEL]! - vx;
+    const uy = state[k + OFF_VEL + 1]! - vy;
+    const uz = state[k + OFF_VEL + 2]! - vz;
+    lx += mi * (ry * uz - rz * uy);
+    ly += mi * (rz * ux - rx * uz);
+    lz += mi * (rx * uy - ry * ux);
+    scale += mi * Math.hypot(rx, ry, rz) * Math.hypot(ux, uy, uz);
+  }
+  const l = Math.hypot(lx, ly, lz);
+  // Bodies moving almost straight out or in (a fall) have no plane worth following.
+  if (!(l > 1e-6 * scale) || !Number.isFinite(l)) return prev;
+  prev[0] = lx / l;
+  prev[1] = ly / l;
+  prev[2] = lz / l;
+  return prev;
+}
+
+/** True when the visitor asked for reduced motion (the app's switch or the system's). */
+function reducedMotion(): boolean {
+  if (typeof document !== 'undefined' && document.documentElement?.dataset?.reducedMotion === 'true') return true;
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function set3(out: Float32Array, x: number, y: number, z: number): void {
+  out[0] = x;
+  out[1] = y;
+  out[2] = z;
+}
+
+/**
+ * Work out this frame's wave frame, once: a second call with the same snapshot, time, view and
+ * camera (another of the three layers, or a redraw) returns what the first made.
+ */
+export function updateWaveFrame(gfx: Gfx, ctx: FrameContext): WaveFrame {
+  const s = sharedOf(gfx);
+  const fr = s.frame;
+  const key = s.lastKey;
+  if (key.snapshot === ctx.snapshot && key.time === ctx.time && key.view === ctx.view && key.camera === ctx.camera) return fr;
+  key.snapshot = ctx.snapshot;
+  key.time = ctx.time;
+  key.view = ctx.view;
+  key.camera = ctx.camera;
+
+  const waves = ctx.view.waves;
+  waveDisplay.grid = waves.grid;
+  waveDisplay.slice = waves.slice;
+  fr.active = false;
+  waveDisplay.active = false;
+  const h = ctx.gw;
+  if ((!waves.grid && !waves.slice) || !h || !(h.count >= 2) || !(h.dt > 0)) return fr;
+
+  if (h !== s.lastHistory) {
+    s.lastHistory = h;
+    packHistory(fr.tex, h);
+    s.texture.update(fr.tex.data, fr.tex.cols, fr.tex.rows);
+  }
+  const scales = fr.scales;
+  // When nothing orbits any more (after a merger's ringdown has died away) the waves already
+  // sent are still on their way out: keep the last wavelength and go on drawing them.
+  const given = waveOmegaOf(h);
+  const omega = given > 0 ? given : scales.chosenWavelength > 0 ? (2 * Math.PI) / scales.chosenWavelength : 0;
+  if (!(omega > 0)) return fr;
+  const wavelength = (2 * Math.PI) / omega;
+  // The spacing in force decides the radii; the peak is read over what those radii show.
+  const before = radiiOf(scales.spacing > 0 ? scales.spacing : wavelength / 4);
+  // Floored at a twentieth of the strongest wave in the history: once a merger's wave has left
+  // the grid the factor would otherwise climb without end, magnifying the ringdown's faint tail.
+  const qPeak = Math.max(peakQdd(h, ctx.time, before.full, before.outer), PEAK_FLOOR * fr.tex.scale);
+  stepScales(scales, wavelength, qPeak, waves.exaggeration, Math.max(0, Math.min(ctx.dt, 1)), reducedMotion());
+  const radii = radiiOf(scales.spacing);
+
+  const unit = ctx.frame.unit > 0 ? ctx.frame.unit : 1;
+  const o = h.origin;
+  const c = ctx.camera.pos;
+  // Source minus camera, Float64, then scaled: the frame's origin cancels.
+  set3(fr.src, (o[0] - c[0]) / unit, (o[1] - c[1]) / unit, (o[2] - c[2]) / unit);
+  const nrm = orbitNormal(ctx.snapshot.state, Math.min(ctx.snapshot.n, Math.floor(ctx.snapshot.state.length / BODY_STRIDE)), s.normal);
+  // Axes in the orbit's plane: the x axis made perpendicular to the normal (as basisFromAxis does).
+  const ref = Math.abs(nrm[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];
+  const d = ref[0]! * nrm[0] + ref[1]! * nrm[1] + ref[2]! * nrm[2];
+  let ax = ref[0]! - d * nrm[0];
+  let ay = ref[1]! - d * nrm[1];
+  let az = ref[2]! - d * nrm[2];
+  const al = Math.hypot(ax, ay, az) || 1;
+  ax /= al;
+  ay /= al;
+  az /= al;
+  set3(fr.e1, ax, ay, az);
+  set3(fr.e2, nrm[1] * az - nrm[2] * ay, nrm[2] * ax - nrm[0] * az, nrm[0] * ay - nrm[1] * ax);
+  set3(fr.e3, nrm[0], nrm[1], nrm[2]);
+
+  fr.spacing = scales.spacing / unit;
+  fr.rStart = radii.start / unit;
+  fr.rFull = radii.full / unit;
+  fr.rOuter = radii.outer / unit;
+  fr.maxShift = MAX_SHIFT_CELLS * fr.spacing;
+  fr.gain = (scales.exaggeration * fr.tex.scale) / unit;
+  fr.history.u_gwHistory = s.texture.texture;
+  fr.history.u_gwCount = fr.tex.count;
+  fr.history.u_gwNow = (ctx.time - h.t0) / h.dt;
+  fr.history.u_gwPerUnit = unit / h.dt;
+  // A circular binary's r h+ in its own plane peaks at 1 / sqrt(2) of the largest normalised
+  // |Qdd|; on its axis at twice that. So the orbit plane's pattern fills the colour range.
+  fr.plusNorm = Math.SQRT2;
+  // The flux per sample squared: 4 TT : TT of a change of one sample, at most 4 (|Qdd| omega dt)^2.
+  const step = Math.min(1, omega * h.dt);
+  fr.fluxNorm = step > 0 ? 1 / (4 * step * step) : 0;
+  fr.active = true;
+
+  waveDisplay.active = true;
+  waveDisplay.exaggeration = scales.exaggeration;
+  waveDisplay.manual = scales.manual;
+  waveDisplay.spacing = scales.spacing;
+  waveDisplay.wavelength = radii.wavelength;
+  waveDisplay.outerRadius = radii.outer;
+  return fr;
+}

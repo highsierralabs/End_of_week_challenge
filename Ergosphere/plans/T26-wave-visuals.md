@@ -1,9 +1,9 @@
 ---
 id: T26
 title: Wave visuals, the rippling grid and the wavefront slice
-status: planned
+status: done
 milestone: build-out
-owner: unassigned
+owner: T26 builder (Claude Code subagent)
 owns:
   - src/render/gw/
   - tests/render/gw/
@@ -76,16 +76,87 @@ and both displays fade out there with a note.
   steps instead of gliding.
 - `npm run check:task -- T26` passes.
 
+## Interfaces (as built, 2026-12-04)
+
+- **Layers** (`src/render/gw/layer.ts`): `gw.slice` (scene, order 60), `gw.grid` (scene, 61),
+  `gw.label` (overlay, 90). All read `ViewSettings.waves`; nothing to plug in.
+- **`waveDisplay`** (`src/render/gw/shared.ts`): what is drawn this frame, for the wave panel
+  (T27): `active`, `grid`, `slice`, `exaggeration` (the printed and applied factor), `manual`,
+  `spacing`, `wavelength`, `outerRadius` (sim units).
+- **Field** (`field.ts`): `packHistory`, `gwSample`, `gwTT`, `gwField`, `gwPolarisations`,
+  `gwFlux`, `strainFactor`; GLSL chunk `gwfield` (`GW_FIELD_CHUNK`, registered by
+  `registerWaveChunks`). **Self-test** `runGwSelfTest(gfx)` (`selftest.ts`, tolerance 2e-4)
+  for the hook's `selfTest` if T14 wants it. `synthetic.ts`: a circular binary's history.
+- **Notes**: `waves-grid`, `waves-slice` (feature `waves`).
+- **Dev page** `dev/gw.html`: `window.gwDev` with `selfTest()`, `setView(patch)`,
+  `setCamera(distance, elevation, azimuth)`, `timings(w, h, frames)`, `display()`.
+
 ## Progress
 
-- [ ] History texture and the field function (GLSL and mirror)
-- [ ] Grid geometry, per-cell displacement, exaggeration and its label
-- [ ] Slice with colour map and plane control
-- [ ] Extent and scale handling
-- [ ] Notes
-- [ ] Smoke checks handed to T17
+- [x] History texture and the field function (GLSL and mirror)
+- [x] Grid geometry, per-cell displacement, exaggeration and its label
+- [x] Slice with colour map and plane control (orbit plane for h+; a plane through the axis, facing the camera, for the energy)
+- [x] Extent and scale handling
+- [x] Notes
+- [x] Smoke checks handed to T17 (below)
+
+### Measured 2026-12-04 (development machine, GPU Chromium through ANGLE on Direct3D 11)
+
+- `npm run check:task -- T26`: PASS (typecheck 0 errors, lint clean, 1 shader file 0 findings,
+  2 test files, 25 tests).
+- Node checks: transverse and trace-free to 1e-12; agrees with `strainAt` at the retarded time
+  in both polarisations to 1e-6 (Float32 history); on the axis |(h+, hx)| constant to 1e-6, in
+  the plane hx/h+ below 1e-6 and h+ half the axis amplitude; face-on amplitude
+  4 mu (M omega)^(2/3) / r to 5 digits; a function of t - r to 1e-9; the in-plane pattern turned
+  by the orbit's angle after ten samples to 6e-3 (linear interpolation) with four sign changes
+  round a circle; sphere integral of TT:TT = (8 pi / 5) q:q to 4 digits (Blanchet eqs. 5, 109).
+- GPU self-test (`dev/gw.html`, 326 points): worst difference 1.5e-5 (plus polarisation), pass.
+- Exaggeration 1 for a GW150914-like pair at 6 M: a square changes by 2.5e-3 of its side
+  (about a quarter of a pixel on a 100-pixel square): it does not visibly move.
+- GPU cost of the two displays (dev page, desktop tier, grid plus slice, 240 frames):
+  1920x1080 0.37 and 0.90 ms; 2560x1440 1.12 and 0.64 ms; rings plus energy slice 0.67 ms. Almost
+  all of it is the slice's per-pixel field. In the app (1440x900, GW150914): slice 0.02 to 1.03
+  ms and grid 0.004 to 0.04 ms depending on how much of the screen the slice covers.
+- Real app (production build, `serve.mjs`, GW150914, waves switched on through the saved
+  session because no panel had the switches yet): grid and slice seen from 4,000 to 30,000 sim
+  lengths through the inspiral, the merger (wavelength 2,900 km, factor 51) and after it; holes
+  unobscured; no layer disabled, no page error, 0 bad texels in a capture.
+  Screenshots `shots/t26-app-*.png`, `shots/t26-dev-*.png` (not tracked).
+
+### Smoke checks for T17
+
+- With `view.waves.grid` and `slice` on in `gw150914`, `stats().layers` has `gw.grid`,
+  `gw.slice`, `gw.label` enabled and none disabled after 60 s; a capture has 0 bad texels.
+- `dev/gw.html`: `gwDev.selfTest()` passes; `gwDev.display().exaggeration` equals the number in
+  the label.
 
 ## Decision log
 
 - 2026-12-04. Displace each cell about its own centre: displacing about the source would show
   the far cells moving most, which is the opposite of the truth.
+- 2026-12-04. Squares (and rings) are drawn each about its own centre, 0.8 of the spacing wide,
+  not as one connected lattice: a shared corner cannot be displaced about two centres. Each
+  square is a ring of free particles in the proper frame of an observer at its centre.
+- 2026-12-04. No spherical shell in the default style: from outside it would lie over the holes.
+- 2026-12-04. Fade from 0.25 to 0.5 wavelengths, not "about a wavelength": the far-field
+  formula is good beyond about wavelength / 2 pi (0.16), and the arms are clearest inside one
+  wavelength. The label says "faded within half a wavelength".
+- 2026-12-04. Exaggeration: rounded to two significant figures before use, so the printed
+  number is the applied one. Aimed at a quarter stretch at half a wavelength, glides with a
+  1.2 s time constant, steps (factor 2 hysteresis) with reduced motion, and is never chosen for
+  a wave below a twentieth of the history's strongest (after a merger it would otherwise climb
+  without end chasing the ringdown's tail: seen at 39,000 before the floor, 190 after). Spacing is a
+  quarter wavelength, re-chosen when the wavelength moves by 1.5.
+- 2026-12-04. When nothing orbits any more the last wavelength is kept and the displays go on
+  showing the waves already sent (seen: after the merger the label said "nothing radiating").
+- 2026-12-04. The contract has no slice tilt, so "any plane the visitor tilts" is not built: the
+  h+ slice lies in the plane normal to the massive bodies' total orbital angular momentum, and
+  the energy slice ("power") goes through that axis, turned to face the camera, so the
+  strongest-along-the-axis pattern shows. Colour scales are relative to the history's
+  strongest wave, said in the note.
+- 2026-12-04. Lines are not lensed (straight perspective, like T16's overlays); said in the note.
+- 2026-12-04. The label is text drawn to a canvas and uploaded as a texture in the overlay
+  stage, top centre 104 CSS pixels down: the factor must be printed on screen whether or not a
+  panel is open. `waveDisplay` carries the same number for T27.
+- 2026-12-04. Layer ids `gw.grid` and `gw.slice` at the orchestrator's request (the tour and the
+  missions ask for them with `has()`).

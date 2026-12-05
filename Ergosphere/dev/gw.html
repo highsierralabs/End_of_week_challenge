@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Ergosphere wave grid and slice (dev)</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; background: #05060a; color: #e8e6df; font: 14px/1.45 ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 72rem; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.25rem; margin: 0 0 0.25rem; }
+  h2 { font-size: 1rem; margin: 1.5rem 0 0.5rem; }
+  p { margin: 0.25rem 0 0.75rem; max-width: 50rem; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border: 1px solid #2a2d3a; }
+  .bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; margin: 0.75rem 0; }
+  button, select { min-height: 40px; padding: 0 0.9rem; border: 1px solid #4a4f63; border-radius: 6px; background: #12141d; color: inherit; font: inherit; cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #8fc7ff; outline-offset: 2px; }
+  label { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 40px; }
+  input[type="checkbox"] { width: 20px; height: 20px; }
+  pre { margin: 0; padding: 0.6rem; background: #0c0e15; border: 1px solid #1c1f2a; overflow-x: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Wave grid and slice</h1>
+  <p>A pair of 36 and 29 solar masses on an exact circle (no inspiral), its wave history made by formula, drawn through the real frame pipeline with the wave layers of plan T26. There is no lens stage here, so the holes themselves are not drawn.</p>
+  <canvas id="view" aria-label="Wave grid and slice round a synthetic binary"></canvas>
+  <div class="bar">
+    <label><input id="grid" type="checkbox" checked> Grid</label>
+    <label>Grid style
+      <select id="style"><option value="planes">Squares in planes</option><option value="lattice">Rings on a lattice</option></select>
+    </label>
+    <label><input id="slice" type="checkbox" checked> Slice</label>
+    <label>Slice shows
+      <select id="scalar"><option value="plus">Plus polarisation</option><option value="power">Energy flux</option></select>
+    </label>
+    <label>Exaggeration
+      <select id="exag"><option value="auto">Automatic</option><option value="1">1 (true size)</option><option value="100">100</option><option value="10000">10,000</option></select>
+    </label>
+  </div>
+  <div class="bar">
+    <button id="run" type="button">Run the GPU self-test</button>
+    <span id="status" role="status" aria-live="polite">Starting.</span>
+  </div>
+  <h2>Read-out</h2>
+  <pre id="out" aria-label="Read-out"></pre>
+</main>
+<script type="module" src="./gw.ts"></script>
+</body>
+</html>

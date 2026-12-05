@@ -1,0 +1,188 @@
+// The wave displays' sizes, exaggeration, label and grid shapes (plan T26): pure parts of
+// src/render/gw, checked without a GPU.
+import { describe, expect, it } from 'vitest';
+import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_VEL } from '../../../src/contracts/sim';
+import { createGwTexture, packHistory } from '../../../src/render/gw/field';
+import { RING_SEGMENTS, latticeRings, planeSquares } from '../../../src/render/gw/geometry';
+import {
+  FAR_FIELD_FULL,
+  GRID_HALF_CELLS,
+  SHOWN_STRAIN,
+  SPACING_PER_WAVELENGTH,
+  autoExaggeration,
+  createScales,
+  peakQdd,
+  radiiOf,
+  roundSig2,
+  stepScales,
+  waveOmegaOf,
+} from '../../../src/render/gw/scale';
+import { orbitNormal } from '../../../src/render/gw/shared';
+import { circularBinaryHistory, orbitalOmega, type CircularBinary } from '../../../src/render/gw/synthetic';
+import { factorText, labelLines, lengthText } from '../../../src/render/gw/text';
+
+describe('the exaggeration', () => {
+  it('is rounded to two significant figures', () => {
+    expect(roundSig2(1234.5)).toBe(1200);
+    expect(roundSig2(0.003149)).toBe(0.0031);
+    expect(roundSig2(3.14e19)).toBe(3.1e19);
+    expect(roundSig2(0)).toBe(0);
+    expect(roundSig2(Number.NaN)).toBe(0);
+  });
+
+  it('prints exactly the factor it applies', () => {
+    const s = createScales();
+    for (const peak of [1e-3, 3.3e-2, 7.77e-9]) {
+      stepScales(s, 1000, peak, null, 10, false);
+      const line = labelLines({ grid: true, gridStyle: 'planes', slice: false, sliceScalar: 'plus', active: true, exaggeration: s.exaggeration, manual: s.manual, spacing: s.spacing, wavelength: 1000 })[0]!;
+      expect(line).toContain(`drawn ${factorText(s.exaggeration)} times`);
+      // The text read back is the number applied.
+      const printed = Number(factorText(s.exaggeration).replace(/,/g, '').replace(' × 10', 'e').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, (c) => String('⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c))));
+      expect(printed).toBe(s.exaggeration);
+    }
+  });
+
+  it('makes the strain at the far-field radius look like the set fraction', () => {
+    const rFull = 500;
+    const q = 2;
+    const e = autoExaggeration(q, rFull);
+    // Half the exaggerated strain is the relative stretch drawn.
+    expect((0.5 * e * (2 * q)) / rFull).toBeCloseTo(SHOWN_STRAIN, 12);
+    expect(autoExaggeration(0, rFull)).toBe(0);
+  });
+
+  it('follows a manual setting exactly', () => {
+    const s = stepScales(createScales(), 1000, 1e-3, 7, 0.016, false);
+    expect(s.exaggeration).toBe(7);
+    expect(s.manual).toBe(true);
+  });
+
+  it('glides with motion and steps with reduced motion', () => {
+    const glide = createScales();
+    stepScales(glide, 1000, 1e-3, null, 10, false);
+    const before = glide.exaggeration;
+    stepScales(glide, 1000, 1.3e-3, null, 0.1, false);
+    expect(glide.gliding).toBeLessThan(before);
+    expect(glide.gliding).toBeGreaterThan(before / 1.3);
+
+    const step = createScales();
+    stepScales(step, 1000, 1e-3, null, 10, true);
+    const held = step.exaggeration;
+    stepScales(step, 1000, 1.3e-3, null, 0.1, true);
+    expect(step.exaggeration).toBe(held);
+    stepScales(step, 1000, 4e-3, null, 0.1, true);
+    expect(step.exaggeration).toBe(roundSig2(autoExaggeration(4e-3, radiiOf(step.spacing).full)));
+  });
+
+  it('at a factor of one, GW150914 would not visibly move the grid', () => {
+    // GW150914-like pair (36 and 29 solar masses) at 6 total masses apart, near the last stable
+    // orbit, where the strain near the source is largest before the merger.
+    const M = 65;
+    const b: CircularBinary = { m1: 36, m2: 29, a: 6 * M, dt: (2 * Math.PI) / Math.sqrt(M / (6 * M) ** 3) / 64, count: 400 };
+    const h = circularBinaryHistory(b);
+    const lambda = Math.PI / orbitalOmega(b);
+    const rFull = lambda * FAR_FIELD_FULL;
+    const strain = (2 * peakQdd(h, h.t0 + (h.count - 1) * h.dt, rFull, 2 * lambda)) / rFull;
+    // A square's corner moves by half the strain times its half-side: as a fraction of the side,
+    // a quarter of the strain.
+    const fraction = 0.25 * strain;
+    expect(fraction).toBeGreaterThan(0);
+    // The grid spans the view in about twenty squares, so a square is under 100 pixels on any
+    // screen here; under half a pixel is not visible. Measured: about 2.5e-3 of a square.
+    expect(fraction * 100).toBeLessThan(0.5);
+  });
+});
+
+describe('the scale', () => {
+  it('reads the wave frequency off the history when no system gives it', () => {
+    const b: CircularBinary = { m1: 1, m2: 1, a: 20, dt: 0.7, count: 200 };
+    expect(waveOmegaOf(circularBinaryHistory(b)) / (2 * orbitalOmega(b))).toBeCloseTo(1, 5);
+    expect(waveOmegaOf({ ...circularBinaryHistory(b), waveOmega: 0.25 } as never)).toBe(0.25);
+  });
+
+  it('chooses a quarter wavelength spacing and changes it only past the hysteresis', () => {
+    const s = createScales();
+    stepScales(s, 1000, 1e-3, null, 0.016, false);
+    expect(s.spacing).toBe(1000 * SPACING_PER_WAVELENGTH);
+    stepScales(s, 800, 1e-3, null, 0.016, false);
+    expect(s.spacingGoal).toBe(250);
+    stepScales(s, 600, 1e-3, null, 0.016, false);
+    expect(s.spacingGoal).toBe(150);
+    // Gliding: part of the way there after one frame, all of it with reduced motion.
+    expect(s.spacing).toBeLessThan(250);
+    expect(s.spacing).toBeGreaterThan(150);
+    stepScales(s, 600, 1e-3, null, 0.016, true);
+    expect(s.spacing).toBe(150);
+    const r = radiiOf(150);
+    expect(r.wavelength).toBe(600);
+    expect(r.outer).toBe(150 * GRID_HALF_CELLS);
+  });
+});
+
+describe('the label', () => {
+  it('formats factors and lengths', () => {
+    expect(factorText(1234)).toBe('1,200');
+    expect(factorText(4.2)).toBe('4.2');
+    expect(factorText(3.1e19)).toBe('3.1 × 10¹⁹');
+    expect(factorText(9.96e7)).toBe('1.0 × 10⁸');
+    // One sim length is about 1.477 km.
+    expect(lengthText(1000)).toBe('1,500 km');
+    expect(lengthText(1e9)).toMatch(/au$/);
+    expect(lengthText(1e14)).toMatch(/light years$/);
+  });
+
+  it('says nothing when both displays are off and says why when nothing radiates', () => {
+    const base = { grid: false, gridStyle: 'planes', slice: false, sliceScalar: 'plus', active: true, exaggeration: 10, manual: false, spacing: 1, wavelength: 4 } as const;
+    expect(labelLines(base)).toEqual([]);
+    expect(labelLines({ ...base, slice: true, active: false })[0]).toMatch(/nothing in this scene is radiating/);
+    expect(labelLines({ ...base, grid: true }).join(' ')).toMatch(/Illustration/);
+  });
+});
+
+describe('the grid shapes', () => {
+  it('has squares in three planes, each line a pair of vertices about its own centre', () => {
+    const g = planeSquares(GRID_HALF_CELLS);
+    expect(g.count).toBe(3 * (2 * GRID_HALF_CELLS) ** 2 * 8);
+    for (let v = 0; v < g.count; v++) {
+      // Every vertex lies in its square's plane: one coordinate of cell and corner is zero.
+      const zeroAxes = [0, 1, 2].filter((k) => g.cell[v * 3 + k] === 0 && g.corner[v * 3 + k] === 0);
+      expect(zeroAxes.length).toBe(1);
+    }
+  });
+
+  it('has rings in a ball, none at the source', () => {
+    const g = latticeRings(GRID_HALF_CELLS);
+    expect(g.count % (RING_SEGMENTS * 2)).toBe(0);
+    for (let v = 0; v < g.count; v++) {
+      const r = Math.hypot(g.cell[v * 3]!, g.cell[v * 3 + 1]!, g.cell[v * 3 + 2]!);
+      expect(r).toBeGreaterThan(0);
+      expect(r).toBeLessThanOrEqual(GRID_HALF_CELLS + 1e-9);
+    }
+  });
+});
+
+describe('the orbit plane', () => {
+  it('is the plane of the pair, kept when there is none', () => {
+    const state = new Float64Array(2 * BODY_STRIDE);
+    state[OFF_MASS] = 2;
+    state[OFF_POS] = 1;
+    state[OFF_VEL + 2] = 0.3;
+    state[BODY_STRIDE + OFF_MASS] = 2;
+    state[BODY_STRIDE + OFF_POS] = -1;
+    state[BODY_STRIDE + OFF_VEL + 2] = -0.3;
+    // Positions along x, velocities along z: the plane is xz, its normal along -y.
+    const n = orbitNormal(state, 2, [0, 0, 1]);
+    expect(n[1]).toBeCloseTo(-1, 12);
+    const one = new Float64Array(BODY_STRIDE);
+    one[OFF_MASS] = 1;
+    expect(orbitNormal(one, 1, [0, 0, 1])).toEqual([0, 0, 1]);
+  });
+
+  it('packs a history into a texture the shader can index', () => {
+    const h = circularBinaryHistory({ m1: 1, m2: 1, a: 10, dt: 1, count: 1500 });
+    const t = packHistory(createGwTexture(), h);
+    expect(t.rows).toBe(4);
+    expect(t.count).toBe(1500);
+    expect(t.data.length).toBeGreaterThanOrEqual(t.cols * t.rows * 4);
+  });
+});
