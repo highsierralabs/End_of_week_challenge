@@ -434,3 +434,4 @@
 | EOWC-FIX-20261205-244 | Word the Ergosphere disruption mission verdict for a star swallowed whole by a plunge as well as above the Hills mass. |
 | EOWC-FIX-20261205-245 | Bring the Ergosphere first picture to about 3.8 s: one-output lens programs, a lean first-view shader, and the ringed, gas and several-hole programs built after it. |
 | EOWC-FIX-20261205-246 | Test the Ergosphere orbit explorer hint for a lone hole. |
+| EOWC-DOC-20261205-247 | Refresh the Ergosphere README test counts and note in the performance record what was fixed since it was measured. |

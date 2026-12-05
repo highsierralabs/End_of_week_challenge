@@ -219,8 +219,8 @@ source; the plans in [plans/](plans/) hold the equations, tables and pages used.
 
 ## How it was checked
 
-- **Unit tests** (`npm run check`: typecheck, lint, the GLSL rules, the plans' ownership, then the tests): 2,790 tests
-  in 260 files, in about 15 s, in Node in double precision. A physics test asserts a published number and cites where it
+- **Unit tests** (`npm run check`: typecheck, lint, the GLSL rules, the plans' ownership, then the tests): 2,857 tests
+  in 264 files, in about 15 s, in Node in double precision. A physics test asserts a published number and cites where it
   is from. Long runs (a thousand orbits, a century of the solar system, a whole inspiral) are in `npm run test:slow`.
 - **Published values the tests reproduce**, among them:
   - the shadow's critical impact parameter, 5.196152423 M against sqrt(27); the innermost stable and photon orbits of

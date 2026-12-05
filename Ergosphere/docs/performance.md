@@ -6,6 +6,15 @@ pass (T04, T06), the fluid (T22, T23), the post stage (T06) and the boot (T14): 
 then "What dominates" and "Recommendations". The script that made the numbers is
 `scripts/perf.mjs` (plan T17 Rev 4); run it again after a change and compare.
 
+**Since these measurements (later on 2026-12-05).** The three recommendations below were acted on.
+The stall after the first picture was traced to ANGLE D3D11 rebuilding multi-output shader programs
+at their first draw and removed (largest frame gap on a first visit 4.7 s -> 73 ms; T04 Rev 8,
+EOWC-FIX-20261205-228). The lens programs now write one packed output each and the first view's
+program leaves out the gas volume and the photon ring's extra rays, so a cold first picture takes
+about 3.8 s instead of 11.8 s (Firefox 7.8 s; EOWC-FIX-20261205-245). The desktop tier's fluid is
+8,192 particles (CCR-12), where a disruption keeps pace. The tables below were not re-run after
+those changes.
+
 ## How to run it
 
 ```sh
