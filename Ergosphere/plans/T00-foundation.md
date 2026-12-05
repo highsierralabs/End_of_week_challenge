@@ -276,6 +276,10 @@ Each request is recorded here with who asked, what changed and why.
   present, so the (3,3) and (2,1) harmonics reach the panel and the sound. Applied by the
   requesting agent with tests; q2-only histories give exactly the old strain. The gw system
   attaches them only around a merger, to keep snapshots small.
+- **CCR-12, 2026-12-05, from the performance measurement (`docs/performance.md`). Accepted.**
+  `render.ts` `TIER_BUDGET.desktop.fluidParticles` 16,384 -> 8,192: at 16,384 a disruption
+  played at about 1.3 percent of the asked warp; at 8,192 (as the laptop tier) it keeps up. The
+  ultra tier keeps the pool cap of 16,384. The tidal notes and architecture section 7 follow.
 
 ## Rev 2 (2026-12-05): lazy plug-ins (backlog D6)
 

@@ -38,7 +38,7 @@ export interface TierBudget {
 export const TIER_BUDGET: Readonly<Record<QualityTier, TierBudget>> = {
   phone: { lensScaleMin: 0.25, lensScaleMax: 0.5, maxSteps: 128, farLimitM: 20, skyCube: 512, fluidParticles: 2048, targetFps: 30, maxPixelRatio: 1.5, workerMs: 8 },
   laptop: { lensScaleMin: 0.35, lensScaleMax: 0.75, maxSteps: 200, farLimitM: 25, skyCube: 1024, fluidParticles: 8192, targetFps: 30, maxPixelRatio: 1.5, workerMs: 8 },
-  desktop: { lensScaleMin: 0.5, lensScaleMax: 1, maxSteps: 300, farLimitM: 30, skyCube: 2048, fluidParticles: 16384, targetFps: 60, maxPixelRatio: 2, workerMs: 8 },
+  desktop: { lensScaleMin: 0.5, lensScaleMax: 1, maxSteps: 300, farLimitM: 30, skyCube: 2048, fluidParticles: 8192, targetFps: 60, maxPixelRatio: 2, workerMs: 8 },
   ultra: { lensScaleMin: 1, lensScaleMax: 1, maxSteps: 400, farLimitM: 40, skyCube: 2048, fluidParticles: 32768, targetFps: 60, maxPixelRatio: 2, workerMs: 8 },
 };
 

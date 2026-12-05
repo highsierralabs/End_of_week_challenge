@@ -102,7 +102,7 @@ export const notes: PhysicsNote[] = [
     order: 50,
     body: [
       'The gas of a disrupted star is followed by a method called smoothed-particle hydrodynamics. The star is divided into particles of equal mass, each standing for a blob of gas that is smeared out over its neighbours. Density at a point is found by adding up the blobs that overlap there; pressure pushes particles apart where the gas is squeezed, and every particle pulls on every other by gravity.',
-      'On a desktop GPU the star is 16,384 particles; on a phone, 2,048. With 16,384 particles each one of the Sun\'s carries about 20 times the mass of the Earth.',
+      'On a desktop GPU the star is 8,192 particles (16,384 at the ultra quality setting); on a phone, 2,048. With 8,192 particles each one of the Sun\'s carries about 41 times the mass of the Earth.',
       'That is enough to show the star stretching into a stream, about half of it leaving and half returning, a surviving core in a shallow pass, and the returning gas swinging round the hole and gathering into a ring.',
       'It is not enough for fine detail. The real stream becomes far thinner than the spacing between particles. Shock waves are smeared over a few particles and are a little too gentle. Late on, only a handful of particles return per interval, so the measured return rate turns ragged. The gas neither shines nor is pushed by light, and it has no magnetic fields.',
     ].join('\n\n'),

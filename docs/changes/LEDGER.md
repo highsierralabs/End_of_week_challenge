@@ -403,3 +403,4 @@
 | EOWC-CHG-20261205-213 | Let the Ergosphere chirp sound the (3,3) overtone as a second voice a fifth above, with the (2,1) beneath, under one pitch shift. |
 | EOWC-CHG-20261205-214 | Add four Go deeper branches to the Ergosphere tour (spin, how we found them, time, eating), each ending with a related mission. |
 | EOWC-DOC-20261205-215 | Measure Ergosphere per pass at each tier with a performance script, and record the results and recommendations. |
+| EOWC-FIX-20261205-216 | Give the Ergosphere desktop tier 8,192 fluid particles so a disruption keeps pace (CCR-12). |

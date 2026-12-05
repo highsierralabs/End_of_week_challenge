@@ -392,7 +392,7 @@ Stages, each a list of layers from the registry, drawn in `order`:
 | Tier | Chosen when | Lens scale | Max steps | Sky cube | Fluid particles | Target |
 |---|---|---|---|---|---|---|
 | ultra | visitor opts in | 1.0 | 400 | 2048 | 32,768 | 60 fps at 1440p on the development GPU |
-| desktop | discrete GPU, float targets | 0.5 to 1.0 adaptive | 300 | 2048 | 16,384 | 60 fps |
+| desktop | discrete GPU, float targets | 0.5 to 1.0 adaptive | 300 | 2048 | 8,192 (16,384 before 2026-12-05; see docs/performance.md) | 60 fps |
 | laptop | integrated GPU | 0.35 to 0.75 adaptive | 200 | 1024 | 8,192 | 30 to 60 fps |
 | phone | coarse pointer or small screen | 0.25 to 0.5 adaptive | 128 | 512 | 2,048 | 30 fps |
 

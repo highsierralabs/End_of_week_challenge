@@ -84,10 +84,10 @@ describe('the tidal notes', () => {
     expect(text).toContain('about 6 times denser');
     expect(text).toContain('about 54 times denser');
     // The particle numbers of the two tiers, and what one particle of the Sun weighs.
-    expect(TIER_BUDGET.desktop.fluidParticles).toBe(16384);
+    expect(TIER_BUDGET.desktop.fluidParticles).toBe(8192);
     expect(TIER_BUDGET.phone.fluidParticles).toBe(2048);
-    expect(text).toContain('16,384 particles; on a phone, 2,048');
-    expect(Math.round(GM_SUN_M3_S2 / GM_EARTH_M3_S2 / 16384)).toBe(20);
-    expect(text).toContain('about 20 times the mass of the Earth');
+    expect(text).toContain('8,192 particles (16,384 at the ultra quality setting); on a phone, 2,048');
+    expect(Math.round(GM_SUN_M3_S2 / GM_EARTH_M3_S2 / 8192)).toBe(41);
+    expect(text).toContain('about 41 times the mass of the Earth');
   });
 });
