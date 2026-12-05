@@ -1,13 +1,18 @@
 // From a snapshot to the numbers the bodies' and trails' shaders draw (plan T16): which bodies
-// this layer draws, where (camera-relative, on their first lensed image), in what colour and
-// under which light. Pure: no GL, so the choices can be tested in Node.
+// this layer draws, where (camera-relative, on their first lensed image, through the camera's
+// optics), how large, in what colour and under which light, with the shift of each body's light
+// that the lens pass (T04) gives it. Pure: no GL, so the choices can be tested in Node.
 //
 // The one thing to know before changing anything: positions are subtracted from the camera's in
 // Float64 here, and only the small difference is written to a Float32Array. Reordering that
 // (converting first, subtracting later) brings back the shaking this file exists to prevent.
-import { MAX_MASSIVE_BODIES, MAX_PROBES } from '../../contracts/physics';
-import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_RADIUS, type SimSnapshot } from '../../contracts/sim';
-import { lensDisplacement, type LensingHole } from './apparent';
+import { type Vec3 } from '../../contracts/math';
+import { MAX_MASSIVE_BODIES, MAX_PROBES, type HoleParams } from '../../contracts/physics';
+import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_VEL, type SimSnapshot } from '../../contracts/sim';
+import { T_EFF_SUN_K } from '../../contracts/units';
+import { bodyRedshift } from '../lens/shift';
+import { type LensCamera } from '../lens/setup';
+import { placeBody, placePoint, type LensingHole } from './apparent';
 import { bodyTint, planetLook, starRadiance, type PlanetLook } from './appearance';
 import { BODY_KIND_CODE } from './bodies.glsl';
 import { TRAIL_STRIDE, type TrailStore, type TrailsPayload } from './trails';
@@ -39,8 +44,44 @@ export const CLOUD_RADIANCE = 0.5;
 /** Colour of the light on a planet whose lamp is a hole's disk. */
 const DISK_LIGHT: readonly [number, number, number] = [1, 0.95, 0.88];
 
-const shift = new Float64Array(3);
+const place = new Float64Array(3);
 const rgb = new Float32Array(3);
+
+/**
+ * What the shift of a body's light is worked out from: the camera and the scene's holes (sim
+ * units, scene coordinates, heaviest first, as `holesOf` gives them). Null leaves every body's
+ * light unshifted.
+ */
+export interface LightShiftInput {
+  readonly camera: LensCamera;
+  readonly holes: readonly HoleParams[];
+}
+
+/**
+ * The shift factor g = E(camera) / E(body) of body `i`'s light: the lens pass's own
+ * `bodyRedshift` (T04, src/render/lens/shift.ts), so that a body handed between the two stages
+ * keeps its colour and brightness. 1 without an input.
+ */
+export function lightShift(snapshot: SimSnapshot, i: number, input: LightShiftInput | null): number {
+  if (!input) return 1;
+  const s = snapshot.state;
+  const k = i * BODY_STRIDE;
+  const pos: Vec3 = [s[k + OFF_POS] ?? 0, s[k + OFF_POS + 1] ?? 0, s[k + OFF_POS + 2] ?? 0];
+  const vel: Vec3 = [s[k + OFF_VEL] ?? 0, s[k + OFF_VEL + 1] ?? 0, s[k + OFF_VEL + 2] ?? 0];
+  if (!pos.every(Number.isFinite) || !vel.every(Number.isFinite)) return 1;
+  const g = bodyRedshift(input.camera, input.holes, pos, vel);
+  return Number.isFinite(g) && g > 0 ? g : 1;
+}
+
+/**
+ * The factor a lit or glowing surface's radiance is multiplied by for a shift g: g^4, the
+ * bolometric law the lens pass applies to planets (`lensSphere` in lens.glsl.ts), with g^2 held
+ * at 100 or less as it is there.
+ */
+export function shiftBrightness(g: number): number {
+  const g2 = Math.min(g * g, 100);
+  return g2 * g2;
+}
 
 /**
  * The holes of a snapshot as the lens displacement wants them, into `out`. The entries of `out`
@@ -109,8 +150,13 @@ export function lampOf(snapshot: SimSnapshot, i: number): number {
  * Write every body this layer draws into `out` and return how many: stars, planets, probes and
  * clouds, except bodies turned into gas (`ghost`) and the ones the lens stage draws this frame
  * (`lensSpheres`). Black holes are the lens stage's alone.
+ *
+ * Each body is drawn where the lens pass would draw it (plan T16 Rev 2): on its first lensed
+ * image, through the camera's own optics, at the size of that image (`placeBody`). With `shift`
+ * given, the light of stars, planets and clouds is shifted as the lens pass shifts it: a star
+ * shows the blackbody at g T, a planet and a cloud g^4 times their radiance.
  */
-export function packBodies(out: BodyInstances, snapshot: SimSnapshot, view: FlatView, lensSpheres: readonly number[], holes: readonly LensingHole[]): number {
+export function packBodies(out: BodyInstances, snapshot: SimSnapshot, view: FlatView, lensSpheres: readonly number[], holes: readonly LensingHole[], shift: LightShiftInput | null = null): number {
   const s = snapshot.state;
   const n = Math.min(snapshot.n, snapshot.meta.length);
   const capacity = out.center.length / 4;
@@ -128,13 +174,16 @@ export function packBodies(out: BodyInstances, snapshot: SimSnapshot, view: Flat
     const z = s[k + OFF_POS + 2] ?? 0;
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
     const radius = meta.kind === 'probe' ? 0 : Math.max(s[k + OFF_RADIUS] ?? 0, 0);
-    lensDisplacement(x, y, z, view.cx, view.cy, view.cz, holes, shift);
+    let size = 1;
+    if (Number.isFinite(radius) && radius > 0) size = placeBody(view, holes, x, y, z, radius, place);
+    else placePoint(view, holes, x, y, z, place);
 
     const o = count * 4;
-    out.center[o] = (x - view.cx + shift[0]!) / view.unit;
-    out.center[o + 1] = (y - view.cy + shift[1]!) / view.unit;
-    out.center[o + 2] = (z - view.cz + shift[2]!) / view.unit;
-    out.center[o + 3] = Number.isFinite(radius) ? radius / view.unit : 0;
+    out.center[o] = place[0]! / view.unit;
+    out.center[o + 1] = place[1]! / view.unit;
+    out.center[o + 2] = place[2]! / view.unit;
+    out.center[o + 3] = Number.isFinite(radius) ? (radius * size) / view.unit : 0;
+    const g = meta.kind === 'probe' ? 1 : lightShift(snapshot, i, shift);
     out.look[o] = BODY_KIND_CODE[meta.kind];
     out.look[o + 1] = 0;
     out.look[o + 2] = 0;
@@ -146,16 +195,19 @@ export function packBodies(out: BodyInstances, snapshot: SimSnapshot, view: Flat
     out.color[o + 3] = 1;
 
     if (meta.kind === 'star') {
-      starRadiance(meta.temperature ?? 0, out.color, o);
+      // The lens pass draws a star as the blackbody at g T on this layer's scale (`lensSphere`).
+      const kelvin = meta.temperature !== null && meta.temperature > 0 ? meta.temperature : T_EFF_SUN_K;
+      starRadiance(kelvin * g, out.color, o);
     } else if (meta.kind === 'planet') {
       let look = out.looks.get(meta.id);
       if (!look) {
         look = planetLook(meta.id, s[k + OFF_MASS] ?? 0, meta.color);
         out.looks.set(meta.id, look);
       }
-      out.color[o] = look.base[0];
-      out.color[o + 1] = look.base[1];
-      out.color[o + 2] = look.base[2];
+      const bright = shiftBrightness(g);
+      out.color[o] = look.base[0] * bright;
+      out.color[o + 1] = look.base[1] * bright;
+      out.color[o + 2] = look.base[2] * bright;
       out.look[o + 1] = look.seed;
       out.look[o + 2] = look.banded ? 1 : 0;
       out.axis[o] = look.axis[0];
@@ -193,8 +245,9 @@ export function packBodies(out: BodyInstances, snapshot: SimSnapshot, view: Flat
         out.light[o + 3] = 1;
       }
     } else {
-      bodyTint(meta.id, meta.kind, meta.color, meta.temperature, rgb);
-      const gain = meta.kind === 'probe' ? PROBE_RADIANCE : CLOUD_RADIANCE;
+      // A cloud glows at its shifted temperature and g^4 its brightness; a probe is a marker.
+      bodyTint(meta.id, meta.kind, meta.color, meta.temperature !== null ? meta.temperature * g : null, rgb);
+      const gain = meta.kind === 'probe' ? PROBE_RADIANCE : CLOUD_RADIANCE * shiftBrightness(g);
       out.color[o] = rgb[0]! * gain;
       out.color[o + 1] = rgb[1]! * gain;
       out.color[o + 2] = rgb[2]! * gain;
@@ -263,10 +316,10 @@ export function packTrails(out: TrailInstances, store: TrailStore, snapshot: Sim
       const x = trail.x(j);
       const y = trail.y(j);
       const z = trail.z(j);
-      lensDisplacement(x, y, z, view.cx, view.cy, view.cz, holes, shift);
-      const rx = (x - view.cx + shift[0]!) / view.unit;
-      const ry = (y - view.cy + shift[1]!) / view.unit;
-      const rz = (z - view.cz + shift[2]!) / view.unit;
+      placePoint(view, holes, x, y, z, place);
+      const rx = place[0]! / view.unit;
+      const ry = place[1]! / view.unit;
+      const rz = place[2]! / view.unit;
       const young = span > 0 ? Math.min(1, Math.max(0, 1 - (newest - trail.t(j)) / span)) : 1;
       const a = TRAIL_OPACITY * Math.pow(young, TRAIL_FADE_POWER);
       if (j > 0) {

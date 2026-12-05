@@ -17,7 +17,7 @@ import { type Geometry, type Gfx } from '../../gfx/index';
 import { holeFrame, type HoleFrame } from '../../physics/kerr/field';
 import { horizonRadius } from '../../physics/kerr/radii';
 import { OVERLAY_KEYS, OVERLAY_STYLES, type OverlayKey } from '../../ui/kit/overlays';
-import { type LensingHole } from '../bodies/apparent';
+import { placePoint, type LensingHole } from '../bodies/apparent';
 import { PLANET_MIN_PX, bodyTint, linearToSrgb } from '../bodies/appearance';
 import { lensingHoles } from '../bodies/pack';
 import { apparentRadiusPx, createFlatView, pixelScale, projectRel, setFlatView } from '../bodies/view';
@@ -476,10 +476,9 @@ function createOverlays(gfx: Gfx): RenderLayer {
           const speed = Math.hypot(vx, vy, vz);
           if (speed > 0) {
             const ahead = (0.02 * anchor.distance) / speed;
-            const px = (s[k + OFF_POS] ?? 0) - view.cx + vx * ahead;
-            const py = (s[k + OFF_POS + 1] ?? 0) - view.cy + vy * ahead;
-            const pz = (s[k + OFF_POS + 2] ?? 0) - view.cz + vz * ahead;
-            if (projectRel(view, px, py, pz, spot)) {
+            // The point ahead is placed as the probe itself is (lensing and the camera's optics).
+            placePoint(view, lensing, (s[k + OFF_POS] ?? 0) + vx * ahead, (s[k + OFF_POS + 1] ?? 0) + vy * ahead, (s[k + OFF_POS + 2] ?? 0) + vz * ahead, spot);
+            if (projectRel(view, spot[0]!, spot[1]!, spot[2]!, spot)) {
               let dx = spot[0]! - anchor.px;
               let dy = spot[1]! - anchor.py;
               const len = Math.hypot(dx, dy);

@@ -1,6 +1,6 @@
 // Small builders shared by the tests of plan T16: a snapshot from a list of bodies and a camera
 // in flat space from a position and two directions.
-import { type Vec3 } from '../../../src/contracts/math';
+import { type Vec3, type Vec4 } from '../../../src/contracts/math';
 import { type DiskSpec } from '../../../src/contracts/physics';
 import { type CameraState, type RenderFrame } from '../../../src/contracts/render';
 import { type BodyKind } from '../../../src/contracts/scene';
@@ -67,4 +67,13 @@ export function makeCamera(pos: Vec3, forward: Vec3 = [0, 0, -1], up: Vec3 = [0,
   };
 }
 
-export const frameAt = (origin: Vec3 = [0, 0, 0], unit = 1): RenderFrame => ({ origin, unit, holeId: null });
+/** A camera in flat space moving at speed `beta` along its forward direction -z: `makeCamera`'s frame boosted. */
+export function movingCamera(pos: Vec3, beta: number): CameraState {
+  const gamma = 1 / Math.sqrt(1 - beta * beta);
+  const rest = makeCamera(pos);
+  const e0: Vec4 = [gamma, 0, 0, -gamma * beta];
+  const e3: Vec4 = [gamma * beta, 0, 0, -gamma];
+  return { ...rest, u: e0, tetrad: [e0, rest.tetrad[1], rest.tetrad[2], e3] };
+}
+
+export const frameAt =(origin: Vec3 = [0, 0, 0], unit = 1): RenderFrame => ({ origin, unit, holeId: null });

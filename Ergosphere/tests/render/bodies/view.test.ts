@@ -4,8 +4,75 @@
 import { describe, expect, it } from 'vitest';
 import { toRender } from '../../../src/contracts/render';
 import { AU_M, SIM_LENGTH_M } from '../../../src/contracts/units';
-import { apparentRadiusPx, createFlatView, pixelScale, projectRel, relToCamera, setFlatView } from '../../../src/render/bodies/view';
-import { frameAt, makeCamera } from './helpers';
+import { type Vec3 } from '../../../src/contracts/math';
+import { type HoleParams } from '../../../src/contracts/physics';
+import { type CameraState } from '../../../src/contracts/render';
+import { sliceObserver } from '../../../src/physics/kerr/index';
+import { apparentRadiusPx, apparentRel, createFlatView, pixelScale, projectRel, relToCamera, setFlatView } from '../../../src/render/bodies/view';
+import { lensRayBase } from '../../../src/render/lens/march';
+import { lensSetup, lensToScene } from '../../../src/render/lens/setup';
+import { frameAt, makeCamera, movingCamera } from './helpers';
+
+describe('the camera\'s optics', () => {
+  it('change nothing for a camera at rest far from every hole', () => {
+    const view = setFlatView(createFlatView(), makeCamera([5, 6, 7], [0, 0, -1], [0, 1, 0]), frameAt(), 1600, 900);
+    const out = [0, 0, 0];
+    for (const p of [[1, 2, -30], [-40, 3, 9], [0.001, 0, -1e9]] as const) {
+      apparentRel(view, p[0], p[1], p[2], out);
+      for (let c = 0; c < 3; c++) expect(out[c]).toBeCloseTo(p[c]!, 9);
+    }
+  });
+
+  it('crowd the view of a moving camera forward by the aberration of light', () => {
+    // A camera moving at beta sees light that arrives from angle theta (in the frame where the
+    // source is at rest) at theta' with cos(theta') = (cos(theta) + beta) / (1 + beta cos(theta))
+    // (Einstein 1905, Annalen der Physik 17, 891, section 7; Rybicki and Lightman 1979, Radiative
+    // Processes in Astrophysics, eq 4.8; quoted from memory).
+    const beta = 0.6;
+    const view = setFlatView(createFlatView(), movingCamera([0, 0, 0], beta), frameAt(), 1000, 1000);
+    const out = [0, 0, 0];
+    for (const theta of [0.05, 0.3, 0.7, 1.2]) {
+      const p: Vec3 = [Math.sin(theta), 0, -Math.cos(theta)];
+      apparentRel(view, 50 * p[0], 50 * p[1], 50 * p[2], out);
+      expect(Math.hypot(out[0]!, out[1]!, out[2]!)).toBeCloseTo(50, 9);
+      const seen = Math.atan2(out[0]!, -out[2]!);
+      expect(Math.cos(seen)).toBeCloseTo((Math.cos(theta) + beta) / (1 + beta * Math.cos(theta)), 12);
+      expect(seen).toBeLessThan(theta);
+    }
+  });
+
+  it('send a line of sight to the pixel whose ray the lens pass sends along it', () => {
+    // The lens pass builds each pixel's ray in lensRayBase (T04); this is its inverse. For a
+    // camera riding the time slices near a spinning hole, inside the lens zone and far outside it.
+    const hole: HoleParams = { mass: 3, chi: [0.2, -0.3, 0.8], pos: [10, -4, 2], vel: [0, 0, 0] };
+    for (const at of [[60, 40, 25], [2500, -900, 700]] as const) {
+      const pos: Vec3 = [hole.pos[0] + at[0], hole.pos[1] + at[1], hole.pos[2] + at[2]];
+      const toHole: Vec3 = [-at[0], -at[1], -at[2]];
+      const n = Math.hypot(...toHole);
+      const forward: Vec3 = [toHole[0] / n, toHole[1] / n, toHole[2] / n];
+      const up: Vec3 = [0, 0, 1];
+      const right: Vec3 = [forward[1] * up[2] - forward[2] * up[1], forward[2] * up[0] - forward[0] * up[2], forward[0] * up[1] - forward[1] * up[0]];
+      const frame = sliceObserver(pos, [hole], { right, up, forward });
+      const camera: CameraState = { pos, u: frame.u, tetrad: frame.tetrad, fovY: 0.9, rig: 'test', moving: false };
+      const view = setFlatView(createFlatView(), camera, frameAt(), 1280, 720);
+      const setup = lensSetup(camera, [hole], { aspect: 1280 / 720, lensHeight: 720, farLimitM: 30 });
+      const out = [0, 0, 0];
+      const spot = [0, 0, 0];
+      let moved = 0;
+      for (const [x, y] of [[0, 0], [0.7, -0.4], [-0.9, 0.95], [0.2, 0.6]] as const) {
+        const v = lensToScene(setup, lensRayBase(setup, x, y).v);
+        apparentRel(view, 100 * v[0], 100 * v[1], 100 * v[2], out);
+        expect(projectRel(view, out[0]!, out[1]!, out[2]!, spot)).toBe(true);
+        expect((2 * spot[0]!) / 1280 - 1).toBeCloseTo(x, 9);
+        expect((2 * spot[1]!) / 720 - 1).toBeCloseTo(y, 9);
+        // Without the optics the flat view puts the same line of sight elsewhere near the hole.
+        projectRel(view, v[0], v[1], v[2], spot);
+        moved = Math.max(moved, Math.abs((2 * spot[0]!) / 1280 - 1 - x) * 640);
+      }
+      if (at[0] === 60) expect(moved).toBeGreaterThan(1);
+    }
+  });
+});
 
 describe('the flat view', () => {
   it('takes orthonormal axes from the camera, keeping the look direction', () => {
@@ -30,8 +97,15 @@ describe('the flat view', () => {
 
     const lost = { ...camera, tetrad: [camera.tetrad[0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] as typeof camera.tetrad };
     const w = setFlatView(createFlatView(), lost, { origin: [0, 0, 0], unit: 0, holeId: null }, 0, 0);
-    for (const x of Object.values(w)) expect(Number.isFinite(x)).toBe(true);
+    for (const x of Object.values(w)) {
+      if (x instanceof Float64Array) for (const y of x) expect(Number.isFinite(y)).toBe(true);
+      else expect(Number.isFinite(x)).toBe(true);
+    }
     expect(w.unit).toBe(1);
+    // With the legs lost, the camera's optics fall back to the flat view: a point stays where it is.
+    const out = [0, 0, 0];
+    apparentRel(w, 3, -4, 12, out);
+    out.forEach((v, i) => expect(v).toBeCloseTo([3, -4, 12][i]!, 12));
   });
 
   it('projects the point straight ahead to the middle and the edges of the field to the edges', () => {

@@ -90,7 +90,15 @@ As built (2026-12-04). Import from the file that holds the thing.
 - `src/render/bodies/view.ts`: `setFlatView`, `relToCamera`, `projectRel`, `apparentRadiusPx`,
   `pixelScale`: the straight-line camera any rasterized layer can use (T23, T26).
 - `src/render/bodies/apparent.ts`: `lensDisplacement(point, camera, holes, out)`: the shift to
-  a point's first lensed image, from T02's map, on the CPU.
+  a point's first lensed image, from T02's map, on the CPU. Rev 2: `toCoordinateAngle`,
+  `placePoint(view, holes, x, y, z, out)` (where a point is drawn, camera-relative) and
+  `placeBody(view, holes, x, y, z, radius, out)` (the same, returning the factor the radius is
+  drawn at), `IMAGE_SCALE_LIMIT`.
+- `src/render/bodies/view.ts` (Rev 2): `apparentRel(view, x, y, z, out)`, the camera's optics
+  (inverse of T04's `lensRayBase`); `FlatView` gained `legInverse` and `legDrift`, filled by
+  `setFlatView`.
+- `src/render/bodies/pack.ts` (Rev 2): `packBodies(..., shift?)` with `LightShiftInput`
+  (`{ camera, holes }`), `lightShift(snapshot, i, input)`, `shiftBrightness(g)`.
 - `src/render/bodies/appearance.ts` and the chunks `starsurface` and `planetsurface` in
   `bodies.glsl.ts`: `starRadiance(kelvin)`, `STAR_LIMB_U`, `starLimb`, `planetLook(id, mass,
   colour)`, `planetPattern`, `planetShade`, `bodyTint`. Offered to T04 so that a body looks the
@@ -144,9 +152,9 @@ Results, 2026-12-04:
     overlays 0.17 ms. CPU time of the whole `pipeline.render`: 0.72 ms.
   - The same script on the software renderer (SwiftShader): every check passes; worst star
     light departure 0.92 percent.
-- NOT RUN: the check with T04. The lens layer did not exist when this plan was built. What
-  exists is the rule (bodies in `ctx.lensSpheres` are skipped, tested in Node) and the
-  first-image shift on this side of the hand-over. See "Open".
+- Not run when first built: the check with T04 (the lens layer did not exist). Run in Rev 2:
+  see "Revisions", and the check "A star crossing into the lens zone keeps its light and its
+  place" in `dev/bodies.html`.
 
 ## Progress
 
@@ -156,18 +164,24 @@ Results, 2026-12-04:
 - [x] Trails
 - [x] Overlay geometry builders and layer
 - [x] Notes
+- [x] Rev 2: light shift, camera optics and image size at the hand-over with T04; GPU check added
 
 ## Open
 
-- **Hand-over with T04, not yet looked at.** Two things must be made the same before a body
-  can cross the lens zone's edge without a change: (1) a star's radiance. Here it is
-  `STAR_SUN_RADIANCE` (8) at 5,772 K scaled by the blackbody's luminance; T04's `LENS`
-  constants tie brightness to the disk's `peakRadiance` (4) through a log exposure, which
-  depends on the scene. One of the two should import the other's rule. The limb darkening
-  coefficient already agrees (0.6). (2) A planet's shading: here `planetShade` with albedo
-  colour, pattern, `PLANET_LIT_RADIANCE` 0.55 and ambient 0.012; T04's constants name an
-  albedo of 0.3 and an ambient of 0.02. The chunks `starsurface` and `planetsurface` exist so
-  that the lens shader can include them.
+- **Hand-over with T04**: done in Rev 2 (below). T04 took this layer's star scale and planet
+  look as built; what was left was the shift of the light, the camera's optics and the image's
+  size.
+- **A planet behind a hole at the hand-over** still changes: about 4.7 px and a quarter of its
+  light (Rev 2 measurements). Two causes, both beyond a rasterized ball: T02's map puts a point
+  far behind a hole too far out (next item), and the bent light shows a side of the planet
+  turned towards the hole, which this layer does not turn.
+- **T02's map is wrong for a point far behind a hole and off the axis** (found in Rev 2,
+  reported for T02). With camera and point each 10,000 M from the hole on opposite sides, a
+  point 8 Einstein radii off the axis, whose image the point-lens equation puts at 8.12, is
+  drawn at 2.93; at 4 radii 2.99 against 4.24; from 500 M and 120 M the same picture. The map's
+  image does not follow the source past about 2 Einstein radii, so a background star crossing
+  behind a hole is drawn pulled in towards it, by tens of pixels at 1,000 px per radian. Rev 2
+  holds the size factor from the map at 1 or more there (its slope is below 1).
 - **A body almost exactly behind a hole is drawn too far out.** T02's `lensmapApparent` puts
   the first image of a far source directly behind a hole at 2.00 times the Einstein radius for
   a camera as far away as the source (sqrt(2) times for a camera at infinity): Beloborodov's
@@ -175,7 +189,75 @@ Results, 2026-12-04:
   `bodies-first-image` says it; `tests/render/bodies/pack.test.ts` pins it with bounds a
   corrected map also meets.
 
-## Decision log
+## Revisions
+
+### Rev 2 (2026-12-04): the hand-over with the lens pass
+
+**Why.** T04 measured a star of radius 1.3 M crossing the lens zone's 30 M edge, seen from
+120 M at 1280 by 720: at rest summed tone-mapped luminance 323 (lens pass) against 336 (this
+layer), lit pixels 373 against 409, centres 6.4 px apart; moving at 0.18 c, 233 against 336,
+because this layer did not shift the light.
+
+**What changed.**
+
+- *Light.* Each star, planet and cloud gets T04's `bodyRedshift` (src/render/lens/shift.ts)
+  through `lightShift` in pack.ts. A star is drawn as `starRadiance(g T)`, which is exactly what
+  `lensSphere` in lens.glsl.ts draws (the blackbody's visible band at g T on this layer's
+  scale); a planet's albedo and a cloud's glow are multiplied by `shiftBrightness(g)` = g^4 with
+  g^2 held at 100, as `lensSphere` does for planets; a cloud is coloured at g T. Probes are
+  markers and are not shifted. The layer passes `{ camera, holes: holesOf(snapshot) }`.
+- *Place.* Three steps, each its own function: T02's map (`lensDisplacement`), then
+  `toCoordinateAngle` (the map gives the angle a static observer would see; the camera's optics
+  want the Kerr-Schild coordinate angle, tan a_c = tan a / sqrt(1 - 2M/D)), then `apparentRel`
+  in view.ts, the exact inverse of T04's `lensRayBase`: the line of sight goes to the pixel whose
+  ray the lens pass sends along it. That carries the aberration of the camera's motion (the
+  slice observer falls in at 2M/r) and the bending of the coordinate axes. Bodies, trails, label
+  anchors, marker rings and a probe's velocity tick all use it (`placePoint`, `placeBody`).
+- *Size.* `placeBody` measures the solid angle of the drawn image from four points one radius
+  across the line of sight, and draws the round body at the image's area: the camera's
+  aberration exactly, times the map's magnification held at 1 or more. Surface brightness is
+  unchanged, so the light grows with the area as the lens pass's does.
+- *Not changed:* the overlay diagrams (horizon, orbits, grid) stay plain diagrams in the flat
+  view, unlensed and without the camera's optics.
+
+**Measured** (development machine, headless Chromium on ANGLE D3D11, other agents' jobs on the
+same GPU).
+
+- Before, through T04's `dev/lens.html` (`shots/t16/handover2.mjs`, tone-mapped 8-bit
+  luminance in an 80-pixel window round the primary image, so the lens pass's faint second image
+  is left out): star on its orbit 231.5 (lens pass, 31.25 M) against 336.0 (this layer, 31.35 M),
+  ratio 1.451; held still 321.7 against 336.0, 1.045; centres 4.80 px apart (the 0.1 M of orbit
+  between the two moves it about 0.8 px); planet 7.35 px apart, light 0.79 to 0.84.
+- After, the same script: star on its orbit 231.5 against 239.7, ratio 1.035; held still 321.7
+  against 331.2, 1.030; centres 0.24 px apart; planet 4.66 px apart, light 0.78 to 0.80. Lit
+  pixels 371 against 407: inferred, not proven, to be the edge (the lens pass samples each pixel
+  once in a capture, this layer anti-aliases its rim), which the tone curve also weights.
+- After, in linear light, this plan's new GPU check in `dev/bodies.html` (the real lens pass in
+  T06's pipeline, the scene target read before exposure): star held still 2337.6 against
+  2344.0, ratio 1.003; on its orbit 1046.1 against 1066.9, 1.020; centres 0.24 px apart;
+  luminance-weighted spread 7.29 against 7.31 px. Planet: light 0.750 held still and 0.713 on
+  its orbit, centres 4.66 px apart (reported, not judged). For comparison, the star unshifted
+  would carry about 2,346 (computed from pi theta^2 times the mean, not measured): 2.24 times
+  the lens pass's 1046.
+- Node, against rays integrated with T02's reference stepper (`shots/t16/a-place.explore.ts`):
+  the star's centre at x = 904.07 px; this layer before 908.55, after 903.99. Its image 21.344
+  by 21.974 px across; drawn now as 21.358 by 21.960 (the round body takes the same area). The
+  planet's centre (571.40, 221.74) against (570.93, 218.17) now: the remaining 3.6 px is T02's map
+  for a point 148 degrees round the hole from the camera.
+- Cost: `packBodies` for 63 stars and planets round a hole, Node: 0.45 ms before, 0.91 ms
+  with the shift (0.34 ms of it in `bodyRedshift`, which builds a whole lens set-up per call,
+  and 0.38 ms in `placeBody`). The dev page's busy scene: CPU time of `pipeline.render` 1.2 to
+  1.7 ms against 0.72 ms in Rev 1.
+- `npm run check:task -- T16`: PASS, 77 tests in 8 files. Every earlier GPU check of
+  `dev/bodies.html` still passes (star light 0.67 percent worst, Neptune's limb 0.022 px).
+
+**Where the brief and the code differ.** The brief asked for stars at Luminet's bolometric g^4
+times the flux, coloured by the shifted display temperature, "the way the lens pass does". That
+is what the lens pass does for the *disk*'s display view. For a *star* sphere `lensSphere`
+draws the visible band of the blackbody at g T (`blackbodyRadiance(g T)` on the star exposure),
+and g^4 only for planets. This revision matches the lens pass's code, since matching it is what
+removes the jump; changing stars to g^4 would have to be done in both stages together.
+
 
 - 2026-12-04. Overlays are unlensed diagrams, labelled as such. Lensing a wireframe of the
   horizon would draw it where no one expects it and teach nothing.
@@ -251,3 +333,22 @@ Results, 2026-12-04:
 - 2026-12-04. The plan's GPU check "one behind the hole is hidden" holds for a body exactly
   behind the hole. A body a little off that line is, correctly, not hidden: it is drawn at
   its first image beside the shadow (the dev page's pink planet shows it).
+- 2026-12-04 (Rev 2). Light shift from T04's `bodyRedshift`, imported, not copied (one
+  implementation). This plan's `depends` does not name T04: T04 depends on T16, and the plan checker
+  refuses a circle; the import is of a pure function that is already in the tree.
+- 2026-12-04 (Rev 2). Stars at `starRadiance(g T)`, planets and clouds at g^4: what `lensSphere`
+  does, not the bolometric g^4 the brief described for stars (see Rev 2).
+- 2026-12-04 (Rev 2). The camera's optics are the inverse of `lensRayBase`, in closed form: with
+  A the spatial legs and c = A^-1 e_0, n = lambda A^-1 v + c with |n| = 1. No metric is needed:
+  the tetrad carries it. Fallback to the flat view when A cannot be inverted or no positive root
+  exists. Kept in view.ts so every user of the flat view can have it; the diagrams do not use it.
+- 2026-12-04 (Rev 2). T02's map's angle is a static observer's; it is turned to the coordinate
+  angle before the optics. Without that the star stood 2.3 px inside the integrated-ray image at
+  120 M; with it 0.08 px.
+- 2026-12-04 (Rev 2). A body keeps a round shape and is drawn at the image's area, not
+  stretched: the impostor has one radius, and the light then matches. The map's magnification
+  is held at 1 or more, because a first image is never fainter than its source and the map's
+  slope falls below 1 behind a hole where the map is wrong (see Open).
+- 2026-12-04 (Rev 2). The hand-over check uses T04's real lens layer inside the dev page's own
+  pipeline (the stand-in lens layer hands its draw to it for the hand-over scene), so the two
+  sides are compared in one scene target in linear light.

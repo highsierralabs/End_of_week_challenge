@@ -1,21 +1,23 @@
 // The dev page of plan T16: the bodies, trails and overlay layers running in the real frame
 // pipeline (T06) over a stand-in for the lens stage, with made-up scenes whose bodies move on
 // exact circles, and the plan's GPU checks: a star's light resolved and unresolved, planets in
-// front of and behind a disk, and a limb that must hold still 40 au from the origin. Open it in
-// a browser, or drive it from a script through `window.bodiesDev`.
+// front of and behind a disk, a limb that must hold still 40 au from the origin, and (Rev 2) a
+// star handed between this plan's layer and T04's real lens pass at the lens zone's edge. Open
+// it in a browser, or drive it from a script through `window.bodiesDev`.
 //
 // The one thing to know before changing anything: the scenes here are not simulations. Bodies
 // are placed on circles by formula so that a check has an exact answer, and the "lens" is three
 // shapes seen along straight lines (src/render/bodies/dev.glsl.ts). What is being checked is
 // the layers of plan T16, not the physics around them.
 import { MAX_SPHERES, type DiskSpec } from '../src/contracts/physics';
-import { type CameraState, type FrameContext, type RenderLayerDef } from '../src/contracts/render';
+import { type CameraState, type FrameContext, type RenderLayer, type RenderLayerDef } from '../src/contracts/render';
 import { DEFAULT_VIEW, type BodyKind, type OverlaySettings, type ViewSettings } from '../src/contracts/scene';
 import { BODY_STRIDE, OFF_CHI, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_VEL, type BodyMeta, type SimSnapshot } from '../src/contracts/sim';
 import { AU_M, GM_EARTH_M3_S2, GM_JUPITER_M3_S2, GM_SUN_M3_S2, R_EARTH_M, R_JUPITER_M, R_SUN_M, SIM_LENGTH_M } from '../src/contracts/units';
-import { type Vec3 } from '../src/contracts/math';
+import { basisFromAxis, type Vec3 } from '../src/contracts/math';
 import { FULLSCREEN_VERT, createGfx, type Gfx, type Target } from '../src/gfx/index';
-import { sliceObserver } from '../src/physics/kerr/index';
+import { circularOrbitState, kerrHole, sliceObserver } from '../src/physics/kerr/index';
+import { layers as lensLayers } from '../src/render/lens/layer';
 import { STAR_DISC_MEAN, starRadiance } from '../src/render/bodies/appearance';
 import { DEV_LENS_FRAG } from '../src/render/bodies/dev.glsl';
 import { layers as bodyLayers } from '../src/render/bodies/layer';
@@ -62,6 +64,8 @@ interface DevScene {
   readonly sky: number;
   /** Simulation time per second of wall time. */
   readonly rate: number;
+  /** Draw the lens stage with T04's real lens pass instead of the stand-in (the hand-over check). */
+  readonly realLens?: boolean;
 }
 
 const fixed = (pos: Vec3): DevBody['state'] => () => ({ pos, vel: [0, 0, 0] });
@@ -233,7 +237,49 @@ function sceneNeptune(): DevScene {
   };
 }
 
-const SCENES: Record<string, () => DevScene> = { main: sceneMain, solar: sceneSolar, planets: scenePlanets, flux: sceneFlux, occlusion: sceneOcclusion, neptune: sceneNeptune };
+/** Mass of the hole of the hand-over scene, sim units; nothing in the picture depends on it. */
+const HANDOVER_MASS = 10;
+
+/**
+ * The hand-over scene (plan T16 Rev 2): the case T04 measured. A hole of spin 0.3 seen from 120 M
+ * at 60 degrees from its axis through a 40-degree field, and a star of radius 1.3 M (or a planet
+ * of 0.8 M) on a circular orbit, its surface just inside or just outside the lens zone's 30 M.
+ * Drawn with the real lens pass. `moving` false holds the body still on its orbit.
+ */
+function sceneHandover(kind: 'star' | 'planet', orbitM: number, moving: boolean): DevScene {
+  const M = HANDOVER_MASS;
+  const spin = 0.3;
+  const chi: Vec3 = [0, 0, spin];
+  const hole = kerrHole(M, spin);
+  const [ex, ey, ez] = basisFromAxis(chi);
+  const toScene = (v: Vec3): Vec3 => [ex[0] * v[0] + ey[0] * v[1] + ez[0] * v[2], ex[1] * v[0] + ey[1] * v[1] + ez[1] * v[2], ex[2] * v[0] + ey[2] * v[1] + ez[2] * v[2]];
+  const phase = kind === 'star' ? Math.PI / 2 : Math.PI / 2 + 1.8;
+  const orbit = circularOrbitState(orbitM * M, hole, 1, phase);
+  const pos = toScene(orbit.pos);
+  const vel: Vec3 = moving ? toScene(orbit.vel) : [0, 0, 0];
+  const inc = Math.PI / 3;
+  const out: Vec3 = [ex[0] * Math.sin(inc) + ez[0] * Math.cos(inc), ex[1] * Math.sin(inc) + ez[1] * Math.cos(inc), ex[2] * Math.sin(inc) + ez[2] * Math.cos(inc)];
+  const forward: Vec3 = [-out[0], -out[1], -out[2]];
+  const along = ez[0] * forward[0] + ez[1] * forward[1] + ez[2] * forward[2];
+  const up = unit([ez[0] - along * forward[0], ez[1] - along * forward[1], ez[2] - along * forward[2]]);
+  const body: DevBody =
+    kind === 'star'
+      ? { id: 'star', kind: 'star', name: 'Star', mass: 1e-6, radius: 1.3 * M, temperature: 5800, state: () => ({ pos, vel }) }
+      : { id: 'planet', kind: 'planet', name: 'Planet', mass: 1e-6, radius: 0.8 * M, state: () => ({ pos, vel }) };
+  return {
+    bodies: [{ id: 'hole', kind: 'blackhole', name: 'Hole', mass: M, radius: 0, chi, disk: null, state: fixed([0, 0, 0]) }, body],
+    camera: { target: [0, 0, 0], az: 0, el: 0, dist: 120 * M, fovY: (40 * Math.PI) / 180, fixed: { pos: [out[0] * 120 * M, out[1] * 120 * M, out[2] * 120 * M], forward, up } },
+    overlays: ALL_OFF,
+    focus: 'hole',
+    selection: null,
+    standInDisk: null,
+    sky: 0,
+    rate: 0,
+    realLens: true,
+  };
+}
+
+const SCENES: Record<string, () => DevScene> = { main: sceneMain, solar: sceneSolar, planets: scenePlanets, flux: sceneFlux, occlusion: sceneOcclusion, neptune: sceneNeptune, handover: () => sceneHandover('star', 31.35, true) };
 
 function buildSnapshot(scene: DevScene, t: number, rev: number): SimSnapshot {
   const n = scene.bodies.length;
@@ -360,8 +406,15 @@ function start(): BodiesDev {
     order: 0,
     create: () => {
       const program = gfx.program(FULLSCREEN_VERT, DEV_LENS_FRAG, { name: 'dev lens' });
+      // T04's lens pass, made on first use by the hand-over check.
+      let real: RenderLayer | null = null;
       return {
         draw(ctx: FrameContext): void {
+          if (scene.realLens) {
+            real ??= lensLayers[0]!.create(gfx);
+            real.draw(ctx);
+            return;
+          }
           const hole = ctx.snapshot.meta.findIndex((m) => m.kind === 'blackhole');
           const u = ctx.frame.unit;
           const s = ctx.snapshot.state;
@@ -388,6 +441,8 @@ function start(): BodiesDev {
         },
         dispose(): void {
           program.dispose();
+          real?.dispose();
+          real = null;
         },
       };
     },
@@ -463,8 +518,8 @@ function start(): BodiesDev {
     await gfx.readPixelsAsync(null, { x: 0, y: 0, width: 1, height: 1 });
   };
 
-  const applyScene = (name: string): void => {
-    scene = (SCENES[name] ?? sceneMain)();
+  const useScene = (next: DevScene): void => {
+    scene = next;
     cam = { ...scene.camera };
     view = { ...DEFAULT_VIEW, overlays: scene.overlays };
     time = 0;
@@ -473,6 +528,7 @@ function start(): BodiesDev {
     pipeline.setSelection(scene.selection);
     buildToggles();
   };
+  const applyScene = (name: string): void => useScene((SCENES[name] ?? sceneMain)());
 
   const toggles = document.getElementById('toggles')!;
   function buildToggles(): void {
@@ -688,6 +744,93 @@ function start(): BodiesDev {
     ];
   }
 
+  /** One side of the hand-over: the body's light in the scene target (linear), its centre and spread, and who drew it. */
+  interface Side {
+    readonly by: string;
+    readonly light: number;
+    readonly cx: number;
+    readonly cy: number;
+    readonly rms: number;
+  }
+
+  const measureSide = async (kind: 'star' | 'planet', orbitM: number, moving: boolean): Promise<Side> => {
+    useScene(sceneHandover(kind, orbitM, moving));
+    pipeline.resize(1280, 720, 1);
+    // The lens pass's programs are made on its first draw; a few frames let them finish.
+    for (let i = 0; i < 3; i++) draw(0);
+    const img = await readScene();
+    const spheres = pipeline.stats().lensSpheres;
+    const a = labelAnchors(lastSnapshot, lastCamera, pipeline.stats().frame, img.width, img.height).find((x) => x.id === kind)!;
+    // A window of 40 pixels either side of where the bodies layer puts the body; the lens pass's
+    // faint second image on the far side of the hole is outside it.
+    let light = 0;
+    let sx = 0;
+    let sy = 0;
+    const lum = (o: number): number => 0.2126 * img.data[o]! + 0.7152 * img.data[o + 1]! + 0.0722 * img.data[o + 2]!;
+    const x0 = Math.max(0, Math.floor(a.px) - 40);
+    const x1 = Math.min(img.width - 1, Math.floor(a.px) + 40);
+    const y0 = Math.max(0, Math.floor(a.py) - 40);
+    const y1 = Math.min(img.height - 1, Math.floor(a.py) + 40);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const l = lum((y * img.width + x) * 4);
+        if (!(l > 0)) continue;
+        light += l;
+        sx += l * (x + 0.5);
+        sy += l * (y + 0.5);
+      }
+    }
+    const cx = sx / light;
+    const cy = sy / light;
+    let s2 = 0;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const l = lum((y * img.width + x) * 4);
+        if (l > 0) s2 += l * ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2);
+      }
+    }
+    return { by: spheres > 0 ? 'lens pass' : 'bodies layer', light, cx, cy, rms: Math.sqrt(s2 / light) };
+  };
+
+  /**
+   * The check with T04 (plan T16 Rev 2): a body whose surface crosses the lens zone's edge,
+   * drawn on one side by the lens pass and on the other by this layer, 0.1 M of orbit apart.
+   * The two pictures are compared in the scene target, before exposure and tone mapping.
+   */
+  async function checkHandover(): Promise<Check[]> {
+    const out: Check[] = [];
+    const describe = (s: Side): string => `${s.by}: light ${fmt(s.light, 5)}, centre (${s.cx.toFixed(2)}, ${s.cy.toFixed(2)}), spread ${s.rms.toFixed(2)} px`;
+    for (const kind of ['star', 'planet'] as const) {
+      const [inner, outer] = kind === 'star' ? [31.25, 31.35] : [30.75, 30.85];
+      const rows: string[] = [];
+      let worstLight = 0;
+      let worstJump = 0;
+      let handed = true;
+      for (const moving of [false, true]) {
+        const a = await measureSide(kind, inner, moving);
+        const b = await measureSide(kind, outer, moving);
+        handed = handed && a.by === 'lens pass' && b.by === 'bodies layer';
+        const ratio = b.light / a.light;
+        const jump = Math.hypot(b.cx - a.cx, b.cy - a.cy);
+        worstLight = Math.max(worstLight, Math.abs(ratio - 1));
+        worstJump = Math.max(worstJump, jump);
+        rows.push(`${moving ? 'on its orbit' : 'held still'}: ${describe(a)}; ${describe(b)}; light ratio ${fmt(ratio, 4)}, centre moved ${jump.toFixed(2)} px`);
+      }
+      if (kind === 'star') {
+        out.push({
+          name: 'A star crossing into the lens zone keeps its light and its place',
+          pass: handed && worstLight < 0.03 && worstJump < 1.5,
+          detail: `${rows.join('; ')}. Limits: light within 3 percent, centre within 1.5 px (the orbit itself moves it about 0.8 px)`,
+        });
+      } else {
+        // Reported, not judged: the bodies layer cannot turn the visible side of a planet as the
+        // bent light does, and T02's map puts a point far behind the hole a few pixels too far out.
+        out.push({ name: 'A planet crossing into the lens zone (reported, not judged)', pass: handed, detail: rows.join('; ') });
+      }
+    }
+    return out;
+  }
+
   async function checkFinite(): Promise<Check[]> {
     const out: string[] = [];
     let bad = 0;
@@ -732,7 +875,7 @@ function start(): BodiesDev {
     checking = true;
     try {
       const before = (document.getElementById('scene') as HTMLSelectElement).value;
-      const checks = [...(await checkFlux()), ...(await checkOcclusion()), ...(await checkLimb()), ...(await checkFinite())];
+      const checks = [...(await checkFlux()), ...(await checkOcclusion()), ...(await checkLimb()), ...(await checkHandover()), ...(await checkFinite())];
       show(checks);
       applyScene(before);
       sizeToBox();

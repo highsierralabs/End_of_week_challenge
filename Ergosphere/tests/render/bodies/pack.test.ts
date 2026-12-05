@@ -4,14 +4,15 @@ import { describe, expect, it } from 'vitest';
 import { type Vec3 } from '../../../src/contracts/math';
 import { AU_M, SIM_LENGTH_M } from '../../../src/contracts/units';
 import { lensmapApparent } from '../../../src/physics/kerr/lensmap';
-import { LENS_REACH_M, lensDisplacement, lensWeight, type LensingHole } from '../../../src/render/bodies/apparent';
+import { IMAGE_SCALE_LIMIT, LENS_REACH_M, lensDisplacement, lensWeight, placeBody, toCoordinateAngle, type LensingHole } from '../../../src/render/bodies/apparent';
+import { starRadiance } from '../../../src/render/bodies/appearance';
 import { BODY_KIND_CODE } from '../../../src/render/bodies/bodies.glsl';
 import { layers } from '../../../src/render/bodies/layer';
 import { notes } from '../../../src/render/bodies/notes';
-import { TRAIL_OPACITY, createBodyInstances, createTrailInstances, lampOf, lensingHoles, packBodies, packTrails, sampleTrails } from '../../../src/render/bodies/pack';
+import { TRAIL_OPACITY, createBodyInstances, createTrailInstances, lampOf, lensingHoles, lightShift, packBodies, packTrails, sampleTrails, shiftBrightness } from '../../../src/render/bodies/pack';
 import { TrailStore, readTrailsPayload } from '../../../src/render/bodies/trails';
 import { createFlatView, setFlatView } from '../../../src/render/bodies/view';
-import { frameAt, makeCamera, makeSnapshot, type TestBody } from './helpers';
+import { frameAt, makeCamera, makeSnapshot, movingCamera, type TestBody } from './helpers';
 
 const viewFrom = (pos: Vec3, unit = 1): ReturnType<typeof createFlatView> => setFlatView(createFlatView(), makeCamera(pos), frameAt([0, 0, 0], unit), 1600, 900);
 
@@ -23,7 +24,9 @@ describe('the first-image shift', () => {
     const c: Vec3 = [300, 0, 0];
     const out = [0, 0, 0];
     expect(lensDisplacement(p[0], p[1], p[2], c[0], c[1], c[2], [hole], out)).toBe(true);
-    const image = lensmapApparent(p, c, 1);
+    // T02's map, turned from the static observer's angle to the coordinates' (Rev 2).
+    const image = [...lensmapApparent(p, c, 1)];
+    toCoordinateAngle(image, c, 1);
     for (let k = 0; k < 3; k++) expect(out[k]).toBeCloseTo(image[k]! - p[k]!, 12);
     const before = Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
     const after = Math.hypot(p[0] + out[0]! - c[0], p[1] + out[1]! - c[1], p[2] + out[2]! - c[2]);
@@ -57,6 +60,25 @@ describe('the first-image shift', () => {
     expect(theta / ring).toBeLessThan(2.01);
     // Whatever the factor, the image is well outside the shadow (sqrt(27) M seen from 10,000 M).
     expect(theta).toBeGreaterThan(10 * (Math.sqrt(27) / d));
+  });
+
+  it('turns the static observer\'s angle into the coordinate angle the camera\'s optics take', () => {
+    // tan(alpha_coordinate) = tan(alpha_static) / sqrt(1 - 2M/D): the radial leg of a static
+    // observer in Kerr-Schild coordinates (derivation beside toCoordinateAngle; plan T16 Rev 2).
+    const c: Vec3 = [120, 0, 0];
+    for (const alpha of [0.05, 0.27, 0.9]) {
+      const len = 70;
+      const image = [120 - len * Math.cos(alpha), len * Math.sin(alpha), 0];
+      toCoordinateAngle(image, c, 1);
+      const dx = 120 - image[0]!;
+      const dy = image[1]!;
+      expect(Math.hypot(dx, dy, image[2]!)).toBeCloseTo(len, 10);
+      expect(dy / dx).toBeCloseTo(Math.tan(alpha) / Math.sqrt(1 - 2 / 120), 12);
+    }
+    // Far from the hole it changes almost nothing: 1e-4 of the angle at 10,000 M.
+    const far = [1e4 - 50, 10, 0];
+    toCoordinateAngle(far, [1e4, 0, 0], 1);
+    expect(Math.abs(far[1]! / (1e4 - far[0]!) - 0.2) / 0.2).toBeLessThan(1.1e-4);
   });
 
   it('fades out beyond its reach and inside 4 M, with no jump', () => {
@@ -102,8 +124,10 @@ describe('packing bodies', () => {
     // Body 2 ('near') is the lens stage's this frame.
     expect(packBodies(out, snapshot, view, [2], holes)).toBe(4);
     expect(Array.from({ length: 4 }, (_, i) => out.look[i * 4])).toEqual([BODY_KIND_CODE.star, BODY_KIND_CODE.planet, BODY_KIND_CODE.probe, BODY_KIND_CODE.cloud]);
-    // Radii in render units; a probe has none.
-    expect(out.center[3]).toBeCloseTo(0.5, 6);
+    // Radii in render units; a probe has none. The star's line of sight passes 300 M from the
+    // hole, whose lensing enlarges its image a little (Rev 2: drawn at the image's size).
+    expect(out.center[3]! / 0.5).toBeGreaterThan(1);
+    expect(out.center[3]! / 0.5).toBeLessThan(1.01);
     expect(out.center[2 * 4 + 3]).toBe(0);
     for (let i = 0; i < 16; i++) expect(Number.isFinite(out.center[i]!)).toBe(true);
   });
@@ -154,10 +178,75 @@ describe('packing bodies', () => {
     view.cx = 500;
     const out = createBodyInstances();
     packBodies(out, snapshot, view, [], lensingHoles(snapshot, []));
-    const image = lensmapApparent([-200, 30, 0], [500, 0, 0], 1);
-    expect(out.center[0]).toBeCloseTo(image[0] - 500, 3);
-    expect(out.center[1]).toBeCloseTo(image[1], 3);
+    const image = [...lensmapApparent([-200, 30, 0], [500, 0, 0], 1)];
+    toCoordinateAngle(image, [500, 0, 0], 1);
+    expect(out.center[0]).toBeCloseTo(image[0]! - 500, 3);
+    expect(out.center[1]).toBeCloseTo(image[1]!, 3);
     expect(out.center[1]).toBeGreaterThan(30);
+  });
+
+  it('draws a body at the size of its lensed image and of a moving camera\'s view', () => {
+    // At rest in flat space, nothing changes.
+    const at = [0, 0, 0];
+    const still = viewFrom([0, 0, 100]);
+    expect(placeBody(still, [], 3, -2, 0, 1.5, at)).toBeCloseTo(1, 10);
+    [3, -2, -100].forEach((v, i) => expect(at[i]).toBeCloseTo(v, 9));
+    // A camera moving at beta towards a body straight ahead sees it smaller by
+    // sqrt((1 - beta) / (1 + beta)): the aberration formula of the test in view.test.ts near theta = 0.
+    for (const beta of [0.2, 0.6]) {
+      const moving = setFlatView(createFlatView(), movingCamera([0, 0, 100], beta), frameAt(), 1600, 900);
+      expect(placeBody(moving, [], 0, 0, 0, 0.01, at)).toBeCloseTo(Math.sqrt((1 - beta) / (1 + beta)), 6);
+    }
+    // Next to a hole the image is enlarged: the first image of a point lens is never fainter than
+    // its source, mu+ = (u^2 + 2) / (2 u sqrt(u^2 + 4)) + 1/2 >= 1 (Schneider, Ehlers and Falco
+    // 1992, Gravitational Lenses, section 2.5; quoted from memory). For a star 31 M from the hole
+    // beside it, seen from 120 M (the hand-over case), rays integrated with T02's reference
+    // stepper gave an image 1.026 times the area (plan T16 Rev 2, spin 0.3); the map gives about that.
+    const side = setFlatView(createFlatView(), makeCamera([120, 0, 0], [-1, 0, 0], [0, 0, 1]), frameAt(), 1280, 720);
+    const beside = placeBody(side, [{ pos: [0, 0, 0], mass: 1 }], 0, 31, 0, 1.3, at);
+    expect(beside * beside).toBeGreaterThan(1.01);
+    expect(beside * beside).toBeLessThan(1.05);
+    // Far behind the hole T02's map is poor (its slope falls below 1 there); the factor is held at 1.
+    const behind = setFlatView(createFlatView(), makeCamera([500, 0, 0], [-1, 0, 0], [0, 0, 1]), frameAt(), 1600, 900);
+    const s = placeBody(behind, [{ pos: [0, 0, 0], mass: 1 }], -200, 30, 0, 1, at);
+    expect(s).toBeGreaterThanOrEqual(1);
+    expect(s).toBeLessThan(IMAGE_SCALE_LIMIT);
+  });
+
+  it('shifts the light of a moving star as the lens pass does, and leaves probes alone', () => {
+    // A star moving away from a camera at rest in flat space along the line of sight: its light
+    // arrives shifted by g = sqrt((1 - beta) / (1 + beta)) (the relativistic Doppler factor;
+    // Einstein 1905, section 7; Rybicki and Lightman 1979, eq 4.12; quoted from memory). The
+    // lens pass draws it as the blackbody at g T, a planet g^4 times as bright.
+    const beta = 0.18;
+    const g = Math.sqrt((1 - beta) / (1 + beta));
+    const snapshot = makeSnapshot([
+      { id: 'star', kind: 'star', pos: [0, 0, -1000], vel: [0, 0, -beta], mass: 1, radius: 5, temperature: 5772 },
+      { id: 'planet', kind: 'planet', pos: [3, 0, -1000], vel: [0, 0, -beta], mass: 1e-6, radius: 1, color: '#808080' },
+      { id: 'probe', kind: 'probe', pos: [-3, 0, -1000], vel: [0, 0, -beta] },
+    ]);
+    const camera = makeCamera([0, 0, 0]);
+    const view = setFlatView(createFlatView(), camera, frameAt(), 1600, 900);
+    const shifted = createBodyInstances();
+    const plain = createBodyInstances();
+    packBodies(shifted, snapshot, view, [], [], { camera, holes: [] });
+    packBodies(plain, snapshot, view, [], [], null);
+    expect(lightShift(snapshot, 0, { camera, holes: [] })).toBeCloseTo(g, 4);
+    const want = [0, 0, 0];
+    starRadiance(5772 * lightShift(snapshot, 0, { camera, holes: [] }), want);
+    for (let c = 0; c < 3; c++) expect(shifted.color[c]).toBeCloseTo(want[c]!, 4);
+    // About half the light in this view at a fifth of the speed of light (the notes say so).
+    const lum = (a: ArrayLike<number>, o: number): number => 0.2126 * a[o]! + 0.7152 * a[o + 1]! + 0.0722 * a[o + 2]!;
+    expect(lum(shifted.color, 0) / lum(plain.color, 0)).toBeGreaterThan(0.4);
+    expect(lum(shifted.color, 0) / lum(plain.color, 0)).toBeLessThan(0.6);
+    expect(5772 * g).toBeGreaterThan(4750);
+    expect(5772 * g).toBeLessThan(4850);
+    for (let c = 0; c < 3; c++) expect(shifted.color[4 + c]! / plain.color[4 + c]!).toBeCloseTo(shiftBrightness(g), 3);
+    for (let c = 0; c < 3; c++) expect(shifted.color[8 + c]).toBe(plain.color[8 + c]);
+    // Moving across the line of sight, only time dilation is left: g = 1/gamma.
+    const across = makeSnapshot([{ id: 'star', kind: 'star', pos: [0, 0, -1000], vel: [0.6, 0, 0], mass: 1, radius: 5, temperature: 5772 }]);
+    expect(lightShift(across, 0, { camera, holes: [] })).toBeCloseTo(0.8, 3);
+    expect(shiftBrightness(20)).toBe(1e4);
   });
 });
 

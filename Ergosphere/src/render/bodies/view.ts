@@ -35,10 +35,18 @@ export interface FlatView {
   unit: number;
   /** Device pixels per radian at the centre of the picture. */
   focal: number;
+  /**
+   * The camera's own optics, for `apparentRel` (plan T16 Rev 2): the inverse of the matrix whose
+   * columns are the spatial parts of the tetrad's right, up and forward legs (row-major), and
+   * that inverse applied to the spatial part of the time leg. Identity and zero for a camera at
+   * rest in flat space, where `apparentRel` changes nothing.
+   */
+  readonly legInverse: Float64Array;
+  readonly legDrift: Float64Array;
 }
 
 export function createFlatView(): FlatView {
-  return { cx: 0, cy: 0, cz: 0, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, fx: 0, fy: 0, fz: -1, tanX: 1, tanY: 1, width: 1, height: 1, unit: 1, focal: 1 };
+  return { cx: 0, cy: 0, cz: 0, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, fx: 0, fy: 0, fz: -1, tanX: 1, tanY: 1, width: 1, height: 1, unit: 1, focal: 1, legInverse: new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]), legDrift: new Float64Array(3) };
 }
 
 /**
@@ -125,7 +133,124 @@ export function setFlatView(out: FlatView, camera: CameraState, frame: RenderFra
   out.height = h;
   out.unit = frame.unit > 0 && Number.isFinite(frame.unit) ? frame.unit : 1;
   out.focal = h / (2 * out.tanY);
+  setOptics(out, camera);
   return out;
+}
+
+/**
+ * The camera's optics from its tetrad: the inverse of the 3 by 3 matrix A whose columns are the
+ * spatial parts of the right, up and forward legs, and A^-1 times the spatial part of the time
+ * leg. Where A cannot be inverted, the flat view's own axes stand in (no correction).
+ */
+function setOptics(out: FlatView, camera: CameraState): void {
+  const [e0, e1, e2, e3] = camera.tetrad;
+  // A, row-major: row i holds component i of each leg.
+  const a00 = e1[1];
+  const a01 = e2[1];
+  const a02 = e3[1];
+  const a10 = e1[2];
+  const a11 = e2[2];
+  const a12 = e3[2];
+  const a20 = e1[3];
+  const a21 = e2[3];
+  const a22 = e3[3];
+  const c00 = a11 * a22 - a12 * a21;
+  const c01 = a02 * a21 - a01 * a22;
+  const c02 = a01 * a12 - a02 * a11;
+  const det = a00 * c00 + a10 * c01 + a20 * c02;
+  const scale = Math.max(Math.hypot(a00, a10, a20) * Math.hypot(a01, a11, a21) * Math.hypot(a02, a12, a22), 1e-300);
+  const m = out.legInverse;
+  const d = out.legDrift;
+  if (!(Math.abs(det) > 1e-9 * scale) || !Number.isFinite(det)) {
+    m[0] = out.rx;
+    m[1] = out.ry;
+    m[2] = out.rz;
+    m[3] = out.ux;
+    m[4] = out.uy;
+    m[5] = out.uz;
+    m[6] = out.fx;
+    m[7] = out.fy;
+    m[8] = out.fz;
+    d.fill(0);
+    return;
+  }
+  const inv = 1 / det;
+  m[0] = c00 * inv;
+  m[1] = c01 * inv;
+  m[2] = c02 * inv;
+  m[3] = (a12 * a20 - a10 * a22) * inv;
+  m[4] = (a00 * a22 - a02 * a20) * inv;
+  m[5] = (a02 * a10 - a00 * a12) * inv;
+  m[6] = (a10 * a21 - a11 * a20) * inv;
+  m[7] = (a01 * a20 - a00 * a21) * inv;
+  m[8] = (a00 * a11 - a01 * a10) * inv;
+  const tx = e0[1];
+  const ty = e0[2];
+  const tz = e0[3];
+  d[0] = m[0] * tx + m[1] * ty + m[2] * tz;
+  d[1] = m[3] * tx + m[4] * ty + m[5] * tz;
+  d[2] = m[6] * tx + m[7] * ty + m[8] * tz;
+  let finite = Number.isFinite(d[0]! + d[1]! + d[2]!);
+  for (let i = 0; i < 9; i++) finite = finite && Number.isFinite(m[i]!);
+  if (!finite) {
+    m[0] = out.rx;
+    m[1] = out.ry;
+    m[2] = out.rz;
+    m[3] = out.ux;
+    m[4] = out.uy;
+    m[5] = out.uz;
+    m[6] = out.fx;
+    m[7] = out.fy;
+    m[8] = out.fz;
+    d.fill(0);
+  }
+}
+
+/**
+ * Where the camera sees a point, as a camera-relative offset for the flat view to project
+ * (plan T16 Rev 2). `x, y, z` is the point's offset from the camera in any length unit, a
+ * straight coordinate line of sight (already moved to its first lensed image, if it is one);
+ * `out` gets an offset of the same length whose flat projection lands on the pixel the lens
+ * pass gives that line of sight.
+ *
+ * The lens pass (T04, `lensRayBase` in src/render/lens/march.ts) turns a pixel with direction n
+ * in the camera's frame into a ray whose coordinate tangent, traced backwards, is
+ * sum_i n^i e_i - e_0 (the tetrad's legs). Here that is inverted: with A the matrix of the spatial
+ * legs and c = A^-1 e_0, the spatial tangent is a multiple of the line of sight v when
+ * n = lambda A^-1 v + c, and |n| = 1 fixes lambda > 0. For a camera at rest far from every hole
+ * this is the flat view itself. Near a hole, or for a moving camera, it carries the aberration
+ * and the bending of the coordinates' axes that the flat view leaves out. No allocation.
+ */
+export function apparentRel(view: FlatView, x: number, y: number, z: number, out: Float64Array | number[], offset = 0): void {
+  const dist = Math.hypot(x, y, z);
+  out[offset] = x;
+  out[offset + 1] = y;
+  out[offset + 2] = z;
+  if (!(dist > 0) || !Number.isFinite(dist)) return;
+  const m = view.legInverse;
+  const c = view.legDrift;
+  const vx = x / dist;
+  const vy = y / dist;
+  const vz = z / dist;
+  const wx = m[0]! * vx + m[1]! * vy + m[2]! * vz;
+  const wy = m[3]! * vx + m[4]! * vy + m[5]! * vz;
+  const wz = m[6]! * vx + m[7]! * vy + m[8]! * vz;
+  const ww = wx * wx + wy * wy + wz * wz;
+  const wc = wx * c[0]! + wy * c[1]! + wz * c[2]!;
+  const cc = c[0]! * c[0]! + c[1]! * c[1]! + c[2]! * c[2]!;
+  const disc = wc * wc - ww * (cc - 1);
+  if (!(ww > 0) || !(disc >= 0)) return;
+  const lambda = (-wc + Math.sqrt(disc)) / ww;
+  if (!(lambda > 0)) return;
+  const n1 = lambda * wx + c[0]!;
+  const n2 = lambda * wy + c[1]!;
+  const n3 = lambda * wz + c[2]!;
+  const nn = Math.hypot(n1, n2, n3);
+  if (!(nn > 0) || !Number.isFinite(nn)) return;
+  const k = dist / nn;
+  out[offset] = k * (n1 * view.rx + n2 * view.ux + n3 * view.fx);
+  out[offset + 1] = k * (n1 * view.ry + n2 * view.uy + n3 * view.fy);
+  out[offset + 2] = k * (n1 * view.rz + n2 * view.uz + n3 * view.fz);
 }
 
 /**

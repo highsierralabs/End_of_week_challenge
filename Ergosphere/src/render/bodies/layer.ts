@@ -8,6 +8,7 @@
 // write depth; the trails only test, and are drawn after the bodies so that the end of a trail
 // disappears into its own body.
 import { type FrameContext, type RenderLayer, type RenderLayerDef } from '../../contracts/render';
+import { holesOf } from '../../contracts/sim';
 import { type Gfx } from '../../gfx/index';
 import { HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK } from '../pipeline/index';
 import { type LensingHole } from './apparent';
@@ -83,7 +84,9 @@ function createBodies(gfx: Gfx): RenderLayer {
     draw(ctx: FrameContext): void {
       setFlatView(view, ctx.camera, ctx.frame, ctx.width, ctx.height);
       lensingHoles(ctx.snapshot, holes);
-      const count = packBodies(instances, ctx.snapshot, view, ctx.lensSpheres, holes);
+      // The holes as the lens pass's shift wants them (heaviest first); a few small objects a frame.
+      const shift = { camera: ctx.camera, holes: holesOf(ctx.snapshot).map((h) => h.hole) };
+      const count = packBodies(instances, ctx.snapshot, view, ctx.lensSpheres, holes, shift);
       if (count === 0) return;
       geometry.set('a_center', instances.center);
       geometry.set('a_look', instances.look);

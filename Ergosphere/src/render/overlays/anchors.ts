@@ -8,9 +8,9 @@
 import { type CameraState, type RenderFrame } from '../../contracts/render';
 import { type BodyKind } from '../../contracts/scene';
 import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_RADIUS, type SimSnapshot } from '../../contracts/sim';
-import { lensDisplacement, type LensingHole } from '../bodies/apparent';
+import { placeBody, type LensingHole } from '../bodies/apparent';
 import { lensingHoles } from '../bodies/pack';
-import { apparentRadiusPx, createFlatView, projectRel, setFlatView, type FlatView } from '../bodies/view';
+import { apparentRadiusPx, apparentRel, createFlatView, projectRel, setFlatView, type FlatView } from '../bodies/view';
 
 /**
  * Radius of a hole's shadow over its mass, for a hole with no spin seen from far away: the
@@ -37,7 +37,6 @@ export interface LabelAnchor {
   onScreen: boolean;
 }
 
-const shift = new Float64Array(3);
 const spot = new Float64Array(3);
 
 /** The size a body is drawn at, sim lengths: its radius, or for a hole the radius of its shadow. */
@@ -64,15 +63,19 @@ export function anchorOf(snapshot: SimSnapshot, i: number, view: FlatView, holes
   anchor.kind = meta.kind;
   anchor.onScreen = false;
   if (meta.ghost || !Number.isFinite(x + y + z)) return false;
-  // A hole is not moved by its own lensing, and the others' is not worth a jump of its label.
-  if (meta.kind === 'blackhole') shift.fill(0);
-  else lensDisplacement(x, y, z, view.cx, view.cy, view.cz, holes, shift);
-  const rx = x - view.cx + shift[0]!;
-  const ry = y - view.cy + shift[1]!;
-  const rz = z - view.cz + shift[2]!;
+  // A hole is not moved by its own lensing, and the others' is not worth a jump of its label;
+  // the camera's optics move it as they move its shadow. Everything else is placed as the bodies
+  // layer draws it, at the size it is drawn.
+  const radius = drawnRadius(snapshot, i);
+  let size = 1;
+  if (meta.kind === 'blackhole') apparentRel(view, x - view.cx, y - view.cy, z - view.cz, spot);
+  else size = placeBody(view, holes, x, y, z, radius, spot);
+  const rx = spot[0]!;
+  const ry = spot[1]!;
+  const rz = spot[2]!;
   const distance = Math.hypot(rx, ry, rz);
   anchor.distance = distance;
-  anchor.radiusPx = apparentRadiusPx(view, drawnRadius(snapshot, i), distance);
+  anchor.radiusPx = apparentRadiusPx(view, radius * size, distance);
   if (!projectRel(view, rx, ry, rz, spot)) return false;
   anchor.px = spot[0]!;
   anchor.py = spot[1]!;
