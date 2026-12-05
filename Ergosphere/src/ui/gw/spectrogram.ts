@@ -7,6 +7,7 @@
 // number of wave cycles, whatever the source: four cycles for 128 samples, from a stellar pair
 // in milliseconds to a pair of giants in hours. Frequencies here are in cycles per sample;
 // divide by the history's spacing in seconds for hertz.
+import { type GwHistory } from '../../contracts/gw';
 import { fft, hannWindow, isPowerOfTwo } from './fft';
 
 /** Samples per window: four wave cycles at the history's 32 samples a cycle. */
@@ -16,6 +17,21 @@ export const WINDOW_SAMPLES = 128;
  * smoothly once the image is stretched with smoothing, and half the cost of seven eighths.
  */
 export const HOP_SAMPLES = 32;
+
+/**
+ * Rev 6: samples per window when the history carries the harmonics (CCR-11), eight wave cycles.
+ * The (3,3) wave lies at 1.5 times the main one, so at 128 samples the two are two bins apart, the
+ * half-width of the Hann window's main lobe, and the overtone reads as a shoulder of the main ridge.
+ * At 256 they are four bins or more apart with a dip between (measured on GW190412: a median dip of
+ * about 8 dB, against 0.2 dB at 128). The price is a chirp smeared over twice the time, so a
+ * history without the harmonics keeps the shorter window.
+ */
+export const HARMONIC_WINDOW_SAMPLES = 256;
+
+/** The window for this history: the longer one only when it carries both higher series, as `strainAt` uses them. */
+export function windowFor(history: GwHistory | null): number {
+  return history?.i3 && history.j2 ? HARMONIC_WINDOW_SAMPLES : WINDOW_SAMPLES;
+}
 
 /** One spectrogram. Columns oldest first; within a column, bins from zero frequency up. */
 export interface Spectrogram {

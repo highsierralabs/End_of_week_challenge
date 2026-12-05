@@ -214,3 +214,41 @@ Measured 2026-12-04 (`npm run check:task -- T27`: PASS, 37 tests in 6 files; the
 Decision log of Rev 5:
 
 - 2026-12-05 (Rev 5). Announce by decade with a small margin, not by time: a factor wobbling across 100 says nothing, and the merger's fall from about 430 to 15 says one line.
+
+## Rev 6 (2026-12-05): the overtones in the trace and the spectrogram (CCR-11, T25 Rev 5)
+
+- [x] **Trace.** `strainCoefficients` now also asks `strainAt` about the ten components of `i3` and
+  the six of `j2` (new fields `plus3`, `cross3`, `plusJ`, `crossJ`), and `traceInto` adds their
+  share when the history carries both series, as `strainAt` does. A history without them gives
+  exactly what it gave. Test: the trace equals `strainAt` with random `i3` and `j2` to 1e-12 of the
+  strain, for 15 observers; with `i3` alone it is unchanged.
+- [x] **Spectrogram.** A history with the harmonics gets a 256-sample window
+  (`HARMONIC_WINDOW_SAMPLES`, `windowFor` in `spectrogram.ts`); one without keeps 128. The
+  frequency axis keeps the 128-sample range (`draw.ts`), so it does not jump at hand-over.
+- [x] **Remnant card.** An "Overtones" row from `extras.merger.last.higherShare` and `rings`: "about
+  12 percent of the energy, carried by the (3,3), (2,1) and (4,4) waves beside the main (2,2) one".
+  No row when the share is missing or zero. Not a live region; Rev 5's announcements unchanged.
+- Measured (`tests/ui/gw/gw190412.slow.test.ts`, new, GW190412 headless; columns inside the
+  harmonics whose main ridge is at 4 cycles a 128-sample window or more, 285 columns): second ridge
+  at 1.499 times the main (median), 0.148 as strong (-16.6 dB), a dip of 8.4 dB between the two;
+  266 of 285 columns dip by 1 dB or more. With the 128 window the same columns gave no separate
+  ridge (median dip 0.2 dB). T25 Rev 5's 0.248 is the ringdown's ratio; in the chirp the (3,3) is
+  weaker, so "about a quarter" holds for the ringdown and about a seventh for the chirp.
+- Measured cost (Node 24, 4,096 samples with harmonics, warm): coefficients 0.18 ms, `strainAt`
+  per sample 2.0 ms (11 times), so the coefficients stay. Trace plus spectrogram per history
+  update: 0.14 ms mean, 0.85 ms worst (GW190412); GW150914 0.10 mean, 0.59 worst, peak h+ face on
+  1.692e-21, loudest ridge 268 Hz (both slow tests pass).
+- In the built site (`shots/t27r/dist`, port 5329, GPU Chromium, `shots/t27r/look.mjs`): GW190412
+  shows the second ridge above the main one (and a fainter one below, the (2,1) at the orbital
+  frequency) during the model's orbits, at 1440 x 900 and at 412 x 915
+  (`shots/t27r/phone-spectro-14.png`, not tracked); the ringdown shows two tones, about 458 Hz and
+  one above. `data-draw-ms` at most 1.33 (desktop) and 1.39 ms (phone), over the merger. The card's
+  row read "about 12 percent of the energy". Status lines and the decade line only; no unnamed
+  control; no page error.
+- Checks: `npm run check:task -- T27` PASS (7 files, 45 tests); with `--slow` 2 slow files pass.
+
+Decision log of Rev 6:
+
+- 2026-12-05 (Rev 6). Coefficients, not `strainAt` per sample: 11 times cheaper, and still the contract's one formula. Each series is added a component at a time in its own small function; the same loops inline in one function ran about 15 times slower in V8 (measured, 0.85 against 0.06 ms).
+- 2026-12-05 (Rev 6). The longer window only when the history carries the harmonics: at 128 samples the (3,3) is two bins from the main ridge, inside the Hann main lobe, and shows as a shoulder; 256 parts them. Histories without the harmonics (equal masses, the inspiral before hand-over) keep the sharper timing of 128. GW150914 (mass ratio 0.86) carries them after hand-over, so its spectrogram also changes window then.
+- 2026-12-05 (Rev 6). The row says "overtones" for all modes other than (2,2), because `higherShare` counts them all (T25's wire), and names the modes from `rings`.

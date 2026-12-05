@@ -33,11 +33,14 @@ describe('the wave panel during GW150914', () => {
     let frames = 0;
     let worst = 0;
     let lastHistory: unknown = null;
+    // Rev 6: how many histories carried the harmonics (CCR-11); printed, not asserted.
+    let withHarmonics = 0;
     let firstRemnantText: ReturnType<typeof readout> | null = null;
     const log = runLogged(core, 100000 * total, 25 * total, (snap) => {
       const gw = gwOf(snap);
       const merger = mergerOf(snap);
       if (gw !== lastHistory) {
+        if (gw.i3 && gw.j2) withHarmonics++;
         const began = performance.now();
         traceInto(gw, coeffs, trace);
         computeSpectrogram(trace.plus, trace.count, ws);
@@ -62,7 +65,7 @@ describe('the wave panel during GW150914', () => {
     });
     const r = firstRemnantText as ReturnType<typeof readout> | null;
     const tSeconds = log.last.t * SIM_TIME_S;
-    console.log(`gw150914 panel: ${frames} history updates, compute ${(costs / Math.max(1, frames)).toFixed(3)} ms mean, ${worst.toFixed(3)} ms worst (trace + spectrogram, no drawing); peak h+ face on at ${known.distance.value} Mpc ${peak.toExponential(3)} (published 1.0e-21 at the detectors); highest loud ridge ${ridgeMax.toFixed(0)} Hz; scene time ${tSeconds.toFixed(3)} s`);
+    console.log(`gw150914 panel: ${frames} history updates, compute ${(costs / Math.max(1, frames)).toFixed(3)} ms mean, ${worst.toFixed(3)} ms worst (trace + spectrogram, no drawing); peak h+ face on at ${known.distance.value} Mpc ${peak.toExponential(3)} (published 1.0e-21 at the detectors); highest loud ridge ${ridgeMax.toFixed(0)} Hz; scene time ${tSeconds.toFixed(3)} s; ${withHarmonics} histories with the harmonics`);
     // Abbott et al. 2016, abstract: peak strain 1.0e-21 at the detectors, not face on. Face on
     // the quadrupole formula gives about twice it (T25 measured 1.75e-21, T24 1.87e-21).
     expect(peak).toBeGreaterThan(1.0e-21);

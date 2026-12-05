@@ -7,7 +7,7 @@
 // h+ = (4 mu a^2 Omega^2 / D) (1 + cos^2 i) / 2 and hx = (4 mu a^2 Omega^2 / D) cos i (Maggiore
 // 2008, Gravitational Waves vol. 1, eqs. 3.13 and 3.14 with r = a, omega_s = Omega).
 import { describe, expect, it } from 'vitest';
-import { GW_STRIDE, type GwHistory, strainAt } from '../../../src/contracts/gw';
+import { GW_STRIDE, GW_STRIDE3, type GwHistory, strainAt } from '../../../src/contracts/gw';
 import { createTraceBuffers, sampleTime, strainCoefficients, traceCsv, traceInto } from '../../../src/ui/gw/trace';
 
 function circularHistory(m1: number, m2: number, a: number, count: number, perOrbit: number): GwHistory {
@@ -81,6 +81,40 @@ describe('the strain trace', () => {
     // An observer at no distance sees nothing rather than infinity (strainAt's own guard).
     traceInto(history, strainCoefficients({ distance: 0, inclination: 0, azimuth: 0 }), buf);
     expect(buf.peakPlus).toBe(0);
+  });
+
+  it('adds the octupole and current-quadrupole strain exactly as strainAt does (Rev 6, CCR-11)', () => {
+    // Arbitrary series from a seeded generator: the identity is algebraic (both sides are the
+    // contract's formula), so any numbers will do.
+    let seed = 12345;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * 2 - 1;
+    const n = 300;
+    const i3 = Float32Array.from({ length: n * GW_STRIDE3 }, () => 0.3 * h0 * D * rnd());
+    const j2 = Float32Array.from({ length: n * GW_STRIDE }, () => 0.3 * h0 * D * rnd());
+    const base: GwHistory = { ...history, count: n, q2: history.q2.subarray(0, n * GW_STRIDE) };
+    const both: GwHistory = { ...base, i3, j2 };
+    const buf = createTraceBuffers(4096);
+    const quad = createTraceBuffers(4096);
+    let largestHigher = 0;
+    for (const inclination of [0, 0.4, Math.PI / 3, Math.PI / 2, 2.2]) {
+      for (const azimuth of [0, 1, 4]) {
+        const observer = { distance: D, inclination, azimuth };
+        const k = strainCoefficients(observer);
+        traceInto(both, k, buf);
+        traceInto(base, k, quad);
+        for (let i = 0; i < n; i++) {
+          const want = strainAt(both, observer, sampleTime(both, buf, i));
+          expect(Math.abs(buf.plus[i]! - want.plus)).toBeLessThanOrEqual(1e-12 * h0);
+          expect(Math.abs(buf.cross[i]! - want.cross)).toBeLessThanOrEqual(1e-12 * h0);
+          largestHigher = Math.max(largestHigher, Math.abs(buf.plus[i]! - quad.plus[i]!));
+        }
+      }
+    }
+    // The harmonics really were added (not a vacuous pass), and only with both series present.
+    expect(largestHigher).toBeGreaterThan(0.01 * h0);
+    traceInto({ ...base, i3 }, strainCoefficients({ distance: D, inclination: 1, azimuth: 0 }), buf);
+    traceInto(base, strainCoefficients({ distance: D, inclination: 1, azimuth: 0 }), quad);
+    expect(Array.from(buf.plus.subarray(0, n))).toEqual(Array.from(quad.plus.subarray(0, n)));
   });
 
   it('exports the trace as CSV with times before the newest sample', () => {

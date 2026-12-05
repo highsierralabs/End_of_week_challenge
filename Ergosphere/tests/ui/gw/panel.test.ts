@@ -101,6 +101,22 @@ describe('the read-out', () => {
     expect(r.summary).toMatch(/the merger is over\.$/);
   });
 
+  it('says what share of the energy the overtones carried, when T25 reports it (Rev 6)', () => {
+    const s = fakeSummary();
+    const ring = (l: number, m: number, ratio: number) => ({ l, m, omega: 0.5, tau: 12, ratio });
+    // T25 Rev 5 measured 12.3 percent for GW190412 (tests/sim/systems/merger/scenarios.slow.test.ts).
+    const withModes = { ...s, higherShare: 0.123, rings: [ring(2, 2, 1), ring(3, 3, 0.248), ring(2, 1, 0.1), ring(4, 4, 0.05)] };
+    const r = readout({ snapshot: fakeSnapshot([]), gw: null, merger: fakeMerger({ last: withModes }), distance: 1e20, peak: 0, known: null, format });
+    const row = r.remnant!.rows.find((x) => x.label === 'Overtones')!;
+    expect(row.value).toBe('about 12 percent of the energy');
+    expect(row.note).toBe('carried by the (3,3), (2,1) and (4,4) waves beside the main (2,2) one');
+    // No share, or a zero share (an equal pair), says nothing.
+    for (const last of [s, { ...s, higherShare: 0 }]) {
+      const q = readout({ snapshot: fakeSnapshot([]), gw: null, merger: fakeMerger({ last }), distance: 1e20, peak: 0, known: null, format });
+      expect(q.remnant!.rows.some((x) => x.label === 'Overtones')).toBe(false);
+    }
+  });
+
   it('tells the visitor when the fits were extrapolated or the energy could not be matched', () => {
     const s = fakeSummary();
     const odd = { ...s, remnant: { ...s.remnant, outsideCalibration: true }, energyMatched: false };

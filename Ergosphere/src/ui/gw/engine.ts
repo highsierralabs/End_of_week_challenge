@@ -12,7 +12,7 @@ import { type AppServices } from '../../contracts/ui';
 import { SIM_TIME_S } from '../../contracts/units';
 import { type PlotColours, type SpectroImage, drawSpectrogram, drawTrace, fitCanvas, readPlotColours, timeFrame } from './draw';
 import { mergerExtraOf } from './model';
-import { computeSpectrogram, createSpectrogramWorkspace } from './spectrogram';
+import { HARMONIC_WINDOW_SAMPLES, WINDOW_SAMPLES, computeSpectrogram, createSpectrogramWorkspace, windowFor } from './spectrogram';
 import { type StrainCoefficients, createTraceBuffers, strainCoefficients, traceCsv, traceInto } from './trace';
 
 /** Samples the panel can hold: the wave history's capacity (plan T25, `GwExtra.capacity`). */
@@ -37,7 +37,10 @@ const sameObserver = (a: GwObserver | null, b: GwObserver) => !!a && a.distance 
 
 export function createWaveEngine(app: AppServices): WaveEngine {
   const trace = createTraceBuffers(TRACE_CAPACITY);
-  const ws = createSpectrogramWorkspace(TRACE_CAPACITY);
+  // Rev 6: one workspace per window length; a history with the harmonics uses the longer one.
+  const wsShort = createSpectrogramWorkspace(TRACE_CAPACITY, WINDOW_SAMPLES);
+  const wsLong = createSpectrogramWorkspace(TRACE_CAPACITY, HARMONIC_WINDOW_SAMPLES);
+  let ws = wsShort;
   const image: SpectroImage = { canvas: null, data: null };
   let coeffs: StrainCoefficients | null = null;
   let computedFor: GwHistory | null = null;
@@ -75,6 +78,7 @@ export function createWaveEngine(app: AppServices): WaveEngine {
     if (tEnd < tLast) peakSeen = 0;
     tLast = tEnd;
     peakSeen = Math.max(peakSeen, trace.peakPlus);
+    ws = windowFor(history) === HARMONIC_WINDOW_SAMPLES ? wsLong : wsShort;
     computeSpectrogram(trace.plus, trace.count, ws);
     computedFor = history;
     return true;

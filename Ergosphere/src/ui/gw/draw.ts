@@ -12,7 +12,7 @@ import { SIM_TIME_S } from '../../contracts/units';
 import { formatHertz, logTicks, strainAxis, timeAxis } from './axis';
 import { DETECTOR_BANDS } from './bands';
 import { COLORMAP_SIZE, colormapTable } from './colormap';
-import { type Spectrogram } from './spectrogram';
+import { type Spectrogram, WINDOW_SAMPLES } from './spectrogram';
 import { type TraceBuffers } from './trace';
 
 export interface PlotColours {
@@ -257,7 +257,9 @@ export function drawSpectrogram(ctx: CanvasRenderingContext2D, w: number, h: num
   const top = PLOT_TOP;
   const height = Math.max(1, h - PLOT_TOP - PLOT_BOTTOM);
   const { spec, frame } = d;
-  const { fMin, fMax } = spectroRange(frame.secondsPerSample, spec.n);
+  // Rev 6: the axis follows the usual window, not this spectrogram's, so it does not jump when a
+  // history with the harmonics switches to the longer window.
+  const { fMin, fMax } = spectroRange(frame.secondsPerSample, WINDOW_SAMPLES);
   const lMin = Math.log10(fMin);
   const lSpan = Math.log10(fMax) - lMin;
   const yOf = (f: number) => top + height * (1 - (Math.log10(f) - lMin) / lSpan);

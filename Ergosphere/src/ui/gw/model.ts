@@ -316,6 +316,13 @@ export interface RemnantCard {
   /** Lighter over heavier, 0 to 1. */
   readonly massRatio: number;
   readonly published: PublishedRemnant | null;
+  /**
+   * Rev 6: the share of the radiated energy the modes other than (2,2) carried (T25 Rev 5's
+   * `higherShare`, 0 to 1), or null when the summary has none or it is zero.
+   */
+  readonly higherShare: number | null;
+  /** Rev 6: those modes, "(3,3)" and so on, from the summary's `rings` after the (2,2); empty when not given. */
+  readonly higherModes: readonly string[];
 }
 
 /** The published values of a catalogued merger, or null for a hole that is not one. */
@@ -353,6 +360,8 @@ export function remnantCard(summary: MergerSummary, known: KnownHole | null | un
     rateMatched: summary.rateMatched,
     massRatio: a > 0 && b > 0 ? Math.min(a, b) / Math.max(a, b) : 0,
     published: publishedRemnant(known),
+    higherShare: typeof summary.higherShare === 'number' && summary.higherShare > 0 && summary.higherShare <= 1 ? summary.higherShare : null,
+    higherModes: (summary.rings ?? []).filter((r) => !(r.l === 2 && r.m === 2)).map((r) => `(${r.l},${r.m})`),
   };
 }
 

@@ -76,6 +76,11 @@ function published(m: Measured | null | undefined): { note: string; source: Text
   return { note: `published ${formatMeasured(m)}`, source: cite(m.source) };
 }
 
+/** "a", "a and b", "a, b and c". */
+function listOf(items: readonly string[]): string {
+  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]!}`;
+}
+
 function rowWith(label: string, value: string, extra: { note: string; source: TextSource } | null, note?: string): Row {
   if (extra) return { label, value, note: note ? `${note}; ${extra.note}` : extra.note, source: extra.source };
   return note ? { label, value, note } : { label, value };
@@ -140,6 +145,11 @@ export function readout(input: ReadoutInput): Readout {
       { label: 'Ringdown', value: `${formatHertz(card.ringdownHz)}, fading in ${formatDuration(card.ringdownTauS)}`, note: 'as emitted' },
       rowWith('Peak power', `${sci(card.peakLuminosityW)} W`, p?.peakLuminosity ? { note: `published ${formatMeasured(p.peakLuminosity)}`, source: cite(p.peakLuminosity.source) } : null, `${sci(card.peakLuminosityW * 1e7)} erg/s`),
     ];
+    // Rev 6: the overtones' share of the energy, when the model carried any (T25 Rev 5).
+    if (card.higherShare !== null) {
+      const modes = card.higherModes.length ? `the ${listOf(card.higherModes)} ${card.higherModes.length > 1 ? 'waves' : 'wave'}` : 'the waves';
+      r.push({ label: 'Overtones', value: `about ${formatNumber(card.higherShare * 100, 2)} percent of the energy`, note: `carried by ${modes} beside the main (2,2) one` });
+    }
     const flags: string[] = [];
     if (card.outsideCalibration) flags.push('Outside the fits\' calibration: the masses or spins lie beyond the simulations the formulas were fitted to, so the numbers are extrapolated.');
     if (!card.energyMatched) flags.push('The wave model could not carry all the energy the fit asks for (as happens near a mass ratio of 1 to 10 and beyond): its loudness is held down, so the trace is weaker than the true signal.');
