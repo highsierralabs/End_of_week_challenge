@@ -92,7 +92,7 @@ function createBodies(gfx: Gfx): RenderLayer {
       lensingHoles(ctx.snapshot, holes);
       // The holes as the lens pass's shift wants them (heaviest first); a few small objects a frame.
       const shift = { camera: ctx.camera, holes: holesOf(ctx.snapshot).map((h) => h.hole) };
-      const count = packBodies(instances, ctx.snapshot, view, ctx.lensSpheres, holes, shift);
+      const count = packBodies(instances, ctx.snapshot, view, ctx.lensSpheres, holes, shift, !ctx.view.trueColour);
       if (count === 0) return;
       geometry.set('a_center', instances.center);
       geometry.set('a_look', instances.look);

@@ -19,7 +19,7 @@ import { displayBrightness } from '../../physics/disk/flux';
 import { DISK_PATTERN_PHASE_FLOATS, diskModulationPhase } from '../../physics/disk/modulation';
 import { DISK_PARAM_FLOATS, diskParamsInto, diskShaderParams, pageThorneFluxNorm, type DiskShaderParams } from '../../physics/disk/params';
 import { diskRedshift } from '../../physics/disk/redshift';
-import { STAR_SUN_RADIANCE, bodyTint, planetLook } from '../bodies/appearance';
+import { STAR_SUN_RADIANCE, bodyTint, planetLook, starDisplayScale } from '../bodies/appearance';
 import { lampOf } from '../bodies/pack';
 import { createFlatView, setFlatView } from '../bodies/view';
 import { LENS } from './constants';
@@ -182,9 +182,11 @@ const NO_FRAME = { origin: [0, 0, 0] as Vec3, unit: 1, holeId: null };
 
 /**
  * Fill the spheres: the stars and planets at the snapshot indices in `indices` (the pipeline's
- * `lensSpheres`), in lens coordinates, with the look the bodies layer gives them.
+ * `lensSpheres`), in lens coordinates, with the look the bodies layer gives them. Rev 10: a star's
+ * `sphereKind` w is the factor on its surface radiance: `starDisplayScale(T)` when `display` is true
+ * (the display view), 1 in true colour, exactly as the bodies layer's `packBodies` applies it.
  */
-export function packLensSpheres(out: LensSceneData, setup: LensSetup, snapshot: SimSnapshot, indices: readonly number[], camera: Pick<CameraState, 'pos' | 'tetrad'>): number {
+export function packLensSpheres(out: LensSceneData, setup: LensSetup, snapshot: SimSnapshot, indices: readonly number[], camera: Pick<CameraState, 'pos' | 'tetrad'>, display = false): number {
   const s = snapshot.state;
   setFlatView(flat, camera as CameraState, NO_FRAME, 1, 1);
   let count = 0;
@@ -210,9 +212,10 @@ export function packLensSpheres(out: LensSceneData, setup: LensSetup, snapshot: 
     out.sphereVel[o + 2] = v[2];
     out.sphereVel[o + 3] = 0;
     out.sphereKind[o] = meta.kind === 'star' ? 0 : 1;
-    out.sphereKind[o + 1] = meta.temperature !== null && meta.temperature > 0 ? meta.temperature : T_EFF_SUN_K;
+    const kelvin = meta.temperature !== null && meta.temperature > 0 ? meta.temperature : T_EFF_SUN_K;
+    out.sphereKind[o + 1] = kelvin;
     out.sphereKind[o + 2] = 1 / Math.max(rate, 0.02);
-    out.sphereKind[o + 3] = 0;
+    out.sphereKind[o + 3] = meta.kind === 'star' ? (display ? starDisplayScale(kelvin) : 1) : 0;
     out.sphereLight.fill(0, o, o + 4);
     out.sphereColour.fill(0, o, o + 4);
     out.sphereTint.fill(1, o, o + 4);

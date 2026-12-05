@@ -166,6 +166,46 @@ and both displays fade out there with a note.
   view lies inside half a wavelength (7,500 km), where the far-field formula fails and the grid
   is faded; the lattice is seen by zooming out.
 
+## Rev 4 (2026-12-05): a calm grid with three or more massive bodies
+
+**Reported.** In `merger-three-holes` many straight lines crossed the screen, gone with the grid
+off.
+
+**Measured cause** (production build, served on port 5342, GPU Chromium, 1440 by 900). The
+scenario's camera is 4,091 sim lengths from the primary. The wavelength was right, the loudest pair's
+(6,500 sim lengths before the first merger, the grid 9,700 in radius; 83,000 after it, the remnant and
+the third hole, radius 125,000), but that puts the camera inside the visible part of the lattice:
+lines a few spacings away are long on screen, lines passing beside and behind the camera are thrown
+across the picture by the near plane's clip, and planes seen grazing line their short lines up into
+skewed streaks. GW150914's own close view (4,406 from the primary, radius 11,800) showed the same.
+The grid's centre was the barycentre of all three (one inner separation off the pair) and its plane
+the sum of every orbit.
+
+**Change.**
+
+- [x] `shared.ts`: `radiatingPair` (the pair with the largest mu^2 r^4 omega^6, the wave system's
+  rating), `pairCentre`, `pairNormal`. The grid and the slice are centred on that pair's centre of
+  mass and lie in its orbit; with two massive bodies nothing changes; with none, as before.
+- [x] `gw.glsl.ts`, grid vertex shader: each line is faded by its length on screen from both of its
+  ends (`GRID_SPAN_FADE`, a fourteenth to an eighth of the picture's height; a line with an end near
+  or behind the camera's plane counts as endless), by how nearly end on it is seen
+  (`GRID_END_ON_FADE`, sine 0.15 to 0.35), and the whole grid by the camera's distance from the
+  source in grid radii (`GRID_INSIDE_FADE`, 1.0 to 1.4).
+- [x] Notes (`waves-grid`) say what fades and that the grid centres on the loudest pair.
+- [x] Tests (`scale.test.ts`): the three-hole shape picks the inner pair, centres on it and keeps its
+  plane where the sum of all orbits is tipped; probes and single bodies give no pair; a head-on fall
+  keeps the last normal; the fades' constants and the shader's use of both ends.
+
+**Seen** (`shots/tint/`, not tracked; before = `shots/tint/before`). Three holes at 2, 6, 10 and 25
+s: before, dozens of long lines; after, none (the camera is inside the grid). Zoomed out 4 and 8
+times before the merger: before, overlapping skewed cells; after, a calm lattice about the pair
+(faint at 4 times, whole at 8). After the merger, zoomed out 50 times: a calm lattice about the wide
+pair. GW150914 from its own camera: before, long lines over the picture; after, none; zoomed out 10
+times at 25 degrees: the same lattice as before. No layer disabled, no page error. Dev page
+`gwDev.selfTest()`: 326 cases, worst 1.5e-5, pass.
+
+- `npm run check:task -- T26`: PASS (2 files, 30 tests).
+
 ## Decision log
 
 - 2026-12-04. Displace each cell about its own centre: displacing about the source would show
@@ -199,3 +239,6 @@ and both displays fade out there with a note.
 - 2026-12-05 (Rev 2). Probes are left out by kind, the worker's rule, rather than by a mass threshold: a probe's mass is cosmetic whatever its size.
 - 2026-12-05 (Rev 3). Lines displaced about their own middles, drawn a little short of the lattice points: a shared corner cannot be displaced about two centres, and lines that met exactly would overlap and jag at the joints.
 - 2026-12-05 (Rev 3). Fade an edge-on plane rather than drop a plane: the three planes still read as 3D from any oblique view.
+- 2026-12-05 (Rev 4). The rating that picks the pair is written here a second time: the wave system's `measure` (src/sim/systems/gw/engine.ts, plan T25) is inside a closure and not exported. Reported; if T25 exports it, use that.
+- 2026-12-05 (Rev 4). Fade the grid when the camera is inside it rather than move or shrink the grid: its extent follows the wavelength (Rev 3), and no per-line fade tried (length on screen, end on, nearer than the source) removed the grazing streaks without also thinning the lattice seen from outside.
+- 2026-12-05 (Rev 4). Length on screen from both ends of a line, not the angle it subtends: lines at the picture's edges are drawn longer than their angle, and the two ends give both vertices of a line one fade.

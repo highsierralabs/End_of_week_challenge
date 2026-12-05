@@ -246,7 +246,7 @@ const HANDOVER_MASS = 10;
  * of 0.8 M) on a circular orbit, its surface just inside or just outside the lens zone's 30 M.
  * Drawn with the real lens pass. `moving` false holds the body still on its orbit.
  */
-function sceneHandover(kind: 'star' | 'planet', orbitM: number, moving: boolean): DevScene {
+function sceneHandover(kind: 'star' | 'planet', orbitM: number, moving: boolean, kelvin = 5800): DevScene {
   const M = HANDOVER_MASS;
   const spin = 0.3;
   const chi: Vec3 = [0, 0, spin];
@@ -264,7 +264,7 @@ function sceneHandover(kind: 'star' | 'planet', orbitM: number, moving: boolean)
   const up = unit([ez[0] - along * forward[0], ez[1] - along * forward[1], ez[2] - along * forward[2]]);
   const body: DevBody =
     kind === 'star'
-      ? { id: 'star', kind: 'star', name: 'Star', mass: 1e-6, radius: 1.3 * M, temperature: 5800, state: () => ({ pos, vel }) }
+      ? { id: 'star', kind: 'star', name: 'Star', mass: 1e-6, radius: 1.3 * M, temperature: kelvin, state: () => ({ pos, vel }) }
       : { id: 'planet', kind: 'planet', name: 'Planet', mass: 1e-6, radius: 0.8 * M, state: () => ({ pos, vel }) };
   return {
     bodies: [{ id: 'hole', kind: 'blackhole', name: 'Hole', mass: M, radius: 0, chi, disk: null, state: fixed([0, 0, 0]) }, body],
@@ -753,8 +753,8 @@ function start(): BodiesDev {
     readonly rms: number;
   }
 
-  const measureSide = async (kind: 'star' | 'planet', orbitM: number, moving: boolean): Promise<Side> => {
-    useScene(sceneHandover(kind, orbitM, moving));
+  const measureSide = async (kind: 'star' | 'planet', orbitM: number, moving: boolean, kelvin = 5800): Promise<Side> => {
+    useScene(sceneHandover(kind, orbitM, moving, kelvin));
     pipeline.resize(1280, 720, 1);
     // The lens pass's programs are made on its first draw; a few frames let them finish.
     for (let i = 0; i < 3; i++) draw(0);
@@ -800,15 +800,16 @@ function start(): BodiesDev {
   async function checkHandover(): Promise<Check[]> {
     const out: Check[] = [];
     const describe = (s: Side): string => `${s.by}: light ${fmt(s.light, 5)}, centre (${s.cx.toFixed(2)}, ${s.cy.toFixed(2)}), spread ${s.rms.toFixed(2)} px`;
-    for (const kind of ['star', 'planet'] as const) {
+    // Rev 8: a hot star too, whose surface the display view scales by starDisplayScale on both sides.
+    for (const [kind, kelvin] of [['star', 5800], ['star', 30000], ['planet', 5800]] as const) {
       const [inner, outer] = kind === 'star' ? [31.25, 31.35] : [30.75, 30.85];
       const rows: string[] = [];
       let worstLight = 0;
       let worstJump = 0;
       let handed = true;
       for (const moving of [false, true]) {
-        const a = await measureSide(kind, inner, moving);
-        const b = await measureSide(kind, outer, moving);
+        const a = await measureSide(kind, inner, moving, kelvin);
+        const b = await measureSide(kind, outer, moving, kelvin);
         handed = handed && a.by === 'lens pass' && b.by === 'bodies layer';
         const ratio = b.light / a.light;
         const jump = Math.hypot(b.cx - a.cx, b.cy - a.cy);
@@ -818,7 +819,7 @@ function start(): BodiesDev {
       }
       if (kind === 'star') {
         out.push({
-          name: 'A star crossing into the lens zone keeps its light and its place',
+          name: kelvin > 10000 ? 'A hot star (30,000 K, the display view scaled) crossing into the lens zone keeps its light and its place' : 'A star crossing into the lens zone keeps its light and its place',
           pass: handed && worstLight < 0.03 && worstJump < 1.5,
           detail: `${rows.join('; ')}. Limits: light within 3 percent, centre within 1.5 px (the orbit itself moves it about 0.8 px)`,
         });

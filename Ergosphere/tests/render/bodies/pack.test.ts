@@ -5,7 +5,7 @@ import { type Vec3 } from '../../../src/contracts/math';
 import { AU_M, SIM_LENGTH_M } from '../../../src/contracts/units';
 import { lensmapApparent } from '../../../src/physics/kerr/lensmap';
 import { IMAGE_SCALE_LIMIT, LENS_REACH_M, lensDisplacement, lensWeight, placeBody, toCoordinateAngle, type LensingHole } from '../../../src/render/bodies/apparent';
-import { starRadiance } from '../../../src/render/bodies/appearance';
+import { starDisplayScale, starRadiance } from '../../../src/render/bodies/appearance';
 import { BODY_KIND_CODE } from '../../../src/render/bodies/bodies.glsl';
 import { layers } from '../../../src/render/bodies/layer';
 import { notes } from '../../../src/render/bodies/notes';
@@ -384,4 +384,30 @@ describe('the bodies layers and notes', () => {
     expect((AU_M / 6.957e8) ** 2).toBeGreaterThan(45500);
     expect((AU_M / 6.957e8) ** 2).toBeLessThan(46500);
   });
+
+  it('scales the surface of a star in the display view by the factor of its unshifted temperature, as the lens pass does (Rev 8)', () => {
+    const beta = 0.18;
+    const snapshot = makeSnapshot([
+      { id: 'hot', kind: 'star', pos: [0, 0, -1000], vel: [0, 0, -beta], mass: 1, radius: 5, temperature: 31000 },
+      { id: 'cool', kind: 'star', pos: [20, 0, -1000], mass: 0.2, radius: 1, temperature: 3200 },
+    ]);
+    const camera = makeCamera([0, 0, 0]);
+    const view = setFlatView(createFlatView(), camera, frameAt(), 1600, 900);
+    const shift = { camera, holes: [] };
+    const truth = createBodyInstances();
+    const display = createBodyInstances();
+    packBodies(truth, snapshot, view, [], [], shift, false);
+    packBodies(display, snapshot, view, [], [], shift, true);
+    const g = lightShift(snapshot, 0, shift);
+    const want = [0, 0, 0];
+    starRadiance(31000 * g, want);
+    for (let c = 0; c < 3; c++) {
+      expect(truth.color[c]).toBeCloseTo(want[c]!, 3);
+      // The Doppler shift is kept: g T's blackbody, times the factor of T itself.
+      expect(display.color[c]! / truth.color[c]!).toBeCloseTo(starDisplayScale(31000), 5);
+      // An M dwarf is unchanged.
+      expect(display.color[4 + c]).toBe(truth.color[4 + c]);
+    }
+  });
 });
+

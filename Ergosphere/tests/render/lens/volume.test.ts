@@ -10,6 +10,7 @@ import {
   LENS_GAS_CELLS,
   lensGasBlocks,
   lensGasCellOf,
+  lensGasMarch,
   lensGasTile,
   lensGasTiles,
   publishLensGas,
@@ -85,5 +86,59 @@ describe('the shader side of the volume', () => {
     // g = E(camera) / E(gas) with -p.u = u^t (1 - q.v): the arithmetic of lensSphere.
     expect(LENS_FRAG).toContain('float seen = max(1.0 - dot(q, v), 0.05) / max(lensGasClock(xs, v), 0.02);');
     expect(LENS_FRAG).toContain('colour * (e.x * g2 * g2 * ds)');
+  });
+});
+
+describe('the light gathered along a path does not depend on how the march cuts it into steps (Rev 10)', () => {
+  // A path through the volume cut into steps as the march cuts it; each step clips its own piece
+  // and calls the sampler with t in [0, 1] of that step. `at(s)` is the light per lens unit at
+  // distance s along the whole path.
+  const gather = (cuts: readonly number[], cell: number, dither: number, at: (s: number) => number, empty?: (s: number) => number | null): number => {
+    let total = 0;
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const a = cuts[k]!;
+      const len = cuts[k + 1]! - a;
+      total += lensGasMarch(0, 1, len, cell, dither, (t) => at(a + t * len), empty ? (t) => { const e = empty(a + t * len); return e === null ? null : e / len; } : undefined);
+    }
+    return total;
+  };
+
+  it('one cell of even gas gives one cell of light in one step or in four quarter steps, at any offset', () => {
+    // The review's case: before Rev 10 four quarter steps gave four cells of light at offset 0.125
+    // and none at 0.75, because each step started a comb of samples a whole cell apart.
+    const cell = 1;
+    const even = (s: number): number => (s >= 0 && s <= 1 ? 1 : 0);
+    for (const dither of [0, 0.125, 0.5, 0.75, 0.999]) {
+      expect(gather([0, 1], cell, dither, even)).toBeCloseTo(1, 12);
+      expect(gather([0, 0.25, 0.5, 0.75, 1], cell, dither, even)).toBeCloseTo(1, 12);
+      expect(gather([0, 0.1, 0.55, 1], cell, dither, even)).toBeCloseTo(1, 12);
+    }
+  });
+
+  it('gas that brightens evenly along ten cells is gathered exactly with the sample in the middle of each interval, however the path is cut', () => {
+    // The midpoint rule is exact for a linear function: the integral of 2 + s from 0 to 10 is 70.
+    const ramp = (s: number): number => 2 + s;
+    expect(gather([0, 10], 1, 0.5, ramp)).toBeCloseTo(70, 10);
+    expect(gather([0, 0.3, 2.9, 3.05, 7, 10], 1, 0.5, ramp)).toBeCloseTo(70, 10);
+    // At another offset, one step and many agree to the sampling error of a cell, not by a factor.
+    const one = gather([0, 10], 1, 0.125, ramp);
+    const many = gather([0, 0.3, 2.9, 3.05, 7, 10], 1, 0.125, ramp);
+    expect(Math.abs(one - 70)).toBeLessThan(4);
+    expect(Math.abs(many - 70)).toBeLessThan(4);
+  });
+
+  it('skips an empty block without losing the light after it', () => {
+    // Cells 0 to 4 are an empty block (it ends at 4); even gas fills the two cells after it.
+    const gas = (s: number): number => (s >= 4 ? 1 : 0);
+    const empty = (s: number): number | null => (s < 4 ? 4 - s : null);
+    for (const dither of [0, 0.3, 0.9]) {
+      expect(gather([0, 6], 1, dither, gas, empty)).toBeCloseTo(2, 10);
+      expect(gather([0, 1.5, 4.25, 4.5, 6], 1, dither, gas, empty)).toBeCloseTo(2, 10);
+    }
+  });
+
+  it('the shader cuts the same intervals and weights each by its own length', () => {
+    expect(LENS_FRAG).toContain('float ts = t + dither * (tb - t);');
+    expect(LENS_FRAG).toContain('float ds = (tb - t) * len;');
   });
 });

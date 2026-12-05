@@ -50,6 +50,24 @@ export function starRadiance(kelvin: number, out: Float32Array | number[], offse
   out[offset + 2] = Math.max(0, c[2]) * scale;
 }
 
+const displayScratch = [0, 0, 0];
+
+/**
+ * Rev 8: the display view's factor on a star's surface radiance. In the display view a disk is
+ * drawn at its own display scale and the frame is metered as a plain log-average (plan T06 Rev 9),
+ * so a hot star's face at `starRadiance` (about 166 in luminance at 15,500 K, 554 at 31,000 K)
+ * clipped to pure white and only its limb showed a colour. The factor holds the centre's BT.709
+ * luminance at the Sun's, `STAR_SUN_RADIANCE`: min(1, STAR_SUN_RADIANCE / Y(starRadiance(T))).
+ * It is taken from the star's own (unshifted) temperature, so the Doppler ratios across a star and
+ * between stars moving differently are kept. The Sun and every cooler star get 1: an M dwarf
+ * stays as dim and orange as before. True colour does not use it. Never NaN, in (0, 1].
+ */
+export function starDisplayScale(kelvin: number): number {
+  starRadiance(kelvin, displayScratch);
+  const y = 0.2126 * displayScratch[0]! + 0.7152 * displayScratch[1]! + 0.0722 * displayScratch[2]!;
+  return y > STAR_SUN_RADIANCE && Number.isFinite(y) ? STAR_SUN_RADIANCE / y : 1;
+}
+
 /**
  * A star whose disc is under two pixels across is cross-faded into a small Gaussian point that
  * carries the same total light, so that it neither vanishes between pixels nor flickers as it

@@ -17,7 +17,8 @@ import {
   stepScales,
   waveOmegaOf,
 } from '../../../src/render/gw/scale';
-import { orbitNormal } from '../../../src/render/gw/shared';
+import { orbitNormal, pairCentre, pairNormal, radiatingPair } from '../../../src/render/gw/shared';
+import { GRID_END_ON_FADE, GRID_INSIDE_FADE, GRID_SPAN_FADE, GRID_VERT } from '../../../src/render/gw/gw.glsl';
 import { circularBinaryHistory, orbitalOmega, type CircularBinary } from '../../../src/render/gw/synthetic';
 import { factorText, labelLines, lengthText } from '../../../src/render/gw/text';
 
@@ -236,3 +237,77 @@ describe('the orbit plane', () => {
     expect(t.data.length).toBeGreaterThanOrEqual(t.cols * t.rows * 4);
   });
 });
+
+describe('three or more massive bodies (Rev 4)', () => {
+  /** Bodies on circular orbits in the x-y plane: [mass, x, y, z, vx, vy, vz]. */
+  const stateOf = (bodies: readonly (readonly number[])[]): Float64Array => {
+    const state = new Float64Array(bodies.length * BODY_STRIDE);
+    bodies.forEach((b, i) => {
+      const k = i * BODY_STRIDE;
+      state[k + OFF_MASS] = b[0]!;
+      for (let c = 0; c < 3; c++) {
+        state[k + OFF_POS + c] = b[1 + c]!;
+        state[k + OFF_VEL + c] = b[4 + c]!;
+      }
+    });
+    return state;
+  };
+  // The three-hole scene's shape: two holes of 30 a distance 2a apart (a = 300), circling at
+  // Kepler's rate, and a third of 20 four times farther out on an orbit tipped 40 degrees.
+  const a = 300;
+  const vIn = Math.sqrt(60 / (2 * a)) / 2;
+  const R = 4 * 2 * a;
+  const vOut = Math.sqrt(80 / R);
+  const tip = (40 * Math.PI) / 180;
+  const three = stateOf([
+    [30, 0, -a, 0, vIn, 0, 0],
+    [30, 0, a, 0, -vIn, 0, 0],
+    [20, R, 0, 0, 0, vOut * Math.cos(tip), vOut * Math.sin(tip)],
+  ]);
+
+  it('finds the pair that radiates most, by the rating the wave system uses', () => {
+    // Peters and Mathews 1963: power scales as mu^2 M^3 / r^5. The inner pair: mu 15, M 60,
+    // r 600; the wide pair (third hole and one inner hole): mu 12, M 50, r about 2,470. The
+    // inner pair is louder by about a factor of (15/12)^2 (60/50)^3 (2470/600)^5, some 3,000.
+    const pair: [number, number] = [-1, -1];
+    expect(radiatingPair(three, 3, pair)).toBe(true);
+    expect(pair).toEqual([0, 1]);
+    // A probe never counts; one massive body is not a pair.
+    const withProbe = stateOf([[1, 0, 0, 0, 0, 0, 0], [5, 3, 0, 0, 0, 1, 0], [30, 2000, 0, 0, 0, 0.1, 0]]);
+    expect(radiatingPair(withProbe, 3, pair, [{ kind: 'probe' }, { kind: 'probe' }, { kind: 'blackhole' }])).toBe(false);
+    expect(radiatingPair(stateOf([[30, 0, 0, 0, 0, 0, 0]]), 1, pair)).toBe(false);
+  });
+
+  it('centres the grid on that pair and turns it with that pair, not with every orbit', () => {
+    const centre = pairCentre(three, 0, 1, [9, 9, 9]);
+    centre.forEach((c) => expect(c).toBeCloseTo(0, 12));
+    // The barycentre of all three is a whole inner separation away: 20 R / 80 = 600.
+    // The inner pair's plane is x-y (normal along -z for this sense of turning); the sum of all
+    // angular momenta is tipped by the third hole's orbit, much the larger of the two.
+    const n = pairNormal(three, 0, 1, [0, 0, 1]);
+    expect(Math.abs(n[2])).toBeCloseTo(1, 12);
+    const all = orbitNormal(three, 3, [0, 0, 1]);
+    expect(Math.abs(all[2])).toBeLessThan(0.95);
+    // With two bodies the pair's normal is the one orbitNormal gives.
+    const two = stateOf([[2, 1, 0, 0, 0, 0, 0.3], [2, -1, 0, 0, 0, 0, -0.3]]);
+    expect(pairNormal(two, 0, 1, [0, 0, 1])).toEqual(orbitNormal(two, 2, [0, 0, 1]).map((x) => x));
+    // A head-on fall keeps the previous normal.
+    const fall = stateOf([[2, 1, 0, 0, -0.1, 0, 0], [2, -1, 0, 0, 0.1, 0, 0]]);
+    expect(pairNormal(fall, 0, 1, [0, 1, 0])).toEqual([0, 1, 0]);
+  });
+
+  it('fades lines that cross much of the picture, lines seen end on, and the whole grid seen from inside it', () => {
+    expect(GRID_SPAN_FADE[0]).toBeLessThan(GRID_SPAN_FADE[1]);
+    expect(GRID_END_ON_FADE[0]).toBeLessThan(GRID_END_ON_FADE[1]);
+    expect(GRID_INSIDE_FADE[0]).toBeGreaterThanOrEqual(1);
+    // Both ends of a line: the other end is displaced by -d.
+    expect(GRID_VERT).toContain('vec3 q = u_src + c - x - d;');
+    expect(GRID_VERT).toContain('spanFade * endFade * outside');
+    // A lattice line seen from outside at the distance of the QA view (about 3.7 grid radii,
+    // GW150914 zoomed out) is about 0.06 of the picture's height: under the fade.
+    const fovY = (40 * Math.PI) / 180;
+    const span = (SEGMENT_FILL / (3.7 * GRID_HALF_CELLS)) / (2 * Math.tan(fovY / 2));
+    expect(span).toBeLessThan(GRID_SPAN_FADE[0]);
+  });
+});
+

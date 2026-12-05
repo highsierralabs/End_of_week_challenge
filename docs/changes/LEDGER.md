@@ -427,3 +427,4 @@
 | EOWC-DOC-20261205-237 | Declare the Ergosphere star data and libraries in the third-party notices, state the JPL terms as recorded, and call GW190412 the first higher harmonic seen. |
 | EOWC-FIX-20261205-238 | Fix Ergosphere final review items: one encounter per star and perturber, rays meeting bodies on their straight tail, unstable circular orbits named, retrograde periods shown, and an exact tenfold mass edit adapting the warp. |
 | EOWC-FIX-20261205-239 | Make the Ergosphere aiming read-out use the worker verdicts, frame the disruption events along the star path, caption the swarm preparation, and keep scene cameras free of negative zero. |
+| EOWC-FIX-20261205-240 | Show Ergosphere stars in their colours in the display view, keep the wave grid a calm lattice from any camera, keep drawing a paused pair until its full picture is ready, and weight gas samples by interval length. |

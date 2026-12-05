@@ -18,6 +18,7 @@ import {
   planetLook,
   srgbToLinear,
   starDiscShare,
+  starDisplayScale,
   starLimb,
   starPointPeak,
   starRadiance,
@@ -176,5 +177,26 @@ describe('colours', () => {
     for (const c of out) expect(c > 0 && c <= 1).toBe(true);
     bodyTint('x', 'planet', null, null, out);
     expect(Math.max(...out)).toBeCloseTo(1, 14);
+  });
+});
+
+describe('the surface of a star in the display view (Rev 8)', () => {
+  it('holds the centre of a hot star at the luminance of the Sun, hue kept, and leaves the Sun and cooler stars alone', () => {
+    // The factor is min(1, STAR_SUN_RADIANCE / Y(starRadiance(T))) (plan T06 Rev 9's proposal).
+    for (const kelvin of [2900, 3500, T_EFF_SUN_K]) expect(starDisplayScale(kelvin)).toBeCloseTo(1, 6);
+    for (const kelvin of [15500, 31000, 40000]) {
+      const c = [0, 0, 0];
+      starRadiance(kelvin, c);
+      const k = starDisplayScale(kelvin);
+      expect(k).toBeLessThan(0.1);
+      expect(luminance(c) * k).toBeCloseTo(STAR_SUN_RADIANCE, 6);
+    }
+    // Computed with the tone curve's twin (plan T06): 31,000 K at exposure 0 stores about
+    // (231, 236, 255) once scaled, (255, 255, 255) before; 3,500 K stays orange.
+    expect(starDisplayScale(31000)).toBeCloseTo(0.0144, 3);
+    for (const bad of [0, -1, NaN, Infinity]) {
+      const k = starDisplayScale(bad);
+      expect(k > 0 && k <= 1).toBe(true);
+    }
   });
 });

@@ -572,7 +572,8 @@ vec3 lensSphere(int i, vec3 x, vec3 d, vec3 q, float gCam, out float g) {
   g = gCam / seen;
   if (kind.x < 0.5) {
     float mu = clamp(-dot(n, d), 0.0, 1.0);
-    return blackbodyRadiance(${S.blackbody}, g * kind.y, ${S.logExposureStar}) * (1.0 - LENS_LIMB * (1.0 - mu));
+    // kind.w: the display view's factor on a star's surface (T04 Rev 10, T16 Rev 8), 1 in true colour.
+    return blackbodyRadiance(${S.blackbody}, g * kind.y, ${S.logExposureStar}) * (max(kind.w, 0.0) * (1.0 - LENS_LIMB * (1.0 - mu)));
   }
   vec3 ns = ${S.sceneFromLens} * n;
   vec4 light = ${S.sphereLight}[i];
@@ -648,9 +649,14 @@ bool lensGasEmpty(vec3 c) {
 }
 
 // The gas's light along the piece of a step from x0 (t = 0) to x1 (t = 1) that lies inside the
-// volume's sphere and before tEnd, sampled about a cell apart on the chord with a per-pixel
-// offset; a sample that falls in an empty block of the occupancy grid moves on to the block's
-// far side instead. Each sample is the deposited emission times g^4 per lens unit of path,
+// volume's sphere and before tEnd. Rev 10: the piece is cut into intervals about a cell long (the
+// last one shorter), each sampled once at the pixel's offset within it and weighted by its own
+// length, so the light does not depend on how the march cuts the path into steps (before, each
+// step started a cell-spaced comb at the offset and every sample paid a whole spacing: a cell of
+// even gas crossed in four quarter steps gave four cells' light at offset 0.125 and none at 0.75).
+// Mirrored in Float64 by lensGasMarch in volume.ts. A sample that falls in an empty block of the
+// occupancy grid moves on to the block's far side instead: the block and the cell round it hold
+// no gas, so the part of the interval before the sample is empty too. Each sample is the deposited emission times g^4 per lens unit of path,
 // coloured by the blackbody at g T, with g = E(camera) / E(gas) from the photon's own momentum q
 // (unit energy at infinity; mixed along the step) and the gas's mean velocity: the rule of the
 // gas layer's splats (plan T23) along the bent ray. Light from beyond a partly transparent disk
@@ -673,16 +679,17 @@ void lensGasStep(vec3 x0, vec3 x1, vec3 q0, vec3 q1, float tEnd, float tDisk, fl
   float len = sqrt(a);
   // Sample spacing along the step (in t), and the chord in cells per unit of t.
   float dt = max(LENS_GAS_SAMPLE_CELLS * cell / len, (t1 - t0) / LENS_GAS_SPREAD);
-  float ds = dt * len;
   vec3 dc = d / cell;
   float top = ${S.gasAtlas}.x - 1.0;
-  float t = t0 + dither * dt;
+  float t = t0;
   for (int i = 0; i < LENS_GAS_MAX_SAMPLES; i++) {
     if (!(t < t1)) break;
-    vec3 xs = x0 + t * d;
+    float tb = min(t + dt, t1);
+    float ts = t + dither * (tb - t);
+    vec3 xs = x0 + ts * d;
     vec3 c = (xs - ${S.gasGrid}.xyz) / cell + mid;
     if (lensGasEmpty(c)) {
-      // To the far side of this block along the chord, then on at the pixel's own offset.
+      // To the far side of this block along the chord, where the next interval starts.
       vec3 lo = floor(c / LENS_GAS_BLOCK) * LENS_GAS_BLOCK;
       vec3 ex = vec3(1.0e30);
       if (dc.x > 1.0e-9) ex.x = (lo.x + LENS_GAS_BLOCK - c.x) / dc.x;
@@ -691,11 +698,13 @@ void lensGasStep(vec3 x0, vec3 x1, vec3 q0, vec3 q1, float tEnd, float tDisk, fl
       else if (dc.y < -1.0e-9) ex.y = (c.y - lo.y) / -dc.y;
       if (dc.z > 1.0e-9) ex.z = (lo.z + LENS_GAS_BLOCK - c.z) / dc.z;
       else if (dc.z < -1.0e-9) ex.z = (c.z - lo.z) / -dc.z;
-      t += max(min(ex.x, min(ex.y, ex.z)), 0.0) + max(dither, 0.05) * dt;
+      // Always onwards, by at least a hundredth of a spacing (a sample on a block's face).
+      t = max(ts + max(min(ex.x, min(ex.y, ex.z)), 0.0), t + 0.01 * dt);
       continue;
     }
-    float ts = t;
-    t += dt;
+    // The interval's own length, lens units: a whole spacing only where it is a whole spacing.
+    float ds = (tb - t) * len;
+    t = tb;
     float zf = c.z - 0.5;
     float z0 = floor(zf);
     float fz = zf - z0;

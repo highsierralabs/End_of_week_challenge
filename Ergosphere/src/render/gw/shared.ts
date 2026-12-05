@@ -60,6 +60,9 @@ interface Shared {
   lastHistory: unknown;
   lastKey: { snapshot: unknown; time: number; view: unknown; camera: unknown };
   normal: [number, number, number];
+  /** Rev 4: the radiating pair's indices and centre of mass (sim units), kept to allocate nothing. */
+  pair: [number, number];
+  centre: [number, number, number];
   /** What the scales were last worked out for (Rev 2): a new history starts them again. */
   scalesFor: { epoch: unknown; count: number; time: number };
 }
@@ -94,6 +97,8 @@ function createShared(gfx: Gfx): Shared {
     lastHistory: null,
     lastKey: { snapshot: null, time: NaN, view: null, camera: null },
     normal: [0, 0, 1],
+    pair: [0, 1],
+    centre: [0, 0, 0],
     scalesFor: { epoch: null, count: 0, time: -Infinity },
   };
 }
@@ -114,6 +119,97 @@ export function releaseShared(gfx: Gfx): void {
   if (!s) return;
   s.texture.dispose();
   byGfx.delete(gfx);
+}
+
+/**
+ * Rev 4: the pair of massive bodies that radiates most, written into `out` as two snapshot
+ * indices; false when there are fewer than two massive bodies. Each pair is rated by the
+ * quadrupole formula's scaling for a circular pair, mu^2 r^4 omega^6 (Peters and Mathews 1963,
+ * Phys. Rev. 131, 435: power (32/5) mu^2 M^3 / r^5 with omega^2 = M / r^3), with omega the larger
+ * of Kepler's sqrt(M / r^3) and the rate the line between the two turns at: the same rating as
+ * the wave system's `measure` (plan T25, src/sim/systems/gw/engine.ts), which picks the wave's
+ * frequency (`waveOmega`) and is not exported, so the grid is drawn about the pair whose
+ * wavelength sets its spacing. A probe counts for nothing, as in the worker. Allocates nothing.
+ */
+export function radiatingPair(state: Float64Array, n: number, out: [number, number], kinds?: readonly { readonly kind: string }[]): boolean {
+  let best = 0;
+  let found = false;
+  for (let i = 0; i < n; i++) {
+    const a = i * BODY_STRIDE;
+    const mi = kinds?.[i]?.kind === 'probe' ? 0 : state[a + OFF_MASS]!;
+    if (!(mi > 0)) continue;
+    for (let j = i + 1; j < n; j++) {
+      const b = j * BODY_STRIDE;
+      const mj = kinds?.[j]?.kind === 'probe' ? 0 : state[b + OFF_MASS]!;
+      if (!(mj > 0)) continue;
+      const x = state[a + OFF_POS]! - state[b + OFF_POS]!;
+      const y = state[a + OFF_POS + 1]! - state[b + OFF_POS + 1]!;
+      const z = state[a + OFF_POS + 2]! - state[b + OFF_POS + 2]!;
+      const r2 = x * x + y * y + z * z;
+      if (!(r2 > 0)) continue;
+      const u = state[a + OFF_VEL]! - state[b + OFF_VEL]!;
+      const v = state[a + OFF_VEL + 1]! - state[b + OFF_VEL + 1]!;
+      const w = state[a + OFF_VEL + 2]! - state[b + OFF_VEL + 2]!;
+      const lx = y * w - z * v;
+      const ly = z * u - x * w;
+      const lz = x * v - y * u;
+      const kepler2 = (mi + mj) / (r2 * Math.sqrt(r2));
+      const turn2 = (lx * lx + ly * ly + lz * lz) / (r2 * r2);
+      const omega2 = kepler2 > turn2 ? kepler2 : turn2;
+      const mu = (mi * mj) / (mi + mj);
+      const rating = mu * mu * r2 * r2 * omega2 * omega2 * omega2;
+      if (!Number.isFinite(rating) || !(rating > best)) continue;
+      best = rating;
+      out[0] = i;
+      out[1] = j;
+      found = true;
+    }
+  }
+  return found;
+}
+
+/**
+ * Rev 4: the normal of the plane of the pair `i`, `j`: the direction of their relative angular
+ * momentum, r x v. Keeps `prev` for a pair falling straight in or out. With two massive bodies it
+ * is `orbitNormal`'s direction; with three or more it follows the radiating pair, not the sum of
+ * every orbit, which a wide third body can dominate.
+ */
+export function pairNormal(state: Float64Array, i: number, j: number, prev: [number, number, number]): [number, number, number] {
+  const a = i * BODY_STRIDE;
+  const b = j * BODY_STRIDE;
+  const x = state[a + OFF_POS]! - state[b + OFF_POS]!;
+  const y = state[a + OFF_POS + 1]! - state[b + OFF_POS + 1]!;
+  const z = state[a + OFF_POS + 2]! - state[b + OFF_POS + 2]!;
+  const u = state[a + OFF_VEL]! - state[b + OFF_VEL]!;
+  const v = state[a + OFF_VEL + 1]! - state[b + OFF_VEL + 1]!;
+  const w = state[a + OFF_VEL + 2]! - state[b + OFF_VEL + 2]!;
+  const lx = y * w - z * v;
+  const ly = z * u - x * w;
+  const lz = x * v - y * u;
+  const l = Math.hypot(lx, ly, lz);
+  if (!(l > 1e-6 * Math.hypot(x, y, z) * Math.hypot(u, v, w)) || !Number.isFinite(l)) return prev;
+  prev[0] = lx / l;
+  prev[1] = ly / l;
+  prev[2] = lz / l;
+  return prev;
+}
+
+/**
+ * Rev 4: the centre of mass of the pair `i`, `j` (Float64, scene coordinates) into `out`. Probes
+ * are never chosen by `radiatingPair`, so the masses here are the bodies' own.
+ */
+export function pairCentre(state: Float64Array, i: number, j: number, out: [number, number, number]): [number, number, number] {
+  const a = i * BODY_STRIDE;
+  const b = j * BODY_STRIDE;
+  const mi = state[a + OFF_MASS]!;
+  const mj = state[b + OFF_MASS]!;
+  const m = mi + mj;
+  for (let c = 0; c < 3; c++) {
+    const p = state[a + OFF_POS + c]!;
+    const q = state[b + OFF_POS + c]!;
+    out[c] = m > 0 ? (mi * p + mj * q) / m : 0.5 * (p + q);
+  }
+  return out;
 }
 
 /**
@@ -253,11 +349,23 @@ export function updateWaveFrame(gfx: Gfx, ctx: FrameContext): WaveFrame {
   const radii = radiiOf(scales.spacing);
 
   const unit = ctx.frame.unit > 0 ? ctx.frame.unit : 1;
-  const o = h.origin;
   const c = ctx.camera.pos;
+  const state = ctx.snapshot.state;
+  const bodies = Math.min(ctx.snapshot.n, Math.floor(state.length / BODY_STRIDE));
+  // Rev 4: centred on and turned with the pair that radiates most (whose wavelength already sets
+  // the spacing, `waveOmega`), not the barycentre and total angular momentum of every massive
+  // body: in the three-hole scene those put the lattice off the pair and could tip it to a wide
+  // third body's orbit. With two massive bodies the two are the same. No pair: as before.
+  let o: readonly number[] = h.origin;
+  let nrm: [number, number, number];
+  if (radiatingPair(state, bodies, s.pair, ctx.snapshot.meta)) {
+    o = pairCentre(state, s.pair[0], s.pair[1], s.centre);
+    nrm = pairNormal(state, s.pair[0], s.pair[1], s.normal);
+  } else {
+    nrm = orbitNormal(state, bodies, s.normal, ctx.snapshot.meta);
+  }
   // Source minus camera, Float64, then scaled: the frame's origin cancels.
-  set3(fr.src, (o[0] - c[0]) / unit, (o[1] - c[1]) / unit, (o[2] - c[2]) / unit);
-  const nrm = orbitNormal(ctx.snapshot.state, Math.min(ctx.snapshot.n, Math.floor(ctx.snapshot.state.length / BODY_STRIDE)), s.normal, ctx.snapshot.meta);
+  set3(fr.src, (o[0]! - c[0]) / unit, (o[1]! - c[1]) / unit, (o[2]! - c[2]) / unit);
   // Axes in the orbit's plane: the x axis made perpendicular to the normal (as basisFromAxis does).
   const ref = Math.abs(nrm[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];
   const d = ref[0]! * nrm[0] + ref[1]! * nrm[1] + ref[2]! * nrm[2];

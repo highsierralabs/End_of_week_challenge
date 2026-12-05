@@ -449,3 +449,42 @@ Decision log of Rev 7:
 - 2026-12-05 (Rev 7). Curve through the placed (lensed) points rather than more points: a thinner tolerance would multiply the per-frame light-bending maps (one Beloborodov solve each) and shorten the 256-point history.
 - 2026-12-05 (Rev 7). The fade is written out, not `smoothstep`: for sky the surface is 1e30, its edges equal as floats, and `smoothstep` is undefined there (the first build hid every trail).
 - 2026-12-05 (Rev 7). Not changed: the wave grid's lines (T26) and the diagrams in `src/render/overlays/` keep their hard depth test; they are outside this revision's brief.
+
+### Rev 8 (2026-12-05): a hot star's colour in the display view (with T04 Rev 10, from T06 Rev 9)
+
+- **Reported.** Since T06 Rev 9 meters the display view as a plain log-average, a companion star in
+  view clipped to pure white at its centre; only its limb was white-blue.
+- **Change.** `starDisplayScale(kelvin)` (`appearance.ts`): min(1, STAR_SUN_RADIANCE / Y), Y the
+  BT.709 luminance of `starRadiance(T)`, T the star's own unshifted temperature (T06 Rev 9's
+  proposal; the constant already existed, 8). `packBodies` takes `display` (its 7th argument) and
+  multiplies a star's radiance by it; `layer.ts` passes `!ctx.view.trueColour`. The lens pass applies
+  the same factor to its star spheres (T04 Rev 10). True colour, the Sun and every cooler star: 1.
+  Notes (`bodies-stars`) say so.
+- **Tests.** `appearance.test.ts`: factor 1 at 2,900, 3,500 and 5,772 K; Y times the factor equals 8
+  at 15,500, 31,000 and 40,000 K; finite and in (0, 1] for bad input. `pack.test.ts`: in the display
+  view a 31,000 K star moving at 0.18 c keeps its shifted blackbody times the factor of its own
+  temperature; a 3,200 K star is unchanged. Through the tone curve's twin: 31,000 K centre (231, 236,
+  255), 15,500 K (232, 238, 255), 3,500 K (215, 169, 117), as T06 computed.
+- **Hand-over** (`dev/bodies.html` on a dev server at port 5342, GPU Chromium, Direct3D 11): the dev
+  page now also hands over a 30,000 K star. 5,800 K: light ratio 1.003 held still, 1.020 on its
+  orbit, centre moved 0.23 px; 30,000 K: 1.002 and 1.007, 0.23 px. Both PASS. Two occlusion checks of
+  that page fail ("a planet behind the disk is hidden", "a planet exactly behind the hole is hidden")
+  with T06 Rev 10's line switched off too; their planets and the dev page's stand-in lens are not
+  touched by this revision. Not investigated (reported).
+- **Seen in the real app** (production builds `shots/tint/before` and `shots/tint/dist`, served on
+  port 5342, 1440 by 900, overlays off; 3 by 3 mean at the star's centre, of 255, display / true
+  colour). Cygnus X-1's companion from 4 radii: (249, 250, 255) at -3.88 stops becomes (231, 236,
+  254) at 0.00; true colour (192, 206, 253) at -8.30 in both builds. LMC X-3's companion: (249, 250,
+  255) becomes (232, 237, 254); true colour (199, 212, 252) in both. The Sun: (254, 248, 245) in
+  every case. A thrown 40,000 K star of 10 solar radii: (255, 255, 255) becomes (231, 236, 254); true
+  colour (234, 238, 255) in both. A thrown 3,200 K M dwarf: (164, 122, 76), orange, in every case.
+  The scenario's own framing: Cygnus X-1 meters at -0.22 stops before and 0.00 after, the star a
+  pale blue face without the white glare (`shots/tint/sheet-stars.png`, not tracked). No page error,
+  0 bad texels.
+- `npm run check:task -- T16`: PASS (8 files, 85 tests).
+
+Decision log of Rev 8:
+
+- 2026-12-05 (Rev 8). The factor is a function in appearance.ts that both the bodies layer and the lens pass call, so the two sides cannot drift apart; the lens pass carries it per sphere in `sphereKind.w`, which stars did not use.
+- 2026-12-05 (Rev 8). `display` defaults to false in `packBodies` (and in T04's `packLensSpheres`): a caller that does not say which view gets the unscaled radiance, the physical one, as before.
+- 2026-12-05 (Rev 8). Not changed: the gas layer (plan T23) draws a disrupted star with `starRadiance` unscaled (`src/render/gas/layer.ts` line 241, `physics.ts` line 110), so in the display view a hot star's gas is about 20 to 70 times brighter than the star it came from. Reported; `starDisplayScale` is exported for it.

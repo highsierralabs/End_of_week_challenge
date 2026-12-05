@@ -13,7 +13,7 @@ import { T_EFF_SUN_K } from '../../contracts/units';
 import { bodyRedshift } from '../lens/shift';
 import { type LensCamera } from '../lens/setup';
 import { placeBody, placePoint, type LensingHole } from './apparent';
-import { bodyTint, planetLook, starRadiance, type PlanetLook } from './appearance';
+import { bodyTint, planetLook, starDisplayScale, starRadiance, type PlanetLook } from './appearance';
 import { BODY_KIND_CODE } from './bodies.glsl';
 import { TRAIL_STRIDE, type TrailStore, type TrailsPayload } from './trails';
 import { type FlatView } from './view';
@@ -154,9 +154,11 @@ export function lampOf(snapshot: SimSnapshot, i: number): number {
  * Each body is drawn where the lens pass would draw it (plan T16 Rev 2): on its first lensed
  * image, through the camera's own optics, at the size of that image (`placeBody`). With `shift`
  * given, the light of stars, planets and clouds is shifted as the lens pass shifts it: a star
- * shows the blackbody at g T, a planet and a cloud g^4 times their radiance.
+ * shows the blackbody at g T, a planet and a cloud g^4 times their radiance. With `display` true
+ * (the display view, not true colour; Rev 8) a star's radiance is also multiplied by
+ * `starDisplayScale(T)`, as the lens pass does with the same flag, so a hot star reads white-blue.
  */
-export function packBodies(out: BodyInstances, snapshot: SimSnapshot, view: FlatView, lensSpheres: readonly number[], holes: readonly LensingHole[], shift: LightShiftInput | null = null): number {
+export function packBodies(out: BodyInstances, snapshot: SimSnapshot, view: FlatView, lensSpheres: readonly number[], holes: readonly LensingHole[], shift: LightShiftInput | null = null, display = false): number {
   const s = snapshot.state;
   const n = Math.min(snapshot.n, snapshot.meta.length);
   const capacity = out.center.length / 4;
@@ -198,6 +200,13 @@ export function packBodies(out: BodyInstances, snapshot: SimSnapshot, view: Flat
       // The lens pass draws a star as the blackbody at g T on this layer's scale (`lensSphere`).
       const kelvin = meta.temperature !== null && meta.temperature > 0 ? meta.temperature : T_EFF_SUN_K;
       starRadiance(kelvin * g, out.color, o);
+      if (display) {
+        // Rev 8: hold the centre at the Sun's luminance in the display view (from the unshifted T).
+        const k = starDisplayScale(kelvin);
+        out.color[o] = out.color[o]! * k;
+        out.color[o + 1] = out.color[o + 1]! * k;
+        out.color[o + 2] = out.color[o + 2]! * k;
+      }
     } else if (meta.kind === 'planet') {
       let look = out.looks.get(meta.id);
       if (!look) {

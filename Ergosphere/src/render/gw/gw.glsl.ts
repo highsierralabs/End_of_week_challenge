@@ -14,6 +14,30 @@ import { RING_RADIUS } from './geometry';
 export const GRID_EDGE_ON_FADE: readonly [number, number] = [0.12, 0.34];
 /** Distance from the camera, in spacings, over which grid lines fade in. */
 export const GRID_NEAR_FADE: readonly [number, number] = [0.6, 2.5];
+/**
+ * Rev 4: the length of a whole line (or ring) of the grid on screen, as a fraction of the
+ * picture's height, over which it fades out. A lattice seen from outside has short lines; a line
+ * that would cross much of the screen is one the camera is inside the grid beside (in the
+ * three-hole scene the scenario's camera sits inside the visible shell), or one passing beside and
+ * behind the camera, which the near plane's clip throws across the whole picture.
+ */
+export const GRID_SPAN_FADE: readonly [number, number] = [1 / 14, 1 / 8];
+/**
+ * Rev 4: sine of the angle between a line and the line of sight to its middle, over which a line
+ * seen nearly end on fades in: hidden within about 9 degrees of end on, whole from 20. Such a line
+ * is short on screen, but a row of them along one lattice line, pointing at the camera, makes a
+ * dashed streak across the picture (the three-hole scene's close view). Rings are not faded.
+ */
+export const GRID_END_ON_FADE: readonly [number, number] = [0.15, 0.35];
+/**
+ * Rev 4: the camera's distance from the source, in radii of the grid, over which the whole grid
+ * fades in. From inside the lattice (the close view the merger scenarios open on: about 0.4 grid
+ * radii in GW150914, 0.9 in the three-hole scene) its planes are seen grazing and nearly edge on
+ * at once, and short lines line up into long skewed streaks however each line is faded; from
+ * outside it is the calm lattice the visitor reads. The label still prints the scale; the note
+ * says to zoom out.
+ */
+export const GRID_INSIDE_FADE: readonly [number, number] = [1.0, 1.4];
 /** Brightness of a grid line where the wave is weak, as a fraction of its brightest. */
 export const GRID_BASE_ALPHA = 0.2;
 
@@ -187,12 +211,40 @@ void main() {
   vec3 p = u_src + c + x + d;
   float depth = dot(p, u_fwd);
   float dist = length(p);
+  // Rev 4: how long the whole line (or ring) is on screen, as a fraction of the picture's height,
+  // from both of its ends: a line's other end is displaced by -d (the displacement is linear in
+  // the offset), so both vertices of a line get the same fade. A ring is bounded by its diameter
+  // seen from its centre. An end near or behind the camera's plane would be clipped by the near
+  // plane and thrown across the picture: such a line counts as endless.
+#ifdef GW_RINGS
+  vec3 pc = u_src + c;
+  float rr = ${f(RING_RADIUS)} * u_spacing;
+  float dc = dot(pc, u_fwd) - rr;
+  float span = dc > 0.05 * length(pc) ? rr / (dc * max(u_tan.y, 1.0e-6)) : 1.0e3;
+  float endFade = 1.0;
+#else
+  vec3 q = u_src + c - x - d;
+  float dq = dot(q, u_fwd);
+  float span = 1.0e3;
+  if (min(depth, dq) > 0.05 * max(dist, length(q))) {
+    vec2 sp = vec2(dot(p, u_right), dot(p, u_up)) / depth;
+    vec2 sq = vec2(dot(q, u_right), dot(q, u_up)) / dq;
+    span = length(sp - sq) / (2.0 * max(u_tan.y, 1.0e-6));
+  }
+  vec3 along = p - q;
+  vec3 mid = p + q;
+  float la2 = dot(along, along) * dot(mid, mid);
+  float endOn = la2 > 0.0 ? length(cross(along, mid)) * inversesqrt(la2) : 0.0;
+  float endFade = smoothstep(${f(GRID_END_ON_FADE[0])}, ${f(GRID_END_ON_FADE[1])}, endOn);
+#endif
+  float spanFade = 1.0 - smoothstep(${f(GRID_SPAN_FADE[0])}, ${f(GRID_SPAN_FADE[1])}, span);
   // How squarely the line's plane faces the camera: 0 edge on, 1 face on. Rings carry no normal.
   vec3 pn = a_normal.x * u_e1 + a_normal.y * u_e2 + a_normal.z * u_e3;
   float facing = dot(pn, pn) > 0.5 ? abs(dot(pn, p)) / max(dist, 1.0e-30) : 1.0;
   float edgeOn = smoothstep(${f(GRID_EDGE_ON_FADE[0])}, ${f(GRID_EDGE_ON_FADE[1])}, facing);
   float nearCam = smoothstep(${f(GRID_NEAR_FADE[0])} * u_spacing, ${f(GRID_NEAR_FADE[1])} * u_spacing, dist);
-  v_alpha = gwFade(r) * edgeOn * nearCam * (${f(GRID_BASE_ALPHA)} + ${f(1 - GRID_BASE_ALPHA)} * clamp(shown / 0.25, 0.0, 1.0));
+  float outside = smoothstep(${f(GRID_INSIDE_FADE[0])} * u_rOuter, ${f(GRID_INSIDE_FADE[1])} * u_rOuter, length(u_src));
+  v_alpha = gwFade(r) * edgeOn * nearCam * spanFade * endFade * outside * (${f(GRID_BASE_ALPHA)} + ${f(1 - GRID_BASE_ALPHA)} * clamp(shown / 0.25, 0.0, 1.0));
   v_rel = p;
   // z = w - 2 near puts the near plane at w = near, a hundredth of a spacing in front of the
   // camera; the depth itself is written by the fragment shader.

@@ -114,6 +114,36 @@ export function lensGasCellOf(x: Vec3, grid: LensGasGrid): Vec3 {
   return [(x[0] - grid.centre[0]) / cell + h, (x[1] - grid.centre[1]) / cell + h, (x[2] - grid.centre[2]) / cell + h];
 }
 
+/**
+ * Rev 10: the Float64 mirror of how `lensGasStep` (lens.glsl.ts) samples one step's piece of path
+ * inside the volume, from t0 to t1 (fractions of the step), on a step `len` lens units long through
+ * cells `cell` lens units wide. The piece is cut into intervals of the sample spacing (the last one
+ * shorter); each is sampled once, at `dither` (the pixel's offset, 0 to 1) of the way along it, and
+ * weighted by its own length. `emission(t)` is the light per lens unit at fraction t; `emptyExit(t)`
+ * is how far on (in t) the empty block holding the point at t ends, or null where the block holds
+ * gas. Returns the light, the sum of emission times length. Light per unit length that is even
+ * along the path gives the same total however the march cuts the path into steps.
+ */
+export function lensGasMarch(t0: number, t1: number, len: number, cell: number, dither: number, emission: (t: number) => number, emptyExit: (t: number) => number | null = () => null): number {
+  if (!(len > 0) || !(cell > 0) || !(t1 > t0)) return 0;
+  const dt = Math.max((LENS_GAS_SAMPLE_CELLS * cell) / len, (t1 - t0) / LENS_GAS_SPREAD);
+  let light = 0;
+  let t = t0;
+  for (let i = 0; i < LENS_GAS_MAX_SAMPLES; i++) {
+    if (!(t < t1)) break;
+    const tb = Math.min(t + dt, t1);
+    const ts = t + dither * (tb - t);
+    const exit = emptyExit(ts);
+    if (exit !== null) {
+      t = Math.max(ts + Math.max(exit, 0), t + 0.01 * dt);
+      continue;
+    }
+    light += emission(ts) * (tb - t) * len;
+    t = tb;
+  }
+  return light;
+}
+
 /** What the march gathered this frame, for the gas layer. */
 export interface LensGasOutput {
   /** RGBA16F at the lens target's size: the gas's light, in the gas layer's accumulated units. */

@@ -706,3 +706,38 @@ self-tests pass and `node scripts/smoke.mjs` 143 passed, 0 failed.
 **Not done.** The unpacking pass's own first-draw build was not timed apart (no gap above 383 ms
 was seen). Firefox and other ANGLE back ends not tried. The dev page's `buildTime` reported no
 first-draw cost for any program, which contradicts Rev 8's app measurements; not explained.
+
+## Rev 10 (2026-12-05): star spheres in the display view; gas light that does not depend on the steps
+
+**Star spheres (with T16 Rev 8).** `packLensSpheres` takes `display` (6th argument; the layer
+passes `!ctx.view.trueColour`) and writes a star's factor, `starDisplayScale(T)` from
+`src/render/bodies/appearance.ts`, in `sphereKind.w` (1 in true colour). `lensSphere` multiplies the
+star's limb-darkened blackbody by it. The hand-over check of `dev/bodies.html` passes for a 5,800 K
+and a 30,000 K star (numbers in T16 Rev 8). Test: `scene.test.ts` (w is 1 without `display`, the
+factor of 9,000 K with it).
+
+**Gas brightness and the march's steps (final review, medium).** `lensGasStep` started, in every
+step, a comb of samples a sample spacing apart at the pixel's offset, and each sample paid a whole
+spacing: one cell of even gas crossed in one step gave one cell of light, in four quarter steps four
+cells (offset 0.125) or none (0.75). Now the step's piece inside the volume is cut into intervals of
+the spacing (the last one shorter), each sampled once at the pixel's offset within it and weighted by
+its own length; an empty block still skips to its far side, where the next interval starts. Float64
+mirror `lensGasMarch` (`volume.ts`). Tests (`volume.test.ts`): one cell of even gas gives 1 cell of
+light in one step, in four quarter steps and in three uneven steps, at offsets 0, 0.125, 0.5, 0.75
+and 0.999 (to 1e-12); gas brightening linearly over ten cells gives the exact integral, 70, at offset
+0.5 however the path is cut, and within 4 of it at 0.125; an empty block of four cells before two
+cells of gas gives 2 with the path cut either way; the shader contains the interval's sample and
+weight. Not checked on the GPU against the mirror (no self-test shader for it); the smoke test's
+self-tests and `gasVolumeWeight` pass.
+
+**The paused pair's preview (final review, high).** Fixed in the pipeline (plan T06 Rev 10): while
+`lensPreparing()` is up the still-frame average does not complete, so this layer is drawn, and polls
+`severalUsable`, every frame. No change in `layer.ts`.
+
+- `npm run check:task -- T04`: PASS (8 files, 82 tests). `npm run smoke -- --only selftest --port
+  5342` on this build: 50 passed, 0 failed.
+
+Decision log of Rev 10:
+
+- 2026-12-05 (Rev 10). Intervals of equal spacing from the piece's start, not a lattice fixed along the whole ray: a fixed lattice needs the distance marched so far carried into every step; equal intervals weighted by length already make even gas independent of the cuts, and smooth gas agrees to the sampling error of a cell.
+- 2026-12-05 (Rev 10). After an empty block the next interval starts at the block's far side; the part of an interval before a sample found empty is taken as empty too: the occupancy grid marks a block empty only when it and the cell round it hold no gas.

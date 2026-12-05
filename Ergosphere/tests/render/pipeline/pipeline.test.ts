@@ -6,6 +6,7 @@ import { type CapturedFrame } from '../../../src/contracts/hook';
 import { TIER_BUDGET, type FrameContext, type RenderLayerDef, type Stage } from '../../../src/contracts/render';
 import { DEFAULT_VIEW } from '../../../src/contracts/scene';
 import { ShaderError, type Gfx } from '../../../src/gfx/index';
+import { setLensPreparing } from '../../../src/render/lens/prepare';
 import { ACCUM_FRAMES, LENS_SKY_DISTANCE, createPipeline, lensJitter, markPresented } from '../../../src/render/pipeline/index';
 import { cameraAt, fakeGfx, snapshotOf, type FakeFloats, type FakeGfx, type TestBody } from './helpers';
 
@@ -403,6 +404,41 @@ describe('still frames', () => {
     expect(accumulate.filter((line) => line.startsWith('pass pipeline accumulate'))).toHaveLength(ACCUM_FRAMES);
     expect(accumulate.filter((line) => line === 'state blend alpha')).toHaveLength(ACCUM_FRAMES - 1);
     expect(accumulate.filter((line) => line.startsWith('pass pipeline distance'))).toHaveLength(2);
+  });
+
+  it('keep drawing the lens stage while it prepares the program for several holes, and start over on its first full frame (Rev 10)', () => {
+    // A stand-in for the lens layer of plan T04 Rev 8: it raises the flag on its first draw and
+    // finds the program ready on its 60th draw, which it then draws with the flag still up at the
+    // frame's start, lowering it before the draw as the real layer does. Before Rev 10 the
+    // average finished after ACCUM_FRAMES draws and the 60th draw never came.
+    const READY_AT = 60;
+    let lensDraws = 0;
+    let full = 0;
+    const { fake, seen, pipeline } = setUp((s) => [
+      layer(s, 'lens', 'lens', 0, () => {
+        lensDraws++;
+        if (lensDraws === 1) setLensPreparing(true);
+        if (lensDraws === READY_AT) setLensPreparing(false);
+        if (lensDraws >= READY_AT) full++;
+      }),
+      layer(s, 'bodies', 'scene', 0),
+      layer(s, 'output', 'post', 0),
+    ]);
+    try {
+      run(pipeline, READY_AT + 2 * ACCUM_FRAMES);
+      expect(READY_AT).toBeGreaterThan(ACCUM_FRAMES + 1);
+      // Drawn every frame up to the first full one, then exactly an average's worth more.
+      expect(lensDraws).toBe(READY_AT + ACCUM_FRAMES - 1);
+      expect(full).toBe(ACCUM_FRAMES);
+      expect(pipeline.stats()).toMatchObject({ still: true, accumulated: ACCUM_FRAMES });
+      expect(seen.draws.filter((id) => id === 'bodies')).toHaveLength(READY_AT + 2 * ACCUM_FRAMES);
+      // Each frame while preparing replaced the average and the distance; so did the first full
+      // frame (one distance pass a frame up to it, none after, as for an ordinary average).
+      const distance = fake.log.filter((line) => line.startsWith('pass pipeline distance'));
+      expect(distance).toHaveLength(READY_AT);
+    } finally {
+      setLensPreparing(false);
+    }
   });
 
   it('start over when anything changes, when the context comes back, and after a capture', async () => {

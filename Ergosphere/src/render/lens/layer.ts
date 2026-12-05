@@ -318,7 +318,7 @@ function createLens(gfx: Gfx): RenderLayer {
         const setup = lensSetup(ctx.camera, used.map((h) => h.hole), { aspect: width / height, lensHeight: height, farLimitM: ctx.budget.farLimitM, diskOuterM: used.map((h) => (h.disk ? h.disk.outer : 0)) });
         packLensUniforms(setup, uniformData);
         packLensDisks(sceneData, setup, used, ctx.view, ctx.time);
-        packLensSpheres(sceneData, setup, ctx.snapshot, ctx.lensSpheres, ctx.camera);
+        packLensSpheres(sceneData, setup, ctx.snapshot, ctx.lensSpheres, ctx.camera, !ctx.view.trueColour);
         packLensFrames(sceneData, setup, ctx.sky ? ctx.sky.toSim : null);
         Object.assign(values, lensUniformValues(uniformData));
         lensSceneValues(sceneData, values as Record<string, number | Float32Array>);

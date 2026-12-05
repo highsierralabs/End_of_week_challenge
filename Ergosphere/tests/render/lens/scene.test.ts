@@ -9,7 +9,7 @@ import { blackbodyRadiance } from '../../../src/physics/disk/blackbody';
 import { DISK_PATTERN_PHASE_FLOATS, diskModulationPhase } from '../../../src/physics/disk/modulation';
 import { DISK_PARAM_FLOATS, diskShaderParams, pageThorneFluxNorm } from '../../../src/physics/disk/params';
 import { diskRedshift } from '../../../src/physics/disk/redshift';
-import { STAR_SUN_RADIANCE } from '../../../src/render/bodies/appearance';
+import { STAR_SUN_RADIANCE, starDisplayScale } from '../../../src/render/bodies/appearance';
 import { LENS } from '../../../src/render/lens/constants';
 import { LENS_SCENE_UNIFORMS } from '../../../src/render/lens/lens.glsl';
 import { createLensSceneData, diskDisplayScale, diskLogExposure, lensSceneValues, packLensDisks, packLensFrames, packLensSpheres, skyLod, starLogExposure } from '../../../src/render/lens/scene';
@@ -166,6 +166,15 @@ describe('packLensSpheres', () => {
     expect(out.sphereKind[2]).toBeLessThan(1.2);
     expect(out.sphereVel[1]).toBeCloseTo(0.2, 6);
     expect(out.sphere.length).toBe(4 * MAX_SPHERES);
+  });
+
+  it('carries the display-view factor of a star in w, 1 in true colour, as the bodies layer applies it (Rev 10)', () => {
+    const out = createLensSceneData();
+    packLensSpheres(out, setup, snapshot, [1, 2], camera);
+    expect(out.sphereKind[3]).toBe(1);
+    packLensSpheres(out, setup, snapshot, [1, 2], camera, true);
+    expect(out.sphereKind[3]).toBeCloseTo(starDisplayScale(9000), 6);
+    expect(out.sphereKind[3]).toBeLessThan(1);
   });
 
   it('gives a planet its own colour, a lamp and the lamp\'s tint, as the bodies layer does', () => {

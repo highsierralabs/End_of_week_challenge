@@ -711,3 +711,28 @@ loading; picture: mean of the brightest channel and share of pixels at 40 or mor
 - *Before this revision too.* Loading a sky-only scene right after a scene with a disk sometimes
   meters the old scene's frame first (solar system after TON 618: first frame 0 stops, then eased
   to 2.5 over about two seconds; seen in one of four loads in each build).
+
+## Rev 10 (2026-12-05): a paused pair no longer stays on the one-hole preview (final review, high)
+
+**Reported.** With a stationary camera the still-frame average finished (32 frames) before the
+lens's several-hole program had been flagged for its 400 ms (T04 Rev 8); the lens stage was then
+skipped, and with it the only call that polls readiness: 180 frames at 120 Hz drew 33 one-hole
+frames and no several-hole one.
+
+**Change** (`pipeline.ts`). While `lensPreparing()` (from `src/render/lens/prepare.ts`) is up, a still
+frame sets the average's count to 0: the average does not complete, the lens stage is drawn every
+frame, unshifted, and each such frame replaces the colour and the distance. The first frame with
+every hole starts with the flag still up (the layer lowers it just before its draw), so it too
+replaces both, and the average builds on it from there.
+
+**Test** (`pipeline.test.ts`): a stand-in lens layer that raises the flag on its first draw and is
+ready on its 60th: the lens stage is drawn 60 + 31 times in 124 frames (33 without the change, the
+reported number), the average ends complete, and the distance pass runs on each of the first 60
+frames and never after.
+
+- `npm run check:task -- T06`: PASS (8 files, 160 tests). Not measured in the browser with a paused
+  pair (the unit test drives the pipeline's real logic with the stand-in layer).
+
+Decision log of Rev 10:
+
+- 2026-12-05 (Rev 10). The pipeline reads the lens's own flag rather than the contract gaining a "not settled" field on `RenderLayer`: the contracts are frozen, and the flag already exists for the app shell.
