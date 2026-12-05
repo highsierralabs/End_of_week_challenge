@@ -162,6 +162,37 @@ describe('the heavy body', () => {
     expect(probePlanet(v, 1, probe).primary).toBe(-1);
   });
 
+  it('tears a planet whose limit is outside the contact distance, even when inside 1.2 times it (review 2026-12-05)', () => {
+    // The independent review's case: a rigid planet, a primary a thousand times heavier, the sum of
+    // the radii 1,145.38 (in hundredths of the planet's radius), the rigid limit 1,259.92
+    // (2^(1/3) R (M/m)^(1/3), Chandrasekhar 1963, through T21's planetRocheLimit), the planet at
+    // rest at 1,202.65: inside the limit and outside the contact, so it must be torn. Before the
+    // fix the eligibility floor was 1.2 times the contact (1,374.46), above the limit, and the
+    // probe returned primary -1.
+    const w = createWorld();
+    const big = 1000 * M_EARTH;
+    const rBig = 10.4538 * R_EARTH;
+    w.addBody({ kind: 'planet', id: 'big', name: 'Big', mass: big, radius: rBig, pos: [0, 0, 0], vel: [0, 0, 0] });
+    w.addBody({ kind: 'planet', id: 'earth', name: 'Earth', mass: M_EARTH, radius: R_EARTH, pos: [12.0265 * R_EARTH, 0, 0], vel: [0, 0, 0] });
+    const probe = probePlanet(w, 1, createProbe());
+    expect(probe.primary).toBe(0);
+    expect(probe.limit / R_EARTH).toBeCloseTo(ROCHE_RIGID * 10, 6);
+    expect(probe.limit).toBeGreaterThan(rBig + R_EARTH);
+    // At rest inside 1.2 times the contact: torn at once, before the bodies touch.
+    expect(probe.tear).toBe(true);
+    // Just outside the contact the planet is still torn; at the contact or inside it the limit no longer matters.
+    w.pos[3] = 1.001 * (rBig + R_EARTH);
+    expect(probePlanet(w, 1, probe).primary).toBe(0);
+  });
+
+  it('does not tear a planet whose limit is inside the contact distance', () => {
+    // Same pair with the primary's radius grown so the contact (13 R) is outside the limit (12.6 R).
+    const w = createWorld();
+    w.addBody({ kind: 'planet', id: 'big', name: 'Big', mass: 1000 * M_EARTH, radius: 12 * R_EARTH, pos: [0, 0, 0], vel: [0, 0, 0] });
+    w.addBody({ kind: 'planet', id: 'earth', name: 'Earth', mass: M_EARTH, radius: R_EARTH, pos: [12.5 * R_EARTH, 0, 0], vel: [0, 0, 0] });
+    expect(probePlanet(w, 1, createProbe()).primary).toBe(-1);
+  });
+
   it('when it is a hole past the planet\'s "Hills mass" swallows it whole instead', () => {
     // A hole of 1e9 solar masses: Jupiter's fluid limit is inside the horizon.
     const w = createWorld();

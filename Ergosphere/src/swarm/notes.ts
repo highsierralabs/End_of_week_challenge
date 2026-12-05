@@ -15,12 +15,12 @@ export const notes: PhysicsNote[] = [
 
 They move on the graphics card, every frame, in step with the simulation's clock. Near a black hole each one follows the hole's exact spacetime, the same law the planets and stars of the scene obey; everything else pulls by Newton's law. A particle that falls through a horizon, or into a star or a planet, is gone.
 
-The integrator is the leapfrog, with a step that shrinks near anything heavy. Checked against the same steps on the CPU in double precision: a particle round a fixed Sun keeps its energy to a few parts in ten thousand over a hundred orbits; in the field of the Sun and Jupiter turning on circles, the Jacobi constant holds to about a part in a million over twenty of Jupiter's orbits.
+The integrator is the leapfrog, with a step that shrinks near anything heavy; near a hole, whose pull depends on how fast the particle moves, the closing half step takes the pull at the predicted velocity, which keeps it second order (halving the step quarters the error). Checked against the same steps on the CPU in double precision: a particle round a fixed Sun keeps its energy to a few parts in ten thousand over a hundred orbits; in the field of the Sun and Jupiter turning on circles, the Jacobi constant holds to about a part in a million over twenty of Jupiter's orbits.
 
 The belts are drawn from published statistics of real orbits, not from a list of real objects: the asteroid belt's edges, gaps and eccentricities from Malhotra and Wang (2017), the Kuiper belt from the model of the Canada-France Ecliptic Plane Survey (Petit and others, 2011) with the plutinos of Gladman and others (2012) placed in their resonance with Neptune. Saturn's rings are the C, B and A rings at their measured radii. The stars round Omega Centauri's hole are laid out as theory expects stars round a heavy hole (Bahcall and Wolf, 1976), round a hole of 40,000 solar masses, about what the stars Haberle and others (2024) found moving fast near the cluster's centre call for.`,
     approximations: [
       'Particles feel no each other: no collisions in the rings, no pull of the belt on anything, no gravity among the cluster\'s stars.',
-      'At most four holes and the twelve other bodies pulling hardest at the swarm are felt; in this build\'s scenes that is every body.',
+      'At most four holes and the twelve other bodies pulling hardest at the swarm are felt, the swarm\'s own host always among them; in this build\'s scenes that is every body.',
       'Between two snapshots a body moves on a smooth curve through its two positions and velocities, not on its true path.',
       'A particle that needs more steps in one frame than the quality tier allows falls behind and catches up later; it is drawn where it has got to.',
       'On the graphics card positions have about seven digits: a particle of the asteroid belt is placed to about 30 km, which also blurs passes within a few gravitational radii of a small hole.',

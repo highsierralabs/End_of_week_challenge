@@ -162,7 +162,54 @@ the stars round an intermediate-mass hole, so a passing hole visibly rakes them.
     GPU time of `scene:swarm-debris`: 0.04 to 0.45 ms on the desktop tier (8,192 pieces), 0.3 to
     0.4 ms on the phone tier (2,048) on the development GPU.
 
+- **Rev 3 (2026-12-05, independent review findings 1 to 4).**
+  - *Photos taken while time runs* (`layer.ts`, `debris.ts`, `engine.ts`, `swarm.glsl.ts`). The
+    pipeline draws every tile of a photo from one held snapshot (T06 Rev 6 `holdFrame`) while
+    screen frames step on between tiles; the layer read the held, older time as a rewind and laid
+    the belt out again (debris: cleared every cloud). `FrameContext` says nothing of captures, so
+    the layers key on snapshot identity: a draw of a snapshot they have already stepped past is a
+    held frame and only draws. A still draw (`dt` 0: a capture or a redraw) of the instant the
+    particles are at pins them (`SwarmEngine.pin`, a copy of the position texture, made on first
+    use) with the anchor and field, so every later tile draws that instant. Before (production
+    build on 5332, belt after the pass, 4K tiled photo with time running): the swarm's frame count
+    fell from 2,872 to 1,054 across the photo and the screen showed a fresh, undisturbed belt
+    (`shots/r4/before-A-after.png`); after: 2,908 to 3,994 and the disturbed belt carries on.
+  - *Tile viewport* (`draw.ts`). The step rebinds the scene target, and `gfx.bind` resets the
+    viewport to the tile; `stageViewport` reads the pipeline's viewport first (only when the stage
+    is not the whole target, as T23's gas layer since its Rev 5) and `drawSwarmPoints` sets it
+    again after its bind. Before, the review's top-left tile of 7,680 x 4,320 drew through
+    (0, 0, 1,696, 1,600) instead of (0, -2,720, 7,680, 4,320). In the app, 4K tiled photo against
+    one whole 3,840 x 2,400 capture, time paused: mean absolute difference 22.0 with 1,671,888
+    pixels off by more than 40 before; 0.086 and 1 pixel after.
+  - *Second-order step for Kerr* (`integrate.ts`, `swarm.glsl.ts`). The closing kick used the
+    half-kicked velocity in the velocity-dependent geodesic acceleration: first order. It now
+    takes the force at the predicted velocity v0 + h a0 (Heun's method for the velocity, still one
+    force evaluation a step; the same arithmetic as before where the pull is Newton's).
+    Prograde circular orbit at r = 10 M, a = 0.9 M (BPT 1972 eq 2.16): after one orbit 1.79,
+    0.897, 0.448 M at 256, 512, 1,024 steps an orbit before (order 1.0); 0.0134, 0.0035,
+    0.0009 M after (order 1.9 to 2.0); after ten orbits 1.887, 0.477, 0.120 M (order 1.98,
+    1.99). The close pass against its tight-step reference: 2.4e-4 (was 1.9e-3). GPU checks on
+    the dev page all pass: Kepler energy over 100 orbits 1.2e-5, 1.8e-4, 5.5e-4 (unchanged),
+    Jacobi 5.5e-6, 1.7e-5, 3.7e-6 (unchanged), close pass GPU against CPU 4.5e-6.
+  - *The host keeps its slot* (`field.ts`). Holes were ranked by mass alone: a unit host and four
+    holes of 100 at 1e6 to 4e6 left the host out, and a particle 1.9 M from it lived inside its
+    2 M horizon. Holes are now ranked like the other bodies, by pull at the anchor, the anchor
+    first.
+  - Tests: `tests/render/swarm/layer.test.ts` (new, 3: a recording stand-in for the kit; each
+    failed before its fix), `tests/swarm/integrate.test.ts` (convergence order), and
+    `tests/swarm/field.test.ts` (2). Notes updated for the step and the host.
+  - Contract request for the orchestrator: a `capture` flag (or the held snapshot) in
+    `FrameContext` would replace the identity test; the pin would then be taken only for photos.
+
 ## Decision log
+
+- 2026-12-05. Rev 3: a held photo frame is recognised by snapshot identity (one the layer has
+  stepped past), because `FrameContext` carries no capture flag; a still draw (dt 0) pins a copy
+  of the positions, so a redraw while paused also costs one texture copy per snapshot. A held
+  frame that arrives with no pin (the screen stepped between `holdFrame` and the first tile)
+  draws the particles as they are, a frame or so late, rather than lay them out again.
+  Second-order kick by predicted velocity, not a second force evaluation: same cost, and
+  identical to the leapfrog for Newton's law. Holes ranked by pull at the anchor, host first.
 
 - 2026-12-05. Rev 2: an engine for debris is compiled ahead as soon as a scene has a planet.
   Observed: laid out while its programs compiled, a cloud's first step covered about 700 L/c, the

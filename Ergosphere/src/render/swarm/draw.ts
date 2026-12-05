@@ -3,7 +3,11 @@
 // population's look, then the points into the scene target.
 //
 // The one thing to know before changing anything: the camera is subtracted from the anchor here,
-// in Float64, before it becomes a Float32 uniform; the shader only ever sees small numbers.
+// in Float64, before it becomes a Float32 uniform; the shader only ever sees small numbers. And
+// the viewport is the pipeline's, not the target's: in a window of a tiled photo (T06 Rev 6) the
+// stage draws the whole picture through a viewport that puts the window on the target, and the
+// particle step rebinds targets, which resets it (Rev 3). Read it with `stageViewport` before
+// the step and hand it back here.
 import { type Vec3 } from '../../contracts/math';
 import { type FrameContext } from '../../contracts/render';
 import { type Gfx, type Target } from '../../gfx/index';
@@ -14,8 +18,24 @@ import { type PointUniforms, type SwarmEngine } from './engine';
 import { packLensHoles } from './pack';
 import { SWARM_MAX_POPULATIONS } from './swarm.glsl';
 
-/** Draw `count` particles of `engine`, whose positions are in units of `unit` about `anchor`. */
-export function drawSwarmPoints(gfx: Gfx, engine: SwarmEngine, point: PointUniforms, view: FlatView, ctx: FrameContext, unit: number, anchor: Vec3 | null, field: SwarmField, looks: readonly SwarmLook[], count: number): void {
+/**
+ * The viewport the pipeline set for the scene stage, into `out`, when it is not simply the whole
+ * target; false (and no GL query) on an ordinary frame, where the stage's size is the target's.
+ * The same test as T23's gas layer (its Rev 5).
+ */
+export function stageViewport(gfx: Gfx, ctx: FrameContext, out: Int32Array): boolean {
+  const scene = ctx.targets.scene;
+  if (ctx.width === scene.width && ctx.height === scene.height) return false;
+  out.set(gfx.gl.getParameter(gfx.gl.VIEWPORT) as Int32Array);
+  return true;
+}
+
+/**
+ * Draw `count` particles of `engine`, whose positions are in units of `unit` about `anchor`.
+ * `viewport` is the stage's (from `stageViewport`), null for the whole target; `pinned` draws the
+ * positions the engine pinned (`SwarmEngine.pin`) instead of its live ones.
+ */
+export function drawSwarmPoints(gfx: Gfx, engine: SwarmEngine, point: PointUniforms, view: FlatView, ctx: FrameContext, unit: number, anchor: Vec3 | null, field: SwarmField, looks: readonly SwarmLook[], count: number, viewport: Int32Array | null = null, pinned = false): void {
   const L = unit;
   setFlatView(view, ctx.camera, ctx.frame, ctx.width, ctx.height);
   const a = anchor ?? [0, 0, 0];
@@ -39,5 +59,6 @@ export function drawSwarmPoints(gfx: Gfx, engine: SwarmEngine, point: PointUnifo
     point.u_look[4 * k + 3] = Math.max(look.sizePx * px, 1);
   });
   gfx.bind(ctx.targets.scene as Target);
-  engine.draw(point, count);
+  if (viewport) gfx.gl.viewport(viewport[0]!, viewport[1]!, viewport[2]!, viewport[3]!);
+  engine.draw(point, count, pinned);
 }

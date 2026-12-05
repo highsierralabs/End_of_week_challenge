@@ -26,7 +26,11 @@ export const ROCHE_HEAVY_RATIO = 10;
  * circular orbit of a hole without spin), and the core's capture would take the planet whole.
  */
 export const ROCHE_PLUNGE_M = 6;
-/** Torn this far outside a star's or planet's surface (sum of the two radii) at the latest: the core's collision would take it first. */
+/**
+ * Torn this far outside a star's or planet's surface (sum of the two radii) at the latest: the core's
+ * collision would take it first. Used only for when to tear, never for whether the primary can tear
+ * at all: that compares the limit with the contact distance itself (review fix, 2026-12-05).
+ */
 export const ROCHE_SURFACE_MARGIN = 1.2;
 
 /** Where the search puts its answer. `primary` is -1 when no heavy body's limit holds the planet. */
@@ -52,8 +56,9 @@ export function tearable(world: World, i: number): boolean {
  * Fill `out` for planet `i`: the heavy body whose Roche limit holds it deepest (smallest distance
  * over limit), and whether to tear it now. A hole tears only where the limit is outside its
  * horizon (else the planet is swallowed whole, as a star past the Hills mass), a star or planet
- * only where the limit is outside both surfaces (else the planet hits it first and the core's
- * collision takes it).
+ * only where the limit is outside the contact distance, the sum of the two radii (else the planet
+ * hits it first and the core's collision takes it). The surface margin is not applied here: a pass
+ * between the contact and 1.2 contacts is a genuine disruption, torn at once by the decision below.
  */
 export function probePlanet(world: World, i: number, out: RocheProbe): RocheProbe {
   out.primary = -1;
@@ -76,7 +81,7 @@ export function probePlanet(world: World, i: number, out: RocheProbe): RocheProb
       const chi = Math.min(1, Math.hypot(world.chi[3 * j]!, world.chi[3 * j + 1]!, world.chi[3 * j + 2]!));
       floor = horizonRadius({ mass: mj, a: chi * mj });
     } else {
-      floor = ROCHE_SURFACE_MARGIN * (world.radius[j]! + ri);
+      floor = world.radius[j]! + ri;
     }
     if (!(limit > floor)) continue;
     const dx = x[3 * i]! - x[3 * j]!;

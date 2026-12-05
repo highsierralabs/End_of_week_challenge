@@ -8,6 +8,11 @@
 // means a new scene: the swarm is laid out again from its spec. A spec is chosen by the marker
 // body its scenario puts in the scene (src/swarm/specs.ts); a scene without one has no swarm and
 // costs nothing but a scan of the body ids when the body list changes.
+//
+// Rev 3: a photo taken while time runs draws its tiles from one held snapshot while the screen
+// steps on between them. A draw of a snapshot this layer has already stepped past is such a
+// tile, not a rewind: it draws, never steps or lays out, from the positions pinned at the held
+// instant (or as they are, when none were). A still draw (dt 0: a capture or a redraw) pins.
 import { type Vec3 } from '../../contracts/math';
 import { type FrameContext, type QualityTier, type RenderLayer, type RenderLayerDef } from '../../contracts/render';
 import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_VEL, type SimSnapshot } from '../../contracts/sim';
@@ -19,7 +24,7 @@ import { sampleSwarm, type SampleBody } from '../../swarm/sample';
 import { swarmSpecFor, type SwarmLook, type SwarmSpec } from '../../swarm/specs';
 import { createPointUniforms, createSwarmEngine, type SwarmEngine } from './engine';
 import { createDebris } from './debris';
-import { drawSwarmPoints } from './draw';
+import { drawSwarmPoints, stageViewport } from './draw';
 import { createStepUniforms, packStep } from './pack';
 
 /** What the swarm did lately, for checks and scripts (also `globalThis.ergosphereSwarm`). */
@@ -83,14 +88,21 @@ function createSwarm(gfx: Gfx): RenderLayer {
   let count = 0;
   let reading = false;
   const memory: BodyMemory = new Map();
+  // Rev 3: the snapshots stepped to (a later draw of one is a photo's held frame), the newest of
+  // them, and what was pinned for a photo: the positions in the engine, the anchor and the field.
+  const stepped = new WeakSet<SimSnapshot>();
+  let current: SimSnapshot | null = null;
+  let pin: { snapshot: SimSnapshot; anchor: Vec3 | null; field: SwarmField } | null = null;
+  const viewport = new Int32Array(4);
   const step = createStepUniforms();
   const point = createPointUniforms();
   const view = createFlatView();
   (globalThis as { ergosphereSwarm?: typeof swarmStats }).ergosphereSwarm = swarmStats;
-  const offRestore = gfx.onRestore(() => { seeded = false; });
+  const offRestore = gfx.onRestore(() => { seeded = false; pin = null; });
 
   const reset = (): void => {
     seeded = false;
+    pin = null;
     anchor = null;
     memory.clear();
     swarmStats.frames = 0;
@@ -145,6 +157,18 @@ function createSwarm(gfx: Gfx): RenderLayer {
   return {
     draw(ctx: FrameContext): void {
       const snapshot = ctx.snapshot;
+      // Before the step, which rebinds targets: the stage's viewport (a photo's window).
+      const own = stageViewport(gfx, ctx, viewport) ? viewport : null;
+      if (snapshot !== current && stepped.has(snapshot)) {
+        // A held frame of a photo the screen has stepped past (Rev 3): draw only.
+        if (spec && engine && engine.ready && seeded) {
+          const held = pin !== null && pin.snapshot === snapshot ? pin : null;
+          drawSwarmPoints(gfx, engine, point, view, ctx, spec.unit, held ? held.anchor : anchor, held ? held.field : field, looksOf(spec), count, own, held !== null);
+        }
+        return;
+      }
+      stepped.add(snapshot);
+      current = snapshot;
       if (snapshot.rev !== lastRev) {
         lastRev = snapshot.rev;
         const found = swarmSpecFor(snapshot.meta);
@@ -193,9 +217,15 @@ function createSwarm(gfx: Gfx): RenderLayer {
         if (swarmStats.frames % READ_EVERY === 1) readStats();
       }
       swarmStats.gpuMs = gfx.timers.mean(`scene:${ID}`);
+      // A still draw (a capture, or a redraw) of the instant the particles are at: pin them, so
+      // that the photo's later tiles draw this instant even after the screen has stepped on.
+      if (!(span > 0) && ctx.dt === 0 && (pin === null || pin.snapshot !== snapshot)) {
+        engine.pin();
+        pin = { snapshot, anchor, field };
+      }
 
       // Draw: the camera and the holes relative to the anchor, in L, subtracted in Float64.
-      drawSwarmPoints(gfx, engine, point, view, ctx, spec.unit, anchor, field, looksOf(spec), count);
+      drawSwarmPoints(gfx, engine, point, view, ctx, spec.unit, anchor, field, looksOf(spec), count, own);
     },
     dispose(): void {
       offRestore();

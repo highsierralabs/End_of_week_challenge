@@ -188,10 +188,12 @@ export interface SwarmParticle {
 }
 
 const acc = [0, 0, 0];
+const vp = [0, 0, 0];
 
 /**
  * Carry a particle through one frame: from its own time (its lag minus the span) towards 0, by
- * kick-drift-kick leapfrog with the step of `swarmStepSize`, cut so the last step lands on 0, at
+ * kick-drift-kick with the closing kick's force taken at the predicted velocity (second order
+ * for a velocity-dependent pull; the leapfrog for Newton's law) with the step of `swarmStepSize`, cut so the last step lands on 0, at
  * most `maxSubsteps` steps. A particle that needs more keeps the rest as its lag. Returns the
  * steps taken. The field's anchor shift must already have been applied to `p.x`.
  */
@@ -218,7 +220,15 @@ export function swarmAdvance(field: SwarmField, p: SwarmParticle, maxSubsteps: n
     for (let c = 0; c < 3; c++) p.x[c] = p.x[c]! + h * p.v[c]!;
     tau = h === -tau ? 0 : tau + h;
     steps++;
-    if (!swarmAccel(field, p.x, p.v, tau, acc)) {
+    // The end-of-step force is taken at the predicted velocity v0 + h a0 (= the half-kicked one
+    // plus the same half kick again), not at the half-kicked one: a hole's pull depends on the
+    // velocity, and the half-kicked velocity is h/2 a off, which made the step first order
+    // (plan T33 Rev 3). With the prediction, v0 + h a0 is O(h^2) off, the closing kick is
+    // the trapezoidal rule and the step is second order (Heun's method), still one force
+    // evaluation a step. Where the pull does not depend on the velocity (Newton's law) the
+    // prediction changes nothing and this is the kick-drift-kick leapfrog as before.
+    for (let c = 0; c < 3; c++) vp[c] = p.v[c]! + half * acc[c]!;
+    if (!swarmAccel(field, p.x, vp, tau, acc)) {
       p.alive = false;
       break;
     }

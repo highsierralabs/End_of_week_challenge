@@ -411,3 +411,4 @@
 | EOWC-CHG-20261205-221 | Trace Ergosphere debris near the hole through the bent rays from a gas volume grid, so the stream shows its second image and a clean shadow edge. |
 | EOWC-DOC-20261205-222 | Describe the Ergosphere gas volume in the architecture. |
 | EOWC-CHG-20261205-223 | Show the Ergosphere overtones in the strain trace and spectrogram, and the share of energy they carry on the remnant card. |
+| EOWC-FIX-20261205-224 | Fix Ergosphere review items: photos no longer reset a swarm and place its points right, a second-order swarm integrator, the host keeps its slot, Roche eligibility by contact distance, a cadence-free wobble goal, and no leak when a clip fails to start. |

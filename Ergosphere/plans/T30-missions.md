@@ -207,6 +207,37 @@ Backlog C8. New files `src/missions/more.ts` (`MORE_MISSIONS`, `spinForPitch`, `
 - Not built: "Feed it" (a disk above an Eddington fraction from a fed star): the fed disk comes only
   from the GPU fluid's pool reports (T22 Rev 3), so no recorded solution can win headless.
 
+## Rev 5 (2026-12-05): the wobble's tilt and the cadence of the looks
+
+An independent review found "Make it wobble" (and the daily tilt challenge, which shares
+`tiltWatch`) decided by how often the app looks: spin 0.85, tilt 50 degrees, target 25, read
+25.104 degrees from every look (won) and 24.960 from every 32nd (lost).
+
+- **Cause, measured.** Most of the gap was not the slow precession but the Newtonian axis r x v
+  nodding by 0.6 to 0.7 degree twice an orbit at the end of the inspiral: a look caught a crest or
+  not by chance.
+- **Fix in `goals.ts` `tiltWatch`.** The axis is now the pair's whole orbital angular momentum
+  L = J - S (Kidder 1995, eq 2.8; J from the worker's diagnostics, which already add Kidder's
+  2.9b to 2.9d and the spins, less the centre of mass's part), which turns smoothly; r x v stands
+  when a third massive body is present or the two disagree by more than 10 degrees. Between two
+  looks the axis is carried along an arc of the precession cone about J (Kidder 2.13 and 2.14,
+  T07's `simplePrecessionRate`, to choose the whole number of turns) at the smaller of the two
+  polar angles, so a coarse stream reads a little less, never more.
+- **Test** `tests/missions/wobble.test.ts`: one inspiral fed to two watches. Spin 0.85, tilt 50:
+  24.997 degrees every look, 24.980 every 32nd (both lost, as a run looking 16 times as often:
+  24.997); before, 25.104 and 24.960. Spin 0.95, tilt 120: 41.391 and 41.381. No cadence of 8 to
+  128 reads more than every look.
+- **Not closed on the main thread.** A pair that tips furthest in its very last orbit (spin 0.6,
+  tilt 80: 25.098 every look, 24.227 every 32nd) loses what happened after the last look before
+  the merger. Extrapolating to the merger's start was tried and over-counted by up to 0.17 degree,
+  so it was dropped. **Change asked of T25** (not made: not this plan's path): at hand-over in
+  `src/sim/systems/merger/engine.ts` (where `merger-start` is emitted), record the pair's unit
+  orbital axis L = mu r x v + Kidder's PN and spin-orbit parts (T07's `addPairAngularMomentumPn`
+  with weight 1) and put it in `MergerActive` (`wire.ts`) as `axisAtHandOver: Vec3`; `tiltWatch`
+  would then close the last arc on it, exactly. A worker-side running maximum of the tilt from
+  the load (every accepted step, same axis) would be exact everywhere but needs the worker to know
+  which pair a mission watches; the hand-over axis does not.
+
 ## Decision log
 
 - 2026-12-04. Every mission ships with a recorded solution that a test replays: a goal that
@@ -245,3 +276,4 @@ Backlog C8. New files `src/missions/more.ts` (`MORE_MISSIONS`, `spinForPitch`, `
 - 2026-12-05 (Rev 4). "Hear it" plays at warp 1 whenever the whole merger fits in 40 s, so what the sound engine plays is the true pitch; heavier pairs keep the usual 25-second warp.
 - 2026-12-05 (Rev 4). The bell's daily range starts at 315 Hz: the untouched pair rings at 299 Hz, and below about 280 Hz the fits that place the recorded solution and the simulated remnant differ by more than the 2 percent allowed (245 Hz asked, 240 got).
 - 2026-12-05 (Rev 4). An attempt is bound to its load by `SimSnapshot.rev` and the start time, both already in the snapshot, rather than by a load generation the client would have to add.
+- 2026-12-05 (Rev 5). The wobble's tilt is read from L = J - S, not r x v: r x v nods by most of a degree twice an orbit and a coarse look caught that by chance (25.104 against 24.960 degrees, every look against every 32nd). Between looks the precession arc is held at the smaller polar angle so a coarse stream never reads more; no extrapolation to the merger's start (it over-counted).

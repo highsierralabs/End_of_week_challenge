@@ -95,6 +95,20 @@ tour react to it without parsing text:
   | { readonly type: 'torn'; readonly t: number; readonly bodyId: string; readonly byId: string; readonly mass: number }
 ```
 
+## Revisions
+
+### Rev 2 (2026-12-05): eligibility against the contact distance (independent review, finding 5)
+
+The review found that a star or planet could tear only where its Roche limit was more than 1.2
+times the sum of the two radii, so a genuine disruption between the contact and 1.2 contacts was
+suppressed: a rigid planet, mass ratio 1,000, contact 1,145.38, limit 1,259.92, at rest at
+1,202.65 gave `primary: -1` (floor 1,374.46). `probePlanet` now compares the limit with the
+contact distance itself; `ROCHE_SURFACE_MARGIN` stays only in the decision of when to tear, so a
+planet in that band is torn at once, before the core's collision. Tests: the review's case now
+gives `primary: 0` and `tear: true`, as does a planet at 1.001 contacts; a primary whose contact
+(13 R) is outside the limit (12.6 R) still tears nothing. `tests/sim/systems/roche/`: 15 tests
+(13 before).
+
 ## Decision log
 
 - 2026-12-05. A planet is torn where its debris' energies are fixed, not where it crosses the
@@ -116,3 +130,6 @@ tour react to it without parsing text:
 - 2026-12-05. Every scene with planets now runs the check. Existing scenes where a planet can come
   inside a limit (the Jupiter-mass hole through Jupiter's moons, T10) may now show a torn moon;
   that is the feature, but it changes what those scenes do.
+- 2026-12-05 (Rev 2). Whether a star or planet can tear compares the Roche limit with the contact
+  distance; the 1.2 surface margin decides only when to tear. The margin on eligibility hid real
+  disruptions between 1.0 and 1.2 contacts (review finding 5).

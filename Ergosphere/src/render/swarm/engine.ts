@@ -4,14 +4,15 @@
 //
 // The one thing to know before changing anything: the state is two RGBA32F attachments in a
 // ping-pong pair (position and population code; velocity and lag) and nothing else, so a
-// readback of both is the whole swarm. Without RGBA32F colour targets there is no engine
+// readback of both is the whole swarm. (A copy of the positions, made by `pin` for photos, is
+// drawn from but never stepped.) Without RGBA32F colour targets there is no engine
 // (`createSwarmEngine` returns null): half floats cannot hold a position in a belt to a
 // kilometre. After a lost context the textures are empty; the layer lays the swarm out again.
-import { FULLSCREEN_VERT, type DoubleTarget, type Geometry, type Gfx, type Program } from '../../gfx/index';
+import { FULLSCREEN_VERT, type DoubleTarget, type Geometry, type Gfx, type Program, type Target } from '../../gfx/index';
 import { KERR_CHUNK, LENSMAP_CHUNK } from '../../physics/kerr/kerr.glsl';
 import { HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK } from '../pipeline/pipeline.glsl';
 import { type StepUniforms } from './pack';
-import { SWARM_LENS_CHUNK, SWARM_POINT_FRAG, SWARM_POINT_VERT, SWARM_STEP_FRAG, SWARM_TEX_WIDTH } from './swarm.glsl';
+import { SWARM_COPY_FRAG, SWARM_LENS_CHUNK, SWARM_POINT_FRAG, SWARM_POINT_VERT, SWARM_STEP_FRAG, SWARM_TEX_WIDTH } from './swarm.glsl';
 
 export interface PointUniforms {
   u_cam: Float32Array;
@@ -38,8 +39,13 @@ export interface SwarmEngine {
   seed(pos: Float32Array, vel: Float32Array): void;
   /** Carry every particle through one frame. Leaves the GL state as the kit's default. */
   step(u: StepUniforms): void;
-  /** Draw the first `count` particles as points into whatever target is bound. */
-  draw(u: PointUniforms, count: number): void;
+  /**
+   * Copy the positions as they are now aside (Rev 3), for the tiles of a photo that holds this
+   * instant while the screen steps on. Leaves another target bound.
+   */
+  pin(): void;
+  /** Draw the first `count` particles as points into whatever target is bound; `pinned` draws the copy `pin` made. */
+  draw(u: PointUniforms, count: number, pinned?: boolean): void;
   /** The whole state, read back without stalling. */
   read(): Promise<{ pos: Float32Array; vel: Float32Array }>;
   dispose(): void;
@@ -65,6 +71,10 @@ export function createSwarmEngine(gfx: Gfx, capacity: number): SwarmEngine | nul
   const texels = width * height;
   const stepProgram: Program = gfx.program(FULLSCREEN_VERT, SWARM_STEP_FRAG, { name: 'swarm step' });
   const pointProgram: Program = gfx.program(SWARM_POINT_VERT, SWARM_POINT_FRAG, { name: 'swarm points' });
+  const copyProgram: Program = gfx.program(FULLSCREEN_VERT, SWARM_COPY_FRAG, { name: 'swarm pin' });
+  // Made on the first pin: most sessions never take a photo.
+  let pinned: Target | null = null;
+  const copyValues: Record<string, unknown> = { u_src: null };
   let ready = false;
   // Settled either way: a program of ours that failed throws at its first use, and the pipeline then turns the layer off with the error.
   gfx.compile().then(() => { ready = true; }, () => { ready = true; });
@@ -89,10 +99,17 @@ export function createSwarmEngine(gfx: Gfx, capacity: number): SwarmEngine | nul
       gfx.pass(stepProgram, state.write, stepValues as Parameters<Gfx['pass']>[2]);
       state.swap();
     },
-    draw(u, count) {
+    pin() {
+      pinned ??= gfx.target({ width, height, format: 'rgba32f' });
+      copyValues.u_src = state.read.textures[0]!;
+      gfx.state();
+      gfx.pass(copyProgram, pinned, copyValues as Parameters<Gfx['pass']>[2]);
+    },
+    draw(u, count, fromPin = false) {
       if (count <= 0) return;
       gfx.state({ blend: 'add', depthTest: true, depthWrite: false });
-      gfx.uniforms(pointProgram, { ...u, u_pos: state.read.textures[0]!, u_texWidth: width });
+      const pos = fromPin && pinned ? pinned.textures[0]! : state.read.textures[0]!;
+      gfx.uniforms(pointProgram, { ...u, u_pos: pos, u_texWidth: width });
       points.draw(pointProgram, Math.min(count, texels));
       gfx.state();
     },
@@ -106,6 +123,8 @@ export function createSwarmEngine(gfx: Gfx, capacity: number): SwarmEngine | nul
       state.dispose();
       stepProgram.dispose();
       pointProgram.dispose();
+      copyProgram.dispose();
+      pinned?.dispose();
     },
   };
 }

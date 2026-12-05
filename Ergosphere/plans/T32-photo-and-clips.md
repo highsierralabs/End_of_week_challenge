@@ -161,3 +161,21 @@ duration over 2.5 s. Both need `acceptDownloads: true` in the context.
 Decision log of Rev 2:
 
 - 2026-12-05 (Rev 2). The hidden mark on the root moved to a layout effect so the button it hid can take the focus in the same commit; a timer after the effect raced the mark's removal.
+
+## Rev 3 (2026-12-05): a clip recorder that fails to start leaked
+
+Found by an independent review. For a clip of another size than the canvas, the copy loop
+started before `MediaRecorder.start()`; a synchronous exception from `start` rejected the
+promise without cleaning up (one animation frame scheduled and never cancelled, the picture's
+track never stopped), and an exception from the `MediaRecorder` constructor escaped
+synchronously with the picture's track live. Now the picture stream, the stream and the recorder
+are made under a `try` that releases the picture's own tracks and the copy canvas, and the first
+copy frame plus `start` sit under a `try` that runs the same `cleanUp` as a stop (made
+idempotent). The borrowed sound track is never stopped. `tests/capture/clip.test.ts` (new, four
+tests with a fake recorder, canvas and frame counters): before, three failed (resized start
+failure: 1 frame scheduled, 0 cancelled, 0 tracks stopped); after, all pass (1 scheduled, 1
+cancelled, 1 picture track stopped, sound track 0 stops).
+
+Decision log of Rev 3:
+
+- 2026-12-05 (Rev 3). Recorder construction and start are under cleanup of everything the clip acquired, and both failures reject rather than throw; the sound track is left running because it belongs to the sound graph (T28).

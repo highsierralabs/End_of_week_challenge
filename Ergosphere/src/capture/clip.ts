@@ -89,10 +89,29 @@ export function recordClip(req: ClipRequest): Promise<ClipResult> {
     if (!draw) return Promise.reject(new Error('This browser could not make a canvas for the clip.'));
     draw.imageSmoothingQuality = 'high';
   }
-  const picture = (copy ?? req.source).captureStream(req.fps);
-  const tracks = [...picture.getVideoTracks(), ...(withSound ? req.audio!.getAudioTracks() : [])];
-  const stream = new MediaStream(tracks);
-  const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: clipBitrate(req.width, req.height, req.fps) });
+  // Everything from here on acquires something (the picture's own track, the copy loop's frame),
+  // so a failure to make or start the recorder must give it all back before rejecting (T32 Rev 3).
+  // Only the picture's own tracks are stopped: the sound's track is borrowed from the sound graph.
+  let picture: MediaStream | null = null;
+  const releaseOwn = (): void => {
+    if (picture) for (const t of picture.getTracks()) t.stop();
+    picture = null;
+    if (copy) {
+      copy.width = 0;
+      copy.height = 0;
+    }
+  };
+  let recorder: MediaRecorder;
+  try {
+    const own = (copy ?? req.source).captureStream(req.fps);
+    picture = own;
+    const tracks = [...own.getVideoTracks(), ...(withSound ? req.audio!.getAudioTracks() : [])];
+    const stream = new MediaStream(tracks);
+    recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: clipBitrate(req.width, req.height, req.fps) });
+  } catch (e) {
+    releaseOwn();
+    return Promise.reject(e instanceof Error ? e : new Error('The browser could not start the recording.'));
+  }
   const chunks: Blob[] = [];
 
   return new Promise<ClipResult>((resolve, reject) => {
@@ -100,6 +119,7 @@ export function recordClip(req: ClipRequest): Promise<ClipResult> {
     let timer: ReturnType<typeof setInterval> | null = null;
     let started = 0;
     let aborted = false;
+    let cleaned = false;
     const copyFrame = (): void => {
       if (draw && copy) {
         const r = coverRect(req.source.width, req.source.height, copy.width, copy.height);
@@ -108,10 +128,11 @@ export function recordClip(req: ClipRequest): Promise<ClipResult> {
       frame = requestAnimationFrame(copyFrame);
     };
     const cleanUp = (): void => {
-      cancelAnimationFrame(frame);
+      if (cleaned) return;
+      cleaned = true;
+      if (frame !== 0) cancelAnimationFrame(frame);
       if (timer !== null) clearInterval(timer);
-      // Only the picture's own track is stopped: the sound's belongs to the sound graph.
-      for (const t of picture.getTracks()) t.stop();
+      releaseOwn();
       req.signal?.removeEventListener('abort', onAbort);
     };
     const onAbort = (): void => {
@@ -141,9 +162,15 @@ export function recordClip(req: ClipRequest): Promise<ClipResult> {
       reject(new DOMException('The recording was stopped.', 'AbortError'));
       return;
     }
-    if (draw) copyFrame();
-    started = performance.now();
-    recorder.start(1000);
+    try {
+      if (draw) copyFrame();
+      started = performance.now();
+      recorder.start(1000);
+    } catch (e) {
+      cleanUp();
+      reject(e instanceof Error ? e : new Error('The browser could not start the recording.'));
+      return;
+    }
     timer = setInterval(() => {
       const share = (performance.now() - started) / 1000 / Math.max(0.1, req.seconds);
       req.onProgress?.(Math.min(1, share));

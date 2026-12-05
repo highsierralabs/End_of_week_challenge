@@ -5,8 +5,8 @@
 //
 // The one thing to know before changing anything: a body the field leaves out still moves its
 // host and the swarm does not feel it, so a body with a strong direct pull must never be dropped:
-// bodies are ranked by their pull at the swarm's centre, and the host always comes first. With
-// MAX_HOLES holes and twelve other bodies every scene of this build fits whole.
+// holes and bodies are ranked by their pull at the swarm's centre, and the host always comes
+// first. With MAX_HOLES holes and twelve other bodies every scene of this build fits whole.
 import { type Vec3 } from '../contracts/math';
 import { BODY_STRIDE, OFF_CHI, OFF_MASS, OFF_POS, OFF_RADIUS, OFF_VEL, type SimSnapshot } from '../contracts/sim';
 import { holeFrame } from '../physics/kerr/field';
@@ -67,21 +67,21 @@ export function buildFrameField(snapshot: SimSnapshot, span: number, unit: numbe
     };
   };
 
-  const holes: { i: number; mass: number }[] = [];
+  // Holes and other bodies alike are ranked by their pull at the anchor (the swarm's centre),
+  // and the anchor itself always takes the first slot (Rev 3: ranked by mass alone, four heavy
+  // holes far away pushed a host hole out of its own swarm's field).
+  const holes: { i: number; pull: number }[] = [];
   const others: { i: number; pull: number }[] = [];
   for (let i = 0; i < snapshot.n; i++) {
     const m = snapshot.meta[i]!;
     const mass = snapshot.state[i * BODY_STRIDE + OFF_MASS] ?? 0;
     if (m.kind === 'probe' || m.ghost || !(mass > 0)) continue;
-    if (m.kind === 'blackhole') {
-      holes.push({ i, mass });
-      continue;
-    }
     const p = at(snapshot, i, OFF_POS);
     const d = Math.hypot(p[0] - anchor[0], p[1] - anchor[1], p[2] - anchor[2]);
-    others.push({ i, pull: i === anchorIndex ? Infinity : mass / Math.max(d * d, 1e-300) });
+    const pull = i === anchorIndex ? Infinity : mass / Math.max(d * d, 1e-300);
+    (m.kind === 'blackhole' ? holes : others).push({ i, pull });
   }
-  holes.sort((a, b) => b.mass - a.mass || a.i - b.i);
+  holes.sort((a, b) => b.pull - a.pull || a.i - b.i);
   others.sort((a, b) => b.pull - a.pull || a.i - b.i);
 
   const fieldHoles: SwarmHole[] = holes.slice(0, SWARM_MAX_HOLES).map(({ i }) => {

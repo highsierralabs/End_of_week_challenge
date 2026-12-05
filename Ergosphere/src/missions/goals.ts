@@ -12,6 +12,7 @@
 import { cross, dot, normalize, sub, type Vec3 } from '../contracts/math';
 import { type SimEvent, OFF_CHI, OFF_MASS, OFF_POS, OFF_VEL, indexOfBody, numOf, vecOf, type SimSnapshot } from '../contracts/sim';
 import { kerrHole } from '../physics/kerr/field';
+import { simplePrecessionRate } from '../physics/nbody/spin';
 import { ringdownFrequencyHertz } from '../physics/merger/qnm';
 import { orbitFacts, type OrbitFacts } from '../physics/probe/orbit';
 import { type Fate } from '../physics/tidal/index';
@@ -520,16 +521,132 @@ const angleDeg = (a: Vec3, b: Vec3): number => {
   return (Math.acos(c > 1 ? 1 : c < -1 ? -1 : c) * 180) / Math.PI;
 };
 
+/** One look at a precessing pair: the orbit's axis, the total angular momentum's axis, and how fast the one turns about the other. */
+interface ConeLook {
+  readonly t: number;
+  /** Unit orbital axis (Newtonian L = mu r x v). */
+  readonly l: Vec3;
+  /** Unit total angular momentum J = L + S_a + S_b; null when J vanishes or lies along L (no cone to speak of). */
+  readonly j: Vec3 | null;
+  /** Rate at which L turns about J, radians per sim time (plan T07's `simplePrecessionRate`, Kidder 1995 eq 2.14). */
+  readonly rate: number;
+}
+
+/** Polar angle and azimuth of unit `u` about unit axis `j`, with `x` a fixed unit vector across `j`. */
+const onCone = (u: Vec3, j: Vec3, x: Vec3, y: Vec3): { theta: number; phi: number } => {
+  const c = dot(u, j);
+  return { theta: Math.acos(c > 1 ? 1 : c < -1 ? -1 : c), phi: Math.atan2(dot(u, y), dot(u, x)) };
+};
+
+/**
+ * The largest angle, degrees, between `l0` and the orbital axis as it travels the precession cone
+ * about `j` from polar angle `th1`, azimuth `ph1` to `th2`, `ph1 + dphi` (both linear in between).
+ * Sampled every 2 degrees of azimuth at most, which puts the answer within about 0.01 degree.
+ */
+function arcMost(l0: Vec3, j: Vec3, x: Vec3, y: Vec3, th1: number, ph1: number, th2: number, dphi: number): number {
+  const p0 = onCone(l0, j, x, y);
+  const n = Math.min(720, Math.max(1, Math.ceil(Math.abs(dphi) / (Math.PI / 90))));
+  const c0 = Math.cos(p0.theta);
+  const s0 = Math.sin(p0.theta);
+  let lowest = 1;
+  for (let k = 0; k <= n; k++) {
+    const s = k / n;
+    const th = th1 + s * (th2 - th1);
+    const c = Math.cos(th) * c0 + Math.sin(th) * s0 * Math.cos(ph1 + s * dphi - p0.phi);
+    if (c < lowest) lowest = c;
+  }
+  return (Math.acos(lowest > 1 ? 1 : lowest < -1 ? -1 : lowest) * 180) / Math.PI;
+}
+
+/** A unit vector across `j`, and the third of a right-handed set (x, y, j). */
+const across = (j: Vec3): { x: Vec3; y: Vec3 } => {
+  const seed: Vec3 = Math.abs(j[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const x = normalize(cross(seed, j));
+  return { x, y: cross(j, x) };
+};
+
 /**
  * How far the orbital plane of the pair `a`, `b` has tipped from where it started, degrees: the
- * angle between the pair's orbital angular momentum now (r x v of `a` about `b`) and at the first
- * look, the largest seen so far. It stops at the merger's start: from there the holes' places are
- * the merger model's illustration, not an orbit.
+ * angle between the pair's orbital angular momentum now and at the first look, the largest reached
+ * so far. It stops at the merger's start: from there the holes' places are the merger model's
+ * illustration, not an orbit.
+ *
+ * Rev 5 (2026-12-05): the answer depends as little as it can on how often the app looks.
+ * - The axis is the pair's whole orbital angular momentum L = J - S (see `lookAt`), which turns
+ *   smoothly, not the Newtonian r x v, which nods by most of a degree twice an orbit.
+ * - Between two looks the axis travels an arc of the precession cone about J (Kidder 1995, eqs
+ *   2.13 and 2.14: L turns about J at plan T07's `simplePrecessionRate`). The arc runs from the
+ *   first look's azimuth to the second's, the turn taken as the whole number of extra turns
+ *   closest to what that rate predicts for the time between them, at the smaller of the two looks'
+ *   polar angles; the tilt is the largest angle anywhere along it. The cone opens as the orbit
+ *   shrinks, so holding the smaller polar angle can only under-count: a coarse stream reads a
+ *   little less than a fine one, never more (measured in tests/missions/wobble.test.ts).
+ * - Nothing is extrapolated past the last look before the merger: tried, it over-counted by up to
+ *   about 0.17 degree. So a stream that looks seldom can still lose the last fraction of a degree
+ *   reached in the final frame before the merger; only a running maximum kept by the worker at
+ *   every step would close that (reported to the orchestrator, plan T30 Rev 5).
  */
 export function tiltWatch(a: string, b: string): { update(f: Frame): number; readonly done: boolean; readonly most: number } {
   let first: Vec3 | null = null;
+  let prev: ConeLook | null = null;
   let most = 0;
   let done = false;
+  const lookAt = (s: SimSnapshot): ConeLook | null => {
+    const i = indexOfBody(s, a);
+    const k = indexOfBody(s, b);
+    if (i < 0 || k < 0) return null;
+    const mi = numOf(s, i, OFF_MASS);
+    const mk = numOf(s, k, OFF_MASS);
+    const m = mi + mk;
+    const r = sub(vecOf(s, i, OFF_POS), vecOf(s, k, OFF_POS));
+    const v = sub(vecOf(s, i, OFF_VEL), vecOf(s, k, OFF_VEL));
+    const h = cross(r, v);
+    const hm = Math.hypot(h[0], h[1], h[2]);
+    const d = Math.hypot(r[0], r[1], r[2]);
+    if (!(hm > 0) || !(m > 0) || !(d > 0)) return null;
+    const mu = (mi * mk) / m;
+    // Spin angular momenta S = chi m^2 (G = c = 1).
+    const ci = vecOf(s, i, OFF_CHI);
+    const ck = vecOf(s, k, OFF_CHI);
+    const si = Math.hypot(ci[0], ci[1], ci[2]) * mi * mi;
+    const sk = Math.hypot(ck[0], ck[1], ck[2]) * mk * mk;
+    const spin: Vec3 = [ci[0] * mi * mi + ck[0] * mk * mk, ci[1] * mi * mi + ck[1] * mk * mk, ci[2] * mi * mi + ck[2] * mk * mk];
+    // The orbit's axis is the pair's whole orbital angular momentum, L = J - S (Kidder 1995, eq
+    // 2.8), with J the worker's total (its diagnostics add the post-Newtonian and spin-orbit
+    // parts, Kidder's 2.9b to 2.9d) less the centre of mass's own. The Newtonian r x v alone
+    // nods by most of a degree twice an orbit (on the wobbling pair at 12 M, observed 2026-12-05),
+    // and a coarse look would catch that nodding or not by chance; L = J - S turns smoothly. It is
+    // used only when the pair is all there is and it agrees with r x v to within 10 degrees;
+    // otherwise (a third body, a snapshot without diagnostics) r x v stands.
+    let lv: Vec3 = [mu * h[0], mu * h[1], mu * h[2]];
+    let jv: Vec3 = [lv[0] + spin[0], lv[1] + spin[1], lv[2] + spin[2]];
+    let massive = 0;
+    for (let q = 0; q < s.n; q++) if (numOf(s, q, OFF_MASS) > 0) massive++;
+    const total = s.diag.angMom;
+    if (massive === 2 && Number.isFinite(total[0] + total[1] + total[2])) {
+      const pi = vecOf(s, i, OFF_POS);
+      const pk = vecOf(s, k, OFF_POS);
+      const vi = vecOf(s, i, OFF_VEL);
+      const vk = vecOf(s, k, OFF_VEL);
+      const rc: Vec3 = [(mi * pi[0] + mk * pk[0]) / m, (mi * pi[1] + mk * pk[1]) / m, (mi * pi[2] + mk * pk[2]) / m];
+      const vc: Vec3 = [(mi * vi[0] + mk * vk[0]) / m, (mi * vi[1] + mk * vk[1]) / m, (mi * vi[2] + mk * vk[2]) / m];
+      const lc = cross(rc, vc);
+      const jp: Vec3 = [total[0] - m * lc[0], total[1] - m * lc[1], total[2] - m * lc[2]];
+      const lp: Vec3 = [jp[0] - spin[0], jp[1] - spin[1], jp[2] - spin[2]];
+      const lpm = Math.hypot(lp[0], lp[1], lp[2]);
+      if (lpm > 0.5 * mu * hm && lpm < 2 * mu * hm && dot(lp, h) > Math.cos((10 * Math.PI) / 180) * lpm * hm) {
+        lv = lp;
+        jv = jp;
+      }
+    }
+    const lm = Math.hypot(lv[0], lv[1], lv[2]);
+    const jm = Math.hypot(jv[0], jv[1], jv[2]);
+    const l: Vec3 = [lv[0] / lm, lv[1] / lm, lv[2] / lm];
+    const j: Vec3 | null = jm > 0 ? [jv[0] / jm, jv[1] / jm, jv[2] / jm] : null;
+    // A cone only when J stands clear of L (more than about a hundredth of a degree).
+    const cone = j !== null && Math.abs(dot(l, j)) < 1 - 1e-8 && si + sk > 0;
+    return { t: s.t, l, j: cone ? j : null, rate: cone ? simplePrecessionRate(m, si >= sk ? mi : mk, jm, d) : 0 };
+  };
   return {
     get done() { return done; },
     get most() { return most; },
@@ -537,12 +654,20 @@ export function tiltWatch(a: string, b: string): { update(f: Frame): number; rea
       if (done) return most;
       for (const e of f.events) if (e.type === 'merger-start' || e.type === 'remnant' || e.type === 'collision') done = true;
       if (done) return most;
-      const rel = relative(f.snapshot, a, b);
-      if (!rel) return most;
-      const l = cross(rel.r, rel.v);
-      if (!(Math.hypot(l[0], l[1], l[2]) > 0)) return most;
-      if (!first) first = l;
-      most = Math.max(most, angleDeg(l, first));
+      const now = lookAt(f.snapshot);
+      if (!now) return most;
+      if (!first) first = now.l;
+      most = Math.max(most, angleDeg(now.l, first));
+      if (prev && now.j && now.t > prev.t) {
+        const { x, y } = across(now.j);
+        const p1 = onCone(prev.l, now.j, x, y);
+        const p2 = onCone(now.l, now.j, x, y);
+        const measured = Math.atan2(Math.sin(p2.phi - p1.phi), Math.cos(p2.phi - p1.phi));
+        const expected = 0.5 * (prev.rate + now.rate) * (now.t - prev.t);
+        const dphi = measured + TURN * Math.round((expected - measured) / TURN);
+        most = Math.max(most, arcMost(first, now.j, x, y, Math.min(p1.theta, p2.theta), p1.phi, Math.min(p1.theta, p2.theta), dphi));
+      }
+      prev = now;
       return most;
     },
   };

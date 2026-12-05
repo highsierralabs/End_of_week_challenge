@@ -10,7 +10,9 @@
 // that interval (`primeMemory`). An engine is compiled ahead (`warm`) as soon as the scene has a
 // planet: a cloud laid out while its programs compile would wait, and its first step would then
 // span many frames. Up to DEBRIS_CLOUDS clouds live at once; another one replaces the oldest. A
-// new scene, or time running backwards, clears them all.
+// new scene, or time running backwards, clears them all; a photo's held frame is not time running
+// backwards (Rev 3, as in layer.ts): it draws the clouds as they were pinned, steps nothing and
+// clears nothing.
 import { type Vec3 } from '../../contracts/math';
 import { type FrameContext, type QualityTier, type RenderLayer } from '../../contracts/render';
 import { BODY_STRIDE, OFF_POS, OFF_VEL, type SimSnapshot } from '../../contracts/sim';
@@ -21,7 +23,7 @@ import { buildFrameField, type BodyMemory } from '../../swarm/field';
 import { SWARM_ETA, SWARM_MAX_SUBSTEPS, type SwarmField } from '../../swarm/integrate';
 import { type SwarmLook } from '../../swarm/specs';
 import { createFlatView } from '../bodies/view';
-import { drawSwarmPoints } from './draw';
+import { drawSwarmPoints, stageViewport } from './draw';
 import { createPointUniforms, createSwarmEngine, type SwarmEngine } from './engine';
 import { createStepUniforms, packStep } from './pack';
 
@@ -59,6 +61,8 @@ interface Cloud {
   lastT: number;
   frames: number;
   alive: number;
+  /** Rev 3: what was pinned for a photo's held frame. */
+  pin: { snapshot: SimSnapshot; anchor: Vec3 | null; field: SwarmField } | null;
 }
 
 /** The Roche system's payload of a snapshot, or null when the system is not in the build. */
@@ -92,6 +96,10 @@ export function createDebris(gfx: Gfx): RenderLayer {
   let lastT = -Infinity;
   let lastRev = -1;
   let tier: QualityTier | null = null;
+  // Rev 3: the snapshots stepped to and the newest of them (see layer.ts).
+  const stepped = new WeakSet<SimSnapshot>();
+  let current: SimSnapshot | null = null;
+  const viewport = new Int32Array(4);
   const step = createStepUniforms();
   const point = createPointUniforms();
   const view = createFlatView();
@@ -156,6 +164,7 @@ export function createDebris(gfx: Gfx): RenderLayer {
       lastT: record.t,
       frames: 0,
       alive: count,
+      pin: null,
     });
     return true;
   }
@@ -177,6 +186,19 @@ export function createDebris(gfx: Gfx): RenderLayer {
   return {
     draw(ctx: FrameContext): void {
       const snapshot = ctx.snapshot;
+      const own = stageViewport(gfx, ctx, viewport) ? viewport : null;
+      if (snapshot !== current && stepped.has(snapshot)) {
+        // A held frame of a photo the screen has stepped past (Rev 3): draw only, and only the
+        // clouds that had been torn by then.
+        for (const c of clouds) {
+          if (!c.engine.ready || !(c.record.t <= snapshot.t)) continue;
+          const held = c.pin !== null && c.pin.snapshot === snapshot ? c.pin : null;
+          drawSwarmPoints(gfx, c.engine, point, view, ctx, c.unit, held ? held.anchor : c.anchor, held ? held.field : c.field, c.looks, c.count, own, held !== null);
+        }
+        return;
+      }
+      stepped.add(snapshot);
+      current = snapshot;
       const extra = rocheExtraOf(snapshot);
       if (snapshot.t < lastT || (extra && scene !== null && extra.scene !== scene)) clear();
       lastT = snapshot.t;
@@ -212,8 +234,12 @@ export function createDebris(gfx: Gfx): RenderLayer {
           c.field = ff.field;
           c.lastT = snapshot.t;
           if (++c.frames % READ_EVERY === 1) readAlive(c);
+        } else if (ctx.dt === 0 && (c.pin === null || c.pin.snapshot !== snapshot)) {
+          // A still draw of the instant the cloud is at: pin it for a photo's later tiles.
+          c.engine.pin();
+          c.pin = { snapshot, anchor: c.anchor, field: c.field };
         }
-        drawSwarmPoints(gfx, c.engine, point, view, ctx, c.unit, c.anchor, c.field, c.looks, c.count);
+        drawSwarmPoints(gfx, c.engine, point, view, ctx, c.unit, c.anchor, c.field, c.looks, c.count, own);
         particles += c.count;
         alive += c.alive;
       }

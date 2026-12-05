@@ -181,7 +181,11 @@ void main() {
         comp = (next - tau) - y;
         tau = next;
       }
-      alive = swarmAccel(x, v, tau, acc);
+      // Twin of integrate.ts swarmAdvance (Rev 3): the closing kick's force is taken at the
+      // predicted velocity v0 + h a0, which keeps the step second order where a hole's pull
+      // depends on the velocity.
+      vec3 vp = v + hh * acc;
+      alive = swarmAccel(x, vp, tau, acc);
       v += hh * acc;
     }
     if (!alive || isnan(x.x + x.y + x.z + v.x + v.y + v.z) || isinf(x.x + x.y + x.z + v.x + v.y + v.z)) code = 0.0;
@@ -195,6 +199,22 @@ void main() {
   }
   o_pos = vec4(x, code);
   o_vel = vec4(v, min(tau, 0.0));
+}
+`;
+
+/**
+ * A copy of the position texture (Rev 3): the engine pins the particles as they are at the
+ * instant a photo holds, so that every tile draws them there while the screen steps on.
+ */
+export const SWARM_COPY_FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+
+uniform highp sampler2D u_src;
+out vec4 o_copy;
+
+void main() {
+  o_copy = texelFetch(u_src, ivec2(gl_FragCoord.xy), 0);
 }
 `;
 
