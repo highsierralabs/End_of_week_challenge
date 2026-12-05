@@ -10,7 +10,7 @@ owns:
   - dev/gfx.html
   - dev/gfx.ts
 depends: [T00]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T01 WebGL2 kit
@@ -123,6 +123,22 @@ Results, 2026-12-04:
 - [x] Tier picking
 - [x] Dev page checked in two browsers
 
+## Revisions
+
+### Rev 2 (2026-12-05): what a fallback format can hold
+
+**Reported** (code review, through T06): a caller stored the sentinel 1e30 in an R32F target
+that had fallen back to R8, which clamps to 1, so the sentinel read back as a real value. The
+fallback itself is correct and was reported in `caps`; what was missing was a way for the
+caller to see which numbers the format it got can hold.
+
+**Change.** `FormatInfo.largest`: 1 for the normalized 8-bit formats, 65504 for half floats,
+the largest single float for 32-bit ones. The file's header says what a fallback does to
+stored values. T06 picks its distance encoding from it (T06 Rev 3).
+
+**Gate.** `npm run check:task -- T01`: PASS (typecheck 0 errors in T01's paths, 13 elsewhere;
+lint clean; 2 shader files, 0 findings; 6 test files, 97 tests).
+
 ## Decision log
 
 - 2026-12-04. Our own kit rather than a library: the build needs float multi-target passes,
@@ -171,3 +187,9 @@ Results, 2026-12-04:
   the app imports it.
 - 2026-12-04. The timer-query extension was present in Chromium on both back ends and absent
   in the Firefox build tried; there only `frameMs` is filled.
+- 2026-12-05 (rev 2). `FormatInfo.largest` rather than a test-only caps override or a new
+  fallback (packing a float into RGBA8): the kit does not know what a caller stores, so it
+  says what the format holds and the caller chooses an encoding. Forcing the no-float path in
+  a browser needs no kit change: hiding `EXT_color_buffer_float` and
+  `EXT_color_buffer_half_float` from `getExtension` in an init script is enough (done for T06
+  Rev 3).

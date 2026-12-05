@@ -6,7 +6,7 @@ import { type CameraState, type GfxCaps } from '../../../src/contracts/render';
 import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_RADIUS, type BodyMeta, type SimSnapshot } from '../../../src/contracts/sim';
 import { type Vec3 } from '../../../src/contracts/math';
 import { type BodyKind } from '../../../src/contracts/scene';
-import { type Caps, type Gfx, type Program, type Target, type TargetFormat, type TargetSpec } from '../../../src/gfx/index';
+import { resolveFormat, type Caps, type Gfx, type Program, type Target, type TargetFormat, type TargetSpec, type UniformValues } from '../../../src/gfx/index';
 
 export interface TestBody {
   readonly id: string;
@@ -52,13 +52,21 @@ export interface FakeGfx {
   frameMs: number;
   /** Call the listeners a restored context would call. */
   restore(): void;
+  /** Every `pass`, with a copy of the uniform values it was given. */
+  readonly passes: { readonly program: string; readonly target: string; readonly values: Record<string, unknown> }[];
+}
+
+/** Which float targets the stand-in GPU can draw into; a target asks for a format and gets what `resolveFormat` gives. */
+export interface FakeFloats {
+  readonly colorFloat32: boolean;
+  readonly colorFloat16: boolean;
 }
 
 /**
  * A kit that draws nothing. Targets are named after their formats and the order they were made
  * in ("rgba16f+r32f#0"), programs after the name they were given.
  */
-export function fakeGfx(width = 800, height = 600): FakeGfx {
+export function fakeGfx(width = 800, height = 600, floats: FakeFloats = { colorFloat32: true, colorFloat16: true }): FakeGfx {
   const log: string[] = [];
   const targets: FakeTarget[] = [];
   const pixels = new Map<string, Float32Array | Uint8Array>();
@@ -92,10 +100,12 @@ export function fakeGfx(width = 800, height = 600): FakeGfx {
       for (const listener of restoreListeners) listener();
     },
     gfx: null as unknown as Gfx,
+    passes: [],
   };
 
   const makeTarget = (spec: TargetSpec): FakeTarget => {
-    const formats: TargetFormat[] = spec.format === undefined ? ['rgba8'] : typeof spec.format === 'string' ? [spec.format] : [...spec.format];
+    const requested: TargetFormat[] = spec.format === undefined ? ['rgba8'] : typeof spec.format === 'string' ? [spec.format] : [...spec.format];
+    const formats = requested.map((f) => resolveFormat(f, floats));
     const target = {
       label: `${formats.join('+')}#${targets.length}`,
       framebuffer: {} as WebGLFramebuffer,
@@ -103,7 +113,7 @@ export function fakeGfx(width = 800, height = 600): FakeGfx {
       width: spec.width,
       height: spec.height,
       formats,
-      requested: formats,
+      requested,
       format: formats[0]!,
       filter: spec.filter ?? 'nearest',
       depthTexture: null,
@@ -125,7 +135,7 @@ export function fakeGfx(width = 800, height = 600): FakeGfx {
   const gfx = {
     canvas,
     gl,
-    caps: CAPS as Caps,
+    caps: { ...CAPS, ...floats } as Caps,
     get lost() {
       return fake.lost;
     },
@@ -156,7 +166,10 @@ export function fakeGfx(width = 800, height = 600): FakeGfx {
       if (spec?.depthTest) log.push('state depth');
     },
     drawFullscreen: () => void log.push('draw'),
-    pass: (program: Program, target: Target | null) => void log.push(`pass ${program.name} -> ${label(target)}`),
+    pass: (program: Program, target: Target | null, values?: UniformValues) => {
+      log.push(`pass ${program.name} -> ${label(target)}`);
+      fake.passes.push({ program: program.name, target: label(target), values: { ...values } });
+    },
     geometry: () => {
       throw new Error('not used');
     },

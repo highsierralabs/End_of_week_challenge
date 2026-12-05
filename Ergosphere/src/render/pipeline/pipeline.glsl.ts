@@ -34,7 +34,9 @@ float sceneDepth(float d) {
 }
 
 // A hit distance as the scene stage uses it: anything that is not a positive distance below
-// the sky's (a NaN, an infinity from a half-float target, zero) is the sky.
+// the sky's (a NaN, an infinity from a half-float target, zero) is the sky. Read
+// targets.lensDistance through it: the pipeline stores sky there as 0, which every target
+// format, the 8-bit fallback included, can hold.
 float lensDistanceSafe(float d) {
   return (d > 0.0 && d < LENS_SKY_DISTANCE) ? d : LENS_SKY_DISTANCE;
 }
@@ -65,14 +67,15 @@ precision highp int;
 
 /**
  * The lens stage's hit distance, taken to full size texel for texel (nearest: a distance may
- * not be blended across an edge) and cleaned.
+ * not be blended across an edge) and cleaned. Sky is stored as 0, not as LENS_SKY_DISTANCE:
+ * every target format holds 0, and `lensDistanceSafe(0)` is the sky, whereas a normalized 8-bit
+ * fallback target stores 1e30 as 1, a hit one render unit away. Twin of `encodeLensDistance`.
  */
 export const DISTANCE_FRAG = `${HEAD}
-#include <scenedepth>
-
 uniform highp sampler2D u_lensDistance;
-// 1 when the lens target can hold a distance (a float format), 0 when everything is sky.
-uniform float u_usable;
+// A stored distance at or above this is the sky (distanceSkyFrom in depth.ts): 1e30 with
+// 32-bit floats, 65504 with half floats, 0 when the lens target cannot hold a distance at all.
+uniform float u_skyFrom;
 in vec2 v_uv;
 out vec4 o_distance;
 
@@ -80,8 +83,8 @@ void main() {
   ivec2 size = textureSize(u_lensDistance, 0);
   ivec2 p = clamp(ivec2(v_uv * vec2(size)), ivec2(0), size - ivec2(1));
   float d = texelFetch(u_lensDistance, p, 0).r;
-  d = (u_usable > 0.5) ? lensDistanceSafe(d) : LENS_SKY_DISTANCE;
-  o_distance = vec4(d, 0.0, 0.0, 1.0);
+  // Comparisons only, so a NaN or an infinity becomes 0, the sky.
+  o_distance = vec4((d > 0.0 && d < u_skyFrom) ? d : 0.0, 0.0, 0.0, 1.0);
 }
 `;
 
@@ -94,7 +97,8 @@ export const COMPOSE_FRAG = `${HEAD}
 #include <hdrsafe>
 
 uniform highp sampler2D u_color;
-// The full-size distance DISTANCE_FRAG wrote: one texel per fragment.
+// The full-size distance DISTANCE_FRAG wrote: one texel per fragment, 0 for sky, which
+// lensDistanceSafe turns into LENS_SKY_DISTANCE.
 uniform highp sampler2D u_distance;
 in vec2 v_uv;
 out vec4 o_color;

@@ -22,10 +22,13 @@
 // already cleared to black and sky. Scene stage: the HDR target with the lens picture in it and
 // a depth buffer filled from the hit distance; draw with `gfx.state({ depthTest: true,
 // depthWrite: true })` and write `gl_FragDepth = sceneDepth(d)`. Post and overlay stages: the
-// tone-mapped 8-bit picture (the canvas, or a capture's target).
-export { createPipeline, lensJitter, type LayerStatus, type Pipeline, type PipelineOptions, type PipelineStats } from './pipeline';
+// tone-mapped 8-bit picture (the canvas, or a capture's target). A post layer that draws that
+// picture calls `markPresented(ctx)` after drawing; if none does, the pipeline draws a plain
+// copy. `targets.lensDistance` holds 0 for sky (every format holds 0, the 8-bit fallback too):
+// read it through `lensDistanceSafe`.
+export { createPipeline, lensJitter, markPresented, type LayerStatus, type Pipeline, type PipelineOptions, type PipelineStats } from './pipeline';
 export { GPU_AIM, GPU_HIGH, GPU_LOW, createAdaptive, isFixedTier, restScale, stepFloor, updateAdaptive, type AdaptiveAction, type AdaptiveState, type TimeSource } from './adaptive';
-export { HDR_MAX, LENS_SKY_DISTANCE, SCENE_DEPTH_NEAR, SCENE_DEPTH_OCTAVES, hdrSafe, lensDistanceSafe, sceneDepth } from './depth';
+export { HDR_MAX, LENS_SKY_DISTANCE, SCENE_DEPTH_NEAR, SCENE_DEPTH_OCTAVES, distanceSkyFrom, encodeLensDistance, hdrSafe, lensDistanceSafe, sceneDepth, type DistanceFormat } from './depth';
 export { VIEW_ZONE_M, chooseFrame, chooseLensSpheres, createFrame, holeInView, type MutableFrame } from './frame';
 export { HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK } from './pipeline.glsl';
 export { runPipelineSelfTest } from './selftest';

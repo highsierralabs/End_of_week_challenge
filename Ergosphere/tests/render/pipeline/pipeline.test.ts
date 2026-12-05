@@ -6,8 +6,8 @@ import { type CapturedFrame } from '../../../src/contracts/hook';
 import { TIER_BUDGET, type FrameContext, type RenderLayerDef, type Stage } from '../../../src/contracts/render';
 import { DEFAULT_VIEW } from '../../../src/contracts/scene';
 import { ShaderError, type Gfx } from '../../../src/gfx/index';
-import { ACCUM_FRAMES, LENS_SKY_DISTANCE, createPipeline, lensJitter } from '../../../src/render/pipeline/index';
-import { cameraAt, fakeGfx, snapshotOf, type FakeGfx, type TestBody } from './helpers';
+import { ACCUM_FRAMES, LENS_SKY_DISTANCE, createPipeline, lensJitter, markPresented } from '../../../src/render/pipeline/index';
+import { cameraAt, fakeGfx, snapshotOf, type FakeFloats, type FakeGfx, type TestBody } from './helpers';
 
 const bodies: TestBody[] = [
   { id: 'hole', kind: 'blackhole', pos: [0, 0, 0], mass: 10 },
@@ -53,8 +53,12 @@ const quiet = <T>(run: () => T): T => {
   }
 };
 
-function setUp(defs: (seen: Seen) => RenderLayerDef[], tier: 'phone' | 'laptop' | 'desktop' | 'ultra' = 'desktop'): { fake: FakeGfx; seen: Seen; errors: string[]; pipeline: ReturnType<typeof createPipeline> } {
-  const fake = fakeGfx();
+function setUp(
+  defs: (seen: Seen) => RenderLayerDef[],
+  tier: 'phone' | 'laptop' | 'desktop' | 'ultra' = 'desktop',
+  floats: FakeFloats = { colorFloat32: true, colorFloat16: true },
+): { fake: FakeGfx; seen: Seen; errors: string[]; pipeline: ReturnType<typeof createPipeline> } {
+  const fake = fakeGfx(800, 600, floats);
   const seen = newSeen();
   const errors: string[] = [];
   const pipeline = quiet(() => createPipeline(fake.gfx, defs(seen), { tier, onLayerError: (id) => errors.push(id), now: () => 0 }));
@@ -63,7 +67,7 @@ function setUp(defs: (seen: Seen) => RenderLayerDef[], tier: 'phone' | 'laptop' 
 
 const standard = (seen: Seen): RenderLayerDef[] => [
   layer(seen, 'overlay.rings', 'overlay', 5),
-  layer(seen, 'post.output', 'post', 900),
+  layer(seen, 'post.output', 'post', 900, markPresented),
   layer(seen, 'bodies', 'scene', 10),
   layer(seen, 'lens', 'lens', 0),
   layer(seen, 'post.bloom', 'post', 100),
@@ -82,7 +86,10 @@ describe('a frame', () => {
       layer(seen, 'lens', 'lens', 0, () => void fake.log.push('LAYER lens')),
       layer(seen, 'bodies', 'scene', 0, () => void fake.log.push('LAYER bodies')),
       layer(seen, 'bloom', 'post', 0, () => void fake.log.push('LAYER bloom')),
-      layer(seen, 'output', 'post', 1, () => void fake.log.push('LAYER output')),
+      layer(seen, 'output', 'post', 1, (ctx) => {
+        fake.log.push('LAYER output');
+        markPresented(ctx);
+      }),
       layer(seen, 'rings', 'overlay', 0, () => void fake.log.push('LAYER rings')),
     ]);
     pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016);
@@ -228,6 +235,87 @@ describe('a layer that throws', () => {
     const fine = setUp(standard);
     fine.pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016);
     expect(fine.fake.log.some((line) => line.startsWith('pass pipeline fallback'))).toBe(false);
+  });
+
+  it('when the layer that presents fails, the copy is drawn although the other post layers worked', () => {
+    // Bloom draws only into targets of its own and exposure draws nothing: both succeed, the screen would stay blank or stale.
+    let armed = true;
+    const { fake, seen, errors, pipeline } = setUp((s) => [
+      layer(s, 'post.bloom', 'post', 100),
+      layer(s, 'post.exposure', 'post', 200),
+      layer(s, 'post.output', 'post', 900, (ctx) => {
+        if (armed) throw new Error('boom');
+        markPresented(ctx);
+      }),
+      layer(s, 'overlay.rings', 'overlay', 0),
+    ]);
+    quiet(() => pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016));
+    expect(errors).toEqual(['post.output']);
+    expect(seen.draws).toEqual(['post.bloom', 'post.exposure', 'post.output', 'overlay.rings']);
+    const copies = (): string[] => fake.log.filter((line) => line.startsWith('pass pipeline fallback'));
+    expect(copies()).toEqual(['pass pipeline fallback -> canvas']);
+    // The copy is drawn after the post stage and before the overlays, so the diagrams stay on top.
+    const at = fake.log.indexOf('pass pipeline fallback -> canvas');
+    expect(fake.log.lastIndexOf('bind canvas', at)).toBeGreaterThan(-1);
+    // Switched off for good: every later frame gets the copy too.
+    armed = false;
+    pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016);
+    expect(copies()).toHaveLength(2);
+  });
+
+  it('a post layer that returns without presenting also gets the copy, and so does a capture', async () => {
+    let present = false;
+    const { fake, pipeline } = setUp((s) => [
+      layer(s, 'post.output', 'post', 900, (ctx) => {
+        if (present) markPresented(ctx);
+      }),
+    ]);
+    pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016);
+    expect(fake.log.filter((line) => line.startsWith('pass pipeline fallback'))).toEqual(['pass pipeline fallback -> canvas']);
+    await pipeline.capture(64, 32);
+    const capture = fake.targets.find((t) => t.format === 'rgba8')!.label;
+    expect(fake.log.filter((line) => line.startsWith('pass pipeline fallback'))).toEqual(['pass pipeline fallback -> canvas', `pass pipeline fallback -> ${capture}`]);
+    // Presented: no copy over it.
+    present = true;
+    pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016);
+    expect(fake.log.filter((line) => line.startsWith('pass pipeline fallback'))).toHaveLength(2);
+  });
+
+  it('markPresented does nothing to a context that did not come from a pipeline', () => {
+    const foreign = { width: 1 } as unknown as FrameContext;
+    markPresented(foreign);
+    expect(foreign).toEqual({ width: 1 });
+  });
+});
+
+describe('the hit distance on GPUs with and without float targets', () => {
+  const distancePass = (fake: FakeGfx): Record<string, unknown> => fake.passes.find((p) => p.program === 'pipeline distance')!.values;
+
+  it('keeps 32-bit distances up to the sky', () => {
+    const { fake, pipeline } = setUp(standard);
+    pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016);
+    expect(fake.targets.find((t) => t.formats.length === 2)!.formats).toEqual(['rgba16f', 'r32f']);
+    expect(distancePass(fake).u_skyFrom).toBe(LENS_SKY_DISTANCE);
+  });
+
+  it('with half floats only, reads anything from 65504 up as sky', () => {
+    const { fake, pipeline } = setUp(standard, 'desktop', { colorFloat32: false, colorFloat16: true });
+    pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016);
+    expect(fake.targets.find((t) => t.formats.length === 2)!.formats).toEqual(['rgba16f', 'r16f']);
+    // The largest finite IEEE 754 binary16 value: the lens stage's 1e30 is stored as that or as infinity.
+    expect(distancePass(fake).u_skyFrom).toBe(65504);
+  });
+
+  it('with no float targets, writes sky everywhere: 0, which an 8-bit target holds, not 1e30, which it stores as 1', () => {
+    const { fake, seen, pipeline } = setUp(standard, 'desktop', { colorFloat32: false, colorFloat16: false });
+    pipeline.render(snapshotOf(bodies), camera, DEFAULT_VIEW, 0.016);
+    const lens = fake.targets.find((t) => t.formats.length === 2)!;
+    const distance = fake.targets.find((t) => t.requested[0] === 'r32f' && t.formats.length === 1)!;
+    expect(lens.formats).toEqual(['rgba8', 'r8']);
+    expect(distance.formats).toEqual(['r8']);
+    expect(distancePass(fake).u_skyFrom).toBe(0);
+    expect(fake.passes.find((p) => p.program === 'pipeline distance')!.target).toBe(distance.label);
+    expect(seen.contexts.get('bodies')!.targets.lensDistance).toBe(distance.textures[0]);
   });
 });
 

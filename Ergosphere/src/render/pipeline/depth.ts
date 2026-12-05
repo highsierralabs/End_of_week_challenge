@@ -40,3 +40,30 @@ export function hdrSafe(x: number): number {
 export function lensDistanceSafe(d: number): number {
   return d > 0 && d < LENS_SKY_DISTANCE ? d : LENS_SKY_DISTANCE;
 }
+
+/** What the pipeline needs to know of a target format (the kit's `FormatInfo`). */
+export interface DistanceFormat {
+  readonly float: boolean;
+  /** The largest finite value it stores as written. */
+  readonly largest: number;
+}
+
+/**
+ * The stored hit distance at or above which the pipeline's distance pass reads "sky", given the
+ * format the lens target's distance attachment really got and the format of the full-size
+ * distance target. The pass writes 0 for sky, which every format holds and `lensDistanceSafe`
+ * reads as sky; a real distance passes only if both formats hold it.
+ *
+ * 0 (everything is sky) where either is not a float format: a normalized 8-bit target clamps
+ * the lens stage's 1e30 to 1, which would otherwise read as a hit one render unit away. The
+ * largest half float where either is 16-bit: 1e30 is then stored as 65504 or as infinity.
+ */
+export function distanceSkyFrom(lens: DistanceFormat, distance: DistanceFormat): number {
+  if (!lens.float || !distance.float) return 0;
+  return Math.min(LENS_SKY_DISTANCE, lens.largest, distance.largest);
+}
+
+/** The value the distance pass stores for a lens-stage texel: the distance, or 0 for sky. Twin of DISTANCE_FRAG's arithmetic. */
+export function encodeLensDistance(d: number, skyFrom: number): number {
+  return d > 0 && d < skyFrom ? d : 0;
+}

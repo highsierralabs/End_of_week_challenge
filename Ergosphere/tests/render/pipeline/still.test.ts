@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { QUALITY_TIERS, TIER_BUDGET } from '../../../src/contracts/render';
 import { DEFAULT_VIEW } from '../../../src/contracts/scene';
-import { HDR_MAX, LENS_SKY_DISTANCE, SCENE_DEPTH_NEAR, SCENE_DEPTH_OCTAVES, hdrSafe, lensDistanceSafe, sceneDepth } from '../../../src/render/pipeline/depth';
+import { HDR_MAX, LENS_SKY_DISTANCE, SCENE_DEPTH_NEAR, SCENE_DEPTH_OCTAVES, distanceSkyFrom, encodeLensDistance, hdrSafe, lensDistanceSafe, sceneDepth } from '../../../src/render/pipeline/depth';
+import { FORMATS } from '../../../src/gfx/formats';
 import { createFrame } from '../../../src/render/pipeline/frame';
 import { canvasSize, lensSide } from '../../../src/render/pipeline/sizes';
 import { ACCUM_FRAMES, StillTracker, jitterAt } from '../../../src/render/pipeline/still';
@@ -195,5 +196,41 @@ describe('hdrSafe and lensDistanceSafe', () => {
   it('treat anything that is not a positive distance below the sky as the sky', () => {
     for (const bad of [Number.NaN, Infinity, -Infinity, 0, -3, LENS_SKY_DISTANCE, 1e35]) expect(lensDistanceSafe(bad)).toBe(LENS_SKY_DISTANCE);
     expect(lensDistanceSafe(12.5)).toBe(12.5);
+  });
+});
+
+describe('the stored hit distance on every target format', () => {
+  // What an 8-bit normalized target stores for a value: clamped to 0..1, 256 steps.
+  const storeR8 = (x: number): number => Math.round(Math.min(1, Math.max(0, Number.isNaN(x) ? 0 : x)) * 255) / 255;
+
+  it('chooses the sky threshold from the formats the kit really gave', () => {
+    expect(distanceSkyFrom(FORMATS.r32f, FORMATS.r32f)).toBe(LENS_SKY_DISTANCE);
+    expect(distanceSkyFrom(FORMATS.r16f, FORMATS.r16f)).toBe(65504);
+    expect(distanceSkyFrom(FORMATS.r32f, FORMATS.r16f)).toBe(65504);
+    expect(distanceSkyFrom(FORMATS.r8, FORMATS.r8)).toBe(0);
+    expect(distanceSkyFrom(FORMATS.r32f, FORMATS.r8)).toBe(0);
+  });
+
+  it('stores sky as 0 and reads it back as sky, also through an 8-bit fallback (the defect: 1e30 came back as a hit at 1)', () => {
+    // The old encoding, for the record: the sentinel through an 8-bit target is a hit one render unit away.
+    expect(lensDistanceSafe(storeR8(LENS_SKY_DISTANCE))).toBe(1);
+    const skyFrom = distanceSkyFrom(FORMATS.r8, FORMATS.r8);
+    for (const lensValue of [storeR8(LENS_SKY_DISTANCE), storeR8(0.5), 0]) {
+      const stored = storeR8(encodeLensDistance(lensValue, skyFrom));
+      expect(stored).toBe(0);
+      expect(lensDistanceSafe(stored)).toBe(LENS_SKY_DISTANCE);
+      expect(sceneDepth(lensDistanceSafe(stored))).toBe(1);
+    }
+  });
+
+  it('keeps real distances and turns every kind of sky into 0 on float targets', () => {
+    for (const sky of [Number.NaN, Infinity, -Infinity, 0, -2, LENS_SKY_DISTANCE, 1e35]) expect(encodeLensDistance(sky, LENS_SKY_DISTANCE)).toBe(0);
+    expect(encodeLensDistance(12.5, LENS_SKY_DISTANCE)).toBe(12.5);
+    expect(encodeLensDistance(1e20, LENS_SKY_DISTANCE)).toBe(1e20);
+    // Half floats: the lens stage's 1e30 arrives as 65504 or as infinity, both sky; nearer hits stay.
+    expect(encodeLensDistance(65504, 65504)).toBe(0);
+    expect(encodeLensDistance(Infinity, 65504)).toBe(0);
+    expect(encodeLensDistance(30000, 65504)).toBe(30000);
+    expect(lensDistanceSafe(encodeLensDistance(30000, 65504))).toBe(30000);
   });
 });

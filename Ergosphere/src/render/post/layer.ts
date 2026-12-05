@@ -6,9 +6,11 @@
 // draws into the target the pipeline bound. The other two prepare what it reads (state.ts) and
 // draw into targets of their own or nowhere. So `post.output` must never bind a target, and
 // the other two may bind what they like, because the pipeline binds the stage's target again
-// before every layer.
+// before every layer. `post.output` calls `markPresented` once its picture is drawn; a frame in
+// which it does not (it threw, or was switched off) gets the pipeline's plain copy instead.
 import { type FrameContext, type RenderLayer, type RenderLayerDef } from '../../contracts/render';
 import { FORMATS, FULLSCREEN_VERT, type Gfx, type Target } from '../../gfx/index';
+import { markPresented } from '../pipeline/pipeline';
 import { HDR_SAFE_CHUNK } from '../pipeline/pipeline.glsl';
 import { bloomLevelCount, bloomSide } from './bloom';
 import { autoExposureStops, easeExposure, exposureFactor, meterLuminance } from './exposure';
@@ -195,6 +197,8 @@ function createOutput(gfx: Gfx): RenderLayer {
       uniforms.u_seed = ctx.dt > 0 ? state.frame & 0xffff : 0;
       gfx.uniforms(program, uniforms);
       gfx.drawFullscreen();
+      // Only now: anything above that throws leaves the frame to the pipeline's copy.
+      markPresented(ctx);
       state.frame++;
     },
     dispose(): void {

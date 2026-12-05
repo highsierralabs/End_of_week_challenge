@@ -35,7 +35,7 @@ import { type FluidTextures } from '../../contracts/sph';
 import { FORMATS, FULLSCREEN_VERT, GfxError, ShaderError, type Gfx, type Program, type Target } from '../../gfx/index';
 import { postControls } from '../post/state';
 import { createAdaptive, isFixedTier, restScale, updateAdaptive, type AdaptiveAction, type AdaptiveState, type TimeSource } from './adaptive';
-import { LENS_SKY_DISTANCE } from './depth';
+import { LENS_SKY_DISTANCE, distanceSkyFrom } from './depth';
 import { chooseFrame, chooseLensSpheres, createFrame } from './frame';
 import { ACCUMULATE_FRAG, COMPOSE_FRAG, DISTANCE_FRAG, FALLBACK_FRAG, HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK } from './pipeline.glsl';
 import { canvasSize, lensSide } from './sizes';
@@ -179,9 +179,25 @@ interface PipelineContext {
   gw: GwHistory | null;
   /** Sub-pixel shift of this frame's lens samples, in lens texels. */
   jitter: Float32Array;
+  /** Set by `markPresented` when a post layer has drawn the finished picture into the stage's target this frame. */
+  presented: boolean;
 }
 
 const NO_JITTER = new Float32Array(2);
+
+/**
+ * A post-stage layer calls this right after it has drawn the finished picture into the target
+ * the pipeline bound (the canvas or a capture's target). If no layer of the post stage does so
+ * in a frame, because the one that presents threw, was switched off or returned early, the
+ * pipeline puts a plain copy of the scene there instead, so the screen is never left blank or
+ * stale. Counting layers that returned without throwing is not enough: bloom draws only into
+ * targets of its own and exposure draws nothing. Does nothing for a context that did not come
+ * from this pipeline.
+ */
+export function markPresented(ctx: FrameContext): void {
+  const own = ctx as Partial<PipelineContext>;
+  if (own.presented !== undefined) own.presented = true;
+}
 
 /**
  * The sub-pixel shift the lens stage should give its sample positions this frame, in lens
@@ -317,11 +333,12 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
     fluid: null,
     gw: null,
     jitter: new Float32Array(2),
+    presented: false,
   };
   const context: FrameContext = ctx;
 
   // Uniform bags, made once and overwritten, so that a pass allocates nothing.
-  const uDistance = { u_lensDistance: null as WebGLTexture | null, u_usable: 1 };
+  const uDistance = { u_lensDistance: null as WebGLTexture | null, u_skyFrom: LENS_SKY_DISTANCE };
   const uCompose = { u_color: null as WebGLTexture | null, u_distance: null as WebGLTexture | null };
   const uAccumulate = { u_color: null as WebGLTexture | null, u_weight: 1 };
   const uFallback = { u_scene: null as WebGLTexture | null };
@@ -337,9 +354,8 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
 
   // ---- one frame --------------------------------------------------------------------------
 
-  const drawStage = (stage: Stage, target: Target | null, timing: boolean): number => {
+  const drawStage = (stage: Stage, target: Target | null, timing: boolean): void => {
     const list = byStage[stage];
-    let drawn = 0;
     for (let i = 0; i < list.length; i++) {
       const entry = list[i]!;
       if (!entry.enabled || !entry.layer) continue;
@@ -348,14 +364,12 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
       if (timing) gfx.timers.begin(entry.timer);
       try {
         entry.layer.draw(context);
-        drawn++;
       } catch (error) {
         fail(entry, error);
       } finally {
         if (timing) gfx.timers.end();
       }
     }
-    return drawn;
   };
 
   const tellSize = (width: number, height: number): void => {
@@ -489,7 +503,9 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
       // The distance is kept from the frame that was not shifted, so that edges hold still.
       if (!still || accumulated <= 1) {
         uDistance.u_lensDistance = lens.textures[1]!;
-        uDistance.u_usable = FORMATS[lens.formats[1]!].float ? 1 : 0;
+        // What the formats the kit really gave can hold: on a GPU without float targets both
+        // are normalized 8-bit, and the pass then writes 0 (sky) everywhere.
+        uDistance.u_skyFrom = distanceSkyFrom(FORMATS[lens.formats[1]!], FORMATS[distance.formats[0]!]);
         gfx.pass(distanceProgram, distance, uDistance);
       }
     }
@@ -504,7 +520,11 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
 
     // 3. Rasterized layers, 4. the picture, 5. diagrams on top of it.
     drawStage('scene', scene, timing);
-    if (drawStage('post', output, timing) === 0) {
+    // The copy runs whenever no post layer said it presented the picture, not only when none
+    // drew: bloom and exposure can succeed while the layer that presents has failed.
+    ctx.presented = false;
+    drawStage('post', output, timing);
+    if (!ctx.presented) {
       gfx.state();
       uFallback.u_scene = scene.textures[0]!;
       gfx.pass(fallbackProgram, output, uFallback);

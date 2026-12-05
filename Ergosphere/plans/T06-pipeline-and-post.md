@@ -12,7 +12,7 @@ owns:
   - dev/post.html
   - dev/post.ts
 depends: [T00, T01]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # T06 Frame pipeline and post-processing
@@ -266,6 +266,68 @@ spread 930 times its light.
   the reference is dark (mean level 1 of 255): if it should be brighter that is
   `SKY_FLUX_V0` (T05) or a default trim, not the meter.
 
+### Rev 3 (2026-12-05): the 8-bit fallback's sky, and a post stage that fails to present
+
+**Reported** by an independent code review (Codex), two defects; both reproduced before the fix.
+
+1. *Distance on a GPU without float targets.* The lens target's distance attachment and the
+   full-size distance target ask for R32F and fall back to normalized R8. The distance pass
+   wrote the sky as `LENS_SKY_DISTANCE` (1e30), which R8 clamps to 1, and the compose pass read
+   1 as a real hit one render unit away: everything the scene stage drew farther than that
+   failed its depth test against empty sky.
+2. *Post fallback suppressed.* The plain copy to the screen ran only when no post layer drew
+   without throwing. Bloom draws only into its own levels and exposure draws nothing, so with
+   `post.output` failing both still counted and the screen was left blank or stale.
+
+**Change.**
+
+- The distance pass stores **0 for sky** (every format holds 0; `lensDistanceSafe(0)` is the
+  sky) and a real distance only below `u_skyFrom` = `distanceSkyFrom(lensFormat,
+  distanceFormat)` (`depth.ts`): 1e30 with 32-bit floats, 65504 with half floats (where the
+  lens stage's 1e30 arrives as 65504 or infinity), 0 when either target is not a float format.
+  It replaces the `u_usable` switch. TypeScript twin of the arithmetic: `encodeLensDistance`.
+  The lens target is still cleared to, and T04 still writes, `LENS_SKY_DISTANCE`: no change
+  outside T06's and T01's paths was needed. Consumers checked: only COMPOSE_FRAG reads the
+  distance target; T16 (`bodies`), T23 (`gas`) and T26 (`gw`) include `scenedepth` only for
+  `sceneDepth` and never sample `targets.lensDistance`; T04's shader writes its attachment and
+  does not read it back.
+- `markPresented(ctx)` (exported from `index.ts`, like `lensJitter`): a post layer calls it
+  after it has drawn the finished picture into the stage's target; `post.output` calls it
+  after `drawFullscreen`. The pipeline resets the flag before the post stage and draws the
+  plain copy whenever it is still false. The contract has no field for it, so it lives on the
+  pipeline's own context object, as the jitter does.
+- T01 (`src/gfx/formats.ts`) gains `FormatInfo.largest`, which the pipeline reads instead of
+  hard-coding 65504; see T01's Rev 2.
+
+**Measured** (production build, `scripts/serve.mjs` on a port of its own, GPU Chromium on
+Direct3D 11, 1440x900; the float-target extensions hidden from the page by a Playwright init
+script, which the kit then reports as no float targets: lens target RGBA8 + R8 at 720x450). The
+"before" build is the same tree with HEAD's versions of the six changed source files. Scene:
+the solar system; camera at 4 and 40 body radii from each body (the frame's unit is then the
+body's radius); a 320x200 capture; mean of the brightest channel, of 255.
+
+| | Sun at 4 | Earth at 4 | Mars at 4 | Jupiter at 4 | Sun at 40 |
+|---|---|---|---|---|---|
+| float targets, before | 65.1 | 19.3 | 19.4 | 10.5 | 4.7 |
+| no float targets, before | 3.4 | 4.0 | 2.2 | 1.9 | 3.6 |
+| no float targets, after | 51.8 | 21.4 | 22.0 | 12.5 | 5.7 |
+| float targets, after | 65.1 | 18.2 | 16.0 | 9.8 | 4.6 |
+
+Before, with no float targets, every body was gone and only sky remained (about 2 to 4).
+After, the bodies are back; the remaining differences from the float rows are the 8-bit
+picture and the planets' motion between runs (simulation time differs). Mercury at 4 radii
+was 6.3 without float targets against 20.1 with them in the "after" runs; not looked into.
+
+With `post.output` made to throw (an init script that throws from `useProgram` for the program
+whose shader declares `u_bloomWeight`): `post.output` was switched off and reported in both
+builds; the screenshot before the fix shows the diagram overlays on black
+(`shots/t06r3-before-float-broken.png`), after it the sky, the Sun and Jupiter through the
+plain copy (`shots/t06r3-after-float-broken.png`). Not run on SwiftShader, and no real GPU
+without float targets was tried.
+
+**Gate.** `npm run check:task -- T06`: PASS (typecheck 0 errors in T06's paths, 13 elsewhere;
+lint clean; 3 shader files, 0 findings; 7 test files, 134 tests).
+
 ## Decision log
 
 - 2026-12-04. Overlays after tone mapping: a diagram line should have the colour the theme
@@ -356,3 +418,11 @@ spread 930 times its light.
   (probably another agent saving a file; not confirmed), so app measurements were made on
   builds in folders of their own
   (`npx vite build --outDir shots/<name>`, served with `scripts/serve.mjs`'s `startServer`).
+- 2026-12-05 (rev 3). The full-size distance target stores 0 for sky, not 1e30: 0 is the one
+  sentinel every fallback format (R8, R16F, R32F) holds exactly, and `lensDistanceSafe`
+  already read it as sky, so no reader changes. A stored distance counts only below the
+  smaller of 1e30 and the largest value both formats hold (`distanceSkyFrom`).
+- 2026-12-05 (rev 3). The plain copy runs when no post layer called `markPresented`, not when
+  none drew without throwing: success of a layer is not presentation (bloom and exposure never
+  touch the output). Opt-in by the presenting layer, because the pipeline knows no layer by
+  name and the contract has no field for it.

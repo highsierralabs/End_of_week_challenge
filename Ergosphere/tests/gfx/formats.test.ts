@@ -43,6 +43,18 @@ describe('FORMATS', () => {
   it('reads and writes float formats as floats and 8-bit formats as bytes', () => {
     for (const info of Object.values(FORMATS)) expect(info.type).toBe(info.float ? 0x1406 : 0x1401);
   });
+
+  it('says the largest value each format holds, so a sentinel can be chosen that survives a fallback', () => {
+    // IEEE 754-2008 binary16 and binary32 largest finite values; a normalized 8-bit channel holds 0 to 1.
+    expect(FORMATS.r16f.largest).toBe(65504);
+    expect(FORMATS.rgba16f.largest).toBe(65504);
+    expect(FORMATS.r32f.largest).toBe(Math.fround(3.4028234663852886e38));
+    expect(FORMATS.rgba32f.largest).toBe(FORMATS.r32f.largest);
+    expect(FORMATS.r8.largest).toBe(1);
+    expect(FORMATS.rgba8.largest).toBe(1);
+    // A distance sentinel of 1e30 fits only the 32-bit formats.
+    for (const info of Object.values(FORMATS)) expect(1e30 <= info.largest).toBe(info.bits === 32);
+  });
 });
 
 describe('resolveFilter', () => {
