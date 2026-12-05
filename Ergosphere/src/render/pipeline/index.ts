@@ -28,7 +28,7 @@
 // picture calls `markPresented(ctx)` after drawing; if none does, the pipeline draws a plain
 // copy. `targets.lensDistance` holds 0 for sky (every format holds 0, the 8-bit fallback too):
 // read it through `lensDistanceSafe`.
-export { createPipeline, lensJitter, markPresented, type LayerStatus, type Pipeline, type PipelineOptions, type PipelineStats } from './pipeline';
+export { createPipeline, lensJitter, markPresented, type CaptureOptions, type LayerStatus, type Pipeline, type PipelineOptions, type PipelineStats } from './pipeline';
 export { GPU_AIM, GPU_HIGH, GPU_LOW, createAdaptive, isFixedTier, restScale, stepFloor, updateAdaptive, type AdaptiveAction, type AdaptiveState, type TimeSource } from './adaptive';
 export { HDR_MAX, LENS_SKY_DISTANCE, SCENE_DEPTH_NEAR, SCENE_DEPTH_OCTAVES, distanceSkyFrom, encodeLensDistance, hdrSafe, lensDistanceSafe, sceneDepth, type DistanceFormat } from './depth';
 export { VIEW_ZONE_M, chooseFrame, chooseLensSpheres, createFrame, holeInView, type MutableFrame } from './frame';

@@ -588,3 +588,12 @@ that the full-size lookup from the cube alone left the phone's stars unchanged.
   choice and a quarter pixel is a fast lens (about f/1.4 with 4 micrometre pixels). With the
   ring at one pixel (weight 0.083) the haze would have been worse than before. The bloom's
   near field is the chain's blur, not the Airy rings; said in the note.
+
+## Rev 7 (2026-12-05, orchestrator, for T32)
+
+`capture(w, h, options)` can draw a window of a larger picture (`whole`, `x`, `y`, `maxSteps`,
+`lensScale`): the lens camera gets the window's field of view and a pixel-grid offset through
+`lensJitter`, the scene and overlay stages draw at the whole size through the viewport, and post
+sees the tile. `holdFrame()` freezes the frame so all tiles show one instant. Plain
+`capture(w, h)` is unchanged. Known gap: the gas layer rebinds the scene target and resets the
+viewport, so gas is misplaced in tiled photos until T23 restores it.

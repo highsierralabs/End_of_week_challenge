@@ -120,6 +120,22 @@ export interface PipelineStats {
   readonly frames: number;
 }
 
+/** What a capture may ask besides its size (Rev 6, for plan T32's tiled photos). */
+export interface CaptureOptions {
+  /**
+   * The whole picture this capture is a window of; the capture is `width` x `height` of it with
+   * its top-left corner at (`x`, `y`), counted from the whole picture's top-left corner. Left out,
+   * the capture is the whole picture.
+   */
+  readonly whole?: { readonly width: number; readonly height: number };
+  readonly x?: number;
+  readonly y?: number;
+  /** Ray-step cap of the lens stage for this capture; the tier's when left out. */
+  readonly maxSteps?: number;
+  /** Lens scale for this capture; the tier's best when left out. */
+  readonly lensScale?: number;
+}
+
 export interface Pipeline {
   /** Draw one frame to the canvas. `dt` is wall seconds since the previous frame. Nothing is drawn while the context is lost. */
   render(snapshot: SimSnapshot, camera: CameraState, view: ViewSettings, dt: number): void;
@@ -134,7 +150,15 @@ export interface Pipeline {
    * canvas and of the adaptive scale: the lens stage at the tier's best, no accumulation.
    * Rejects before the first `render`.
    */
-  capture(width: number, height: number): Promise<CapturedFrame>;
+  capture(width: number, height: number, options?: CaptureOptions): Promise<CapturedFrame>;
+  /** True: `capture` draws windows of a larger picture (`CaptureOptions.whole`). Rev 6. */
+  readonly canCaptureWindows: boolean;
+  /**
+   * Keep the frame drawn last (snapshot, camera, view) for every capture until the returned
+   * function is called, so that the tiles of one photo show one instant. Frames drawn to the
+   * canvas meanwhile are drawn as usual. Rev 6.
+   */
+  holdFrame(): () => void;
   stats(): PipelineStats;
   /**
    * Wait for every shader started so far, like `gfx.compile`, but never reject because one
@@ -328,6 +352,18 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
   let lastSnapshot: SimSnapshot | null = null;
   let lastCamera: CameraState | null = null;
   let lastView: ViewSettings | null = null;
+  /** Rev 6: the frame `holdFrame` keeps for captures, with the number of holders. */
+  let held: { snapshot: SimSnapshot; camera: CameraState; view: ViewSettings } | null = null;
+  let holders = 0;
+  /**
+   * Rev 6: while a capture draws a window of a larger picture, what each stage needs: the lens
+   * stage a camera with the window's narrower field of view and its pixel grid shifted to the
+   * window (`lensJitter`), the rasterized stages the whole picture's size and a viewport that puts
+   * the window on the target.
+   */
+  let win: { W: number; H: number; vx: number; vy: number; shiftX: number; shiftY: number; lensCamera: CameraState } | null = null;
+  let captureSteps: number | null = null;
+  let captureScale: number | null = null;
 
   const ctx: PipelineContext = {
     gfx,
@@ -381,11 +417,14 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
 
   const drawStage = (stage: Stage, target: Target | null, timing: boolean): void => {
     const list = byStage[stage];
+    // Rev 6: the rasterized stages draw the whole picture through a viewport that puts the window on the target.
+    const windowed = win !== null && (stage === 'scene' || stage === 'overlay');
     for (let i = 0; i < list.length; i++) {
       const entry = list[i]!;
       if (!entry.enabled || !entry.layer) continue;
       gfx.bind(target);
       gfx.state();
+      if (windowed) gl.viewport(win!.vx, win!.vy, win!.W, win!.H);
       if (timing) gfx.timers.begin(entry.timer);
       try {
         entry.layer.draw(context);
@@ -413,14 +452,16 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
   };
 
   const drawFrame = (output: Target | null, width: number, height: number, dt: number, mode: Mode): void => {
-    const snapshot = lastSnapshot!;
-    const camera = lastCamera!;
-    const view = lastView!;
+    const fromHeld = mode === 'capture' && held !== null;
+    const snapshot = fromHeld ? held!.snapshot : lastSnapshot!;
+    const camera = fromHeld ? held!.camera : lastCamera!;
+    const view = fromHeld ? held!.view : lastView!;
     const base = TIER_BUDGET[tier];
     const timing = mode === 'frame';
+    const w = mode === 'capture' ? win : null;
 
-    // What the frame is about.
-    chooseFrame(snapshot, camera, focus, width / height, frame);
+    // What the frame is about (Rev 6: a window is part of the whole picture's frame).
+    chooseFrame(snapshot, camera, focus, w ? w.W / w.H : width / height, frame);
     chooseLensSpheres(snapshot, base.farLimitM, ctx.lensSpheres);
 
     // Is it the same as the last one? Then the picture may refine.
@@ -443,8 +484,8 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
     let scale: number;
     let steps: number;
     if (mode === 'capture') {
-      scale = base.lensScaleMax;
-      steps = base.maxSteps;
+      scale = captureScale ?? base.lensScaleMax;
+      steps = captureSteps ?? base.maxSteps;
     } else if (heldScale !== null) {
       scale = heldScale;
       steps = base.maxSteps;
@@ -509,7 +550,14 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
       gl.clearBufferfv(gl.COLOR, 0, CLEAR_COLOR);
       gl.clearBufferfv(gl.COLOR, 1, CLEAR_DISTANCE);
       if (lens.textures.length > 2) gl.clearBufferfv(gl.COLOR, 2, CLEAR_SKY);
+      if (w) {
+        // Rev 6: the window's camera and the shift of its pixel grid, in lens texels.
+        ctx.camera = w.lensCamera;
+        ctx.jitter[0] = (w.shiftX * lensWidth) / width;
+        ctx.jitter[1] = (w.shiftY * lensHeight) / height;
+      }
       drawStage('lens', lens, timing);
+      ctx.camera = camera;
     }
 
     // 2. Its picture and hit distance into the scene target.
@@ -554,18 +602,24 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
     uCompose.u_skyDir = lens.textures[2] ?? null;
     uCompose.u_sky = ctx.sky ? ctx.sky.cube : null;
     uCompose.u_skyResolve[0] = skyOn ? 1 : 0;
-    uCompose.u_skyResolve[1] = skyMaxSpread(camera.fovY, lens.height);
+    uCompose.u_skyResolve[1] = skyMaxSpread(w ? w.lensCamera.fovY : camera.fovY, lens.height);
     // The shift of the frame whose directions are in the lens target: when the average is
-    // complete the lens stage is not drawn and the last frame's shift still holds.
-    uCompose.u_skyResolve[2] = ctx.jitter[0]!;
-    uCompose.u_skyResolve[3] = ctx.jitter[1]!;
+    // complete the lens stage is not drawn and the last frame's shift still holds. A window's
+    // shift moves its rays, not its texels: none here (Rev 6).
+    uCompose.u_skyResolve[2] = w ? 0 : ctx.jitter[0]!;
+    uCompose.u_skyResolve[3] = w ? 0 : ctx.jitter[1]!;
     uCompose.u_sharp = smaller ? 1 : 0;
     gfx.pass(composeProgram, scene, uCompose);
     gfx.state();
     if (timing) gfx.timers.end();
 
-    // 3. Rasterized layers, 4. the picture, 5. diagrams on top of it.
+    // 3. Rasterized layers, 4. the picture, 5. diagrams on top of it. Rev 6: in a window the
+    // rasterized stages see the whole picture's size (drawStage sets the viewport), the post
+    // stage the window's.
+    if (w) { ctx.width = w.W; ctx.height = w.H; }
     drawStage('scene', scene, timing);
+    ctx.width = width;
+    ctx.height = height;
     // The copy runs whenever no post layer said it presented the picture, not only when none
     // drew: bloom and exposure can succeed while the layer that presents has failed.
     ctx.presented = false;
@@ -575,7 +629,10 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
       uFallback.u_scene = scene.textures[0]!;
       gfx.pass(fallbackProgram, output, uFallback);
     }
+    if (w) { ctx.width = w.W; ctx.height = w.H; }
     drawStage('overlay', output, timing);
+    ctx.width = width;
+    ctx.height = height;
     gfx.bind(null);
     gfx.state();
   };
@@ -640,19 +697,65 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
       lastWasAdaptive = false;
     },
 
-    async capture(width, height) {
+    canCaptureWindows: true,
+
+    holdFrame() {
+      if (holders === 0 && lastSnapshot && lastCamera && lastView) held = { snapshot: lastSnapshot, camera: lastCamera, view: lastView };
+      holders++;
+      let done = false;
+      return () => {
+        if (done) return;
+        done = true;
+        if (--holders === 0) held = null;
+      };
+    },
+
+    async capture(width, height, options) {
       if (disposed) throw new GfxError('The pipeline has been disposed.');
       if (gfx.lost) throw new GfxError('The WebGL context is lost: nothing can be captured.');
-      if (!lastSnapshot || !lastCamera || !lastView) throw new GfxError('Nothing has been drawn yet: call render once before capture.');
-      if (!usable(lastSnapshot)) throw new GfxError('The last snapshot was handed back to the worker: call render again before capture.');
+      const snap = held?.snapshot ?? lastSnapshot;
+      if (!snap || !lastCamera || !lastView) throw new GfxError('Nothing has been drawn yet: call render once before capture.');
+      if (!usable(snap)) throw new GfxError('The last snapshot was handed back to the worker: call render again before capture.');
       const max = gfx.caps.maxTextureSize;
       const w = Math.max(1, Math.min(max, Math.floor(Number.isFinite(width) ? width : 1)));
       const h = Math.max(1, Math.min(max, Math.floor(Number.isFinite(height) ? height : 1)));
       if (!captureTarget) captureTarget = gfx.target({ width: w, height: h, format: 'rgba8' });
       else captureTarget.resize(w, h);
 
+      // Rev 6: a window of a larger picture. The whole picture's size bounds the viewport the
+      // rasterized stages draw through, so it may not pass the GPU's viewport limit.
+      const whole = options?.whole;
+      if (whole) {
+        const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
+        const W = Math.floor(whole.width);
+        const H = Math.floor(whole.height);
+        if (!(W >= 1 && H >= 1 && W <= dims[0]! && H <= dims[1]!)) throw new GfxError(`A picture of ${W} x ${H} is larger than this GPU can draw (${dims[0]} x ${dims[1]}).`);
+        const x = Math.floor(options?.x ?? 0);
+        const y = Math.floor(options?.y ?? 0);
+        const cam = held?.camera ?? lastCamera;
+        const t = Math.tan(Math.min(Math.max(cam.fovY, 1e-6), Math.PI - 1e-6) / 2);
+        const glY = H - (y + h);
+        win = {
+          W,
+          H,
+          vx: -x,
+          vy: -glY,
+          shiftX: x + w / 2 - W / 2,
+          shiftY: glY + h / 2 - H / 2,
+          lensCamera: { ...cam, fovY: 2 * Math.atan((t * h) / H) },
+        };
+      }
+      captureSteps = options?.maxSteps !== undefined && Number.isFinite(options.maxSteps) ? Math.max(1, Math.round(options.maxSteps)) : null;
+      captureScale = options?.lensScale !== undefined && Number.isFinite(options.lensScale) ? Math.min(1, Math.max(0.05, options.lensScale)) : null;
+
       // Everything GL happens now, in this task; only the copies out of the GPU are awaited.
-      drawFrame(captureTarget, w, h, 0, 'capture');
+      try {
+        drawFrame(captureTarget, w, h, 0, 'capture');
+      } finally {
+        win = null;
+        captureSteps = null;
+        captureScale = null;
+      }
       const picture = gfx.readPixelsAsync(captureTarget);
       const lensRaw = FORMATS[lens!.format].float ? gfx.readPixelsAsync(lens!) : null;
       const sceneRaw = FORMATS[scene!.format].float ? gfx.readPixelsAsync(scene!) : null;

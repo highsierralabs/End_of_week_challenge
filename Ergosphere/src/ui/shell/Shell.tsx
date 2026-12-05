@@ -26,12 +26,18 @@ import { ShellDialogs } from './Dialogs';
 import { isOpen } from './layout';
 import { lazyView } from './lazy';
 import { TimeBar } from './TimeBar';
+import { readEmbed } from '../../capture/embed';
 import { RigSwitch, ToolButtons, TopBar } from './TopBar';
 import './shell.css';
 
 // Rev 5 (backlog D6): the touch controls (plan T31) load after the first picture; they draw
 // nothing on a fine pointer anyway.
 const TouchControls = lazyView(() => import('../touch/index').then((m) => m.TouchControls));
+
+// Embed mode (plan T32, backlog E8): `?embed=1` shows the picture with only the scene's name and a
+// link back; its small view loads after the first picture.
+const EMBED = typeof location === 'undefined' ? null : readEmbed(location.search);
+const EmbedChrome = lazyView(() => import('../../capture/EmbedChrome').then((m) => m.EmbedChrome));
 
 // ---------------------------------------------------------------------------------------------
 // The boot screen.
@@ -415,6 +421,15 @@ function ShellView({ shell }: { readonly shell: ShellContext }) {
   const sheetFolded = sheet !== undefined && foldOf(sheet.id).folded;
   const offer = useTourOffer(shell, offerTour(prefs, shell.panels, layout, narrow, sheet !== undefined));
   const offerShown = offer.up && !sheet && !isOpen(layout, TOUR_PANEL_ID, narrow);
+
+  if (EMBED) {
+    return (
+      <>
+        <div class="eg-labels" aria-hidden="true" ref={labelHost} />
+        <EmbedChrome app={shell.app} options={EMBED} />
+      </>
+    );
+  }
 
   return (
     <>

@@ -378,3 +378,9 @@ Reported, not done (other owners' paths): `src/camera/index.ts` imports `rigs` f
   passes its hole first stays a point (src/sim/systems/tde/system.ts).
 - 2026-12-05 (Rev 5). The faint stars are fetched by the shell after the first picture with
   T05's own `fetchStars` and `addStars`, not by `loadSky`, which fetched them at once.
+
+## Rev 6 (2026-12-05, orchestrator, for T32)
+
+Boot calls `linkCapture({ canvas, gfx, pipeline, post })` so the photo panel can take tiled
+stills, and the shell reads `?embed=1` to show one scene with minimal chrome
+(`src/capture/EmbedChrome.tsx`, loaded lazily).

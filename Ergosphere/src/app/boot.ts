@@ -17,6 +17,7 @@ import { type SimSnapshot } from '../contracts/sim';
 import { type AppServices, type Tool } from '../contracts/ui';
 import { SIM_TIME_S, UNITS } from '../contracts/units';
 import { createCameraController, poseLookingAt } from '../camera/index';
+import { linkCapture } from '../capture/link';
 import { GfxError, createGfx, explainTier, readDevice, type Gfx, type TierPick } from '../gfx/index';
 import { setToolOverlayHost } from '../interact/overlay';
 import { BLACKBODY_CHUNK, DISK_CHUNK, DISK_SELF_TEST } from '../physics/disk/disk.glsl';
@@ -120,6 +121,8 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     },
   });
   const post = postControls(gfx);
+  // Photos and clips (plan T32) reach the picture through this link; their panel loads later.
+  linkCapture({ canvas, gfx, pipeline, post });
   // The gas (plan T22): a star a hole pulls apart becomes particles on the GPU. Rev 5 (backlog
   // D6): its code loads after the first picture, or before it when the scene being opened has a
   // star or a cloud. Until then the worker has not heard that a fluid exists and turns no star
