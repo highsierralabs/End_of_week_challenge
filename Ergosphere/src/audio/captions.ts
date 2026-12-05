@@ -39,18 +39,39 @@ export function aboutSeconds(s: number): string {
   return `about ${Math.round(s / 3600)} hours`;
 }
 
+/** Seconds of playing a scene's wave must stay below the hearing floor before it is called too weak (Rev 3). */
+export const WEAK_HOLD_S = 2;
+
+/** An amplification in words: "about 4.6 x 10^20 times". */
+export function gainWords(gain: number): string {
+  if (!(gain > 0) || !Number.isFinite(gain)) return 'by an unknown factor';
+  const p = Math.floor(Math.log10(gain));
+  let m = Math.round((gain / Math.pow(10, p)) * 10) / 10;
+  let e = p;
+  if (m >= 10) {
+    m /= 10;
+    e += 1;
+  }
+  return e < 3 ? `about ${Math.round(gain)} times` : `about ${m.toFixed(1)} x 10^${e} times`;
+}
+
 export class Captioner {
   private announcedShift: number | null = null;
   private pendingShift: number | null = null;
   private pendingSince = 0;
   private toldWeak = false;
   private lastShiftCaption = -1e9;
+  /** Rev 3: the loudest strain heard in this scene, and when the scene's playing began. */
+  private loudest = 0;
+  private playingSince: number | null = null;
 
   /** A new scene: tell again what is worth telling. */
   reset(): void {
     this.announcedShift = null;
     this.pendingShift = null;
     this.toldWeak = false;
+    this.loudest = 0;
+    this.playingSince = null;
   }
 
   /** The caption when sound comes on. */
@@ -61,14 +82,25 @@ export class Captioner {
     return parts.join(' ');
   }
 
-  /** A report from the engine at wall time `now` (seconds); returns a caption or null. */
+  /**
+   * A report from the engine at wall time `now` (seconds); returns a caption or null.
+   *
+   * Rev 3: "too weak to hear" speaks of the scene's wave, not of the moment. It is said only
+   * when nothing the scene sent in its first `WEAK_HOLD_S` of playing reached the hearing floor;
+   * before, the ringdown dying away after GW150914's merger (strain 6e-26 a moment after a peak
+   * of 1.7e-21 on the wave panel, same observer) set it off. The first pitch caption says by how
+   * much the strain is made louder.
+   */
   status(s: SoundStatus, warp: number, now: number): string | null {
     if (s.state !== 'playing') return null;
-    if (!this.toldWeak && s.strain > 0 && s.strain < STRAIN_FLOOR / 100) {
+    if (this.playingSince === null) this.playingSince = now;
+    if (s.strain > this.loudest && Number.isFinite(s.strain)) this.loudest = s.strain;
+    if (!this.toldWeak && this.loudest > 0 && this.loudest < STRAIN_FLOOR / 100 && now - this.playingSince >= WEAK_HOLD_S) {
       this.toldWeak = true;
-      return `Chirp: the waves here are far too weak to hear (strain about ${s.strain.toExponential(0)}), so it is nearly silent.`;
+      return `Chirp: the waves here are far too weak to hear (strain about ${this.loudest.toExponential(0)}), so it is nearly silent.`;
     }
-    if (s.heardHz <= 0) return null;
+    // Nothing to say about the pitch of a wave too weak to be heard.
+    if (s.heardHz <= 0 || this.loudest < STRAIN_FLOOR / 100) return null;
     const first = this.announcedShift === null;
     if (s.shift !== this.pendingShift) {
       this.pendingShift = s.shift;
@@ -80,7 +112,9 @@ export class Captioner {
       this.announcedShift = s.shift;
       this.lastShiftCaption = now;
       const heard = `heard at about ${Math.round(s.outHz)} Hz`;
-      return first ? `Chirp: ${shiftPhrase(s.shift, warp)}, ${heard}.` : `Chirp: now ${shiftPhrase(s.shift, warp)}, ${heard}.`;
+      if (!first) return `Chirp: now ${shiftPhrase(s.shift, warp)}, ${heard}.`;
+      const made = s.gain > 0 && s.strain > 0 ? ` Made audible: a strain of about ${s.strain.toExponential(0)}, amplified ${gainWords(s.gain)} before your volume.` : '';
+      return `Chirp: ${shiftPhrase(s.shift, warp)}, ${heard}.${made}`;
     }
     return null;
   }

@@ -44,16 +44,16 @@ function trackError(run: Rendered, warp: number, from: number, to: number): { wo
 }
 
 describe('choosing the pitch shift', () => {
-  it('leaves 15 Hz to 3 kHz alone and moves anything else into 30 Hz to 3 kHz by whole octaves', () => {
+  it('leaves 15 Hz to 3 kHz alone and moves anything else into 60 Hz to 3 kHz by whole octaves', () => {
     expect(chooseShift(30)).toBe(0);
     // GW150914 at warp 1 starts near 18 Hz: true pitch.
     expect(chooseShift(18)).toBe(0);
     expect(chooseShift(TRUE_LOW)).toBe(0);
-    expect(chooseShift(14)).toBe(2);
+    expect(chooseShift(14)).toBe(3);
     expect(chooseShift(3000)).toBe(0);
     expect(chooseShift(250)).toBe(0);
     // 1 mHz needs 2^15: 32.8 Hz.
-    expect(chooseShift(1e-3)).toBe(15);
+    expect(chooseShift(1e-3)).toBe(16);
     expect(chooseShift(25000)).toBe(-4);
     for (let e = -9; e <= 6; e += 0.37) {
       const f = Math.pow(10, e);
@@ -80,8 +80,8 @@ describe('the chirp, rendered', () => {
     const run = render({ strain: chirp, dt: DT, tStart: 0.8 / SIM_TIME_S, prefill: 2000, warp: 0.05, seconds: 7 });
     const e = trackError(run, 0.05, 0.3, 6.9);
     console.log(`warp 0.05: ${e.points} cycles compared, worst frequency error ${(100 * e.worst).toFixed(3)} percent, shifts ${[...e.shifts].join(',')}`);
-    // 60 Hz times 0.05 is 3 Hz: four octaves up lands it at 48 Hz.
-    expect(e.shifts).toEqual(new Set([4]));
+    // 60 Hz times 0.05 is 3 Hz: five octaves up lands it at 96 Hz (Rev 3: the band starts at 60 Hz).
+    expect(e.shifts).toEqual(new Set([5]));
     expect(e.points).toBeGreaterThan(300);
     expect(e.worst).toBeLessThan(0.01);
   });
@@ -94,7 +94,7 @@ describe('the chirp, rendered', () => {
     const z = upCrossings(run.left, FS);
     const measured = (FS * (z.length - 1)) / (z[z.length - 1]! - z[0]!);
     console.log(`1 mHz at warp 1: shift ${status.shift}, measured ${measured.toFixed(3)} Hz, expected ${(f * Math.pow(2, status.shift)).toFixed(3)} Hz, status says ${status.outHz.toFixed(3)} Hz`);
-    expect(status.shift).toBe(15);
+    expect(status.shift).toBe(16);
     expect(measured).toBeGreaterThanOrEqual(BAND_LOW);
     expect(measured).toBeLessThanOrEqual(BAND_HIGH);
     expect(Math.abs(measured / (f * Math.pow(2, status.shift)) - 1)).toBeLessThan(0.005);
@@ -210,14 +210,14 @@ describe('the engine is safe', () => {
       }
     }
     console.log(`polarisation handoff at x8: largest step ${worstRatio.toFixed(2)} times what the tone's own level makes (window at ${worstAt.toFixed(1)} s)`);
-    expect(run.shift[run.shift.length - 1]).toBe(3);
+    expect(run.shift[run.shift.length - 1]).toBe(4);
     expect(worstRatio).toBeLessThan(1.5);
   });
 });
 
 describe('the shift prefers the true pitch', () => {
   it('goes back to true pitch once a shifted wave rises into hearing', () => {
-    // A wave at 12 Hz at warp 1 is shifted up two octaves; when it has risen to 40 Hz it plays as it is.
+    // A wave at 12 Hz at warp 1 is shifted up three octaves (Rev 3: into 60 Hz and up); when it has risen to 40 Hz it plays as it is.
     const f0 = 12;
     const f1 = 40;
     const T = 3;
@@ -226,7 +226,7 @@ describe('the shift prefers the true pitch', () => {
     const early = run.shift[Math.floor((0.5 * FS) / 128)]!;
     const late = run.shift[run.shift.length - 1]!;
     console.log(`rising wave: shift ${early} at 0.5 s (about ${(f0 + ((f1 - f0) * 0.4) / T).toFixed(0)} Hz), ${late} at the end (${f1} Hz)`);
-    expect(early).toBe(2);
+    expect(early).toBe(3);
     expect(late).toBe(0);
   });
 });

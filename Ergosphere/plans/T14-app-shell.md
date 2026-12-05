@@ -217,6 +217,32 @@ Cross-cutting fixes collected from many builders' reports (the orchestrator's in
 - **First view.** On a first visit TON 618 opens 80 degrees from the spin axis at 72 M, with the
   spin pointing down in the picture so the disk's approaching side is on the right (`firstViewPose`).
 
+## Rev 4 (2026-12-05): visitor QA on phones
+
+- **A scene opened from a sheet closes it** (narrow layout). `AppServices.openScenario` and
+  `loadScene` close the sheet that is up (`sheetClearedByScene` in `src/app/guides.ts`), unless
+  it is a guided panel (tour, missions). Before, opening Sagittarius A* from the catalog on a
+  phone left the sheet over about 85 percent of the picture (all of it sideways) and no drag or
+  pinch reached the camera.
+- **A sheet never covers the top bar.** The shell sets `--sheet-max` on the root to the lesser
+  of the kit's 72dvh and the room between the top bar's foot and the bars (915 by 412: the
+  sheet now starts at the top bar's foot, 62 px, where it covered it).
+- **The scene's name has a row of its own** below 600 px, wrapping to two lines before it is
+  cut ("TO..." for TON 618 before); the full name is the heading's text and title.
+- **The tour's offer is made once, ever.** It is recorded as made when it shows, and stays up
+  until answered or until another scene opens (it came back in every scene).
+- **The camera's notice** (`camera.notice`, src/camera) is said through the caption.
+- Checks: `npm run check:task -- T14` PASS (8 files, 112 tests; three new for
+  `sheetClearedByScene`). Verified in the production build (`npm run build -- --outDir shots/qa3/dist`, served on port 5314 with `ERGOSPHERE_DIST=shots/qa3/dist node scripts/serve.mjs 5314`; the script ignores a folder argument), Chromium with touch at 412 by 915 and 915 by 412
+  (`shots/qa3/phone.mjs`): after Open on Sagittarius A* the sheet is gone (`layout.sheet`
+  null), a one-finger drag turned the camera and a pinch moved it from 4.1e8 to 1.2e8 (portrait)
+  and 1.7e8 to 5.5e7 (landscape); title "TON 618" 60 px wide, not cut; the offer seen once, not
+  after the next two scenes; no page error. Screenshots `shots/qa3/qa3-phone-after-*.png` and
+  `before-16-*.png` looked at.
+- Reported, not done: stars on the phone tier are smudges because the lens pass samples the sky
+  cube at the lens target's scale (0.5 here) and the picture is upscaled (T04/T06, see the
+  orchestrator report).
+
 ## Decision log
 
 - 2026-12-04. Panels float over a full-window canvas rather than shrinking it: the picture is
@@ -291,3 +317,7 @@ Cross-cutting fixes collected from many builders' reports (the orchestrator's in
 - 2026-12-05 (Rev 3). The approaching side cannot be put on the right by azimuth: with the spin up it is on the left from every azimuth and both sides of the disk (measured, left third twice as bright as the right). The first view turns the picture so the spin points down, seen from 10 degrees on the far side of the disk, which looks like the usual view from above.
 - 2026-12-05 (Rev 3). The top bar's sound button is left out on a narrow window: the Sound panel's tab is in the tab bar, and with it the scene's name had no room at 412 px.
 - 2026-12-05 (Rev 3). A folded narrow sheet leaves the fixed layer for the foot's flow; fixed, it covered the camera switch.
+- 2026-12-05 (Rev 4). Close, not fold, the sheet a scene was opened from: the visitor opened it to see the scene, and the tab brings the sheet back in one tap.
+- 2026-12-05 (Rev 4). Guided panels keep their sheet when they open scenes: their card is what the scene is opened for.
+- 2026-12-05 (Rev 4). The sheet height is capped from measured boxes (top bar, bars) on the root, not in the kit: the kit is T12's and knows nothing of a top bar.
+- 2026-12-05 (Rev 4). The tour offer is recorded as made when shown, not when answered: an unanswered offer came back in every scene.

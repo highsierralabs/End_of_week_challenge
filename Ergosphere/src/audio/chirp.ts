@@ -34,8 +34,13 @@ import { type ChirpState } from './protocol';
 /** Samples the ring holds: four times the wave history's 4,096. */
 export const RING = 16384;
 const MASK = RING - 1;
-/** The band a shifted wave is brought into, hertz (plan T28). */
-export const BAND_LOW = 30;
+/**
+ * The band a shifted wave is brought into, hertz (plan T28). Rev 3: from 60 Hz, was 30. GW150914
+ * at the scene's warp of 0.02 landed at 51 Hz, where small speakers give almost nothing and the
+ * ear needs about 10 dB more than at 100 Hz to hear it as loud (equal-loudness contours, ISO 226);
+ * it now lands at about 100 Hz.
+ */
+export const BAND_LOW = 60;
 export const BAND_HIGH = 3000;
 /**
  * A wave heard at or above this plays as it is, unshifted (plan T28 Rev 1): GW150914 at warp 1
@@ -44,10 +49,11 @@ export const BAND_HIGH = 3000;
  */
 export const TRUE_LOW = 15;
 /** A shift is kept while its output stays inside this wider band (hysteresis); a true pitch down to KEEP_TRUE_LOW. */
-export const KEEP_LOW = 21;
+export const KEEP_LOW = 42;
 export const KEEP_TRUE_LOW = 10;
 export const KEEP_HIGH = 4200;
-/** A shifted wave returns to its true pitch once that lies between BAND_LOW and this. */
+/** A shifted wave returns to its true pitch once that lies between RETURN_LOW and this. */
+export const RETURN_LOW = 30;
 export const RETURN_HIGH = 2500;
 /** Shortest time between two changes of the shift, seconds. */
 const SHIFT_MIN_S = 0.4;
@@ -219,6 +225,14 @@ export class ChirpPlayer {
   private readonly releaseA: number;
   private gain = 0;
   private readonly gainA: number;
+  /**
+   * Rev 3: what a unit of strain becomes in the output, before the mix level and the volume:
+   * the loudness reference's gain, `TARGET / peakRef`. The status reports it, so the caption can
+   * say by how much the wave was made louder to be heard.
+   */
+  get amplification(): number {
+    return this.primedLevel ? TARGET / this.peakRef : 0;
+  }
   private readonly lagUpA: number;
 
   /** For the status: the dominant amplitude of the last block, the frequency in hertz before the shift. */
@@ -518,7 +532,7 @@ export class ChirpPlayer {
     const low = this.shift === 0 ? KEEP_TRUE_LOW : KEEP_LOW;
     // The true pitch is preferred: a shifted wave goes back to its own pitch once that is well
     // inside hearing (a first choice made while the simulation was slow to start is undone).
-    const backHome = this.shift !== 0 && f >= BAND_LOW && f <= RETURN_HIGH;
+    const backHome = this.shift !== 0 && f >= RETURN_LOW && f <= RETURN_HIGH;
     if ((backHome || out < low || out > KEEP_HIGH) && this.sinceShift >= SHIFT_MIN_S) {
       const next = chooseShift(f);
       if (next !== this.shift) {

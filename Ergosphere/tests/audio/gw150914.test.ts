@@ -129,11 +129,11 @@ describe('GW150914', () => {
     expect(worst).toBeLessThan(0.15);
   });
 
-  it('at the scenario\'s warp 0.02 is raised 2^7 times and its loudness follows the wave without a burst', () => {
+  it('at the scenario\'s warp 0.02 is raised 2^8 times and its loudness follows the wave without a burst', () => {
     // 56 s of wall time: the inspiral, the hand-over to the merger model, the peak.
     const p = play(0.02, 56);
     const start = p.shift.findIndex((s, i) => s !== 0 && p.tRead[i]! > 0);
-    // 18 Hz at the start (nine orbits a second, the scenario's text) times 0.02 is 0.36 Hz: seven octaves up is 46 Hz.
+    // 18 Hz at the start (nine orbits a second, the scenario's text) times 0.02 is 0.36 Hz: eight octaves up is 92 Hz (Rev 3: the band starts at 60 Hz).
     const shifts = new Set(p.shift.slice(start));
     // The loudest sample in each 50 ms of audio, once the chirp has started; neighbours compared.
     const peaks: number[] = [];
@@ -157,9 +157,9 @@ describe('GW150914', () => {
     }
     console.log(`GW150914 at warp 0.02: ${cyc.length} cycles in the last 4 s before the peak, ${cyc[0]!.f.toFixed(0)} Hz to ${cyc[cyc.length - 1]!.f.toFixed(0)} Hz, largest cycle-to-cycle wobble ${(100 * jitter).toFixed(1)} percent`);
     console.log(`GW150914 at warp 0.02: shifts ${[...shifts].join(',')}; ${peaks.length} windows of 50 ms, loudness ${Math.min(...peaks).toFixed(3)} to ${Math.max(...peaks).toFixed(3)}, largest change between neighbours ${(100 * worstJump).toFixed(1)} percent`);
-    expect(shifts).toEqual(new Set([7]));
+    expect(shifts).toEqual(new Set([8]));
     // Stated tolerance: the pitch wobbles less than 8 percent from cycle to cycle even where the
-    // sweep is fastest (each small error in the wave's phase is multiplied by 2^7 here).
+    // sweep is fastest (each small error in the wave's phase is multiplied by 2^8 here).
     expect(jitter).toBeLessThan(0.08);
     expect(peaks.length).toBeGreaterThan(500);
     // A chirp rises slowly here (seconds per octave); a burst or a dropout would be a jump.

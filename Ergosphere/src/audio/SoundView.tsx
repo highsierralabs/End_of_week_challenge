@@ -8,7 +8,7 @@
 // await. Every number shown here is also captioned when it changes (captions.ts).
 import { type AppServices } from '../contracts/ui';
 import { Button, DataList, DataRow, IconButton, PanelSection, Slider, Toggle, useReadable } from '../ui/kit/index';
-import { shiftPhrase } from './captions';
+import { gainWords, shiftPhrase } from './captions';
 import { soundFor, type SoundView } from './controller';
 import './sound.css';
 
@@ -59,6 +59,7 @@ export function SoundControls({ app }: { readonly app: AppServices }) {
           <DataRow label="Pitch" value={playing && s && s.heardHz > 0 ? shiftPhrase(s.shift, v.warp) : 'none'} />
           <DataRow label="Frequency heard" value={playing && s ? hz(s.outHz) : 'none'} />
           <DataRow label="The wave's own" value={playing && s && v.warp > 0 ? hz(s.heardHz / v.warp) : 'none'} note="true frequency" />
+          <DataRow label="Made louder" value={playing && s && s.gain > 0 ? gainWords(s.gain) : 'none'} note="the strain, before your volume" />
         </DataList>
       </PanelSection>
       <p class="au-note">

@@ -10,8 +10,12 @@
 import { GW_STRIDE, type GwHistory } from '../../contracts/gw';
 import { traceFreeNorm } from './field';
 
-/** Grid cells from the source to the edge of the grid along each axis. */
-export const GRID_HALF_CELLS = 10;
+/**
+ * Grid cells from the source to the edge of the grid (Rev 3: 6, was 10). At a quarter wavelength
+ * a cell, the grid reaches one and a half wavelengths out: three crests of the ripple in view,
+ * and the camera, usually a wavelength or two away, outside the grid rather than inside it.
+ */
+export const GRID_HALF_CELLS = 6;
 /** Grid spacing as a fraction of the wavelength: four cells to a wave, so a crest and a trough each cover two. */
 export const SPACING_PER_WAVELENGTH = 0.25;
 /**

@@ -136,6 +136,25 @@ between. `check:task -- T29`: 29 tests pass.
 
 *Note, 2026-12-05 (by T18 Rev 2's builder, on the orchestrator's brief):* `TOUR_DISK.displayKelvin` in `src/tour/scenes.ts` now imports `DISPLAY_KELVIN.supermassive` (8,000 K) from `src/scenarios/known.ts` instead of a literal 5,500 K, which the scenario owner had replaced; no other line of T29 changed; `check:task -- T29` PASS, 29 tests.
 
+### Rev 3: captions that match the scene (2026-12-05)
+
+- A stop may have `live`, a line under the caption read from the app every 250 ms
+  (`src/tour/live.ts`): the star's state from the fluid through T23's `massBudget` (the
+  numbers the disruption panel shows), and the merger's from T27's `liveNumbers` and the
+  merger payload. On `torn`, `whole`, `inspiral`, `chirp`, `remnant` and `kick`.
+- `torn` now says "is falling past ... It will come apart" (it said "It comes apart" while the
+  panel showed 96 percent still a star). `kick` says "when they merge".
+- Two claims had gone stale under other plans' changes and were brought back in line: GW150914
+  runs at warp 0.05 now, "20 times slower" (was 50); the superkick's caption says 3,300 km/s
+  (was 3,200). The stops test checks both against the scenarios.
+- Walked in the real app (`shots/qa3/tour.mjs`, 1440 by 900): torn: "coming apart, about 75
+  percent still a star", then "torn apart, about 52 percent bound, 43 to 47 leaving"; whole:
+  "crossed the horizon whole" (blank for the first 6 s before this fix: the encounter is not
+  reported until the star is near, now "still whole, on its way in"); inspiral: an estimate
+  counting down, then the model's; chirp and remnant: about 63 Suns, about 0.68; kick: still two
+  holes after 10 s. The other stops' captions are unchanged and were not re-checked by eye.
+- Checks: `npm run check:task -- T29` PASS (4 files, 34 tests; `tests/tour/live.test.ts` new).
+
 ## Progress
 
 - [x] Engine with requirements and restore
@@ -186,3 +205,4 @@ between. `check:task -- T29`: 29 tests pass.
 - 2026-12-05. The visitor's pause and requested warp are kept with their scene, read when `start`
   is called, and set after the load in `returnToSaved`: the store's load leaves time alone, so
   the last stop's would stand (review; Rev 2).
+- 2026-12-05 (Rev 3). A live line under the caption rather than a caption that waits: the set piece goes on while the visitor reads, and the line follows it.

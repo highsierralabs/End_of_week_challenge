@@ -161,12 +161,29 @@ function Hint({ shell }: { readonly shell: ShellContext }) {
 
 /**
  * The offer of the tour (when: `offerTour` in src/app/guides.ts). Made once the hint is out of
- * the way, and until the visitor answers it either way; the answer is kept, so it is never made
- * again. The top bar's Tour button stays.
+ * the way. Rev 4: it is made once, ever. The moment it shows, the prefs record it as made, and
+ * it stays up only until the visitor answers it or opens another scene (before, an unanswered
+ * offer came back in every scene). The top bar's Tour button stays.
  */
-function TourOffer({ shell }: { readonly shell: ShellContext }) {
-  const take = (): void => {
+function useTourOffer(shell: ShellContext, wanted: boolean): { readonly up: boolean; readonly done: () => void } {
+  const [up, setUp] = useState(false);
+  const scene = useReadable(shell.store.loaded);
+  const shownIn = useRef<unknown>(null);
+  useEffect(() => {
+    if (!wanted || up) return;
+    shownIn.current = scene;
+    setUp(true);
     shell.setPrefs({ tourOffered: true });
+  }, [wanted, up, scene, shell]);
+  useEffect(() => {
+    if (up && scene !== shownIn.current) setUp(false);
+  }, [up, scene]);
+  return { up, done: () => setUp(false) };
+}
+
+function TourOffer({ shell, done }: { readonly shell: ShellContext; readonly done: () => void }) {
+  const take = (): void => {
+    done();
     shell.panel({ type: 'open', id: TOUR_PANEL_ID });
   };
   return (
@@ -175,7 +192,7 @@ function TourOffer({ shell }: { readonly shell: ShellContext }) {
       <p class="eg-offer__text">A short guided tour shows you around, a step at a time.</p>
       <div class="eg-offer__actions">
         <Button variant="primary" icon="play" onClick={take}>Take the tour</Button>
-        <Button variant="quiet" onClick={() => shell.setPrefs({ tourOffered: true })}>No thanks</Button>
+        <Button variant="quiet" onClick={done}>No thanks</Button>
       </div>
     </aside>
   );
@@ -318,8 +335,20 @@ function useBarsHeight(shell: ShellContext): (el: HTMLElement | null) => void {
     // From the top of the bars to the foot of the window: their height and whatever is under them.
     const height = Math.max(0, Math.ceil(window.innerHeight - el.getBoundingClientRect().top));
     // On a wide window nothing is a sheet.
-    root.style.setProperty('--sheet-bottom', shell.narrow.peek() ? `${height}px` : '0px');
+    const narrow = shell.narrow.peek();
+    root.style.setProperty('--sheet-bottom', narrow ? `${height}px` : '0px');
     root.style.setProperty('--toast-bottom', `calc(${height}px + var(--sp-4))`);
+    // Rev 4: a sheet never covers the top bar. Its tallest is the kit's (72 percent of the window)
+    // or the room between the top bar's foot and the bars, whichever is less: a phone held
+    // sideways, 412 px tall, has about 240 px for it, and the scene's name and the undo, share and
+    // help buttons stay in reach.
+    const top = document.querySelector('.eg-top');
+    if (narrow && top) {
+      const room = Math.max(0, Math.floor(window.innerHeight - height - top.getBoundingClientRect().bottom));
+      root.style.setProperty('--sheet-max', `min(72dvh, ${room}px)`);
+    } else {
+      root.style.removeProperty('--sheet-max');
+    }
   }, [shell]);
   useEffect(() => () => observer.current?.disconnect(), []);
   // The sheet's foot depends on the layout as well as on the bars' height.
@@ -333,6 +362,8 @@ function useBarsHeight(shell: ShellContext): (el: HTMLElement | null) => void {
     observer.current = new ResizeObserver(write);
     observer.current.observe(el);
     observer.current.observe(document.documentElement);
+    const top = document.querySelector('.eg-top');
+    if (top) observer.current.observe(top);
     write();
   }, [write]);
 }
@@ -378,6 +409,8 @@ function ShellView({ shell }: { readonly shell: ShellContext }) {
   const bottomTabs = narrow ? docked : docked.filter((p) => p.dock === 'bottom');
   const foldOf = useFolds();
   const sheetFolded = sheet !== undefined && foldOf(sheet.id).folded;
+  const offer = useTourOffer(shell, offerTour(prefs, shell.panels, layout, narrow, sheet !== undefined));
+  const offerShown = offer.up && !sheet && !isOpen(layout, TOUR_PANEL_ID, narrow);
 
   return (
     <>
@@ -392,7 +425,7 @@ function ShellView({ shell }: { readonly shell: ShellContext }) {
           {!narrow && <ToolPalette shell={shell} narrow={false} />}
           <span class="eg-mid__fill" />
           {!prefs.hintSeen && !sheet && <Hint shell={shell} />}
-          {offerTour(prefs, shell.panels, layout, narrow, sheet !== undefined) && <TourOffer shell={shell} />}
+          {offerShown && <TourOffer shell={shell} done={offer.done} />}
         </div>
         {!narrow && <Side shell={shell} side="right" />}
         <footer class="eg-bottom">

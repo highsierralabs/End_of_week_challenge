@@ -190,6 +190,27 @@ from `src/audio/SoundView`.
 - **Controller API for the shell's Waves switch:** `on`, `status` and `shiftFactor` readables
   beside `view` (Interfaces above).
 
+### Rev 3: loud enough, and honest about it (2026-12-05)
+
+- **Which was wrong.** The sound and the panel use the same observer (`app.observer`) and the
+  same `strainAt`. The caption "far too weak to hear (strain about 8e-26)" was said after the
+  merger, as the ringdown died away, while the panel showed the scene's peak (6.4e-22). "Too
+  weak" now speaks of the scene: only when nothing it sent in its first 2 s of playing
+  (`WEAK_HOLD_S`) reached a hundredth of `STRAIN_FLOOR`, and no pitch caption for such a wave.
+- **Gain stated.** `SoundStatus.gain` is what the chirp multiplies the strain by before the
+  volume (`TARGET / peakRef` times the mix level); the first pitch caption says "Made audible: a
+  strain of about 5e-22, amplified about 5.3 x 10^20 times before your volume", and the panel
+  has a "Made louder" row.
+- **Audible.** A shifted wave is brought into 60 Hz to 3 kHz (`BAND_LOW` was 30; `KEEP_LOW` 42,
+  was 21; a shifted wave still returns to true pitch from 30 Hz, `RETURN_LOW`). GW150914 at its
+  warp now sounds at about 100 Hz, not 47 to 51.
+- Measured: `tests/audio/loudness.test.ts`, GW150914-like 5e-22 at 20 Hz, warp 0.02: output RMS
+  0.176, -27.3 dBFS at the default volume, gain 5.0e20, heard at 102 Hz. Real app
+  (`shots/qa3/sound.mjs`): captions 5e-22 at the start (panel 4.7e-22), heard at about 103 Hz,
+  no "too weak" after the merger. Before, the same run said "too weak (6e-26)" at 1,130 ms.
+- Checks: `npm run check:task -- T28` PASS (10 files, 58 tests); the shift tests moved one
+  octave up with the band.
+
 ## Decision log
 
 - 2026-12-04. The chirp is the computed strain itself, resampled, never a synthesized
@@ -230,3 +251,5 @@ from `src/audio/SoundView`.
   and the slow test holds its figure within 2 bytes a block of the engine's own (Rev 2).
 - 2026-12-05. `shiftFactor` is null, not 1, while no chirp sounds, so the shell can tell "true
   pitch" from "nothing playing" (Rev 2).
+- 2026-12-05 (Rev 3). "Too weak to hear" judges the scene's loudest wave, not the moment: a merger's ringdown always dies away.
+- 2026-12-05 (Rev 3). Raise the band's floor to 60 Hz rather than the level: below about 60 Hz small speakers give almost nothing, and the level already has headroom for the merger's peak.

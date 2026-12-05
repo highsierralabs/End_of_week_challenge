@@ -69,6 +69,11 @@ export interface SoundStatus {
   readonly level: number;
   /** Amplitude of the strain being played now (dimensionless). */
   readonly strain: number;
+  /**
+   * Rev 3: what the chirp multiplies the strain by to make it heard, before the volume control:
+   * output amplitude (1 is full scale) per unit of strain. 0 before the loudness is set.
+   */
+  readonly gain: number;
   readonly state: ChirpState;
 }
 

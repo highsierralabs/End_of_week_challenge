@@ -284,3 +284,13 @@ export function gwFlux(tex: GwTexture, now: number, perUnit: number, cx: number,
   gwTT(fd1, cx / r, cy / r, cz / r, ftt);
   return 4 * Math.min(w0, w1) * squareNorm6(ftt);
 }
+
+/**
+ * The packed texels as the kit takes them (Rev 3): exactly `cols x rows` RGBA texels. The buffer
+ * is kept between histories and only grows, so after a long history it is longer than a shorter
+ * one needs, and the kit refuses any other length.
+ */
+export function packedTexels(tex: GwTexture): Float32Array {
+  const n = tex.cols * tex.rows * 4;
+  return tex.data.length === n ? tex.data : tex.data.subarray(0, n);
+}

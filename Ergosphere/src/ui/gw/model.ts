@@ -12,7 +12,7 @@ import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_VEL, type SimSnapshot } from '../..
 import { C_M_S, L_SUN_W, SIM_LENGTH_M, SIM_MASS_KG, SIM_TIME_S } from '../../contracts/units';
 import { type KnownHole, type Measured } from '../../data/types';
 import { elementsFromState, orbitalPeriod } from '../../physics/orbits/kepler';
-import { mergerTime } from '../../physics/orbits/peters';
+import { mergerTime, mergerTimeCircular } from '../../physics/orbits/peters';
 import { type GwExtra, isGwExtra, GW_SYSTEM_ID } from '../../sim/systems/gw/wire';
 import { type MergerExtra, type MergerSummary, MERGER_ID, isMergerExtra } from '../../sim/systems/merger/wire';
 
@@ -178,6 +178,41 @@ export interface LiveNumbers {
   readonly tPeak: number | null;
 }
 
+/**
+ * Sim time to the merger of a bound pair of holes, by Peters (1964). A near-circular orbit
+ * (e below `CIRCULAR_E`) is timed at its angular rate, |r x v| / r^2, through the Kepler
+ * separation of that rate, (M / omega^2)^(1/3): Peters' circular time is then
+ * (5/256) M / eta (M omega)^(-8/3), the leading-order chirp the merger model continues (plan
+ * T24). An eccentric orbit keeps Peters' eccentric time at its osculating semi-major axis `a`.
+ */
+export function frequencyMergerTime(pair: Pair, a: number, e: number): number {
+  const M = pair.m1 + pair.m2;
+  const [x, y, z] = pair.rel;
+  const [u, v, w] = pair.relVel;
+  const r2 = x * x + y * y + z * z;
+  const lx = y * w - z * v;
+  const ly = z * u - x * w;
+  const lz = x * v - y * u;
+  const omega = Math.hypot(lx, ly, lz) / r2;
+  // Close in, a circular post-Newtonian orbit turns slower than Kepler's rate for its radius,
+  // and its osculating eccentricity reads about 0.2 at 13 M though it does not move in or out:
+  // there the test is how little of the motion is radial.
+  const r = Math.sqrt(r2);
+  const radial = Math.abs(x * u + y * v + z * w) / r;
+  const strongField = r < STRONG_FIELD_RADII * M && radial < CIRCULAR_RADIAL * omega * r;
+  if ((e < CIRCULAR_E || strongField) && omega > 0 && Number.isFinite(omega) && M > 0) {
+    return mergerTimeCircular(Math.cbrt(M / (omega * omega)), pair.m1, pair.m2);
+  }
+  return mergerTime(a, e, pair.m1, pair.m2);
+}
+
+/** Below this osculating eccentricity an orbit is timed by its frequency (`frequencyMergerTime`). */
+export const CIRCULAR_E = 0.2;
+/** Within this many gravitational radii of the total mass the orbit is post-Newtonian enough for the radial test. */
+export const STRONG_FIELD_RADII = 50;
+/** Radial speed below this fraction of the tangential speed counts as circular there. */
+export const CIRCULAR_RADIAL = 0.05;
+
 /** The numbers of the panel's read-out from one snapshot. */
 export function liveNumbers(snapshot: SimSnapshot | null, gw: GwExtra | null, merger: MergerExtra | null): LiveNumbers {
   const pair = strongestPair(snapshot);
@@ -200,7 +235,14 @@ export function liveNumbers(snapshot: SimSnapshot | null, gw: GwExtra | null, me
       const P = orbitalPeriod(a, M);
       if (Number.isFinite(P) && P > 0) keplerPeriod = P * SIM_TIME_S;
       if (pair.holes) {
-        const T = mergerTime(a, el.e, pair.m1, pair.m2);
+        // Rev 3: Peters' circular formula at the orbit's own frequency, not at its osculating
+        // semi-major axis. This close the simulated orbit is post-Newtonian, and the Newtonian
+        // ellipse fitted to its position and velocity comes out about a sixth smaller than the
+        // orbit, so a^4 ran the clock about twice too fast: GW150914 read 350 ms to go at 248 ms,
+        // then 667 ms once the merger model took over, which peaked at 1,078 ms. The frequency
+        // is what the model starts its chirp from (Peters' rate at the hand-over frequency), so
+        // the two estimates join; it is worked out again from every snapshot.
+        const T = frequencyMergerTime(pair, a, el.e);
         if (Number.isFinite(T) && T >= 0) { timeToMergerS = T * SIM_TIME_S; timeToMergerBy = 'peters'; }
       }
     }

@@ -42,6 +42,15 @@
   font-size: var(--fs-lg);
 }
 
+/* Rev 3: what the scene is doing now, read from the live app (src/tour/live.ts). */
+.eg-tour__live {
+  margin: 0;
+  padding-left: var(--sp-4);
+  border-left: var(--rule-w) solid var(--c-accent);
+  color: var(--c-text-dim);
+  font-size: var(--fs-md);
+}
+
 .eg-tour__try {
   display: flex;
   align-items: flex-start;

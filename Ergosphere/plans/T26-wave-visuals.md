@@ -141,6 +141,31 @@ and both displays fade out there with a note.
 - **Probes do not tip the plane.** `orbitNormal` takes the bodies' kinds and leaves probes out,
   as the worker's `activeMass` does: a ship of unit mass turned the normal by 88 degrees.
 
+## Rev 3 (2026-12-05): visitor QA, the grid as one lattice
+
+- **A lattice, not a field of squares.** `planeLattice` replaces `planeSquares`: in each of the
+  three planes, points at half-integer cells joined by lines, each line `SEGMENT_FILL` (0.86) of
+  a spacing and displaced about its own middle (a pair of free particles, one detector arm). No
+  line runs through the source or along a line where two planes cross. The label says "Grid
+  lines N km apart".
+- **No bundle.** Each vertex carries its plane's normal; a plane seen within about 20 degrees of
+  edge on fades out (`GRID_EDGE_ON_FADE`), which removes the vertical bundle through the centre.
+  Lines within 0.6 to 2.5 spacings of the camera fade (`GRID_NEAR_FADE`), and the near plane
+  sits a hundredth of a spacing in front of the camera, so no line is thrown across the screen.
+- **Extent** `GRID_HALF_CELLS` 6 (was 10): one and a half wavelengths, a disc in each plane.
+- **Texture size fault fixed** (`packedTexels`): after a long history the packing buffer was
+  longer than a shorter one needs and the kit threw "need 8192 numbers, got 32768", switching
+  off `gw.grid`, `gw.slice` and `gw.label`.
+- Checks: `npm run check:task -- T26` PASS (2 files, 27 tests; the lattice and the texel count
+  tested). Verified in the production build (`npm run build -- --outDir shots/qa3/dist`, served on port 5314 with `ERGOSPHERE_DIST=shots/qa3/dist node scripts/serve.mjs 5314`; the script ignores a folder argument), Chromium at 1440 by 900 (`shots/qa3/gridout.mjs`, `grid.mjs`): GW150914 seen
+  from 35,000 sim lengths at 25 degrees and from 1 degree (orbit plane edge on, faded) and at the
+  merger; GW190521 opened after it with the grid and slice on: no layer disabled, no page error.
+  The size fault itself was not reproduced in the browser (that run's first history was short);
+  the unit test packs 4,000 then 300 samples.
+- Not changed: from the scenario's own close camera (about 1,300 km from the pair) the whole
+  view lies inside half a wavelength (7,500 km), where the far-field formula fails and the grid
+  is faded; the lattice is seen by zooming out.
+
 ## Decision log
 
 - 2026-12-04. Displace each cell about its own centre: displacing about the source would show
@@ -172,3 +197,5 @@ and both displays fade out there with a note.
 - 2026-12-04. Layer ids `gw.grid` and `gw.slice` at the orchestrator's request (the tour and the
   missions ask for them with `has()`).
 - 2026-12-05 (Rev 2). Probes are left out by kind, the worker's rule, rather than by a mass threshold: a probe's mass is cosmetic whatever its size.
+- 2026-12-05 (Rev 3). Lines displaced about their own middles, drawn a little short of the lattice points: a shared corner cannot be displaced about two centres, and lines that met exactly would overlap and jag at the joints.
+- 2026-12-05 (Rev 3). Fade an edge-on plane rather than drop a plane: the three planes still read as 3D from any oblique view.

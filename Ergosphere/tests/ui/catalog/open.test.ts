@@ -108,6 +108,12 @@ describe('the list of scenes', () => {
     expect(scenarioForHole('sgr-a-star', [])).toBeNull();
   });
 
+  it('opens a catalogued merger on the merger, before a scene of its remnant (Rev 3)', () => {
+    const list = [scenario('gw-remnant', 'known', { knownHole: 'gw150914' }), scenario('gw150914', 'merger', { knownHole: 'gw150914' })];
+    expect(scenarioForHole('gw150914', list)?.id).toBe('gw150914');
+    expect(scenarioForHole('gw150914', [list[0]!])?.id).toBe('gw-remnant');
+  });
+
   it('hides a scenario until every system it needs is present', () => {
     const list = [scenario('a', 'orbits'), scenario('b', 'disruption', { needs: ['tde'] }), scenario('c', 'merger', { needs: ['merger', 'gw'] })];
     expect(availableScenarios(list, () => false).map((s) => s.id)).toEqual(['a']);

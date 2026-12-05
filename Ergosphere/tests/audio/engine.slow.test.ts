@@ -44,7 +44,7 @@ describe('the engine in the audio thread', () => {
     gc?.();
     const after = process.memoryUsage().heapUsed;
     console.log(`engine: 60 s of audio in ${ms.toFixed(0)} ms (${((ms / 60000) * 100).toFixed(2)} percent of real time); retained heap ${after - before} bytes (gc ${gc ? 'forced' : 'not exposed: run with NODE_OPTIONS=--expose-gc for this figure'})`);
-    expect(engine.chirp.shift).toBe(15);
+    expect(engine.chirp.shift).toBe(16);
     if (gc) expect(after - before).toBeLessThan(64 * 1024);
     // Wide margin: the audio thread has 2.7 ms for a block; this asks for under 25 percent of real time.
     expect(ms).toBeLessThan(15000);

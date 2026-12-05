@@ -138,6 +138,22 @@ Measured 2026-12-04 (`npm run check:task -- T27`: PASS, 37 tests in 6 files; the
   the pointer). On a wide window the two plots sit side by side at 104 px and the read-out
   scrolls beside them, so the panel is about a third of a 900 px window.
 
+## Rev 3 (2026-12-05): a countdown that agrees with the clock
+
+- Before the merger model takes over, the time to merger is Peters' circular time at the
+  orbit's own angular rate, |r x v| / r^2, through its Kepler separation (`frequencyMergerTime`),
+  for an orbit with osculating e below 0.2 or, within 50 M, radial speed below 5 percent of
+  tangential. The osculating semi-major axis of the post-Newtonian orbit is about a sixth too
+  small, so a^4 ran the clock about twice too fast. The note says it is an estimate, worked out
+  again from every snapshot; once the model plays it is the time to the model's own peak.
+- Measured in the real app (`shots/qa3/countdown.mjs`, GW150914): before, 454 ms to go at 24 ms
+  and 304 ms at 336 ms (implied peak 478 to 640 ms), then 667 ms when the model took over;
+  the peak came at 1,078 ms. After (with T25's scenario as it now is): 869 ms at 85 ms, 732 at
+  217, 692 at 297 (implied peak 949 to 989 ms), then the model's 966 ms, counting down 1 ms per
+  ms to the peak.
+- Checks: `npm run check:task -- T27` PASS (6 files, 39 tests; one new: a slow, PN-like
+  circular pair, and two snapshots 300 apart whose estimates differ by 300).
+
 ## Decision log
 
 - 2026-12-04. Detector bands on the frequency axis: it answers "could we detect this?" without
@@ -170,3 +186,4 @@ Measured 2026-12-04 (`npm run check:task -- T27`: PASS, 37 tests in 6 files; the
   no pointer events on a wide screen, so the panel widens itself and takes the pointer with a
   `:has()` rule until the shell does it (reported to the orchestrator).
 - 2026-12-05 (Rev 2). The switch reads the controller's `on`, not the store's mute flag: the flag said on while nothing had been started.
+- 2026-12-05 (Rev 3). Time by frequency, not by osculating a: the frequency is gauge-free, and it is what the merger model starts its chirp from, so the two estimates join at hand-over.

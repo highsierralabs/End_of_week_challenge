@@ -44,6 +44,7 @@ import { formatNumber } from '../ui/kit/quantity-core';
 import { setPitchShift } from '../ui/gw/sound-link';
 import { requestNote } from '../ui/notes/request';
 import { NARROW_QUERY, initialLayout, isNarrow, reduceLayout, savedLayout, type LayoutState } from '../ui/shell/layout';
+import { sheetClearedByScene } from './guides';
 import { type BootState, type Fault, type HudInfo, type ShellContext, type ShellDialog } from './context';
 import { eventLine, layerLine } from './events';
 import { FIRST_SCENARIO, firstScenarioId, firstViewPose, pullBackFor } from './firstView';
@@ -202,14 +203,39 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     captionTimer = setTimeout(() => { caption.value = ''; }, CAPTION_MS);
   };
 
+  // Rev 4: the camera's notice (src/camera/notice.ts): inside a horizon, or a shadow filling the
+  // view, with the way out ("Hold S, or scroll out, to back away"). It changes only after the view
+  // has held for a moment, so it is said once per change, through the caption.
+  effect(() => {
+    const n = camera.notice.value;
+    if (n) say(n.text);
+  });
+
   const features = new Set<string>([...systems.map((s) => s.id), ...panels.map((p) => p.id), ...tools.map((t) => t.id), ...layers.map((l) => l.id), ...rigs.map((r) => r.id)]);
   const noteIds = new Set(notes.map((n) => n.id));
   // Changes only when a ship comes or goes, so the camera switch redraws then and not per snapshot.
   const shipAboard = computed(() => shipInSnapshot(store.snapshot.value));
 
+  // Rev 4: on the narrow layout a sheet covers most of the picture, and on a phone the picture
+  // takes no drag or pinch while it is up. A scene opened from a sheet (the catalog, the editor's
+  // file, the disruption panel's button) is what the visitor wants to see, so that sheet closes.
+  // The guided panels (tour, missions) stay: their card is what the scene is being opened for.
+  const clearSheet = (): void => {
+    const id = sheetClearedByScene(layout.peek(), narrow.peek());
+    if (id !== null) panel({ type: 'close', id });
+  };
+
   // The store, spread, so its extras (the scene's name, files, links) ride along for the editor (plan T15).
   const app: AppServices = {
     ...store,
+    openScenario(id) {
+      store.openScenario(id);
+      clearSheet();
+    },
+    loadScene(scene) {
+      store.loadScene(scene);
+      clearSheet();
+    },
     camera,
     openNote(id) {
       requestNote(id);

@@ -572,3 +572,21 @@ body {
   .eg-tabs { padding-top: 0; padding-bottom: 0; border-top: 0; }
   .eg-form__grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/*
+ * A phone held upright (Rev 4): the buttons leave the scene's name about 40 px, which showed
+ * "TO..." for TON 618. The name takes a row of its own above them, and wraps to a second line
+ * before it is cut; the whole name is in the heading's text and its title either way.
+ */
+@media (max-width: 599px) {
+  .eg-top { flex-wrap: wrap; row-gap: var(--sp-1); }
+  .eg-title { flex: 1 0 100%; min-height: 0; }
+  .eg-scene {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

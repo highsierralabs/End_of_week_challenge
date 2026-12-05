@@ -95,6 +95,28 @@ describe('the live numbers', () => {
     expect(n.powerLsun).toBeCloseTo(n.powerW / L_SUN_W, -10);
   });
 
+  it('time a near-circular pair by its frequency, and count down with the clock (Rev 3)', () => {
+    // A post-Newtonian circular orbit turns slower than Kepler's rate for its separation; the
+    // Newtonian ellipse fitted to it is smaller than the orbit and its a^4 runs the clock fast.
+    // Here the pair moves at 0.89 of the circular speed (osculating e about 0.21): the estimate must be Peters' circular
+    // time at the Kepler separation of the actual angular rate, (M / omega^2)^(1/3).
+    const M = m1 + m2;
+    const r = 13 * M;
+    const pair = circularPair(m1, m2, r);
+    const slow = pair.map((b) => ({ ...b, vel: [b.vel[0] * 0.89, b.vel[1] * 0.89, b.vel[2] * 0.89] as [number, number, number] }));
+    const n = liveNumbers(fakeSnapshot(slow), null, fakeMerger());
+    const w = 0.89 * Math.sqrt(M / (r * r * r));
+    expect(n.timeToMergerBy).toBe('peters');
+    expect(n.timeToMergerS! / (mergerTimeCircular(Math.cbrt(M / (w * w)), m1, m2) * SIM_TIME_S)).toBeCloseTo(1, 6);
+    // Peters (1964): a circular orbit shrinks as a^4 = a0^4 - 4 beta t, so the estimate made at
+    // t falls by exactly t. Two snapshots of the same pair, 300 sim times apart.
+    const T0 = mergerTimeCircular(r, m1, m2);
+    const later = Math.pow(r ** 4 - (r ** 4 * 300) / T0, 0.25);
+    const n0 = liveNumbers(fakeSnapshot(circularPair(m1, m2, r), 0), null, fakeMerger());
+    const n1 = liveNumbers(fakeSnapshot(circularPair(m1, m2, later), 300), null, fakeMerger());
+    expect((n0.timeToMergerS! - n1.timeToMergerS!) / SIM_TIME_S).toBeCloseTo(300, 6);
+  });
+
   it('take the time to the peak from the merger model while it plays', () => {
     const snap = fakeSnapshot(circularPair(m1, m2, 8 * (m1 + m2)), 500);
     const s = fakeSummary();

@@ -12,6 +12,7 @@ import { Disclosure } from '../ui/kit/Choice';
 import { Icon } from '../ui/kit/icons';
 import { useReadable } from '../ui/kit/util';
 import { type Tour } from './engine';
+import { type TourStop } from './types';
 import { clearRings, ring } from './highlight';
 import { onTourCut, TOUR_PANEL_ID } from './shared';
 import { hush, readSpeechPref, speak, speechAvailable, writeSpeechPref } from './speech';
@@ -19,6 +20,32 @@ import './tour.css';
 
 /** The cross-fade that stands in for a camera move under reduced motion, milliseconds. */
 const FADE_MS = 450;
+
+/** How often the stop's live line is read again, milliseconds (Rev 3). */
+const LIVE_MS = 250;
+
+/** The stop's live line (src/tour/live.ts), read a few times a second while the stop is shown. */
+function useLiveLine(app: AppServices, stop: TourStop | undefined): string | null {
+  const [line, setLine] = useState<string | null>(null);
+  useEffect(() => {
+    const live = stop?.live;
+    if (!live) {
+      setLine(null);
+      return;
+    }
+    const read = (): void => {
+      try {
+        setLine(live(app));
+      } catch {
+        setLine(null);
+      }
+    };
+    read();
+    const id = setInterval(read, LIVE_MS);
+    return () => clearInterval(id);
+  }, [app, stop]);
+  return line;
+}
 
 function useCrossFade(): void {
   useEffect(() => {
@@ -54,6 +81,7 @@ export function TourView({ app, tour }: { readonly app: AppServices; readonly to
   useCrossFade();
 
   const stop = s.phase === 'running' ? tour.stops[s.index] : undefined;
+  const liveLine = useLiveLine(app, stop);
   const position = stop ? s.order.indexOf(s.index) + 1 : 0;
   const total = s.order.length > 0 ? s.order.length : tour.stops.filter((_, i) => tour.available(i)).length;
 
@@ -159,6 +187,7 @@ export function TourView({ app, tour }: { readonly app: AppServices; readonly to
       </div>
       <h3 class="eg-tour__title">{stop.title}</h3>
       <p class="eg-tour__caption" aria-live="polite">{stop.caption}</p>
+      {liveLine !== null && <p class="eg-tour__live">{liveLine}</p>}
       {stop.tryIt && (
         <p class="eg-tour__try" data-done={s.tried ? 'true' : 'false'}>
           <Icon name={s.tried ? 'check' : 'target'} />

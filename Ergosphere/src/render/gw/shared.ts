@@ -10,7 +10,7 @@
 import { type FrameContext } from '../../contracts/render';
 import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_VEL } from '../../contracts/sim';
 import { type DataTexture, type Gfx } from '../../gfx/index';
-import { createGwTexture, packHistory, type GwTexture } from './field';
+import { createGwTexture, packHistory, packedTexels, type GwTexture } from './field';
 import { MAX_SHIFT_CELLS, createScales, peakQdd, radiiOf, stepScales, waveOmegaOf, type WaveScales } from './scale';
 
 /** What the displays show now, for the wave panel and the tests. Overwritten every frame; do not keep it. */
@@ -216,7 +216,11 @@ export function updateWaveFrame(gfx: Gfx, ctx: FrameContext): WaveFrame {
   if (h !== s.lastHistory) {
     s.lastHistory = h;
     packHistory(fr.tex, h);
-    s.texture.update(fr.tex.data, fr.tex.cols, fr.tex.rows);
+    // Rev 3: the packing buffer is kept between histories and only grows, so after a long
+    // history it is longer than a shorter one needs; the kit wants exactly cols x rows texels
+    // (it threw "need 8192 numbers, got 32768" and the three wave layers were switched off when
+    // the next scene opened). `packedTexels` is a view of exactly that length.
+    s.texture.update(packedTexels(fr.tex), fr.tex.cols, fr.tex.rows);
   }
   // Rev 2: a history that starts again (a new scene, a reset, an undo: a new epoch, fewer samples
   // or time gone back) starts the scales again too, so nothing glides from the old scene's factor

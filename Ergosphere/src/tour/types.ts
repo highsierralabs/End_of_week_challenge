@@ -88,4 +88,9 @@ export interface TourStop {
   /** Accessible names of a control to ring; the first one found on the page is used. */
   readonly highlight?: readonly string[];
   readonly tryIt?: TryIt;
+  /**
+   * Rev 3: a line under the caption that reads what the scene is doing now (src/tour/live.ts),
+   * for a set piece that takes a while to happen. Asked again a few times a second.
+   */
+  readonly live?: (app: AppServices) => string | null;
 }

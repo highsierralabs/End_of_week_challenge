@@ -33,3 +33,13 @@ export function guidesIn(panels: readonly PanelDef[]): { readonly def: PanelDef;
 export function offerTour(prefs: Pick<ShellPrefs, 'hintSeen' | 'tourOffered'>, panels: readonly PanelDef[], layout: LayoutState, narrow: boolean, sheetOpen: boolean): boolean {
   return prefs.hintSeen && !prefs.tourOffered && !sheetOpen && panels.some((p) => p.id === TOUR_PANEL_ID) && !isOpen(layout, TOUR_PANEL_ID, narrow);
 }
+
+/**
+ * The sheet a newly opened scene clears on the narrow layout (Rev 4), or null: whatever sheet is
+ * up, unless it is a guided panel, whose card the scene is being opened for. On a wide window
+ * the panels sit beside the picture and nothing is cleared.
+ */
+export function sheetClearedByScene(layout: Pick<LayoutState, 'sheet'>, narrow: boolean): string | null {
+  if (!narrow || layout.sheet === null) return null;
+  return GUIDE_PANELS.some((g) => g.id === layout.sheet) ? null : layout.sheet;
+}

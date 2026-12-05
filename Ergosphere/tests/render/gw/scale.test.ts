@@ -2,8 +2,8 @@
 // src/render/gw, checked without a GPU.
 import { describe, expect, it } from 'vitest';
 import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_VEL } from '../../../src/contracts/sim';
-import { createGwTexture, packHistory } from '../../../src/render/gw/field';
-import { RING_SEGMENTS, latticeRings, planeSquares } from '../../../src/render/gw/geometry';
+import { createGwTexture, packHistory, packedTexels } from '../../../src/render/gw/field';
+import { RING_SEGMENTS, SEGMENT_FILL, latticeRings, planeLattice } from '../../../src/render/gw/geometry';
 import {
   FAR_FIELD_FULL,
   GRID_HALF_CELLS,
@@ -140,14 +140,33 @@ describe('the label', () => {
 });
 
 describe('the grid shapes', () => {
-  it('has squares in three planes, each line a pair of vertices about its own centre', () => {
-    const g = planeSquares(GRID_HALF_CELLS);
-    expect(g.count).toBe(3 * (2 * GRID_HALF_CELLS) ** 2 * 8);
-    for (let v = 0; v < g.count; v++) {
-      // Every vertex lies in its square's plane: one coordinate of cell and corner is zero.
-      const zeroAxes = [0, 1, 2].filter((k) => g.cell[v * 3 + k] === 0 && g.corner[v * 3 + k] === 0);
-      expect(zeroAxes.length).toBe(1);
+  it('is a lattice in three planes, each line a pair of vertices about its own centre (Rev 3)', () => {
+    const g = planeLattice(GRID_HALF_CELLS);
+    expect(g.count % 2).toBe(0);
+    expect(g.count).toBeGreaterThan(0);
+    for (let v = 0; v < g.count; v += 2) {
+      const at = (arr: Float32Array, k: number, i: number) => arr[(v + k) * 3 + i]!;
+      // Both ends share a centre and sit symmetrically about it, SEGMENT_FILL of a spacing apart.
+      for (let i = 0; i < 3; i++) {
+        expect(at(g.cell, 0, i)).toBe(at(g.cell, 1, i));
+        expect(at(g.corner, 0, i)).toBeCloseTo(-at(g.corner, 1, i), 6);
+      }
+      expect(Math.hypot(at(g.corner, 0, 0), at(g.corner, 0, 1), at(g.corner, 0, 2)) * 2).toBeCloseTo(SEGMENT_FILL, 6);
+      // The normal is one axis, the one along which the centre and the offset are both zero.
+      const n = [0, 1, 2].map((i) => at(g.normal, 0, i));
+      expect(n.filter((x) => x === 1).length).toBe(1);
+      const k = n.indexOf(1);
+      expect(at(g.cell, 0, k)).toBe(0);
+      expect(at(g.corner, 0, k)).toBe(0);
+      // No line runs through the source or along the line where two planes cross, and the
+      // lattice is a disc of GRID_HALF_CELLS.
+      const r = Math.hypot(at(g.cell, 0, 0), at(g.cell, 0, 1), at(g.cell, 0, 2));
+      expect(r).toBeGreaterThan(0.4);
+      expect(r).toBeLessThanOrEqual(GRID_HALF_CELLS + 1e-9);
     }
+    // Neighbouring lines meet near a lattice point: the ends of two lines along one axis are
+    // 1 - SEGMENT_FILL of a spacing apart there.
+    expect(1 - SEGMENT_FILL).toBeLessThan(0.2);
   });
 
   it('has rings in a ball, none at the source', () => {
@@ -196,6 +215,17 @@ describe('the orbit plane', () => {
     expect(Math.abs(tipped[2])).toBeLessThan(0.5);
     const n = orbitNormal(state, 3, [0, 0, 1], kinds);
     expect(n[2]).toBeCloseTo(1, 12);
+  });
+
+  it('hands the kit exactly cols x rows texels after a longer history (Rev 3)', () => {
+    // A long history grows the buffer; a short one after it must not hand the kit the whole
+    // buffer (it threw "need 8192 numbers, got 32768" and switched the wave layers off).
+    const tex = createGwTexture();
+    packHistory(tex, circularBinaryHistory({ m1: 1, m2: 1, a: 10, dt: 1, count: 4000 }));
+    expect(packedTexels(tex).length).toBe(tex.cols * tex.rows * 4);
+    packHistory(tex, circularBinaryHistory({ m1: 1, m2: 1, a: 10, dt: 1, count: 300 }));
+    expect(tex.data.length).toBeGreaterThan(tex.cols * tex.rows * 4);
+    expect(packedTexels(tex).length).toBe(tex.cols * tex.rows * 4);
   });
 
   it('packs a history into a texture the shader can index', () => {

@@ -21,9 +21,13 @@ export function availableScenarios(scenarios: readonly ScenarioDef[], has: (feat
   return scenarios.filter((s) => s.needs.every((id) => has(id)));
 }
 
-/** The scenario that shows this hole: the first of the 'known' group that names it. Null when there is none. */
+/**
+ * The scenario that shows this hole: Rev 3, first a 'merger' scenario that names it (a catalogued
+ * merger opens on the merger itself, not on its remnant alone), else the first of the 'known'
+ * group that names it. Null when there is none.
+ */
 export function scenarioForHole(holeId: string, available: readonly ScenarioDef[]): ScenarioDef | null {
-  return available.find((s) => s.group === 'known' && s.knownHole === holeId) ?? null;
+  return available.find((s) => s.group === 'merger' && s.knownHole === holeId) ?? available.find((s) => s.group === 'known' && s.knownHole === holeId) ?? null;
 }
 
 /**

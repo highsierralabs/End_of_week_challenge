@@ -133,6 +133,14 @@ apart (ASASSN-14li, AT2018hyz). `tests/ui/catalog/cards.test.ts` failed 6 tests.
 - Not done: the data have no event date for a disruption, so the card shows none of its own;
   the year is in the data's blurb ("seen in 2014"), which the card shows.
 
+### Rev 3: a merger opens on the merger (2026-12-05)
+
+- `scenarioForHole` prefers a `group: 'merger'` scenario naming the hole (`knownHole`) before a
+  `known` one, so the GW150914 card opens the merger, not its remnant alone (T25's
+  `gw150914` scenario declares `knownHole: 'gw150914'`).
+- The catalog sheet closing on a phone after Open is the shell's (T14 Rev 4), not the catalog's.
+- Checks: `npm run check:task -- T18` PASS (7 files, 143 tests; one new).
+
 ## Decision log
 
 - 2026-12-04. Notes are written by the plan that owns the physics and collected here, so the
@@ -207,3 +215,4 @@ apart (ASASSN-14li, AT2018hyz). `tests/ui/catalog/cards.test.ts` failed 6 tests.
   is given a label here.
 - 2026-12-05 (Rev 2). A name the data write as a phrase ("The black hole in Omega Centauri")
   is lower-cased inside a sentence; proper names are left alone.
+- 2026-12-05 (Rev 3). A merger scenario wins over a known-hole scenario for the same hole: the catalogued events are mergers.

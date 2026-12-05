@@ -34,8 +34,8 @@ const DERIVED: Readonly<Record<string, Readonly<Record<string, () => void>>>> = 
     '2.6': () => expect(Math.sqrt(27) / 2).toBeCloseTo(2.6, 1),
   },
   inspiral: {
-    // The scenario runs at warp 0.02: fifty times slower than real time.
-    '50': () => expect(1 / scenarios.find((s) => s.id === 'gw150914')!.warp).toBeCloseTo(50, 9),
+    // The scenario runs at warp 0.05 (plan T25's scenario, changed from 0.02 on 2026-12-05): twenty times slower than real time.
+    '20': () => expect(1 / scenarios.find((s) => s.id === 'gw150914')!.warp).toBeCloseTo(20, 9),
   },
   remnant: {
     // About 36 + 31 Suns in, about 63 out (note merger-remnant): about 4 radiated.
@@ -43,7 +43,7 @@ const DERIVED: Readonly<Record<string, Readonly<Record<string, () => void>>>> = 
   },
   kick: {
     // The superkick scenario's own caption, written from its measured remnant (plan T25).
-    '3,200': () => expect(scenarios.find((s) => s.id === 'merger-superkick')!.caption).toContain('3,200'),
+    '3,300': () => expect(scenarios.find((s) => s.id === 'merger-superkick')!.caption).toContain('3,300'),
   },
 };
 

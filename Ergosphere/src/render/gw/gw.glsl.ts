@@ -10,6 +10,13 @@
 import { GW_COLS, GW_EDGE_SAMPLES } from './field';
 import { RING_RADIUS } from './geometry';
 
+/** Facing (|cos| of the angle between a plane's normal and the line of sight) over which a plane of the grid fades in: hidden edge on, whole from about 20 degrees off edge on. */
+export const GRID_EDGE_ON_FADE: readonly [number, number] = [0.12, 0.34];
+/** Distance from the camera, in spacings, over which grid lines fade in. */
+export const GRID_NEAR_FADE: readonly [number, number] = [0.6, 2.5];
+/** Brightness of a grid line where the wave is weak, as a fraction of its brightest. */
+export const GRID_BASE_ALPHA = 0.2;
+
 /** A number as a GLSL float literal. */
 const f = (x: number): string => {
   const text = x.toExponential();
@@ -123,9 +130,12 @@ const FADE = `float gwFade(float r) {
 `;
 
 /**
- * The grid: GL lines. Defines GW_RINGS for the lattice of rings; without it, squares in the
- * orbit's planes. Each vertex is moved by half the exaggerated strain at its square's centre
- * times its offset from that centre.
+ * The grid: GL lines. Defines GW_RINGS for the lattice of rings; without it, the lattice of short
+ * lines in the orbit's planes. Each vertex is moved by half the exaggerated strain at its line's
+ * centre times its offset from that centre. Rev 3: a plane seen edge on fades out (its lines
+ * would pile into one bright bundle through the source), lines close to the camera fade (the
+ * nearest cells would otherwise fill the screen with large parallelograms), and the near plane
+ * clips a line that passes behind the camera rather than throwing it across the screen.
  */
 export const GRID_VERT = `${HEAD}
 #include <gwfield>
@@ -147,6 +157,7 @@ uniform vec2 u_tan;
 
 in vec3 a_cell;
 in vec3 a_corner;
+in vec3 a_normal;
 
 out vec3 v_rel;
 out float v_alpha;
@@ -173,10 +184,19 @@ void main() {
   if (dl > u_maxShift) d *= u_maxShift / dl;
   // The relative stretch drawn here: half the exaggerated strain.
   float shown = 0.5 * u_gain * inv * sqrt(gwSquareNorm(h));
-  v_alpha = gwFade(r) * (0.25 + 0.75 * clamp(shown / 0.25, 0.0, 1.0));
   vec3 p = u_src + c + x + d;
+  float depth = dot(p, u_fwd);
+  float dist = length(p);
+  // How squarely the line's plane faces the camera: 0 edge on, 1 face on. Rings carry no normal.
+  vec3 pn = a_normal.x * u_e1 + a_normal.y * u_e2 + a_normal.z * u_e3;
+  float facing = dot(pn, pn) > 0.5 ? abs(dot(pn, p)) / max(dist, 1.0e-30) : 1.0;
+  float edgeOn = smoothstep(${f(GRID_EDGE_ON_FADE[0])}, ${f(GRID_EDGE_ON_FADE[1])}, facing);
+  float nearCam = smoothstep(${f(GRID_NEAR_FADE[0])} * u_spacing, ${f(GRID_NEAR_FADE[1])} * u_spacing, dist);
+  v_alpha = gwFade(r) * edgeOn * nearCam * (${f(GRID_BASE_ALPHA)} + ${f(1 - GRID_BASE_ALPHA)} * clamp(shown / 0.25, 0.0, 1.0));
   v_rel = p;
-  gl_Position = vec4(dot(p, u_right) / u_tan.x, dot(p, u_up) / u_tan.y, 0.0, dot(p, u_fwd));
+  // z = w - 2 near puts the near plane at w = near, a hundredth of a spacing in front of the
+  // camera; the depth itself is written by the fragment shader.
+  gl_Position = vec4(dot(p, u_right) / u_tan.x, dot(p, u_up) / u_tan.y, depth - 0.02 * u_spacing, depth);
 }
 `;
 

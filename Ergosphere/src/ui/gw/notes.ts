@@ -59,7 +59,7 @@ export const notes: PhysicsNote[] = [
       'The spectrogram uses windows four wave cycles long, so it cannot separate times closer than about two cycles nor frequencies closer than about a quarter of the wave\'s own frequency; the last moments of a merger look smeared.',
       'The band edges are soft and rounded: a detector\'s sensitivity fades over a decade or so, and the upper edge of the ground band and both edges of the pulsar band are this build\'s round numbers, not values read from a paper.',
       'The peak strain is the largest value in the history the panel holds, which reaches back about 64 orbits of the fastest pair.',
-      'The time to merger before the model takes over is Peters\' formula, which runs short in the last orbits.',
+      'The time to merger before the model takes over is an estimate: Peters\' formula for a circular orbit at the orbit\'s present frequency, worked out again from every snapshot. Once the model has taken over it is the time to the peak the model is playing towards.',
       'The escape speed compared with a kick is the Milky Way\'s at the Sun\'s distance; other galaxies, and the centres of galaxies, have their own.',
     ],
     sources: [ABBOTT_2016, AASI_2015, LISA_2017, NANOGRAV_2023, SMITH_2007],

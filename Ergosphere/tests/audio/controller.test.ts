@@ -161,13 +161,13 @@ describe('what the shell reads (review 2026-12-05)', () => {
     expect(sound.shiftFactor.peek()).toBeNull();
     page.gesture();
     await audio.finishLoad();
-    audio.report({ type: 'status', shift: 7, heardHz: 0.5, outHz: 64, level: 0.1, strain: 1e-21, state: 'playing' });
+    audio.report({ type: 'status', shift: 7, heardHz: 0.5, outHz: 64, level: 0.1, strain: 1e-21, gain: 2.5e20, state: 'playing' });
     expect(sound.status.peek()?.shift).toBe(7);
     expect(sound.shiftFactor.peek()).toBe(128);
-    audio.report({ type: 'status', shift: 0, heardHz: 40, outHz: 40, level: 0.1, strain: 1e-21, state: 'playing' });
+    audio.report({ type: 'status', shift: 0, heardHz: 40, outHz: 40, level: 0.1, strain: 1e-21, gain: 2.5e20, state: 'playing' });
     expect(sound.shiftFactor.peek()).toBe(1);
     // A paused simulation sounds nothing, so no factor applies.
-    audio.report({ type: 'status', shift: 0, heardHz: 0, outHz: 0, level: 0, strain: 1e-21, state: 'paused' });
+    audio.report({ type: 'status', shift: 0, heardHz: 0, outHz: 0, level: 0, strain: 1e-21, gain: 2.5e20, state: 'paused' });
     expect(sound.shiftFactor.peek()).toBeNull();
     sound.setOn(false);
     expect(sound.on.peek()).toBe(false);

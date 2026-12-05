@@ -34,8 +34,8 @@ describe('notes of src/audio', () => {
     expect(text).toContain('from 15 Hz to 3,000 Hz plays as it is');
     expect(TRUE_LOW).toBe(15);
     expect(BAND_HIGH).toBe(3000);
-    expect(text).toContain('band from 30 Hz to 3,000 Hz');
-    expect(BAND_LOW).toBe(30);
+    expect(text).toContain('band from 60 Hz to 3,000 Hz');
+    expect(BAND_LOW).toBe(60);
     expect(text).toContain('32,768 times higher');
     expect(Math.pow(2, 15)).toBe(32768);
     expect(text).toContain('up to 1 percent fast or slow');

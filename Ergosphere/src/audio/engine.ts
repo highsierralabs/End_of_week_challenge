@@ -41,7 +41,7 @@ export class SoundEngine {
    * The one status record, refilled by every `status()`. Its numbers start as fractions so V8
    * gives the fields a double representation from the first write (dsp/filters.ts says why).
    */
-  private readonly report: Mutable<SoundStatus> = { type: 'status', shift: 0.5, heardHz: 0.5, outHz: 0.5, level: 0.5, strain: 0.5, state: 'idle' };
+  private readonly report: Mutable<SoundStatus> = { type: 'status', shift: 0.5, heardHz: 0.5, outHz: 0.5, level: 0.5, strain: 0.5, gain: 0.5, state: 'idle' };
 
   constructor(sampleRate: number, seed = 1) {
     this.sampleRate = sampleRate;
@@ -130,6 +130,7 @@ export class SoundEngine {
     r.outHz = heard * Math.pow(2, c.shift);
     r.level = c.takeLevel();
     r.strain = c.strain;
+    r.gain = c.amplification * this.level;
     r.state = c.state;
     return r;
   }

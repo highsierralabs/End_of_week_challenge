@@ -112,7 +112,7 @@ export function readout(input: ReadoutInput): Readout {
   if (live.separationRg !== null && pair?.holes) rows.push({ label: 'Separation', value: `${formatNumber(live.separationRg, 3)} gravitational radii`, note: 'of the total mass' });
   else if (live.separation !== null && pair) rows.push({ label: 'Separation', value: format(live.separation, 'length', 3) });
   if (live.timeToMergerS !== null) {
-    rows.push({ label: 'Time to merger', value: `about ${formatDuration(live.timeToMergerS)}`, note: live.timeToMergerBy === 'model' ? 'to the peak of the merger model' : 'by Peters\' formula, which runs short in the last orbits' });
+    rows.push({ label: 'Time to merger', value: `about ${formatDuration(live.timeToMergerS)}`, note: live.timeToMergerBy === 'model' ? 'to the peak the merger model is playing towards' : 'an estimate: Peters\' formula at the orbit\'s frequency, worked out again as the orbit shrinks' });
   }
   if (live.chirpMass !== null && live.chirpMass > 0) rows.push({ label: 'Chirp mass', value: format(live.chirpMass, 'mass', 3), note: 'the mass the chirp measures' });
   if (live.powerW > 0) rows.push({ label: 'Radiated power', value: `${sci(live.powerW)} W`, note: `${sci(live.powerLsun)} times the Sun's light` });

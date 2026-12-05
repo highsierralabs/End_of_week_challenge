@@ -1,7 +1,7 @@
 // The ways in to the tour and the missions (plan T14 Rev 2): present only when the build has the panel.
 import { describe, expect, it } from 'vitest';
 import { type PanelDef } from '../../src/contracts/ui';
-import { guidesIn, offerTour } from '../../src/app/guides';
+import { guidesIn, offerTour, sheetClearedByScene } from '../../src/app/guides';
 import { EMPTY_LAYOUT } from '../../src/ui/shell/layout';
 
 const panel = (id: string, dock: PanelDef['dock'] = 'left'): PanelDef => ({ id, title: id, dock, component: () => null } as unknown as PanelDef);
@@ -39,5 +39,22 @@ describe('offerTour', () => {
     expect(offerTour(FRESH, [panel('catalog')], EMPTY_LAYOUT, false, false)).toBe(false);
     expect(offerTour(FRESH, withTour, EMPTY_LAYOUT, true, true)).toBe(false);
     expect(offerTour(FRESH, withTour, { ...EMPTY_LAYOUT, left: 'tour' }, false, false)).toBe(false);
+  });
+});
+
+describe('sheetClearedByScene (Rev 4)', () => {
+  it('clears the sheet a scene was opened from on the narrow layout', () => {
+    expect(sheetClearedByScene({ sheet: 'catalog' }, true)).toBe('catalog');
+    expect(sheetClearedByScene({ sheet: 'editor' }, true)).toBe('editor');
+  });
+
+  it('keeps a guided panel, whose card the scene is opened for', () => {
+    expect(sheetClearedByScene({ sheet: 'tour' }, true)).toBe(null);
+    expect(sheetClearedByScene({ sheet: 'missions' }, true)).toBe(null);
+  });
+
+  it('clears nothing on a wide window or with no sheet up', () => {
+    expect(sheetClearedByScene({ sheet: 'catalog' }, false)).toBe(null);
+    expect(sheetClearedByScene({ sheet: null }, true)).toBe(null);
   });
 });

@@ -9,6 +9,7 @@
 // characters, and say "about" where a number is rounded.
 import { dot, quatRotate, type Vec3 } from '../contracts/math';
 import { SPIN_MAX } from '../contracts/physics';
+import { mergerLive, tdeLive } from './live';
 import { HOLE_ID, TOUR_DISK } from './scenes';
 import { type TourStop, type TryContext } from './types';
 
@@ -132,7 +133,7 @@ export const STOPS: readonly TourStop[] = [
   {
     id: 'torn',
     title: 'A star comes too close',
-    caption: 'A star of the Sun\'s mass and size passes a hole of a million Suns at its tidal radius, where the pull differs across the star by more than its own gravity can hold. It comes apart: about half its gas escapes, and the rest is stretched into a stream that falls back.',
+    caption: 'A star of the Sun\'s mass and size is falling past a hole of a million Suns, to its tidal radius, where the pull differs across the star by more than its own gravity can hold. It will come apart: about half its gas escapes, and the rest is stretched into a stream that falls back.',
     notes: ['tidal-radius', 'tidal-debris', 'tidal-sph'],
     needs: ['tde', 'gas'],
     scene: { scenario: 'tde-star-torn-apart' },
@@ -140,6 +141,7 @@ export const STOPS: readonly TourStop[] = [
     // Closer than the scenario's own view, from above, so the stream is more than a dot.
     camera: [{ target: 'hole', distanceM: 220, azimuthDeg: -90, elevationDeg: 50, seconds: 3 }],
     panels: ['disruption'],
+    live: tdeLive,
   },
   {
     id: 'whole',
@@ -149,15 +151,17 @@ export const STOPS: readonly TourStop[] = [
     needs: ['tde'],
     scene: { scenario: 'tde-swallowed-whole' },
     fresh: true,
+    live: tdeLive,
   },
   {
     id: 'inspiral',
     title: 'Two black holes',
-    caption: 'Two black holes of about 36 and 31 Suns, a second before they become one. Their orbit sends out gravitational waves, which carry energy away, so the orbit shrinks, slowly and then quickly. Time here runs 50 times slower.',
+    caption: 'Two black holes of about 36 and 31 Suns, a second before they become one. Their orbit sends out gravitational waves, which carry energy away, so the orbit shrinks, slowly and then quickly. Time here runs 20 times slower.',
     notes: ['merger-three-stages', 'waves-quadrupole', 'merger-played', 'merger-remnant'],
     scene: { scenario: 'gw150914' },
     fresh: true,
     waves: { grid: true },
+    live: mergerLive,
   },
   {
     id: 'chirp',
@@ -168,20 +172,23 @@ export const STOPS: readonly TourStop[] = [
     waves: { grid: true },
     // Opened by the visitor, not by the tour: on a laptop screen the panel covers the pair and squeezes this card.
     highlight: ['Show Waves', 'Hide Waves'],
+    live: mergerLive,
   },
   {
     id: 'remnant',
     title: 'Lighter, and spinning',
     caption: 'When the two meet they become one hole of about 63 Suns, spinning at about 0.68. The missing mass, about 4 Suns, left as gravitational waves: energy has mass. The new hole rings briefly, like a struck bell.',
     notes: ['merger-remnant', 'merger-ringdown'],
+    live: mergerLive,
   },
   {
     id: 'kick',
     title: 'The kick',
-    caption: 'Waves carry momentum too. Two equal holes with opposite spins in the plane of their orbit radiate more one way than the other, and the new hole recoils at about 3,200 km/s: fast enough to leave a large galaxy.',
+    caption: 'Waves carry momentum too. Two equal holes with opposite spins in the plane of their orbit radiate more one way than the other, and when they merge the new hole recoils at about 3,300 km/s: fast enough to leave a large galaxy.',
     notes: ['merger-kick'],
     scene: { scenario: 'merger-superkick' },
     fresh: true,
+    live: mergerLive,
   },
   {
     id: 'not-modelled',

@@ -12,7 +12,7 @@ import { type FrameContext, type RenderLayer, type RenderLayerDef } from '../../
 import { type DataTexture, type Geometry, type Gfx, type Program } from '../../gfx/index';
 import { HDR_SAFE_CHUNK, SCENE_DEPTH_CHUNK } from '../pipeline/index';
 import { createFlatView, pixelScale, setFlatView, type FlatView } from '../bodies/view';
-import { latticeRings, planeSquares, type GridShape } from './geometry';
+import { latticeRings, planeLattice, type GridShape } from './geometry';
 import { GRID_FRAG, GRID_VERT, GW_FIELD_CHUNK, LABEL_FRAG, LABEL_VERT, SLICE_FRAG, SLICE_VERT } from './gw.glsl';
 import { GRID_HALF_CELLS, SPACING_PER_WAVELENGTH } from './scale';
 import { releaseShared, updateWaveFrame, type WaveFrame } from './shared';
@@ -72,8 +72,8 @@ function createGrid(gfx: Gfx): RenderLayer {
   const shapeOf = (style: 'planes' | 'lattice'): Geometry => {
     let g = geometries[style];
     if (!g) {
-      const shape: GridShape = style === 'planes' ? planeSquares(GRID_HALF_CELLS) : latticeRings(GRID_HALF_CELLS);
-      g = gfx.geometry({ mode: 'lines', attributes: { a_cell: { data: shape.cell, size: 3 }, a_corner: { data: shape.corner, size: 3 } } });
+      const shape: GridShape = style === 'planes' ? planeLattice(GRID_HALF_CELLS) : latticeRings(GRID_HALF_CELLS);
+      g = gfx.geometry({ mode: 'lines', attributes: { a_cell: { data: shape.cell, size: 3 }, a_corner: { data: shape.corner, size: 3 }, a_normal: { data: shape.normal, size: 3 } } });
       geometries[style] = g;
     }
     return g;

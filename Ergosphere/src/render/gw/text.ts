@@ -5,7 +5,7 @@
 // number the shaders are given (scale.ts), never formatted from another copy. Text is plain and
 // in sentence case; numbers that are estimates say "about", and the factor, which is exact, does
 // not.
-import { RING_RADIUS, SQUARE_SIDE } from './geometry';
+import { RING_RADIUS } from './geometry';
 import { AU_M, LIGHT_YEAR_M, SIM_LENGTH_M } from '../../contracts/units';
 
 const SUPERSCRIPT = '⁰¹²³⁴⁵⁶⁷⁸⁹';
@@ -77,8 +77,8 @@ export function labelLines(input: WaveLabelInput): string[] {
   const lines: string[] = [];
   if (input.grid) {
     lines.push(`Wave grid: strain drawn ${factorText(input.exaggeration)} times larger than it is${input.manual ? ' (your setting)' : ''}.`);
-    const shape = input.gridStyle === 'lattice' ? `Rings ${lengthText(input.spacing * 2 * RING_RADIUS)}` : `Squares ${lengthText(input.spacing * SQUARE_SIDE)}`;
-    lines.push(`${shape} across, wavelength about ${lengthText(input.wavelength)}.`);
+    const shape = input.gridStyle === 'lattice' ? `Rings ${lengthText(input.spacing * 2 * RING_RADIUS)} across` : `Grid lines ${lengthText(input.spacing)} apart`;
+    lines.push(`${shape}, wavelength about ${lengthText(input.wavelength)}.`);
   }
   if (input.slice) {
     lines.push(
