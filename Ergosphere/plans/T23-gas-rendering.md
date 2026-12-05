@@ -1,9 +1,9 @@
 ---
 id: T23
 title: Gas rendering and the disruption panel
-status: planned
+status: in-progress
 milestone: build-out
-owner: unassigned
+owner: T23 builder (agent)
 owns:
   - src/render/gas/
   - src/ui/tde/
@@ -71,13 +71,43 @@ winds into a disk, and a panel that shows what the debris is doing against what 
 
 ## Progress
 
-- [ ] Splat layer from particle textures
-- [ ] Temperature, Doppler, display mapping
-- [ ] Lens displacement and depth test
-- [ ] Star-to-gas cross-fade
-- [ ] Panel: mass budget, fallback plot, fate
-- [ ] Scenarios and notes
-- [ ] Smoke checks handed to T17
+- [x] Splat layer from particle textures (`src/render/gas/layer.ts`, id `gas`, scene stage, order 30)
+- [x] Temperature, Doppler, display mapping (`physics.ts`, `pack.ts`)
+- [x] Lens displacement (T02's `lensmap` chunk) and the test against the lens stage's hit distance
+- [x] Star-to-gas cross-fade (T16's own sphere shader, fading over 0.4 dynamical times)
+- [x] Panel: mass budget, fallback plot, fate, camera buttons (`src/ui/tde/`, id `disruption`)
+- [x] Scenarios (8, group `disruption`) and notes (4)
+- [ ] Smoke checks handed to T17 (listed below, not yet taken up)
+- [ ] GPU forms of two checks: summed radiance against the sphere, and no flicker when the
+      anchor or the frame of reference changes (see Check results)
+
+## Check results (2026-12-04)
+
+- Node: `gasKelvin` 4.3553e6 K at u = 1e-6 c^2 by hand; Doppler 2, 0.5 and 0.8 at 0.6 c towards,
+  away and across; mass budget sums to the star's mass at four stages; a flat energy spread
+  gives slope -5/3 and agrees with the law bin by bin to 15 percent. PASS.
+- Summed light of a star as particles against T16's sphere: ratio 1.0012 (n = 1.5) and 1.0006
+  (n = 3), computed in Node over T21's particle sets with the layer's own arithmetic. NOT run on
+  the GPU. Splats behind the shadow: seen hidden in the screenshots (the shadow shows through the
+  wound stream in `tde-tight-orbit`), not measured. Flicker on a change of anchor: not tested.
+- GPU cost of the layer at 16,384 particles, desktop tier, 1440 by 900 device pixels, ANGLE
+  D3D11, pipeline timer `scene:gas` (splats, key and composite): 0.03 to 0.35 ms typical,
+  0.79 ms at most with the camera 60 M from the hole inside the gas. PASS (under 2 ms).
+- Browser, `tde-star-torn-apart`: stream from day 1, first return of gas at about day 25 to 30
+  (reached after 30 to 40 s of wall time), the returning stream feeding a hot cloud round the
+  hole by day 35 to 40 (60 to 120 s). A thin ring does NOT form in two minutes: the gas is not
+  cooled, so the heated gas puffs up (as Price et al. 2024 find without cooling), and the gas
+  sets the pace at about 3 to 6 hours a second once it returns. `tde-tight-orbit` shows the
+  stream winding round the hole and crossing itself within about 60 s. The panel's bars add up
+  by construction (`massBudget`) and read 50/50 bound and unbound in the run.
+- `npm run check:task -- T23`: PASS (5 files, 17 tests).
+
+## Smoke checks for T17
+
+- Open `tde-star-torn-apart`; within 20 s the layer `gas` is enabled, `scene:gas` has a GPU time,
+  and the picture has light within a few hundred pixels of the hole that was not there before.
+- The `disruption` panel opens and shows "Tidal radius" and a filled mass bar.
+- With "true colour" on, the gas still draws (only its colours change).
 
 ## Revisions
 
@@ -89,3 +119,36 @@ winds into a disk, and a panel that shows what the debris is doing against what 
 - 2026-12-04. Splats with a first-image displacement before a lensed volume: it shows the
   stream wrapping the hole on day one of the fluid, and the volume can replace it later
   without changing the fluid.
+- 2026-12-04. The panel and the layer reach the fluid through `src/render/gas/link.ts`
+  (`linkGas(fluid)`, called by the app shell): AppServices and FrameContext do not carry the
+  `Fluid`, and FluidTextures has no mass unit. Without the link both still work, with less.
+- 2026-12-04. Brightness: thin thermal emission (rho T^(1/2) per mass) was tried first and the
+  stream vanished a day after the pass. The picture now shows column density, as the published
+  pictures do (Price et al. 2024, fig. 1; Bonnerot et al. 2016, figs 5 and 10), brightened by the
+  eighth root of the specific energy, pinned so that a fresh star sends its sphere's light.
+- 2026-12-04. Total light pinned to the star's: at thousands of M the debris is far below a
+  pixel's worth. So the gas is added up in its own half-float target (times 2,048) and laid
+  over the scene with a display stretch: the larger of the radiance and a log scale whose floor
+  sits 4.5 decades under the brightest debris (a key from 64 by 40 samples, eased over frames).
+  Stars still whole (core over 80 percent of the mass) are not stretched. Fixed floors and a
+  mean key were tried and made the faint hot gas a flat glowing ball.
+- 2026-12-04. Splat profile (1 - x^2)^4 over 2h, not a cut Gaussian: no rims under the log
+  stretch. Particles wider than the camera's view of them are faded, not drawn as capped discs.
+- 2026-12-04. Display temperature: the star's light temperature (about 4e6 K for n = 1.5) shown
+  at its surface temperature, others by the fourth root of their ratio; shifts applied after,
+  exactly. Kept ratios (the disk's rule) made the stream black and hot gas uniform blue-white.
+- 2026-12-04. g per particle: the centre's full g from T04's `bodyRedshift` times the
+  particle's own static-hole Doppler and gravitational factor over the centre's; g^4 on the
+  brightness, the disk's display rule.
+- 2026-12-04. Lensing: a periapsis-split use of Beloborodov's relation was written first (1.2
+  percent from exact rays, and it put gas behind the hole at the Einstein radius). T02's Rev 2
+  `lensmapApparent` turned out exact (3e-12 against the same rays,
+  `tests/render/gas/image.test.ts`); the gas uses T02's chunk and the own map was deleted (one
+  implementation). T16's "Open" note on behind-the-hole error is out of date.
+- 2026-12-04. The gas tests only the lens stage's hit distance, not the scene depth buffer, so
+  a planet drawn by T16 in front of gas does not hide it. Accepted for now.
+- 2026-12-04. Added `tde-tight-orbit` (after Bonnerot et al. 2016, model RA5e.8: e = 0.8,
+  beta = 5): a parabolic beta = 1 star returns after a month and forms no ring in a visit; a
+  bound star's stream winds round the hole within hours of sim time.
+- 2026-12-04. Scenario orbits from T22's `parabolicApproach` (imported from `src/sph/orbits.ts`,
+  which `src/sph/index.ts` does not export).

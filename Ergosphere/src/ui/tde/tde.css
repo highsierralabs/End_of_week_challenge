@@ -1,0 +1,88 @@
+/*
+ * The disruption panel (plan T23): the stacked mass bar, its legend and the return-rate plot.
+ *
+ * The one thing to know before changing anything: every colour, space and size here is a token
+ * of the kit's theme (src/ui/kit/theme.css). The bar's segments are sized by the custom
+ * property --f (a share from 0 to 1) that the component sets; the plot reads its colours from
+ * the --tde-* properties below, which only name theme tokens.
+ */
+.tde {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+.tde-text,
+.tde-note {
+  margin: 0;
+  color: var(--c-text-dim);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+}
+.tde-note {
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+}
+.tde-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.tde-bar {
+  display: flex;
+  height: var(--sp-5);
+  border-radius: var(--r-2);
+  overflow: hidden;
+  background: var(--c-well);
+}
+.tde-bar__part {
+  flex: 0 0 calc(var(--f) * 100%);
+  min-width: 0;
+}
+.tde-key {
+  display: inline-block;
+  width: var(--sp-4);
+  height: var(--sp-4);
+  border-radius: var(--r-1);
+  margin-right: var(--sp-3);
+  vertical-align: baseline;
+}
+.tde-part--core { background: var(--c-text); }
+.tde-part--bound { background: var(--c-accent); }
+.tde-part--unbound { background: var(--ov-ergosphere); }
+.tde-part--swallowed { background: var(--ov-horizon); }
+.tde-part--lost { background: var(--c-danger); }
+.tde-plot {
+  display: block;
+  width: 100%;
+  color: var(--c-text-dim);
+  font-family: var(--font-ui);
+  --tde-rule: var(--c-rule);
+  --tde-faint: var(--c-text-faint);
+  --tde-eddington: var(--ov-horizon);
+  --tde-first: var(--ov-isco);
+  --tde-now: var(--c-text-dim);
+  --tde-law: var(--c-text);
+  --tde-measured: var(--c-accent);
+}
+.tde-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+}
+.tde-swatch {
+  display: inline-block;
+  width: var(--sp-6);
+  height: 0;
+  margin-right: var(--sp-3);
+  vertical-align: middle;
+  border-top: var(--focus-w) solid var(--c-text);
+}
+.tde-swatch--measured { border-top-color: var(--c-accent); border-top-style: dotted; }
+.tde-swatch--law { border-top-color: var(--c-text); }
+.tde-swatch--eddington { border-top-color: var(--ov-horizon); border-top-style: dashed; }
+.tde-swatch--first { border-top-color: var(--ov-isco); border-top-style: dashed; }
