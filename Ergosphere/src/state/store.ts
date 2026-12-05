@@ -13,7 +13,7 @@ import { type GwHistory } from '../contracts/gw';
 import { type CameraPose, type GwObserver, type Scene, type ValidatedScene, type ViewSettings, DEFAULT_OBSERVER, DEFAULT_VIEW, emptyScene, validateScene } from '../contracts/scene';
 import { type ScenarioDef } from '../contracts/scenario';
 import { type ScenarioEntry, type ScenarioSource, eagerScenarioSource } from './scenario-source';
-import { type EditCommand, type Limiter, type SimCommand, type SimEvent, type SimSnapshot, OFF_MASS, numOf } from '../contracts/sim';
+import { type EditCommand, type Limiter, type SimCommand, type SimEvent, type SimSnapshot, OFF_CHI, OFF_MASS, numOf } from '../contracts/sim';
 import { type StoreServices, type TimeState, type UnitPrefs, type ViewPatch } from '../contracts/ui';
 import { type Dimension } from '../contracts/units';
 import { downloadText, readSceneFile, sceneFileName, sceneFileText } from './files';
@@ -21,6 +21,7 @@ import { createHistory } from './history';
 import { type StorageLike, browserStorage, readSaved, sanitizeSound, sanitizeTier, writeSaved } from './persist';
 import { type ShareLink, decodeShare, fragmentOf, makeShareLink, shareDataOf } from './share';
 import { clampWarp, createClock, nextWarp } from './time';
+import { type WarpAdvice, holeTimeScaleS, rescaleFactor, warpForApproach } from './warp-advice';
 import { type HistoryState, type LoadReason, type SceneRead, type SimClientLike, type SoundPrefs, type TierChoice } from './types';
 import { type ResolvedUnit, formatNumber, formatValue, mergeUnitPrefs, parseValue, resolveUnit } from './units';
 
@@ -73,6 +74,23 @@ export interface Store extends StoreServices {
   pause(): void;
   /** One rung up (1) or down (-1) the warp ladder. */
   nudgeWarp(direction: 1 | -1): void;
+
+  /**
+   * Rev 6: the warp the store last suggested (after a throw, or after a hole's mass was edited by
+   * orders of magnitude), applied or only offered; null when there is nothing to show. Cleared
+   * by a load and by any warp the visitor sets.
+   */
+  readonly warpAdvice: ReadonlySignal<WarpAdvice | null>;
+  /** A body was thrown whose closest approach is `waitS` simulation seconds away: suggest a warp that shows it in about 15 s, if the warp now does not. */
+  adviseApproach(waitS: number, name: string): WarpAdvice | null;
+  /** Take the warp offered. */
+  acceptWarpAdvice(): void;
+  /** Put back the warp from before the advice that was applied. */
+  undoWarpAdvice(): void;
+  /** Forget the advice, leaving the warp as it is. */
+  dismissWarpAdvice(): void;
+  /** True while a guided panel (a mission, the tour) is on screen: advice is then offered, never applied. */
+  setWarpOffersOnly(on: boolean): void;
   /**
    * The simulation time to put in this frame's `advance`. Call once per animation frame with
    * the frame's wall time in seconds; a frame longer than a tenth of a second counts as a tenth.
@@ -163,6 +181,50 @@ export function buildStore(client: SimClientLike, options: StoreOptions): Store 
   const rgMass = signal<number | null>(null);
   const historyState = signal<HistoryState>({ undoLabel: null, redoLabel: null, undoCount: 0, redoCount: 0 });
 
+  // --- Rev 6: warp advice ----------------------------------------------------------------------
+  const warpAdvice = signal<WarpAdvice | null>(null);
+  let adviceCount = 0;
+  let offersOnly = false;
+  /** Gives advice: applied (with the warp before it kept for Undo) or offered. */
+  const advise = (reason: WarpAdvice['reason'], next: number, apply: boolean): WarpAdvice => {
+    const previous = warp.peek();
+    const advice: WarpAdvice = { id: ++adviceCount, reason, warp: clampWarp(next), previous, applied: apply && !offersOnly };
+    batch(() => {
+      if (advice.applied) warp.value = advice.warp;
+      warpAdvice.value = advice;
+    });
+    if (advice.applied) persistSoon(false);
+    return advice;
+  };
+  /**
+   * The heaviest hole's time scale as last settled (`ref`), and the one being watched for
+   * steadiness (`seen`, since `since`). A mass typed in is one jump; a mass dragged on a slider is
+   * many small ones, so the warp follows only once the time scale has held for STEADY_MS.
+   */
+  let scaleRef: { readonly id: string; readonly s: number } | null = null;
+  let scaleSeen: { readonly id: string; readonly s: number; readonly name: string; readonly since: number } | null = null;
+  const STEADY_MS = 400;
+  const watchScale = (snap: SimSnapshot): void => {
+    let best = -1;
+    for (let i = 0; i < snap.n; i++) {
+      if (snap.meta[i]?.kind !== 'blackhole') continue;
+      if (best < 0 || numOf(snap, i, OFF_MASS) > numOf(snap, best, OFF_MASS)) best = i;
+    }
+    if (best < 0) { scaleRef = null; scaleSeen = null; return; }
+    const meta = snap.meta[best]!;
+    const spin = Math.hypot(numOf(snap, best, OFF_CHI), numOf(snap, best, OFF_CHI + 1), numOf(snap, best, OFF_CHI + 2));
+    const s = holeTimeScaleS(numOf(snap, best, OFF_MASS), spin);
+    if (s === null) return;
+    const t = now();
+    const same = scaleSeen !== null && scaleSeen.id === meta.id && Math.abs(scaleSeen.s - s) <= 1e-9 * s;
+    if (!same) { scaleSeen = { id: meta.id, s, name: meta.name, since: t }; return; }
+    if (t - scaleSeen!.since < STEADY_MS) return;
+    if (scaleRef === null || scaleRef.id !== meta.id) { scaleRef = { id: meta.id, s }; return; }
+    const factor = rescaleFactor(scaleRef.s, s);
+    scaleRef = { id: meta.id, s };
+    if (factor !== null) advise({ kind: 'mass', factor, name: meta.name }, warp.peek() * factor, true);
+  };
+
   const time = computed<TimeState>(() => (paused.value
     ? { paused: true, warp: warp.value, achieved: 0, limiter: 'paused' }
     : { paused: false, warp: warp.value, achieved: reach.value.achieved, limiter: reach.value.limiter }));
@@ -232,6 +294,7 @@ export function buildStore(client: SimClientLike, options: StoreOptions): Store 
     const moved = Math.abs(snap.warpAchieved - before.achieved) > ACHIEVED_STEP * Math.max(Math.abs(before.achieved), Number.MIN_VALUE);
     if (snap.limiter !== before.limiter || moved) reach.value = { achieved: Number.isFinite(snap.warpAchieved) ? snap.warpAchieved : 0, limiter: snap.limiter };
     rgMass.value = referenceMass(snap, units.peek());
+    watchScale(snap);
     if (!gwGiven) {
       const fromWorker = snap.extras['gw'];
       const next = isGwHistory(fromWorker) ? fromWorker : null;
@@ -284,7 +347,12 @@ export function buildStore(client: SimClientLike, options: StoreOptions): Store 
         observer.value = scene.observer;
         selection.value = null;
         scenario.value = scenarioId;
+        // Rev 6: advice belongs to the scene it was given in. Undo and redo (history.load) keep
+        // the time scale watched, so undoing a mass edit brings the warp back too.
+        warpAdvice.value = null;
       });
+      scaleRef = null;
+      scaleSeen = null;
       hasScene = true;
       clock.reset(scene.t);
       client.send({ type: 'load', scene });
@@ -397,12 +465,48 @@ export function buildStore(client: SimClientLike, options: StoreOptions): Store 
       paused.value = true;
     },
     setWarp(next) {
-      warp.value = clampWarp(next);
+      batch(() => {
+        warp.value = clampWarp(next);
+        warpAdvice.value = null;
+      });
       persistSoon(false);
     },
     nudgeWarp(direction) {
-      warp.value = nextWarp(warp.peek(), direction);
+      batch(() => {
+        warp.value = nextWarp(warp.peek(), direction);
+        warpAdvice.value = null;
+      });
       persistSoon(false);
+    },
+    warpAdvice,
+    adviseApproach(waitS, name) {
+      const s = warpForApproach(waitS, warp.peek());
+      if (!s) return null;
+      return advise({ kind: 'throw', waitS, name }, s.warp, s.apply);
+    },
+    acceptWarpAdvice() {
+      const a = warpAdvice.peek();
+      if (!a || a.applied) return;
+      batch(() => {
+        warpAdvice.value = { ...a, previous: warp.peek(), applied: true };
+        warp.value = a.warp;
+      });
+      persistSoon(false);
+    },
+    undoWarpAdvice() {
+      const a = warpAdvice.peek();
+      if (!a || !a.applied) return;
+      batch(() => {
+        warp.value = a.previous;
+        warpAdvice.value = null;
+      });
+      persistSoon(false);
+    },
+    dismissWarpAdvice() {
+      warpAdvice.value = null;
+    },
+    setWarpOffersOnly(on) {
+      offersOnly = on;
     },
     stepOnce() {
       paused.value = true;

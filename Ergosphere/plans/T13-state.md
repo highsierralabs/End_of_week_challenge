@@ -160,6 +160,37 @@ bodies. New test in `tests/state/store.test.ts`.
   the old warp is still on its way": before 0 s in 600 frames, after 1e-5 s. `npm run check:task --
   T13`: PASS.
 
+### Rev 6 (2026-12-05): the warp follows the scene (visitor QA)
+
+A star thrown at a 10 solar-mass hole at the scene's 1 ms per second reached its closest approach
+minutes later, and after a hole's mass went to 4e6 the clock stayed at 1 ms per second with the disk
+frozen.
+
+- `warp-advice.ts` (new, pure): `warpForApproach(waitS, warp)` gives the rung of the 1, 2, 5 ladder
+  (`nearestRung`) nearest a 15 s wait, to apply when the wait would pass 30 s and only to offer when it
+  would be under 2 s; `holeTimeScaleS(mass, spin)` is the prograde ISCO period (Bardeen, Press and
+  Teukolsky 1972, eqs 2.16 and 2.21, through T02's `iscoRadius` and `circularOmega`); `rescaleFactor`
+  is the change when it is ten times or more; `WarpAdvice`, `ApproachAdvisor`, `approachAdvisorOf`.
+- The store: `warpAdvice` signal, `adviseApproach(waitS, name)`, `acceptWarpAdvice`, `undoWarpAdvice`
+  (back to the warp before the advice), `dismissWarpAdvice`, `setWarpOffersOnly` (the shell sets it
+  while a guided panel is up: advice is then offered, never applied). `setWarp`, `nudgeWarp` and every
+  load clear the advice.
+- Each snapshot, the heaviest hole's time scale is watched; once it has held for 400 ms (a slider drag
+  is many small steps) and differs from the settled one by ten times or more for the same hole, the
+  warp is multiplied by the factor, with advice of kind `mass`. Loads reset the watch; undo and redo do
+  not, so undoing the mass edit brings the warp back.
+- Checks: `tests/state/warp-advice.test.ts` (10 tests: the ladder, the throw rule, the ISCO period
+  against 2 pi 6^(3/2) M and 4 pi M at a = M, the store's apply, offer, undo, drag and load cases).
+  `npm run check:task -- T13`: PASS (9 files, 178 tests). In the app (T14 Rev 9): 4e6 gave 1 second =
+  6.7 minutes from 1 ms, Undo gave 1 ms back.
+
+Decision log of Rev 6:
+
+- 2026-12-05 (Rev 6). The time scale is the ISCO period, not M alone: it is what a disk's inner edge does, and it is proportional to M at a fixed spin, so a mass edit scales the warp by the mass ratio while a spin edit (at most about six times) never triggers it.
+- 2026-12-05 (Rev 6). Too slow is applied, too fast only offered: nothing visible happening is the defect the visitor met; a quick approach is a choice some visitors make.
+- 2026-12-05 (Rev 6). A rescale is exactly proportional (not rounded to a rung), so the disk turns at the same apparent speed as before the edit.
+- 2026-12-05 (Rev 6). The store, not the shell, watches the mass: it already reads every snapshot and owns the warp; the shell only shows the advice and says when a guide is up.
+
 ## Decision log
 
 - 2026-12-04. Undo stores whole exported scenes: a scene is a few kilobytes, and restoring one

@@ -71,6 +71,49 @@ export function shortfallText(warp: number, achieved: number, limiter: Limiter, 
   return `Reaching about ${durationText(Math.max(achieved, 0), 2)} per second: ${why}`;
 }
 
+/** A large ratio in words: "40", "400,000", "4 million", "about 10 to the 18". */
+export function factorText(f: number): string {
+  if (!Number.isFinite(f) || f <= 0) return 'many';
+  if (f < 1e6) return Number(f.toPrecision(2)).toLocaleString('en-US');
+  const names: readonly (readonly [number, string])[] = [[1e12, 'trillion'], [1e9, 'billion'], [1e6, 'million']];
+  for (const [size, name] of names) {
+    if (f >= size && f < size * 1000) return `${sig(f / size, 2)} ${name}`;
+  }
+  return `about 10 to the ${Math.round(Math.log10(f))}`;
+}
+
+/** What the store's warp advice says (src/state/warp-advice.ts, plan T13 Rev 6), as the time bar shows it. */
+export interface AdviceLike {
+  readonly reason: { readonly kind: 'throw'; readonly waitS: number; readonly name: string } | { readonly kind: 'mass'; readonly factor: number; readonly name: string };
+  readonly warp: number;
+  readonly previous: number;
+  readonly applied: boolean;
+}
+
+/** The sentence beside the advice's buttons. Seconds and warps in simulation seconds (per wall second). */
+export function adviceText(a: AdviceLike): string {
+  const text = warpText(a.warp);
+  const to = text === 'Real time' ? 'real time' : text;
+  if (a.reason.kind === 'throw') {
+    const name = a.reason.name;
+    const wallNow = a.reason.waitS / a.previous;
+    const wallNew = a.reason.waitS / a.warp;
+    if (a.applied) {
+      return a.warp > a.previous
+        ? `Time sped up to ${to}, so ${name} comes closest in about ${durationText(wallNew, 2)} instead of ${durationText(wallNow, 2)}.`
+        : `Time slowed to ${to}, so ${name} comes closest in about ${durationText(wallNew, 2)}.`;
+    }
+    return a.warp > a.previous
+      ? `At this speed ${name} comes closest in about ${durationText(wallNow, 2)}. Speed time up to ${to}?`
+      : `${name} comes closest in ${durationText(wallNow, 2)}. Slow time to ${to} to watch it?`;
+  }
+  const f = a.reason.factor;
+  const heavier = f > 1;
+  const what = `${a.reason.name} is now ${heavier ? 'heavier' : 'lighter'}, so time near it runs about ${factorText(heavier ? f : 1 / f)} times ${heavier ? 'slower' : 'faster'}.`;
+  if (a.applied) return `${what} The clock was ${heavier ? 'sped up' : 'slowed'} to match: ${to}.`;
+  return `${what} ${heavier ? 'Speed' : 'Slow'} the clock to match, ${to}?`;
+}
+
 /** Simulation time since the scene was loaded, as the time bar shows it. Seconds in. */
 export function elapsedText(seconds: number): string {
   return durationText(Math.max(seconds, 0), 3);

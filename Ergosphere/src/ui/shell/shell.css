@@ -35,6 +35,14 @@
   --eg-bottom-max: 32dvh;
   /* How long the boot screen takes to clear. */
   --eg-reveal: 600ms;
+  /*
+   * Rev 9 (visitor QA): an open sheet's small size. Held upright, at most this tall, so the
+   * picture keeps the upper half; held sideways, a column this wide at the right.
+   */
+  --eg-sheet-half: 46dvh;
+  --eg-sheet-side: min(26rem, 48vw);
+  /* Widest the warp advice over the time bar may be. */
+  --eg-advice-w: 36rem;
 }
 
 html,
@@ -67,6 +75,22 @@ body {
   outline: var(--focus-w) solid var(--c-focus);
   outline-offset: calc(-1 * var(--focus-w));
 }
+/*
+ * Rev 9: with a sheet open at its small size the picture, and the names over it, move so the
+ * middle of the scene is in the part left in view (useSheetFrame in Shell.tsx). The canvas keeps
+ * its size; pointer positions are measured from its own box, so nothing else needs to know.
+ */
+.eg-view,
+.eg-labels {
+  transform: translate(var(--eg-view-dx, 0px), var(--eg-view-dy, 0px));
+  transition: transform var(--t-slow) var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .eg-view,
+  .eg-labels { transition: none; }
+}
+:root[data-reduced-motion="true"] .eg-view,
+:root[data-reduced-motion="true"] .eg-labels { transition: none; }
 
 /* Names beside the bodies: over the picture, under everything else. */
 .eg-labels {
@@ -445,6 +469,55 @@ body {
 .eg-tabs .eg-tabbtn { flex: 1 0 auto; width: auto; min-width: var(--eg-tab-min); max-width: calc(var(--eg-tab) * 2.5); }
 .eg-tabs > .eg-tabbtn:first-child { margin-left: auto; }
 .eg-tabs > .eg-tabbtn:last-child { margin-right: auto; }
+/*
+ * Rev 9 (visitor QA): a tab bar wider than the window says so. The edge with more tabs beyond it
+ * fades, and an arrow button sits over it (TabBar in Shell.tsx).
+ */
+.eg-tabwrap {
+  position: relative;
+  display: flex;
+  max-width: 100%;
+}
+.eg-tabwrap > .eg-tabs { flex: 1 1 auto; min-width: 0; }
+.eg-tabwrap[data-more-after="true"] > .eg-tabs { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--eg-tab)), transparent); mask-image: linear-gradient(to right, #000 calc(100% - var(--eg-tab)), transparent); }
+.eg-tabwrap[data-more-before="true"] > .eg-tabs { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - var(--eg-tab)), transparent); mask-image: linear-gradient(to left, #000 calc(100% - var(--eg-tab)), transparent); }
+.eg-tabwrap[data-more-before="true"][data-more-after="true"] > .eg-tabs { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--eg-tab), #000 calc(100% - var(--eg-tab)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--eg-tab), #000 calc(100% - var(--eg-tab)), transparent); }
+.eg-tabmore.ek-btn {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  border: var(--rule-w) solid var(--c-edge);
+  border-radius: var(--r-round);
+  background: var(--c-panel-solid);
+  color: var(--c-text);
+  box-shadow: 0 var(--sp-1) var(--sp-4) var(--c-shadow);
+  pointer-events: auto;
+}
+.eg-tabmore--after { right: var(--sp-2); transform: translateY(-50%) rotate(-90deg); }
+.eg-tabmore--before { left: var(--sp-2); transform: translateY(-50%) rotate(90deg); }
+
+/* Rev 9 (visitor QA): what the store did, or offers to do, with the time warp, over the time bar. */
+.eg-advice {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: min(100%, var(--eg-advice-w));
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-5);
+  border-color: var(--c-accent);
+  background: var(--c-panel-solid);
+}
+.eg-advice__text {
+  flex: 1 1 16rem;
+  margin: 0;
+  color: var(--c-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+.eg-advice__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+}
 
 /* Rev 7: shown only while it has the focus; see SkipPast in Shell.tsx. */
 .eg-skip {
@@ -630,7 +703,30 @@ body {
   /* "Paused (1 second = 50 microseconds)" wraps rather than running under the + button (Rev 3, from T31). */
   .eg-time__rate { white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
   .eg-tabs { padding-top: 0; padding-bottom: 0; border-top: 0; }
+  .eg-tabwrap { align-self: stretch; }
+  .eg-advice { margin: 0 var(--sp-3) var(--sp-3); }
   .eg-form__grid { grid-template-columns: minmax(0, 1fr); }
+  /* Rev 9: an open sheet's small size, held upright: the picture keeps the upper part of the window. */
+  .eg-sheet[data-sheet-size="half"] { max-height: min(var(--eg-sheet-half), var(--sheet-max, 72dvh)); }
+}
+
+/*
+ * Rev 9 (visitor QA): held sideways, the sheet's small size is a column at the right, from the top
+ * bar's foot to the window's, and the bars keep to the left of it; every sheet covered the whole
+ * width before. Full size is the sheet across the window above the bars, as before.
+ */
+@media (max-width: 899px) and (orientation: landscape), (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  .eg-sheet.ek-panel--sheet[data-sheet-size="half"] {
+    top: var(--sheet-top, 0px);
+    right: 0;
+    bottom: 0;
+    left: auto;
+    width: var(--eg-sheet-side);
+    max-height: none;
+    border-width: 0 0 0 var(--rule-w);
+    border-radius: var(--r-3) 0 0 0;
+  }
+  :root[data-eg-sheet="side"] .eg-bottom { padding-right: var(--eg-sheet-w, 0px); }
 }
 
 /*
@@ -655,8 +751,8 @@ body {
  * A short narrow window (Rev 7, accessibility audit, WCAG 1.4.10): at 400 percent zoom a laptop
  * window is about 320 by 256 CSS px, and the top bar, the time bar and the tab bar left an open
  * sheet a body 24 px tall. Here the bars fold to one line each: the top bar keeps the scene's
- * name on the buttons' row, the time bar drops its second line, the tabs show their icons only
- * (each keeps its name, "Show Editor", as its label) and the tab bar scrolls.
+ * name on the buttons' row, the time bar drops its second line, the tabs put their names beside
+ * their icons (Rev 9; icons only below 301 px) and the tab bar scrolls.
  */
 @media (max-height: 420px) and (max-width: 899px), (max-height: 420px) and (pointer: coarse) {
   .eg-top { flex-wrap: nowrap; padding: var(--sp-2) var(--sp-3); }
@@ -664,12 +760,17 @@ body {
   .eg-scene { display: block; white-space: nowrap; }
   .eg-time { padding-top: 0; padding-bottom: 0; }
   .eg-time__sub:not(.eg-time__sub--short) { display: none; }
-  .eg-tabs .eg-tabbtn { min-height: var(--hit); max-width: none; padding: var(--sp-1); }
-  .eg-tabs .eg-tabbtn__text { display: none; }
+  /* Rev 9 (visitor QA): a phone held sideways showed icons alone, and two looked the same; each tab
+     now keeps its name, beside the icon rather than under it, at the same 40 px height. */
+  .eg-tabs .eg-tabbtn { flex-direction: row; gap: var(--sp-2); min-height: var(--hit); max-width: none; padding: var(--sp-1) var(--sp-3); }
+  .eg-tabs .eg-tabbtn__text { white-space: nowrap; }
 }
 /* Shorter still, with a sheet up: the time bar steps aside for the sheet (the space bar still plays and pauses). */
 @media (max-height: 300px) and (max-width: 899px), (max-height: 300px) and (pointer: coarse) {
   .eg-bars[data-sheet="true"] .eg-time { display: none; }
+  /* At 400 percent zoom (320 by 256) the tabs show their icons only; each keeps its name as its label and title. */
+  .eg-tabs .eg-tabbtn { padding: var(--sp-1); }
+  .eg-tabs .eg-tabbtn__text { display: none; }
 }
 
 /* Forced colours (Rev 7): an open panel's tab is shown by its fill, which the browser drops there. */

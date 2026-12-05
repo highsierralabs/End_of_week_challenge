@@ -254,3 +254,16 @@ in red with their reason and given back; spin 1 set to 0.998 with the sentence; 
   (T12's): the dev server serves any page under the root, and no build includes it.
 - 2026-12-05. Rev 3: the probe mass field is kept and labelled as cosmetic rather than removed, so a scene's stored value stays visible and editable.
 - 2026-12-05 (Rev 5). Every number field carries the range of what it edits, the hole's mass and the spin included (orchestrator, polish unit): the kit then refuses a sign, zero or text and holds a value past either end with its own note, as in every other field. This replaces Rev 4's choice to leave those two to the action's sentence; the action still holds and says for edits that do not come through a field. Wrapped angles (turn about z, node, periapsis angle, phase) keep no range: any number of degrees is put on the circle.
+
+## Rev 6 (2026-12-05): Build your own opens on the hole's inspector (visitor QA)
+
+- `src/ui/editor/request.ts` (new): `inspectorRequest` signal and `requestInspector(id)`, which the
+  shell (T14 Rev 9) calls when "Build your own" opens. `BodiesView` moves to the inspector step once the
+  body asked for is the selected one, and clears the request. Without it, on a phone the sheet showed
+  the list with the hole highlighted and the mass one more press away.
+- Checked in the built app at 412 by 915 and 915 by 412: the Editor sheet opens on "Black hole" with
+  Name, Mass and Spin showing. `npm run check:task -- T15`: PASS (7 files, 132 tests).
+
+Decision log of Rev 6:
+
+- 2026-12-05 (Rev 6). The one exception to "the step moves only because of a press here": the visitor pressed "Build your own", whose purpose is to change that hole. The request is a signal in its own file so the shell does not import the panel (T14 Rev 5's first-load rule).

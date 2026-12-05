@@ -111,6 +111,24 @@ export function reduceLayout(state: LayoutState, action: LayoutAction, panels: r
   }
 }
 
+/** Rev 9: whether a scrolling tab bar has tabs out of view before and after what it shows (2 px of slack for rounding). */
+export function tabOverflow(scrollLeft: number, clientWidth: number, scrollWidth: number): { readonly before: boolean; readonly after: boolean } {
+  return { before: scrollLeft > 2, after: scrollLeft + clientWidth < scrollWidth - 2 };
+}
+
+/**
+ * Rev 9: how far to move the picture, in CSS px, so that its middle sits in the middle of what an
+ * open sheet leaves in view. A sheet whose left edge is inside the window is a column at the
+ * right (a phone held sideways): the picture moves left by half its width. Otherwise it is a
+ * sheet at the foot: the picture moves up to the middle of the room between the top bar's foot
+ * and the sheet's top, never down.
+ */
+export function viewShift(sheet: { readonly left: number; readonly top: number; readonly width: number }, topBarFoot: number, width: number, height: number): { readonly dx: number; readonly dy: number; readonly side: boolean } {
+  if (sheet.left > 0.5) return { dx: -Math.max(0, width - sheet.left) / 2, dy: 0, side: true };
+  const middle = (Math.max(0, topBarFoot) + Math.max(0, Math.min(sheet.top, height))) / 2;
+  return { dx: 0, dy: Math.min(0, middle - height / 2), side: false };
+}
+
 /** What of a layout is worth remembering between visits. */
 export function savedLayout(state: LayoutState): Pick<LayoutState, 'left' | 'right' | 'bottom'> {
   return { left: state.left, right: state.right, bottom: state.bottom };

@@ -40,5 +40,5 @@ function create(app: AppServices): Tool {
 }
 
 export const tools: ToolDef[] = [
-  { id: THROW_TOOL_ID, title: 'Throw', order: 20, icon: 'plus', create, palette: ThrowPalette },
+  { id: THROW_TOOL_ID, title: 'Throw', order: 20, icon: 'throw', create, palette: ThrowPalette },
 ];

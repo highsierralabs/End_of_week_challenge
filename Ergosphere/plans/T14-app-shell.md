@@ -454,3 +454,67 @@ system's notice, so it is not said twice.
 the real mount hierarchy as a tree of nodes with a small selector matcher
 (`tests/ui/shell/focus.test.ts`); in GPU Chromium at the phone size with the catalog open, F6 went
 picture > top bar > sheet.
+
+## Rev 9 (2026-12-05): visitor QA, sheets that leave the picture, labelled tabs, warp advice, Build your own
+
+With T13 Rev 6, T15 Rev 6, T20 Rev 6 and T12 Rev 7. Before: `shots/qa2pass-keep/` (`ph-port-strip.png`,
+`ph-land-grid.png`, `thr-own-grid.png`, `build-spin099.png`, `thr-sgr-aim1.png`).
+
+- **Sheets at a small size first.** An open narrow sheet is marked `eg-sheet` with `data-sheet-size`
+  `half` or `full`; it opens at `half` and a new title-bar button (kit icons `expand`, `shrink`) makes
+  it full size and back. Held upright, `half` is at most `--eg-sheet-half` (46dvh) tall; held sideways
+  (`orientation: landscape` inside the narrow query) it is a column `--eg-sheet-side` (min(26rem,
+  48vw)) wide at the right, from the top bar's foot (`--sheet-top`, set by `useBarsHeight`) to the
+  window's foot, and the foot keeps to its left (`:root[data-eg-sheet="side"] .eg-bottom`). Full size
+  is the old sheet.
+- **The picture moves into view** (`useSheetFrame`, pure `viewShift` in `layout.ts`): while a sheet is
+  at its small size the canvas and `.eg-labels` move by a transform (`--eg-view-dx`, `--eg-view-dy`) so
+  the middle of the picture is in the middle of what is left: up above a half sheet, left beside a
+  column. The canvas keeps its size (the lens pass costs the same); pointers are measured from its box
+  (T11's `input.ts`), the tool overlay and labels follow it. No transition with reduced motion.
+- **Tabs.** Each tab keeps its name: under the icon, or beside it at 40 px tall below 421 px of height
+  (a phone held sideways showed icons only); icons only below 301 px (the 400 percent zoom case of
+  Rev 7). `title` on every tab. `TabBar`: the edge with tabs beyond it fades and carries an arrow button
+  ("More panels", "Earlier panels") that scrolls a page; the open sheet's tab is scrolled into view.
+- **Distinct icons.** `PANEL_ICONS` in `lazy.tsx` draws Missions with `flag` and Photo and clip with
+  `camera` (both, and the Select tool, named `target`); the top bar's missions fallback is `flag`.
+- **Warp advice** (`WarpNote` in `TimeBar.tsx`, words in `timeText.ts` `adviceText`, `factorText`):
+  inside the measured bars, above the time bar, so a sheet and the toasts keep clear of it; Undo for
+  applied advice, Yes and No thanks for an offer; gone after 15 s or any warp the visitor sets. The
+  boot tells the store `setWarpOffersOnly(true)` while the tour or the missions panel is open.
+- **Build your own** (`isBuildScenario`, `holeToEdit` in `guides.ts`): `app.openScenario` of a
+  scenario in the `build` group opens the editor (not on a phone while a guided sheet is up), selects
+  the scene's hole when the first snapshot holding it arrives, and asks the editor for its inspector
+  (`requestInspector`, T15 Rev 6); any other load withdraws the request.
+
+Checks: `npm run check:task -- T14` PASS (12 files, 141 tests; new `tests/ui/shell/sheet.test.ts`,
+`tests/app/build-and-advice.test.ts`). Build `npm run build -- --outDir shots/phone2/dist`, served with
+`ERGOSPHERE_DIST=shots/phone2/dist node scripts/serve.mjs 5339`, GPU Chromium (`shots/phone2/qa.mjs`):
+
+| | before | after |
+|---|---|---|
+| 412 by 915, Catalog open | sheet over about 85 percent | sheet 421 px tall from 381 px; picture moved up 226 px, hole in view; a drag above the sheet turned the camera |
+| 412 by 915, full size | | sheet 659 px from 143 px; picture not moved |
+| 915 by 412, Catalog open | sheet the full width | column 416 px wide at the right, 354 px tall; picture moved left 208 px; bars 499 px wide; a drag beside it turned the camera |
+| tabs, 915 by 412 | icons only, Missions and Photo alike | 12 tabs with names, 40 px tall, arrow "More panels" |
+| tabs, 412 by 915 | Sound, Photo, Physics notes off screen, no sign | arrow "More panels" over a faded edge |
+| Build your own | catalog closed, editor shut | editor open on the hole's inspector (phone) or the hole selected (1440 by 900) |
+| mass 10 to 4e6 | 1 ms per second stayed | 1 second = 6.7 minutes, note with Undo (Undo gave 1 ms back) |
+| star thrown at the 10 solar-mass hole, 1440 by 900 | nothing visible for minutes | 1 second = 8.3 minutes, "comes closest in about 12 seconds instead of 70 days" |
+
+No page error, nothing overflows at any of the three sizes. `npm run smoke` (`ERGOSPHERE_DIST=shots/phone2/dist
+node scripts/smoke.mjs --port 5339`): 143 passed, 0 failed. Screenshots `shots/phone2/after-*.png` looked at.
+
+Reported, not done: after the throw the gas took over the pace ("Reaching about 720 milliseconds per
+second: the gas needs small steps"), so the approach still took longer than the advice said (T22's
+pacing). In emulation, the first tap after a touch drag dispatched through the DevTools protocol is
+lost, in the build of 18:55 as much as in this one; not seen on a device, cause not found (T11 or
+the emulation).
+
+Decision log of Rev 9:
+
+- 2026-12-05 (Rev 9). The picture is moved by a transform rather than drawn with an offset centre: the camera (T11) and the lens pass (T04) have no off-centre projection, and a transform moves the canvas, the names and the tool overlay together while every pointer is measured from the canvas's own box.
+- 2026-12-05 (Rev 9). Held sideways the small sheet is a column reaching the window's foot, with the bars beside it, not above the bars: 412 px tall left about 250 px of sheet otherwise.
+- 2026-12-05 (Rev 9). A scroll hint and an arrow rather than a "More" tab: every tab stays one press away and nothing new has to be learnt.
+- 2026-12-05 (Rev 9). Panel icons are overridden by id in the shell because the panels' files belong to T30 and T32, which were being worked on; they may take `flag` and `camera` themselves.
+- 2026-12-05 (Rev 9). The warp note sits inside the measured bars: outside, the camera's toast covered its Undo (seen at 1440 by 900).

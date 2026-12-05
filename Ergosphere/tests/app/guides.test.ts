@@ -16,7 +16,7 @@ describe('guidesIn', () => {
   it('gives the tour, then the missions, in that order, whatever the registry order', () => {
     const got = guidesIn([panel('missions'), panel('catalog'), panel('tour')]);
     expect(got.map((g) => g.def.id)).toEqual(['tour', 'missions']);
-    expect(got.map((g) => g.fallbackIcon)).toEqual(['play', 'target']);
+    expect(got.map((g) => g.fallbackIcon)).toEqual(['play', 'flag']);
   });
 });
 

@@ -20,6 +20,7 @@ import { Inspector, KIND_ICON, KIND_LABEL } from './Inspector';
 import { type NewBodySpec, holeSpec, planetSpec, probeSpec, starSpec } from './model';
 import { OverlaysSection } from './Overlays';
 import { type EditorApp } from './scene-io';
+import { inspectorRequest } from './request';
 import { SceneSection } from './SceneSection';
 import './editor.css';
 
@@ -66,6 +67,14 @@ function BodiesView({ ctx }: { readonly ctx: EditorContext }) {
   /** Where focus should go once the step has been drawn: only after the visitor moved it here. */
   const focusNext = useRef<'inspector' | 'list' | null>(null);
   const shown = selected !== null && step === 'inspector' ? 'inspector' : 'list';
+  // Rev 6 (visitor QA): "Build your own" asks for the hole's inspector (request.ts). This is the
+  // one time the step moves without a press here: the visitor pressed "Build your own" for it.
+  const asked = useReadable(inspectorRequest);
+  useEffect(() => {
+    if (asked === null || asked !== selected) return;
+    inspectorRequest.value = null;
+    setStep('inspector');
+  }, [asked, selected]);
 
   useEffect(() => {
     const want = focusNext.current;

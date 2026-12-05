@@ -42,9 +42,10 @@ import { dismissToast, toast } from '../ui/kit/Toast';
 import { formatNumber } from '../ui/kit/quantity-core';
 import { setPitchShift } from '../ui/gw/sound-link';
 import { requestNote } from '../ui/notes/request';
-import { NARROW_QUERY, initialLayout, isNarrow, reduceLayout, savedLayout, type LayoutState } from '../ui/shell/layout';
+import { NARROW_QUERY, initialLayout, isNarrow, isOpen, reduceLayout, savedLayout, type LayoutState } from '../ui/shell/layout';
 import { afterFirstPicture, lazyPanelDef, lazyToolDef } from '../ui/shell/lazy';
-import { sheetClearedByScene } from './guides';
+import { requestInspector } from '../ui/editor/request';
+import { EDITOR_PANEL_ID, GUIDE_PANELS, holeToEdit, isBuildScenario, sheetClearedByScene } from './guides';
 import { type BootState, type Fault, type HudInfo, type ShellContext, type ShellDialog } from './context';
 import { eventLine, layerLine } from './events';
 import { FIRST_SCENARIO, firstScenarioId, firstViewPose, pullBackFor } from './firstView';
@@ -286,12 +287,50 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     if (id !== null) panel({ type: 'close', id });
   };
 
+  // Rev 9 (visitor QA): "Build your own" (a scenario of the 'build' group) opens the editor with
+  // the hole selected: the scene is a hole to change, and the catalog's button said so. The hole
+  // is selected when the first snapshot holding it arrives, so a late answer of the old scene
+  // cannot deselect it. Not on a phone while a guided sheet is up: its card stays.
+  let selectOnArrival: string | null = null;
+  let buildPending: string | null = null;
+  /** Call after the scene's sheet was cleared: a sheet still up then is a guided one. */
+  const openEditorForBuilding = (): void => {
+    if (narrow.peek() && layout.peek().sheet !== null) return;
+    if (panels.some((p) => p.id === EDITOR_PANEL_ID)) panel({ type: 'open', id: EDITOR_PANEL_ID });
+  };
+  store.onLoad((scene, reason) => {
+    if (reason === 'undo' || reason === 'redo') return;
+    const building = reason === 'scenario' && buildPending !== null && store.scenario.peek() === buildPending;
+    selectOnArrival = building ? holeToEdit(scene) : null;
+    // The editor shows the hole's inspector once it is selected (on a phone the list is a step before it).
+    requestInspector(selectOnArrival);
+    buildPending = null;
+  });
+  client.snapshot.subscribe((snap) => {
+    if (snap === null || selectOnArrival === null) return;
+    if (snap.meta.some((m) => m.id === selectOnArrival)) {
+      store.select(selectOnArrival);
+      selectOnArrival = null;
+    }
+  });
+  // Rev 9: while a guided panel (a mission, the tour) is on screen the warp is the guide's, so the
+  // store only offers its advice (plan T13 Rev 6).
+  effect(() => {
+    const l = layout.value;
+    const n = narrow.value;
+    store.setWarpOffersOnly(GUIDE_PANELS.some((g) => isOpen(l, g.id, n)));
+  });
+
   // The store, spread, so its extras (the scene's name, files, links) ride along for the editor (plan T15).
   const app: AppServices = {
     ...store,
     openScenario(id) {
+      const building = isBuildScenario(store.scenarioIndex, id);
+      // Before the open: a scenario whose file is in loads at once, and onLoad looks for this.
+      if (building) buildPending = id;
       store.openScenario(id);
       clearSheet();
+      if (building) openEditorForBuilding();
     },
     loadScene(scene) {
       store.loadScene(scene);

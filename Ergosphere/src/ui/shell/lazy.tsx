@@ -68,8 +68,18 @@ const describe = (e: unknown): string => (e instanceof Error ? e.message : Strin
 
 type AppProps = { readonly app: AppServices };
 
+/**
+ * Rev 9 (visitor QA): icons the shell draws for panels whose own definition names an icon another
+ * panel or tool already uses. Missions and Photo and clip both named `target`, as does the Select
+ * tool, so three different things looked alike in the tab bar. The owners (plans T30 and T32) may
+ * name these icons themselves; until then the shell does it.
+ */
+export const PANEL_ICONS: Readonly<Record<string, string>> = { missions: 'flag', capture: 'camera' };
+
 /** A panel of the manifest whose component loads the first time it is shown. */
-export function lazyPanelDef(entry: PanelEntry, registry: LazyRegistry): PanelDef {
+export function lazyPanelDef(source: PanelEntry, registry: LazyRegistry): PanelDef {
+  const icon = PANEL_ICONS[source.id];
+  const entry: PanelEntry = icon !== undefined ? { ...source, icon } : source;
   function LazyPanel({ app }: AppProps) {
     const [def, setDef] = useState<PanelDef | null>(() => registry.loadedPanel(entry.id));
     const [error, setError] = useState<string | null>(null);

@@ -17,7 +17,9 @@ import { type BodyView, addRefusal, bodiesOf, bodyOf } from '../ui/editor/model'
 import { type Aim, type AimSummary, readoutLines, solveAim, summarize } from './aim';
 import { type WorkingPlane, type PlaneMode, clearPlacement, keepOutRadius, obstaclesFor, planeAxes, planeCentre, rayPlane, tangentAbout, workingPlane } from './geometry';
 import { type ThrowChoice, type ThrownSpec, DEFAULT_CHOICE, FLUID_FEATURE, makeThrown, specOf } from './kinds';
-import { type Prediction, type Predictor, createPredictor } from './predict';
+import { SIM_TIME_S } from '../contracts/units';
+import { approachAdvisorOf } from '../state/warp-advice';
+import { type Prediction, type Predictor, approachTime, createPredictor } from './predict';
 import { type Snap, planarDirection } from './snaps';
 import { DRAG_CIRCULAR_PX, dominantAt } from './speed';
 import { keepOutsideTidal } from './tidal-start';
@@ -351,6 +353,17 @@ export function createThrowSession(app: AppServices, options: SessionOptions = {
     // The read-out's lines after the speed, as sentences.
     const tail = p.lines.slice(1).filter((l) => !l.startsWith('Moved out')).map((l) => (/[.!?]$/.test(l) ? l : `${l}.`)).join(' ');
     say(made.length > 1 ? `Threw ${made.length} bodies${where}. ${tail}`.trim() : `Threw ${first.name}${where}. ${tail}`.trim());
+    // Rev 6 (visitor QA): a star thrown at a stellar hole at a scene's warp of a millisecond a
+    // second reached its closest approach minutes of wall time later. The store suggests a warp
+    // that brings it to about 15 s, and the time bar shows what was done, with Undo.
+    const wait = p.prediction ? approachTime(p.prediction) : null;
+    if (wait !== null) {
+      try {
+        approachAdvisorOf(app)?.adviseApproach(wait * SIM_TIME_S, made.length > 1 ? 'the shower' : first.name);
+      } catch {
+        // Advice is a courtesy; the throw has happened.
+      }
+    }
     if (!repeat.peek()) armed.value = false;
     return { ok: true, ids: made.map((b) => b.id) };
   };

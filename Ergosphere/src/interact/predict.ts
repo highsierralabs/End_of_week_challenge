@@ -86,6 +86,20 @@ export interface Prediction {
   readonly counted: readonly string[];
 }
 
+/**
+ * Rev 6: time after the throw, in simulation time units, of the first event on the predicted
+ * path that a visitor waits to see: the closest approach, the start of a tidal disruption, the
+ * horizon or a collision. Null when the path shows none of them (it leaves, or was cut short
+ * before one): then the wait is not known and no warp is suggested.
+ */
+export function approachTime(prediction: Prediction): number | null {
+  let best: number | null = null;
+  for (const m of prediction.markers) {
+    if (m.t > 0 && Number.isFinite(m.t) && (best === null || m.t < best)) best = m.t;
+  }
+  return best;
+}
+
 export interface PredictInput {
   /** The scene now, without the new body. */
   readonly bodies: readonly BodyView[];

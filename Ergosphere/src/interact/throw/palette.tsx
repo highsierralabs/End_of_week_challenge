@@ -24,6 +24,11 @@ const PLANES: readonly { readonly value: PlaneMode; readonly label: string }[] =
   { value: 'camera', label: 'Facing the camera' },
 ];
 
+/** The "Keep throwing" switch's hint for the state it shows (Rev 6). */
+export function repeatHint(on: boolean): string {
+  return on ? 'On: the tool stays ready after each throw.' : 'Off: the tool stands down after one throw.';
+}
+
 const SNAP_OPTIONS = SNAPS.map((s) => ({ value: s, label: SNAP_LABELS[s] }));
 const STAR_OPTIONS = STAR_TYPES.map((t) => ({ value: t.id, label: t.name }));
 const PLANET_OPTIONS = PLANET_TYPES.map((t) => ({ value: t.id, label: t.name }));
@@ -130,7 +135,9 @@ export function ThrowPalette({ app }: { readonly app: AppServices }) {
       {snap === 'periapsis' && (
         <Quantity label="Closest approach" name="Closest approach, in gravitational radii of the body gone round" value={periapsisM} min={0.1} max={1e9} hint="In gravitational radii of the body the throw goes round." onChange={(v) => { session.periapsisM.value = v; }} />
       )}
-      <Toggle label="Keep throwing" hint="Off: the tool stands down after one throw." checked={repeat} onChange={(on) => { session.repeat.value = on; if (on) session.armed.value = true; }} />
+      {/* Rev 6: the hint says what the switch does in the state it shows. A fixed "Off: ..." line
+          beside a switch drawn on read as a contradiction (visitor QA). */}
+      <Toggle label="Keep throwing" hint={repeatHint(repeat)} checked={repeat} onChange={(on) => { session.repeat.value = on; if (on) session.armed.value = true; }} />
       {!armed && <Button variant="primary" label="Arm the tool for one more throw" onClick={() => { session.armed.value = true; }}>Throw another</Button>}
       <Toggle label="Shower" hint="Throw a small cluster of the same thing at once." checked={shower} onChange={(on) => { session.shower.value = on; }} />
       {shower && <Slider label="Bodies in a shower" value={showerCount} min={SHOWER_MIN} max={SHOWER_MAX} digits={2} valueText={(v) => `${Math.round(v)} bodies`} onChange={(v) => { session.showerCount.value = Math.round(v); }} />}

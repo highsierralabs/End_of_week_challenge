@@ -19,5 +19,6 @@ export { type HistoryState, type LoadReason, type SceneRead, type SimClientLike,
 export { type ShareLink, LINK_WARN_CHARS, decodeShare, encodeShare, makeShareLink, shareDataOf } from './share';
 export { type StorageLike, STORAGE_KEY } from './persist';
 export { FILE_SUFFIX, readSceneFile, sceneFileName, sceneFileText } from './files';
+export { type ApproachAdvisor, type WarpAdvice, APPROACH_WALL_S, approachAdvisorOf, holeTimeScaleS, nearestRung, rescaleFactor, warpForApproach } from './warp-advice';
 export { MAX_FRAME_S, STEP_WALL_S, WARP_MAX, WARP_MIN, clampWarp, nextWarp } from './time';
 export { type ResolvedUnit, AUTO_UNIT, DEFAULT_UNITS, RG_UNIT, autoUnitId, formatNumber, formatValue, parseNumber, parseValue, resolveUnit } from './units';

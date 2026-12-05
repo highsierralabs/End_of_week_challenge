@@ -24,9 +24,9 @@ import { cx, useReadable } from '../kit/util';
 import '../kit/theme.css';
 import { ShellDialogs } from './Dialogs';
 import { SHEET_REGION, focusRegion, installFocusGuard } from './focus';
-import { isOpen } from './layout';
+import { isOpen, tabOverflow, viewShift } from './layout';
 import { lazyView } from './lazy';
-import { TimeBar } from './TimeBar';
+import { TimeBar, WarpNote } from './TimeBar';
 import { readEmbed } from '../../capture/embed';
 import { RigSwitch, ToolButtons, TopBar } from './TopBar';
 import './shell.css';
@@ -83,9 +83,16 @@ function PanelContent({ def, app }: { readonly def: PanelDef; readonly app: AppS
  * folded sheet leaves the fixed layer and sits in the foot's flow, so the camera switch and the
  * touch controls stay above it.
  */
-function DockedPanel({ shell, def, fold }: { readonly shell: ShellContext; readonly def: PanelDef; readonly fold?: { readonly folded: boolean; readonly set: (folded: boolean) => void } }) {
+function DockedPanel({ shell, def, fold, size }: { readonly shell: ShellContext; readonly def: PanelDef; readonly fold?: { readonly folded: boolean; readonly set: (folded: boolean) => void }; readonly size?: { readonly full: boolean; readonly set: (full: boolean) => void } }) {
   const narrow = shell.narrow.value;
   const folded = fold?.folded ?? false;
+  const open = narrow && !folded;
+  // Rev 9 (visitor QA): an open sheet starts at half height (held upright) or as a column at the
+  // side (held sideways), so the picture stays in view and takes drags; this button makes it
+  // full size and back.
+  const resize = open && size
+    ? <IconButton icon={size.full ? 'shrink' : 'expand'} label={size.full ? `Make ${def.title} smaller, to see the picture` : `Make ${def.title} full size`} pressed={size.full} onClick={() => size.set(!size.full)} />
+    : undefined;
   return (
     <Panel
       title={def.title}
@@ -95,10 +102,12 @@ function DockedPanel({ shell, def, fold }: { readonly shell: ShellContext; reado
       collapsed={folded}
       onCollapse={fold?.set}
       onClose={() => shell.panel({ type: 'close', id: def.id })}
+      actions={resize}
+      class={open ? 'eg-sheet' : undefined}
       // Rev 7: the focus guard finds the frame, and the tab that opened it, by this id. Rev 8: an
       // open sheet is a region of its own for F6 (focus.ts SHEET_REGION); it is mounted beside
       // the shell, not in it, and a folded one sits in the foot's region instead.
-      marks={narrow && !folded ? { 'panel-id': def.id, [SHEET_REGION.name]: SHEET_REGION.value } : { 'panel-id': def.id }}
+      marks={open ? { 'panel-id': def.id, [SHEET_REGION.name]: SHEET_REGION.value, 'sheet-size': size?.full ? 'full' : 'half' } : { 'panel-id': def.id }}
     >
       <SkipPast title={def.title} />
       <PanelContent def={def} app={shell.app} />
@@ -128,10 +137,57 @@ function useFolds(): (id: string) => { readonly folded: boolean; readonly set: (
 function PanelTab({ shell, def }: { readonly shell: ShellContext; readonly def: PanelDef }) {
   const open = isOpen(shell.layout.value, def.id, shell.narrow.value);
   return (
-    <button type="button" class="eg-tabbtn" data-panel-tab={def.id} aria-pressed={open} aria-label={open ? `Hide ${def.title}` : `Show ${def.title}`} onClick={() => shell.panel({ type: 'toggle', id: def.id })}>
+    <button type="button" class="eg-tabbtn" data-panel-tab={def.id} aria-pressed={open} aria-label={open ? `Hide ${def.title}` : `Show ${def.title}`} title={def.title} onClick={() => shell.panel({ type: 'toggle', id: def.id })}>
       <Icon name={def.icon ?? 'layers'} />
       <span class="eg-tabbtn__text">{def.title}</span>
     </button>
+  );
+}
+
+/**
+ * The bottom tab bar (Rev 9, visitor QA): on a phone the tabs run past the edge (Sound, Photo and
+ * Physics notes were off screen at 412 px, with nothing to say so). The bar fades at an edge that
+ * has more tabs beyond it, and an arrow button there scrolls to them. The tab of the open panel is
+ * scrolled into view when it opens.
+ */
+function TabBar({ shell, defs }: { readonly shell: ShellContext; readonly defs: readonly PanelDef[] }) {
+  const bar = useRef<HTMLElement>(null);
+  const [more, setMore] = useState<{ readonly before: boolean; readonly after: boolean }>({ before: false, after: false });
+  const measure = useCallback((): void => {
+    const el = bar.current;
+    if (!el) return;
+    const next = tabOverflow(el.scrollLeft, el.clientWidth, el.scrollWidth);
+    setMore((now) => (now.before === next.before && now.after === next.after ? now : next));
+  }, []);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    el.addEventListener('scroll', measure, { passive: true });
+    measure();
+    return () => { ro.disconnect(); el.removeEventListener('scroll', measure); };
+  }, [measure]);
+  const sheet = shell.layout.value.sheet;
+  useEffect(() => {
+    const el = bar.current;
+    const tab = sheet === null ? null : el?.querySelector<HTMLElement>(`[data-panel-tab="${sheet}"]`);
+    if (!el || !tab) return;
+    const left = tab.offsetLeft - el.offsetLeft;
+    if (left < el.scrollLeft || left + tab.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = Math.max(0, left - (el.clientWidth - tab.offsetWidth) / 2);
+  }, [sheet]);
+  const page = (dir: 1 | -1): void => {
+    const el = bar.current;
+    if (el) el.scrollBy({ left: dir * Math.max(el.clientWidth * 0.7, 1), behavior: 'smooth' });
+  };
+  return (
+    <div class="eg-tabwrap" data-more-before={more.before ? 'true' : 'false'} data-more-after={more.after ? 'true' : 'false'}>
+      <nav ref={bar} class="eg-box eg-tabs" aria-label="Panels">
+        {defs.map((def) => <PanelTab key={def.id} shell={shell} def={def} />)}
+      </nav>
+      {more.before && <IconButton class="eg-tabmore eg-tabmore--before" icon="chevron" label="Earlier panels" tooltip={false} onClick={() => page(-1)} />}
+      {more.after && <IconButton class="eg-tabmore eg-tabmore--after" icon="chevron" label="More panels" tooltip={false} onClick={() => page(1)} />}
+    </div>
   );
 }
 
@@ -394,10 +450,14 @@ function useBarsHeight(shell: ShellContext): (el: HTMLElement | null) => void {
     // help buttons stay in reach.
     const top = document.querySelector('.eg-top');
     if (narrow && top) {
-      const room = Math.max(0, Math.floor(window.innerHeight - height - top.getBoundingClientRect().bottom));
+      const topFoot = Math.ceil(top.getBoundingClientRect().bottom);
+      const room = Math.max(0, Math.floor(window.innerHeight - height - topFoot));
       root.style.setProperty('--sheet-max', `min(72dvh, ${room}px)`);
+      // Rev 9: a sheet held sideways is a column from the top bar's foot down (shell.css).
+      root.style.setProperty('--sheet-top', `${topFoot}px`);
     } else {
       root.style.removeProperty('--sheet-max');
+      root.style.removeProperty('--sheet-top');
     }
   }, [shell]);
   useEffect(() => () => observer.current?.disconnect(), []);
@@ -416,6 +476,51 @@ function useBarsHeight(shell: ShellContext): (el: HTMLElement | null) => void {
     if (top) observer.current.observe(top);
     write();
   }, [write]);
+}
+
+/**
+ * Rev 9 (visitor QA): while a sheet is open at its small size, the picture moves so that its
+ * middle (the hole, in most scenes) sits in the middle of the part the sheet leaves in view:
+ * up, above a half-height sheet; left, beside a side column. Only the canvas and the names over
+ * it move, by a transform; the canvas keeps its size, so the lens pass costs the same, and every
+ * pointer position is measured from the canvas's own box (src/camera/input.ts), so drags, taps
+ * and the tools stay where the finger is. The root is also told whether the sheet is a column at
+ * the side, so the bars keep out from under it.
+ */
+function useSheetFrame(shell: ShellContext, id: string | null, full: boolean): void {
+  const narrow = shell.narrow.value;
+  useEffect(() => {
+    const root = document.documentElement;
+    const reset = (): void => {
+      root.style.removeProperty('--eg-view-dx');
+      root.style.removeProperty('--eg-view-dy');
+      root.style.removeProperty('--eg-sheet-w');
+      delete root.dataset.egSheet;
+    };
+    const el = id === null || !narrow ? null : document.querySelector<HTMLElement>(`.eg-sheet[data-panel-id="${id}"]`);
+    if (!el) {
+      reset();
+      return undefined;
+    }
+    const write = (): void => {
+      // Layout boxes, not getBoundingClientRect: the sheet rises with a transform as it opens.
+      const box = { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
+      const topFoot = document.querySelector('.eg-top')?.getBoundingClientRect().bottom ?? 0;
+      const s = viewShift(box, topFoot, window.innerWidth, window.innerHeight);
+      root.dataset.egSheet = s.side ? 'side' : 'bottom';
+      root.style.setProperty('--eg-sheet-w', `${Math.ceil(box.width)}px`);
+      root.style.setProperty('--eg-view-dx', `${full ? 0 : Math.round(s.dx)}px`);
+      root.style.setProperty('--eg-view-dy', `${full ? 0 : Math.round(s.dy)}px`);
+    };
+    const observer = new ResizeObserver(write);
+    observer.observe(el);
+    observer.observe(root);
+    write();
+    return () => {
+      observer.disconnect();
+      reset();
+    };
+  }, [shell, id, full, narrow]);
 }
 
 /**
@@ -462,6 +567,11 @@ function ShellView({ shell }: { readonly shell: ShellContext }) {
   const bottomTabs = narrow ? docked : docked.filter((p) => p.dock === 'bottom');
   const foldOf = useFolds();
   const sheetFolded = sheet !== undefined && foldOf(sheet.id).folded;
+  // Rev 9: every sheet opens at its small size; the visitor makes it full size.
+  const [sheetFull, setSheetFull] = useState(false);
+  const sheetId = sheet?.id ?? null;
+  useEffect(() => setSheetFull(false), [sheetId]);
+  useSheetFrame(shell, sheet !== undefined && !sheetFolded ? sheet.id : null, sheetFull);
   const offer = useTourOffer(shell, offerTour(prefs, shell.panels, layout, narrow, sheet !== undefined));
   const offerShown = offer.up && !sheet && !isOpen(layout, TOUR_PANEL_ID, narrow);
 
@@ -502,16 +612,14 @@ function ShellView({ shell }: { readonly shell: ShellContext }) {
           {bottom && <DockedPanel key={bottom.id} shell={shell} def={bottom} fold={foldOf(bottom.id)} />}
           {sheet && sheetFolded && <DockedPanel key={`folded-${sheet.id}`} shell={shell} def={sheet} fold={foldOf(sheet.id)} />}
           <div class="eg-bars" ref={bars} data-sheet={sheet && !sheetFolded ? 'true' : 'false'}>
+            {/* Rev 9: inside the measured bars, so toasts and a sheet keep clear of it. */}
+            <WarpNote shell={shell} />
             <TimeBar shell={shell} />
-            {bottomTabs.length > 0 && (
-              <nav class="eg-box eg-tabs" aria-label="Panels">
-                {bottomTabs.map((def) => <PanelTab key={def.id} shell={shell} def={def} />)}
-              </nav>
-            )}
+            {bottomTabs.length > 0 && <TabBar shell={shell} defs={bottomTabs} />}
           </div>
         </footer>
       </div>
-      {sheet && !sheetFolded && <DockedPanel key={sheet.id} shell={shell} def={sheet} fold={foldOf(sheet.id)} />}
+      {sheet && !sheetFolded && <DockedPanel key={sheet.id} shell={shell} def={sheet} fold={foldOf(sheet.id)} size={{ full: sheetFull, set: setSheetFull }} />}
       {narrow && !sheet && <ToolPalette shell={shell} narrow />}
       {modal && (
         <Dialog open title={modal.title} onClose={() => shell.panel({ type: 'close', id: modal.id })}>

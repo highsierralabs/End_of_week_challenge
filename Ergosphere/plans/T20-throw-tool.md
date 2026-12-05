@@ -351,3 +351,25 @@ Decision log of Rev 5:
 - 2026-12-05 (Rev 5). Ray colours are eight theme tokens (six of the overlay palette, its neutral, `--c-ok`), read from the page for the GL layer; each ray carries its number on the canvas and in the palette, so colour is never the only cue.
 - 2026-12-05 (Rev 5). Stars: the tool fetches `./data/stars.bin` itself and parses it with T05's `parseStars` (a tool is handed only `AppServices`, not the sky); "at" a star within 0.5 degrees, a named star mentioned within 15 degrees.
 - 2026-12-05 (Rev 5). The brief said the path should be depth-tested "like T16's overlays"; T16's overlays are drawn after tone mapping and not depth-tested, so the path is drawn like T16's trails (scene stage, tested, writing no depth). Recorded in T16 Rev 6.
+
+### Rev 6 (2026-12-05): the warp after a throw, the Keep throwing hint, distinct icons (visitor QA)
+
+- **Warp after a throw.** `approachTime(prediction)` (predict.ts): the time of the first marker on the
+  predicted path (closest approach, tidal radius, horizon or collision), null when there is none.
+  `commit` passes it, in seconds, to the store's `adviseApproach` through `approachAdvisorOf(app)` (T13
+  Rev 6), which raises the warp when the approach would take more than 30 s of wall time (to about 15 s)
+  and only offers a slower one when it would be under 2 s. The time bar says what was done, with Undo.
+  In the app at 1440 by 900: a Sun-like star thrown at the 10 solar-mass hole at 1 ms per second gave
+  1 second = 8.3 minutes, "comes closest in about 12 seconds instead of 70 days".
+- **Keep throwing.** The hint is `repeatHint(on)`: "On: the tool stays ready after each throw." or
+  "Off: the tool stands down after one throw." It said "Off: ..." beside a switch drawn on. The binding
+  was right; the kit's Toggle is unchanged.
+- **Icons.** Select and move: `pointer` (was `target`, shared with Missions and Photo); Throw: `throw`
+  (was `plus`).
+- Checks: `tests/interact/approach.test.ts` (3 tests). `npm run check:task -- T20`: PASS (11 files,
+  131 tests).
+
+Decision log of Rev 6:
+
+- 2026-12-05 (Rev 6). The wait is the first marker, not the periapsis alone: a star that is torn apart or swallowed first does the visible thing then.
+- 2026-12-05 (Rev 6). The tool asks through a method the store adds to the services it spreads (not in the frozen contract) and does without it when absent, so the tool's tests and other hosts need nothing.

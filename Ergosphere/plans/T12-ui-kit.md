@@ -290,3 +290,9 @@ Decision log of Rev 5:
 Decision log of Rev 6:
 
 - 2026-12-05 (Rev 6). System colour keywords (Highlight, Canvas, CanvasText, GrayText) are allowed in the kit's sheets inside forced-colours blocks: they are the visitor's theme, not our palette, and the token test only forbids literal colours.
+
+## Rev 7 (2026-12-05): five icons (visitor QA)
+
+`flag` (missions), `camera` (photo and clip), `pointer` (select and move), `expand` and `shrink` (a
+sheet's full-size button, T14 Rev 9), so no two tabs or tools share a picture. 40 icons in all; the
+theme test's uniqueness check passes. `npm run check:task -- T12`: PASS (3 files, 82 tests).

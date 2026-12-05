@@ -29,5 +29,5 @@ function create(app: AppServices): Tool {
 }
 
 export const tools: ToolDef[] = [
-  { id: SELECT_TOOL_ID, title: 'Select and move', order: 10, icon: 'target', create },
+  { id: SELECT_TOOL_ID, title: 'Select and move', order: 10, icon: 'pointer', create },
 ];
