@@ -87,6 +87,8 @@ export type SimEvent =
   | { readonly type: 'remnant'; readonly t: number; readonly id: string; readonly from: readonly [string, string]; readonly info: RemnantInfo }
   | { readonly type: 'resolve-star'; readonly t: number; readonly bodyId: string; readonly anchorId: string }
   | { readonly type: 'swallowed-whole'; readonly t: number; readonly bodyId: string; readonly holeId: string }
+  /** A planet or moon came inside its Roche limit and was torn into debris (CCR-13, from T34). `byId` is the hole, star or planet whose tide did it. */
+  | { readonly type: 'torn'; readonly t: number; readonly bodyId: string; readonly byId: string; readonly mass: number }
   | { readonly type: 'escape'; readonly t: number; readonly bodyId: string }
   | { readonly type: 'probe-lost'; readonly t: number; readonly bodyId: string }
   | { readonly type: 'system-disabled'; readonly t: number; readonly system: string; readonly reason: string }

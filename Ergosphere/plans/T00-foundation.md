@@ -280,6 +280,8 @@ Each request is recorded here with who asked, what changed and why.
   `render.ts` `TIER_BUDGET.desktop.fluidParticles` 16,384 -> 8,192: at 16,384 a disruption
   played at about 1.3 percent of the asked warp; at 8,192 (as the laptop tier) it keeps up. The
   ultra tier keeps the pool cap of 16,384. The tidal notes and architecture section 7 follow.
+- **CCR-13, 2026-12-05, from T34 (Roche disruption). Accepted.** `SimEvent` gains `torn` (t,
+  bodyId, byId, mass) for a planet or moon torn apart inside its Roche limit. Additive.
 
 ## Rev 2 (2026-12-05): lazy plug-ins (backlog D6)
 
