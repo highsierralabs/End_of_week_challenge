@@ -30,3 +30,23 @@ export function setLensPreparing(on: boolean): void {
   preparing = on;
   for (const listener of [...listeners]) listener(on);
 }
+
+// Polish rev (2026-12-05, final review): a better program can become ready while the pipeline has
+// stopped drawing the lens stage, because a still picture's average is complete. The program with
+// the photon ring's extra rays (and the gas volume's) is taken up only when the lens is drawn, so a
+// paused scene kept the first view's coarse ring for good. The layer registers a check here that
+// the pipeline asks every frame; while it says yes the average starts again, the lens is drawn and
+// takes the better program up.
+const upgradeChecks = new Set<() => boolean>();
+
+/** True when a lens layer has a better program ready that its last draw did not use. */
+export function lensUpgradeWaiting(): boolean {
+  for (const check of upgradeChecks) if (check()) return true;
+  return false;
+}
+
+/** The lens layer's side: register its check. Returns a function that removes it. */
+export function addLensUpgradeCheck(check: () => boolean): () => void {
+  upgradeChecks.add(check);
+  return () => upgradeChecks.delete(check);
+}

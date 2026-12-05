@@ -437,3 +437,4 @@
 | EOWC-DOC-20261205-247 | Refresh the Ergosphere README test counts and note in the performance record what was fixed since it was measured. |
 | EOWC-DOC-20261205-248 | Add the Ergosphere pictures, lead clip and manifest entry, set its version to 1.0.0, and rebuild the root README gallery. |
 | EOWC-FIX-20261205-249 | Let one Ergosphere hole claim a star per step, keep a swallowed-whole mission verdict, probe the gas scale upward when debris vanishes, and use one gas scale per frame. |
+| EOWC-FIX-20261205-250 | Show the Gaia companions outside the Einstein ring, shorten the phone wave legend, frame Jupiter s debris, pick up the better ring in a paused scene, and fade slice and trails per tile. |

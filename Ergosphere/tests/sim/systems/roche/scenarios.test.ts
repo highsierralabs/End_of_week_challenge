@@ -7,10 +7,10 @@ import { indexOfBody, type SimSnapshot } from '../../../../src/contracts/sim';
 import { DAY_S, fromSim } from '../../../../src/contracts/units';
 import { horizonRadius } from '../../../../src/physics/kerr/radii';
 import { ROCHE_FLUID } from '../../../../src/physics/tidal/index';
-import { DAY } from '../../../../src/scenarios/helpers';
+import { AU, DAY } from '../../../../src/scenarios/helpers';
 import { SimCore } from '../../../../src/sim/core/core';
 import { ROCHE_SYSTEM_ID, type RocheExtra } from '../../../../src/sim/systems/roche/protocol';
-import { JUPITER_TEARING_HOLE, TEARING_HOLE_ID, buildJupiterTorn, jupiterTidalRadius, scenarios } from '../../../../src/sim/systems/roche/scenarios';
+import { JUPITER_TEARING_HOLE, JUPITER_VIEW, TEARING_HOLE_ID, buildJupiterTorn, debrisHeading, jupiterTidalRadius, scenarios } from '../../../../src/sim/systems/roche/scenarios';
 import { systems } from '../../../../src/sim/systems/roche/system';
 
 const def = scenarios[0]!;
@@ -63,5 +63,23 @@ describe('A black hole tears Jupiter apart', () => {
     // Within a few hours before the closest approach at two days.
     expect(torn.t / DAY).toBeGreaterThan(1.8);
     expect(torn.t / DAY).toBeLessThan(2);
+  });
+});
+
+describe('the opening view (polish rev 2026-12-05)', () => {
+  it('looks ahead of the hole along the way Jupiter leaves it, from an AU away', () => {
+    const scene = buildJupiterTorn();
+    const hole = scene.bodies.find((b) => b.id === TEARING_HOLE_ID)!;
+    const jupiter = scene.bodies.find((b) => b.id === 'jupiter')!;
+    const heading = debrisHeading(hole, jupiter);
+    expect(Math.hypot(...heading)).toBeCloseTo(1, 12);
+    const cam = scene.camera!;
+    expect(cam.distance / AU).toBeCloseTo(JUPITER_VIEW.distanceAu, 12);
+    for (let k = 0; k < 3; k++) expect(cam.offset[k]! / AU).toBeCloseTo(heading[k]! * JUPITER_VIEW.leadAu, 12);
+    // In the plane of the encounter: at right angles to the orbit's normal r x v.
+    const r = [0, 1, 2].map((k) => jupiter.pos[k]! - hole.pos[k]!);
+    const v = [0, 1, 2].map((k) => jupiter.vel[k]! - hole.vel[k]!);
+    const n = [r[1]! * v[2]! - r[2]! * v[1]!, r[2]! * v[0]! - r[0]! * v[2]!, r[0]! * v[1]! - r[1]! * v[0]!];
+    expect(Math.abs(n[0]! * heading[0] + n[1]! * heading[1] + n[2]! * heading[2]) / Math.hypot(n[0]!, n[1]!, n[2]!)).toBeLessThan(1e-9);
   });
 });

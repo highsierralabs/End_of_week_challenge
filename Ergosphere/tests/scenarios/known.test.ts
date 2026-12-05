@@ -12,7 +12,7 @@ import { apoapsisDistance, periapsisDistance, semiMajorAxis } from '../../src/ph
 import { DAY, DEG } from '../../src/scenarios/helpers';
 import { decodeShare, encodeShare } from '../../src/state/share';
 import { FIELD_REACH, SGR_A_SKY, SKY_FIELDS } from '../../src/scenarios/sky';
-import { COMPANION_FOV_MAX_DEG, COMPANION_GAP_DEG, COMPANION_HOLE_HALF_DEG, COMPANION_MIN_DEG, COMPANION_TURN_S, DISK_OUTER_M, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN, LIGHT_KELVIN, LIGHT_SHARE, TDE_START_TIDAL_RADII, TDE_VIEW_DEG, TDE_VIEW_RETURNS, buildKnownHole, displayKelvinFor, durationText, knownHoleScenarios, massText, outgoingDirection, stagingOf } from '../../src/scenarios/known';
+import { COMPANION_FOV_MAX_DEG, COMPANION_GAP_DEG, COMPANION_HOLE_HALF_DEG, COMPANION_MIN_DEG, COMPANION_RING_GAP_DEG, COMPANION_TURN_S, DISK_OUTER_M, ILLUSTRATIVE_MDOT, ILLUSTRATIVE_SPIN, LIGHT_KELVIN, LIGHT_SHARE, TDE_START_TIDAL_RADII, TDE_VIEW_DEG, TDE_VIEW_RETURNS, buildKnownHole, displayKelvinFor, durationText, knownHoleScenarios, imageDegFromHole, massText, outgoingDirection, stagingOf } from '../../src/scenarios/known';
 import { parabolicApproach } from '../../src/sph/orbits';
 import { diskTemperature, displayTemperature } from '../../src/physics/disk/flux';
 import { mostBoundReturnTime } from '../../src/physics/tidal/index';
@@ -229,11 +229,12 @@ describe('the scene of each known black hole', () => {
       expect(angle, h.id).toBeLessThan(FIELD_REACH / DEG + 1e-6);
       expect(defOf(h.id).blurb, h.id).toContain(`The camera looks through the stars of ${field!.name} on our sky`);
     }
-    // The dormant Gaia holes, by the views tilted to show their stars (QA rev 2): 105, 75 and 105
-    // degrees from the axis (published 126.6, 34.87 and 110.58).
-    expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh1')!).field).toBe('Scutum');
+    // The dormant Gaia holes, by the views tilted to show their stars (QA rev 2; since the polish
+    // rev of 2026-12-05 all three 82 degrees from the axis, on its north side, because the star is
+    // aimed along straight lines nearer the hole than its image shows; published 126.6, 34.87 and 110.58).
+    expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh1')!).field).toBe('Sagittarius, towards the centre of the galaxy');
     expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh2')!).field).toBe('Sagittarius, towards the centre of the galaxy');
-    expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh3')!).field).toBe('Scutum');
+    expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'gaia-bh3')!).field).toBe('Sagittarius, towards the centre of the galaxy');
     // A hole with a disk keeps the view it had.
     expect(stagingOf(KNOWN_HOLES.find((h) => h.id === 'm87-star')!).field).toBeNull();
   });
@@ -321,26 +322,44 @@ describe('the companion stars', () => {
       const holeOff = angle(toHole, sight);
       const apart = angle(toStar, toHole);
       console.log(`${id}: viewed from ${s.viewDeg.toFixed(1)} degrees (published ${h.inclination!.value}), picture ${(2 * half).toFixed(1)} degrees tall, star ${starOff.toFixed(1)} degrees from the middle and ${radius.toFixed(2)} in radius, hole ${holeOff.toFixed(1)} from the middle, ${apart.toFixed(1)} apart`);
-      // The star's centre where the staging says, its near limb clear of the hole...
-      expect(apart, id).toBeCloseTo(s.starSeparation, 1);
-      expect(starOff, id).toBeCloseTo(s.starFromMiddle, 1);
-      expect(apart - radius, id).toBeGreaterThan(COMPANION_GAP_DEG - 0.1);
-      expect(apart, id).toBeGreaterThanOrEqual(COMPANION_MIN_DEG - 0.1);
+      // The star's centre where the staging says along straight lines (polish rev 2026-12-05:
+      // nearer the hole than where it shows, for a small star bent outwards by the hole)...
+      const bend = s.starSeparation - s.starSourceDeg;
+      expect(apart, id).toBeCloseTo(s.starSourceDeg, 1);
+      expect(starOff, id).toBeCloseTo(s.starFromMiddle - bend, 1);
+      // ...and its first image (T02's exact map, as the bodies layer draws it) where it shows, its
+      // near limb clear of the hole...
+      const viewM = cam.distance / hole.mass;
+      const seen = bend > 0 ? imageDegFromHole(apart, viewM, far / hole.mass) : apart;
+      expect(seen, id).toBeCloseTo(s.starSeparation, 1);
+      expect(seen - radius, id).toBeGreaterThan(COMPANION_GAP_DEG - 0.1);
+      expect(seen, id).toBeGreaterThanOrEqual(COMPANION_MIN_DEG - 0.1);
+      // Clear of the Einstein ring, inside which no first image can lie.
+      expect(seen, id).toBeGreaterThan(imageDegFromHole(0, viewM, far / hole.mass) + COMPANION_RING_GAP_DEG - 0.1);
       // ...the whole star inside the picture's height, at least 3 degrees from its edge (Rev 7; the
       // widest picture, M33 X-7's, keeps less than COMPANION_EDGE_TOP_DEG), and the hole with its
       // disk inside it as well, on the other side of the middle.
-      expect(starOff + radius, id).toBeLessThan(half - 3);
+      expect(starOff + bend + radius, id).toBeLessThan(half - 3);
       expect(holeOff + COMPANION_HOLE_HALF_DEG, id).toBeLessThan(half - 3);
       expect(cam.fovY / DEG, id).toBeLessThanOrEqual(COMPANION_FOV_MAX_DEG + 1e-9);
       if (holeOff > 0.1) expect(starOff + holeOff, id).toBeCloseTo(apart, 0);
     }
-    // The small stars of the Gaia holes fit beside a hole in the middle of the usual picture; the
-    // three giants that nearly fill their Roche lobes do not (Cygnus X-1 about 25 degrees in radius).
+    // The small stars of the Gaia holes show beside a hole in the middle of a picture widened to
+    // hold their images outside the Einstein ring (polish rev 2026-12-05: about 64 degrees; 0.8
+    // radians before, which put the images above the top edge); the three giants that nearly fill
+    // their Roche lobes have the hole below the middle (Cygnus X-1 about 25 degrees in radius).
     const viewed = (id: string) => stagingOf(KNOWN_HOLES.find((x) => x.id === id)!);
     for (const id of ['gaia-bh1', 'gaia-bh2', 'gaia-bh3']) {
-      expect(viewed(id).fovY, id).toBe(0.8);
+      expect(viewed(id).fovY, id).toBeGreaterThan(0.8);
+      expect(viewed(id).fovY / DEG, id).toBeLessThan(70);
       expect(viewed(id).starFromMiddle, id).toBe(viewed(id).starSeparation);
+      expect(viewed(id).holeSeenDeg, id).toBe(viewed(id).viewDeg);
+      expect(viewed(id).starSourceDeg, id).toBeLessThan(viewed(id).starSeparation - 5);
+      // Above the hole, clear of the time bar: the view from the north side of the equator.
+      expect(viewed(id).viewDeg, id).toBeLessThan(90);
+      expect(defOf(id).blurb, id).toContain("the hole bends the star's light, so the star shows about");
     }
+    for (const id of ['cygnus-x-1', 'lmc-x-3', 'm33-x-7']) expect(viewed(id).starSourceDeg, id).toBe(viewed(id).starSeparation);
     for (const id of ['cygnus-x-1', 'lmc-x-3', 'm33-x-7']) expect(viewed(id).fovY, id).toBeGreaterThan(0.8);
     for (const id of WITH_STAR) expect(viewed(id).viewPublished, id).toBe(false);
   });

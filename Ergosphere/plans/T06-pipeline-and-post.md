@@ -745,3 +745,14 @@ programs write one output each, so the warm-ups are the small ones (the lens's u
 gas deposit: about 0.1 s together, measured). The first picture went from 11.8 s to 3.8 s (median of
 four cold loads; numbers in T04 Rev 11). Comment in `pipeline.ts` updated. `npm run check:task --
 T06`: PASS (8 files, 160 tests).
+
+## Rev 12 (2026-12-05): restart a still average when the lens has a better program (with T04 Rev 12)
+
+`pipeline.ts`: beside `lensPreparing()`, a still frame whose average has begun asks
+`lensUpgradeWaiting()` (src/render/lens/prepare.ts) and starts the average again on a yes, so a
+paused scene takes up the ringed and gas programs when they are ready (final review). Measured
+numbers in T04 Rev 12. `npm run check:task -- T06`: PASS (8 files, 160 tests).
+
+Decision log of Rev 12:
+- 2026-12-05. Asked only once the average has begun (`accumulated > 0`): a frame that starts a new
+  average draws the lens stage anyway.

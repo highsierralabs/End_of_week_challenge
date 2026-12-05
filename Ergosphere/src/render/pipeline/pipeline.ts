@@ -33,7 +33,7 @@ import { type ViewSettings } from '../../contracts/scene';
 import { BODY_STRIDE, type SimSnapshot } from '../../contracts/sim';
 import { type FluidTextures } from '../../contracts/sph';
 import { FORMATS, FULLSCREEN_VERT, GfxError, ShaderError, type Gfx, type Program, type Target, type TargetFormat } from '../../gfx/index';
-import { lensPreparing } from '../lens/prepare';
+import { lensPreparing, lensUpgradeWaiting } from '../lens/prepare';
 import { postControls } from '../post/state';
 import { type SkyWithPoints } from '../sky/points';
 import { SKY_POINTS_CHUNK, SKY_STAR_CHUNK } from '../sky/sky.glsl';
@@ -549,6 +549,11 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
     // hole (the flag is still up as it starts) replaces the colour and the distance. Before this a
     // paused pair whose average finished within the flag's 400 ms stayed on the stand-in for good.
     if (still && lensPreparing()) accumulated = 0;
+    // Polish rev (2026-12-05, final review): the same when the lens has a better program ready that
+    // its last draw did not use (the photon ring's extra rays, the gas volume's light). Asked every
+    // frame, drawn or not: a paused one-hole scene whose average finished before the ringed program
+    // linked kept the first view's coarse ring for good.
+    else if (still && accumulated > 0 && lensUpgradeWaiting()) accumulated = 0;
 
     // 1. The lens stage, unless the average is complete and nothing has changed.
     const complete = still && accumulated >= ACCUM_FRAMES;

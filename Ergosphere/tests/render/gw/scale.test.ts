@@ -20,7 +20,7 @@ import {
 import { orbitNormal, pairCentre, pairNormal, radiatingPair } from '../../../src/render/gw/shared';
 import { GRID_END_ON_FADE, GRID_INSIDE_FADE, GRID_SPAN_FADE, GRID_VERT } from '../../../src/render/gw/gw.glsl';
 import { circularBinaryHistory, orbitalOmega, type CircularBinary } from '../../../src/render/gw/synthetic';
-import { compactLabel, factorText, labelLines, lengthText } from '../../../src/render/gw/text';
+import { compactLabel, cornerLabel, factorText, labelLines, lengthText } from '../../../src/render/gw/text';
 
 describe('the exaggeration', () => {
   it('is rounded to two significant figures', () => {
@@ -152,6 +152,20 @@ describe('the label', () => {
     expect(compactLabel(915, 412)).toBe(true);
     expect(compactLabel(412, 915)).toBe(true);
     expect(compactLabel(1440, 900)).toBe(false);
+  });
+
+  it('is one line in a corner on a short picture (polish rev 2026-12-05)', () => {
+    const base = { grid: true, gridStyle: 'planes', slice: true, sliceScalar: 'plus', active: true, exaggeration: 370, manual: false, spacing: 2500, wavelength: 10000, compact: true, corner: true } as const;
+    expect(labelLines(base)).toEqual(['Strain 370 times larger; orange stretched, blue squeezed.']);
+    expect(labelLines({ ...base, slice: false })).toEqual([`Strain 370 times larger; lines ${lengthText(2500)} apart.`]);
+    expect(labelLines({ ...base, grid: false })).toEqual(['Slice: orange stretched, blue squeezed.']);
+    expect(labelLines({ ...base, active: false })).toEqual(['Waves: nothing is radiating yet.']);
+    // Short enough for the corner left of the hint at the top of a phone held sideways.
+    expect(labelLines(base)[0]!.length).toBeLessThan(60);
+    // A phone held sideways takes it; upright and the default 1440 by 900 do not.
+    expect(cornerLabel(915, 412)).toBe(true);
+    expect(cornerLabel(412, 915)).toBe(false);
+    expect(cornerLabel(1440, 900)).toBe(false);
   });
 });
 

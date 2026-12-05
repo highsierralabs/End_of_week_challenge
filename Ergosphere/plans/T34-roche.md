@@ -118,6 +118,17 @@ gives `primary: 0` and `tear: true`, as does a planet at 1.001 contacts; a prima
   "the". The scene's hole is called "Black hole". In the app: "Jupiter passed inside its Roche limit
   and was torn apart by the tide of the black hole: its gas is pulled into a stream of debris."
 
+
+### Rev 4 (2026-12-05): the debris readable in the opening view (release polish)
+
+Visitor QA: the Jupiter scene showed only a small arc of debris in one corner. The camera stood
+1.5 AU from the hole looking at it, while the stream runs off to one side. It now stands
+`JUPITER_VIEW.distanceAu` (1 AU) away and looks `leadAu` (0.25 AU) ahead of the hole along
+`debrisHeading`, the outgoing asymptote of Jupiter's two-body orbit about the hole, so the stream
+crosses the middle of the picture and the bound part's loop back round the hole shows below it.
+No physics changed. Checked in the built app at 6, 14, 20, 30 and 45 s (shots
+`shots/polish2/after25-roche-*`). `npm run check:task -- T34`: PASS (3 files, 16 tests).
+
 ## Decision log
 
 - 2026-12-05. A planet is torn where its debris' energies are fixed, not where it crosses the
@@ -143,3 +154,4 @@ gives `primary: 0` and `tear: true`, as does a planet at 1.001 contacts; a prima
   distance; the 1.2 surface margin decides only when to tear. The margin on eligibility hid real
   disruptions between 1.0 and 1.2 contacts (review finding 5).
 - 2026-12-05 (Rev 3). The caption names the tide's owner after "the tide of", so any name reads; the Jupiter scene's hole is just "Black hole".
+- 2026-12-05 (Rev 4). The view is aimed from the encounter's own orbit (its outgoing asymptote), not from a screenshot, so it follows any change to the hole's path.

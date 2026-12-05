@@ -63,6 +63,15 @@ export function compactLabel(cssWidth: number, cssHeight: number): boolean {
   return cssHeight < LABEL_COMPACT_BELOW.height || cssWidth < LABEL_COMPACT_BELOW.width;
 }
 
+/**
+ * Polish rev (2026-12-05): true when a picture of these CSS pixels is short (a phone held sideways):
+ * the label is then one short line in the top-left corner under the scene's name, not two lines
+ * in the middle of the picture, which still covered part of it.
+ */
+export function cornerLabel(_cssWidth: number, cssHeight: number): boolean {
+  return cssHeight < LABEL_COMPACT_BELOW.height;
+}
+
 /** What the label shows this frame. */
 export interface WaveLabelInput {
   readonly grid: boolean;
@@ -78,12 +87,22 @@ export interface WaveLabelInput {
   readonly wavelength: number;
   /** Rev (visitor QA 3): a small picture (a phone held sideways): fewer, shorter lines, the same numbers. */
   readonly compact?: boolean;
+  /** Polish rev (2026-12-05): a short picture: one line, the factor first; wins over `compact`. */
+  readonly corner?: boolean;
 }
 
 /** The label's lines, first line the most important. Empty when both displays are off. */
 export function labelLines(input: WaveLabelInput): string[] {
   if (!input.grid && !input.slice) return [];
-  if (!input.active) return [input.compact ? 'Waves: nothing is radiating yet.' : 'Gravitational waves: nothing in this scene is radiating yet.'];
+  if (!input.active) return [input.compact || input.corner ? 'Waves: nothing is radiating yet.' : 'Gravitational waves: nothing in this scene is radiating yet.'];
+  if (input.corner) {
+    // One line. With the grid on, the factor and either what the slice's colours mean or the
+    // grid's spacing; the wave panel prints the spacing and the wavelength in full.
+    const slice = input.sliceScalar === 'power' ? 'brighter where more energy flows' : 'orange stretched, blue squeezed';
+    if (!input.grid) return [`Slice: ${slice}.`];
+    const shape = input.gridStyle === 'lattice' ? `rings ${lengthText(input.spacing * 2 * RING_RADIUS)} across` : `lines ${lengthText(input.spacing)} apart`;
+    return [`Strain ${factorText(input.exaggeration)} times larger${input.manual ? ' (yours)' : ''}; ${input.slice ? slice : shape}.`];
+  }
   if (input.compact) {
     const short: string[] = [];
     if (input.grid) {

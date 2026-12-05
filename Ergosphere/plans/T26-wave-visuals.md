@@ -218,6 +218,22 @@ times at 25 degrees: the same lattice as before. No layer disabled, no page erro
   display at 10.5 px ("Grid: strain 370 times larger, lines 3,700 km apart.", "Slice: orange
   stretched, blue squeezed."). Seen on a phone held sideways (915 by 412).
 
+
+## Rev 6 (2026-12-05): the legend on a short picture, the slice's depth in a tiled photo (release polish)
+
+- Visitor QA: on a phone held sideways the compact legend still covered part of the view. Below
+  `LABEL_COMPACT_BELOW.height` CSS pixels of picture height (`cornerLabel`) the legend is now one
+  line in the top-left corner under the scene's name (`LABEL_CORNER_LEFT_PX`, `LABEL_CORNER_TOP_PX`):
+  the factor, then what the slice's colours mean (or, with no slice, the grid's spacing); the wave
+  panel prints the spacing and wavelength in full. While the app's hint is up it covers the start
+  of that line; nothing covers the middle of the picture.
+- Final review: the slice's fade in front of a shadow read the lens distance at a texel scaled by
+  the whole photo's size, wrong in a tiled photo. It reads the fragment's own texel now, and the
+  slice no longer takes `u_viewport`.
+- Checked in the built app at 915 by 412, 640 by 360 and 412 by 915 (shots
+  `shots/polish2/after*-gw-*`); a 3840 by 2400 capture drew cleanly, though the fade itself was
+  too faint at that moment to compare by eye. `npm run check:task -- T26`: PASS (2 files, 32 tests).
+
 ## Decision log
 
 - 2026-12-04. Displace each cell about its own centre: displacing about the source would show
@@ -255,3 +271,4 @@ times at 25 degrees: the same lattice as before. No layer disabled, no page erro
 - 2026-12-05 (Rev 4). Fade the grid when the camera is inside it rather than move or shrink the grid: its extent follows the wavelength (Rev 3), and no per-line fade tried (length on screen, end on, nearer than the source) removed the grazing streaks without also thinning the lattice seen from outside.
 - 2026-12-05 (Rev 4). Length on screen from both ends of a line, not the angle it subtends: lines at the picture's edges are drawn longer than their angle, and the two ends give both vertices of a line one fade.
 - 2026-12-05 (Rev 5). The slice fades in front of the lens surface like the trails; the legend's compact form is chosen by CSS size of the picture.
+- 2026-12-05 (Rev 6). The short-picture legend goes in a corner as one line rather than being hidden: the factor must stay on screen while the grid is exaggerated.

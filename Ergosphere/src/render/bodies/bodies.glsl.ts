@@ -373,8 +373,10 @@ void main() {
   float dist = 1.0 / max(v_invDist, 1.0e-30);
   float fade = max(u_fade, 0.0);
   if (fade > 0.0) {
+    // Polish rev (2026-12-05): the distance target is the size of the target drawn into, so the
+    // fragment's own texel is read; scaling by u_viewport (a tiled photo's whole size) did not.
     ivec2 size = textureSize(u_lensDistance, 0);
-    ivec2 at = clamp(ivec2(gl_FragCoord.xy * vec2(size) / max(u_viewport, vec2(1.0))), ivec2(0), size - 1);
+    ivec2 at = clamp(ivec2(gl_FragCoord.xy), ivec2(0), size - 1);
     // The full-size distance stores sky as 0; lensDistanceSafe (scenedepth chunk) reads it back.
     float surface = lensDistanceSafe(texelFetch(u_lensDistance, at, 0).x);
     // Written out, not smoothstep: for sky the surface is so far that surface - fade and

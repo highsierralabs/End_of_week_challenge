@@ -30,7 +30,7 @@ import { PLANET_SURFACE_CHUNK } from '../bodies/bodies.glsl';
 import { HDR_SAFE_CHUNK, LENS_SKY_DISTANCE, SCENE_DEPTH_CHUNK, lensJitter } from '../pipeline/index';
 import { LENS, LENS_RING_SAMPLES } from './constants';
 import { lensDebugIndex, lensDebugView } from './debug';
-import { setLensPreparing } from './prepare';
+import { addLensUpgradeCheck, setLensPreparing } from './prepare';
 import { LENS_FRAG, LENS_GAS_COARSE_FRAG, LENS_PACK_CHUNK, LENS_SCENE_UNIFORMS, LENS_UNPACK_FRAG, LENS_UNPACK_TEXTURE } from './lens.glsl';
 import { createLensSceneData, lensSceneValues, packLensDisks, packLensFrames, packLensSpheres, skyLod, type LensHoleInput } from './scene';
 import { createLensUniformData, lensSetup, lensUniformValues, packLensUniforms, type LensSetup } from './setup';
@@ -102,15 +102,18 @@ function createLens(gfx: Gfx): RenderLayer {
   if (!parallel) singleProgram();
   /** True once the program with the ring's extra rays has taken over from the first view's. */
   let ringed = !parallel;
+  /** Polish rev (2026-12-05): true when the ringed program linked but could not be used; the first view's then stays. */
+  let ringBroken = false;
   /** The program for one hole this frame: the ringed one once it has linked, the first view's until then. */
   const singleNow = (): Program => {
-    if (!ringed && single !== null && single.status !== 'failed' && single.ready()) {
+    if (!ringed && !ringBroken && single !== null && single.status !== 'failed' && single.ready()) {
       // `use` reads the link's result; one that failed keeps the first view's program, which works.
       try {
         single.use();
         ringed = true;
       } catch {
         // The error stays on the program.
+        ringBroken = true;
       }
     }
     // A first view's program that failed to build gives way to the other at once (its link then blocks).
@@ -178,6 +181,8 @@ function createLens(gfx: Gfx): RenderLayer {
     return one ? singlePlain! : severalPlain!;
   };
   let drawsBeforeLink = 0;
+  /** Polish rev (2026-12-05): the last draw had gas to march but no gas program ready to march it with. */
+  let gasWaiting = false;
   /** When the flag went up for the present wait (performance.now()), or null. */
   let preparingSince: number | null = null;
   /** True once the program for several holes is in use (its first draw is due or done). */
@@ -239,6 +244,20 @@ function createLens(gfx: Gfx): RenderLayer {
   let tanFovY = 1;
 
   const drawBand = (): void => gfx.drawFullscreen();
+
+  // Polish rev (2026-12-05, final review): the pipeline asks every frame, drawn or not, whether a
+  // better program is ready that the last draw did not use: the ringed one while the first view's
+  // drew, or the gas program while the gas was drawn as splats alone (and one not yet linked, whose
+  // link starts only in a draw). A yes restarts a still picture's average, so a paused scene takes
+  // it up; it stays yes for one draw only, because that draw takes the program up.
+  const settledProgram = (p: Program | null): boolean => p !== null && (p.status === 'failed' || p.ready());
+  const offUpgrade = addLensUpgradeCheck((): boolean => {
+    if (!parallel || !isSingle) return false;
+    if (!ringed && !ringBroken && single !== null && single.status !== 'failed' && single.ready()) return true;
+    if (!gasWaiting) return false;
+    if (gasProgram === null) return settledProgram(single);
+    return gasProgram.status !== 'failed' && gasProgram.ready();
+  });
 
   // Rev 7: the gas volume. Rev 11: its light is marched by the gas program (LENS_GAS_ONLY) into a
   // target of its own, which the gas layer takes (publishLensGas).
@@ -335,8 +354,10 @@ function createLens(gfx: Gfx): RenderLayer {
   const drawGas = (ctx: FrameContext, target: Target, width: number, height: number): void => {
     const source = lensGasSource();
     const grid = source && lastSetup ? gasGridOf(ctx, lastSetup) : null;
+    gasWaiting = false;
     if (!source || !grid || !lastSetup) return;
     const program = gasUsable();
+    gasWaiting = program === null;
     if (!program) return;
     const volume = source.volume({ ctx, origin: lastSetup.origin, unit: lastSetup.unit, rot: lastSetup.rot, grid });
     if (volume) {
@@ -491,9 +512,11 @@ function createLens(gfx: Gfx): RenderLayer {
       }
       // The gas round several holes is drawn as splats alone, as it was before Rev 7.
       if (isSingle) drawGas(ctx, target as Target, width, height);
+      else gasWaiting = false;
     },
     dispose(): void {
       offRestore();
+      offUpgrade();
       gasOut?.dispose();
       occupancy?.dispose();
       coarse.dispose();

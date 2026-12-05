@@ -6,6 +6,7 @@
 // computed from the scene by tests/sim/systems/roche/scenarios.test.ts, which also runs the scene
 // through the core and checks that Jupiter is torn at about the time the blurb says. The hole is
 // not a real object: ten solar masses is a typical stellar black hole, chosen for what it shows.
+import { cross, norm, scale, sub, type Vec3 } from '../../../contracts/math';
 import { type ScenarioDef } from '../../../contracts/scenario';
 import { type BlackHoleBody, type Body, type Scene } from '../../../contracts/scene';
 import { tidalRadius } from '../../../physics/tidal/tidal';
@@ -23,6 +24,31 @@ export const JUPITER_TEARING_HOLE = {
 } as const;
 
 export const TEARING_HOLE_ID = 'jupiter-tearing-hole';
+
+/**
+ * Polish rev (2026-12-05, visitor QA): the opening view. It stood 1.5 AU from the hole looking at
+ * it, so the debris showed as a small arc in one corner of the picture for the first days. It now
+ * stands `distanceAu` away and looks `leadAu` ahead of the hole along the way Jupiter's matter
+ * leaves it (`debrisHeading`), so the stream crosses the middle of the picture. Display choices.
+ */
+export const JUPITER_VIEW = { distanceAu: 1, leadAu: 0.25 } as const;
+
+/**
+ * The direction in which Jupiter leaves the hole after the pass, scene axes: the outgoing
+ * asymptote of its two-body orbit about the hole, -(1/e) e^ + sqrt(1 - 1/e^2) (h^ x e^), with e
+ * the eccentricity vector and h^ the orbit's normal. The unbound half of the debris goes this way.
+ */
+export function debrisHeading(hole: { pos: Vec3; vel: Vec3; mass: number }, planet: { pos: Vec3; vel: Vec3; mass: number }): Vec3 {
+  const r = sub(planet.pos, hole.pos);
+  const v = sub(planet.vel, hole.vel);
+  const h = cross(r, v);
+  const ev = sub(scale(cross(v, h), 1 / (hole.mass + planet.mass)), scale(r, 1 / norm(r)));
+  const e = norm(ev);
+  const eh = scale(ev, 1 / e);
+  const side = cross(scale(h, 1 / norm(h)), eh);
+  const k = Math.sqrt(Math.max(0, 1 - 1 / (e * e)));
+  return [-eh[0] / e + k * side[0], -eh[1] / e + k * side[1], -eh[2] / e + k * side[2]];
+}
 
 /** Jupiter's tidal radius at the hole, sim lengths: its radius times the cube root of the mass ratio. */
 export function jupiterTidalRadius(jupiter: { mass: number; radius: number }): number {
@@ -45,7 +71,11 @@ export function buildJupiterTorn(): Scene {
   const bodies: Body[] = [...system, hole];
   // Looked at from about the pole of the encounter's plane (inclination and node above), a little
   // tilted, and wide enough for the stream a few days on: the debris orbit the hole in that plane.
-  const camera = viewFrom({ target: TEARING_HOLE_ID, distance: 1.5 * AU, polar: (JUPITER_TEARING_HOLE.inclinationDeg + 10) * DEG, azimuth: (JUPITER_TEARING_HOLE.nodeDeg - 90) * DEG });
+  // Polish rev (2026-12-05): nearer, and looking ahead of the hole along the stream.
+  const view = viewFrom({ target: TEARING_HOLE_ID, distance: JUPITER_VIEW.distanceAu * AU, polar: (JUPITER_TEARING_HOLE.inclinationDeg + 10) * DEG, azimuth: (JUPITER_TEARING_HOLE.nodeDeg - 90) * DEG });
+  const ahead = scale(debrisHeading(hole, jupiter), JUPITER_VIEW.leadAu * AU);
+  // `+ 0` turns a negative zero into zero, so that a share link gives the scene back unchanged.
+  const camera = { ...view, offset: [ahead[0] + 0, ahead[1] + 0, ahead[2] + 0] as Vec3 };
   return sceneOf('A black hole tears Jupiter apart', bodies, TEARING_HOLE_ID, camera, defaultView(bodies, { orbitPaths: false }));
 }
 

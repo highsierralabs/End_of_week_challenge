@@ -16,6 +16,8 @@ import { type BlackHoleBody, type Body, type Scene, type StarBody } from '../con
 import { KNOWN_HOLES } from '../data/blackholes';
 import { inSimUnits, type Companion, type KnownHole } from '../data/types';
 import { geodesicAccelInto, holeFrame, horizonRadius } from '../physics/kerr/index';
+import { lensmapApparent } from '../physics/kerr/lensmap';
+import { toCoordinateAngle } from '../render/bodies/apparent';
 import { orbitalPeriod, semiMajorAxisForPeriod } from '../physics/orbits';
 import { diskTemperature, peakTemperature } from '../physics/disk/flux';
 import { mostBoundReturnTime, tidalRadius } from '../physics/tidal/index';
@@ -96,6 +98,40 @@ export const DEFAULT_VIEW_DEG = 70;
 export const COMPANION_GAP_DEG = 8;
 /** The least angle between the hole and a companion star too small to show as a disc, degrees: clear of the strongest lensing round a hole seen from 40 M. */
 export const COMPANION_MIN_DEG = 15;
+/**
+ * Polish rev (2026-12-05): how far outside the hole's ring of strongest bending (the Einstein ring
+ * of a source far behind it: about 18 degrees from a hole seen from 40 M) a small companion star's
+ * image is put, degrees. A star's first image cannot lie inside that ring: the three Gaia stars,
+ * aimed 15 degrees off the hole along straight lines, showed about 29 degrees off, above the top
+ * of the picture, and no QA pass could find them. A display choice.
+ */
+export const COMPANION_RING_GAP_DEG = 4;
+
+/**
+ * Degrees from the hole at which a camera `viewM` masses from a hole without spin sees the first
+ * image of a point `farM` masses beyond the camera, `sourceDeg` degrees off the hole along straight
+ * lines: T02's exact map (`lensmapApparent`), turned to the camera's coordinate angle as the bodies
+ * layer draws it (T16's `toCoordinateAngle`). At 0 it is the Einstein ring.
+ */
+export function imageDegFromHole(sourceDeg: number, viewM: number, farM: number): number {
+  const cam: Vec3 = [viewM, 0, 0];
+  const s = sourceDeg * DEG;
+  const image = [...lensmapApparent([viewM - farM * Math.cos(s), farM * Math.sin(s), 0], cam, 1)];
+  toCoordinateAngle(image, cam, 1);
+  return Math.atan2(Math.hypot(image[1]!, image[2]!), viewM - image[0]!) / DEG;
+}
+
+/** The straight-line angle off the hole whose first image shows `seenDeg` degrees from it (the inverse of `imageDegFromHole`, which grows from the ring outwards), by bisection. */
+export function sourceDegFor(seenDeg: number, viewM: number, farM: number): number {
+  let lo = 0;
+  let hi = seenDeg;
+  for (let i = 0; i < 60; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (imageDegFromHole(mid, viewM, farM) < seenDeg) lo = mid;
+    else hi = mid;
+  }
+  return 0.5 * (lo + hi);
+}
 /**
  * Rev 7 (visitor QA 3). A star that nearly fills its Roche lobe is huge seen from beside the hole
  * (Cygnus X-1's 22 solar radii at 53: about 25 degrees in radius, wider than the default 46 degree
@@ -257,6 +293,8 @@ export interface Staging {
   readonly seenDeg: number | null;
   /** Degrees between the hole and its companion star's centre as the view starts; 0 without a star shown. */
   readonly starSeparation: number;
+  /** Polish rev (2026-12-05): degrees between the hole and the star's centre along straight lines from the camera; less than `starSeparation` (where its image shows) for a small star seen close to a hole without a disk; 0 without a star. */
+  readonly starSourceDeg: number;
   /** Rev 7: degrees between the middle of the picture and the star's centre (the hole is `starSeparation` less this the other way); 0 without a star. */
   readonly starFromMiddle: number;
   /** The camera's field of view top to bottom, radians: 0.8, wider where a big companion star must fit (Rev 7). */
@@ -351,13 +389,27 @@ export function stagingOf(h: KnownHole): Staging {
   let holeFromMiddle = 0;
   let fovY = DEFAULT_FOV;
   let starTurn = 0;
+  let starSourceDeg = 0;
   const framesStar = placeable(c) && c.kind !== 'blackhole' && !sight && !disrupting;
   if (framesStar) {
     const angular = Math.asin(Math.min(1, inSimUnits(c.radius!) / (a * (1 + e)))) / DEG;
     starSeparation = Math.max(angular + COMPANION_GAP_DEG, COMPANION_MIN_DEG);
     starFromMiddle = starSeparation;
+    starSourceDeg = starSeparation;
     const half = DEFAULT_FOV / 2 / DEG;
-    if (starSeparation + angular + COMPANION_EDGE_TOP_DEG > half) {
+    // Polish rev (2026-12-05): a small star, whose place is set by the least separation and not by
+    // its size, is put where its first image shows clear of the hole's Einstein ring, with the
+    // hole kept in the middle and the picture widened to hold it. Its straight-line direction,
+    // which the orbit is placed from, is nearer the hole: the bending moves it out.
+    const viewM = disk ? 3 * DISK_OUTER_M : 40;
+    const farM = (a * (1 + e)) / mass;
+    const ringSeen = imageDegFromHole(0, viewM, farM) + COMPANION_RING_GAP_DEG;
+    if (angular + COMPANION_GAP_DEG <= COMPANION_MIN_DEG && ringSeen > starSeparation) {
+      starSeparation = ringSeen;
+      starFromMiddle = ringSeen;
+      starSourceDeg = sourceDegFor(ringSeen, viewM, farM);
+      fovY = Math.min(2 * Math.max(half, ringSeen + angular + COMPANION_EDGE_TOP_DEG), COMPANION_FOV_MAX_DEG) * DEG;
+    } else if (starSeparation + angular + COMPANION_EDGE_TOP_DEG > half) {
       // Rev 7: too big to show whole beside a hole in the middle. The star's top limb and the
       // hole's disk are set the same way from the two edges: star centre s above the middle, hole
       // h below it, s + h = starSeparation, s + angular + top = h + disk + bottom.
@@ -366,11 +418,18 @@ export function stagingOf(h: KnownHole): Staging {
       const need = Math.max(starFromMiddle + angular + COMPANION_EDGE_TOP_DEG, holeFromMiddle + COMPANION_HOLE_HALF_DEG + COMPANION_EDGE_BOTTOM_DEG);
       fovY = Math.min(2 * Math.max(half, need), COMPANION_FOV_MAX_DEG) * DEG;
     }
-    // A star in the equator is at least |90 - view| from the middle of the picture.
-    if (Math.abs(90 - viewDeg) > starFromMiddle) viewDeg = viewDeg < 90 ? 90 - starFromMiddle : 90 + starFromMiddle;
+    // The star's straight-line direction from the middle of the picture (its image is
+    // `starFromMiddle` off; the two differ only for a small star, by the bending above).
+    const aimDeg = starFromMiddle - (starSeparation - starSourceDeg);
+    // A star in the equator is at least |90 - view| from the middle of the picture. Polish rev
+    // (2026-12-05): a small star moved out by the bending is put above the hole, the view from the
+    // north side of the equator, because from the south it showed at the bottom of the picture,
+    // behind the time bar of a phone held sideways (Gaia BH1 and BH3, published 126.6 and 110.6).
+    if (starSeparation - starSourceDeg > 0) viewDeg = 90 - aimDeg;
+    else if (Math.abs(90 - viewDeg) > aimDeg) viewDeg = viewDeg < 90 ? 90 - aimDeg : 90 + aimDeg;
     // The angle between the line of sight and a direction in the equator at azimuth turn from the
     // camera's own: cos(separation) = -sin(polar) cos(turn).
-    starTurn = Math.acos(Math.max(-1, Math.min(1, -Math.cos(starFromMiddle * DEG) / Math.sin(viewDeg * DEG))));
+    starTurn = Math.acos(Math.max(-1, Math.min(1, -Math.cos(aimDeg * DEG) / Math.sin(viewDeg * DEG))));
   }
 
   let axis: Vec3 = [0, 0, 1];
@@ -465,7 +524,7 @@ export function stagingOf(h: KnownHole): Staging {
     cameraOffset = [w[0] * lift + 0, w[1] * lift + 0, w[2] * lift + 0];
   }
   const holeSeenDeg = holeFromMiddle > 0 ? (viewDeg < 90 ? viewDeg - holeFromMiddle : viewDeg + holeFromMiddle) : viewDeg;
-  return { spin, spinChoice, disk, diskChoice, companion, companionPeriod, disrupted, tidalRadius: rt, periapsis, viewDeg, viewPublished: seenDeg !== null && viewDeg === seenDeg, seenDeg, starSeparation, starFromMiddle, fovY, holeSeenDeg, cameraDistance, cameraOffset, cameraPolar, cameraAzimuth, axis, field };
+  return { spin, spinChoice, disk, diskChoice, companion, companionPeriod, disrupted, tidalRadius: rt, periapsis, viewDeg, viewPublished: seenDeg !== null && viewDeg === seenDeg, seenDeg, starSeparation, starSourceDeg, starFromMiddle, fovY, holeSeenDeg, cameraDistance, cameraOffset, cameraPolar, cameraAzimuth, axis, field };
 }
 
 /** The scene of a known black hole. Throws for an id that is not in plan T09's table. */
@@ -558,7 +617,14 @@ function viewText(s: Staging): string {
   const through = s.field ? ` The camera looks through the stars of ${s.field} on our sky, so that the hole's bending of their light shows: the direction round the axis is not in the data.` : '';
   if (s.disrupted) return `The view starts ${sig(s.viewDeg, 3)} degrees from the spin axis and far out, looking down on the orbit so the stream stays in view: a choice. It looks a little past the hole, the way the stream goes.`;
   // Rev 7: a picture widened to hold a big companion star says so.
-  const wide = s.fovY > DEFAULT_FOV + 1e-9 ? ` The picture is wider than in other scenes, about ${Math.round(s.fovY / DEG)} degrees top to bottom, so that the whole star fits above the hole: seen from beside the hole it is about ${Math.round(2 * (s.starSeparation - COMPANION_GAP_DEG))} degrees across.` : '';
+  // Polish rev (2026-12-05): a small star moved out by the hole's bending says so instead.
+  const bent = s.starSeparation - s.starSourceDeg > 0.5;
+  const wide =
+    s.fovY > DEFAULT_FOV + 1e-9
+      ? bent
+        ? ` The picture is wider than in other scenes, about ${Math.round(s.fovY / DEG)} degrees top to bottom: the hole bends the star's light, so the star shows about ${Math.round(s.starSeparation)} degrees from it, although along a straight line it is about ${Math.round(s.starSourceDeg)} degrees off.`
+        : ` The picture is wider than in other scenes, about ${Math.round(s.fovY / DEG)} degrees top to bottom, so that the whole star fits above the hole: seen from beside the hole it is about ${Math.round(2 * (s.starSeparation - COMPANION_GAP_DEG))} degrees across.`
+      : '';
   if (s.seenDeg !== null && !s.viewPublished) {
     return `The view starts ${sig(s.holeSeenDeg, 3)} degrees from the spin axis, a choice made so that the companion star shows beside the hole; from the Earth we see the orbit from about ${sig(s.seenDeg, 3)} degrees, the published angle, and from there the star would be far out of the picture.${wide}${through}`;
   }

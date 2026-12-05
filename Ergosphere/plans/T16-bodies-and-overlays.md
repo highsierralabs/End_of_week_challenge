@@ -488,3 +488,14 @@ Decision log of Rev 8:
 - 2026-12-05 (Rev 8). The factor is a function in appearance.ts that both the bodies layer and the lens pass call, so the two sides cannot drift apart; the lens pass carries it per sphere in `sphereKind.w`, which stars did not use.
 - 2026-12-05 (Rev 8). `display` defaults to false in `packBodies` (and in T04's `packLensSpheres`): a caller that does not say which view gets the unscaled radiance, the physical one, as before.
 - 2026-12-05 (Rev 8). Not changed: the gas layer (plan T23) draws a disrupted star with `starRadiance` unscaled (`src/render/gas/layer.ts` line 241, `physics.ts` line 110), so in the display view a hot star's gas is about 20 to 70 times brighter than the star it came from. Reported; `starDisplayScale` is exported for it.
+
+### Rev 9 (2026-12-05): trails' shadow fade in a tiled photo (release polish, with T26)
+
+The final review found that the wave slice read the lens distance at the wrong texel in a tiled
+photo (`u_viewport` is the whole photo's size there, `gl_FragCoord` the tile's); the trails'
+fragment shader had the same scaling. The distance target is made the size of the target drawn
+into (pipeline.ts), so the trails now read `texelFetch(u_lensDistance, ivec2(gl_FragCoord.xy))`.
+`npm run check:task -- T16`: PASS (8 files, 85 tests).
+
+Decision log of Rev 9:
+- 2026-12-05 (Rev 9). The fragment's own texel of the lens distance, never one scaled by the picture's size: the two are the same size by construction in every draw, tiled or not.

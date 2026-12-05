@@ -343,6 +343,31 @@ slow tests in 2):
   wider than the picture. Gaia BH1 and BH2: the small star was not to be seen in the opening picture
   in either build (not changed; reported).
 
+
+### Rev 9 (2026-12-05): the Gaia companion stars in the picture (release polish)
+
+Visitor QA (two passes) found no companion star in the Gaia BH1 and BH2 scenes. Measured in the
+built app: the star was drawn, but off the picture (BH1 at 535 pixels above the middle of a 900-pixel
+picture, BH2 below it), because the hole's bending of its light was left out of the framing. Seen
+from 40 M, a star aimed 15 degrees off the hole along straight lines shows about 29 degrees off:
+the Einstein ring of a source far behind the hole is about 20.7 degrees out from there, and no first
+image lies inside it. (`COMPANION_MIN_DEG`'s comment assumed 15 degrees was clear of it.)
+
+- `imageDegFromHole` (T02's exact `lensmapApparent`, turned by T16's `toCoordinateAngle` as the
+  bodies layer draws it) and its inverse `sourceDegFor`. A small star, placed by the least
+  separation and not by its size, now shows `COMPANION_RING_GAP_DEG` (4) outside the ring: about
+  24.7 degrees from the hole, its straight-line direction about 8 degrees off. The hole stays in
+  the middle and the picture widens to hold the star (about 64 degrees top to bottom).
+- Such a star is put above the hole (the view from the north side of the equator, 82 degrees from
+  the axis): from the south side Gaia BH1 and BH3 showed theirs at the bottom of the picture,
+  behind a phone's time bar.
+- `Staging.starSourceDeg`; the scene's text says the star shows about 25 degrees from the hole
+  although along a straight line it is about 8 degrees off. The big stars (Cygnus X-1, LMC X-3,
+  M33 X-7) are unchanged.
+- Checked in the built app (GPU Chromium, 1440 by 900 and 915 by 412): all three Gaia
+  companions on screen, drawn as points in their own colour with their labels (shots
+  `shots/polish2/after-*gaia*`). `npm run check:task -- T10`: PASS (8 files, 80 tests).
+
 ## Decision log
 
 - 2026-12-05 (Rev 7). The view's lead follows the star's geodesic, not T23's Newtonian asymptote: the two known events pass at 4.5 and 7.5 M, where the geodesic turns tens to hundreds of degrees further; the distance is T23's rule unchanged.
@@ -491,3 +516,4 @@ slow tests in 2):
 - 2026-12-05 (Rev 6). A disk's display temperature is tied to where its light comes out, not to its hottest ring: how far the temperature falls across a disk depends on the spin (edge 0.39 of the peak at 0.5, 0.13 at 0.998), so one peak temperature made one spin's disk sepia and another's brown. The values were chosen by looking at the app, then written as a rule.
 - 2026-12-05 (Rev 6). A companion star is framed by tilting the view only where the published angle cannot show it, and the text then gives the published angle; its place round its orbit is free, since no phase is in the data.
 - 2026-12-05 (Rev 8). A big companion star is framed by a wider picture and a camera lifted towards it, not by a farther camera: seen from near the hole its size is fixed by the orbit, and from far enough to shrink it the disk is a dot. A star turns in five minutes so it stays in view.
+- 2026-12-05 (Rev 9). A small companion star is framed by where its first image shows, from T02's exact map, not by its straight-line direction; the picture widens to hold it rather than the camera standing farther off, which would shrink the hole's shadow to a few pixels.

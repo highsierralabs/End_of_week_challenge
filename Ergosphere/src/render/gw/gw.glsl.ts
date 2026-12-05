@@ -319,7 +319,6 @@ uniform float u_rStart;
 uniform float u_rFull;
 uniform float u_rOuter;
 uniform highp sampler2D u_lensDistance;
-uniform vec2 u_viewport;
 uniform float u_frontFade;
 
 in vec3 v_c;
@@ -334,8 +333,12 @@ ${FADE}
 // the middle of the shadow, and cut there the shadow showed a hard, flat lower edge.
 float gwFrontFade(float dist) {
   if (!(u_frontFade > 0.0)) return 1.0;
+  // Polish rev (2026-12-05): the distance target is the size of the target drawn into (the
+  // pipeline makes both width by height), so the fragment's own texel is read. Scaling by the
+  // picture's size read the wrong texel in a tiled photo, where that is the whole photo's size and
+  // gl_FragCoord the tile's.
   ivec2 size = textureSize(u_lensDistance, 0);
-  ivec2 at = clamp(ivec2(gl_FragCoord.xy * vec2(size) / max(u_viewport, vec2(1.0))), ivec2(0), size - 1);
+  ivec2 at = clamp(ivec2(gl_FragCoord.xy), ivec2(0), size - 1);
   // The full-size distance stores sky as 0; lensDistanceSafe (scenedepth chunk) reads it back.
   float surface = lensDistanceSafe(texelFetch(u_lensDistance, at, 0).x);
   // Written out, not smoothstep: for sky the surface is so far that the two edges are the same float.

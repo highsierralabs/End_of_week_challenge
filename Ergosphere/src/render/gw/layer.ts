@@ -16,7 +16,7 @@ import { latticeRings, planeLattice, type GridShape } from './geometry';
 import { GRID_FRAG, GRID_VERT, GW_FIELD_CHUNK, LABEL_FRAG, LABEL_VERT, SLICE_FRAG, SLICE_VERT } from './gw.glsl';
 import { GRID_HALF_CELLS, SPACING_PER_WAVELENGTH } from './scale';
 import { releaseShared, updateWaveFrame, type WaveFrame } from './shared';
-import { compactLabel, labelLines } from './text';
+import { compactLabel, cornerLabel, labelLines } from './text';
 
 /** Radiance of a grid line at full brightness (the trails of plan T16 use 0.3). */
 export const GRID_RADIANCE = 0.32;
@@ -27,6 +27,9 @@ export const LABEL_TOP_PX = 104;
 /** Type size of the label, CSS pixels: ordinary and compact (text.ts `compactLabel`). */
 const LABEL_FONT_PX = 12;
 const LABEL_FONT_COMPACT_PX = 10.5;
+/** Polish rev (2026-12-05): the one-line label of a short picture, CSS pixels from the picture's left and top edges: under the scene's name, which the top bar (58 px tall on a phone held sideways) holds. */
+export const LABEL_CORNER_LEFT_PX = 8;
+export const LABEL_CORNER_TOP_PX = 62;
 
 
 export function registerWaveChunks(gfx: Gfx): void {
@@ -128,7 +131,6 @@ function createSlice(gfx: Gfx): RenderLayer {
   const cam = { u_right: new Float32Array(3), u_up: new Float32Array(3), u_fwd: new Float32Array(3), u_tan: new Float32Array(2) };
   const a = new Float32Array(3);
   const b = new Float32Array(3);
-  const viewport = new Float32Array(2);
   return {
     draw(ctx: FrameContext): void {
       if (!ctx.view.waves.slice) return;
@@ -136,8 +138,6 @@ function createSlice(gfx: Gfx): RenderLayer {
       if (!fr.active) return;
       setFlatView(view, ctx.camera, ctx.frame, ctx.width, ctx.height);
       cameraUniforms(view, cam);
-      viewport[0] = ctx.width;
-      viewport[1] = ctx.height;
       const power = ctx.view.waves.sliceScalar === 'power';
       if (power) {
         // A plane through the orbit's axis, turned to face the camera: the energy's pattern in
@@ -178,7 +178,6 @@ function createSlice(gfx: Gfx): RenderLayer {
         // Rev (visitor QA 3): faded in front of the lens pass's surface over the distance the slice
         // fades in from the source (about a wavelength), so a hole's shadow is never cut by a line.
         u_lensDistance: ctx.targets.lensDistance,
-        u_viewport: viewport,
         u_frontFade: fr.rFull,
       });
       quad.draw(program, 1);
@@ -256,8 +255,10 @@ function createLabel(gfx: Gfx): RenderLayer {
       const fr = updateWaveFrame(gfx, ctx);
       const scale = pixelScale(gfx.canvas, ctx.width);
       const compact = compactLabel(ctx.width / scale, ctx.height / scale);
+      const corner = cornerLabel(ctx.width / scale, ctx.height / scale);
       const lines = labelLines({
         compact,
+        corner,
         grid: waves.grid,
         gridStyle: waves.gridStyle,
         slice: waves.slice,
@@ -275,8 +276,8 @@ function createLabel(gfx: Gfx): RenderLayer {
         paint(lines, scale, compact);
       }
       if (!texture) return;
-      rect[0] = Math.round((ctx.width - texW) / 2);
-      rect[1] = Math.round(ctx.height - LABEL_TOP_PX * scale - texH);
+      rect[0] = corner ? Math.round(LABEL_CORNER_LEFT_PX * scale) : Math.round((ctx.width - texW) / 2);
+      rect[1] = Math.round(ctx.height - (corner ? LABEL_CORNER_TOP_PX : LABEL_TOP_PX) * scale - texH);
       rect[2] = texW;
       rect[3] = texH;
       viewport[0] = ctx.width;

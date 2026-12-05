@@ -806,3 +806,29 @@ Decision log of Rev 11:
 - 2026-12-05 (Rev 11). The gas in a program of its own rather than packed with the colour: colour, distance and the sky's direction already fill the 128-bit texel, and the pipeline reads the colour in sky-only texels too (Catmull-Rom neighbours). Measured: two programs together cost less than the one before (3.6 to 3.9 against 3.9 to 5.0 ms).
 - 2026-12-05 (Rev 11). One ray a pixel for the first view only where the GPU compiles in parallel: there the ringed program takes over without a stall; without parallel compile its link would block the page then, so it is made before the first picture.
 - 2026-12-05 (Rev 11). Background links one at a time: started together they slowed a scene's own compiles (the fluid's) when it opened in the first seconds (one gap of 545 ms seen, against 260 to 400 with them in turn).
+
+## Rev 12 (2026-12-05): a paused scene takes up the ringed and gas programs (release polish, final review)
+
+The final review found that a paused one-hole scene kept the first view's coarse photon ring for
+good: the average finished within about 0.7 s, the lens stage was then not drawn, and the program
+with the ring's extra rays, ready about 5 s later, was never used (the same for the gas program).
+The layer now registers a check with `addLensUpgradeCheck` (prepare.ts) that answers, drawn or not,
+whether a better program is ready that its last draw did not use; the pipeline (T06 Rev 12) starts
+the average again on a yes. Measured at the phone tier, paused at once: before, the average reached
+32 at 0.7 s and stayed; after, it reached 32 at 0.6 s, started again at 4.8 s when the ringed
+program was ready, and reached 32 at 5.3 s, once.
+
+Not done (item 4 of the polish brief): the dotted ring of the first ~5 s while the scene moves at
+the phone tier. Rays a pixel are a uniform under the compile-time `LENS_RING_BOUND`, so two rays at
+the phone tier alone would raise the first view's bound for every tier and lengthen the first
+picture's one wait (Rev 11 measured 3.8 s at one ray against 4.9 s at four); a blur would soften
+the whole picture. Left as it is. Also not done: the dev page's direction probe (final review, low)
+needs a float-output program variant.
+
+`npm run check:task -- T04`: PASS (8 files, 84 tests).
+
+Decision log of Rev 12:
+- 2026-12-05. The pipeline asks the layer every frame instead of the layer drawing on its own: only the
+  pipeline knows whether the lens stage is drawn this frame.
+- 2026-12-05. The check is yes for one draw only (that draw takes the program up), and no for a program
+  that failed or threw on use, so a paused scene does not redraw for ever.
