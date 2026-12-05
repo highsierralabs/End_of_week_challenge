@@ -4,7 +4,7 @@
 // up (WCAG 2.4.3). The DOM half of src/ui/shell/focus.ts was checked in Chromium and Firefox by
 // the audit's own scripts; these tests hold the decisions.
 import { describe, expect, it } from 'vitest';
-import { type FocusMemory, type FocusScene, REGION_SELECTORS, nextRegion, rescuePlan } from '../../../src/ui/shell/focus';
+import { type FocusMemory, type FocusScene, REGION_SELECTORS, SHEET_REGION, nextRegion, rescuePlan } from '../../../src/ui/shell/focus';
 
 const inPanel = (panelId: string, wasFold = false): FocusMemory => ({ panelId, toolId: null, wasFold });
 const inPalette = (toolId: string): FocusMemory => ({ panelId: null, toolId, wasFold: false });
@@ -71,5 +71,69 @@ describe('nextRegion: F6 and Shift+F6', () => {
     expect(REGION_SELECTORS[0]).toBe('.eg-top');
     expect(REGION_SELECTORS.indexOf('.eg-side--left > .ek-panel')).toBeLessThan(REGION_SELECTORS.indexOf('.eg-side--right > .ek-panel'));
     expect(REGION_SELECTORS.at(-1)).toBe('canvas.eg-view');
+  });
+});
+
+// Rev 8: the page as src/app/main.tsx and Shell.tsx mount it, as a tree of plain nodes, and the
+// part of CSS selectors REGION_SELECTORS uses (tags, classes, attributes, child and descendant
+// combinators). Vitest runs without a DOM here; the real page was checked in Chromium (F6 with a
+// sheet open on a phone, plan T14 Rev 8).
+interface Node {
+  readonly tag: string;
+  readonly classes: readonly string[];
+  readonly attrs: Readonly<Record<string, string>>;
+  parent: Node | null;
+  readonly children: Node[];
+}
+const el = (tag: string, classes: string[] = [], attrs: Record<string, string> = {}, children: Node[] = []): Node => {
+  const node: Node = { tag, classes, attrs, parent: null, children };
+  for (const c of children) c.parent = node;
+  return node;
+};
+const compound = (node: Node, part: string): boolean => {
+  const tag = /^[a-z]+/.exec(part)?.[0];
+  if (tag && node.tag !== tag) return false;
+  for (const m of part.matchAll(/\.([\w-]+)/g)) if (!node.classes.includes(m[1]!)) return false;
+  for (const m of part.matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)) {
+    const v = node.attrs[m[1]!];
+    if (v === undefined || (m[2] !== undefined && v !== m[2])) return false;
+  }
+  return true;
+};
+const matches = (node: Node, selector: string): boolean => {
+  const parts = selector.split(/\s*(>)\s*|\s+/).filter((x) => x !== undefined && x !== '');
+  const walk = (n: Node | null, i: number): boolean => {
+    if (!n || !compound(n, parts[i]!)) return false;
+    if (i === 0) return true;
+    if (parts[i - 1] === '>') return walk(n.parent, i - 2);
+    for (let up = n.parent; up; up = up.parent) if (walk(up, i - 1)) return true;
+    return false;
+  };
+  return walk(node, parts.length - 1);
+};
+const all = (root: Node): Node[] => [root, ...root.children.flatMap(all)];
+
+describe('F6 finds an open sheet where the page really mounts it (Rev 8)', () => {
+  const sheetMark = { 'data-panel-id': 'catalog', [`data-${SHEET_REGION.name}`]: SHEET_REGION.value };
+  const sheet = el('section', ['ek-panel', 'ek-panel--sheet'], sheetMark);
+  const folded = el('section', ['ek-panel'], { 'data-panel-id': 'waves' });
+  const shell = el('div', ['eg-shell'], {}, [el('header', ['eg-top']), el('div', ['eg-mid']), el('footer', ['eg-bottom'], {}, [folded])]);
+  const ui = el('div', [], {}, [el('div', ['eg-labels']), shell, sheet]);
+  const body = el('body', [], {}, [el('div', [], { id: 'app' }, [el('canvas', ['eg-view']), ui])]);
+  const regionOf = (node: Node): number => REGION_SELECTORS.findIndex((s) => matches(node, s));
+
+  it('the expanded sheet, a sibling of .eg-shell inside #app, is the sheet region', () => {
+    const i = regionOf(sheet);
+    expect(i).toBeGreaterThan(REGION_SELECTORS.indexOf('.eg-side--right > .eg-rail'));
+    expect(i).toBeLessThan(REGION_SELECTORS.indexOf('.eg-bottom'));
+    expect(all(body).filter((n) => matches(n, REGION_SELECTORS[i]!))).toEqual([sheet]);
+  });
+
+  it('a folded sheet in the foot is not a sheet region (the foot is)', () => {
+    expect(all(body).some((n) => n === folded && REGION_SELECTORS.some((s) => s.includes('data-region') && matches(n, s)))).toBe(false);
+  });
+
+  it('the old selector, a child of body, found nothing in this page', () => {
+    expect(all(body).filter((n) => matches(n, 'body > .ek-panel[data-panel-id]'))).toEqual([]);
   });
 });

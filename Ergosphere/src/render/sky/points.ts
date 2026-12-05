@@ -74,21 +74,101 @@ export function starPointBin(x: number, y: number, z: number): number {
 
 /** Build the table from the stars' directions (the cube's frame) and fluxes. Deterministic. */
 export function buildStarPoints(stars: readonly StarAttributes[]): StarPointTable {
+  const builder = startStarPoints(stars);
+  while (!builder.step(Infinity));
+  return builder.result();
+}
+
+/** A table being built a slice at a time (Rev 5): `step` until it returns true, then `result`. */
+export interface StarPointBuilder {
+  /** Work until `performance.now()` passes `deadline` (Infinity: to the end). True when the table is done. */
+  step(deadline: number): boolean;
+  /** The table; throws before `step` has returned true. */
+  result(): StarPointTable;
+}
+
+/** Stars binned between two looks at the clock. */
+const STARS_PER_LOOK = 256;
+
+/**
+ * Start building the table (Rev 5, backlog D4). The same table as before, built so that it can
+ * be spread over many short slices: binning the fainter stars took about 0.3 s of the main
+ * thread in one go, the first frame gap after the first picture. Each star's bins are found once
+ * (deduplicated with a stamp per bin, not a set), the pairs are sorted by bin with a counting
+ * sort, and each bin is ordered brightest first with ties by order, exactly as before.
+ */
+export function startStarPoints(stars: readonly StarAttributes[]): StarPointBuilder {
   const bins = 6 * STAR_POINT_GRID * STAR_POINT_GRID;
-  const lists: number[][] = Array.from({ length: bins }, () => []);
-  const all: { dir: Float32Array; flux: Float32Array; at: number }[] = [];
-  for (const s of stars) for (let i = 0; i < s.count; i++) all.push({ dir: s.dir, flux: s.flux, at: i });
-  const touched = new Set<number>();
-  for (let n = 0; n < all.length; n++) {
-    const { dir, at } = all[n]!;
-    const x = dir[3 * at]!;
-    const y = dir[3 * at + 1]!;
-    const z = dir[3 * at + 2]!;
+  let total = 0;
+  for (const s of stars) total += s.count;
+  // Star n is star `at[n]` of list `of[n]`.
+  const of = new Int32Array(total);
+  const at = new Int32Array(total);
+  const bright = new Float64Array(total);
+  {
+    let n = 0;
+    for (let k = 0; k < stars.length; k++) {
+      const s = stars[k]!;
+      for (let i = 0; i < s.count; i++, n++) {
+        of[n] = k;
+        at[n] = i;
+        bright[n] = s.flux[3 * i]! + s.flux[3 * i + 1]! + s.flux[3 * i + 2]!;
+      }
+    }
+  }
+  const ringCos = new Float64Array(RING);
+  const ringSin = new Float64Array(RING);
+  for (let k = 0; k < RING; k++) {
+    ringCos[k] = Math.cos((2 * Math.PI * k) / RING);
+    ringSin[k] = Math.sin((2 * Math.PI * k) / RING);
+  }
+  const radii = [0.25 * STAR_POINT_REACH, 0.5 * STAR_POINT_REACH, 0.75 * STAR_POINT_REACH, STAR_POINT_REACH];
+  const stamp = new Int32Array(bins).fill(-1);
+  // (bin, star) pairs, in star order; grown as needed.
+  let pairBin = new Int32Array(Math.max(64, total * 4));
+  let pairStar = new Int32Array(pairBin.length);
+  let pairs = 0;
+  const add = (b: number, n: number): void => {
+    if (stamp[b] === n) return;
+    stamp[b] = n;
+    if (pairs === pairBin.length) {
+      const grow = (a: Int32Array<ArrayBuffer>): Int32Array<ArrayBuffer> => {
+        const bigger = new Int32Array(a.length * 2);
+        bigger.set(a);
+        return bigger;
+      };
+      pairBin = grow(pairBin);
+      pairStar = grow(pairStar);
+    }
+    pairBin[pairs] = b;
+    pairStar[pairs] = n;
+    pairs++;
+  };
+
+  let phase: 'bin' | 'order' | 'pack' | 'done' = 'bin';
+  let next = 0;
+  let starts: Int32Array | null = null;
+  let members: Int32Array | null = null;
+  let orderedBin = 0;
+  let table: StarPointTable | null = null;
+  let binMax = 0;
+  let dropped = 0;
+  let entryCount = 0;
+  const clock = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+  const binStar = (n: number): void => {
+    const s = stars[of[n]!]!;
+    const i = at[n]!;
+    const x = s.dir[3 * i]!;
+    const y = s.dir[3 * i + 1]!;
+    const z = s.dir[3 * i + 2]!;
     // Two directions at right angles to the star's, to walk round the circle of its reach.
-    const ref = Math.abs(z) < 0.9 ? [0, 0, 1] : [1, 0, 0];
-    let ex = ref[1]! * z - ref[2]! * y;
-    let ey = ref[2]! * x - ref[0]! * z;
-    let ez = ref[0]! * y - ref[1]! * x;
+    const near = Math.abs(z) < 0.9;
+    const rx = near ? 0 : 1;
+    const rz = near ? 1 : 0;
+    let ex = -rz * y;
+    let ey = rz * x - rx * z;
+    let ez = rx * y;
     const en = Math.hypot(ex, ey, ez);
     ex /= en;
     ey /= en;
@@ -96,58 +176,96 @@ export function buildStarPoints(stars: readonly StarAttributes[]): StarPointTabl
     const fx = y * ez - z * ey;
     const fy = z * ex - x * ez;
     const fz = x * ey - y * ex;
-    touched.clear();
-    touched.add(starPointBin(x, y, z));
-    for (const r of [0.25 * STAR_POINT_REACH, 0.5 * STAR_POINT_REACH, 0.75 * STAR_POINT_REACH, STAR_POINT_REACH]) {
+    add(starPointBin(x, y, z), n);
+    for (const r of radii) {
       for (let k = 0; k < RING; k++) {
-        const a = (2 * Math.PI * k) / RING;
-        const c = r * Math.cos(a);
-        const s = r * Math.sin(a);
-        touched.add(starPointBin(x + c * ex + s * fx, y + c * ey + s * fy, z + c * ez + s * fz));
+        const c = r * ringCos[k]!;
+        const sn = r * ringSin[k]!;
+        add(starPointBin(x + c * ex + sn * fx, y + c * ey + sn * fy, z + c * ez + sn * fz), n);
       }
     }
-    for (const b of touched) lists[b]!.push(n);
-  }
-  const brightness = (n: number): number => {
-    const { flux, at } = all[n]!;
-    return flux[3 * at]! + flux[3 * at + 1]! + flux[3 * at + 2]!;
   };
-  let entryCount = 0;
-  let binMax = 0;
-  let dropped = 0;
-  for (const list of lists) {
-    binMax = Math.max(binMax, list.length);
-    // Brightest first, ties by order, so that the cap drops the faintest and the order is fixed.
-    list.sort((p, q) => brightness(q) - brightness(p) || p - q);
-    if (list.length > STAR_POINT_BIN_MAX) {
-      dropped += list.length - STAR_POINT_BIN_MAX;
-      list.length = STAR_POINT_BIN_MAX;
-    }
-    entryCount += list.length;
-  }
-  const W = STAR_POINT_TEXTURE_WIDTH;
-  const indexRows = Math.ceil(bins / W);
-  const index = new Float32Array(indexRows * W * 4);
-  const entryRows = Math.max(1, Math.ceil((2 * entryCount) / W));
-  const entries = new Float32Array(entryRows * W * 4);
-  let next = 0;
-  for (let b = 0; b < bins; b++) {
-    const list = lists[b]!;
-    index[4 * b] = next;
-    index[4 * b + 1] = list.length;
-    for (const n of list) {
-      const { dir, flux, at } = all[n]!;
-      const t = 8 * next;
-      entries[t] = dir[3 * at]!;
-      entries[t + 1] = dir[3 * at + 1]!;
-      entries[t + 2] = dir[3 * at + 2]!;
-      entries[t + 3] = flux[3 * at]!;
-      entries[t + 4] = flux[3 * at + 1]!;
-      entries[t + 5] = flux[3 * at + 2]!;
-      next++;
-    }
-  }
-  return { index, indexRows, entries, entryRows, entryCount, binMax, dropped };
+
+  return {
+    step(deadline) {
+      while (phase !== 'done') {
+        if (phase === 'bin') {
+          while (next < total) {
+            const stop = Math.min(total, next + STARS_PER_LOOK);
+            for (; next < stop; next++) binStar(next);
+            if (clock() > deadline) return false;
+          }
+          // Counting sort of the pairs by bin; within a bin they stay in star order.
+          const count = new Int32Array(bins + 1);
+          for (let p = 0; p < pairs; p++) count[pairBin[p]! + 1]!++;
+          for (let b = 0; b < bins; b++) count[b + 1]! += count[b]!;
+          starts = count;
+          members = new Int32Array(pairs);
+          const fill = count.slice(0, bins);
+          for (let p = 0; p < pairs; p++) members[fill[pairBin[p]!]!++] = pairStar[p]!;
+          phase = 'order';
+          if (clock() > deadline) return false;
+        } else if (phase === 'order') {
+          const st = starts!;
+          const m = members!;
+          for (; orderedBin < bins; orderedBin++) {
+            const a = st[orderedBin]!;
+            const b = st[orderedBin + 1]!;
+            const len = b - a;
+            binMax = Math.max(binMax, len);
+            if (len > 1) {
+              // Brightest first, ties by order, so that the cap drops the faintest and the order is fixed.
+              const list = Array.from(m.subarray(a, b));
+              list.sort((p, q) => bright[q]! - bright[p]! || p - q);
+              m.set(list, a);
+            }
+            entryCount += Math.min(len, STAR_POINT_BIN_MAX);
+            if (len > STAR_POINT_BIN_MAX) dropped += len - STAR_POINT_BIN_MAX;
+            if ((orderedBin & 1023) === 1023 && clock() > deadline) {
+              orderedBin++;
+              return false;
+            }
+          }
+          phase = 'pack';
+        } else {
+          const st = starts!;
+          const m = members!;
+          const W = STAR_POINT_TEXTURE_WIDTH;
+          const indexRows = Math.ceil(bins / W);
+          const index = new Float32Array(indexRows * W * 4);
+          const entryRows = Math.max(1, Math.ceil((2 * entryCount) / W));
+          const entries = new Float32Array(entryRows * W * 4);
+          let e = 0;
+          for (let b = 0; b < bins; b++) {
+            const a = st[b]!;
+            const len = Math.min(st[b + 1]! - a, STAR_POINT_BIN_MAX);
+            index[4 * b] = e;
+            index[4 * b + 1] = len;
+            for (let k = 0; k < len; k++) {
+              const n = m[a + k]!;
+              const s = stars[of[n]!]!;
+              const i = at[n]!;
+              const t = 8 * e;
+              entries[t] = s.dir[3 * i]!;
+              entries[t + 1] = s.dir[3 * i + 1]!;
+              entries[t + 2] = s.dir[3 * i + 2]!;
+              entries[t + 3] = s.flux[3 * i]!;
+              entries[t + 4] = s.flux[3 * i + 1]!;
+              entries[t + 5] = s.flux[3 * i + 2]!;
+              e++;
+            }
+          }
+          table = { index, indexRows, entries, entryRows, entryCount, binMax, dropped };
+          phase = 'done';
+        }
+      }
+      return true;
+    },
+    result() {
+      if (!table) throw new Error('The star table is not built yet: call step until it returns true.');
+      return table;
+    },
+  };
 }
 
 /**

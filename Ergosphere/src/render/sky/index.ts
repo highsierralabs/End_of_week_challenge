@@ -18,7 +18,7 @@ import { GfxError, type DataTexture, type Geometry, type Gfx, type Program } fro
 import { parseStars, type StarCatalog } from './catalog';
 import { CUBE_FACES } from './cubemap';
 import { SKY_TO_SIM } from './frame';
-import { STAR_POINT_TEXTURE_WIDTH, buildStarPoints, type SkyPointTextures, type StarPointTable } from './points';
+import { STAR_POINT_TEXTURE_WIDTH, buildStarPoints, startStarPoints, type SkyPointTextures, type StarPointTable } from './points';
 import { SKY_STAR_CHUNK, SKY_STAR_FRAG, SKY_STAR_VERT } from './sky.glsl';
 import { buildStarAttributes, SKY_FLUX_V0, SKY_REACH_SIGMAS, skySigma, starCutoff, starNorm, type StarAttributes } from './splat';
 
@@ -31,6 +31,9 @@ export { STAR_POINT_BIN_MAX, STAR_POINT_GRID, STAR_POINT_REACH, STAR_POINT_TEXTU
 export { SkyProbe, type SkyCamera } from './probe';
 export { SKY_FACE_FRAG, SKY_POINTS_CHUNK, SKY_STAR_CHUNK, SKY_STAR_FRAG, SKY_STAR_VERT, SKY_VIEW_FRAG } from './sky.glsl';
 export { buildStarAttributes, depositedFlux, SKY_FLUX_V0, SKY_REACH_SIGMAS, SKY_SIGMA_TEXELS, skySigma, starCutoff, starNorm, starRadiance, type StarAttributes } from './splat';
+
+/** Longest slice of the fainter stars' table built at once, milliseconds (Rev 5). */
+const ADD_SLICE_MS = 4;
 
 /** Where the star file is, relative to the page (the site is served from a subfolder). */
 export const STARS_URL = './data/stars.bin';
@@ -83,7 +86,7 @@ export interface Sky extends SkyResource {
   readonly points: SkyPointTextures;
   /** The lookup table behind points, for tests and the dev page. */
   readonly pointTable: StarPointTable;
-  /** Add a second catalogue (the fainter stars) and draw the cube again with both. A second call replaces the first's. */
+  /** Add a second catalogue (the fainter stars) and draw the cube again with both. A second call replaces the first's. Rev 5: the stars join over the next few frames (their lookup table is built in slices), not at once. */
   addStars(faint: StarCatalog): void;
   dispose(): void;
 }
@@ -103,6 +106,8 @@ class SkyImpl implements Sky {
   private readonly bright: StarAttributes;
   private readonly stopListening: () => void;
   private disposed = false;
+  /** Counts `addStars` calls, so that a table still being built for an older one is dropped (Rev 5). */
+  private adding = 0;
   private table: StarPointTable;
   private pointIndex: DataTexture;
   private pointEntries: DataTexture;
@@ -164,6 +169,24 @@ class SkyImpl implements Sky {
   addStars(faint: StarCatalog): void {
     if (this.disposed) return;
     const more = buildStarAttributes(faint, this.fluxV0);
+    // Rev 5 (backlog D4): the lookup table of all the stars is built in slices of a few
+    // milliseconds between frames; in one go it held the main thread about 0.3 s just after the
+    // first picture. The stars join the sky when it is done; a later call takes over.
+    const token = ++this.adding;
+    const builder = startStarPoints([this.bright, more]);
+    const slice = (): void => {
+      if (this.disposed || token !== this.adding) return;
+      if (!builder.step(performance.now() + ADD_SLICE_MS)) {
+        setTimeout(slice, 0);
+        return;
+      }
+      this.joinStars(faint, more, builder.result());
+    };
+    slice();
+  }
+
+  /** The fainter stars into the geometry, the lookup table and the cube (Rev 5: once their table is built). */
+  private joinStars(faint: StarCatalog, more: StarAttributes, table: StarPointTable): void {
     const n = this.bright.count + more.count;
     const dir = new Float32Array(3 * n);
     const flux = new Float32Array(3 * n);
@@ -176,7 +199,7 @@ class SkyImpl implements Sky {
     this.geometry = next;
     this.faintStars = faint;
     this.faintFlux = more.total;
-    this.table = buildStarPoints([this.bright, more]);
+    this.table = table;
     this.pointIndex.update(this.table.index, STAR_POINT_TEXTURE_WIDTH, this.table.indexRows);
     this.pointEntries.update(this.table.entries, STAR_POINT_TEXTURE_WIDTH, this.table.entryRows);
     this.redraw();

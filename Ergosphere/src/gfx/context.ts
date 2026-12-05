@@ -17,6 +17,7 @@ import { runSelfTest } from './selftest';
 import { DataTextureImpl, DoubleTargetImpl, TargetImpl } from './target';
 import { tileCount, tileStart } from './tiles';
 import { TimersImpl } from './timers';
+import { nextFrame, warmAttachments } from './warm';
 import {
   GfxError,
   type DataTexture,
@@ -79,6 +80,8 @@ export function createGfx(canvas: HTMLCanvasElement | OffscreenCanvas, options: 
   chunks.register('quad', QUAD_CHUNK);
   chunks.register('selftest', SELFTEST_CHUNK);
   const programs = new Set<ProgramImpl>();
+  /** Targets of 1 x 1 texel with 1, 2, ... rgba8 attachments, for `warm` (Rev 3). */
+  const probes = new Map<number, TargetImpl>();
   const timers = new TimersImpl(kit);
   const triangle = new FullscreenTriangle(kit);
   const lostListeners = new Set<() => void>();
@@ -143,6 +146,86 @@ export function createGfx(canvas: HTMLCanvasElement | OffscreenCanvas, options: 
       };
       step();
     });
+
+  /**
+   * Rev 3 (backlog D4): draw a linked program once into a probe with `attachments` attachments,
+   * so that ANGLE's Direct3D 11 back end builds the pixel shader it will need now, at a moment
+   * the caller chose, instead of at the program's first real draw (warm.ts says why).
+   */
+  const warm = (program: Program, attachments?: number): boolean => {
+    const p = asProgram(program);
+    if (kit.lost || p.status === 'failed' || p.status === 'disposed') return false;
+    if (p.status === 'pending' && !p.isComplete()) return false;
+    try {
+      p.finish();
+    } catch {
+      // The error stays on the program; `use` throws it where the program is drawn.
+      return false;
+    }
+    if (p.status !== 'ready') return false;
+    if (attachments === undefined && p.outputs < 2) return false;
+    const n = warmAttachments(p.outputs, kit.caps.maxDrawBuffers, attachments);
+    let probe = probes.get(n);
+    if (!probe) {
+      probe = new TargetImpl(kit, { width: 1, height: 1, format: new Array<'rgba8'>(n).fill('rgba8') });
+      track(kit, probe);
+      probes.set(n, probe);
+    }
+    const before = kit.bound;
+    // Blending does not change what is built; it is off only so the probe never blends a float output.
+    const blend = gl.isEnabled(gl.BLEND);
+    bind(probe);
+    gl.disable(gl.BLEND);
+    p.use();
+    triangle.draw();
+    // Hand the build to the GPU process now, not with the next frame's work.
+    gl.flush();
+    if (blend) gl.enable(gl.BLEND);
+    // `kit.bound` is only ever set by `bind`, from a Target.
+    bind(before as Target | null);
+    if (n === warmAttachments(p.outputs, kit.caps.maxDrawBuffers)) p.warmed = true;
+    return true;
+  };
+
+  /** Rev 3: link without blocking, then warm the multi-attachment programs one per animation frame. */
+  const prepare = async (list?: readonly Program[], onProgress?: (done: number, total: number) => void): Promise<void> => {
+    const chosen = (list ?? [...programs]).map(asProgram).filter((p) => p.status !== 'disposed');
+    const total = chosen.length;
+    let done = 0;
+    const left = new Set(chosen);
+    // Linking: the completion status costs nothing where the GPU compiles in parallel.
+    while (left.size > 0) {
+      let budget = kit.ext.parallel ? Infinity : 1;
+      for (const p of [...left]) {
+        if (p.status === 'disposed' || p.status === 'failed') {
+          left.delete(p);
+          continue;
+        }
+        if (kit.lost || (p.status === 'pending' && (!p.isComplete() || budget <= 0))) continue;
+        if (p.status === 'pending') budget--;
+        try {
+          p.finish();
+        } catch {
+          // Kept on the program for `use`.
+        }
+        if (p.status === 'pending') continue;
+        if (p.status !== 'ready' || p.outputs < 2 || p.warmed) {
+          left.delete(p);
+          onProgress?.(++done, total);
+        }
+      }
+      // Warming: one program per frame, so the page draws between two of them.
+      const next = [...left].find((p) => p.status === 'ready');
+      if (next) {
+        await nextFrame();
+        if (next.status === 'ready' && !next.warmed && !kit.lost) warm(next);
+        left.delete(next);
+        onProgress?.(++done, total);
+      } else if (left.size > 0) {
+        await new Promise((resolve) => setTimeout(resolve, kit.lost ? 50 : 8));
+      }
+    }
+  };
 
   const onLost = (event: Event): void => {
     // Without this the browser never restores the context.
@@ -219,6 +302,8 @@ export function createGfx(canvas: HTMLCanvasElement | OffscreenCanvas, options: 
       for (const p of programs) if (p.status === 'disposed') programs.delete(p);
       return whenLinked([...programs].filter((p) => p.status === 'pending'), onProgress);
     },
+    warm,
+    prepare,
     uniforms,
 
     target(spec: TargetSpec): Target {
@@ -325,6 +410,7 @@ export function createGfx(canvas: HTMLCanvasElement | OffscreenCanvas, options: 
       for (const resource of [...kit.resources]) resource.release();
       kit.resources.clear();
       programs.clear();
+      probes.clear();
       lostListeners.clear();
       restoreListeners.clear();
     },

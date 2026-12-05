@@ -74,6 +74,14 @@ export function nextRegion(current: number, count: number, back: boolean, usable
 // The DOM side.
 
 /**
+ * The mark an open sheet carries (`data-region="sheet"`, set by the shell's DockedPanel), Rev 8.
+ * Before it, the sheet was looked for as a child of `body`, but the page mounts the interface in
+ * a box inside `#app` (src/app/main.tsx) and the sheet sits there beside `.eg-shell`, so F6
+ * never stopped on it (found by a review, 2026-12-05).
+ */
+export const SHEET_REGION = { name: 'region', value: 'sheet' } as const;
+
+/**
  * The regions of the page in the order F6 visits them: the top bar, the rail and the panel at
  * the left, the middle (a tool's palette), the panel and the rail at the right, a sheet, the foot
  * (caption, a panel at the bottom, the time bar, the tab bar), and the picture.
@@ -85,7 +93,7 @@ export const REGION_SELECTORS: readonly string[] = [
   '.eg-mid',
   '.eg-side--right > .ek-panel',
   '.eg-side--right > .eg-rail',
-  'body > .ek-panel[data-panel-id]',
+  `.ek-panel[data-${SHEET_REGION.name}="${SHEET_REGION.value}"]`,
   '.eg-bottom',
   'canvas.eg-view',
 ];

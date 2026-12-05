@@ -824,6 +824,11 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
       for (let i = 0; i < 256; i++) {
         try {
           await gfx.compile(onProgress);
+          // Rev 8 (backlog D4): every program that writes several attachments (the lens among
+          // them) is also drawn once into a probe now, while the page still shows its progress
+          // line. On ANGLE's Direct3D 11 back end that first draw rebuilds the shader and stalls
+          // the GPU process; done here, it is not a frozen first picture (gfx/warm.ts).
+          await gfx.prepare();
           return failures;
         } catch (error) {
           if (!(error instanceof ShaderError)) throw error;

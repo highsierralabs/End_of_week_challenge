@@ -10,6 +10,7 @@ import { formatShaderLog, type Expansion } from './chunks';
 import { type Kit, type Resource } from './kit';
 import { ShaderError, type Program, type ProgramStatus } from './types';
 import { buildUniformTable, type UniformTable } from './uniforms';
+import { countOutputs } from './warm';
 
 export class ProgramImpl implements Program, Resource {
   handle: WebGLProgram | null = null;
@@ -17,6 +18,10 @@ export class ProgramImpl implements Program, Resource {
   error: ShaderError | null = null;
   table: UniformTable = new Map();
   readonly ignored = new Set<string>();
+  /** Colour attachments the fragment shader writes (Rev 3, warm.ts). */
+  readonly outputs: number;
+  /** True once the program has been drawn into a framebuffer of `outputs` attachments by `Gfx.warm` (Rev 3). */
+  warmed = false;
   private vertexShader: WebGLShader | null = null;
   private fragmentShader: WebGLShader | null = null;
   private readonly attributes = new Map<string, number>();
@@ -26,13 +31,17 @@ export class ProgramImpl implements Program, Resource {
     readonly name: string,
     private readonly vertex: Expansion,
     private readonly fragment: Expansion,
-  ) {}
+  ) {
+    this.outputs = countOutputs(fragment.text);
+  }
 
   allocate(): void {
     if (this.status === 'disposed') return;
     const gl = this.kit.gl;
     this.status = 'pending';
     this.error = null;
+    // A restored context builds everything again, the first-draw shaders too (warm.ts).
+    this.warmed = false;
     this.table = new Map();
     this.attributes.clear();
     this.handle = null;
@@ -70,6 +79,11 @@ export class ProgramImpl implements Program, Resource {
     const ext = this.kit.ext.parallel;
     if (!ext) return true;
     return this.kit.gl.getProgramParameter(this.handle, ext.COMPLETION_STATUS_KHR) === true;
+  }
+
+  /** `isComplete` for other plans (Rev 3): true when `use` would not wait for the compiler. */
+  ready(): boolean {
+    return this.isComplete();
   }
 
   /** Read the result of the link, waiting for it if need be. Throws `ShaderError` on failure. */

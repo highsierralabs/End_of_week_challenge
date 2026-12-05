@@ -410,6 +410,18 @@ eccentricity under 0.3.
     of gas time, against 6.3 to 6.8 h in Rev 4's block runs and 5.7 to 6.0 h in its global runs. The
     reconciled limiter is a candidate for Rev 4's unresolved delay; two runs do not show it.
 
+- **Rev 6 (2026-12-05): programs compiled and warmed before the first star (backlog D4).**
+  On opening `tde-star-torn-apart` the passes were linked and first drawn in the same frames: the
+  first draws waited for their links, and each program that writes two to four attachments was
+  built again at its first draw (ANGLE Direct3D 11, T01 Rev 3), 60 to 350 ms each, back to back.
+  `build` is split: `buildPrograms` makes the programs (no particle texture); `Fluid.prepare()`
+  starts their links and resolves after the kit's `prepare` has warmed the multi-attachment ones,
+  one per animation frame. The shell (T14 Rev 8) calls it when the worker first asks for a star to
+  become gas and holds time until it resolves. Largest gap on opening the scene: 4,354 to 243 ms
+  at the desktop tier (most of the old one was the lens's, T04 Rev 8), 546 to 431 ms at the phone
+  tier. The largest single build left is the block force sums pass (27 kB, four attachments), about
+  0.35 s: one shader, so it cannot be split further by scheduling.
+
 ## Decision log
 
 - 2026-12-04. All-pairs sums first: exact self-gravity, no sort, no domain, nothing subtle.

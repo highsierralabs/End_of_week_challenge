@@ -427,3 +427,30 @@ Decision log of Rev 7:
 The worker's `notice` events (CCR-5: fallbacks, refused states, planets torn apart) are now
 captioned with their own sentence; they were not shown before. `torn` is left to the roche
 system's notice, so it is not said twice.
+
+## Rev 8 (2026-12-05): no freeze after the first picture (backlog D4); F6 reaches a sheet
+
+**D4** (with T01 Rev 3, T04 Rev 8, T05 Rev 5, T06 Rev 8, T22 Rev 6; measurements in T04 Rev 8):
+- The gas's programs (`Fluid.prepare`) are compiled and their first draws made one per frame when
+  the worker first lists a star to become gas (`TdeExtra.resolving`), not for every scene with a
+  star: the Sun is one, and preparing on every solar-system scene put 140 to 425 ms hitches in the
+  asteroid-belt scene in a trial. Simulated time is held meanwhile (the worker lists the star in
+  every snapshot until the gas answers), with the caption "Preparing the gas simulation." The
+  fluid's code still loads after the first picture; nothing is compiled then.
+- `onLensPreparing` (T04) captions "Preparing the picture for several black holes. It may pause
+  for a few seconds." before the several-hole program's first draw.
+- The hook's `afterAnswer` (so `load` and `settle`) also waits while the lens is preparing or the
+  gas's programs are, then for a fresh answer: scripts read the scene as it is meant to look. Without
+  it the smoke's clip of GW150914 caught the lens's stall (0.30 s of video) and the thrown star near
+  a hole did not move in 0.8 s (time held). `npm run smoke` on the build: 142 passed, 0 failed;
+  `npm run check:task -- T14`: PASS (131 tests).
+- The hook's `selfTest` runs T23's `runGasSelfTest` (gas volume weight, 512 cases: passed on the
+  development GPU, worst 3.2e-7 against 1e-5).
+
+**F6 and the open sheet** (Codex review): `REGION_SELECTORS` looked for the sheet as a child of
+`body`, but the interface is mounted in a box inside `#app` and the expanded sheet is a sibling of
+`.eg-shell` there, so F6 skipped it. The open sheet now carries `data-region="sheet"`
+(`SHEET_REGION`, set by `DockedPanel` only while narrow and unfolded) and is selected by it. Test:
+the real mount hierarchy as a tree of nodes with a small selector matcher
+(`tests/ui/shell/focus.test.ts`); in GPU Chromium at the phone size with the catalog open, F6 went
+picture > top bar > sheet.

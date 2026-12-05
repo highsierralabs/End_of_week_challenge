@@ -148,9 +148,14 @@ export function fakeGfx(width = 800, height = 600, floats: FakeFloats = { colorF
     hasChunk: (name: string) => chunks.has(name),
     program(_vertex: string, _fragment: string, options?: { name?: string }): Program {
       const name = options?.name ?? 'program';
-      return { name, status: 'ready', handle: {} as WebGLProgram, ignored: new Set<string>(), use: () => void log.push(`use ${name}`), attribute: () => -1, dispose: () => void log.push(`dispose ${name}`) };
+      return { name, status: 'ready', handle: {} as WebGLProgram, ignored: new Set<string>(), outputs: 1, ready: () => true, use: () => void log.push(`use ${name}`), attribute: () => -1, dispose: () => void log.push(`dispose ${name}`) };
     },
     compile: () => Promise.resolve(),
+    warm: () => false,
+    prepare: () => {
+      log.push('prepare');
+      return Promise.resolve();
+    },
     uniforms: (program: Program) => void log.push(`uniforms ${program.name}`),
     target: makeTarget,
     doubleTarget: () => {

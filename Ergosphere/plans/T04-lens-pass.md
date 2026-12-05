@@ -582,3 +582,48 @@ pass; `npm run smoke` on this build: 139 passed, 0 failed.
 
 **Not done.** Absorption. The march's mirror has no gas. Shader compile time after the change was
 not measured.
+
+## Rev 8 (2026-12-05): the freeze after the first picture (backlog D4, with T01 Rev 3)
+
+**Found** (scratch probe in `shots/d4/`, not tracked: every WebGL call timed, frame timestamps, a
+Chrome trace with the `gpu.angle` category; production build, GPU Chromium on ANGLE Direct3D 11,
+other agents sharing the GPU). The 3.6 to 5.2 s with no frame about 1.5 s after the first picture
+(docs/performance.md) was Rev 4's warm-up draw of the several-hole program: the next synchronous
+call after it waited 6.3 s. ANGLE builds a pixel shader at link time for one attachment only, so a
+multi-attachment program is built again at its first draw, on the GPU process's main thread (T01
+Rev 3). Rev 4 had only moved that stall from "opening a merger" to "every first visit". Also found:
+the gas volume's four-attachment framebuffer (Rev 7) made the one-hole program build a second time
+when gas first appeared: 4.1 to 4.4 s with no frame on opening `tde-star-torn-apart` at the desktop
+tier.
+
+**Change.**
+- No warm-up draw. The several-hole program is linked in the background after 120 lens draws where
+  the GPU compiles in parallel (free for the page), and first drawn only when a scene has two or
+  more holes. Until it has linked, the march draws the heaviest hole alone with the one-hole
+  program; then `prepare.ts`'s flag goes up (the shell captions it), and 400 ms later it is drawn.
+  Its build still stalls the browser then: that cannot be split or moved off the GPU process's
+  thread on Direct3D 11 without making the lens write one attachment.
+- The march always draws through the layer's own four-attachment framebuffer (an `r8` stand-in
+  for the gas attachment while there is no gas), so gas never asks for a second build. The pipeline
+  (T06 Rev 8) warms the one-hole program with four attachments before the first picture.
+- `lens-pair` note: the heaviest-hole picture while preparing is listed as an approximation.
+
+**Measured** (largest frame gap, ms; TON 618 from the first picture to +10 s, scenes from opening
+to +12 s; desktop tier in 1440 x 900, phone tier in a phone window; one run each, busy GPU):
+
+| Case | before | after |
+|---|---|---|
+| TON 618 first visit, desktop | 4,724 at +1.4 s | 73 |
+| TON 618 first visit, phone | 5,094 at +1.4 s | 61 |
+| open gw150914, desktop / phone | 0 (paid at boot) | 4,712 / 4,711 at +0.43 s, captioned |
+| open tde-star-torn-apart, desktop | 4,354 | 243 |
+| open tde-star-torn-apart, phone | 546 | 431 |
+
+**Not done.** The several-hole program's first-draw build (2.4 to 2.9 s on an idle GPU, about
+4.7 s here) remains, now at the moment a visitor opens a scene with two or more holes, announced by
+the caption. To remove it the program would have to write one attachment (the link-time build
+then serves the draw), or be smaller: its `geodesicRhsHoles` loops over `KERR_MAX_HOLES` in T02's
+chunk, so a pair-only variant needs T02. Not measured: Firefox and other ANGLE back ends.
+
+**Gate.** `npm run check:task -- T04`: PASS (74 tests in 8 files, `prepare.test.ts` new); `npm run
+smoke` on the build: 142 passed, 0 failed.

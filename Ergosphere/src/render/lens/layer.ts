@@ -9,18 +9,22 @@
 // camera and view objects and the same target size mean the same picture, which is what the
 // pipeline's still-frame average relies on). Two programs come from the one shader: one for
 // at most one hole, which marches in that hole's own frame, and one for two to four, compiled
-// in the background after start-up. GL handles are read from the kit's wrappers every frame,
+// in the background after the first picture and first drawn only when a scene needs it (Rev 8:
+// that first draw stalls the browser on Direct3D 11, see src/gfx/warm.ts). The march always
+// draws through the layer's own four-attachment framebuffer, gas or not, so that the gas never
+// asks for a second build of a program. GL handles are read from the kit's wrappers every frame,
 // never kept.
 import { MAX_HOLES } from '../../contracts/physics';
 import { type FrameContext, type RenderLayer, type RenderLayerDef } from '../../contracts/render';
 import { holesOf } from '../../contracts/sim';
-import { FULLSCREEN_VERT, type DataTexture, type Gfx, type Program, type Target, type TargetFormat } from '../../gfx/index';
+import { FULLSCREEN_VERT, type DataTexture, type Gfx, type Program, type Target } from '../../gfx/index';
 import { BLACKBODY_TABLE } from '../../physics/disk/blackbody';
 import { BLACKBODY_CHUNK, DISK_CHUNK } from '../../physics/disk/disk.glsl';
 import { KERR_CHUNK } from '../../physics/kerr/kerr.glsl';
 import { PLANET_SURFACE_CHUNK } from '../bodies/bodies.glsl';
 import { HDR_SAFE_CHUNK, LENS_SKY_DISTANCE, SCENE_DEPTH_CHUNK, lensJitter } from '../pipeline/index';
 import { lensDebugIndex, lensDebugView } from './debug';
+import { setLensPreparing } from './prepare';
 import { LENS_FRAG, LENS_GAS_COARSE_FRAG, LENS_SCENE_UNIFORMS } from './lens.glsl';
 import { createLensSceneData, lensSceneValues, packLensDisks, packLensFrames, packLensSpheres, skyLod, type LensHoleInput } from './scene';
 import { createLensUniformData, lensSetup, lensUniformValues, packLensUniforms, type LensSetup } from './setup';
@@ -32,12 +36,16 @@ export const LENS_LAYER_ID = 'lens';
 const TILE_ROWS = 4;
 
 /**
- * The program for several holes is warmed up this long after the lens pass has drawn this many
- * frames (see createLens). Counted in frames because the first draw is queued long before the
- * first picture shows: the one-hole program's own first-draw build takes about 2 s.
+ * The program for several holes starts compiling after the lens pass has drawn this many frames
+ * (Rev 8), where the GPU compiles in parallel: the link then costs the page nothing, and a scene
+ * with two holes opened later has only the first draw left to wait for.
  */
-const WARM_AFTER_DRAWS = 20;
-const WARM_DELAY_MS = 1000;
+const LINK_AFTER_DRAWS = 120;
+/**
+ * How long the "preparing" flag is up before the program for several holes is first drawn
+ * (Rev 8), milliseconds: long enough for the shell's caption to be painted before the stall.
+ */
+const PREPARE_SHOW_MS = 400;
 
 function registerChunks(gfx: Gfx): void {
   if (!gfx.hasChunk('kerr')) gfx.registerChunk('kerr', KERR_CHUNK);
@@ -53,51 +61,55 @@ function createLens(gfx: Gfx): RenderLayer {
   const single: Program = gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, one hole', defines: { LENS_SINGLE: true } });
   // The program for two to four holes takes twice as long to compile (measured: 6.1 s against
   // 3.2 s on the development GPU's Direct3D compiler), and most scenes have one hole. So it is
-  // not part of the first batch the page waits for: it is started a moment after the layer is
-  // made and compiles in the background. A scene that needs it before it has linked waits
-  // for it (the kit's `use` blocks), which is a pause at load, never a wrong picture.
+  // not part of the first batch the page waits for.
+  //
+  // Rev 8 (backlog D4): linking is not the whole cost. On ANGLE's Direct3D 11 back end a program
+  // that writes several attachments is built again at its first draw, and that build blocks the
+  // browser's GPU process: no frame at all for seconds (gfx/warm.ts; measured 2026-12-05: 4.5 to
+  // 6.3 s on a busy development GPU, 2.4 to 2.9 s idle). Rev 4 drew it into a probe about 1.5 s
+  // after the first picture, which froze every first visit for 3.6 to 5.2 s. Now nothing draws it
+  // until a scene with two or more holes is on screen. It is linked in the background once the
+  // first picture has settled (free where the GPU compiles in parallel). While it is not linked the
+  // picture shows the heaviest hole alone with the one-hole program; then the layer raises the
+  // "preparing" flag for the shell's caption and, a moment later, draws it: the stall is still
+  // there, but it comes with the scene the visitor asked for and a sentence saying so.
   let several: Program | null = null;
-  let disposed = false;
   const severalProgram = (): Program => {
     several ??= gfx.program(FULLSCREEN_VERT, LENS_FRAG, { name: 'lens, several holes' });
     return several;
   };
-  // Linking is not the whole cost. On ANGLE's Direct3D 11 back end the program's pixel shader is
-  // also built for the kind of target it first draws into, at that first draw, and that build
-  // blocks the GPU process (measured: a 2.4 to 2.9 s frame with no picture the first time a
-  // two-hole scene opened, eight seconds after boot, the link long finished). So once the first
-  // picture has been on screen for a moment and the program has linked, the layer draws it once
-  // into a target of one texel with the lens target's formats, outside any frame. The pause moves
-  // to the first seconds after the first picture, where the page is still settling, instead of
-  // the moment a visitor opens a merger.
-  let severalWarm = false;
-  let warmFormats: readonly TargetFormat[] | null = null;
-  let warmTimer: ReturnType<typeof setTimeout> | null = null;
-  let drawsBeforeWarm = 0;
-  const warmSeveral = (): void => {
-    if (disposed || gfx.lost || severalWarm || !warmFormats) return;
+  let drawsBeforeLink = 0;
+  /** When the flag went up for the present wait (performance.now()), or null. */
+  let preparingSince: number | null = null;
+  /** True once the program for several holes is in use (its first draw is due or done). */
+  let severalDrawn = false;
+  /**
+   * Whether this frame may march every hole with the program for several (Rev 8). Starts its
+   * link if need be and raises the "preparing" flag; true once it has linked and the flag has been
+   * up for PREPARE_SHOW_MS, or once it has been drawn before.
+   */
+  const severalUsable = (): boolean => {
+    if (severalDrawn) return true;
     const program = severalProgram();
-    gfx.compile().then(
-      () => {
-        if (disposed || gfx.lost || severalWarm || program.status !== 'ready') return;
-        severalWarm = true;
-        const probe = gfx.target({ width: 1, height: 1, format: warmFormats ?? 'rgba16f' });
-        gfx.bind(probe);
-        gfx.state();
-        gfx.uniforms(program, values);
-        gfx.drawFullscreen();
-        gfx.bind(null);
-        probe.dispose();
-      },
-      () => {
-        // A shader that failed is reported where it is used; there is nothing to warm.
-        severalWarm = true;
-      },
-    );
+    const now = performance.now();
+    if (preparingSince === null) {
+      preparingSince = now;
+      setLensPreparing(true);
+    }
+    // A program that failed is let through: `use` throws, and the pipeline reports the layer.
+    if (program.status !== 'failed' && !(program.ready() && now - preparingSince >= PREPARE_SHOW_MS)) return false;
+    // From this frame on it draws. The flag goes down before the draw: its stall holds the GPU
+    // process, not this thread, and a draw that throws must not leave the flag up.
+    severalDrawn = true;
+    preparingSince = null;
+    setLensPreparing(false);
+    return true;
   };
-  const warmUp = setTimeout(() => {
-    if (!disposed && !gfx.lost) severalProgram();
-  }, 0);
+  const heaviest = (list: readonly LensHoleInput[]): LensHoleInput => {
+    let best = list[0]!;
+    for (const h of list) if (h.hole.mass > best.hole.mass) best = h;
+    return best;
+  };
   // The kit keeps the data and uploads it again after a lost context.
   const table: DataTexture = gfx.dataTexture({ width: BLACKBODY_TABLE.size, height: 1, format: 'rgba32f', data: BLACKBODY_TABLE.data, filter: 'nearest' });
 
@@ -122,6 +134,8 @@ function createLens(gfx: Gfx): RenderLayer {
   let lastFar = 0;
   let lastSpheres = '';
   let isSingle = true;
+  /** Whether the last set-up was made from every hole (false: the heaviest alone, while preparing). */
+  let lastAllHoles = true;
   let distanceScale = 1;
   let tanFovY = 1;
 
@@ -139,6 +153,10 @@ function createLens(gfx: Gfx): RenderLayer {
   const gasGrid = new Float32Array(4);
   const gasAtlas = new Float32Array(4);
   const gasClear = new Float32Array(4);
+  // Rev 8: the fourth attachment when there is no gas, one byte a texel. Only which attachments are
+  // bound decides the build on Direct3D 11, not their formats (gfx/warm.ts).
+  let gasSpare: Target | null = null;
+  const fourAttachments = (): boolean => gfx.caps.maxDrawBuffers >= 4 && !gasFboBroken;
   const coarse: Program = gfx.program(FULLSCREEN_VERT, LENS_GAS_COARSE_FRAG, { name: 'lens, gas occupancy' });
   let occupancy: Target | null = null;
   const blockLayout = new Float32Array(4);
@@ -147,6 +165,8 @@ function createLens(gfx: Gfx): RenderLayer {
     gasFbo = null;
     fboHandles.fill(null);
     resetLensGas();
+    // A restored context builds every program again, first draws included.
+    severalDrawn = false;
   });
   const gasFramebuffer = (target: FrameContext['targets']['lens'], out: Target): WebGLFramebuffer | null => {
     const textures = target.textures;
@@ -220,9 +240,14 @@ function createLens(gfx: Gfx): RenderLayer {
       if (!same) {
         inputs.length = 0;
         for (const h of holesOf(ctx.snapshot)) if (h.hole.mass > 0 && Number.isFinite(h.hole.mass) && inputs.length < MAX_HOLES) inputs.push({ hole: h.hole, disk: h.disk });
-        const setup = lensSetup(ctx.camera, inputs.map((h) => h.hole), { aspect: width / height, lensHeight: height, farLimitM: ctx.budget.farLimitM, diskOuterM: inputs.map((h) => (h.disk ? h.disk.outer : 0)) });
+      }
+      // Rev 8: every hole once the program for several is ready; until then the heaviest alone.
+      const allHoles = inputs.length <= 1 || severalUsable();
+      if (!same || allHoles !== lastAllHoles) {
+        const used = allHoles ? inputs : [heaviest(inputs)];
+        const setup = lensSetup(ctx.camera, used.map((h) => h.hole), { aspect: width / height, lensHeight: height, farLimitM: ctx.budget.farLimitM, diskOuterM: used.map((h) => (h.disk ? h.disk.outer : 0)) });
         packLensUniforms(setup, uniformData);
-        packLensDisks(sceneData, setup, inputs, ctx.view, ctx.time);
+        packLensDisks(sceneData, setup, used, ctx.view, ctx.time);
         packLensSpheres(sceneData, setup, ctx.snapshot, ctx.lensSpheres, ctx.camera);
         packLensFrames(sceneData, setup, ctx.sky ? ctx.sky.toSim : null);
         Object.assign(values, lensUniformValues(uniformData));
@@ -240,6 +265,7 @@ function createLens(gfx: Gfx): RenderLayer {
         lastHeight = height;
         lastFar = ctx.budget.farLimitM;
         lastSpheres = spheres;
+        lastAllHoles = allHoles;
       }
 
       resolution[0] = width;
@@ -259,12 +285,14 @@ function createLens(gfx: Gfx): RenderLayer {
       values[S.distanceScale] = distanceScale;
       values[S.debugView] = lensDebugIndex();
 
-      if (!isSingle) severalWarm = true;
-      else if (!severalWarm && warmTimer === null && ++drawsBeforeWarm >= WARM_AFTER_DRAWS) {
-        const formats = (target as Partial<Target>).formats;
-        warmFormats = formats && formats.length > 0 ? [...formats] : ['rgba16f', 'r32f'];
-        warmTimer = setTimeout(warmSeveral, WARM_DELAY_MS);
+      if (inputs.length <= 1 && preparingSince !== null) {
+        // The scene that wanted several holes is gone before they were ready.
+        preparingSince = null;
+        setLensPreparing(false);
       }
+      // Rev 8: link the program for several holes in the background once the first picture has
+      // settled, where that costs the page nothing (no parallel compile: it waits for a scene).
+      if (several === null && gfx.caps.parallelCompile && ++drawsBeforeLink >= LINK_AFTER_DRAWS) severalProgram();
       // Rev 7: this frame's gas into the volume, by the gas layer's source, before the march.
       const source = lensGasSource();
       const grid = source && lastSetup ? gasGridOf(ctx, lastSetup) : null;
@@ -291,12 +319,24 @@ function createLens(gfx: Gfx): RenderLayer {
         gfx.bind(target as Target);
         gfx.state();
       }
-      if (volume && grid) {
-        if (!gasOut) gasOut = gfx.target({ width, height, format: 'rgba16f', filter: 'linear' });
-        else gasOut.resize(width, height);
-        fbo = gasFramebuffer(target, gasOut);
+      // Rev 8: the march always goes through the four-attachment framebuffer, with a one-byte
+      // stand-in for the gas's attachment while there is no gas, so that the gas arriving does not
+      // build the program again (on Direct3D 11 a new set of attachments means a new build).
+      const gasNow = Boolean(volume && grid);
+      if (gasNow || fourAttachments()) {
+        let out: Target;
+        if (gasNow) {
+          if (!gasOut) gasOut = gfx.target({ width, height, format: 'rgba16f', filter: 'linear' });
+          else gasOut.resize(width, height);
+          out = gasOut;
+        } else {
+          if (!gasSpare) gasSpare = gfx.target({ width, height, format: 'r8' });
+          else gasSpare.resize(width, height);
+          out = gasSpare;
+        }
+        fbo = gasFramebuffer(target, out);
       }
-      if (fbo && volume && grid) {
+      if (fbo && gasNow && volume && grid) {
         gasGrid[0] = grid.centre[0];
         gasGrid[1] = grid.centre[1];
         gasGrid[2] = grid.centre[2];
@@ -319,26 +359,25 @@ function createLens(gfx: Gfx): RenderLayer {
         values[S.gasBlocks] = null;
       }
       gfx.uniforms(isSingle ? single : severalProgram(), values);
-      if (fbo && gasOut) {
+      if (fbo) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-        gl.clearBufferfv(gl.COLOR, 3, gasClear);
+        if (gasNow) gl.clearBufferfv(gl.COLOR, 3, gasClear);
         gfx.drawTiled(TILE_ROWS, drawBand);
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-        publishLensGas(gasOut.textures[0]!, width, height);
+        if (gasNow && gasOut) publishLensGas(gasOut.textures[0]!, width, height);
       } else {
         gfx.drawTiled(TILE_ROWS, drawBand);
       }
     },
     dispose(): void {
-      disposed = true;
       offRestore();
       if (gasFbo && !gfx.lost) gl.deleteFramebuffer(gasFbo);
       gasFbo = null;
       gasOut?.dispose();
+      gasSpare?.dispose();
       occupancy?.dispose();
       coarse.dispose();
-      clearTimeout(warmUp);
-      if (warmTimer !== null) clearTimeout(warmTimer);
+      if (preparingSince !== null) setLensPreparing(false);
       single.dispose();
       several?.dispose();
       table.dispose();

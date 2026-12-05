@@ -139,6 +139,29 @@ stored values. T06 picks its distance encoding from it (T06 Rev 3).
 **Gate.** `npm run check:task -- T01`: PASS (typecheck 0 errors in T01's paths, 13 elsewhere;
 lint clean; 2 shader files, 0 findings; 6 test files, 97 tests).
 
+### Rev 3 (2026-12-05): warming a program before its first draw (backlog D4)
+
+**Observed** (scratch probe of every WebGL call, frame timestamps and a Chrome trace, production
+build, GPU Chromium on ANGLE Direct3D 11): the 3.6 to 5.2 s with no frame after the first picture
+was T04's warm-up draw of the several-hole lens program, and a link does not cover it. ANGLE's
+Direct3D 11 back end builds a pixel shader at link time for ONE colour attachment
+(`GetDefaultOutputLayoutFromShader` in ANGLE's `ProgramExecutableD3D.cpp`); a program that writes
+two or more is built again at its first draw into a framebuffer with that many attachments,
+synchronously, on the GPU process's main thread, so no page draws meanwhile. The key is which
+attachments are bound, not their formats. KHR_parallel_shader_compile cannot help with it. The
+CPU profile's ~3 s in `Target.allocate` was the main thread waiting at the first synchronous call
+(`checkFramebufferStatus`) behind such a build, not allocation work.
+
+**Change.** `src/gfx/warm.ts` (`countOutputs`, `warmAttachments`, `nextFrame`); `Program.outputs`
+and `Program.ready()` (completion status, never blocks); `Gfx.warm(program, attachments?)` draws a
+linked program once into a cached 1 x 1 probe of `rgba8` attachments; `Gfx.prepare(programs?,
+onProgress?)` waits for the links without blocking, then warms the multi-attachment programs one
+per animation frame (waits while the page is hidden: a build stalls every tab's GPU work). Never
+rejects. Programs are marked warmed; a restored context clears the mark.
+
+**Gate.** `npm run check:task -- T01`: PASS (7 test files, 101 tests; `tests/gfx/warm.test.ts`
+new). Measurements are in T04 Rev 8; `npm run smoke` on the build: 142 passed, 0 failed.
+
 ## Decision log
 
 - 2026-12-04. Our own kit rather than a library: the build needs float multi-target passes,

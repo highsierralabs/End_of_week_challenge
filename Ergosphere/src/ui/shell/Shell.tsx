@@ -23,7 +23,7 @@ import { ToastHost } from '../kit/Toast';
 import { cx, useReadable } from '../kit/util';
 import '../kit/theme.css';
 import { ShellDialogs } from './Dialogs';
-import { focusRegion, installFocusGuard } from './focus';
+import { SHEET_REGION, focusRegion, installFocusGuard } from './focus';
 import { isOpen } from './layout';
 import { lazyView } from './lazy';
 import { TimeBar } from './TimeBar';
@@ -95,8 +95,10 @@ function DockedPanel({ shell, def, fold }: { readonly shell: ShellContext; reado
       collapsed={folded}
       onCollapse={fold?.set}
       onClose={() => shell.panel({ type: 'close', id: def.id })}
-      // Rev 7: the focus guard finds the frame, and the tab that opened it, by this id.
-      marks={{ 'panel-id': def.id }}
+      // Rev 7: the focus guard finds the frame, and the tab that opened it, by this id. Rev 8: an
+      // open sheet is a region of its own for F6 (focus.ts SHEET_REGION); it is mounted beside
+      // the shell, not in it, and a folded one sits in the foot's region instead.
+      marks={narrow && !folded ? { 'panel-id': def.id, [SHEET_REGION.name]: SHEET_REGION.value } : { 'panel-id': def.id }}
     >
       <SkipPast title={def.title} />
       <PanelContent def={def} app={shell.app} />

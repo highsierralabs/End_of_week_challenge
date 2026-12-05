@@ -4,8 +4,8 @@
 //
 // The one thing to know before changing anything: the layout of a case (two input texels, one
 // output) is written twice, here and in GAS_VOLUME_SELF_TEST in gas.glsl.ts. They move together.
-// The app shell runs the build's self-tests (src/app/boot.ts, plan T14); this one is not wired in
-// there yet, and the dev runs so far called it directly.
+// The app shell runs the build's self-tests (src/app/boot.ts, plan T14); this one is wired in
+// there since T14 Rev 8 (2026-12-05).
 import { type SelfTestResult } from '../../contracts/hook';
 import { createRng } from '../../contracts/math';
 import { type Gfx } from '../../gfx/index';

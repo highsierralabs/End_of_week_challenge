@@ -597,3 +597,13 @@ that the full-size lookup from the cube alone left the phone's stars unchanged.
 sees the tile. `holdFrame()` freezes the frame so all tiles show one instant. Plain
 `capture(w, h)` is unchanged. Known gap: the gas layer rebinds the scene target and resets the
 viewport, so gas is misplaced in tiled photos until T23 restores it.
+
+## Rev 8 (2026-12-05): warm the multi-attachment programs before the first picture (backlog D4)
+
+`compile()` now also awaits `gfx.prepare()` (T01 Rev 3) once every program has linked: each
+program that writes two or more attachments (the one-hole lens with four, the gas deposit with
+two) is drawn once into a 1 x 1 probe, one per animation frame, while the page still shows its
+progress line. On ANGLE Direct3D 11 that first draw rebuilds the shader and stalls the GPU process;
+the lens's build happened at the first frame before as well, so the boot is no longer, but the gas
+deposit's no longer stalls the first disruption. Test: `compile` calls `prepare` after `compile`
+(`tests/render/pipeline/pipeline.test.ts`). Measurements are in T04 Rev 8.

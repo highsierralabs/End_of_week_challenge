@@ -27,6 +27,7 @@ import { layers } from '../registry/layers';
 import { scenarios } from '../registry/scenarios';
 import { type LensDebugView } from '../render/lens/constants';
 import { lensDebugView, setLensDebugView } from '../render/lens/debug';
+import { lensPreparing, onLensPreparing } from '../render/lens/prepare';
 import { linkGas } from '../render/gas/link';
 import { labelAnchors, type LabelAnchor } from '../render/overlays/anchors';
 import { DIAGRAM_NOTE_ID, diagramOverlaysOn, overlayOptions } from '../render/overlays/layer';
@@ -35,7 +36,7 @@ import { postControls, runPostSelfTest } from '../render/post/index';
 import { STARS_FAINT_URL, fetchStars, loadSky, type Sky, type StarCatalog } from '../render/sky/index';
 import { createSimClient } from '../sim/core/client';
 import { isMergerExtra } from '../sim/systems/merger/wire';
-import type { Fluid, TdeDriver } from '../sph/index';
+import type { Fluid, TdeDriver, TdeExtra } from '../sph/index';
 import { createStore, type TierChoice } from '../state/index';
 import { dismissToast, toast } from '../ui/kit/Toast';
 import { formatNumber } from '../ui/kit/quantity-core';
@@ -150,6 +151,27 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
   };
   /** True while the gas sets the pace of time; the worker cannot know it, so the time bar is told here. */
   const fluidPacing = signal(false);
+  // Rev 8 (backlog D4): the gas's programs are compiled, and their first draws made one per frame,
+  // when the worker first asks for a star to become gas, not after every first picture and not for
+  // every scene with a star (the Sun is one): on Direct3D 11 each first draw of a program writing
+  // several attachments stalls the browser (gfx/warm.ts). Simulated time is held meanwhile, so the
+  // star waits at the moment it is torn; the worker lists it in every snapshot until the gas
+  // answers, so nothing is lost. The picture keeps moving and the caption says why.
+  let fluidPrepared = false;
+  let fluidHold = false;
+  const prepareFluid = (made: Fluid): void => {
+    if (!made.available || fluidPrepared || fluidHold) return;
+    fluidHold = true;
+    say('Preparing the gas simulation.');
+    void made.prepare().finally(() => {
+      fluidHold = false;
+      fluidPrepared = true;
+    });
+  };
+  const gasAsked = (snapshot: SimSnapshot): boolean => {
+    const extra = snapshot.extras.tde as Partial<TdeExtra> | undefined;
+    return Array.isArray(extra?.resolving) && extra.resolving.length > 0;
+  };
 
   const sizeToBox = (): void => {
     if (canvas.clientWidth > 0 && canvas.clientHeight > 0) pipeline.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);
@@ -242,6 +264,11 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
   effect(() => {
     const n = camera.notice.value;
     if (n) say(n.text);
+  });
+  // Rev 8 (backlog D4): the lens's program for several holes is made ready only when a scene needs
+  // it, and its first draw stops the picture for a few seconds on some GPUs (plan T04 Rev 8).
+  onLensPreparing((on) => {
+    if (on) say('Preparing the picture for several black holes. It may pause for a few seconds.');
   });
 
   // From the manifest, so `has` is right before any panel's or tool's code has loaded (Rev 5).
@@ -458,6 +485,9 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
       const want = store.targetTime(dt);
       const snapshot = client.snapshot.peek();
       if (snapshot === null || tde === null || fluid === null) return want;
+      // Rev 8: time waits while the gas's programs are prepared (prepareFluid above).
+      if (!fluidPrepared && gasAsked(snapshot)) prepareFluid(fluid);
+      if (fluidHold) return Math.min(want, snapshot.t);
       // While gas exists it sets the pace: the worker is advanced only as far as the gas got.
       const step = tde.frame(snapshot, fluidFrameBudgetMs(TIER_BUDGET[tier.peek().tier].targetFps), want);
       pipeline.setFluid(fluid.textures);
@@ -619,6 +649,9 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     for (const row of fluidReport.rows) {
       out.push({ name: `fluid: ${row.name}`, cases: fluidReport.particles, worstError: row.worst, tolerance: row.tolerance, pass: row.pass });
     }
+
+    // Plan T23 Rev 6's gas volume weight, GLSL against TypeScript (Rev 8).
+    out.push(...(await (await import('../render/gas/selftest')).runGasSelfTest(gfx)));
     return out;
   };
 
@@ -723,7 +756,21 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     selfTest,
     capture: (width, height) => pipeline.capture(width, height),
     settled: () => store.settled(),
-    afterAnswer: () => loop.afterAnswer(),
+    // Rev 8: a scene whose lens is still preparing (several holes, T04 Rev 8) is not drawn as it is
+    // meant to look yet, and its first full frame stalls the GPU for seconds; while the gas's
+    // programs are prepared, time is held. Scripts wait past both, then for a fresh answer.
+    afterAnswer: async () => {
+      await loop.afterAnswer();
+      let waited = false;
+      while (lensPreparing() || fluidHold) {
+        waited = true;
+        await loop.afterFrames(1);
+      }
+      if (waited) {
+        await loop.afterAnswer();
+        await loop.afterFrames(2);
+      }
+    },
     afterFrames: (count) => loop.afterFrames(count),
     probes: {
       stats: () => pipeline.stats(),

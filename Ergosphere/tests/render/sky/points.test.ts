@@ -6,7 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { parseStars } from '../../../src/render/sky/catalog';
 import { dirToCube } from '../../../src/render/sky/cubemap';
-import { STAR_POINT_BIN_MAX, STAR_POINT_GRID, STAR_POINT_REACH, buildStarPoints, starPointBin, starPointSigmaOk, starPoints } from '../../../src/render/sky/points';
+import { STAR_POINT_BIN_MAX, STAR_POINT_GRID, STAR_POINT_REACH, buildStarPoints, startStarPoints, starPointBin, starPointSigmaOk, starPoints } from '../../../src/render/sky/points';
 import { buildStarAttributes, starRadiance } from '../../../src/render/sky/splat';
 
 const bright = buildStarAttributes(parseStars(readFileSync(new URL('../../../public/data/stars.bin', import.meta.url))));
@@ -116,5 +116,25 @@ describe('starPointBin', () => {
       expect(bin % g).toBe(Math.min(Math.floor(place.s * g), g - 1));
       expect(Math.floor((bin % (g * g)) / g)).toBe(Math.min(Math.floor(place.t * g), g - 1));
     }
+  });
+});
+
+// Rev 5 (backlog D4): the table is built in slices between frames after the first picture.
+describe('the table built a slice at a time', () => {
+  it('is the same table as the one built in one go, however small the slices', () => {
+    const builder = startStarPoints([bright, faint]);
+    expect(() => builder.result()).toThrow();
+    let slices = 0;
+    // A deadline already past: every call does the least it can (one look at the clock's worth).
+    while (!builder.step(-Infinity)) slices++;
+    const sliced = builder.result();
+    expect(slices).toBeGreaterThan(10);
+    expect(sliced.entryCount).toBe(table.entryCount);
+    expect(sliced.binMax).toBe(table.binMax);
+    expect(sliced.dropped).toBe(table.dropped);
+    expect(sliced.indexRows).toBe(table.indexRows);
+    expect(sliced.entryRows).toBe(table.entryRows);
+    expect(Buffer.from(sliced.index.buffer).equals(Buffer.from(table.index.buffer))).toBe(true);
+    expect(Buffer.from(sliced.entries.buffer).equals(Buffer.from(table.entries.buffer))).toBe(true);
   });
 });

@@ -224,6 +224,10 @@ winds into a disk, and a panel that shows what the debris is doing against what 
     from 0.90 to 0.60 ms with the camera inside the grid (fewer splats).
   - `npm run check:task -- T23`: PASS (6 files, 29 tests).
 
+- **Rev 7 (2026-12-05): the gas self-test is wired in (backlog D4 unit).** `runGasSelfTest` now
+  runs in the hook's `selfTest` (T14 Rev 8); its header says so. No code of this plan changed. The
+  gas deposit program (two attachments) is warmed before the first picture by T06 Rev 8.
+
 ## Decision log
 
 - 2026-12-04. Splats with a first-image displacement before a lensed volume: it shows the

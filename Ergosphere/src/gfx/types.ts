@@ -73,6 +73,10 @@ export interface Program {
   readonly handle: WebGLProgram | null;
   /** Uniform names that were given to `uniforms()` but are not active in this program (optimised out, or misspelt). */
   readonly ignored: ReadonlySet<string>;
+  /** Colour attachments its fragment shader writes: one past the highest `layout(location = n) out` (Rev 3). */
+  readonly outputs: number;
+  /** True when `use` would not wait for the compiler (KHR_parallel_shader_compile's completion status). Never blocks (Rev 3). */
+  ready(): boolean;
   /** Make it the current program. Finishes the link first if it is still pending; throws `ShaderError` if it failed. */
   use(): void;
   /** Location of a vertex input by name, or -1. */
@@ -251,6 +255,22 @@ export interface Gfx extends GfxCore {
    * GPU can compile in parallel. Rejects with the first `ShaderError`.
    */
   compile(onProgress?: (done: number, total: number) => void): Promise<void>;
+  /**
+   * Draw a linked program once into a target of 1 x 1 texel with `attachments` colour attachments
+   * (default: as many as it writes), outside any frame, so that its real first draw does not
+   * stall: on ANGLE's Direct3D 11 back end a program writing two or more attachments is built
+   * again at its first draw, blocking the GPU process for up to seconds (warm.ts). Returns false,
+   * drawing nothing, while the program is still compiling, failed or the context is lost. Pass
+   * the attachment count the real draw binds. Draws nothing for a one-attachment program unless
+   * `attachments` is given. Rev 3.
+   */
+  warm(program: Program, attachments?: number): boolean;
+  /**
+   * Wait, without blocking the page, until each program (default: every program started so far)
+   * has linked, then warm those that write two or more attachments, one per animation frame.
+   * Never rejects: a failed program keeps its error for `use` to throw. Rev 3.
+   */
+  prepare(programs?: readonly Program[], onProgress?: (done: number, total: number) => void): Promise<void>;
   /** Set uniforms of a program by name. Makes it the current program. Names the program lacks are noted in `program.ignored`. */
   uniforms(program: Program, values: UniformValues): void;
 

@@ -290,6 +290,14 @@ export interface FluidDump {
 export interface Fluid {
   /** False where the GPU cannot draw into 32-bit float textures: the star then stays a point. */
   readonly available: boolean;
+  /**
+   * Compile the fluid's programs ahead of the first star (Rev 6, backlog D4): the links start at
+   * once and run in the background; then, one per animation frame, each program that writes
+   * several attachments is drawn once into a probe (the kit's `prepare`), so that the first
+   * substep does not stall the browser on Direct3D 11. Allocates no particle texture. Resolves
+   * when done; at once where the fluid is unavailable. Calling it again returns the same wait.
+   */
+  prepare(onProgress?: (done: number, total: number) => void): Promise<void>;
   /** Why not, in a visitor's words. */
   readonly unavailableReason: string | null;
   /** The particle textures while any pool is alive. Read it every frame: the textures swap. */
@@ -507,6 +515,8 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
   let epoch = 0;
   let seq = 0;
   let disposed = false;
+  /** The wait `prepare` returned (Rev 6). */
+  let prepared: Promise<void> | null = null;
 
   // Stepping.
   let work: Work | null = null;
@@ -579,7 +589,12 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
   const livePools = (): Pool[] => pools.filter((p): p is Pool => p !== null);
   const anyPool = (): boolean => pools.some((p) => p !== null);
 
-  function build(): void {
+  /**
+   * The programs alone (Rev 6, backlog D4): their link starts here and runs in the background
+   * where the GPU compiles in parallel. `prepare` calls this before any gas exists, so that the
+   * first star torn apart finds them linked and built; `build` calls it too.
+   */
+  function buildPrograms(): void {
     if (programs) return;
     gfx.registerChunk('kerr', KERR_CHUNK);
     gfx.registerChunk('sphkernel', SPH_KERNEL_CHUNK);
@@ -591,16 +606,6 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       seed: gfx.program(FULLSCREEN_VERT, SPH_SEED_FRAG, { name: 'sph seed', defines }),
       debug: gfx.program(SPH_DEBUG_VERT, SPH_DEBUG_FRAG, { name: 'sph debug', defines }),
     };
-    const size = { width: layout.width, height: layout.height, format: 'rgba32f' as const };
-    particles = gfx.doubleTarget({ ...size, count: 4 });
-    predicted = gfx.target({ ...size, count: 3 });
-    density = gfx.doubleTarget({ ...size, count: 3 });
-    seedPos = gfx.dataTexture({ ...size, data: seedPosData });
-    seedVel = gfx.dataTexture({ ...size, data: seedVelData });
-    infoTex = gfx.dataTexture({ ...size, data: infoData });
-    maskTex = gfx.dataTexture({ ...size, data: removal.data });
-    removal.uploaded();
-    debugPoints = gfx.points({ a_index: { data: new Float32Array(texels), size: 1 } });
     if (blockSteps) {
       const bd = { ...defines, SPH_H: layout.height };
       blockPrograms = {
@@ -616,6 +621,23 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
         wake: gfx.program(FULLSCREEN_VERT, BLOCK_WAKE_FRAG, { name: 'sph block wake', defines: bd }),
         init: gfx.program(FULLSCREEN_VERT, BLOCK_INIT_FRAG, { name: 'sph block init', defines: bd }),
       };
+    }
+  }
+
+  function build(): void {
+    buildPrograms();
+    if (particles) return;
+    const size = { width: layout.width, height: layout.height, format: 'rgba32f' as const };
+    particles = gfx.doubleTarget({ ...size, count: 4 });
+    predicted = gfx.target({ ...size, count: 3 });
+    density = gfx.doubleTarget({ ...size, count: 3 });
+    seedPos = gfx.dataTexture({ ...size, data: seedPosData });
+    seedVel = gfx.dataTexture({ ...size, data: seedVelData });
+    infoTex = gfx.dataTexture({ ...size, data: infoData });
+    maskTex = gfx.dataTexture({ ...size, data: removal.data });
+    removal.uploaded();
+    debugPoints = gfx.points({ a_index: { data: new Float32Array(texels), size: 1 } });
+    if (blockSteps) {
       kick = gfx.doubleTarget({ ...size, count: 2 });
       rowCount = gfx.target({ width: layout.height, height: 1, format: 'rgba32f' });
       rowPrefix = gfx.target({ width: layout.height, height: 1, format: 'rgba32f' });
@@ -2120,6 +2142,16 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       });
       debugPoints.draw(programs.debug, fluidTextures.count);
       gfx.state();
+    },
+
+    prepare(onProgress) {
+      if (!available || disposed) return Promise.resolve();
+      if (!prepared) {
+        buildPrograms();
+        const list = [...Object.values(programs!), ...(blockPrograms ? Object.values(blockPrograms) : [])];
+        prepared = gfx.prepare(list, onProgress);
+      }
+      return prepared;
     },
 
     dispose() {

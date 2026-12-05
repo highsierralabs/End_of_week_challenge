@@ -251,6 +251,18 @@ reaches.
 - [x] `tests/render/sky/defer.test.ts`: the default wait is two frames, not one, and none without
   animation frames.
 - [x] `npm run check:task -- T05`: PASS.
+### Rev 5 (2026-12-05): the fainter stars' table in slices (backlog D4)
+
+**Found** (CPU profile of the production build, D4): `addStars` held the main thread about 0.3 s
+just after the first picture (`buildStarPoints` over both catalogues), a 230 to 316 ms frame gap.
+**Change.** `startStarPoints(stars)` builds the same table a slice at a time (`step(deadline)`,
+`result()`); `buildStarPoints` runs it to the end. The bins are found with a stamp per bin instead
+of a set, the (bin, star) pairs sorted with a counting sort, each bin ordered brightest first with
+ties by order as before. `addStars` steps it in slices of at most 4 ms between frames and joins the
+stars when it is done; a later call drops an earlier one's build. Test: the table built with a
+deadline always past (many slices) is byte for byte the one built in one go
+(`tests/render/sky/points.test.ts`). After: no gap over 100 ms after the first picture (T04 Rev 8).
+
 ## Decision log
 
 - 2026-12-05 (Rev 3). Each star listed in every bin its reach touches (found by walking four

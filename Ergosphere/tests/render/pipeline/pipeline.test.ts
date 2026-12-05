@@ -527,6 +527,21 @@ describe('compile', () => {
     expect(calls).toBe(3);
   });
 
+  it('then warms every program that writes several attachments, once all have linked (Rev 8, backlog D4)', async () => {
+    const fake = fakeGfx();
+    const order: string[] = [];
+    (fake.gfx as { compile: Gfx['compile'] }).compile = () => {
+      order.push('compile');
+      return Promise.resolve();
+    };
+    (fake.gfx as { prepare: Gfx['prepare'] }).prepare = (list) => {
+      order.push(list === undefined ? 'prepare every program' : 'prepare some');
+      return Promise.resolve();
+    };
+    await createPipeline(fake.gfx, [], { tier: 'laptop' }).compile();
+    expect(order).toEqual(['compile', 'prepare every program']);
+  });
+
   it('passes on an error that is not about a shader', async () => {
     const fake = fakeGfx();
     (fake.gfx as { compile: Gfx['compile'] }).compile = () => Promise.reject(new Error('context lost'));

@@ -124,6 +124,7 @@ export const notes: PhysicsNote[] = [
       'The pulls of the holes are added; at close range the true combined spacetime is different, and the shapes of the two shadows as they meet are illustration.',
       'At the hand-over the shadow shrinks by about 5 percent in one frame: the remnant is lighter than the pair by the energy the waves carried away, which in reality leaves over the last few orbits and the ringing.',
       'The wobble of the remnant\'s shape while it rings is not drawn; the remnant is a steady spinning hole from its first frame.',
+      'For the first moments after a scene with two or more holes opens, while the picture for several holes is being prepared (the caption says so), only the heaviest hole bends the light; the others then join the picture.',
     ],
     sources: [JAMES_2015, COMBI_2021, BOHN_2015],
   },
