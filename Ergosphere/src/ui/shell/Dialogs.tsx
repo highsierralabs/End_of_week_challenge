@@ -67,7 +67,7 @@ function Settings({ shell }: { readonly shell: ShellContext }) {
       <PanelSection title="Picture">
         <Toggle label="Bloom" hint="The glow a camera lens puts round bright things." checked={view.bloom} onChange={(bloom) => store.setView({ bloom })} />
         <Toggle label="True colour" hint="Show disk temperatures as they are: almost every disk is then blue-white." checked={view.trueColour} onChange={(trueColour) => store.setView({ trueColour })} />
-        <Toggle label="Disk pattern" hint="A faint moving pattern that shows the disk turning. It is decoration." checked={view.diskTexture} onChange={(diskTexture) => store.setView({ diskTexture })} />
+        <Toggle label="Disk pattern" hint="Streaks sheared by the disk's turning, carried round at the orbital rate. An illustration: each ring's average brightness is unchanged." checked={view.diskTexture} onChange={(diskTexture) => store.setView({ diskTexture })} />
         <Slider label="Exposure" min={-4} max={4} digits={2} value={view.exposureTrim} valueText={stopsText} onChange={(exposureTrim) => store.setView({ exposureTrim })} />
       </PanelSection>
       <PanelSection title="Units">
