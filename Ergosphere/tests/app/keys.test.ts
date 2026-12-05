@@ -52,9 +52,20 @@ describe('shortcutFor', () => {
   });
 
   it('ignores keys that are the camera\'s or nobody\'s', () => {
-    for (const k of [key('w', 'KeyW'), key('v', 'KeyV'), key('i', 'KeyI'), key('ArrowLeft', 'ArrowLeft'), key('Tab', 'Tab'), key('Enter', 'Enter')]) {
+    for (const k of [key('w', 'KeyW'), key('ArrowLeft', 'ArrowLeft'), key('Tab', 'Tab'), key('Enter', 'Enter')]) {
       expect(shortcutFor(k, 'none')).toBeNull();
     }
+  });
+
+  it('takes V and I from the camera (Rev 2), once per press and never in a text field', () => {
+    expect(shortcutFor(key('v', 'KeyV'), 'none')).toBe('next-rig');
+    expect(shortcutFor(key('V', 'KeyV', { shift: true }), 'control')).toBe('next-rig');
+    expect(shortcutFor(key('i', 'KeyI'), 'none')).toBe('toggle-inside');
+    expect(shortcutFor(key('v', 'KeyV', { repeat: true }), 'none')).toBeNull();
+    expect(shortcutFor(key('i', 'KeyI', { repeat: true }), 'none')).toBeNull();
+    expect(shortcutFor(key('v', 'KeyV'), 'text')).toBeNull();
+    expect(shortcutFor(key('i', 'KeyI'), 'text')).toBeNull();
+    expect(shortcutFor(key('v', 'KeyV', { ctrl: true }), 'none')).toBeNull();
   });
 });
 
@@ -94,6 +105,7 @@ describe('focusKindOf', () => {
 describe('the shortcut sheet', () => {
   it('lists every action once', () => {
     expect(new Set(APP_KEYS.map((k) => k.keys)).size).toBe(APP_KEYS.length);
-    expect(APP_KEYS.length).toBe(8);
+    // Eight of the first version, plus V (Rev 2). I stays in the camera's own list (plan T11), whose text still fits.
+    expect(APP_KEYS.length).toBe(9);
   });
 });

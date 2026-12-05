@@ -1,6 +1,8 @@
 // The app's keyboard shortcuts as a pure table (plan T14): which key does what, given what has
-// the focus. The camera's own keys (W A S D and the rest, V and I) belong to the input layer of
-// plan T11 and are not here; `APP_KEYS` only lists the app's for the shortcut sheet.
+// the focus. The camera's own keys (W A S D and the rest) belong to the input layer of plan T11
+// and are not here; `APP_KEYS` only lists the app's for the shortcut sheet. V (next camera) and
+// I (may go inside a horizon) are here since Rev 2: the shell creates the camera with
+// `shortcuts: false`, because V must pass over the ship's rig while there is no ship (rigs.ts).
 //
 // The one thing to know before changing anything: a key that a focused control would use
 // itself must never reach the app. A text field takes every character, a select box takes
@@ -9,7 +11,7 @@
 // The picture takes the focus when it is pressed (plan T11), which is what gives space back to
 // the time bar after a visitor has used a panel.
 
-export type ShortcutAction = 'toggle-play' | 'step' | 'warp-down' | 'warp-up' | 'focus-selection' | 'close-top' | 'help' | 'undo' | 'redo';
+export type ShortcutAction = 'toggle-play' | 'step' | 'warp-down' | 'warp-up' | 'focus-selection' | 'close-top' | 'help' | 'undo' | 'redo' | 'next-rig' | 'toggle-inside';
 
 /** What holds the keyboard focus, as far as shortcuts care. */
 export type FocusKind = 'none' | 'text' | 'control';
@@ -46,6 +48,8 @@ export function shortcutFor(key: KeyLike, focus: FocusKind): ShortcutAction | nu
   if (key.key === '?') return 'help';
   if (key.code === 'KeyF') return 'focus-selection';
   if (key.code === 'KeyN') return 'step';
+  if (key.code === 'KeyV') return 'next-rig';
+  if (key.code === 'KeyI') return 'toggle-inside';
   return null;
 }
 
@@ -84,6 +88,7 @@ export const APP_KEYS: readonly { readonly keys: string; readonly does: string }
   { keys: 'N', does: 'Step once' },
   { keys: ', .', does: 'Slow down or speed up time' },
   { keys: 'F', does: 'Centre the view on the selected body' },
+  { keys: 'V', does: 'Next camera: orbit, fly, and the ship when there is one' },
   { keys: 'Ctrl Z', does: 'Undo the last change' },
   { keys: 'Ctrl Shift Z', does: 'Redo' },
   { keys: 'Esc', does: 'Close the sheet or dialog on top, or put down a tool' },

@@ -16,6 +16,9 @@
 //   'lookAt'   args { target, distance, azimuth, elevation, fovY? }: cuts the camera there
 //   'anchors'  where each body is drawn (plan T16's label anchors), as plain objects
 //   'layout'   which panels are open and whether the layout is the narrow one
+//   'lensDebug' args: a view name of the lens pass such as 'grid' or 'branch', or 'off'; sets
+//              the debug picture and returns the view in force (plan T04)
+//   'fluid'    the gas (plan T22): whether it sets the pace of time, its time, and its statistics
 //   'features' ids `AppServices.has` answers true for
 //   'settle'   waits for undo and redo to finish and for a frame drawn after every command sent
 //   'frames'   args: a count; waits for that many frames to be drawn

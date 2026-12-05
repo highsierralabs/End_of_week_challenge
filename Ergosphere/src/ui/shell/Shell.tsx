@@ -12,6 +12,7 @@ import { type Signal } from '@preact/signals';
 import { useCallback, useEffect, useErrorBoundary, useRef, useState } from 'preact/hooks';
 import { type AppServices, type PanelDef } from '../../contracts/ui';
 import { type BootState, type ShellContext } from '../../app/context';
+import { TOUR_PANEL_ID, offerTour } from '../../app/guides';
 import { focusKindOf, shortcutFor } from '../../app/keys';
 import { Button, IconButton } from '../kit/Button';
 import { Dialog } from '../kit/Dialog';
@@ -133,6 +134,28 @@ function Hint({ shell }: { readonly shell: ShellContext }) {
   );
 }
 
+/**
+ * The offer of the tour (when: `offerTour` in src/app/guides.ts). Made once the hint is out of
+ * the way, and until the visitor answers it either way; the answer is kept, so it is never made
+ * again. The top bar's Tour button stays.
+ */
+function TourOffer({ shell }: { readonly shell: ShellContext }) {
+  const take = (): void => {
+    shell.setPrefs({ tourOffered: true });
+    shell.panel({ type: 'open', id: TOUR_PANEL_ID });
+  };
+  return (
+    <aside class="eg-box eg-hint eg-offer" aria-label="The tour">
+      <p class="eg-hint__title">New here?</p>
+      <p class="eg-offer__text">A short guided tour shows you around, a step at a time.</p>
+      <div class="eg-offer__actions">
+        <Button variant="primary" icon="play" onClick={take}>Take the tour</Button>
+        <Button variant="quiet" onClick={() => shell.setPrefs({ tourOffered: true })}>No thanks</Button>
+      </div>
+    </aside>
+  );
+}
+
 function DiagramTag({ shell }: { readonly shell: ShellContext }) {
   const on = useReadable(shell.diagram);
   if (!on) return null;
@@ -228,6 +251,12 @@ function useShortcuts(shell: ShellContext): void {
           break;
         case 'focus-selection':
           shell.focusSelection();
+          break;
+        case 'next-rig':
+          shell.nextRig();
+          break;
+        case 'toggle-inside':
+          shell.toggleInside();
           break;
         case 'help':
           shell.dialog.value = 'help';
@@ -336,6 +365,7 @@ function ShellView({ shell }: { readonly shell: ShellContext }) {
           {!narrow && <ToolPalette shell={shell} narrow={false} />}
           <span class="eg-mid__fill" />
           {!prefs.hintSeen && !sheet && <Hint shell={shell} />}
+          {offerTour(prefs, shell.panels, layout, narrow, sheet !== undefined) && <TourOffer shell={shell} />}
         </div>
         {!narrow && <Side shell={shell} side="right" />}
         <footer class="eg-bottom">

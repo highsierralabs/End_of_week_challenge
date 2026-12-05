@@ -78,7 +78,16 @@ export interface ShellContext {
   /** Id of the note the diagram tag opens, if the build has it. */
   readonly diagramNote: string | null;
 
+  /** True while the scene has the probe the visitor flies, so the ship's rig can be offered (rigs.ts). */
+  readonly shipAboard: Readable<boolean>;
+  /** True while the gas (plan T22) holds time back; the worker's own limiter cannot know it. */
+  readonly fluidPacing: Readable<boolean>;
+
   panel(action: LayoutAction): void;
+  /** The V key: the next camera rig that can draw something now. */
+  nextRig(): void;
+  /** The I key: allow or forbid the camera to cross a horizon. */
+  toggleInside(): void;
   setPrefs(patch: Partial<ShellPrefs>): void;
   /** Take up a pointer tool by id, or put the current one down with null. */
   setTool(id: string | null): void;

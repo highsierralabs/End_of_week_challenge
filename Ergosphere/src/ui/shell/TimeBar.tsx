@@ -31,7 +31,9 @@ function Elapsed({ shell }: { readonly shell: ShellContext }) {
 export function TimeBar({ shell }: { readonly shell: ShellContext }) {
   const { store } = shell;
   const time = useReadable(store.time);
-  const short = shortfallText(time.warp, time.achieved, time.limiter, time.paused);
+  // The gas holds time back on the main thread (plan T22), where the worker's limiter cannot see it.
+  const fluidPacing = useReadable(shell.fluidPacing);
+  const short = shortfallText(time.warp, time.achieved, fluidPacing && time.limiter !== 'paused' ? 'fluid' : time.limiter, time.paused);
   return (
     <div class="eg-box eg-time" role="group" aria-label="Time">
       <IconButton icon="reset" label="Reset to the scene as it was loaded" onClick={() => store.reset()} />

@@ -18,18 +18,25 @@ import { type AppServices, type Tool } from '../contracts/ui';
 import { SIM_TIME_S, UNITS } from '../contracts/units';
 import { createCameraController, poseLookingAt } from '../camera/index';
 import { GfxError, createGfx, explainTier, readDevice, type Gfx, type TierPick } from '../gfx/index';
+import { setToolOverlayHost } from '../interact/overlay';
+import { BLACKBODY_CHUNK, DISK_CHUNK, DISK_SELF_TEST } from '../physics/disk/disk.glsl';
+import { diskSelfTest } from '../physics/disk/selftest';
 import { layers } from '../registry/layers';
 import { notes } from '../registry/notes';
 import { panels } from '../registry/panels';
 import { scenarios } from '../registry/scenarios';
 import { systems } from '../registry/systems';
 import { rigs, tools } from '../registry/tools';
+import { type LensDebugView } from '../render/lens/constants';
+import { lensDebugView, setLensDebugView } from '../render/lens/debug';
+import { linkGas } from '../render/gas/link';
 import { labelAnchors, type LabelAnchor } from '../render/overlays/anchors';
 import { DIAGRAM_NOTE_ID, diagramOverlaysOn, overlayOptions } from '../render/overlays/layer';
 import { chooseFrame, createFrame, createPipeline, runPipelineSelfTest } from '../render/pipeline/index';
 import { postControls, runPostSelfTest } from '../render/post/index';
 import { loadSky, type Sky } from '../render/sky/index';
 import { createSimClient } from '../sim/core/client';
+import { createFluid, createTdeDriver, fluidFrameBudgetMs } from '../sph/index';
 import { createStore, type TierChoice } from '../state/index';
 import { dismissToast, toast } from '../ui/kit/Toast';
 import { formatNumber } from '../ui/kit/quantity-core';
@@ -42,6 +49,7 @@ import { createLabelLayer } from './labels';
 import { createLoop, runLoop } from './loop';
 import { pickBody, placeLabels, type PlacedLabel } from './pick';
 import { browserPrefStorage, readPrefs, writePrefs, type ShellPrefs } from './prefs';
+import { nextRig, rigOffered, shipInScene, shipInSnapshot } from './rigs';
 
 /** How long a caption stays, milliseconds. */
 const CAPTION_MS = 7000;
@@ -96,7 +104,8 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
 
   const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   const reducedMotion = (): boolean => prefs.peek().reducedMotion || (motionQuery?.matches ?? false);
-  const camera = createCameraController(canvas, { snapshot: store.snapshot, reducedMotion });
+  // V and I are the shell's (Rev 2): V must pass over the ship's rig while there is no ship (see rigs.ts).
+  const camera = createCameraController(canvas, { snapshot: store.snapshot, reducedMotion, shortcuts: false });
 
   // --- The picture ----------------------------------------------------------------------------
   const disabledLayers: string[] = [];
@@ -108,6 +117,13 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     },
   });
   const post = postControls(gfx);
+  // The gas (plan T22): a star a hole pulls apart becomes particles on the GPU.
+  const fluid = createFluid(gfx, TIER_BUDGET[tier.peek().tier]);
+  // The gas's render layer (plan T23) draws from this fluid.
+  linkGas(fluid);
+  const tde = createTdeDriver(fluid, (command) => client.send(command));
+  /** True while the gas sets the pace of time; the worker cannot know it, so the time bar is told here. */
+  const fluidPacing = signal(false);
 
   const sizeToBox = (): void => {
     if (canvas.clientWidth > 0 && canvas.clientHeight > 0) pipeline.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);
@@ -182,6 +198,8 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
 
   const features = new Set<string>([...systems.map((s) => s.id), ...panels.map((p) => p.id), ...tools.map((t) => t.id), ...layers.map((l) => l.id), ...rigs.map((r) => r.id)]);
   const noteIds = new Set(notes.map((n) => n.id));
+  // Changes only when a ship comes or goes, so the camera switch redraws then and not per snapshot.
+  const shipAboard = computed(() => shipInSnapshot(store.snapshot.value));
 
   // The store, spread, so its extras (the scene's name, files, links) ride along for the editor (plan T15).
   const app: AppServices = {
@@ -193,9 +211,20 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
     },
     caption: say,
     has: (featureId) => features.has(featureId),
+    // CCR-8: the tour and the missions open and close panels by id. An id the build lacks does nothing.
+    openPanel(id) {
+      if (panels.some((p) => p.id === id)) panel({ type: 'open', id });
+    },
+    closePanel(id) {
+      if (panels.some((p) => p.id === id)) panel({ type: 'close', id });
+    },
   };
 
   // --- Tools ----------------------------------------------------------------------------------
+  // The tool contract hands a tool no element, so the tools' drawing layer is told where the
+  // picture is (plan T20). `app` above is the one object given to both `ToolDef.create` here and
+  // `ToolDef.palette` in the shell's view: a tool and its palette find their shared state by it.
+  setToolOverlayHost(canvas);
   let tool: Tool | null = null;
   const setTool = (id: string | null): void => {
     if (tool) {
@@ -229,9 +258,12 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
   };
 
   store.onLoad((scene, reason) => {
+    tde.reset();
     loop.expectAnswer();
     if (reason !== 'undo' && reason !== 'redo') {
       camera.placeFor(scene);
+      // A scene with no ship cannot be seen from the ship's rig (rigs.ts): back to orbit.
+      if (!rigOffered(camera.rig.peek(), shipInScene(scene.bodies))) camera.setRig('orbit');
       if (reason === 'scenario') {
         // A scenario's view is composed for a wide picture; stand back in a tall window.
         const pull = pullBackFor(canvas.clientHeight > 0 ? canvas.clientWidth / canvas.clientHeight : 1);
@@ -316,7 +348,16 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
   // --- The frame loop -------------------------------------------------------------------------
   let sinceFocus = 0;
   const loop = createLoop({
-    targetTime: (dt) => store.targetTime(dt),
+    targetTime: (dt) => {
+      const want = store.targetTime(dt);
+      const snapshot = client.snapshot.peek();
+      if (snapshot === null) return want;
+      // While gas exists it sets the pace: the worker is advanced only as far as the gas got.
+      const step = tde.frame(snapshot, fluidFrameBudgetMs(TIER_BUDGET[tier.peek().tier].targetFps), want);
+      pipeline.setFluid(fluid.textures);
+      if (step.active !== fluidPacing.peek()) fluidPacing.value = step.active;
+      return step.active ? Math.min(want, Math.max(snapshot.t, fluid.time)) : want;
+    },
     send: (command) => client.send(command),
     snapshot: () => client.snapshot.peek(),
     budgetMs: () => TIER_BUDGET[tier.peek().tier].workerMs,
@@ -334,6 +375,8 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
       if (++sinceFocus >= FOCUS_EVERY) {
         sinceFocus = 0;
         setFocus(camera.pose().target ?? store.loaded.peek().focus);
+        // What the gas has to tell the visitor: a star given fewer particles than it asked for, or none.
+        for (const line of tde.notices()) toast(line, { timeout: 10_000 });
       }
       if (store.view.peek().overlays.labels) {
         const ratio = pixelRatio();
@@ -403,11 +446,34 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
   })();
 
   // --- What the views and the test hook get ---------------------------------------------------
+  // The shader self-tests of every plan that has one (architecture.md section 10). The cases
+  // and their references are loaded only when the hook asks, so they are not in the first load.
   const selfTest: HookParts['selfTest'] = async () => {
     const out = [...(await runPipelineSelfTest(gfx)), ...(await runPostSelfTest(gfx))];
+
     const kerr = await import('../physics/kerr/selftest');
-    const report = await kerr.runKerrSelfTest(gfx);
-    out.push({ name: 'kerr', cases: report.count, worstError: report.worst.error, tolerance: kerr.KERR_SELF_TEST_TOLERANCE, pass: report.pass });
+    const kerrReport = await kerr.runKerrSelfTest(gfx);
+    out.push({ name: 'kerr', cases: kerrReport.count, worstError: kerrReport.worst.error, tolerance: kerr.KERR_SELF_TEST_TOLERANCE, pass: kerrReport.pass });
+
+    // Plan T03's disk and blackbody test, put together as the header of its selftest.ts says.
+    // Its verdict gives the worst error as a multiple of that output's own allowance, so the
+    // tolerance reported here is 1.
+    // A static import: the cases' module is in the first load anyway (src/physics/disk/index.ts imports it).
+    const disk = diskSelfTest();
+    gfx.registerChunk('disk', DISK_CHUNK);
+    gfx.registerChunk('blackbody', BLACKBODY_CHUNK);
+    const table = gfx.dataTexture({ width: disk.table.width, height: 1, format: 'rgba32f', data: disk.table.data });
+    try {
+      const got = await gfx.runSelfTest('disk', DISK_SELF_TEST, disk.inputs, { texelsIn: disk.texelsIn, outputs: disk.outputs, uniforms: { u_blackbodyTable: table.texture } });
+      const verdict = disk.compare(got);
+      out.push({ name: 'disk and blackbody (GLSL against TypeScript)', cases: disk.cases, worstError: verdict.worst, tolerance: 1, pass: verdict.ok });
+    } finally {
+      table.dispose();
+    }
+
+    const sph = await import('../physics/tidal/selftest');
+    const sphReport = await sph.runSphSelfTest(gfx);
+    out.push({ name: 'sph kernel (GLSL against TypeScript)', cases: sphReport.count, worstError: sphReport.worst.error, tolerance: sph.SPH_SELF_TEST_TOLERANCE, pass: sphReport.pass });
     return out;
   };
 
@@ -467,6 +533,17 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
       } catch (e) {
         toast(`A link could not be made: ${describe(e)}`, { tone: 'danger' });
       }
+    },
+    shipAboard,
+    fluidPacing,
+    nextRig() {
+      const id = nextRig(camera.rigs(), camera.rig.peek(), shipAboard.peek());
+      if (id !== null) camera.setRig(id);
+    },
+    toggleInside() {
+      const on = !camera.goInside.peek();
+      camera.setGoInside(on);
+      say(on ? 'The camera may now cross a horizon.' : 'The camera now stops outside every horizon.');
     },
     focusSelection() {
       const id = store.selection.peek();
@@ -528,6 +605,12 @@ export async function boot(canvas: HTMLCanvasElement, status: Signal<BootState>,
       },
       anchors: () => (lastSnapshot && lastCamera ? findAnchors(lastSnapshot, lastCamera).map((a) => ({ ...a })) : []),
       layout: () => ({ ...layout.peek(), narrow: narrow.peek() }),
+      lensDebug(args) {
+        // An unknown name turns the debug picture off (plan T04's `setLensDebugView`).
+        setLensDebugView(typeof args === 'string' ? (args as LensDebugView) : 'off');
+        return lensDebugView();
+      },
+      fluid: () => ({ pacing: fluidPacing.peek(), time: fluid.time, unavailable: fluid.unavailableReason, ...fluid.stats }),
       features: () => [...features].sort(),
       tier(args) {
         if (args === 'auto' || (typeof args === 'string' && (QUALITY_TIERS as readonly string[]).includes(args))) store.setTier(args as TierChoice);

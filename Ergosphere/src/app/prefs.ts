@@ -1,5 +1,6 @@
 // What the shell itself remembers between visits (plan T14): whether this is a first visit,
-// which panels were open, reduced motion and the debug display. Units, the quality tier, the
+// whether the hint and the tour's offer were answered, which panels were open, reduced motion
+// and the debug display. Units, the quality tier, the
 // warp and the scene are the store's (plan T13) and are not kept here.
 //
 // The one thing to know before changing anything: storage is a convenience. It may be missing
@@ -14,13 +15,15 @@ export interface ShellPrefs {
   readonly visited: boolean;
   /** True once the first-visit hint has been dismissed. */
   readonly hintSeen: boolean;
+  /** True once the visitor took or turned down the offer of the tour (plan T29): it is not made again. */
+  readonly tourOffered: boolean;
   /** The visitor's own switch; the browser's preference is honoured as well. */
   readonly reducedMotion: boolean;
   readonly hud: boolean;
   readonly panels: { readonly left: string | null; readonly right: string | null; readonly bottom: string | null } | null;
 }
 
-export const DEFAULT_PREFS: ShellPrefs = { visited: false, hintSeen: false, reducedMotion: false, hud: false, panels: null };
+export const DEFAULT_PREFS: ShellPrefs = { visited: false, hintSeen: false, tourOffered: false, reducedMotion: false, hud: false, panels: null };
 
 /** The least of `Storage` this file uses. */
 export interface PrefStorage {
@@ -55,6 +58,7 @@ export function parsePrefs(text: string | null): ShellPrefs {
   return {
     visited: r.visited === true,
     hintSeen: r.hintSeen === true,
+    tourOffered: r.tourOffered === true,
     reducedMotion: r.reducedMotion === true,
     hud: r.hud === true,
     panels: p ? { left: idOrNull(p.left), right: idOrNull(p.right), bottom: idOrNull(p.bottom) } : null,

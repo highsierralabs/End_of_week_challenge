@@ -105,7 +105,8 @@ function Help({ shell }: { readonly shell: ShellContext }) {
         <table class="eg-keys">
           <thead><tr><th scope="col">Key</th><th scope="col">Orbiting</th><th scope="col">Flying</th></tr></thead>
           <tbody>
-            {CAMERA_KEYS.map((k) => <tr key={k.keys}><td><span class="eg-key">{k.keys}</span></td><td>{k.orbit}</td><td>{k.fly}</td></tr>)}
+            {/* V is the shell's since Rev 2 and is listed with the app's keys: it also reaches the ship. */}
+            {CAMERA_KEYS.filter((k) => k.keys !== 'V').map((k) => <tr key={k.keys}><td><span class="eg-key">{k.keys}</span></td><td>{k.orbit}</td><td>{k.fly}</td></tr>)}
           </tbody>
         </table>
       </PanelSection>

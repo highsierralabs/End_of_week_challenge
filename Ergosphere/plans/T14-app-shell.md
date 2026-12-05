@@ -89,16 +89,17 @@ over the picture). In `src/ui/shell/`: `layout.ts` (the reducer), `Shell.tsx`, `
 - **Rigs.** The camera switch lists `camera.rigList()`, so the ship's rig appears when it exists.
 - **Keys**: space (only when no control has the focus), N step, comma and period warp, F focus
   the selection, Ctrl Z and Ctrl Shift Z or Ctrl Y, Escape (tool, then dialog, then sheet), `?`.
-  None fires in a text field, a select box or a number field. V and I stay the camera's.
+  None fires in a text field, a select box or a number field. V and I stayed the camera's until
+  Rev 2, which gives them to the shell.
 - **Stored by the shell** under `ergosphere.shell.v1`: first visit, hint seen, reduced motion,
   debug display, which panels were open. Everything else is the store's.
 - **The page address** `?tier=phone|laptop|desktop|ultra` forces the quality tier (for tests);
   the settings then show the choice as fixed.
 - **`window.ergosphere`**: `ready` once a frame of the first scene is drawn; `error` with a
   sentence when the app cannot run; `state()`, `load`, `send`, `exportScene`, `selfTest`
-  (pipeline, post and Kerr), `capture`, and `probe` with the names listed at the top of
-  `src/app/hook.ts`: `stats`, `loop`, `time`, `diag`, `pose`, `lookAt`, `anchors`, `layout`,
-  `features`, `settle`, `frames`, `tier`.
+  (pipeline, post and Kerr; Rev 2 adds disk and sph), `capture`, and `probe` with the names
+  listed at the top of `src/app/hook.ts`: `stats`, `loop`, `time`, `diag`, `pose`, `lookAt`,
+  `anchors`, `layout`, `lensDebug`, `fluid`, `features`, `settle`, `frames`, `tier`.
 - **Not built**, and why: the sound button (there is no sound yet: plan T28 adds it with its
   host); the calendar date in the time bar (`Scene` has no epoch field); the label's own ring
   (plan T16's overlay layer draws the selection ring; the shell draws only the name).
@@ -122,6 +123,42 @@ Measured on the development machine, 2026-12-04, production build served under `
 
 Not done: a real phone, Firefox, Safari. The frame-rate check is on a desktop GPU only, as the
 Checks below say.
+
+## Rev 2 (2026-12-04)
+
+Asked for by T17, T19, T20, T21, T22, T29 and T30 through the orchestrator; taken over part way
+from a builder stopped by a usage limit.
+
+- **Throw tool (T20).** `setToolOverlayHost(canvas)` once at boot. The one `app` object goes to
+  `ToolDef.create` and, through `ShellContext.app`, to `ToolDef.palette`.
+- **Hook.** Probe `lensDebug` (args a view name of T04's lens pass, or anything else for off;
+  answers the view in force) and probe `fluid` (whether the gas sets the pace, its time, its
+  statistics). `selfTest` adds T03's disk and blackbody test, put together from the header of
+  `src/physics/disk/selftest.ts`, named `disk and blackbody (...)`, with tolerance 1 because its
+  verdict is already a multiple of each output's allowance; and T21's `runSphSelfTest`, named
+  `sph kernel (...)`.
+- **V and I are the shell's.** The camera is made with `shortcuts: false`; `keys.ts` maps V to
+  `next-rig` and I to `toggle-inside`. `src/app/rigs.ts` decides: the ship's rig is offered only
+  while the scene has a piloted probe. V goes orbit, fly, orbit without one and orbit, fly, ship
+  with one; the switch shows Ship but disabled; a scene loaded without a ship while the ship's
+  rig is live puts the camera back on orbit. I says in the caption which way it went.
+- **The gas (T22).** `createFluid` and `createTdeDriver` after the post controls; `tde.reset()` on
+  every load; the loop's `targetTime` steps the gas and, while gas exists, asks the worker for no
+  more than the gas reached. The time bar shows the limiter `fluid` while that holds (the
+  worker cannot know). The driver's notices are toasts, read every twelfth frame.
+- **CCR-8.** `AppServices.openPanel(id)` and `closePanel(id)`; an id the build lacks does nothing.
+- **The tour and the missions (T29, T30).** `src/app/guides.ts`: a top-bar button per guided
+  panel the build has (`tour`, then `missions`), and an offer "Take the tour" once the hint is
+  gone, until it is answered either way; the answer is kept in the shell's preferences
+  (`tourOffered`). No such panel exists yet, so neither has been seen in a browser.
+- **The gas's picture (T23).** `linkGas(fluid)` right after the fluid is made.
+
+Measured 2026-12-04, production build under `/ergosphere/` on port 5286, GPU Chromium:
+`check:task -- T14` PASS (104 tests in 8 files); `shots/t14-check.mjs` 61 of 61; `shots/t14-edges.mjs`
+PASS; every self-test through the hook passes (disk worst 0.10 of its allowance over 256 cases,
+sph 7.7e-7 against 1e-4 over 768); `probe('lensDebug', 'grid')` answers `grid`; V without a ship
+left the picture lit at every press (before the fix, V twice gave 0 lit texels of 16,000 in
+TON 618). A scene with a star torn into gas was not available to try the gas path end to end.
 
 ## Checks
 
@@ -202,4 +239,18 @@ Checks below say.
   If that grows, the ids should come from the worker instead.
 - 2026-12-04. The Kerr self-test is loaded with a dynamic import, so its tables are not in the
   first load. The disk's self-test (plan T03) has no `run` function that takes the kit, so the
-  hook's `selfTest` leaves it out until one exists.
+  hook's `selfTest` leaves it out until one exists. (Superseded by Rev 2: assembled here.)
+- 2026-12-04 (Rev 2). The "V-key failure": with T19's ship rig registered, V moved orbit, fly,
+  ship, and the ship's rig with no ship drew nothing (0 lit texels). The camera cannot know when
+  a rig has something to show, so the shell takes V and I (`shortcuts: false`) and passes over
+  the ship's rig without a piloted probe. T19 has since made its rig keep the incoming pose; the
+  gate stays, because a view from a ship that is not there explains nothing.
+- 2026-12-04 (Rev 2). V and I work from a focused button as F and N do, and never in a text
+  field. The camera's own key reader ignored them from a button; nothing is lost by allowing it.
+- 2026-12-04 (Rev 2). The help lists V with the app's keys ("orbit, fly, and the ship when there
+  is one") and drops T11's V row, whose text named only two rigs. T11's I row still fits.
+- 2026-12-04 (Rev 2). The disk's self-test module is imported statically: T03's index already
+  puts it in the first load, so a dynamic import split nothing and drew a build warning.
+- 2026-12-04 (Rev 2). The tour's offer waits until the first-visit hint is gone, so a first
+  visit never has two boxes over the picture, and it stays until answered: a visitor who
+  ignores it sees it again next time; one who answers never does.

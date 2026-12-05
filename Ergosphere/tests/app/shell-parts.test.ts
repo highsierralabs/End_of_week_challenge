@@ -66,7 +66,7 @@ describe('shell preferences', () => {
 
   it('come back as they were written', () => {
     const store = memory();
-    const prefs = { visited: true, hintSeen: true, reducedMotion: true, hud: false, panels: { left: 'catalog', right: null, bottom: null } };
+    const prefs = { visited: true, hintSeen: true, tourOffered: true, reducedMotion: true, hud: false, panels: { left: 'catalog', right: null, bottom: null } };
     expect(writePrefs(store, prefs)).toBe(true);
     expect(readPrefs(store)).toEqual(prefs);
   });
@@ -75,8 +75,12 @@ describe('shell preferences', () => {
     expect(parsePrefs('not json')).toEqual(DEFAULT_PREFS);
     expect(parsePrefs('[1,2]')).toEqual({ ...DEFAULT_PREFS });
     expect(parsePrefs('null')).toEqual(DEFAULT_PREFS);
-    const odd = parsePrefs(JSON.stringify({ visited: 'yes', hintSeen: 1, hud: true, panels: { left: 7, right: 'x'.repeat(200), bottom: 'waves' }, extra: { a: 1 } }));
-    expect(odd).toEqual({ visited: false, hintSeen: false, reducedMotion: false, hud: true, panels: { left: null, right: null, bottom: 'waves' } });
+    const odd = parsePrefs(JSON.stringify({ visited: 'yes', hintSeen: 1, tourOffered: 'no', hud: true, panels: { left: 7, right: 'x'.repeat(200), bottom: 'waves' }, extra: { a: 1 } }));
+    expect(odd).toEqual({ visited: false, hintSeen: false, tourOffered: false, reducedMotion: false, hud: true, panels: { left: null, right: null, bottom: 'waves' } });
+  });
+
+  it('read a store written before the tour existed as not yet offered (Rev 2)', () => {
+    expect(parsePrefs(JSON.stringify({ visited: true, hintSeen: true, reducedMotion: false, hud: false, panels: null })).tourOffered).toBe(false);
   });
 
   it('never throw when storage does', () => {
