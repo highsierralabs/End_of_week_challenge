@@ -351,3 +351,5 @@
 | EOWC-FIX-20261204-161 | Keep new Ergosphere bodies clear of ids held by stars resolved into gas, and share the tidal radius and text field. |
 | EOWC-CHG-20261204-162 | Add the Ergosphere lens pass: per-pixel Kerr ray march with the Novikov-Thorne disk, Doppler and gravitational shifts, lensed sky and bodies, checked against the Float64 tracer. |
 | EOWC-CHG-20261204-163 | Add the Ergosphere throw and select tools: place, aim with a predicted path, fling stars, planets, clouds and holes, showers as one undo step. |
+| EOWC-CHG-20261204-164 | Add the Ergosphere merger and wave systems: hand-over, merger and ringdown, remnant and kick, wave history, and six binary-hole scenes. |
+| EOWC-FIX-20261204-165 | Keep the Ergosphere sky dark: automatic exposure only closes down, so stars stay points. |

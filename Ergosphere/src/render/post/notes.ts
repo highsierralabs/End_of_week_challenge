@@ -34,15 +34,17 @@ export const notes: PhysicsNote[] = [
   {
     id: 'post-exposure',
     feature: 'picture',
-    title: 'Exposure: why the stars fade when the disk comes into view',
+    title: 'Exposure: why the stars fade when something bright fills the view',
     order: 60,
     body: [
-      'The light computed for this picture spans a far wider range than any screen can show. The glowing gas near a black hole can be millions of times brighter than the starry sky behind it. So the picture is exposed the way a camera exposes a photograph: the whole frame is made brighter or darker until its typical brightness sits at a comfortable middle grey.',
-      'That is done automatically, and it takes about a second to settle, a little like an eye adjusting. Look at the dark sky and the stars come up. Bring the disk into view and the stars fade, because the exposure that suits the disk is far too short for them. A real camera would do the same, only more so.',
+      'The light computed for this picture spans a far wider range than any screen can show. The glowing gas near a black hole can be millions of times brighter than the starry sky behind it. So the picture is exposed the way a camera exposes a photograph: when the frame is too bright, the whole of it is made darker until its typical brightness sits at a comfortable middle grey.',
+      'That is done automatically, and it takes about a second to settle, a little like an eye adjusting. Fill the view with something bright, the face of a star or the hot inner part of a disk, and the exposure closes down. The stars behind fade, because an exposure that suits the bright thing is far too short for them. A real camera would do the same, only more so.',
+      'It only ever closes down. With nothing bright in view the exposure rests at the level the night sky is drawn for and goes no higher: a dark sky stays dark, with the stars as points on it. A camera has such a limit too, its longest shutter time and its widest opening, and a photograph of the sky taken at that limit is black with stars on it, not grey.',
       'You can add to or take away from the automatic exposure with the exposure control, in *stops*: each stop doubles or halves the brightness.',
     ].join('\n\n'),
     approximations: [
       'The metering is a photographer\'s rule of thumb, not a model of an eye or of a particular camera.',
+      'The level the exposure rests at is a choice: it shows the faintest stars the eye can see as just visible. If you raise the exposure yourself by several stops, the bright stars spread into discs, as they do in an over-exposed photograph.',
       'Parts of the frame more than four stops darker than its brightest region are counted as if they were four stops darker, so that a black sky does not make the exposure run away; this is a choice made for these pictures, not a standard.',
       'Stars are shown brighter against the disk than a real exposure would show them (see the note on the sky).',
     ],

@@ -5,7 +5,9 @@ import {
   ADAPT_DARKEN_S,
   EXPOSURE_KEY,
   EXPOSURE_LIMIT_STOPS,
+  EXPOSURE_SKY_STOPS,
   METER_RANGE_STOPS,
+  autoExposureStops,
   clampStops,
   easeExposure,
   exposureFactor,
@@ -97,6 +99,61 @@ describe('exposure in stops', () => {
     expect(Number.isFinite(exposureFactor(1e9, 1e9))).toBe(true);
     expect(exposureFactor(Number.NaN, Number.NaN)).toBe(1);
     expect(exposureFactor(2, Number.NaN)).toBe(4);
+  });
+});
+
+describe('the automatic exposure has a ceiling: the exposure the sky is drawn for', () => {
+  it('never opens up past it, however dark the frame', () => {
+    // A frame of sky alone. In the app (plan T06 rev 2) the solar-system scene metered 9.86
+    // stops up before this limit existed: a luminance of 0.18 / 2^9.86, about 0.0002.
+    const sky = 0.18 / 2 ** 9.86;
+    expect(exposureStops(sky)).toBeCloseTo(9.86, 10);
+    expect(autoExposureStops(sky)).toBe(EXPOSURE_SKY_STOPS);
+    expect(autoExposureStops(1e-30)).toBe(EXPOSURE_SKY_STOPS);
+    expect(EXPOSURE_SKY_STOPS).toBe(0);
+    // At that exposure a star keeps the radiance the sky map gave it: about 5 for magnitude 0
+    // and 0.013 for magnitude 6.5 (src/render/sky/splat.ts, SKY_FLUX_V0), not 930 times that.
+    expect(5 * exposureFactor(autoExposureStops(sky), 0)).toBe(5);
+    expect(0.013 * exposureFactor(autoExposureStops(sky), 0)).toBe(0.013);
+  });
+
+  it('still closes down for a bright frame, exactly as far as before', () => {
+    // A star's surface at radiance 8 filling the frame (seen in the app: -3.47 stops at the Sun).
+    for (const bright of [0.5, 8, 4000]) {
+      expect(autoExposureStops(bright)).toBe(exposureStops(bright));
+      expect(autoExposureStops(bright)).toBeLessThan(0);
+    }
+    expect(autoExposureStops(EXPOSURE_KEY)).toBeCloseTo(0, 12);
+  });
+
+  it('is what the frame is metered against, with no light at all too', () => {
+    for (const bad of [0, -1, Number.NaN, Infinity]) expect(autoExposureStops(bad)).toBe(0);
+  });
+
+  it('hands over from a bright scene to the sky in under two seconds, without turning back', () => {
+    // Leaving the Sun: 3.5 stops down, heading for the sky's exposure.
+    for (const fps of [30, 60, 165]) {
+      let stops = -3.5;
+      let previous = stops;
+      let within = Infinity;
+      for (let i = 1; i <= 5 * fps; i++) {
+        stops = easeExposure(stops, autoExposureStops(1e-4), 1 / fps);
+        expect(stops).toBeGreaterThanOrEqual(previous);
+        expect(stops).toBeLessThanOrEqual(EXPOSURE_SKY_STOPS);
+        previous = stops;
+        if (within === Infinity && Math.abs(stops) < 0.25) within = i / fps;
+      }
+      expect(within).toBeLessThan(2);
+      expect(within).toBeGreaterThan(0.5);
+    }
+    // And the other way, into the bright scene, in under one second.
+    let stops = 0;
+    let frames = 0;
+    while (Math.abs(stops - -3.5) >= 0.25) {
+      stops = easeExposure(stops, -3.5, 1 / 60);
+      frames++;
+    }
+    expect(frames / 60).toBeLessThan(1);
   });
 });
 

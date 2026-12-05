@@ -35,7 +35,7 @@ export interface PostState {
   bloomFresh: boolean;
   /** The automatic exposure in use, in stops, or null before the first measurement. */
   exposureStops: number | null;
-  /** What the last measurement asks for, in stops. */
+  /** What the last measurement asks for, in stops, already limited to the sky's exposure. */
   meteredStops: number | null;
   /** The stops the exposure is held at, or null while it follows the measurements. */
   lockStops: number | null;
@@ -68,8 +68,19 @@ export function postState(gfx: GfxCore): PostState {
       settings: { bloomWeight: BLOOM_WEIGHT, bloomSpread: BLOOM_SPREAD, dither: true, curve: DEFAULT_CURVE },
     };
     states.set(gfx, state);
+    newest = state;
   }
   return state;
+}
+
+let newest: PostState | null = null;
+
+/**
+ * The record made last, for a script that has the page but not the kit (a probe run against
+ * the dev server imports this module and reads the exposure in use). The app does not need it.
+ */
+export function newestPostState(): PostState | null {
+  return newest;
 }
 
 /** What the app shell, the tour, clips and the dev page may do to the post stage. */

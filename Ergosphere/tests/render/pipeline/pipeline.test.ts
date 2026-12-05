@@ -188,6 +188,8 @@ describe('a layer that throws', () => {
     expect(stats.disabled).toEqual(['bad']);
     expect(stats.layers.find((l) => l.id === 'bad')).toMatchObject({ enabled: false, error: 'boom' });
     expect(stats.frames).toBe(4);
+    // With no post layer drawing, the exposure reported is the plain one: no stops, nothing metered, not held.
+    expect(stats.exposure).toEqual({ stops: 0, metered: null, locked: false });
   });
 
   it('in create or in resize: the same', () => {

@@ -33,6 +33,7 @@ import { type ViewSettings } from '../../contracts/scene';
 import { BODY_STRIDE, type SimSnapshot } from '../../contracts/sim';
 import { type FluidTextures } from '../../contracts/sph';
 import { FORMATS, FULLSCREEN_VERT, GfxError, ShaderError, type Gfx, type Program, type Target } from '../../gfx/index';
+import { postControls } from '../post/state';
 import { createAdaptive, isFixedTier, restScale, updateAdaptive, type AdaptiveAction, type AdaptiveState, type TimeSource } from './adaptive';
 import { LENS_SKY_DISTANCE } from './depth';
 import { chooseFrame, chooseLensSpheres, createFrame } from './frame';
@@ -106,6 +107,12 @@ export interface PipelineStats {
   readonly layers: readonly LayerStatus[];
   /** Ids of the layers that were switched off after an error. */
   readonly disabled: readonly string[];
+  /**
+   * The post stage's exposure, for the debug display and the smoke test: the automatic stops
+   * in use (the visitor's trim is added on top), what the newest measurement asks for, and
+   * whether it is held. Read from the post stage's own record; all zero and null without one.
+   */
+  readonly exposure: { readonly stops: number; readonly metered: number | null; readonly locked: boolean };
   /** Frames drawn to the canvas so far. */
   readonly frames: number;
 }
@@ -318,6 +325,9 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
   const uCompose = { u_color: null as WebGLTexture | null, u_distance: null as WebGLTexture | null };
   const uAccumulate = { u_color: null as WebGLTexture | null, u_weight: 1 };
   const uFallback = { u_scene: null as WebGLTexture | null };
+
+  // Read-only: the pipeline draws the post layers like any others and only reports their exposure.
+  const post = postControls(gfx);
 
   const offRestore = gfx.onRestore(() => {
     // Every target is empty again: the average must start over.
@@ -634,6 +644,7 @@ export function createPipeline(gfx: Gfx, defs: readonly RenderLayerDef[], option
         lensSpheres: ctx.lensSpheres.length,
         layers,
         disabled: entries.filter((e) => !e.enabled).map((e) => e.def.id),
+        exposure: { stops: post.exposureStops, metered: post.meteredStops, locked: post.locked },
         frames,
       };
     },

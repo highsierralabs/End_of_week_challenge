@@ -13,7 +13,7 @@ import { DEFAULT_VIEW, type ViewSettings } from '../src/contracts/scene';
 import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_RADIUS, type BodyMeta, type SimSnapshot } from '../src/contracts/sim';
 import { FULLSCREEN_VERT, createGfx, type Gfx, type Target } from '../src/gfx/index';
 import { ACCUM_FRAMES, createPipeline, lensJitter, runPipelineSelfTest, type PipelineStats } from '../src/render/pipeline/index';
-import { CURVES, exposureStops, linearToSrgb, luminance, meterLuminance, postControls, runPostSelfTest, tonemap, type CurveId } from '../src/render/post/index';
+import { CURVES, autoExposureStops, linearToSrgb, luminance, meterLuminance, postControls, runPostSelfTest, tonemap, type CurveId } from '../src/render/post/index';
 import { layers as postLayers } from '../src/render/post/layer';
 import { CARD, TEST_BARS_FRAG, TEST_CARD_FRAG, TEST_OVERLAY_FRAG } from '../src/render/post/testcard.glsl';
 
@@ -577,7 +577,7 @@ async function exposure(): Promise<{ pass: boolean; detail: string }> {
   if (!got) return { pass: false, detail: 'the spy layer did not run' };
   // The same texels metered here on the CPU: what the layer should have found.
   const metered = meterLuminance(await got.smallest);
-  const want = metered === null ? Number.NaN : exposureStops(metered);
+  const want = metered === null ? Number.NaN : autoExposureStops(metered);
   // The readbacks that follow take a few frames each; the scene does not change, so neither may the exposure.
   for (let i = 0; i < 40; i++) {
     await nextFrame();

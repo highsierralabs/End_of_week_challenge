@@ -11,7 +11,7 @@ import { type FrameContext, type RenderLayer, type RenderLayerDef } from '../../
 import { FORMATS, FULLSCREEN_VERT, type Gfx, type Target } from '../../gfx/index';
 import { HDR_SAFE_CHUNK } from '../pipeline/pipeline.glsl';
 import { bloomLevelCount, bloomSide } from './bloom';
-import { easeExposure, exposureFactor, exposureStops, meterLuminance } from './exposure';
+import { autoExposureStops, easeExposure, exposureFactor, meterLuminance } from './exposure';
 import { BLOOM_DOWN_FRAG, BLOOM_UP_FRAG, OUTPUT_FRAG, TONEMAP_CHUNK } from './post.glsl';
 import { postState } from './state';
 
@@ -119,7 +119,7 @@ function createExposure(gfx: Gfx): RenderLayer {
   const metered = (texels: ArrayLike<number>, bytesIn: boolean): void => {
     let lum = meterLuminance(texels);
     if (lum !== null && bytesIn) lum /= 255;
-    if (lum !== null) state.meteredStops = exposureStops(lum);
+    if (lum !== null) state.meteredStops = autoExposureStops(lum);
   };
 
   return {

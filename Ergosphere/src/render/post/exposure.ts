@@ -24,11 +24,22 @@ export function luminance(r: number, g: number, b: number): number {
 export const EXPOSURE_KEY = 0.18;
 /** Texels this many stops below the brightest texel, or darker, count as being at that level. */
 export const METER_RANGE_STOPS = 4;
+/**
+ * The most the automatic exposure may be, in stops: 0, the exposure the scene is drawn for.
+ * The sky map puts the faintest naked-eye stars just above black where radiance 1 is white
+ * (plan T05, `SKY_FLUX_V0`), the lens pass draws a disk's hottest ring at radiance 1 and a
+ * star's surface at 8 (plan T04). So metering may close the exposure down when something
+ * bright fills the frame, and never opens it past this. A camera is the same: its exposure
+ * has a longest shutter time and a widest aperture, and a photograph of the night sky taken at
+ * that limit is black with points of light on it, not grey. Without the limit a frame of sky
+ * alone was metered about ten stops up (seen in the app, rev 2) and every star was a white disc.
+ */
+export const EXPOSURE_SKY_STOPS = 0;
 /** Exposure is kept within this many stops of 1, so that nothing downstream meets an infinity. */
 export const EXPOSURE_LIMIT_STOPS = 40;
 /** Seconds for the exposure to cover most of the way: quick to darken, slower to brighten, as an eye is. */
 export const ADAPT_DARKEN_S = 0.3;
-export const ADAPT_BRIGHTEN_S = 1.2;
+export const ADAPT_BRIGHTEN_S = 0.6;
 
 /** A texel's luminance as the meter counts it: what is not a number, or is negative, is black. */
 function metered(texels: ArrayLike<number>, i: number): number {
@@ -59,6 +70,15 @@ export function meterLuminance(texels: ArrayLike<number>): number | null {
 export function exposureStops(metered: number): number {
   if (!(metered > 0) || !Number.isFinite(metered)) return 0;
   return clampStops(Math.log2(EXPOSURE_KEY / metered));
+}
+
+/**
+ * The exposure the automatic control aims for, in stops, for a metered luminance: what puts it
+ * at the key, but never more than `EXPOSURE_SKY_STOPS`. The limit is part of the target, not
+ * of the easing, so the exposure never spends time heading for a value it may not reach.
+ */
+export function autoExposureStops(metered: number): number {
+  return Math.min(EXPOSURE_SKY_STOPS, exposureStops(metered));
 }
 
 export function clampStops(stops: number): number {

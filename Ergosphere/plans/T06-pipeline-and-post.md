@@ -203,6 +203,69 @@ on the software renderer (SwiftShader). The picture was the synthetic test card 
     to 0.52 was undone; back at 1.0 about 270 frames after the load was removed.
   - Wall clock, laptop tier, 240 ms at full scale: scale 0.35, step cap 108.
 
+## Revisions
+
+### Rev 2 (2026-12-04): a dark sky stays dark
+
+**Reported.** In the app, with no disk or star on screen, the stars were large white discs
+with halos (`shots/t14-desktop-solar.png`).
+
+**Cause, measured in the app** (production build, GPU Chromium, 1440x900): the automatic
+exposure of the solar-system scene was 9.86 stops up, about 930 times. The meter did what it
+was written to do, bring a frame's log-average to mid-grey, and a frame of sky has almost no
+light in it. The sky map is drawn for an exposure of 1 (plan T05: magnitude 0 peaks near 5,
+magnitude 6.5 near 0.013), so every star was saturated over several pixels and the bloom
+spread 930 times its light.
+
+**Change.**
+
+- `EXPOSURE_SKY_STOPS = 0` (`src/render/post/exposure.ts`): the automatic exposure may close
+  down from the exposure the scene is drawn for and never opens past it.
+  `autoExposureStops(metered) = min(0, exposureStops(metered))` is what the exposure layer
+  now aims for. The whole build is drawn around "radiance 1 is white at exposure 1" (the
+  sky as above, the lens pass's disks with their hottest ring at 1, star surfaces at 8), so 0
+  stops is the one fixed reference they share. A camera behaves the same: its exposure has a
+  longest shutter time and a widest aperture, and a night sky photographed at that limit is
+  black with points on it, not grey. The visitor's trim is still added on top.
+- `ADAPT_BRIGHTEN_S` 1.2 to 0.6 seconds, so that leaving a bright scene does not take four
+  seconds.
+- `pipeline.stats().exposure` (`stops`, `metered`, `locked`): the app's `stats` probe and the
+  debug display can now read the exposure. The pipeline reads the post stage's record for it
+  and still draws the post layers like any others.
+- The visitor's note on exposure says the exposure only closes down, and why.
+
+**Measured after, same scenes** (`shots/t06-before-*.png`, `shots/t06-after-*.png`; the
+"before" build is the same code with the limit switched off).
+
+| | before | after |
+|---|---|---|
+| Solar system: exposure, stops | 9.86 | 0.00 |
+| Solar system: white runs along pixel rows; median and widest, px | 1718; 3 and 11 | 5; 2 and 3 |
+| Solar system: mean level of the picture, of 255 | 17.0 | 1.0 |
+| TON 618: exposure, stops | 1.27 | 0.00 |
+| TON 618: exposure over three seconds, lowest to highest | 1.27 to 1.28 | 0.00 to 0.00 |
+| At the Sun's surface (radiance 8 filling the frame) | -3.46 | -3.46 |
+| Sky to Sun: within a quarter stop of the end | about 1.2 s | about 0.9 s |
+| Sun to sky: within a quarter stop of the end | 4.0 s | 1.6 s |
+| Reversals of direction during either hand-off | 0 | 0 |
+
+- **Stars stay points.** At the reference the widest saturated run is 3 pixels. Under the
+  automatic exposure it cannot be more: the exposure only goes down from there. With the
+  visitor's trim a star's saturated radius grows as the square root of the logarithm of the
+  exposure (it is a Gaussian patch), so slowly; +3 stops was not measured in the app. The
+  bloom moves a fixed twentieth of a star's light, so its halo is in proportion at any
+  exposure; before, it was the same twentieth of 930 times the light.
+- **No pumping.** The exposure cannot hunt: the meter reads the scene before exposure, so the
+  exposure never feeds back into what it measures. What is left is one eased approach, which
+  the hand-off rows time. The scene switches snap (`resetExposure`), as before.
+- **Gate.** `npm run check:task -- T06` PASS (125 tests in 7 files). The 15 dev-page checks
+  pass again on Direct3D 11.
+- **Not done.** No Sagittarius A* or build-your-own scene was looked at. TON 618's disk is now
+  shown at exactly the lens pass's own scale (it was 1.27 stops over): whether that is the
+  look wanted is T04's and the orchestrator's call; the meter no longer decides it. The sky at
+  the reference is dark (mean level 1 of 255): if it should be brighter that is
+  `SKY_FLUX_V0` (T05) or a default trim, not the meter.
+
 ## Decision log
 
 - 2026-12-04. Overlays after tone mapping: a diagram line should have the colour the theme
@@ -279,3 +342,17 @@ on the software renderer (SwiftShader). The picture was the synthetic test card 
   the code. The Khronos constants and formulas, Narkowicz's coefficients and the bloom
   filter's weights were read on 2026-12-04; the hash constants are from memory and only their
   statistics matter (tested).
+- 2026-12-04 (rev 2). The automatic exposure has a ceiling at 0 stops, the exposure every
+  layer draws for, instead of a clamp on the easing or a sky mask in the meter: one number,
+  no knowledge of which texels are sky, and the target itself is limited so the exposure
+  never heads for a value it may not reach. Seen in the app: 9.86 stops up on a frame of sky.
+- 2026-12-04 (rev 2). The meter's floor (texels more than 4 stops under the brightest) stays:
+  it still matters for frames brighter than the reference, a star's face beside black sky.
+- 2026-12-04 (rev 2). `pipeline.stats()` reports the post stage's exposure by reading
+  `postControls(gfx)`. That is the one place the pipeline imports from the post folder; it
+  reads and never drives.
+- 2026-12-04 (rev 2). A production build cannot be asked for the exposure except through the
+  hook's `stats` probe, and the dev server reloaded the page in the middle of two runs
+  (probably another agent saving a file; not confirmed), so app measurements were made on
+  builds in folders of their own
+  (`npx vite build --outDir shots/<name>`, served with `scripts/serve.mjs`'s `startServer`).
