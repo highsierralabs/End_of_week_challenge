@@ -10,10 +10,14 @@
 import { scale, sub, type Vec3 } from '../contracts/math';
 import { type BlackHoleBody, type Body, type PlanetBody, type ProbeBody, type Scene, type StarBody } from '../contracts/scene';
 import { C_M_S, R_SUN_M, SIM_LENGTH_M, T_EFF_SUN_K } from '../contracts/units';
+import { STAR_TYPES } from '../data/stars';
+import { inSimUnits } from '../data/types';
 import { kerrHole } from '../physics/kerr/field';
-import { circularOrbitState } from '../physics/kerr/radii';
+import { inverseMetricAt, metricAt } from '../physics/kerr/observers';
+import { circularOrbitState, ergosphereRadius, horizonRadius } from '../physics/kerr/radii';
+import { spinCircularOmega } from '../physics/nbody/spin';
 import { tidalRadius } from '../physics/tidal/index';
-import { AU, DEG, KM_PER_S, YEAR, defaultView, flyby, sceneOf, viewFrom } from '../scenarios/helpers';
+import { AU, DEG, KM_PER_S, START_JD, YEAR, atDate, centreOfMass, defaultView, flyby, sceneOf, viewFrom } from '../scenarios/helpers';
 import { buildSolarSystem } from '../scenarios/solar';
 import { buildSwing } from '../ship/scenarios';
 import { startOf } from '../sim/systems/merger/scenes';
@@ -194,3 +198,184 @@ export function pairTime(q: number, orbits: number = PAIR_ORBITS): number {
 
 /** One kilometre per second in units of c. */
 export const KM_S = 1e3 / C_M_S;
+
+// ----- Rev 4: the scenes of the second set of missions -----
+
+/** A star of the throw tool's table (plan T09's `STAR_TYPES`), as a body with this id and name. */
+export function starOfType(type: string, id: string, name: string, pos: Vec3, vel: Vec3): StarBody {
+  const t = STAR_TYPES.find((x) => x.id === type);
+  if (!t) throw new Error(`no star type ${type}`);
+  return { kind: 'star', id, name, mass: inSimUnits(t.mass), pos: tidy(pos), vel: tidy(vel), radius: inSimUnits(t.radius), teff: t.teff.value, polytrope: t.polytrope, type: t.id };
+}
+
+/** The two stars of "Two at once": a star like the Sun (n = 3) and a red dwarf (n = 1.5), from the table. */
+export const TWO_STARS = [
+  { id: 'star', type: 'g-dwarf', name: 'Star like the Sun', argPeri: 0, delay: 1 },
+  { id: 'dwarf', type: 'm-dwarf', name: 'Red dwarf', argPeri: 140 * DEG, delay: 1.35 },
+] as const;
+
+/** Tidal radius of one of the two stars at the disruption hole, sim lengths. */
+export function twoStarTidalRadius(index: 0 | 1): number {
+  const s = starOfType(TWO_STARS[index].type, 'x', 'x', [0, 0, 0], [0, 0, 0]);
+  return tidalRadius(TDE_HOLE_MASS, s.mass, s.radius);
+}
+
+/** Time from the start of "Two at once" to the second star's closest approach, sim times. */
+export const twoStarsArrival = (): number => TWO_STARS[1].delay * parabolaTime(START_TIDAL_RADII * tidalRadius(TDE_HOLE_MASS, 1, R_SUN), TDE_HOLE_MASS);
+
+/**
+ * Two stars falling at the disruption missions' hole of a million suns from two directions, the
+ * Sun-like one first and the red dwarf some hours later, each on a nearly parabolic path whose
+ * closest approach is set in gravitational radii.
+ */
+export function buildTwoStars(title: string, periapsisM: readonly [number, number]): Scene {
+  const M = TDE_HOLE_MASS;
+  const h = hole('hole', 'Black hole', M);
+  const first = parabolaTime(START_TIDAL_RADII * tidalRadius(M, 1, R_SUN), M);
+  const stars = TWO_STARS.map((spec, i) => {
+    const bare = starOfType(spec.type, spec.id, spec.name, [0, 0, 0], [0, 0, 0]);
+    const s = flyby(bare, h, { periapsis: periapsisM[i]! * M, speedAtInfinity: 30 * KM_PER_S, timeToPeriapsis: spec.delay * first, argPeri: spec.argPeri, inclination: i === 0 ? 0 : 25 * DEG });
+    return starOfType(spec.type, spec.id, spec.name, s.pos, s.vel);
+  });
+  const rt = tidalRadius(M, 1, R_SUN);
+  const bodies: Body[] = [h, ...stars];
+  return sceneOf(named(title), bodies, 'hole', viewFrom({ target: 'hole', distance: 4 * rt, polar: 25 * DEG }), defaultView(bodies, { orbitPaths: true, tidalRadius: true, horizon: true }));
+}
+
+/** The planets "Hold the planets" keeps (Pluto, a dwarf planet, is left out). */
+export const HELD_PLANETS = ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'] as const;
+/** The intruder of "Hold the planets": as plan T10's intruder scene, ten suns on a path tilted 30 degrees to the planets' plane. */
+export const HOLD_INTRUDER = { mass: 10, inclination: 30 * DEG, node: 240 * DEG, argPeri: 60 * DEG } as const;
+/** It starts this far from the Sun, or a year out if that is farther at its speed. */
+export const HOLD_START_AU = 60;
+
+/** Time from the start to the intruder's closest approach, sim times: the start distance at its speed far away, at least a year. */
+export const holdArrival = (speedKmS: number): number => Math.max(YEAR, (HOLD_START_AU * AU) / (Math.max(1, speedKmS) * KM_PER_S));
+
+/** The Sun and the eight planets at the catalog's date, and the intruder on its way in. */
+export function buildHold(title: string, closestAu: number, speedKmS: number): Scene {
+  const system = atDate(START_JD, HELD_PLANETS);
+  const h = flyby(hole('hole', 'Black hole', HOLD_INTRUDER.mass), centreOfMass(system), {
+    periapsis: closestAu * AU,
+    speedAtInfinity: speedKmS * KM_PER_S,
+    timeToPeriapsis: holdArrival(speedKmS),
+    inclination: HOLD_INTRUDER.inclination,
+    node: HOLD_INTRUDER.node,
+    argPeri: HOLD_INTRUDER.argPeri,
+  });
+  const bodies: Body[] = [...system, { ...h, pos: tidy(h.pos), vel: tidy(h.vel) }];
+  return sceneOf(named(title), bodies, 'sun', viewFrom({ target: 'sun', distance: 90 * AU, polar: 40 * DEG }), defaultView(bodies, { orbitPaths: true }));
+}
+
+/** The long fall starts at rest this many gravitational radii out, as plan T19's falls do. */
+export const LONG_FALL_FROM_M = 10;
+
+/** A ship at rest 10 M from a hole of `mass` suns with no spin, engines off. */
+export function buildLongFall(title: string, mass: number): Scene {
+  const bodies: Body[] = [hole('hole', 'Black hole', mass), probe('ship', 'Ship', [LONG_FALL_FROM_M * mass, 0, 0], [0, 0, 0], true)];
+  return sceneOf(named(title), bodies, 'hole', viewFrom({ target: 'hole', distance: 30 * mass, polar: 70 * DEG }), defaultView(bodies, { horizon: true }));
+}
+
+/**
+ * A pair like `buildPair` with any total mass (the bell and the chirp missions): `orbits` orbits
+ * before hand-over, spins along the orbit's axis.
+ */
+export function buildPairOfMass(title: string, total: number, q: number, chi1: number, chi2: number, orbits: number = PAIR_ORBITS): Scene {
+  const ratio = Math.max(1, q);
+  const m1 = (total * ratio) / (1 + ratio);
+  const m2 = total / (1 + ratio);
+  const s = startOf(m1, m2, orbits);
+  const bodies: Body[] = [
+    { kind: 'blackhole', id: 'primary', name: 'Larger hole', mass: m1, pos: tidy(scale(s.pos, m2 / total)), vel: tidy(scale(s.vel, m2 / total)), chi: tidy([0, 0, chi1]), disk: null },
+    { kind: 'blackhole', id: 'secondary', name: ratio > 1 ? 'Smaller hole' : 'Second hole', mass: m2, pos: tidy(scale(s.pos, -m1 / total)), vel: tidy(scale(s.vel, -m1 / total)), chi: tidy([0, 0, chi2]), disk: null },
+  ];
+  return sceneOf(named(title), bodies, 'primary', viewFrom({ target: 'primary', distance: 5 * s.separation, polar: 60 * DEG }), defaultView(bodies, { horizon: true }));
+}
+
+/** Simulation time from the start of a pair of this total mass to the end of its ringing, about (`pairTime` for any mass). */
+export function pairTimeOfMass(total: number, q: number, orbits: number = PAIR_ORBITS): number {
+  const ratio = Math.max(1, q);
+  return startOf((total * ratio) / (1 + ratio), total / (1 + ratio), orbits).timeToHandOver + PAIR_PLAYBACK_M * total;
+}
+
+/** The wobbling pair: plan T25's precession scene's masses and start (30 and 20 suns, 20 M apart); the smaller hole does not spin. */
+export const WOBBLE = { m1: 30, m2: 20, radii: 20 } as const;
+
+/**
+ * Two holes on a circle `WOBBLE.radii` total masses apart (plan T07's `spinCircularOmega`, as
+ * T25's `buildPrecession`), orbiting about +z; the larger hole spins at `chi`, its axis tilted by
+ * `tilt` radians from the orbit's axis towards +x.
+ */
+export function buildWobble(title: string, chi: number, tilt: number): Scene {
+  const { m1, m2, radii } = WOBBLE;
+  const m = m1 + m2;
+  const r = radii * m;
+  const s1: Vec3 = tidy([chi * Math.sin(tilt), 0, chi * Math.cos(tilt)]);
+  const omega = spinCircularOmega(m1, m2, s1, [0, 0, 0], [0, 0, 1], r);
+  const f1 = m2 / m;
+  const f2 = -m1 / m;
+  const bodies: Body[] = [
+    { kind: 'blackhole', id: 'primary', name: 'Larger hole', mass: m1, pos: tidy([f1 * r, 0, 0]), vel: tidy([0, f1 * r * omega, 0]), chi: s1, disk: null },
+    { kind: 'blackhole', id: 'secondary', name: 'Smaller hole', mass: m2, pos: tidy([f2 * r, 0, 0]), vel: tidy([0, f2 * r * omega, 0]), chi: [0, 0, 0], disk: null },
+  ];
+  return sceneOf(named(title), bodies, 'primary', viewFrom({ target: 'primary', distance: 12 * r, polar: 75 * DEG }), defaultView(bodies, { horizon: true, orbitPaths: true }));
+}
+
+/**
+ * Time from the start of the wobbling pair to the end of its ringing, about: Peters' time to
+ * merge from a circle (Peters 1964, eq 5.10: T = 5 r^4 / (256 m1 m2 M)) plus the merger's playback.
+ */
+export const wobbleTime = (): number => {
+  const { m1, m2, radii } = WOBBLE;
+  const m = m1 + m2;
+  const r = radii * m;
+  return (5 * r ** 4) / (256 * m1 * m2 * m) + PAIR_PLAYBACK_M * m;
+};
+
+/** The hole of the Penrose mission: ten suns spinning at 0.99, its spin along +z. */
+export const PENROSE_HOLE = { mass: 10, spin: 0.99 } as const;
+/** The rock's mass, suns: light enough to follow the hole's geodesics (below `LIGHT_RATIO` of it), heavy enough that the hole's change shows. */
+export const PENROSE_ROCK_MASS = 0.005;
+
+/**
+ * The coordinate velocity, in the scene's (Kerr-Schild) axes, of a body at `x` moving at `speed`
+ * (a fraction of light's) against the local observer of the time slice, in the direction `dir`
+ * of the scene's axes (need not be a unit vector). With the slice's lapse alpha, shift beta and
+ * spatial metric gamma (the 3 + 1 split, read off plan T02's metric and its inverse): the
+ * observer moves at -beta, and the body at alpha speed e - beta, where e is `dir` made a unit
+ * vector in gamma (Gourgoulhon 2007, arXiv:gr-qc/0703035, eq 4.47 and 5.9).
+ */
+export function sliceVelocity(x: Vec3, dir: Vec3, speed: number, massSolar: number, spin: number): Vec3 {
+  const params = [{ mass: massSolar, chi: [0, 0, spin] as Vec3, pos: [0, 0, 0] as Vec3, vel: [0, 0, 0] as Vec3 }];
+  const g = metricAt(x, params);
+  const gi = inverseMetricAt(x, params);
+  const alpha2 = -1 / gi[0]!;
+  const alpha = Math.sqrt(Math.max(0, alpha2));
+  const beta: Vec3 = [alpha2 * gi[1]!, alpha2 * gi[2]!, alpha2 * gi[3]!];
+  let norm2 = 0;
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) norm2 += g[4 * (i + 1) + (j + 1)]! * dir[i]! * dir[j]!;
+  const n = norm2 > 0 ? 1 / Math.sqrt(norm2) : 0;
+  return [alpha * speed * dir[0] * n - beta[0], alpha * speed * dir[1] * n - beta[1], alpha * speed * dir[2] * n - beta[2]];
+}
+
+/** Where the rock starts, in units of the hole's mass: on the equator, between the horizon and the edge of the ergosphere (2 M there). */
+export const PENROSE_RANGE_M = (): { readonly min: number; readonly max: number } => {
+  const h = kerrHole(PENROSE_HOLE.mass, PENROSE_HOLE.spin);
+  return { min: horizonRadius(h) / PENROSE_HOLE.mass, max: ergosphereRadius(h, 0) / PENROSE_HOLE.mass };
+};
+
+/**
+ * The hole and a rock released on its equator at `radiusM` (Boyer-Lindquist radius in units of
+ * the hole's mass; at x = sqrt(r^2 + a^2) in Kerr-Schild axes), moving round the hole at `speed`
+ * against the local observer, with the spin (`sense` 1) or against it (-1).
+ */
+export function buildPenrose(title: string, radiusM: number, speed: number, sense: 1 | -1): Scene {
+  const { mass, spin } = PENROSE_HOLE;
+  const a = spin * mass;
+  const r = radiusM * mass;
+  const x: Vec3 = [Math.sqrt(r * r + a * a), 0, 0];
+  const vel = sliceVelocity(x, [0, sense, 0], speed, mass, spin);
+  const rock: PlanetBody = { kind: 'planet', id: 'fragment', name: 'Fragment', mass: PENROSE_ROCK_MASS, pos: tidy(x), vel: tidy(vel), radius: 1e3 / SIM_LENGTH_M };
+  const bodies: Body[] = [hole('hole', 'Spinning black hole', mass, spin), rock];
+  return sceneOf(named(title), bodies, 'hole', viewFrom({ target: 'hole', distance: 14 * mass, polar: 35 * DEG }), defaultView(bodies, { horizon: true, ergosphere: true, orbitPaths: true }));
+}

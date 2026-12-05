@@ -12,6 +12,7 @@
 import { cross, dot, normalize, sub, type Vec3 } from '../contracts/math';
 import { type SimEvent, OFF_CHI, OFF_MASS, OFF_POS, OFF_VEL, indexOfBody, numOf, vecOf, type SimSnapshot } from '../contracts/sim';
 import { kerrHole } from '../physics/kerr/field';
+import { ringdownFrequencyHertz } from '../physics/merger/qnm';
 import { orbitFacts, type OrbitFacts } from '../physics/probe/orbit';
 import { type Fate } from '../physics/tidal/index';
 import { probeExtraOf, type ProbeReadout } from '../sim/systems/probe/types';
@@ -402,6 +403,199 @@ export function captured(opts: { readonly id: string; readonly text: string; rea
         ? status(1, true, null, detail)
         : status(0, false, held ? `The ${opts.names[opts.to]?.toLowerCase()} took the ${opts.names[opts.from]} too.` : `${opts.names[opts.body]} stayed behind.`, detail);
       return verdict;
+    });
+  });
+}
+
+// ----- Rev 4: goals of the second set of missions -----
+
+/** Orbital period of `body` about `around` from their two-body energy (Kepler's third law), or null when unbound or gone. */
+export function periodOf(s: SimSnapshot, body: string, around: string): number | null {
+  const rel = relative(s, body, around);
+  const e = pairEnergy(s, body, around);
+  if (!rel || e === null || !(e < 0)) return null;
+  const a = -rel.m / (2 * e);
+  return TURN * Math.sqrt((a * a * a) / rel.m);
+}
+
+/**
+ * Once the intruder is on its way out from `around` and farther than `distance`: every one of
+ * `bodies` still bound to `around` (a negative two-body energy, the weak field's own test once
+ * the intruder's pull has faded). A body destroyed on the way loses at once.
+ */
+export function keptBound(opts: { readonly id: string; readonly text: string; readonly bodies: readonly string[]; readonly around: string; readonly intruder: string; readonly distance: number; readonly names: Readonly<Record<string, string>> }): GoalDef {
+  return goal(opts.id, opts.text, () => {
+    let verdict: GoalStatus | null = null;
+    let closest: number | null = null;
+    return tracker((f) => {
+      if (verdict) return verdict;
+      for (const e of f.events) {
+        const gone = e.type === 'capture' ? e.bodyId : e.type === 'collision' ? e.absorbedId : null;
+        if (gone !== null && opts.bodies.includes(gone)) {
+          verdict = status(0, false, `${opts.names[gone] ?? gone} was destroyed.`, null);
+          return verdict;
+        }
+      }
+      const s = f.snapshot;
+      const lost = opts.bodies.filter((id) => {
+        const e = pairEnergy(s, id, opts.around);
+        return e === null || !(e < 0);
+      });
+      const detail = lost.length === 0 ? `All ${opts.bodies.length} still go round the ${opts.names[opts.around] ?? opts.around}` : `Not bound now: ${lost.map((id) => opts.names[id] ?? id).join(', ')}`;
+      const sep = relative(s, opts.intruder, opts.around);
+      if (!sep) return status(0, false, null, detail);
+      const d = Math.hypot(sep.r[0], sep.r[1], sep.r[2]);
+      closest = closest === null ? d : Math.min(closest, d);
+      const leaving = dot(sep.r, sep.v) > 0;
+      if (!leaving || d < opts.distance) {
+        const out = leaving ? clamp01((d - closest) / Math.max(1e-30, opts.distance - closest)) : 0;
+        return status(0.5 * out + 0.5 * (1 - lost.length / opts.bodies.length), false, null, detail);
+      }
+      verdict = lost.length === 0
+        ? status(1, true, null, detail)
+        : status(0, false, `${lost.length === 1 ? 'One planet was' : `${lost.length} planets were`} set loose: ${lost.map((id) => opts.names[id] ?? id).join(', ')}.`, detail);
+      return verdict;
+    });
+  });
+}
+
+/** Met while the orbital period of `body` about `around` stands within `within` (a fraction) of what it was at the first look. Meant as a bonus: read at the win. */
+export function periodHeld(opts: { readonly id: string; readonly text: string; readonly body: string; readonly around: string; readonly within: number; readonly name: string }): GoalDef {
+  return goal(opts.id, opts.text, () => {
+    let first: number | null = null;
+    return tracker((f) => {
+      const p = periodOf(f.snapshot, opts.body, opts.around);
+      if (p === null) return status(0, false, null, `${opts.name} is not bound now`);
+      if (first === null) first = p;
+      const change = p / first - 1;
+      const ok = Math.abs(change) <= opts.within;
+      return status(ok ? 1 : 0, ok, null, `${opts.name}'s year is about ${(100 * Math.abs(change)).toFixed(1)} percent ${change >= 0 ? 'longer' : 'shorter'} than it was`);
+    });
+  });
+}
+
+/**
+ * The piloted ship's own time inside the horizon, from the moment it crossed (plan T19's
+ * `tauAtHorizon`, or the first look inside if the worker did not see the crossing, which can only
+ * shorten the count) to the end of the ride: met when it reaches `need(holeMass)` sim times.
+ */
+export function timeInside(opts: { readonly id: string; readonly text: string; readonly need: (holeMass: number) => number }): GoalDef {
+  return goal(opts.id, opts.text, () => {
+    let entered: number | null = null;
+    let holeMass = 0;
+    let verdict: GoalStatus | null = null;
+    return tracker((f) => {
+      if (verdict) return verdict;
+      const extra = probeExtraOf(f.snapshot.extras);
+      const ship = extra?.ship ?? null;
+      if (ship && ship.holeMass > 0) holeMass = ship.holeMass;
+      const need = opts.need(holeMass > 0 ? holeMass : 1);
+      const lost = extra?.lost ?? null;
+      if (lost) {
+        if (holeMass === 0 && lost.holeId !== null) holeMass = massOf(f.snapshot, lost.holeId);
+        const needed = opts.need(holeMass > 0 ? holeMass : 1);
+        const crossed = lost.tauAtHorizon ?? entered;
+        if (crossed === null) {
+          verdict = status(0, false, 'The ride ended without crossing the horizon.', null);
+          return verdict;
+        }
+        const inside = Math.max(0, lost.tau - crossed);
+        const detail = `About ${f.format(inside, 'time', 3)} of your own time inside${holeMass > 0 ? ` (${(inside / holeMass).toFixed(2)} M)` : ''}`;
+        verdict = inside >= needed ? status(1, true, null, detail) : status(inside / needed, false, `The ride ended after about ${f.format(inside, 'time', 3)} of your own time inside, short of ${f.format(needed, 'time', 3)}.`, detail);
+        return verdict;
+      }
+      if (!ship) return status(0, false);
+      if (!ship.inside) return status(0, false, null, `Outside the horizon, about ${(ship.radius / Math.max(1e-300, ship.holeMass)).toFixed(2)} M from the centre`);
+      if (entered === null) entered = ship.tau;
+      const inside = ship.tau - entered;
+      const left = ship.remaining !== null ? `; about ${f.format(ship.remaining, 'time', 2)} left` : '';
+      return status(inside / need, false, null, `About ${f.format(inside, 'time', 3)} of your own time inside${left}`);
+    });
+  });
+}
+
+/** The angle, degrees, between two directions. */
+const angleDeg = (a: Vec3, b: Vec3): number => {
+  const c = dot(normalize(a), normalize(b));
+  return (Math.acos(c > 1 ? 1 : c < -1 ? -1 : c) * 180) / Math.PI;
+};
+
+/**
+ * How far the orbital plane of the pair `a`, `b` has tipped from where it started, degrees: the
+ * angle between the pair's orbital angular momentum now (r x v of `a` about `b`) and at the first
+ * look, the largest seen so far. It stops at the merger's start: from there the holes' places are
+ * the merger model's illustration, not an orbit.
+ */
+export function tiltWatch(a: string, b: string): { update(f: Frame): number; readonly done: boolean; readonly most: number } {
+  let first: Vec3 | null = null;
+  let most = 0;
+  let done = false;
+  return {
+    get done() { return done; },
+    get most() { return most; },
+    update(f) {
+      if (done) return most;
+      for (const e of f.events) if (e.type === 'merger-start' || e.type === 'remnant' || e.type === 'collision') done = true;
+      if (done) return most;
+      const rel = relative(f.snapshot, a, b);
+      if (!rel) return most;
+      const l = cross(rel.r, rel.v);
+      if (!(Math.hypot(l[0], l[1], l[2]) > 0)) return most;
+      if (!first) first = l;
+      most = Math.max(most, angleDeg(l, first));
+      return most;
+    },
+  };
+}
+
+/**
+ * The orbital plane of the pair has tipped by more than `degrees` by the time the merger starts.
+ * Judged at the merger, not at the moment the angle is passed, so that a goal and a bonus with a
+ * larger angle are read from the same whole inspiral (a bonus counts only if it stands at the win).
+ */
+export function planeTilts(opts: { readonly id: string; readonly text: string; readonly a: string; readonly b: string; readonly degrees: number }): GoalDef {
+  return goal(opts.id, opts.text, () => {
+    const watch = tiltWatch(opts.a, opts.b);
+    return tracker((f) => {
+      const most = watch.update(f);
+      const detail = `The orbit's plane has tipped by up to about ${Math.round(most)} degrees`;
+      if (!watch.done) return status(Math.min(0.99, most / opts.degrees), false, null, detail);
+      return most > opts.degrees ? status(1, true, null, detail) : status(most / opts.degrees, false, `The holes merged with the orbit's plane tipped by only about ${Math.round(most)} degrees.`, detail);
+    });
+  });
+}
+
+/** The fundamental ringing frequency of a remnant in hertz (plan T24's `ringdownFrequencyHertz`, the (2,2,0) mode, no redshift). */
+export function ringHz(info: { readonly mass: number; readonly chi: Vec3 }): number {
+  return ringdownFrequencyHertz(info.mass, Math.hypot(info.chi[0], info.chi[1], info.chi[2]));
+}
+
+/**
+ * The hole `hole` swallows `body` and its mass goes down by more than `fraction` of the body's
+ * mass: what the hole gains is the body's energy counted from far away (plan T07's capture rule,
+ * `swallow`), negative for a body on a negative-energy path inside the ergosphere. Before the
+ * capture the detail shows that energy, read from the body's geodesic (exact, and conserved).
+ */
+export function holeLighter(opts: { readonly id: string; readonly text: string; readonly body: string; readonly hole: string; readonly bodyMass: number; readonly fraction: number }): GoalDef {
+  return goal(opts.id, opts.text, () => {
+    let verdict: GoalStatus | null = null;
+    return tracker((f) => {
+      if (verdict) return verdict;
+      for (const e of f.events) {
+        if (e.type === 'capture' && e.bodyId === opts.body) {
+          const share = e.mass / opts.bodyMass;
+          const detail = share < 0 ? `The hole got lighter by about ${Math.round(-100 * share)} percent of the fragment's mass` : `The hole gained about ${Math.round(100 * share)} percent of the fragment's mass`;
+          verdict = share < -opts.fraction ? status(1, true, null, detail) : status(0, false, share < 0 ? `The hole got lighter by only about ${Math.round(-100 * share)} percent of the fragment's mass.` : `The hole got heavier: the fragment brought it about ${Math.round(100 * share)} percent of its mass.`, detail);
+          return verdict;
+        }
+        if ((e.type === 'escape' && e.bodyId === opts.body) || (e.type === 'collision' && e.absorbedId === opts.body)) {
+          verdict = status(0, false, 'The fragment got away instead of falling in.', null);
+          return verdict;
+        }
+      }
+      const facts = geodesicFacts(f.snapshot, opts.body, opts.hole);
+      if (!facts) return status(0, false);
+      return status(facts.energy < 0 ? 0.5 : 0, false, null, `The fragment's energy, counted from far away, is about ${facts.energy.toFixed(2)} of its mass`);
     });
   });
 }

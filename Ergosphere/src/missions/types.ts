@@ -95,6 +95,22 @@ export interface Solution {
   readonly look: number;
 }
 
+/**
+ * A number an attempt is scored by (Rev 4, the daily challenge): read from the frames like a
+ * goal, larger is better. The attempt's score is the tracker's last number when it is won.
+ */
+export interface ScoreTracker {
+  update(frame: Frame): number | null;
+}
+
+export interface ScoreDef {
+  /** What the number is, for the result card: "Accuracy", "Kick". */
+  readonly label: string;
+  /** The number as the visitor reads it: "87 of 100", "2,940 km/s". */
+  text(score: number): string;
+  create(): ScoreTracker;
+}
+
 export const MISSION_GROUPS = ['orbits', 'planets', 'ship', 'disruption', 'merger'] as const;
 export type MissionGroup = (typeof MISSION_GROUPS)[number];
 
@@ -126,4 +142,6 @@ export interface MissionDef {
   /** The physics note the result card links to. */
   readonly note: string;
   readonly solution: Solution;
+  /** Rev 4: a number to score a won attempt by (the daily challenge's). */
+  readonly score?: ScoreDef;
 }

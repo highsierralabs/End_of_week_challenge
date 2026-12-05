@@ -1,4 +1,4 @@
-// The missions (plan T30): twelve goals across the sandbox's physics, each with a situation, the
+// The missions (plan T30): the first twelve goals across the sandbox's physics (Rev 4 adds seven more in more.ts), each with a situation, the
 // levers the visitor may set, the goals the simulation is judged by, three hints, a paragraph on
 // why the winning move works and the physics note behind it, and a recorded way to win that
 // tests/missions replays on the headless core.
@@ -23,7 +23,8 @@ import {
   CLOCK_HOLE, KM_S, ORBIT_HOLE_MASS, TDE_HOLE_MASS, buildClockStart, buildLaunch, buildPair, buildStarFall, buildStarPass, buildSwingMission, buildThief,
   circularPeriod, fallTime, pairTime, starPassTime,
 } from './scenes';
-import { type Format, type GoalDef, type Levers, type MissionDef, type SolutionStep } from './types';
+import { MORE_MISSIONS } from './more';
+import { MISSION_GROUPS, type Format, type GoalDef, type Levers, type MissionDef, type SolutionStep } from './types';
 
 /** The panel of the ship (plan T19): the ship missions are flown with its controls. */
 export const SHIP_PANEL_ID = 'ship';
@@ -437,7 +438,7 @@ const KICK_TARGET = 2000;
  * steps won. From four orbits it changes smoothly with the angle, with one dip, so a visitor can
  * find it by trying.
  */
-const KICK_ORBITS = 4;
+export const KICK_ORBITS = 4;
 const kickSpins = (l: Levers): [Vec3, Vec3] => {
   const size = num(l, 'size', 0.5);
   const how = choice(l, 'direction', ['aligned', 'plane-same', 'plane-opposite'] as const, 'aligned');
@@ -451,6 +452,19 @@ const kickSpins = (l: Levers): [Vec3, Vec3] => {
   return [scale(dir, size), scale(dir, how === 'plane-same' ? size : -size)];
 };
 
+/** The levers and the scene of "Kick it out", shared with the daily challenge (Rev 4). */
+export const KICK_LEVERS: MissionDef['levers'] = [
+  { kind: 'slider', id: 'size', label: 'Spin of each hole', min: 0, max: 0.95, scale: 'linear', digits: 3, initial: 0.5, text: (v) => v.toFixed(2) },
+  { kind: 'choice', id: 'direction', label: 'The spins point', options: [{ value: 'aligned', label: 'Along the orbit\'s axis' }, { value: 'plane-same', label: 'In the orbit\'s plane, the same way' }, { value: 'plane-opposite', label: 'In the orbit\'s plane, opposite ways' }], initial: 'aligned' },
+  { kind: 'slider', id: 'angle', label: 'Angle from the line between the holes', min: 0, max: 180, scale: 'linear', digits: 3, initial: 90, text: (v) => `${v.toFixed(0)} degrees` },
+];
+export const kickPair = (title: string) => (l: Levers) => {
+  const [a, b] = kickSpins(l);
+  return buildPair(title, 1, a, b, KICK_ORBITS);
+};
+/** The kick of a remnant event, km/s. */
+export const kickKms = (info: { readonly kick: Vec3 }): number => Math.hypot(info.kick[0], info.kick[1], info.kick[2]) / KM_S;
+
 const kickOut: MissionDef = {
   id: 'kick-out',
   title: 'Kick it out',
@@ -458,15 +472,8 @@ const kickOut: MissionDef = {
   order: 120,
   needs: MERGER_NEEDS,
   brief: `Two equal holes of 30 solar masses each, a few orbits from merging. The waves of a merger can carry momentum away to one side, and the remnant recoils. Set the spins so that it is kicked out at more than ${KICK_TARGET.toLocaleString('en-US')} km/s, fast enough to leave most galaxies.`,
-  levers: [
-    { kind: 'slider', id: 'size', label: 'Spin of each hole', min: 0, max: 0.95, scale: 'linear', digits: 3, initial: 0.5, text: (v) => v.toFixed(2) },
-    { kind: 'choice', id: 'direction', label: 'The spins point', options: [{ value: 'aligned', label: 'Along the orbit\'s axis' }, { value: 'plane-same', label: 'In the orbit\'s plane, the same way' }, { value: 'plane-opposite', label: 'In the orbit\'s plane, opposite ways' }], initial: 'aligned' },
-    { kind: 'slider', id: 'angle', label: 'Angle from the line between the holes', min: 0, max: 180, scale: 'linear', digits: 3, initial: 90, text: (v) => `${v.toFixed(0)} degrees` },
-  ],
-  build: (l) => {
-    const [a, b] = kickSpins(l);
-    return buildPair('Kick it out', 1, a, b, KICK_ORBITS);
-  },
+  levers: KICK_LEVERS,
+  build: kickPair('Kick it out'),
   warp: () => warpFor(pairTime(1, KICK_ORBITS), 25),
   allow: [],
   goals: [firstEvent({
@@ -494,8 +501,9 @@ const kickOut: MissionDef = {
   solution: { levers: { size: 0.9, direction: 'plane-opposite', angle: 0 }, steps: () => [], within: 1.5 * pairTime(1, KICK_ORBITS), look: 2 * 60 },
 };
 
-/** Every mission of the build, in the order the list shows them. */
-export const MISSIONS: readonly MissionDef[] = [rosette, threadNeedle, stealNeptune, slingshot, slowClock, closestShave, disrupt, partial, swallow, spinUp, stopSpin, kickOut];
+/** Every mission of the build, in the order the list shows them (Rev 4: the second set by group and order among the first). */
+export const MISSIONS: readonly MissionDef[] = [rosette, threadNeedle, stealNeptune, slingshot, slowClock, closestShave, disrupt, partial, swallow, spinUp, stopSpin, kickOut, ...MORE_MISSIONS]
+  .sort((a, b) => MISSION_GROUPS.indexOf(a.group) - MISSION_GROUPS.indexOf(b.group) || a.order - b.order);
 
 /** What the visitor reads as each group's heading. */
 export const GROUP_TITLES: Readonly<Record<MissionDef['group'], string>> = {

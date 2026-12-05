@@ -126,3 +126,18 @@
 .ms-goal__mark { font-weight: var(--fw-strong); }
 .ms-goal--met .ms-goal__mark { color: var(--c-ok); }
 .ms-goal--missed .ms-goal__mark { color: var(--c-danger); }
+/* Rev 4: the daily challenge's card in the list and its score and share line on the result. */
+.ms-item--daily { border-color: var(--c-accent); }
+.ms-daily { display: grid; gap: var(--sp-3); }
+.ms-share {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-2);
+  border: var(--rule-w) solid var(--c-rule);
+  background: var(--c-well);
+  color: var(--c-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+  user-select: all;
+  overflow-wrap: anywhere;
+}

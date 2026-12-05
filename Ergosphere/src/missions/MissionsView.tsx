@@ -5,13 +5,63 @@
 // and calls its methods; the rules (what wins, what is refused) live in the engine and the
 // controller, where the tests reach them. Every control here is a kit control with an
 // accessible name, and every colour and space comes from the theme's tokens (missions.css).
+import { useState } from 'preact/hooks';
 import { type AppServices } from '../contracts/ui';
 import { Button, Icon, Progress, Select, Slider } from '../ui/kit';
 import { controllerFor, type MissionController } from './controller';
+import { DAILY_ID, dateText, shareLine } from './daily';
 import { type GoalView, type RunStatus } from './engine';
 import { GROUP_TITLES } from './list';
 import { MISSION_GROUPS, type Lever, type Levers, type MissionDef } from './types';
 import './missions.css';
+
+/** Rev 4: today's challenge at the head of the list, with its best score so far. */
+function DailyCard({ c }: { readonly c: MissionController }) {
+  const d = c.daily.value;
+  if (!d) return null;
+  const best = c.dailyBests.value[d.key];
+  const score = d.mission.score;
+  return (
+    <section class="ms-group" aria-label="Today's challenge">
+      <h3 class="ms-group__title">Today's challenge, {dateText(d.key)}</h3>
+      <button type="button" class="ms-item ms-item--daily" onClick={() => c.choose(DAILY_ID)}>
+        <span class="ms-item__title">{d.mission.title}</span>
+        <span class={best !== undefined ? 'ms-mark ms-mark--done' : 'ms-mark ms-mark--open'}>
+          {best !== undefined && score ? `Best today: ${score.text(best)}` : 'Not played yet'}
+        </span>
+      </button>
+      <p class="ms-note">A new challenge every day, the same for everyone on that date. Your best score stays in this browser.</p>
+    </section>
+  );
+}
+
+/** Rev 4: the daily challenge's score on the result card, its best, and a line to share. */
+function DailyResult({ c, m, s }: { readonly c: MissionController; readonly m: MissionDef; readonly s: RunStatus }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const d = c.daily.value;
+  if (!d || !m.score || s.state !== 'won' || s.score === null) return null;
+  const line = shareLine(d, s.score);
+  const best = c.dailyBests.value[d.key];
+  const copy = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(line);
+      setCopied('Copied.');
+    } catch {
+      // No clipboard here (an insecure page, a refused permission): the line stays on show to copy by hand.
+      setCopied('The line could not be copied here; select it to copy it by hand.');
+    }
+  };
+  return (
+    <div class="ms-daily">
+      <p class="ms-text"><strong>{m.score.label}: {m.score.text(s.score)}.</strong>{best !== undefined ? ` Best today: ${m.score.text(best)}.` : ''}</p>
+      <p class="ms-share" aria-label="A line to share">{line}</p>
+      <div class="ms-row">
+        <Button icon="copy" onClick={() => { void copy(); }}>Copy the line</Button>
+        {copied && <span class="ms-note" role="status">{copied}</span>}
+      </div>
+    </div>
+  );
+}
 
 function Mark({ c, id }: { readonly c: MissionController; readonly id: string }) {
   const mark = c.progress.value.done[id];
@@ -24,12 +74,20 @@ function Mark({ c, id }: { readonly c: MissionController; readonly id: string })
   );
 }
 
+function DailyMark({ c }: { readonly c: MissionController }) {
+  const d = c.daily.value;
+  if (!d) return null;
+  const best = c.dailyBests.value[d.key];
+  return <span class="ms-mark ms-mark--open">{`Daily challenge, ${dateText(d.key)}`}{best !== undefined && d.mission.score ? `. Best: ${d.mission.score.text(best)}` : ''}</span>;
+}
+
 function MissionList({ c }: { readonly c: MissionController }) {
   const done = c.missions.filter((m) => c.progress.value.done[m.id]).length;
   if (c.missions.length === 0) return <p class="ms-text">No missions can run in this build yet.</p>;
   return (
     <div class="ms">
       <p class="ms-text">Goals to reach with the real physics of the sandbox. Each one teaches a piece of it by making you use it. {done} of {c.missions.length} done.</p>
+      <DailyCard c={c} />
       {MISSION_GROUPS.map((group) => {
         const items = c.missions.filter((m) => m.group === group);
         if (items.length === 0) return null;
@@ -95,7 +153,7 @@ function Brief({ app, c, m }: { readonly app: AppServices; readonly c: MissionCo
     <div class="ms">
       <div class="ms-row">
         <Button variant="quiet" icon="chevron" class="ms-back" onClick={() => c.leave()}>All missions</Button>
-        <Mark c={c} id={m.id} />
+        {m.id === DAILY_ID ? <DailyMark c={c} /> : <Mark c={c} id={m.id} />}
       </div>
       <h3 class="ms-title">{m.title}</h3>
       <p class="ms-text">{m.brief}</p>
@@ -190,6 +248,7 @@ function Result({ app, c, m }: { readonly app: AppServices; readonly c: MissionC
           ))}
         </ul>
       )}
+      {s && m.id === DAILY_ID && <DailyResult c={c} m={m} s={s} />}
       {won && <p class="ms-text">{m.why}</p>}
       <div class="ms-row">
         <Button icon="info" onClick={() => app.openNote(m.note)}>Read the physics</Button>

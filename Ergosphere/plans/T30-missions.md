@@ -82,7 +82,8 @@ of physics by making the visitor use it.
 - `src/missions/goals.ts`: the goal library (`precesses`, `closePasses`, `dipsInside`,
   `survives`, `firstEvent`, `fateIs`, `shipLeaves`, `shipWithin`, `deltaVWithin`, `clockHeld`,
   `captured`) and helpers (`relative`, `pairEnergy`, `geodesicFacts`).
-- `src/missions/list.ts`: `MISSIONS` (twelve), `GROUP_TITLES`.
+- `src/missions/list.ts`: `MISSIONS` (nineteen since Rev 4), `GROUP_TITLES`, `KICK_LEVERS`, `kickPair`, `kickKms`.
+- `src/missions/more.ts` (Rev 4): `MORE_MISSIONS`; `src/missions/daily.ts` (Rev 4): `dailyFor`, `DAILY_TEMPLATES`, `shareLine`, best scores under `ergosphere.missions.daily.v1`.
 - `src/missions/controller.ts`: `controllerFor(app)`, one per app, outlives the panel.
 - `src/missions/progress.ts`: marks under the storage key `ergosphere.missions.v1`.
 
@@ -160,6 +161,52 @@ approach". The recorded solutions in `list.ts` give the values.
   orbits to a full turn, so the untouched start still loses (`untouched.slow.test.ts`) and the
   brief says it turns far too slowly as set.
 
+## Rev 4 (2026-12-05): seven more missions, the daily challenge, and the load binding
+
+Backlog C8. New files `src/missions/more.ts` (`MORE_MISSIONS`, `spinForPitch`, `predictedRingHz`,
+`hzText`, shared bell and wobble levers) and `src/missions/daily.ts` (`dailyFor`, `DAILY_TEMPLATES`,
+`localDateKey`, `dateText`, `seedOf`, `shareLine`, `readBests`, `withScore`, `writeBests`, storage key
+`ergosphere.missions.daily.v1`). New goals in `goals.ts`: `keptBound`, `periodHeld`, `periodOf`,
+`timeInside`, `tiltWatch`, `planeTilts`, `ringHz`, `holeLighter`. `MissionDef.score` (`ScoreDef`) and
+`RunStatus.score` are new; `MISSIONS` is now nineteen, sorted by group and order.
+
+| Id | Needs | Goal | Recorded solution (headless) | Untouched start |
+|---|---|---|---|---|
+| penrose | none | the hole ends lighter after swallowing a fragment of 0.005 suns started on the equator of a 10-sun hole spinning at 0.99 (bonus: by over 20 percent of its mass) | 1.2 M, 0.9 c against the spin: -29 percent | 1.8 M, 0.3 c with: hole gains 87 percent |
+| hold-the-planets | none | all eight planets bound to the Sun once a 10-sun hole passing within 10 au is 200 au away (bonus: Earth's year within 1 percent) | 8 au at 3,000 km/s: all kept, year +0.5 percent | 8 au at 30 km/s: Jupiter to Neptune lost |
+| long-fall | probe, ship | one day of own time inside the horizon from rest at 10 M (bonus: over 1.8 M of it) | 2e10 suns, "Stop here" below 2.25 M: 2.14 M | Sgr A*'s mass: 1.39 M, 28 s |
+| two-at-once | tde | a Sun-like star (n = 3) and a red dwarf (n = 1.5) both fully disrupted (bonus: neither within 12 M) | 20 M and 16 M: beta 2.65 and 1.22, deepest 13.8 M | 120 M each: untouched |
+| hear-it | merger, gw, audio | the remnant rings between 20 Hz and 20 kHz; played at warp 1 when the merger fits in 40 s (bonus: within a semitone of 440 Hz) | 41 suns: 438 Hz | 1e5 suns: 0.18 Hz |
+| ring-the-bell | merger, gw | 60 suns ring at 360 Hz within 2 percent (bonus 0.5) | equal, both 0.54 along the orbit: 361 Hz | 299 Hz |
+| make-it-wobble | merger, gw | the orbit's plane tipped over 25 degrees by the merger (bonus 35), 30 + 20 suns from 20 M, larger hole spinning | 0.95 tilted 120 degrees: 41.5 degrees | axis along the orbit's: 0 |
+
+- **Daily challenge.** The local date's key ('2026-12-05') seeds FNV-1a into the contracts'
+  `createRng`; the first draw picks a template, the second its parameter: ring at 315 to 410 Hz
+  (score: accuracy out of 100), kick faster than 1,500 to 3,000 km/s in steps of 100 (score: the
+  kick), tip the orbit by 15 to 35 degrees (score: the tilt). Each template's recorded solution wins
+  at both ends and the middle of its range (`daily.test.ts`) and its untouched start loses at both ends
+  (`untouched.slow.test.ts`). The best score per day is kept in the browser (60 days), never marks a
+  mission done; the result card shows the score, the day's best and a share line with a "Copy the
+  line" button (the clipboard only; no network).
+- **Load binding (third review's finding).** An attempt starts only from its own load's answer:
+  same body ids, exactly the scene's start time, and a revision newer than any the page had seen at
+  launch (a load replaces every meta entry, so the core counts a revision). The start is held back one
+  snapshot so a newer load answer replaces it before anything is judged, and once started a snapshot
+  with a revision older than the start's is not shown to the goals. The two-wall-second start window is
+  gone. `tests/missions/load.test.ts` holds the review's repro (an old ['hole', 'star'] snapshot at
+  t = 1 with a disrupted star, then the load answer at t = 0) and the same-time case; both failed against
+  the previous controller and pass now. No change to T08's client was needed.
+- **Untouched starts** now run to their own time limit (the starting levers', not the solution's)
+  with about 3,000 looks, and must end lost, not merely unfinished.
+- **Played in the production build** (`shots/t30r4/dist`, port 5319, `shots/t30r4/play.mjs`, GPU
+  Chromium): penrose (with bonus, -27 percent), hold the planets (with bonus, all 8, +0.5 percent),
+  make it wobble (with bonus, 41 degrees), ring the bell (356 Hz), hear it (435 Hz, with bonus), two at
+  once (with bonus, the gas running), the long fall (1.6 days; with "Stop here" pressed at 2.28 M, 2.16 M
+  and the bonus), and the day's challenge (4 December 2026: kick faster than 2,400 km/s; 3,236 km/s,
+  share line copied, best shown in the list). No page errors.
+- Not built: "Feed it" (a disk above an Eddington fraction from a fed star): the fed disk comes only
+  from the GPU fluid's pool reports (T22 Rev 3), so no recorded solution can win headless.
+
 ## Decision log
 
 - 2026-12-04. Every mission ships with a recorded solution that a test replays: a goal that
@@ -191,3 +238,10 @@ approach". The recorded solutions in `list.ts` give the values.
   (1 percent of its track) rounds back to the same value and keyboard users are stuck.
 - 2026-12-05 (Rev 2). Departure is judged by the sign of the radial velocity, not by a crossing: a launch that starts beyond the radius on its way out is judged at once, as it should be.
 - 2026-12-05 (Rev 3). Kick-out starts four orbits out rather than one: from one orbit the hand-over moment, read at step ends, swung with the spins' angle and made the result look random. Its angle is measured from the line the visitor sees at the start, not from a predicted line.
+- 2026-12-05 (Rev 4). New missions live in `more.ts`, not `list.ts`, so the daily challenge can share their levers without an import circle; `MISSIONS` sorts both sets by group and order.
+- 2026-12-05 (Rev 4). "Feed it" was again not built: the fed disk exists only where the GPU fluid runs, and a mission without a headless recorded solution breaks this plan's first rule.
+- 2026-12-05 (Rev 4). Penrose is honest because plan T07's capture gives the hole the body's energy at infinity (`swallow`), negative inside the ergosphere against the spin. The fragment's speed is set against the slice observer (3 + 1 split of T02's metric), the same observer the ship's speed read-out uses.
+- 2026-12-05 (Rev 4). "Make it wobble" is judged at the merger's start, not when the angle is passed: a bonus is read at the win, so a goal met early would leave a larger-angle bonus unreachable.
+- 2026-12-05 (Rev 4). "Hear it" plays at warp 1 whenever the whole merger fits in 40 s, so what the sound engine plays is the true pitch; heavier pairs keep the usual 25-second warp.
+- 2026-12-05 (Rev 4). The bell's daily range starts at 315 Hz: the untouched pair rings at 299 Hz, and below about 280 Hz the fits that place the recorded solution and the simulated remnant differ by more than the 2 percent allowed (245 Hz asked, 240 got).
+- 2026-12-05 (Rev 4). An attempt is bound to its load by `SimSnapshot.rev` and the start time, both already in the snapshot, rather than by a load generation the client would have to add.

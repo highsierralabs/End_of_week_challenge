@@ -27,6 +27,8 @@ export interface RunStatus {
   /** Simulation time since the start of the attempt, and the limit. */
   readonly elapsed: number;
   readonly limit: number;
+  /** Rev 4: the mission's score as it stands (its tracker's last number), or null for a mission without one or before it has one. */
+  readonly score: number | null;
 }
 
 export interface MissionRun {
@@ -57,11 +59,13 @@ export function startRun(mission: MissionDef, levers: Levers): MissionRun {
   let elapsed = 0;
   let state: RunState = 'running';
   let reason: string | null = null;
+  const scorer = mission.score ? mission.score.create() : null;
+  let score: number | null = null;
 
   // A bonus is not latched: it counts if it stands met when the goals are (a delta-v budget that
   // was kept for a while and then spent does not count).
   const bonusView = (g: Live): GoalView => ({ id: g.def.id, text: g.def.text, progress: g.last.progress, met: g.last.met, detail: g.last.detail });
-  const snapshotStatus = (): RunStatus => ({ state, goals: goals.map(view), bonus: bonus.map(bonusView), reason, elapsed, limit });
+  const snapshotStatus = (): RunStatus => ({ state, goals: goals.map(view), bonus: bonus.map(bonusView), reason, elapsed, limit, score });
   let current = snapshotStatus();
 
   const step = (g: Live, frame: Frame): void => {
@@ -86,6 +90,14 @@ export function startRun(mission: MissionDef, levers: Levers): MissionRun {
       elapsed = frame.snapshot.t - t0;
       for (const g of goals) step(g, frame);
       for (const g of bonus) step(g, frame);
+      if (scorer) {
+        try {
+          const x = scorer.update(frame);
+          if (x !== null && Number.isFinite(x)) score = x;
+        } catch {
+          // A score that cannot be read leaves the last one standing; it never decides the attempt.
+        }
+      }
       // A failure is read first: a rule (keep the probe, keep to the budget) is met from the first
       // frame, and breaking it later must still lose the attempt.
       const failed = goals.find((g) => g.last.failed !== null);
