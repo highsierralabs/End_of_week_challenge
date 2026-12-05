@@ -7,16 +7,20 @@
 // data-src/SOURCES.md.
 
 export { KNOWN_HOLES } from './blackholes';
+export { PLANETARY_SYSTEMS, planetarySystem } from './exoplanets';
+export { MOONS, MOON_EPOCH_JD, PLANETS_WITH_MOONS, moon, moonState, moonsOf, planetAloneGm, splitSystem, type SplitBody } from './moons';
 export { S_STARS, sStarOrbit } from './sstars';
 export { DAYS_PER_CENTURY, J2000_JD, PLANETS, PLANET_TYPES, planet, planetState } from './solarsystem';
 export { STAR_TYPES } from './stars';
 export { SOURCES, SOURCE_KINDS, asNoteSource, parseBibliography, source, type DataSource, type SourceKind } from './sources';
 export { DATA_TABLES, everyMeasured, unverifiedValues, type MeasuredAt } from './audit';
 export {
+  ALL_DATA_UNITS,
   DATA_UNITS,
   HOLE_KINDS,
   MEASURED_STATUSES,
   PLANET_IDS,
+  PLANET_UNITS,
   inSimUnits,
   type Companion,
   type DataUnit,
@@ -27,11 +31,18 @@ export {
   type MeasuredStatus,
   type MergerComponent,
   type MergerRecord,
+  type Moon,
   type Planet,
   type PlanetElements,
   type PlanetId,
   type PlanetType,
+  type PlanetMeasured,
+  type PlanetUnit,
+  type PlanetarySystem,
   type SStar,
   type StarType,
+  type StarPairOrbit,
   type StateVector,
+  type SystemPlanet,
+  type SystemStar,
 } from './types';

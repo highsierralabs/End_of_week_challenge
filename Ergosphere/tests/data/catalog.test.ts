@@ -18,10 +18,11 @@ const hole = (id: string): KnownHole => {
 };
 
 describe('known black holes', () => {
-  it('are the eleven of architecture section 5.9 and the thirteen of backlog C1 (T09 Rev 3), with unique ids', () => {
+  it('are the eleven of architecture section 5.9, the thirteen of backlog C1 (T09 Rev 3) and three more mergers (Rev 4), with unique ids', () => {
     expect(KNOWN_HOLES.map((h) => h.id)).toEqual([
       'sgr-a-star', 'm87-star', 'cygnus-x-1', 'v404-cygni', 'grs-1915-105', 'gaia-bh1', 'gaia-bh2', 'gaia-bh3', 'ton-618', 'gw150914', 'gw190521',
       'a0620-00', 'lmc-x-3', 'm33-x-7', 'omega-cen', 'ngc-4258', 'm31-star', 'ngc-1277', 'holm-15a', 'oj-287', 'asassn-14li', 'at2018hyz', 'gw190814', 'gw170104',
+      'gw190412', 'gw200105', 'gw200115',
     ]);
     expect(new Set(KNOWN_HOLES.map((h) => h.id)).size).toBe(KNOWN_HOLES.length);
     for (const h of KNOWN_HOLES) {
@@ -126,15 +127,21 @@ describe('known black holes', () => {
 
   it('carry both holes and the remnant for each merger, with an energy budget that closes', () => {
     const mergers = KNOWN_HOLES.filter((h) => h.kind === 'merger');
-    expect(mergers.map((h) => h.id)).toEqual(['gw150914', 'gw190521', 'gw190814', 'gw170104']);
+    expect(mergers.map((h) => h.id)).toEqual(['gw150914', 'gw190521', 'gw190814', 'gw170104', 'gw190412', 'gw200105', 'gw200115']);
     for (const h of mergers) {
       const m = h.merger;
       expect(m, h.id).toBeDefined();
       if (!m) continue;
       for (const part of [m.primary, m.secondary]) {
         // GW190814's secondary is 2.59 (+0.08, -0.09) solar masses (Abbott et al. 2020, table 1):
-        // the lightest black hole or the heaviest neutron star known in such a pair.
-        expect(part.mass.value, h.id).toBeGreaterThan(part === m.secondary ? 2 : 3);
+        // the lightest black hole or the heaviest neutron star known in such a pair. The
+        // secondaries of GW200105 and GW200115, 1.91 and 1.44 (GWTC-3, table IV), are most
+        // likely neutron stars and say so (T09 Rev 4).
+        if (part.kind === 'neutron-star') {
+          expect(part.mass.value, h.id).toBeGreaterThan(1);
+          expect(part.mass.value, h.id).toBeLessThan(3);
+          expect(part.kindNote?.length ?? 0, h.id).toBeGreaterThan(40);
+        } else expect(part.mass.value, h.id).toBeGreaterThan(part === m.secondary ? 2 : 3);
         expect(part.mass.value, h.id).toBeLessThan(100);
         if (part.spin === null) expect(part.spinNote?.length ?? 0, h.id).toBeGreaterThan(10);
         else expect(part.spin.value, h.id).toBeLessThanOrEqual(1);

@@ -210,4 +210,36 @@ export const notes: PhysicsNote[] = [
     ],
     sources: cite('mamajek2022', 'ramirez2011', 'joyce2020', 'bond2017'),
   },
+  {
+    id: 'data-moons',
+    feature: 'data',
+    title: 'Where the moons are',
+    order: 13,
+    body: [
+      'The Moon and the larger moons of Jupiter and Saturn are placed where the Jet Propulsion Laboratory\'s Horizons system puts them at noon on 4 December 2026, the day the solar-system scenes start. Horizons computes each place from an ephemeris: DE441 for the Moon, JUP365 for Jupiter\'s moons and SAT441 for Saturn\'s.',
+      'Their masses are the mass parameters G M the same replies list. The planets\' table gives each planet together with its moons, so in a scene with moons the planet is given that total less its moons, which leaves the smaller moons inside it.',
+    ].join('\n\n'),
+    approximations: [
+      'The moons are known only on the one starting day: a scene with moons cannot start on another date.',
+      'Each moon starts relative to the planet\'s centre as the ephemeris gives it, while the planet\'s own place comes from the simple formulae; the system\'s balance point is kept where those formulae put it.',
+      'The colours of the moons were chosen by hand.',
+    ],
+    sources: cite('jpl-horizons-moons', 'jpl-astro-par'),
+  },
+  {
+    id: 'data-exoplanets',
+    feature: 'data',
+    title: 'How planets of other stars are weighed',
+    order: 14,
+    body: [
+      'A planet crossing its star dims it a little: the depth of the dip gives the planet\'s size compared with the star\'s, and the time between dips its year. That is how the planets of TRAPPIST-1, WASP-12 and Kepler-16 were found and measured.',
+      'Weighing them takes something more. WASP-12 b pulls its star round in a small circle, and the star\'s light shifts back and forth in colour with it. The seven planets of TRAPPIST-1 are too small for that; instead they nudge each other, so each crosses its star a little early or late, and the pattern of those shifts gives their masses. Kepler-16\'s two stars eclipse each other, and the planet\'s pull shifts the times of those eclipses by about a minute: with the eclipses of both stars by the planet, that weighs all three bodies at once.',
+      'The masses that come out are measured relative to the star\'s, so a star whose own mass is estimated from models carries that uncertainty into its planets.',
+    ].join('\n\n'),
+    approximations: [
+      'Each value is the central one of its paper\'s fit; the uncertainties are shown with the values but not used in the scenes.',
+      'Kepler-16\'s smaller star has no temperature in its paper; an ordinary star of its mass gives the one used.',
+    ],
+    sources: cite('agol2021', 'collins2017', 'yee2020', 'doyle2011', 'mamajek2022'),
+  },
 ];

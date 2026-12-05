@@ -138,7 +138,63 @@ source**. This is the part of the build a knowledgeable visitor will check first
   Kepler's law closes on the new companions: LMC X-3 0.9924, M33 X-7 1.0010 of the published
   period.
 
+### Rev 4, 2026-12-05 (backlog C5 and the rest of C1: other planetary systems, moons, mergers)
+
+- [x] `exoplanets.ts` (new): `PLANETARY_SYSTEMS`, `planetarySystem(id)`. TRAPPIST-1 and its seven
+  planets (Agol et al. 2021, tables 2, 5, 6, 7), WASP-12 and its hot Jupiter (Collins et al. 2017,
+  table 3; the orbital decay from Yee et al. 2020, table 6), Kepler-16 A, B and b (Doyle et al.
+  2011, table 1, read from a rendering of the PDF page: it is an image).
+- [x] `moons.ts` (new): `MOONS` (the Moon, Io, Europa, Ganymede, Callisto, Titan, Rhea, Iapetus,
+  Dione), `MOON_EPOCH_JD`, `moonState`, `moonsOf`, `planetAloneGm`, `splitSystem`. States, G M and
+  radii from the JPL Horizons API at JD 2461379.0, the replies saved in
+  `data-src/solarsystem/horizons-moons.txt`; the Moon's G M is DE440's (`jpl-astro-par`).
+- [x] `blackholes.ts`: GW190412 (Abbott et al. 2020, table II, combined), GW200105 and GW200115
+  (GWTC-3 table IV, with the primaries' spins from the discovery paper, Abbott et al. 2021). 27
+  holes. GW170817 left out (see the decision log).
+- [x] Types: `PLANET_UNITS` ('mearth', 'rearth', 'mjup', 'rjup', 'bjd'), `ALL_DATA_UNITS`,
+  `PlanetMeasured`, `SystemStar`, `SystemPlanet`, `StarPairOrbit`, `PlanetarySystem`, `Moon`;
+  `MergerComponent.kind` ('blackhole' | 'neutron-star') and `kindNote`; `inSimUnits` takes a
+  `PlanetMeasured` too. `DATA_TABLES` adds `MOONS` and `PLANETARY_SYSTEMS`.
+- [x] Notes: `data-moons` (order 13) and `data-exoplanets` (order 14).
+- [x] Sources: eight new entries (abbott2020-gw190412, abbott2021-nsbh, gwtc3, agol2021,
+  collins2017, yee2020, doyle2011, jpl-horizons-moons) and ledger sections for each object.
+- [x] Checks: `npm run check:task -- T09` PASS, 61 tests in 4 files (new: `tests/data/planetary.test.ts`).
+  Kepler's third law closes on every published semi-major axis: TRAPPIST-1 b to h 0.9998 to 1.0004,
+  Kepler-16's stars 0.22431 au and planet 0.7048 au exactly to the digits printed, WASP-12 b 0.02340
+  au. WASP-12 b's P^2/|dP/dN| = 3.25 million years, the paper's decay time. Moon periods from the
+  Horizons states: Io 1.771 days (the reply says about 1.77), Europa 3.554, Ganymede 7.155 (the
+  1:2:4 lockstep). Jupiter's G M less its four moons is 2.5 km^3/s^2 from Horizons' JUP365 value
+  (1-sigma 1.27); Saturn's 52 from SAT441's (1-sigma 98).
+
 ## Decision log
+
+- 2026-12-05 (Rev 4). Planet units live in `PLANET_UNITS`, apart from `DATA_UNITS`: the catalog's
+  `UNIT_WORDS` (T18, `src/ui/catalog/measured.ts`) is a `Record<DataUnit, string>`, so a unit added
+  to `DATA_UNITS` breaks T18's typecheck until T18 adds its words. The known holes keep to
+  `DATA_UNITS` (the test says so).
+- 2026-12-05 (Rev 4). GW200105 and GW200115 use GWTC-3 for every value but the primaries' spins,
+  so the masses and the remnant come from one analysis; GWTC-3 computes the remnant with fits for
+  two black holes and the values are `model-dependent` with that note. The discovery paper's own
+  masses (8.9 and 1.9; 5.7 and 1.5) are in the ledger.
+- 2026-12-05 (Rev 4). The secondaries of GW200105 and GW200115 are `kind: 'neutron-star'` with a
+  note giving the paper's probability (89 to 96 and 87 to 98 percent below the largest neutron-star
+  mass) and that no matter effect or light was seen. GW170817 is still not entered: its remnant is
+  not known to be a black hole, and the build has no neutron-star body to show its pair.
+- 2026-12-05 (Rev 4). The moons' planets are split, not added: `planetAloneGm` is the row's system
+  G M less the moons' (computed, so planet plus moons always weigh the row), and `splitSystem`
+  keeps the system's centre of mass. For the Earth that gives DE440's Earth exactly, because the
+  Moon's G M is DE440's (Horizons printed DE441's 4902.800066; the ledger has both).
+- 2026-12-05 (Rev 4). Moons are known at one date only (the scenes' start, JD 2461379.0): no moon
+  ephemeris in the build. Horizons replies were fetched with its API and saved verbatim (rows only).
+- 2026-12-05 (Rev 4). Kepler-16 B's temperature is not in Doyle et al.; 3110 K is Mamajek's M4.5V
+  row (0.184 solar masses), already read for T09 Rev 3, marked `assumed`. TRAPPIST-1's star mass is
+  `model-dependent` (Mann et al. 2019's relation, as Agol et al. adopt); WASP-12's mass and radius
+  too (stellar models in Collins et al.'s fit).
+- 2026-12-05 (Rev 4). Polytropes of the new stars follow this plan's rule: 1.5 for TRAPPIST-1 and
+  Kepler-16 B (light M dwarfs, as the M5V type), 3 for WASP-12 and Kepler-16 A.
+- 2026-12-05 (Rev 4). Not read, so not entered: the systems' distances (Doyle et al. say only
+  "probably about 200 light years"), journal volumes and pages of agol2021, yee2020, doyle2011,
+  gwtc3 and abbott2021-nsbh (left out and said so), GW190412's radiated energy and peak strain.
 
 - 2026-12-05 (Rev 3). The papers were read through alphaXiv's full-text tool; Cantrell et al.
   2010 and Steiner et al. 2014 by the builder directly, the others by three read-only research

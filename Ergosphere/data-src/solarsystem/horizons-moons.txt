@@ -1,0 +1,35 @@
+# Positions and velocities of the Moon and of the larger moons of Jupiter and Saturn, each
+# relative to its planet's centre, from the JPL Horizons system. Used by src/data/moons.ts
+# (T09 Rev 4) to place the moons in the solar-system scenes, and by tests/data/moons.test.ts,
+# which checks that the table there holds these numbers digit for digit.
+# Address: https://ssd.jpl.nasa.gov/api/horizons.api (EPHEM_TYPE=VECTORS, REF_PLANE=ECLIPTIC,
+#   REF_SYSTEM=ICRF, VEC_TABLE=2, OUT_UNITS=AU-D, VEC_CORR=NONE, TLIST=2461379.0;
+#   CENTER=500@399 for the Moon, 500@599 for Jupiter's moons, 500@699 for Saturn's)
+# Retrieved: 2026-12-05 (UTC). Ephemerides as each reply states: DE441 for the Moon,
+#   jup365_merged for Jupiter's moons, sat441l for Saturn's.
+# Frame: ecliptic of J2000.0. Units: au and au per day. Time: Julian date, TDB
+#   (2461379.0 is 2026 December 4 12:00).
+# The physical data each reply printed in its header, as G M (km^3/s^2) and mean radius (km):
+#   Moon      G M 4902.800066 (DE441; the table uses DE440's 4902.800118, see src/data/moons.ts);
+#             volumetric mean radius 1737.53 +- 0.03
+#   Io        G M 5959.9155 +- 0.004;  mean radius 1821.49 (no uncertainty printed)
+#   Europa    G M 3202.7121 +- 0.0054; mean radius 1560.8 +- 0.3
+#   Ganymede  G M 9887.8328 +- 0.0074; mean radius 2631.2 +- 1.7
+#   Callisto  G M 7179.2834 +- 0.0097; mean radius 2410.3 +- 1.5
+#   Titan     G M 8978.14 +- 0.06;     mean radius 2575.5 +- 2.0
+#   Rhea      G M 153.94 +- 0.16;      mean radius 764.5 +- 2
+#   Iapetus   G M 120.52 +- 0.03;      radius 734.5 +- 4.0
+#   Dione     G M 73.116 +- 0.02;      mean radius 562.5 +- 5
+#   The replies for the planets themselves printed Jupiter's G M as 126686531.900 +- 1.2732
+#   (jup365_merged) and Saturn's as 37931206.234 +- 98 (sat441l); the table does not use them
+#   (see src/data/moons.ts) but they check what it computes.
+# Columns: id, planet, Horizons target, JD, x, y, z, vx, vy, vz
+moon, earth, 301, 2461379.000000000, -2.444283923336671E-03, -9.350128097715655E-04, -1.947179415319305E-04, 1.839123847448222E-04, -5.471232521069694E-04, -2.895439325886350E-05
+io, jupiter, 501, 2461379.000000000, -1.049667537622943E-03, -2.613634321852175E-03, -1.097598123791071E-04, 9.309349310264897E-03, -3.693494229028598E-03, -5.910562108687147E-09
+europa, jupiter, 502, 2461379.000000000, 1.728183035147984E-03, -4.170962978639631E-03, -9.032919162110300E-05, 7.301625927463783E-03, 2.965499355279161E-03, 2.348860560488649E-04
+ganymede, jupiter, 503, 2461379.000000000, 5.170145308697232E-03, 4.927948220933148E-03, 2.641017176387735E-04, -4.330396561184498E-03, 4.561071911558504E-03, 1.109592102590351E-04
+callisto, jupiter, 504, 2461379.000000000, -1.245264961621674E-02, 2.331159684601778E-03, -9.447286460912420E-05, -8.763175126560710E-04, -4.621358241738714E-03, -1.565397387366855E-04
+titan, saturn, 606, 2461379.000000000, 5.854598942973976E-03, 4.620336023932650E-03, -2.964634826824108E-03, -2.166103521520463E-03, 2.264132794259028E-03, -9.519555341812741E-04
+rhea, saturn, 605, 2461379.000000000, -2.481912053682232E-03, 2.303092667675700E-03, -9.871252981973723E-04, -3.455642474143863E-03, -2.919205442738838E-03, 1.870702710585587E-03
+iapetus, saturn, 608, 2461379.000000000, -2.191148224514220E-02, -8.801685921283426E-03, 6.422705927030242E-03, 7.455623819486872E-04, -1.657651509214477E-03, 2.310490755657050E-04
+dione, saturn, 604, 2461379.000000000, 2.392136435770370E-03, -7.867201501981291E-04, 1.809605644784174E-04, 1.772219677933227E-03, 4.809129728964051E-03, -2.688490147226019E-03

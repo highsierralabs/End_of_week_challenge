@@ -22,11 +22,13 @@ function reach(b: Body): number {
 }
 
 describe('the scenarios of plan T10', () => {
-  it('are the twenty-four known holes and eight set pieces, each with its own id', () => {
-    expect(scenarios.length).toBe(KNOWN_HOLES.length + 8);
+  it('are the twenty-seven known holes and fifteen set pieces, each with its own id', () => {
+    expect(scenarios.length).toBe(KNOWN_HOLES.length + 15);
     expect(new Set(scenarios.map((s) => s.id)).size).toBe(scenarios.length);
-    expect(scenarios.filter((s) => s.group === 'known').length).toBe(24);
+    expect(scenarios.filter((s) => s.group === 'known').length).toBe(27);
     expect(scenarios.map((s) => s.id)).toEqual(expect.arrayContaining(['build-your-own', 'solar-system', 'sun-black-hole', 'intruder', 'jupiter-black-hole', 'kuiper-black-hole', 's-stars', 'precessing-orbit']));
+    // T10 Rev 5 (backlog C5): the moons and the other planetary systems.
+    expect(scenarios.map((s) => s.id)).toEqual(expect.arrayContaining(['solar-system-moons', 'jupiter-moons-black-hole', 'trappist-1', 'trappist-1-black-hole', 'wasp-12', 'kepler-16', 'kepler-16-black-hole']));
   });
 
   it('are all found by the registry, with no id that another plan also uses', () => {

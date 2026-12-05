@@ -15,7 +15,7 @@ const note = (id: string) => notes.find((n) => n.id === id)!;
 
 describe('notes of src/scenarios', () => {
   it('are complete: text, approximations, sources that can be found, and plain markup only', () => {
-    expect(notes.map((n) => n.id)).toEqual(['scenes-known-holes', 'scenes-solar-system', 'scenes-s-stars', 'scenes-close-orbit']);
+    expect(notes.map((n) => n.id)).toEqual(['scenes-known-holes', 'scenes-solar-system', 'scenes-s-stars', 'scenes-close-orbit', 'scenes-planetary-systems']);
     for (const n of notes) {
       expect(['data', 'motion']).toContain(n.feature);
       expect(n.title.length).toBeGreaterThan(10);
@@ -44,7 +44,7 @@ describe('notes of src/scenarios', () => {
     expect(n.body).toContain(`drawn at ${DISPLAY_KELVIN.supermassive.toLocaleString('en-US')} K round a supermassive hole and ${DISPLAY_KELVIN.stellar.toLocaleString('en-US')} K round a smaller one`);
     expect(n.body).toContain('drawn at 8,000 K');
     // Every merger and both disruption events are named.
-    for (const id of ['GW150914', 'GW190521', 'GW190814', 'GW170104', 'ASASSN-14li', 'AT2018hyz', 'OJ 287', 'LMC X-3', 'M33 X-7', 'A0620-00']) expect(n.body, id).toContain(id);
+    for (const id of ['GW150914', 'GW190521', 'GW190814', 'GW170104', 'GW190412', 'GW200105', 'GW200115', 'ASASSN-14li', 'AT2018hyz', 'OJ 287', 'LMC X-3', 'M33 X-7', 'A0620-00']) expect(n.body, id).toContain(id);
     expect(n.body).toContain(`the scene uses ${ILLUSTRATIVE_SPIN}, a placeholder`);
     expect(n.body).toContain(`a thin disk at ${ILLUSTRATIVE_MDOT} of the Eddington limit, an illustration`);
     expect(n.body).toContain(`Every disk ends ${DISK_OUTER_M} gravitational radii out`);
@@ -95,6 +95,7 @@ describe('the door of src/scenarios', () => {
     for (const name of ['scenarios', 'buildKnownHole', 'orbiting', 'flyby', 'atDate', 'defaultView', 'buildSolarSystem', 'buildSunAsHole', 'buildIntruder', 'buildJupiterAsHole', 'buildKuiperHole', 'buildSStars', 'buildCloseOrbit', 'buildYourOwn', 'viewFrom', 'warpFor'] as const) {
       expect(typeof door[name] === 'function' || Array.isArray(door[name]), name).toBe(true);
     }
-    expect(door.scenarios.length).toBe(32);
+    expect(door.scenarios.length).toBe(42);
+    for (const name of ['buildTrappist', 'buildTrappistHole', 'buildWasp12', 'buildKepler16', 'buildKepler16Hole', 'buildSolarSystemMoons', 'buildJupiterMoonsHole'] as const) expect(typeof door[name], name).toBe('function');
   });
 });

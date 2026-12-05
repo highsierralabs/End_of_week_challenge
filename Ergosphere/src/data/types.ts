@@ -8,7 +8,7 @@
 // moment a scene is built. A value never stands without a `source` key that exists in
 // data-src/SOURCES.md, and a quantity nobody has measured is `null` with a note, never a guess.
 
-import { AU_M, DAY_S, GM_SUN_M3_S2, PARSEC_M, R_SUN_M, SIM_LENGTH_M, SIM_TIME_S, YEAR_S } from '../contracts/units';
+import { AU_M, DAY_S, GM_EARTH_M3_S2, GM_JUPITER_M3_S2, GM_SUN_M3_S2, PARSEC_M, R_EARTH_M, R_JUPITER_M, R_SUN_M, SIM_LENGTH_M, SIM_TIME_S, YEAR_S } from '../contracts/units';
 
 /**
  * The closed list of units a `Measured` may carry. '1' is a pure number (a spin, an
@@ -93,6 +93,14 @@ export interface MergerComponent {
   /** Magnitude of the dimensionless spin, or null with `spinNote` when it was not measured. */
   readonly spin: Measured | null;
   readonly spinNote?: string;
+  /**
+   * What the body most likely was, judged by its mass alone: absent means a black hole. The waves
+   * of the events in this table showed no sign of a neutron star's matter (no tidal effect, no
+   * light), so 'neutron-star' is a likelihood the source states, never a measurement; `kindNote`
+   * says how likely.
+   */
+  readonly kind?: 'blackhole' | 'neutron-star';
+  readonly kindNote?: string;
 }
 
 /** What a gravitational-wave event tells about a merger. T24's remnant fits are compared with `remnant`. */
@@ -249,12 +257,130 @@ export interface StateVector {
 const KM3_S2_PER_SIM_MASS = GM_SUN_M3_S2 / 1e9;
 
 /**
- * A measured mass, length or time in sim units. Throws for a unit that has no sim equivalent
- * (an angle, a temperature, a pure number), because silently returning the raw value would put
- * a number in the wrong unit into a scene.
+ * The units of the planetary-system tables (T09 Rev 4) beyond `DATA_UNITS`: the Earth's and
+ * Jupiter's masses and radii, in which exoplanet papers print their planets, and a date as a
+ * barycentric Julian date (TDB), in which they print transit times and the epoch of their elements.
+ * Kept apart from `DATA_UNITS` because the catalog (T18) words every unit of that list for the
+ * known holes, and a unit added there would have no words until T18 adds them.
+ * The masses and radii are the IAU 2015 Resolution B3 nominal values in src/contracts/units.ts.
  */
-export function inSimUnits(m: Measured): number {
+export const PLANET_UNITS = ['mearth', 'rearth', 'mjup', 'rjup', 'bjd'] as const;
+export type PlanetUnit = (typeof PLANET_UNITS)[number];
+/** Every unit any table of src/data may use. */
+export const ALL_DATA_UNITS = [...DATA_UNITS, ...PLANET_UNITS] as const;
+
+/** A measured value of a planetary-system table: a `Measured` whose unit may also be a planet's. */
+export interface PlanetMeasured extends Omit<Measured, 'unit'> {
+  readonly unit: DataUnit | PlanetUnit;
+}
+
+/** A star of another planetary system. */
+export interface SystemStar {
+  readonly id: string;
+  readonly name: string;
+  readonly mass: PlanetMeasured;
+  readonly radius: PlanetMeasured;
+  readonly teff: PlanetMeasured;
+  /** The kind of star in a few words, as the source describes it. */
+  readonly description: string;
+  /** Polytropic index of the gas model used if the star is torn apart: this build's rule (1.5 for a fully convective star, 3 otherwise), not a measurement. */
+  readonly polytrope: 1.5 | 3;
+}
+
+/**
+ * A planet of another system with its orbit as the source prints it. Which elements are present
+ * depends on the paper: TRAPPIST-1's give the eccentricity as e cos w and e sin w with a transit
+ * time; Kepler-16's give the classical angles and a mean longitude. The system's `orbitNote`
+ * says which frame and epoch they are in.
+ */
+export interface SystemPlanet {
+  readonly id: string;
+  readonly name: string;
+  readonly mass: PlanetMeasured;
+  readonly radius: PlanetMeasured;
+  readonly period: PlanetMeasured;
+  readonly semiMajorAxis?: PlanetMeasured;
+  readonly eccentricity?: PlanetMeasured;
+  readonly eCosW?: PlanetMeasured;
+  readonly eSinW?: PlanetMeasured;
+  readonly argPeri?: PlanetMeasured;
+  readonly meanLongitude?: PlanetMeasured;
+  readonly inclination?: PlanetMeasured;
+  readonly node?: PlanetMeasured;
+  /** A time of mid-transit near the epoch of the elements. */
+  readonly transitTime?: PlanetMeasured;
+  /** Change of the period per orbit, where it is measured (WASP-12 b's orbit is shrinking). */
+  readonly periodChangePerOrbit?: PlanetMeasured;
+  /** Period over its rate of change: how long the orbit takes to shrink at today's pace. */
+  readonly decayTime?: PlanetMeasured;
+  /** Display colour as #rrggbb. Chosen by hand for this build: it has no source. */
+  readonly color: string;
+}
+
+/** The orbit of two stars about each other, as the source prints it (Kepler-16's stars). */
+export interface StarPairOrbit {
+  readonly period: PlanetMeasured;
+  readonly semiMajorAxis: PlanetMeasured;
+  readonly eccentricity: PlanetMeasured;
+  readonly argPeri: PlanetMeasured;
+  readonly meanLongitude: PlanetMeasured;
+  readonly inclination: PlanetMeasured;
+  readonly node: PlanetMeasured;
+}
+
+/** A planetary system around another star (backlog C5). */
+export interface PlanetarySystem {
+  readonly id: string;
+  readonly name: string;
+  readonly aka: readonly string[];
+  /** One star, or two for a circumbinary planet; the first is the heavier. */
+  readonly stars: readonly SystemStar[];
+  /** For two stars: their orbit about each other. */
+  readonly starOrbit?: StarPairOrbit;
+  readonly planets: readonly SystemPlanet[];
+  /** Date the orbital elements describe, as a barycentric Julian date (TDB). */
+  readonly epochBjd: number;
+  /** Key in `SOURCES` of the paper the epoch is from. */
+  readonly epochSource: string;
+  /** Which frame and kind of elements the paper prints, for whoever places the bodies. */
+  readonly orbitNote: string;
+  /** How the masses were found, in a few plain words. */
+  readonly method: string;
+  readonly blurb: string;
+}
+
+/** A moon of the solar system, where JPL's Horizons system put it on one date. */
+export interface Moon {
+  readonly id: string;
+  readonly name: string;
+  /** The planet row of `PLANETS` whose system it belongs to. */
+  readonly planet: PlanetId;
+  readonly gm: Measured;
+  readonly meanRadius: Measured;
+  /**
+   * Position (au) and velocity (au per day) relative to the planet's centre, in the ecliptic
+   * frame of J2000, at `MOON_EPOCH_JD` (TDB). Copied digit for digit from the saved Horizons
+   * reply in data-src/solarsystem/horizons-moons.txt; plain numbers, like the planets' elements.
+   */
+  readonly state: { readonly pos: readonly [number, number, number]; readonly vel: readonly [number, number, number] };
+  /** Key in `SOURCES` of the ephemeris the state is from. */
+  readonly stateSource: string;
+  /** Display colour as #rrggbb. Chosen by hand for this build: it has no source. */
+  readonly color: string;
+}
+
+/**
+ * A measured mass, length or time in sim units. Throws for a unit that has no sim equivalent
+ * (an angle, a temperature, a pure number, a date), because silently returning the raw value
+ * would put a number in the wrong unit into a scene.
+ */
+export function inSimUnits(m: Measured | PlanetMeasured): number {
   switch (m.unit) {
+    // IAU 2015 Resolution B3 nominal values: the Earth's and Jupiter's G M over the Sun's, and their equatorial radii.
+    case 'mearth': return (m.value * GM_EARTH_M3_S2) / GM_SUN_M3_S2;
+    case 'mjup': return (m.value * GM_JUPITER_M3_S2) / GM_SUN_M3_S2;
+    case 'rearth': return (m.value * R_EARTH_M) / SIM_LENGTH_M;
+    case 'rjup': return (m.value * R_JUPITER_M) / SIM_LENGTH_M;
     case 'msun': return m.value;
     // G M in km^3/s^2 over the Sun's nominal G M (IAU 2015 Resolution B3) is the mass in suns.
     case 'km3/s2': return m.value / KM3_S2_PER_SIM_MASS;

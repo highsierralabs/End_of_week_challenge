@@ -216,3 +216,8 @@ apart (ASASSN-14li, AT2018hyz). `tests/ui/catalog/cards.test.ts` failed 6 tests.
 - 2026-12-05 (Rev 2). A name the data write as a phrase ("The black hole in Omega Centauri")
   is lower-cased inside a sentence; proper names are left alone.
 - 2026-12-05 (Rev 3). A merger scenario wins over a known-hole scenario for the same hole: the catalogued events are mergers.
+
+## Rev 3 (2026-12-05, orchestrator)
+
+A merger whose lighter body the source calls a likely neutron star (GW200105, GW200115) labels
+its rows "the neutron star", not "the second hole".

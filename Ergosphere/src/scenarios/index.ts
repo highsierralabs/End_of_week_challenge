@@ -45,4 +45,6 @@ export {
 } from './known';
 export { CLOSE_ORBIT, S_STAR_STAND_IN, buildCloseOrbit, buildSStars, periapsisSpeed, sStarBody } from './orbits';
 export { INTRUDER, JUPITER_HOLE, KUIPER_HOLE, OUTER_PLANETS, buildIntruder, buildJupiterAsHole, buildKuiperHole, buildSolarSystem, buildSunAsHole } from './solar';
+export { GALILEAN, JUPITER_MOON_HOLE, buildJupiterMoonsHole, buildSolarSystemMoons, solarSystemWithMoons } from './moons';
+export { KEPLER16_HOLE, TRAPPIST_HOLE, buildKepler16, buildKepler16Hole, buildTrappist, buildTrappistHole, buildWasp12, kepler16Bodies, trappistBodies, wasp12Bodies } from './planetary';
 export { OWN_HOLE_MASS, buildYourOwn, scenarios } from './scenarios';

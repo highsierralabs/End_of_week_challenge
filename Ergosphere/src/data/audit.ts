@@ -7,18 +7,20 @@
 // is added to `DATA_TABLES`, with no list of fields to keep in step.
 
 import { KNOWN_HOLES } from './blackholes';
+import { PLANETARY_SYSTEMS } from './exoplanets';
+import { MOONS } from './moons';
 import { PLANETS, PLANET_TYPES } from './solarsystem';
 import { S_STARS } from './sstars';
 import { STAR_TYPES } from './stars';
-import { type Measured } from './types';
+import { type Measured, type PlanetMeasured } from './types';
 
 export interface MeasuredAt {
   /** Where the value sits, such as "KNOWN_HOLES[cygnus-x-1].companion.mass". */
   readonly path: string;
-  readonly measured: Measured;
+  readonly measured: Measured | PlanetMeasured;
 }
 
-function isMeasured(x: object): x is Measured {
+function isMeasured(x: object): x is Measured | PlanetMeasured {
   const r = x as Record<string, unknown>;
   return typeof r.value === 'number' && typeof r.unit === 'string' && typeof r.source === 'string' && typeof r.status === 'string';
 }
@@ -40,7 +42,7 @@ function walk(x: unknown, path: string, out: MeasuredAt[]): void {
 }
 
 /** The tables of this folder that hold measured values, by their exported names. */
-export const DATA_TABLES = { KNOWN_HOLES, S_STARS, PLANETS, PLANET_TYPES, STAR_TYPES } as const;
+export const DATA_TABLES = { KNOWN_HOLES, S_STARS, PLANETS, PLANET_TYPES, STAR_TYPES, MOONS, PLANETARY_SYSTEMS } as const;
 
 /** Every measured value in every table. */
 export function everyMeasured(): MeasuredAt[] {

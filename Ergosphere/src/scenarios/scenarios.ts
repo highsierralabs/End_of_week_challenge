@@ -16,6 +16,8 @@ import { DISK_OUTER_M, DISPLAY_KELVIN, ILLUSTRATIVE_MDOT, knownHoleScenarios } f
 import { aimThroughField } from './sky';
 import { buildCloseOrbit, buildSStars } from './orbits';
 import { buildIntruder, buildJupiterAsHole, buildKuiperHole, buildSolarSystem, buildSunAsHole } from './solar';
+import { buildJupiterMoonsHole, buildSolarSystemMoons } from './moons';
+import { buildKepler16, buildKepler16Hole, buildTrappist, buildTrappistHole, buildWasp12 } from './planetary';
 
 /** Mass of the hole "Build your own" starts from, solar masses: the value plan T10 names. */
 export const OWN_HOLE_MASS = 10;
@@ -106,6 +108,28 @@ const setPieces: ScenarioDef[] = [
     build: buildKuiperHole,
   },
   {
+    id: 'solar-system-moons',
+    title: 'The solar system with its larger moons',
+    caption: `The Sun, the planets, the Moon and eight large moons of Jupiter and Saturn on ${START_DATE_TEXT}.`,
+    blurb: `The solar system of the first scene with the Moon, Jupiter's four large moons (Io, Europa, Ganymede and Callisto) and four of Saturn's (Titan, Rhea, Iapetus and Dione), where the Jet Propulsion Laboratory's Horizons system puts them on ${START_DATE_TEXT}. The view starts on Jupiter. Io goes round in under two days, about 3 seconds here, and Io, Europa and Ganymede keep a lockstep: in the time Ganymede goes round once, Europa goes round twice and Io four times. Time runs slower than in the other solar-system scenes because the simulation must follow Io closely: a year takes about 10 minutes here. Switch the view to the Earth or to Saturn to see their moons.`,
+    group: 'solar-system',
+    order: 150,
+    needs: [],
+    warp: 5e4,
+    build: buildSolarSystemMoons,
+  },
+  {
+    id: 'jupiter-moons-black-hole',
+    title: 'Jupiter\'s moons and a passing black hole',
+    caption: 'A black hole as heavy as Jupiter passes through its moons and scatters them.',
+    blurb: 'The solar system with its larger moons, and a black hole as heavy as Jupiter coming at Jupiter\'s moons at 6 km/s, tilted a little to their orbits. About 10 days after the start, about 17 seconds here, it passes Jupiter between the orbits of Europa and Ganymede. Two equal masses swing round each other, and every moon is pulled by both: in this build\'s test Io, the innermost, stays with Jupiter, and Europa, Ganymede and Callisto are torn away from it. Which moon goes where depends on the smallest details, so a run may differ. A hole this light would be about 6 metres across. It is not a real object.',
+    group: 'solar-system',
+    order: 160,
+    needs: [],
+    warp: 5e4,
+    build: buildJupiterMoonsHole,
+  },
+  {
     id: 's-stars',
     title: 'The stars around Sagittarius A*',
     caption: 'Eight stars on their measured orbits round the black hole at the centre of our galaxy.',
@@ -126,6 +150,61 @@ const setPieces: ScenarioDef[] = [
     needs: [],
     warp: 5e2,
     build: buildCloseOrbit,
+  },
+  {
+    id: 'trappist-1',
+    title: 'TRAPPIST-1 and its seven planets',
+    caption: 'A red dwarf with seven planets the size of the Earth, all closer to it than Mercury is to the Sun.',
+    blurb: 'The star TRAPPIST-1 and its seven rocky planets where Agol et al.\'s fit to their transits puts them in late August 2015, each with its measured mass, size and period. The innermost goes round in 1.5 days, about 3 seconds here; the outermost in 19 days. Neighbouring planets keep step: their periods are close to ratios of small whole numbers, so they tug on each other at the same places orbit after orbit, and those tugs, seen as shifts in the times of their transits, are how they were weighed. A planet crosses in front of the star, as seen from the Earth, as it passes the camera\'s side. The orbits are drawn in one plane, as the fit has them.',
+    group: 'orbits',
+    order: 300,
+    needs: [],
+    warp: 5e4,
+    build: buildTrappist,
+  },
+  {
+    id: 'trappist-1-black-hole',
+    title: 'TRAPPIST-1 and a passing black hole',
+    caption: 'A black hole of 10 solar masses passes 0.3 au from TRAPPIST-1 and strips its outer planets.',
+    blurb: 'TRAPPIST-1 as in the scene before, and a black hole of 10 solar masses, about 110 times the star\'s mass, coming in at 30 km/s in the planets\' plane. About 12 days after the start, about 21 seconds here, it passes 0.3 au from the system\'s centre, about five times farther out than the outermost planet. The star swings round the hole, and the hole pulls harder on the near side of the system than on the far side. The inner planets, whose years are short beside the few days the pass takes, ride it out; the outer ones are not so lucky. In this build\'s test the five inner planets stay with their star and the two outermost, g and h, are torn away. Which ones go depends on the smallest details, so a run may differ. The hole is not a real object.',
+    group: 'orbits',
+    order: 310,
+    needs: [],
+    warp: 5e4,
+    build: buildTrappistHole,
+  },
+  {
+    id: 'wasp-12',
+    title: 'WASP-12 b, a hot Jupiter',
+    caption: 'A giant planet that goes round its star in 26 hours, so close that its orbit is shrinking.',
+    blurb: 'WASP-12 b, a gas giant about 1.5 times as heavy as Jupiter and 1.9 times as wide, on its 26-hour orbit round a star a little heavier and hotter than the Sun, as Collins et al. fitted them. It starts in front of the star as seen from the Earth, in September 2012. One orbit takes about 5 seconds here. The real orbit is shrinking, its year about 29 milliseconds shorter every one of ours, probably because the planet raises tides on its star; this simulation has no tides, so here the orbit keeps its size. No black hole passes through this one: the planet is held so tightly that, by a rough estimate, a hole of 10 solar masses would have to come within about eight of the star\'s radii to pull it away.',
+    group: 'orbits',
+    order: 320,
+    needs: [],
+    warp: 2e4,
+    build: buildWasp12,
+  },
+  {
+    id: 'kepler-16',
+    title: 'Kepler-16, a planet with two suns',
+    caption: 'A planet about as heavy as Saturn circling two stars that circle each other.',
+    blurb: 'Kepler-16: two small stars that circle each other every 41 days on a stretched orbit, about 7 seconds here, and a planet about as heavy as Saturn that circles both every 229 days, about 40 seconds here, as Doyle et al.\'s fit places them in January 2010. All three move within half a degree of one plane, which we see edge on from the Earth, so the stars eclipse each other and the planet crosses in front of them. That is how all three were weighed. The smaller star\'s temperature is not in the paper and is assumed.',
+    group: 'orbits',
+    order: 330,
+    needs: [],
+    warp: 5e5,
+    build: buildKepler16,
+  },
+  {
+    id: 'kepler-16-black-hole',
+    title: 'Kepler-16 and a passing black hole',
+    caption: 'A black hole of 5 solar masses passes 1.5 au from two stars and their planet.',
+    blurb: 'Kepler-16 as in the scene before, and a black hole of 5 solar masses, more than five times the two stars together, coming in at 20 km/s in their plane. About 150 days after the start, about 26 seconds here, it passes 1.5 au from the stars\' centre of mass, about twice as far out as the planet. The two stars, three times closer together than the planet is to them, hold on to each other. For a while the planet is pulled harder by the hole than by its suns: in this build\'s test it leaves them and goes off round the black hole. A slightly different pass throws it out instead, or leaves it at home. The hole is not a real object.',
+    group: 'orbits',
+    order: 340,
+    needs: [],
+    warp: 5e5,
+    build: buildKepler16Hole,
   },
 ];
 

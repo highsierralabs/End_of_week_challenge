@@ -549,4 +549,105 @@ export const KNOWN_HOLES: readonly KnownHole[] = [
     method: 'waveform',
     blurb: 'Two black holes of about 31 and 20 solar masses that merged about 3 billion light years away, heard on 4 January 2017. About two solar masses left as gravitational waves.',
   },
+  // T09 Rev 4 (backlog C1, the rest): an unequal pair and the two neutron star and black hole
+  // mergers. GW170817's pair is left out: its remnant is not known to be a black hole, and this
+  // build has no neutron star to show.
+  {
+    id: 'gw190412',
+    name: 'GW190412',
+    aka: [],
+    kind: 'merger',
+    // Abbott et al. 2020 (GW190412), table II, "Combined" column (two precessing waveform models
+    // with higher multipoles, equal weight); 90 percent credible intervals.
+    mass: val(37.3, 'msun', 'abbott2020-gw190412', 'model-dependent', 3.8, 4.0, `Mass of the hole left by the merger, from fits to numerical relativity. ${CI90}`),
+    spin: val(0.67, '1', 'abbott2020-gw190412', 'model-dependent', 0.06, 0.05, `Spin of the hole left by the merger, from fits to numerical relativity. ${CI90}`),
+    spinNote: 'The spin of the remnant. The larger hole spun before the merger too, at between about 0.22 and 0.60: one of the first spins of a merging hole told apart from zero.',
+    distance: val(740, 'Mpc', 'abbott2020-gw190412', 'measured', 130, 160, `Luminosity distance. ${CI90}`),
+    redshift: val(0.15, '1', 'abbott2020-gw190412', 'model-dependent', 0.03, 0.03, `From the distance and an assumed cosmology. ${CI90}`),
+    merger: {
+      primary: {
+        mass: val(30.1, 'msun', 'abbott2020-gw190412', 'measured', 4.6, 5.3, CI90),
+        spin: val(0.44, '1', 'abbott2020-gw190412', 'measured', 0.16, 0.22, `${CI90} The abstract gives it as between 0.22 and 0.60.`),
+      },
+      secondary: {
+        mass: val(8.3, 'msun', 'abbott2020-gw190412', 'measured', 1.6, 0.9, CI90),
+        spin: null,
+        spinNote: 'Not measured: the small hole\'s spin leaves too faint a mark on the waves.',
+      },
+      effectiveSpin: val(0.25, '1', 'abbott2020-gw190412', 'measured', 0.08, 0.11, CI90),
+      remnant: {
+        mass: val(37.3, 'msun', 'abbott2020-gw190412', 'model-dependent', 3.8, 4.0, CI90),
+        spin: val(0.67, '1', 'abbott2020-gw190412', 'model-dependent', 0.06, 0.05, CI90),
+      },
+      redshift: val(0.15, '1', 'abbott2020-gw190412', 'model-dependent', 0.03, 0.03, CI90),
+    },
+    method: 'waveform',
+    blurb: 'A black hole of about 30 solar masses that swallowed one of about 8, some 2.4 billion light years away, heard on 12 April 2019. The first clearly unequal pair: its waves carried a measurable tone above the main one, at one and a half times its pitch, which this build\'s waves leave out.',
+  },
+  {
+    id: 'gw200105',
+    name: 'GW200105',
+    aka: ['GW200105_162426'],
+    kind: 'merger',
+    // GWTC-3 (Abbott et al. 2023), table IV, row GW200105_162426; 90 percent credible intervals.
+    mass: val(10.8, 'msun', 'gwtc3', 'model-dependent', 1.5, 1.4, `Mass of the hole left by the merger. The catalogue computes it with fits made for two merging black holes. ${CI90}`),
+    spin: val(0.43, '1', 'gwtc3', 'model-dependent', 0.05, 0.02, `Spin of the hole left by the merger, from the same fits. ${CI90}`),
+    spinNote: 'The spin of the remnant, from fits made for two black holes: the catalogue quotes every event with waveforms for black-hole pairs. The black hole spun slowly, if at all, before the merger.',
+    distance: val(0.27, 'Gpc', 'gwtc3', 'measured', 0.12, 0.11, `Luminosity distance. ${CI90}`),
+    redshift: val(0.06, '1', 'gwtc3', 'model-dependent', 0.02, 0.02, `From the distance and an assumed cosmology. ${CI90}`),
+    merger: {
+      primary: {
+        mass: val(9.1, 'msun', 'gwtc3', 'measured', 1.7, 1.7, CI90),
+        spin: val(0.08, '1', 'abbott2021-nsbh', 'measured', 0.22, 0.08, `${CI90} From the discovery paper (table 2, high-spin prior): consistent with zero, below 0.23 at 90 percent, its direction unknown.`),
+      },
+      secondary: {
+        mass: val(1.91, 'msun', 'gwtc3', 'measured', 0.33, 0.24, CI90),
+        spin: null,
+        spinNote: 'Not measured: the waves do not constrain it.',
+        kind: 'neutron-star',
+        kindNote: 'Most likely a neutron star, by its mass alone: 89 to 96 percent likely to be below the heaviest a neutron star can be (Abbott et al. 2021). No sign of its matter was seen in the waves and no light was seen, as expected this far away; a light black hole is not ruled out.',
+      },
+      effectiveSpin: val(0, '1', 'gwtc3', 'measured', 0.13, 0.18, CI90),
+      remnant: {
+        mass: val(10.8, 'msun', 'gwtc3', 'model-dependent', 1.5, 1.4, CI90),
+        spin: val(0.43, '1', 'gwtc3', 'model-dependent', 0.05, 0.02, CI90),
+      },
+      redshift: val(0.06, '1', 'gwtc3', 'model-dependent', 0.02, 0.02, CI90),
+    },
+    method: 'waveform',
+    blurb: 'A black hole of about 9 solar masses that swallowed an object of about 1.9, most likely a neutron star, about 900 million light years away, heard on 5 January 2020. Only one detector heard it clearly, so its confidence is hard to state, but nothing like it appears in the noise.',
+  },
+  {
+    id: 'gw200115',
+    name: 'GW200115',
+    aka: ['GW200115_042309'],
+    kind: 'merger',
+    // GWTC-3 (Abbott et al. 2023), table IV, row GW200115_042309; 90 percent credible intervals.
+    mass: val(7.2, 'msun', 'gwtc3', 'model-dependent', 1.8, 1.7, `Mass of the hole left by the merger. The catalogue computes it with fits made for two merging black holes. ${CI90}`),
+    spin: val(0.42, '1', 'gwtc3', 'model-dependent', 0.09, 0.04, `Spin of the hole left by the merger, from the same fits. ${CI90}`),
+    spinNote: 'The spin of the remnant, from fits made for two black holes: the catalogue quotes every event with waveforms for black-hole pairs. The black hole\'s own spin before the merger probably pointed partly against the orbit.',
+    distance: val(0.29, 'Gpc', 'gwtc3', 'measured', 0.15, 0.1, `Luminosity distance. ${CI90}`),
+    redshift: val(0.06, '1', 'gwtc3', 'model-dependent', 0.03, 0.02, `From the distance and an assumed cosmology. ${CI90}`),
+    merger: {
+      primary: {
+        mass: val(5.9, 'msun', 'gwtc3', 'measured', 2.0, 2.5, `${CI90} About a 29 percent chance that it is below 5 solar masses, in the gap where few black holes are known.`),
+        spin: val(0.33, '1', 'abbott2021-nsbh', 'measured', 0.48, 0.29, `${CI90} From the discovery paper (table 2, high-spin prior). Its part along the orbit's axis is negative at 88 percent probability: the spin was tilted against the orbit.`),
+      },
+      secondary: {
+        mass: val(1.44, 'msun', 'gwtc3', 'measured', 0.85, 0.28, CI90),
+        spin: null,
+        spinNote: 'Not measured: the waves do not constrain it.',
+        kind: 'neutron-star',
+        kindNote: 'Most likely a neutron star, by its mass alone: 87 to 98 percent likely to be below the heaviest a neutron star can be (Abbott et al. 2021). No sign of its matter was seen in the waves and no light was seen, as expected this far away; a light black hole is not ruled out.',
+      },
+      effectiveSpin: val(-0.15, '1', 'gwtc3', 'measured', 0.23, 0.42, CI90),
+      remnant: {
+        mass: val(7.2, 'msun', 'gwtc3', 'model-dependent', 1.8, 1.7, CI90),
+        spin: val(0.42, '1', 'gwtc3', 'model-dependent', 0.09, 0.04, CI90),
+      },
+      redshift: val(0.06, '1', 'gwtc3', 'model-dependent', 0.03, 0.02, CI90),
+    },
+    method: 'waveform',
+    blurb: 'A black hole of about 6 solar masses that swallowed an object of about 1.4, most likely a neutron star, about 950 million light years away, heard on 15 January 2020 by three detectors. With GW200105 ten days before, the first sure sighting of a neutron star and black hole pair.',
+  },
 ];

@@ -393,3 +393,4 @@
 | EOWC-FIX-20261205-203 | Draw Ergosphere stars as crisp points at every lens scale from a per-face star table, keeping lensed arcs bright. |
 | EOWC-CHG-20261205-204 | Wire Ergosphere photo mode and embed mode into the pipeline and shell: tiled windows of a larger picture, a held frame, and the embed flag. |
 | EOWC-FIX-20261205-205 | Hold Ergosphere merging spins inside every force evaluation, use the eccentric countdown away from circular orbits, base the shadow notice on traced corner rays, and refuse infinite quantities. |
+| EOWC-CHG-20261205-206 | Add TRAPPIST-1, WASP-12, Kepler-16 and the large moons to Ergosphere with holes passing through, and three more wave events, each value from its source. |

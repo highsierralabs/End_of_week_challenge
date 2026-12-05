@@ -539,10 +539,92 @@ not filled in from memory.
 - read: 2026-12-05, arXiv full text: section 3.1
 - terms: values quoted with citation
 
+### abbott2020-gw190412
+- kind: paper
+- authors: LIGO Scientific Collaboration and Virgo Collaboration (Abbott, R., et al.)
+- year: 2020
+- title: GW190412: Observation of a binary-black-hole coalescence with asymmetric masses
+- where: Physical Review D 102, 043015
+- doi: 10.1103/PhysRevD.102.043015
+- arxiv: 2004.08342
+- read: 2026-12-05, arXiv v3 full text: abstract, sections I to III C, tables I and II
+- terms: Creative Commons Attribution 4.0 (stated on the paper's first page); values quoted with citation
+
+### abbott2021-nsbh
+- kind: paper
+- authors: LIGO Scientific Collaboration, Virgo Collaboration and KAGRA Collaboration (Abbott, R., et al.)
+- year: 2021
+- title: Observation of gravitational waves from two neutron star-black hole coalescences
+- where: The Astrophysical Journal Letters; volume and page not confirmed
+- arxiv: 2106.15163
+- read: 2026-12-05, arXiv v1 full text: abstract, sections 1 to 4.3, table 2, section 7
+- terms: values quoted with citation
+
+### gwtc3
+- kind: catalogue
+- authors: LIGO Scientific Collaboration, Virgo Collaboration and KAGRA Collaboration (Abbott, R., et al.)
+- year: 2023
+- title: GWTC-3: Compact Binary Coalescences Observed by LIGO and Virgo during the Second Part of the Third Observing Run
+- where: Physical Review X; volume and page not confirmed
+- arxiv: 2111.03606
+- read: 2026-12-05, arXiv v3 full text: section V and V A 2, table IV (rows GW200105_162426 and GW200115_042309), appendix E 2
+- terms: values quoted with citation
+
+### agol2021
+- kind: paper
+- authors: Agol, E., Dorn, C., Grimm, S. L., Turbet, M., et al.
+- year: 2021
+- title: Refining the transit timing and photometric analysis of TRAPPIST-1: Masses, radii, densities, dynamics, and ephemerides
+- where: The Planetary Science Journal (submitted there, as the arXiv version states); volume and page not confirmed
+- arxiv: 2010.01074
+- read: 2026-12-05, arXiv v2 full text: abstract, sections 1 to 6, tables 2, 3, 5, 6 and 7
+- terms: values quoted with citation
+
+### collins2017
+- kind: paper
+- authors: Collins, K. A., Kielkopf, J. F., Stassun, K. G.
+- year: 2017
+- title: Transit Timing Variation Measurements of WASP-12b and Qatar-1b: No Evidence for Additional Planets
+- where: The Astronomical Journal 153, 78 (as cited by Yee et al. 2020)
+- doi: 10.3847/1538-3881/153/2/78
+- arxiv: 1512.00464
+- read: 2026-12-05, arXiv v2 full text: sections 2, 4.1 and 4.2, tables 3 and 4
+- terms: values quoted with citation
+
+### yee2020
+- kind: paper
+- authors: Yee, S. W., Winn, J. N., Knutson, H. A., Patra, K. C., et al.
+- year: 2020
+- title: The Orbit of WASP-12b is Decaying
+- where: The Astrophysical Journal Letters; volume and page not confirmed
+- arxiv: 1911.09131
+- read: 2026-12-05, arXiv v1 full text: abstract, sections 1, 5.2 and 6, table 6
+- terms: values quoted with citation
+
+### doyle2011
+- kind: paper
+- authors: Doyle, L. R., Carter, J. A., Fabrycky, D. C., Slawson, R. W., et al.
+- year: 2011
+- title: Kepler-16: A Transiting Circumbinary Planet
+- where: Science; volume and page not confirmed
+- arxiv: 1109.3432
+- read: 2026-12-05, arXiv v1: the main text, and table 1, which is an image on page 13 of the PDF and was read from a rendering of that page
+- terms: values quoted with citation
+
+### jpl-horizons-moons
+- kind: web
+- authors: Jet Propulsion Laboratory, Solar System Dynamics (Horizons system; satellite ephemerides JUP365 and SAT441, planetary ephemeris DE441)
+- year: 2026
+- title: Horizons system: state vectors of the Moon, Io, Europa, Ganymede, Callisto, Titan, Rhea, Iapetus and Dione relative to their planets at Julian date 2461379.0, and the physical data in each reply's header
+- where: Jet Propulsion Laboratory, Solar System Dynamics; the replies are saved in data-src/solarsystem/horizons-moons.txt
+- url: https://ssd.jpl.nasa.gov/horizons/
+- read: 2026-12-05, the replies of the Horizons API (https://ssd.jpl.nasa.gov/api/horizons.api), one per moon
+- terms: a US government work; no licence stated in the replies; values quoted with citation
+
 ## Ledger
 
-Values were read on 2026-12-04, except those of the holes added in Rev 3 of plan T09, read on
-2026-12-05. "+a/-b" is the upper and lower uncertainty as printed. The
+Values were read on 2026-12-04, except those added in Revs 3 and 4 of plan T09 (holes, mergers,
+moons and other planetary systems), read on 2026-12-05. "+a/-b" is the upper and lower uncertainty as printed. The
 credible level is the source's: 68 percent unless the row says otherwise.
 
 ### Sagittarius A*
@@ -872,6 +954,54 @@ Uncertainties are 90 percent credible intervals. GWTC-1 says its values supersed
 | Peak strain | not recorded | | | no number in the pages read |
 | GW170817's remnant | not entered | | gwtc1 | section V E: "We do not assume the type of final remnant"; not established as a black hole |
 
+### GW190412 (added in T09 Rev 4)
+
+Uncertainties are 90 percent credible intervals, table II, "Combined" column (EOBNR PHM and
+Phenom PHM with equal weight; the text quotes these values).
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Primary mass | 30.1 solar masses | +4.6/-5.3 | abbott2020-gw190412 | table II |
+| Secondary mass | 8.3 solar masses | +1.6/-0.9 | abbott2020-gw190412 | table II |
+| Mass ratio | 0.28 | +0.12/-0.07 | abbott2020-gw190412 | table II; q above 0.5 excluded at 99 percent (section III C). Not entered: follows from the masses |
+| Primary spin | 0.44 | +0.16/-0.22 | abbott2020-gw190412 | table II; "between 0.22 and 0.60 (90% probability)" (abstract) |
+| Effective spin | 0.25 | +0.08/-0.11 | abbott2020-gw190412 | table II |
+| Remnant mass | 37.3 solar masses | +3.8/-4.0 | abbott2020-gw190412 | table II, from fits to numerical relativity |
+| Remnant spin | 0.67 | +0.06/-0.05 | abbott2020-gw190412 | table II |
+| Luminosity distance | 740 Mpc | +130/-160 | abbott2020-gw190412 | table II |
+| Redshift | 0.15 | +/-0.03 | abbott2020-gw190412 | table II |
+| Network signal-to-noise ratio | 19.1 | +0.1/-0.3 | abbott2020-gw190412 | table II; not entered |
+| Higher multipoles | "strong evidence for gravitational radiation beyond the leading quadrupolar order" | | abbott2020-gw190412 | abstract; the (3,3) multipole at 3/2 of the dominant frequency (section III A: f_lm about m f_orb) |
+| Radiated energy, peak strain | not recorded | | | not in table II |
+
+### GW200105 and GW200115 (added in T09 Rev 4)
+
+Uncertainties are 90 percent credible intervals. Masses, effective spin, distance, redshift,
+final mass and final spin from GWTC-3 table IV ("All quoted results are calculated using BBH
+waveform models"); the primary spins from the discovery paper's table 2, Combined PHM, high-spin
+prior (the values its text quotes).
+
+| Quantity | GW200105 | GW200115 | Source | Where |
+|---|---|---|---|---|
+| Primary mass | 9.1 +1.7/-1.7 | 5.9 +2.0/-2.5 | gwtc3 | table IV |
+| Secondary mass | 1.91 +0.33/-0.24 | 1.44 +0.85/-0.28 | gwtc3 | table IV |
+| Effective spin | 0.00 +0.13/-0.18 | -0.15 +0.23/-0.42 | gwtc3 | table IV |
+| Luminosity distance | 0.27 +0.12/-0.11 Gpc | 0.29 +0.15/-0.10 Gpc | gwtc3 | table IV |
+| Redshift | 0.06 +/-0.02 | 0.06 +0.03/-0.02 | gwtc3 | table IV |
+| Final mass | 10.8 +1.5/-1.4 | 7.2 +1.8/-1.7 | gwtc3 | table IV; BBH fits (appendix E 2) |
+| Final spin | 0.43 +0.05/-0.02 | 0.42 +0.09/-0.04 | gwtc3 | table IV; BBH fits |
+| Network signal-to-noise ratio | 13.7 +0.2/-0.4 | 11.3 +0.3/-0.5 | gwtc3 | table IV; not entered |
+| Primary spin magnitude | 0.08 +0.22/-0.08 | 0.33 +0.48/-0.29 | abbott2021-nsbh | table 2, high-spin prior |
+| Secondary below the largest neutron-star mass | 89 to 96 percent | 87 to 98 percent | abbott2021-nsbh | abstract, section 7; in the kind note, not as a value |
+| Primary spin against the orbit | | negative projection at 88 percent | abbott2021-nsbh | abstract, section 6.2 |
+| Primary below 5 solar masses | | 29 percent | gwtc3 | section V A 2 (30 percent in abbott2021-nsbh, high-spin prior) |
+| Confidence | effectively one detector; GWTC-3 lists it with p_astro below 0.5 | three detectors, false alarm rate below 1 in 100,000 years | gwtc3, abbott2021-nsbh | section V; section 7 |
+| Tides, light | none measured, none seen | none measured, none seen | abbott2021-nsbh | section 7 |
+
+The discovery paper's own table 2 (high-spin prior) gives slightly different masses (8.9 and
+1.9; 5.7 and 1.5) from an earlier analysis; GWTC-3's are used because its table IV also carries
+the final mass and spin, so one record comes from one analysis.
+
 ### Stars around Sagittarius A*
 
 Semi-major axis in arcseconds, angles in degrees, time of closest approach as a decimal year.
@@ -933,3 +1063,97 @@ Display colours of the planets are chosen by hand and have no source.
 
 The polytropic index of each type (1.5 or 3) is a modelling choice of this build, not a
 measurement.
+
+### Moons (added in T09 Rev 4)
+
+States: `data-src/solarsystem/horizons-moons.txt` (jpl-horizons-moons), relative to each
+planet's centre at Julian date 2461379.0 (TDB), ecliptic of J2000.
+
+| Moon | G M, km3/s2 | Mean radius, km | Source | Where |
+|---|---|---|---|---|
+| Moon | 4902.800118 (DE440) | 1737.53 +/-0.03 | jpl-astro-par (G M); jpl-horizons-moons (radius) | Horizons printed 4902.800066 (DE441); DE440's is used so Earth plus Moon is the Earth row's G M |
+| Io | 5959.9155 +/-0.004 | 1821.49 (no uncertainty printed) | jpl-horizons-moons | reply header |
+| Europa | 3202.7121 +/-0.0054 | 1560.8 +/-0.3 | jpl-horizons-moons | reply header |
+| Ganymede | 9887.8328 +/-0.0074 | 2631.2 +/-1.7 | jpl-horizons-moons | reply header |
+| Callisto | 7179.2834 +/-0.0097 | 2410.3 +/-1.5 | jpl-horizons-moons | reply header |
+| Titan | 8978.14 +/-0.06 | 2575.5 +/-2.0 | jpl-horizons-moons | reply header |
+| Rhea | 153.94 +/-0.16 | 764.5 +/-2 | jpl-horizons-moons | reply header |
+| Iapetus | 120.52 +/-0.03 | 734.5 +/-4.0 ("radius") | jpl-horizons-moons | reply header |
+| Dione | 73.116 +/-0.02 | 562.5 +/-5 | jpl-horizons-moons | reply header |
+| Earth alone | 398600.435507 (DE440) | | jpl-astro-par | the Earth row less the Moon, computed in src/data/moons.ts; equals the page's Earth value |
+| Jupiter alone | the system's 126712764.1 less the four moons: 126686534.3562 | | jpl-astro-par, jpl-horizons-moons | computed; Horizons printed 126686531.900 +/-1.2732 for the planet (JUP365), 2.5 away |
+| Saturn alone | the system's 37940584.8418 less the four moons: 37931258.2058 | | jpl-astro-par, jpl-horizons-moons | computed; Horizons printed 37931206.234 +/-98 (SAT441), 52 away |
+
+### TRAPPIST-1 (added in T09 Rev 4)
+
+Agol et al. 2021 (agol2021), one-sigma uncertainties. Star: table 7 (mass from Mann et al. 2019,
+as the paper adopts). Planets: mass, radius and semi-major axis from table 6; period, transit time
+(printed as BJD_TDB - 2,450,000), e cos w and e sin w from table 2, the osculating Jacobi
+elements at BJD_TDB 2,457,257.93115525; inclination from table 5.
+
+| Body | Mass | Radius | a, au | Period, d | Transit time | e cos w | e sin w | I, deg |
+|---|---|---|---|---|---|---|---|---|
+| Star | 0.0898 +/-0.0023 solar | 0.1192 +/-0.0013 solar | | | | | | |
+| b | 1.374 +/-0.069 Earth | 1.116 +0.014/-0.012 | 0.01154 +/-0.00010 | 1.510826 +/-0.000006 | 7257.55044 +/-0.00015 | -0.00215 +/-0.00332 | 0.00217 +/-0.00244 | 89.728 +/-0.165 |
+| c | 1.308 +/-0.056 | 1.097 +0.014/-0.012 | 0.01580 +/-0.00013 | 2.421937 +/-0.000018 | 7258.58728 +/-0.00027 | 0.00055 +/-0.00232 | 0.00001 +/-0.00171 | 89.778 +/-0.118 |
+| d | 0.388 +/-0.012 | 0.788 +0.011/-0.010 | 0.02227 +/-0.00019 | 4.049219 +/-0.000026 | 7257.06768 +/-0.00067 | -0.00496 +/-0.00186 | 0.00267 +/-0.00112 | 89.896 +/-0.077 |
+| e | 0.692 +/-0.022 | 0.920 +0.013/-0.012 | 0.02925 +/-0.00025 | 6.101013 +/-0.000035 | 7257.82771 +/-0.00041 | 0.00433 +/-0.00149 | -0.00461 +/-0.00087 | 89.793 +/-0.048 |
+| f | 1.039 +/-0.031 | 1.045 +0.013/-0.012 | 0.03849 +/-0.00033 | 9.207540 +/-0.000032 | 7257.07426 +/-0.00085 | -0.00840 +/-0.00130 | -0.00051 +/-0.00087 | 89.740 +/-0.019 |
+| g | 1.321 +/-0.038 | 1.129 +0.015/-0.013 | 0.04683 +/-0.00040 | 12.352446 +/-0.000054 | 7257.71462 +/-0.00103 | 0.00380 +/-0.00112 | 0.00128 +/-0.00070 | 89.742 +/-0.012 |
+| h | 0.326 +/-0.020 | 0.755 +/-0.014 | 0.06189 +/-0.00053 | 18.772866 +/-0.000214 | 7249.60676 +/-0.00272 | -0.00365 +/-0.00077 | -0.00002 +/-0.00044 | 89.805 +/-0.013 |
+
+Star temperature 2566 +/-26 K (table 7). The masses of table 6 are the mass ratios of table 2
+times the star's mass. Not read: the star's distance (the paper's pages read give none).
+
+### WASP-12 (added in T09 Rev 4)
+
+Collins et al. 2017 (collins2017), table 3, median and 68 percent interval; the decay from Yee et
+al. 2020 (yee2020).
+
+| Quantity | Value | Uncertainty | Source | Where |
+|---|---|---|---|---|
+| Star mass | 1.434 solar masses | +0.11/-0.090 | collins2017 | table 3 (stellar models break the mass-radius degeneracy) |
+| Star radius | 1.657 solar radii | +0.046/-0.044 | collins2017 | table 3 |
+| Star temperature | 6360 K | +130/-140 | collins2017 | table 3 |
+| Planet mass | 1.470 Jupiter masses | +0.076/-0.069 | collins2017 | table 3 |
+| Planet radius | 1.900 Jupiter radii | +0.057/-0.055 | collins2017 | table 3 |
+| Semi-major axis | 0.02340 au | +0.00056/-0.00050 | collins2017 | table 3; a/R* = 3.039 +0.034/-0.033 |
+| Period | 1.0914203 d | +/-1.4432653e-7 | collins2017 | table 3, linear ephemeris |
+| Transit time T0 | BJD_TDB 2456176.668258 | +/-7.7650773e-5 | collins2017 | table 3 |
+| Inclination | 83.37 degrees | +0.72/-0.64 | collins2017 | table 3 |
+| Eccentricity | 0 | fixed in the fit | collins2017 | table 3 |
+| Period change | -10.04e-10 days per orbit | +/-0.69e-10 | yee2020 | table 6, orbital decay model; 29 +/-2 ms a year (abstract) |
+| Decay time P/(dP/dt) | 3.25 million years | +0.24/-0.21 | yee2020 | section 6 |
+| Tidal quality factor of the star | 1.75e5 | +0.13e5/-0.11e5 | yee2020 | section 6.1; not entered |
+
+### Kepler-16 (added in T09 Rev 4)
+
+Doyle et al. 2011 (doyle2011), table 1: the 15.85, 50 and 84.15 percent levels of the posteriors.
+Osculating Jacobi elements at BJD 2,455,212.12316. Table 1 is an image in the arXiv PDF; it was
+read from a rendering of page 13.
+
+| Quantity | Value | Uncertainty | Where |
+|---|---|---|---|
+| Star A mass | 0.6897 solar masses | +0.0035/-0.0034 | table 1 |
+| Star A radius | 0.6489 solar radii | +/-0.0013 | table 1 |
+| Star A temperature | 4450 K | +/-150 | table 1 (from the supplement's spectroscopy) |
+| Star B mass | 0.20255 solar masses | +0.00066/-0.00065 | table 1 |
+| Star B radius | 0.22623 solar radii | +0.00059/-0.00053 | table 1 |
+| Star B temperature | not in the paper; 3110 K assumed | | mamajek2022, row M4.5V (0.184 solar masses), read 2026-12-05 for T09 Rev 3 |
+| Planet mass | 0.333 Jupiter masses | +/-0.016 | table 1 |
+| Planet radius | 0.7538 Jupiter radii | +0.0026/-0.0023 | table 1 |
+| Stars' period | 41.079220 d | +0.000078/-0.000077 | table 1 |
+| Stars' semi-major axis | 0.22431 au | +0.00035/-0.00034 | table 1 |
+| Stars' eccentricity | 0.15944 | +0.00061/-0.00062 | table 1 |
+| Stars' argument of periapse | 263.464 degrees | +0.026/-0.027 | table 1 |
+| Stars' mean longitude | 92.3520 degrees | +/-0.0011 | table 1 |
+| Stars' inclination | 90.3401 degrees | +0.0016/-0.0019 | table 1 |
+| Stars' node | 0 by definition | | table 1 |
+| Planet's period | 228.776 d | +0.020/-0.037 | table 1 |
+| Planet's semi-major axis | 0.7048 au | +/-0.0011 | table 1 |
+| Planet's eccentricity | 0.0069 | +0.0010/-0.0015 | table 1 |
+| Planet's argument of periapse | 318 degrees | +10/-22 | table 1 |
+| Planet's mean longitude | 106.51 degrees | +0.32/-0.16 | table 1 |
+| Planet's inclination | 90.0322 degrees | +0.0022/-0.0023 | table 1 |
+| Planet's node | 0.003 degrees | +/-0.013 | table 1 |
+| Distance | not measured; "probably about 200 light years" | | table 1 caption; not entered |

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { everyMeasured, unverifiedValues } from '../../src/data/audit';
 import { notes } from '../../src/data/notes';
 import { SOURCES, SOURCE_KINDS, asNoteSource, parseBibliography, source } from '../../src/data/sources';
-import { DATA_UNITS, MEASURED_STATUSES, inSimUnits, type Measured } from '../../src/data/types';
+import { ALL_DATA_UNITS, DATA_UNITS, MEASURED_STATUSES, inSimUnits, type Measured, type PlanetMeasured } from '../../src/data/types';
 import * as data from '../../src/data/index';
 
 describe('the bibliography', () => {
@@ -43,6 +43,8 @@ describe('the bibliography', () => {
   it('is cited: every source is named by a value or by a note', () => {
     const used = new Set<string>(everyMeasured().map((m) => m.measured.source));
     for (const p of data.PLANETS) used.add(p.elementsSource);
+    for (const m of data.MOONS) used.add(m.stateSource);
+    for (const s of data.PLANETARY_SYSTEMS) used.add(s.epochSource);
     for (const n of notes) for (const s of n.sources) for (const src of all) if (asNoteSource(src.key).where === s.where) used.add(src.key);
     for (const s of all) expect(used.has(s.key), `${s.key} is in the bibliography but nothing cites it`).toBe(true);
   });
@@ -65,7 +67,7 @@ describe('every measured value', () => {
 
   it('is found by the audit: well over a hundred values across five tables', () => {
     expect(all.length).toBeGreaterThan(150);
-    for (const table of ['KNOWN_HOLES', 'S_STARS', 'PLANETS', 'PLANET_TYPES', 'STAR_TYPES']) {
+    for (const table of ['KNOWN_HOLES', 'S_STARS', 'PLANETS', 'PLANET_TYPES', 'STAR_TYPES', 'MOONS', 'PLANETARY_SYSTEMS']) {
       expect(all.some((m) => m.path.startsWith(table)), table).toBe(true);
     }
   });
@@ -77,7 +79,9 @@ describe('every measured value', () => {
   it('is a finite number in a unit from the closed list, with a known status', () => {
     for (const { path, measured } of all) {
       expect(Number.isFinite(measured.value), path).toBe(true);
-      expect(DATA_UNITS, path).toContain(measured.unit);
+      // The known holes keep to DATA_UNITS, whose words the catalog (T18) has; the planetary
+      // systems may also use the planets' units (T09 Rev 4).
+      expect(path.startsWith('PLANETARY_SYSTEMS') ? ALL_DATA_UNITS : DATA_UNITS, path).toContain(measured.unit);
       expect(MEASURED_STATUSES, path).toContain(measured.status);
     }
   });
@@ -127,6 +131,17 @@ describe('inSimUnits', () => {
 
   it('refuses a unit with no sim equivalent instead of passing the number through', () => {
     for (const unit of ['1', 'deg', 'K', 'arcsec', 'epoch-yr', 'erg/s'] as const) expect(() => inSimUnits(m(1, unit))).toThrow(/no sim unit/);
+    expect(() => inSimUnits({ value: 2457000, unit: 'bjd', source: 'agol2021', status: 'measured' })).toThrow(/no sim unit/);
+  });
+
+  it('converts the planets\' units with the IAU 2015 nominal values (Resolution B3)', () => {
+    const pm = (value: number, unit: PlanetMeasured['unit']): PlanetMeasured => ({ value, unit, source: 'iau2015-b3', status: 'measured' });
+    // Nominal G M: Sun 1.3271244e20, Earth 3.986004e14, Jupiter 1.2668653e17 m^3/s^2.
+    expect(inSimUnits(pm(1, 'mearth'))).toBeCloseTo(3.986004e14 / 1.3271244e20, 15);
+    expect(inSimUnits(pm(1, 'mjup'))).toBeCloseTo(1.2668653e17 / 1.3271244e20, 12);
+    // Nominal equatorial radii: Earth 6.3781e6 m, Jupiter 7.1492e7 m; the Sun 6.957e8 m.
+    expect(inSimUnits(pm(1, 'rearth')) / inSimUnits(pm(1, 'km'))).toBeCloseTo(6378.1, 6);
+    expect(inSimUnits(pm(1, 'rjup')) / inSimUnits(m(1, 'rsun'))).toBeCloseTo(7.1492e7 / 6.957e8, 12);
   });
 });
 

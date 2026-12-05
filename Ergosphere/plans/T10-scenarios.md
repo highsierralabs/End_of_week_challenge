@@ -213,7 +213,71 @@ Not done here: the catalog's GW150914 card still opens this remnant scene. `open
 `src/ui/catalog/open.ts`, `scenarioForHole`) takes only the 'known' group; the change asked of
 T18 is in the report.
 
+### Rev 5 (2026-12-05): other planetary systems, the larger moons, three more mergers
+
+Backlog C5 and the rest of C1, on T09 Rev 4's data. 42 scenarios now (27 known holes, 15 set pieces).
+
+- [x] `planetary.ts` (new): `trappistBodies`, `buildTrappist`, `buildTrappistHole`, `wasp12Bodies`,
+  `buildWasp12`, `kepler16Bodies`, `buildKepler16`, `buildKepler16Hole`, `TRAPPIST_HOLE`,
+  `KEPLER16_HOLE`. Scenarios `trappist-1`, `trappist-1-black-hole`, `wasp-12`, `kepler-16`,
+  `kepler-16-black-hole`, group `orbits`, orders 300 to 340.
+- [x] `moons.ts` (new): `solarSystemWithMoons`, `buildSolarSystemMoons`, `buildJupiterMoonsHole`,
+  `JUPITER_MOON_HOLE`, `GALILEAN`. Scenarios `solar-system-moons` and `jupiter-moons-black-hole`,
+  group `solar-system`, orders 150 and 160. The undisturbed `solar-system` scene is unchanged.
+- [x] Known holes: GW190412, GW200105 and GW200115 get remnant scenes through `knownHoleScenarios`
+  with no change to `known.ts`; the note names every merger from the table and says the two
+  neutron stars are not shown.
+- [x] `notes.ts`: `scenes-planetary-systems` (order 73); the solar-system note covers the moon scenes.
+- [x] Tests: `tests/scenarios/planetary.test.ts` (placing against the papers, share links, the
+  texts' numbers) and `planetary.slow.test.ts` (each scene for as long as it is watched).
+
+Measured on 2026-12-05 (`npm run check:task -- T10 --slow`: PASS, 76 ordinary tests in 8 files, 13
+slow tests in 2):
+
+| Check | Result |
+|---|---|
+| All 7 new scenes | validate with no repairs; share links round-trip unchanged, up to 2,938 characters; 2 to 20 bodies (limit 64) |
+| TRAPPIST-1 placing | every Jacobi period equals Agol et al.'s to 1e-10; propagated back to its transit time each planet stands at 90.000000 degrees (+y, the Earth's side) |
+| TRAPPIST-1, a year | 11,150 steps, energy 3.9e-12, largest change of a semi-major axis about the star 8.2e-4, nearest pair 19 radii apart |
+| TRAPPIST-1 and the hole, 60 days | b to f stay with the star, g and h end unbound; energy 4.4e-13; nearest two bodies 6.4 times their radii |
+| WASP-12 b, a year | a = 0.023402 au throughout; energy 9e-15 |
+| Kepler-16 placing | stars' orbit in the x-y plane, e 0.15944, a 0.22431 au; planet's orbit 0.3079 degrees from it, as i1, i2 and the nodes give |
+| Kepler-16, 10 years | planet's semi-major axis about the pair 0.721 au (osculating; 0.7048 published), energy 4.5e-11 |
+| Kepler-16 and the hole, 2 years | stars still bound; the planet ends bound to the hole; energy 2.1e-9 |
+| Moons, a year | all nine moons kept; 34,384 steps at 0.26 ms; at warp 1e7 this would need about 2.8 s of worker time a wall second, which is why the moons are not in the 1e7 scenes |
+| Jupiter's moons and the hole, 60 days | Io stays, Europa, Ganymede and Callisto end unbound from Jupiter, none taken by the hole; Jupiter still the Sun's; energy 3.3e-10 |
+| The real app (production build in `shots/c5/dist`, GPU Chromium, port 5320) | all 7 opened through the hook; screenshots in `shots/c5/` (not tracked). The moon scene showed "Reaching about 10 hours per second" once, while the slow tests ran on the same machine; run again alone it kept 14 hours a second |
+
 ## Decision log
+
+- 2026-12-05 (Rev 5). The new systems are in the `orbits` group, not a new one: the scenario
+  contract lists its sections and the tests hold scenes to that list. A heading "Other planetary
+  systems" would need T18 (and the contract's comment) to add a group.
+- 2026-12-05 (Rev 5). Each system starts at its paper's epoch (TRAPPIST-1 August 2015, WASP-12
+  September 2012, Kepler-16 January 2010), not at the solar system's 4 December 2026: the fits are
+  osculating elements at those dates and propagating them a decade by Kepler would lose the planets'
+  mutual tugs. The texts give the dates.
+- 2026-12-05 (Rev 5). TRAPPIST-1: orbits in the x-y plane (the fit is plane-parallel), the Earth
+  along +y, each planet's phase from its transit time (argument of latitude 90 degrees at
+  mid-transit). That w is measured from the sky node was not checked in the paper; with e below
+  0.01 it moves a planet by under a degree. WASP-12 b likewise starts in transit, on a circle.
+- 2026-12-05 (Rev 5). Kepler-16 is placed in the paper's sky frame with its Jacobi elements and
+  then turned so the stars' orbit is the x-y plane; the 0.31 degree tilt of the planet's orbit stays.
+- 2026-12-05 (Rev 5). Every period is the paper's and the semi-major axes follow from the masses
+  in the scene; T09's test shows they meet the published ones within their uncertainties.
+- 2026-12-05 (Rev 5). The passing holes were chosen by a scan (TRAPPIST-1: periapsis 0.25 to 0.5
+  au, four directions; Kepler-16: 1.2 to 2 au, three), keeping a pass where no two bodies came
+  within a few times their radii (a touch would be a merger in the worker, which the headless run
+  does not model) and the outcome is worth watching: TRAPPIST-1 10 solar masses, 0.3 au, 30 km/s,
+  argument 300 degrees; Kepler-16 5 solar masses, 1.5 au, 20 km/s, argument 0. Other directions
+  in the scan kept all planets, flung some, or brought planets within a radius of each other.
+  The blurbs say the outcome is this build's test and may differ.
+- 2026-12-05 (Rev 5). No hole passes WASP-12: the planet is held so tightly that a hole would have
+  to come within about eight stellar radii (a rough Hill estimate, 0.0234 au over the cube root of
+  1.43 / 30) to matter. The blurb says so as a rough estimate.
+- 2026-12-05 (Rev 5). Moons are their own two scenes at warp 5e4, not part of the baseline at 1e7:
+  measured above, following Io at 1e7 would need about three seconds of worker time per second.
+  The Jupiter-mass hole (1e-3 solar masses, 6 km/s, 0.006 au, 10 degrees tilt) is not a real object.
 
 - 2026-12-05 (Rev 4). A disk-less hole's camera keeps its published (or default) angle from the
   spin axis and turns about the axis to a rich field: the azimuth is the one free choice, so

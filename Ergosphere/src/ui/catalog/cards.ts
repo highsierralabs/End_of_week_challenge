@@ -197,7 +197,7 @@ export function holeCard(hole: KnownHole): HoleCard {
     const shown = own.map((r) => r.measured).filter(present);
     const rows = [
       ...componentRows('merger.primary', 'the first hole', g.primary),
-      ...componentRows('merger.secondary', 'the second hole', g.secondary),
+      ...componentRows('merger.secondary', g.secondary.kind === 'neutron-star' ? 'the neutron star' : 'the second hole', g.secondary),
       rowOf('merger.effectiveSpin', 'Effective spin of the pair', g.effectiveSpin),
       rowOf('merger.remnant.mass', 'Final mass', g.remnant.mass),
       rowOf('merger.remnant.spin', 'Final spin', g.remnant.spin),
