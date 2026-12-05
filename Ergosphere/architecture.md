@@ -286,8 +286,11 @@ something heavy enough. Then it is **resolved**: replaced by particles laid down
 (index 3/2 or 3 from its type; Lane-Emden solved numerically) moving with the star.
 
 - **Fluid.** Smoothed-particle hydrodynamics (Monaghan 1992; Price 2012): cubic-spline kernel,
-  adaptive smoothing length, adiabatic ideal gas with `gamma = 5/3`, the standard artificial
-  viscosity. Self-gravity is the direct sum over all particles in the same pass. The sums run in
+  adaptive smoothing length, ideal gas with `gamma = 5/3`, the standard artificial
+  viscosity. By default the gas radiates away the heat of its shocks, the efficient-cooling limit
+  of Bonnerot et al. (2016), so returning debris can settle into a ring near twice the
+  pericentre; the visitor can choose the adiabatic case instead, in which it puffs up (Price et
+  al. 2024). Self-gravity is the direct sum over all particles in the same pass. The sums run in
   **fragment shaders as all-pairs loops** over particle textures: 16,384 particles on a desktop
   GPU, 2,048 on a phone, shared between all the stars and clouds resolved at once. All-pairs was
   chosen over a neighbour grid for the first fluid because it needs no sorting, has no domain
@@ -353,7 +356,7 @@ Every row appears in the notes panel in the visitor's words, attached to the fea
 | Law joins | Kerr-Schild against harmonic coordinates; pairwise PN | One dominant hole, or weak fields |
 | Close pairs | PN series near the last orbits | Separation of many `M` |
 | Merger | Closed-form waveform; fitted remnant; picture of the last orbits is illustrative | Never exact: numerical relativity is the truth here |
-| Fluid | Newtonian forces on exact geodesics; resolution of 16k particles; splats lensed by a first-image formula | Gas far slower than light relative to itself |
+| Fluid | Newtonian forces on exact geodesics; resolution of 16k particles; splats lensed by a first-image formula; cooling either complete (default) or absent, nothing between | Gas far slower than light relative to itself |
 | Fluid and bodies | Gas pulls on bodies only as one mass at its centre of mass; radiation exerts no force | Star intact or far away |
 | Waves | Quadrupole only; no memory, no higher modes | Slow sources |
 | Sound | Pitch shifted into hearing when the true frequency is not audible, by a factor shown | Stellar-mass mergers play at true pitch |
