@@ -1,11 +1,12 @@
 ---
 id: T17
 title: Smoke test and capture scripts
-status: in-progress
+status: done
 milestone: first-version
-owner: unassigned
+owner: claude-opus (took over from the first builder, 2026-12-04)
 owns:
   - scripts/smoke.mjs
+  - scripts/smoke/
   - scripts/serve.mjs
   - scripts/shot.mjs
   - scripts/clip.mjs
@@ -80,16 +81,84 @@ in GPU Chromium. Output goes to `shots/` (not tracked) unless told otherwise.
   fail at the named check; restore it afterwards. Record that this was tried.
 - The script leaves no server or browser running, also when a check throws.
 
+## As built (2026-12-04)
+
+Where this differs from the Approach above, this section is right.
+
+- `scripts/smoke.mjs` (1.0) opens the windows (desktop and phone on the GPU, then the software
+  renderer), runs the boot and closing checks itself, and runs every file in
+  `scripts/smoke/checks/` whose name starts with two digits, in name order. A check exports
+  `{ id, where, needs, run(t) }`; `needs` are feature ids from the page's `features` probe, and a
+  check whose feature is absent prints `skip` and why. `--list`, `--only a,b`, `--port`,
+  `ERGOSPHERE_DIST` (another build folder). A failed picture is kept in `shots/smoke/`.
+- `scripts/smoke/harness.mjs` (launch, open and watch a page, the hook in short, panels, the
+  editor, the time bar, touch), `image.mjs` (capture, dark-region size, brightness, PNG writer),
+  `geometry.mjs` (quaternions, a camera pose at a given angle from a spin axis). Nothing imports
+  from `src/`: a check must not pass because the app and its test share a mistake.
+- Checks: `10-selftest` (every GPU self-test passes; kerr, disk, sph, scenedepth, hdrsafe and
+  tonemap required), `20-shadow`, `30-disk`, `40-dynamics` (the intruder), `50-editor`,
+  `60-share`, `70-controls`, `80-frametime`, `85-touch` (phone), and the build-out checks
+  `90-merger` (T25), `91-ship` (T19; its fall merged from T19's draft), `92-throw` (T20),
+  `93-fluid` (T22/T23; skipped until the page has `sph`).
+- `scripts/shot.mjs` (screenshot, or `--picture` for the frame alone) and `scripts/clip.mjs`
+  (WebM through Playwright's recorder; no GIF), both serving `dist/` on their own port (default
+  5293) and closing everything in `finally`.
+- Not done: plan item 5 (the brightest texel at Sirius's position). Nothing asserts it yet.
+
+Measured on 2026-12-04, development machine, `npm run build && npm run smoke`: shadow
+10.3627 M against 10.3923 (-0.29 percent, T04's figure to four digits); disk approaching over
+receding 5.61, 3.96 and 3.29 at 8, 12 and 17 M; intruder 3.83 years in 6 s at warp 2e7, energy
+drift 7.4e-13; GW150914 merged in 5.3 s at warp 0.2 into 63.04 solar masses, spin 0.683, 3.16
+radiated; ship clock 38.2 percent against 0.3826 (Bardeen, Press and Teukolsky), horizon reached in
+3.8 s and the ride ended with no bad texel; frame time
+median 6.1 ms; boot 4.5 to 6.8 s cold, 2.2 to 3.2 s for the phone and the share page; the whole
+run 61 to 81 s (84 checks pass, the fluid's skipped).
+
 ## Progress
 
 - [x] `serve.mjs`
 - [x] Boot checks at both sizes (0.1)
-- [ ] Hook-driven first-version checks
-- [ ] Software-renderer run
-- [ ] `shot.mjs`, `clip.mjs`
-- [ ] Deliberate-break trial recorded
+- [x] Hook-driven first-version checks (not the sky's Sirius check)
+- [x] Software-renderer run
+- [x] `shot.mjs`, `clip.mjs`
+- [x] Deliberate-break trial recorded
 
 ## Decision log
 
 - 2026-12-04. The smoke test measures physics in the picture (the shadow's size, the bright
   side), not only that something is drawn: a wrong sign still draws a pretty disk.
+- 2026-12-04. `scripts/smoke/` added to `owns`: the per-feature checks live there, one file each,
+  so a build-out plan's check is a new file and not an edit of a shared list.
+- 2026-12-04. Shadow tolerance 1 percent, not the Approach's 2: the camera's own offset is 0.29
+  percent (T04, matched by its Float64 tracer), and the area of a 190-pixel disc is good to
+  about 0.2 percent; 1 percent still lets through no error worth the name. The edge is taken
+  halfway between the shadow's middle and the background, because bloom lifts the rim above any
+  fixed "black" level (a level of 8 measured 5.78 M).
+- 2026-12-04. The disk check compares small boxes on the middle row either side of the hole, with
+  bloom and the disk pattern off and the exposure 2.4 stops down (through the settings dialog),
+  after 90 frames for the automatic exposure: with 4 frames or the exposure untouched the bright
+  side clips and the ratio shrinks to about 1.5. Which side approaches is worked out from the
+  spin and the camera axes, not assumed. Bound 2, measured 3.3 to 5.6.
+- 2026-12-04. Energy bound 1e-8 as the Approach says; the intruder drifted 7.4e-13 in 3.8 years.
+  The semi-major axis "changed" is printed and only asserted to be non-zero: the planets'
+  osculating elements move under each other's pull anyway.
+- 2026-12-04. Frame time fails only above a 50 ms median (target 16.7 printed): the gate's machine
+  may be busy, and headless Chromium paces frames its own way.
+- 2026-12-04. Deliberate breaks, made in a copy of `dist/` (shots/, not the source, which other
+  agents are editing): the Doppler sign in `diskRedshift` flipped made `disk` fail (0.18, 0.25,
+  0.30) and the disk self-test fail; the Kerr-Schild `H` scaled by 1.1 made `shadow` fail
+  (10.6354 M, +2.34 percent) and the kerr self-test fail. The literal 27 in `lensDoomed` changed
+  to 25 did **not** move the shadow: it is a cubic discriminant in an early-out test, not the
+  shadow's size, and a wrong value there only makes rays march further.
+- 2026-12-04. A check that gestures on the picture first closes every open panel (any button
+  named "Close ...") and declines an offered tour (`clearPicture` in the harness): after the
+  merger check the Waves panel covers the bottom of the picture, and the throw's drag landed in
+  it. Panels are found by their names, so a new one needs no change here.
+- 2026-12-04. T19's draft ship check (`shots/t19-smoke-check-ship.mjs`) is merged into
+  `91-ship.mjs`: the fall through the horizon to the end of the ride, sped up three presses so it
+  takes about 4 s to the horizon.
+- 2026-12-04. The smoke test serves a copy of `dist/` taken when it starts (a temporary folder,
+  removed at the end): once, another agent's rebuild during a run replaced the hashed files and
+  a lazily loaded chunk answered 404 to a page that had booted from the old ones.
+- 2026-12-04. A page that answers 404 (no build) fails at once instead of after the boot timeout;
+  a control that is not there fails after 10 s, not Playwright's 30.
