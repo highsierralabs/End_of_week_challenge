@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Ergosphere ship harness</title>
+    <!--
+      A page for flying the ship (plan T19) before the app shell and the lens pass are in. Dev
+      only: the dev server serves it from this path and the release build never includes it. The
+      styles lay the page out and use the theme's tokens only.
+    -->
+    <style>
+      body { margin: 0; }
+      .sh {
+        display: flex;
+        box-sizing: border-box;
+        height: 100dvh;
+        background: var(--c-ground);
+        color: var(--c-text);
+        font-family: var(--font-ui);
+      }
+      .sh-main {
+        display: grid;
+        grid-template-rows: auto auto minmax(0, 1fr);
+        flex: 1 1 auto;
+        gap: var(--sp-5);
+        min-width: 0;
+        padding: var(--sp-6);
+        box-sizing: border-box;
+      }
+      .sh-main h1 {
+        margin: 0;
+        font-size: var(--fs-xl);
+        font-weight: var(--fw-strong);
+      }
+      .sh-bar {
+        display: grid;
+        gap: var(--sp-3);
+      }
+      .sh-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--sp-3);
+      }
+      .sh-said {
+        min-height: calc(var(--fs-sm) * var(--lh-body) * 2);
+        margin: 0;
+        color: var(--c-text-dim);
+        font-size: var(--fs-sm);
+        line-height: var(--lh-body);
+      }
+      .sh-stage {
+        min-height: 0;
+      }
+      .sh-map {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: var(--rule-w) solid var(--c-rule);
+        border-radius: var(--r-3);
+        touch-action: none;
+      }
+      .sh-map:focus-visible { outline: var(--focus-w) solid var(--c-focus); }
+      .sh-dock {
+        display: flex;
+        flex: none;
+        height: 100%;
+        padding: var(--sp-5) 0;
+        box-sizing: border-box;
+      }
+      @media (max-width: 899px) {
+        .sh { display: block; height: auto; min-height: 100dvh; }
+        .sh-main { padding: var(--sp-5); padding-bottom: 50dvh; }
+        .sh-stage { height: 46dvh; }
+        .sh-dock { padding: 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="harness"></div>
+    <script type="module" src="./harness.tsx"></script>
+  </body>
+</html>

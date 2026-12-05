@@ -1,9 +1,9 @@
 ---
 id: T19
 title: The ship, a probe on a real geodesic
-status: planned
+status: done
 milestone: build-out
-owner: unassigned
+owner: Claude Code (Opus 5.5), after an earlier builder stopped by a usage limit
 owns:
   - src/physics/probe/
   - src/sim/systems/probe/
@@ -86,19 +86,71 @@ horizon, with your clock against a distant clock and the tidal stretch read out
 - Tidal stretch at the horizon scales as `1/M^2`: 10 solar masses against 6.5e9.
 - `npm run check:task -- T19` passes.
 
+## Interfaces
+
+- `src/physics/probe/` (pure): `clockRate`, `thrustAccelInto`, `properAccel`, `sliceSpeed`,
+  `hoverGravity`, `orbitalFrameInto`, `planeNormalInto` (frame.ts); `tides`, `tidesOf`,
+  `addNewtonTide`, `symmetricEigenvalues`, `riemann`, `tidalTensor`, `kretschmann` (tidal.ts); `orbitFacts`, `timeToRadius` (orbit.ts);
+  `circularizeBurn`, `periapsisBurn`, `stopBurn`, `rapidity` (autopilot.ts); g conversions
+  (units.ts); notes.
+- `src/sim/systems/probe/system.ts`: the worker system `probe` (order 40). It takes the
+  `thrust` command and `report`s of type `limit`, `hold`, `burn`, `push`
+  (`src/sim/systems/probe/types.ts`), and writes `extras.probe` as a `ProbeExtra`
+  (`{ ship: ProbeReadout | null, lost: ProbeLost | null }`; read it with `probeExtraOf`).
+- `src/ship/`: rig `ship`; scenarios `ship-low-orbit`, `ship-clock-orbit`, `ship-swing`,
+  `ship-fall-giant`, `ship-fall-small`; the pilot store, `attachPilot`, `launchShip`,
+  `boardShip`, `leaveShip`, `holdShip`, `enginesOff`, `shipAt`, `shipState` (index.ts).
+- `src/ui/probe/`: panel `ship` (right dock), the heads-up strip, `throttleText`,
+  `throttleShort` and `throttleNow` (model.ts; `throttleText` is also used by T31's
+  `src/ui/touch/TouchControls.tsx`).
+
 ## Progress
 
-- [ ] Proper time, thrust, local frames
-- [ ] Tidal tensor
-- [ ] Orbit facts and autopilot burns
-- [ ] Worker system with horizon crossing and the end state
-- [ ] Ship rig and controls
-- [ ] Display panel and heads-up strip
-- [ ] Scenarios and notes
-- [ ] Smoke checks handed to T17
+- [x] Proper time, thrust, local frames
+- [x] Tidal tensor
+- [x] Orbit facts and autopilot burns
+- [x] Worker system with horizon crossing and the end state
+- [x] Ship rig and controls
+- [x] Display panel and heads-up strip
+- [x] Scenarios and notes
+- [x] Smoke checks handed to T17: a draft check is in the T19 report, not in T17's paths
 
 ## Decision log
 
 - 2026-12-04. The ship is a body of the simulation under the same law as any light body, plus
   thrust: no separate "ship physics" that could disagree with what the visitor sees other
   bodies do.
+- 2026-12-04. Proper time is extra state of the integrator through CCR-4 `SimSystem.rates`,
+  whose state array is the world's own `tau`, so a clock follows its body when bodies are
+  removed. No quadrature of dtau/dt outside the integrator.
+- 2026-12-04. The tidal tensor is NOT Marck's (1983) closed form: the paper could not be
+  opened. It is the Riemann tensor of T02's Kerr-Schild metric, from exact first derivatives
+  and fourth-order central differences of them (step 1e-3 of the radius), projected on T02's
+  tetrad. Held by tests to 2M/r^3 and M/r^3, zero trace, the Riemann symmetries, the
+  Kretschmann invariant of Kerr and the on-axis closed form.
+- 2026-12-04. Section and equation numbers of Misner, Thorne and Wheeler (1973) in
+  `src/physics/probe/` are cited from memory (the book was not at hand); each formula so cited
+  is held by a test against T02's metric or a closed form.
+- 2026-12-04. Inside a horizon the core would swallow a body, so the system claims the piloted
+  probe there and adds the same geodesic term itself (T02's `geodesicAccelInto`, the frame
+  change of T07's law 2). The ride ends at 0.05 M (Kerr-Schild radius), or 2 percent outside
+  the inner horizon of a spinning hole if that is larger, with `probe-lost`.
+- 2026-12-04. Autopilot burns (circularize, stop, periapsis) are instant changes of velocity;
+  their cost is added to delta-v used as rapidity. The panel says that no engine can do this.
+- 2026-12-04. A braking (retrograde) lock switches itself off when the velocity relative to
+  the primary turns round within one step, and the visitor is told: left running it would
+  chatter about a standstill that no integrator can follow.
+- 2026-12-04. The throttle is a multiple of the local pull of gravity, so one throttle range
+  serves from a stellar hole to M87*. The slider shows only the multiple; the value in g is a
+  line below it (a full sentence in the slider's read-out ran past the panel's edge in the
+  production app).
+- 2026-12-04. Without a ship the ship rig stands where the previous rig's camera stood and
+  keeps its orientation. It used to fall back to a fixed point 60 sim lengths from the origin,
+  which is inside TON 618's horizon: "Launch a ship here" from there lost the ship on its
+  first step (seen in the production app).
+- 2026-12-04. The distant clock in the read-out (`ProbeReadout.far`) is simulation time since
+  the worker first saw the ship, not the scene's time: a ship launched in the middle of a scene
+  starts its clock at zero, and the two clocks must start together to be compared. A ship that
+  is gone (lost, removed, undone) resets this, so a new one under the same id starts afresh.
+- 2026-12-04. A launch from inside a horizon is taken as it is, at rest (the visitor went there
+  on purpose with the free camera); one from just outside is moved out to 1.2 horizon radii.

@@ -1,0 +1,204 @@
+/*
+ * The ship's panel and heads-up strip (plan T19): the two clocks, the tide gauge, the rows of
+ * lock buttons.
+ *
+ * The one thing to know before changing anything: every colour, space and size here is a token
+ * of the kit's theme (src/ui/kit/theme.css); no literal value of the theme's kinds appears. The
+ * tide gauge's fill and marks are placed by the custom property --f, a fraction from 0 to 1
+ * that the component sets, so nothing here computes a position. Targets take their least size
+ * from --hit, which the theme grows to 40 px on a coarse pointer.
+ */
+.tp {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+.tp-text,
+.tp-note,
+.tp-path {
+  margin: 0;
+  color: var(--c-text-dim);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+}
+.tp-note {
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+}
+.tp-path { color: var(--c-text); }
+.tp-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.tp-locks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+.tp-locks > .ek-btn { justify-content: center; }
+
+/* The heads-up strip. */
+.tp-hud {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+  padding: var(--sp-4);
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-3);
+  background: var(--c-well);
+}
+.tp-clocks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+.tp-clock {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.tp-clock__label,
+.tp-ratio__label,
+.tp-tide__label,
+.tp-countdown__label {
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tracking-label);
+  line-height: var(--lh-tight);
+}
+.tp-clock__value {
+  color: var(--c-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-tight);
+  overflow-wrap: anywhere;
+}
+.tp-clock--gone .tp-clock__label { color: var(--c-text-faint); }
+.tp-clock__value--gone {
+  color: var(--c-text-faint);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+}
+.tp-ratio {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+}
+.tp-ratio__value {
+  color: var(--c-accent-strong);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xl);
+  line-height: var(--lh-tight);
+}
+.tp-hud[data-inside="true"] .tp-ratio__value {
+  color: var(--c-text-faint);
+  font-family: var(--font-ui);
+  font-size: var(--fs-lg);
+}
+.tp-ratio__note,
+.tp-tide__note {
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+}
+
+/* The tide and its gauge. */
+.tp-tide {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.tp-tide__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+}
+.tp-tide__value {
+  color: var(--c-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-md);
+}
+.tp-gauge {
+  display: grid;
+  gap: var(--sp-1);
+}
+.tp-gauge__track {
+  position: relative;
+  height: var(--sp-4);
+  border-radius: var(--r-round);
+  background: var(--c-raise);
+  overflow: hidden;
+}
+.tp-gauge__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--f) * 100%);
+  border-radius: var(--r-round);
+  background: var(--c-ok);
+}
+.tp-gauge[data-level="person"] .tp-gauge__fill { background: var(--c-accent); }
+.tp-gauge[data-level="steel"] .tp-gauge__fill { background: var(--c-danger); }
+.tp-gauge__mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--f) * 100%);
+  width: var(--focus-w);
+  background: var(--c-text);
+}
+.tp-gauge__legend {
+  position: relative;
+  height: calc(var(--fs-xs) * var(--lh-tight));
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-tight);
+}
+.tp-gauge__legend > span {
+  position: absolute;
+  left: calc(var(--f) * 100%);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* Inside the horizon: what is left. */
+.tp-countdown {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: var(--sp-4);
+  border: var(--rule-w) solid var(--c-danger);
+  border-radius: var(--r-2);
+  background: var(--c-danger-wash);
+}
+.tp-countdown__value {
+  color: var(--c-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xl);
+  line-height: var(--lh-tight);
+}
+
+/* The list of keys. */
+.tp-keys {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.tp-keys__row {
+  display: grid;
+  grid-template-columns: var(--label-w) minmax(0, 1fr);
+  gap: var(--sp-4);
+}
+.tp-keys dt {
+  color: var(--c-text);
+  font-family: var(--font-mono);
+}
+.tp-keys dd {
+  margin: 0;
+  color: var(--c-text-dim);
+}

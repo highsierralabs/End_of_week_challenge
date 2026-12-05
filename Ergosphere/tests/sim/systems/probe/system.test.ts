@@ -90,6 +90,31 @@ describe('clocks', () => {
     expect(numOf(snap, indexOfBody(snap, 'fast'), OFF_TAU) / 50).toBeCloseTo(0.8, 11);
     expect(numOf(snap, indexOfBody(snap, 'ship'), OFF_TAU)).toBeLessThan(50);
   });
+
+  it('a ship launched in the middle of a scene starts the distant clock with its own, and so does one launched again under the same id', () => {
+    const M = 10;
+    const h = kerrHole(M, 0);
+    const rM = 30;
+    const { pos, vel } = circularOrbitState(rM * M, h, 1);
+    const core = coreWith([hole(M)]);
+    run(core, 5000);
+    for (const start of [5000, 9000]) {
+      core.handle({ type: 'addBody', body: probe('ship', pos, vel) });
+      let snap = run(core, start);
+      expect(shipOf(snap).far).toBe(0);
+      expect(shipOf(snap).tau).toBe(0);
+      snap = run(core, start + 2000);
+      const ship = shipOf(snap);
+      expect(ship.t).toBeCloseTo(start + 2000, 9);
+      expect(ship.far).toBeCloseTo(2000, 9);
+      // The ratio of the two clocks is the clock rate on a circular orbit, sqrt(1 - 3M/r)
+      // (Bardeen, Press and Teukolsky 1972, eqs 2.12 and 2.16 at a = 0).
+      expect(ship.tau / ship.far / Math.sqrt(1 - 3 / rM)).toBeCloseTo(1, 10);
+      core.handle({ type: 'removeBody', id: 'ship' });
+      snap = run(core, start + 4000);
+      expect(probeExtraOf(snap.extras)?.ship ?? null).toBeNull();
+    }
+  });
 });
 
 describe('falling in', () => {
