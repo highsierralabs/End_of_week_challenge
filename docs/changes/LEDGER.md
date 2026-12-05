@@ -387,3 +387,4 @@
 | EOWC-FIX-20261205-197 | Mark the Ergosphere gzipped star file as binary. |
 | EOWC-FIX-20261205-198 | Close Ergosphere sheets on opening a scene, show New here once, calm the wave grid, make the merger countdown and chirp loudness agree with the panel, and keep tour captions true to the scene. |
 | EOWC-FIX-20261205-199 | Draw Ergosphere debris as see-through emission with a thin stream, start thrown stars outside their tidal radius, trim stray orbit lines, and mark invalid quantity input. |
+| EOWC-CHG-20261205-200 | Give Ergosphere gas per-particle time steps so a ring forms in about a minute and a half, and let several stars share the fluid. |

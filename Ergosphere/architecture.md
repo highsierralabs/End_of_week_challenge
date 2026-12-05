@@ -356,7 +356,7 @@ Every row appears in the notes panel in the visitor's words, attached to the fea
 | Law joins | Kerr-Schild against harmonic coordinates; pairwise PN | One dominant hole, or weak fields |
 | Close pairs | PN series near the last orbits | Separation of many `M` |
 | Merger | Closed-form waveform; fitted remnant; picture of the last orbits is illustrative | Never exact: numerical relativity is the truth here |
-| Fluid | Newtonian forces on exact geodesics; resolution of 16k particles; splats lensed by a first-image formula; cooling either complete (default) or absent, nothing between | Gas far slower than light relative to itself |
+| Fluid | Newtonian forces on exact geodesics; resolution of 16k particles shared between the stars being eaten; per-particle power-of-two time steps (the ring forms somewhat later in gas time than with one global step, cause not found); splats lensed by a first-image formula; cooling either complete (default) or absent, nothing between | Gas far slower than light relative to itself |
 | Fluid and bodies | Gas pulls on bodies only as one mass at its centre of mass; radiation exerts no force | Star intact or far away |
 | Waves | Quadrupole only; no memory, no higher modes | Slow sources |
 | Sound | Pitch shifted into hearing when the true frequency is not audible, by a factor shown | Stellar-mass mergers play at true pitch |

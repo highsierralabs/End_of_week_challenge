@@ -16,6 +16,8 @@ import { type Body } from '../contracts/scene';
 import { R_SUN_M, SIM_LENGTH_M } from '../contracts/units';
 import { type Gfx } from '../gfx/index';
 import { createSphState, sampleStar, smoothingLengthStep, sphAccelerations, sphTimeStep, type ParticleSet } from '../physics/tidal/index';
+import { blockSplitLog2, blockStep, blockWakeEnd } from './blocks';
+import { BLOCK_SELF_TEST } from './blocks.glsl';
 import { sphExternalAccel } from './external';
 import { createFluid, type FluidDump } from './fluid';
 import { snapshotOf } from './snapshot';
@@ -48,6 +50,8 @@ export const FLUID_SELF_TEST_TOLERANCE = {
   step: 1e-3,
   potential: 1e-5,
   external: 2e-5,
+  /** Rev 4: a block tick with everyone kicked against a global substep (sums in another order). */
+  block: 2e-5,
 } as const;
 
 const SUN_RADIUS = R_SUN_M / SIM_LENGTH_M;
@@ -219,6 +223,77 @@ export async function runFluidSelfTest(gfx: Gfx, count = 2048): Promise<FluidSel
     const keep = new Set(['du/dt, over surface gravity times the star\'s speed', 'acceleration, over surface gravity']);
     rows.push(...compare(dump, pool.count, pool.particleMass / scale.massUnit, scale.G, 1, 'shock heat radiated', 0).rows.filter((r) => [...keep].some((k) => r.name.endsWith(k))));
     fluid.dispose();
+  }
+
+  // Case 4 (Rev 4): one tick of the per-particle steps with every particle kicked (the first tick
+  // of a block) against one global substep of the same length: the active list, the split sums,
+  // the gathers and the kick must give the global passes' answer, to the rounding of summing in
+  // another order.
+  {
+    const empty = snapshotOf(0, []);
+    const spec = { id: 'star', anchorId: 'none', polytrope: 1.5 as const, mass: 1, radius: SUN_RADIUS, pos: [0, 0, 0] as [number, number, number], vel: [0, 0, 0] as [number, number, number], temperature: null, count };
+    const global = createFluid(gfx, { fluidParticles: count }, { condenseCores: false, blockSteps: false });
+    const blocks = createFluid(gfx, { fluidParticles: count }, { condenseCores: false, blockSteps: true });
+    global.resolve(spec, set);
+    blocks.resolve(spec, set);
+    global.substepExact(empty, 0);
+    blocks.substepExact(empty, 0);
+    const before = await global.debugRead();
+    const scale = global.scale;
+    if (!before || !scale) throw new Error('The fluid self-test could not read its particles back.');
+    let stable = Infinity;
+    for (let i = 0; i < count; i++) if (before.pos[4 * i + 3]! > 0) stable = Math.min(stable, before.aux[4 * i]!);
+    // A power of two in texture time, as every block step is.
+    const tick = 2 ** Math.floor(Math.log2(0.5 * stable)) * scale.unit;
+    global.substepExact(empty, tick);
+    const done = blocks.blockTickExact(empty, tick);
+    const a = await global.debugRead();
+    const b = await blocks.debugRead();
+    if (!a || !b || !done) throw new Error('The fluid self-test could not run a block tick.');
+    // The star's speed sqrt(G M / R) in c, with R the unit of texture length.
+    const speed = Math.sqrt(count * (global.pools()[0]?.particleMass ?? 0) / scale.unit);
+    let worstPos = 0;
+    let worstVel = 0;
+    let worstEnergy = 0;
+    let uMax = 0;
+    for (let i = 0; i < count; i++) uMax = Math.max(uMax, Math.abs(a.vel[4 * i + 3]!));
+    for (let i = 0; i < count; i++) {
+      for (let c = 0; c < 3; c++) {
+        worstPos = Math.max(worstPos, Math.abs(b.pos[4 * i + c]! - a.pos[4 * i + c]!));
+        worstVel = Math.max(worstVel, Math.abs(b.vel[4 * i + c]! - a.vel[4 * i + c]!) / speed);
+      }
+      worstEnergy = Math.max(worstEnergy, Math.abs(b.vel[4 * i + 3]! - a.vel[4 * i + 3]!) / uMax);
+    }
+    const t = FLUID_SELF_TEST_TOLERANCE;
+    rows.push({ name: 'block tick against a global substep: position, over the star\'s radius', worst: worstPos, tolerance: t.block, pass: worstPos <= t.block });
+    rows.push({ name: 'block tick against a global substep: velocity, over the star\'s speed', worst: worstVel, tolerance: t.block, pass: worstVel <= t.block });
+    rows.push({ name: 'block tick against a global substep: internal energy, over its largest', worst: worstEnergy, tolerance: t.block, pass: worstEnergy <= t.block });
+    global.dispose();
+    blocks.dispose();
+  }
+
+  // Case 5 (Rev 4): the GLSL twins of blockStep, blockWakeEnd and blockSplitLog2 against blocks.ts, exactly.
+  {
+    const cases: number[][] = [];
+    for (const dtCrit of [1e-6, 0.3, 0.9, 1.7, 40]) {
+      for (const previous of [0.125, 1, 8]) {
+        for (const at of [0, 0.25, 3, 6.5]) {
+          for (const limit of [0.5, 1e30]) cases.push([dtCrit, previous, at, 1 / 64, 16, limit, 0, 8, 0.25, [16384, 9000, 2000, 1, 0][cases.length % 5]!]);
+        }
+      }
+    }
+    const inputs = new Float32Array(12 * cases.length);
+    cases.forEach((c, k) => inputs.set([c[0]!, c[1]!, c[2]!, c[3]!, c[4]!, c[5]!, c[6]!, c[7]!, c[8]!, c[9]!, 0, 0], 12 * k));
+    const out = await gfx.runSelfTest('sph block steps', BLOCK_SELF_TEST, inputs, { texelsIn: 3 });
+    let wrong = 0;
+    cases.forEach((c, k) => {
+      const f = Math.fround;
+      const step = blockStep(f(c[0]!), f(c[1]!), f(c[2]!), f(c[3]!), f(c[4]!), f(c[5]!));
+      const wake = blockWakeEnd(f(c[6]!), f(c[7]!), f(c[2]!), f(c[8]!));
+      const split = blockSplitLog2(c[9]!, 16384);
+      if (out[4 * k] !== step || out[4 * k + 1] !== wake || out[4 * k + 2] !== split) wrong++;
+    });
+    rows.push({ name: 'block steps: blockStep, blockWakeEnd and blockSplitLog2 against blocks.ts (cases that differ)', worst: wrong, tolerance: 0, pass: wrong === 0 });
   }
 
   return { pass: rows.every((r) => r.pass), particles: count, rows };

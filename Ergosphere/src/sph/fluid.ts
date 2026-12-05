@@ -23,12 +23,16 @@ import { SPH_ALPHA, SPH_BETA, fallbackFromParticles, tidalRadius, type FallbackC
 import { SPH_KERNEL_CHUNK } from '../physics/tidal/sph.glsl';
 import { type TdePoolReport } from '../sim/systems/tde/protocol';
 import { createBandPass, drawBands, tilesOf as bandsFor, type BandPass } from './bands';
+import { BLOCK_FLOOR_MARGIN, BLOCK_LEVELS, BLOCK_SAFETY, BLOCK_SPLIT_SPREAD, activeByLevel, createBlockClock, pow2Floor, type BlockTick } from './blocks';
+import {
+  BLOCK_COUNT_FRAG, BLOCK_DENSITY_GATHER_FRAG, BLOCK_DENSITY_PART_FRAG, BLOCK_DRIFT_FRAG, BLOCK_FORCE_PART_FRAG, BLOCK_INIT_FRAG, BLOCK_KICK_FRAG, BLOCK_LIST_FRAG, BLOCK_PREFIX_FRAG, BLOCK_STEP_FRAG, BLOCK_WAKE_FRAG,
+} from './blocks.glsl';
 import { type FluidBody, type FluidField, type FluidHole } from './external';
-import { allocateRange, fluidLayout, fluidScale, packPool, type FluidLayout, type FluidScale, type PoolRange } from './layout';
+import { POOL_MIN_PARTICLES, allocateRange, fluidLayout, fluidScale, packPool, type FluidLayout, type FluidScale, type PoolRange } from './layout';
 import { createRemovalMask, type MaskUse } from './mask';
 import { createSlotTable } from './slots';
 import {
-  SPH_DEAD_BODY_BASE, SPH_DEBUG_FRAG, SPH_DEBUG_VERT, SPH_DENSITY_FRAG, SPH_DRIFT_FRAG, SPH_FORCE_FRAG, SPH_MAX_BODIES, SPH_MAX_POOLS, SPH_SEED_FRAG,
+  DEAD_EMPTY, SPH_DEAD_BODY_BASE, SPH_DEBUG_FRAG, SPH_DEBUG_VERT, SPH_DENSITY_FRAG, SPH_DRIFT_FRAG, SPH_FORCE_FRAG, SPH_MAX_BODIES, SPH_MAX_POOLS, SPH_SEED_FRAG,
 } from './passes.glsl';
 import { createPoolSums, createReduceScratch, massRadius, reducePools, type PoolSums, type ReduceInput, type ReducePool } from './reduce';
 
@@ -97,6 +101,24 @@ export const FLUID_ALL_PAIRS_MAX = 16384;
 /** The measured cost of the two heavy passes at 16,384 particles on the development GPU (ms), the first guess before anything is timed. */
 const GUESS_DENSITY_MS = 2.3;
 const GUESS_FORCE_MS = 3.1;
+/**
+ * Per-particle steps (Rev 4) are used while one global substep of the whole pool costs less than
+ * this (ms): on a slow GPU (the phone tier on SwiftShader) a tick that kicks everyone would have to
+ * be spread over frames, which the global passes can do and the block passes do not.
+ */
+export const BLOCK_MAX_FULL_MS = 80;
+/** No more ticks than this in one frame. */
+const MAX_TICKS_PER_FRAME = 256;
+/** No more ticks than this on one reading of the stable steps: the gas waits for a readback rather than run on a stale finest tick. */
+const MAX_STALE_TICKS = 256;
+/** The first guess of what a tick costs besides its share of the heavy work (ms): nine small passes. Corrected by the GPU timer where there is one. */
+const TICK_OVERHEAD_MS = 0.12;
+/** The heavy work of a tick relative to a global substep's for the same particles: the split sums, the gathers and the wake test. */
+const TICK_WORK_FACTOR = 1.4;
+/** The measured cost of the ticks may correct the estimate down by at most this factor... */
+const COST_RATIO_MIN = 0.25;
+/** ...and the uncorrected estimate of one frame's ticks may exceed the frame's budget by at most this factor. */
+const TICK_RAW_LIMIT = 2;
 
 export interface FluidOptions {
   /** Artificial viscosity strengths. Defaults: the reference's (1 and 2). */
@@ -111,6 +133,12 @@ export interface FluidOptions {
    * 0 the efficient-cooling limit (T21's `shockHeating`). Default 1; `setShockHeating` changes it.
    */
   readonly shockHeating?: number;
+  /**
+   * Rev 4: per-particle (block, power-of-two) time steps, so that only the particles that need
+   * small steps take them (blocks.ts). Default true; false keeps one global step for all, as
+   * before Rev 4 (the comparison checks run both).
+   */
+  readonly blockSteps?: boolean;
 }
 
 /** What `resolve` answers. */
@@ -231,6 +259,19 @@ export interface FluidStats {
   readonly ring: RingShape | null;
   /** For checks: the particle that set the last stable step: distance from its pool's hole (sim), smoothing length (sim), speed (c), specific internal energy (c^2), signal speed (c). */
   readonly stepSetBy: { readonly r: number; readonly h: number; readonly speed: number; readonly u: number; readonly vsig: number } | null;
+  /**
+   * For checks (Rev 4): the live particles' stable steps at the last readback, as counts per
+   * power of two above the smallest (`counts[k]`: steps in [2^k, 2^(k+1)) times `min`); `min` in
+   * sim time. `work` is the sum over particles of min / step: the share of a global step's force
+   * evaluations that per-particle steps would need.
+   */
+  readonly steps: { readonly min: number; readonly counts: readonly number[]; readonly work: number } | null;
+  /**
+   * Rev 4, the per-particle steps: whether they are in use, the finest tick and the block's
+   * length (sim time), ticks in the last frame and since creation, the estimated particles a tick
+   * of each level kicks (from the last readback), and the measured over estimated cost of a tick.
+   */
+  readonly blocks: { readonly on: boolean; readonly wanted: number; readonly tick: number; readonly top: number; readonly ticksLastFrame: number; readonly ticks: number; readonly activeByLevel: readonly number[]; readonly costRatio: number; readonly passMs: Readonly<Record<string, number>> | null } | null;
 }
 
 /** Every texture of the fluid, read back for a check. `used` is the position and smoothing length the density and force sums were taken at. */
@@ -296,6 +337,12 @@ export interface Fluid {
   refresh(): Promise<void>;
   /** For checks: one substep of exactly `dt` sim time (0: forces only), whatever the stable step is. */
   substepExact(snapshot: SimSnapshot, dt: number): void;
+  /**
+   * For checks (Rev 4): start a block of per-particle steps whose finest tick is `dt` (sim time,
+   * rounded down to a power of two in texture time) and run its first tick, which kicks every
+   * particle. False where the fluid has no per-particle steps.
+   */
+  blockTickExact(snapshot: SimSnapshot, dt: number): boolean;
   /** For checks: drag on every particle, in units of 1 / texture time; 0 is off. Not physics. */
   setDamping(perTime: number): void;
   /** The last readback, for checks that compare the GPU with the reference. Do not keep it. */
@@ -314,9 +361,12 @@ interface Pool {
   readonly bodyId: string;
   readonly slot: number;
   readonly first: number;
-  readonly count: number;
-  readonly particleMass: number;
-  readonly particleMassSim: number;
+  /** Texels and the mass of one particle: halved and doubled when the pool makes room for another (Rev 4, `halve`). */
+  count: number;
+  particleMass: number;
+  particleMassSim: number;
+  /** When set, the pool is to be halved to this many texels at the next exact readback, to make room. */
+  halveTo: number;
   readonly initialMass: number;
   readonly anchorId: string;
   readonly bodyMass: number;
@@ -377,6 +427,7 @@ interface Work {
 const newWork = (dt: number, forces: boolean): Work => ({ dt, forces, phase: 0, density: createBandPass(), force: createBandPass(), mask: null });
 
 const UNAVAILABLE = 'This device cannot draw into 32-bit float textures, so gas cannot be simulated here: a star that would be pulled apart stays a point.';
+const NO_ROOM = `The gas already being simulated fills every place for it (at most ${SPH_MAX_POOLS} stars or clouds at once), so this star flies on as a point and is not pulled apart.`;
 
 /**
  * Make the fluid for a graphics kit. `budget.fluidParticles` is the size of the particle pool
@@ -394,11 +445,26 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
   const texels = layout.capacity;
   const tilesOf = (ms: number): number => bandsFor(ms, layout.height);
 
+  // For checks in the real app (Rev 4): `globalThis.ergosphereFluidBlockSteps = false` before the
+  // fluid is made runs it with one global step, as before Rev 4.
+  const blockSteps = options.blockSteps ?? (globalThis as { ergosphereFluidBlockSteps?: boolean }).ergosphereFluidBlockSteps !== false;
+
   // GPU resources, made on first use.
   let programs: { drift: Program; density: Program; force: Program; seed: Program; debug: Program } | null = null;
   let particles: DoubleTarget | null = null;
   let predicted: Target | null = null;
   let density: DoubleTarget | null = null;
+  // Rev 4, the per-particle steps: the passes, the kick state (v0 and u0 at the start of each
+  // particle's step; its start, step, the step its drift used, the time it was woken), the row
+  // counts and offsets of the active list, the list, and the split sums.
+  let blockPrograms: { drift: Program; count: Program; prefix: Program; list: Program; densPart: Program; densGather: Program; forcePart: Program; kick: Program; step: Program; wake: Program; init: Program } | null = null;
+  let kick: DoubleTarget | null = null;
+  let rowCount: Target | null = null;
+  let rowPrefix: Target | null = null;
+  let activeList: Target | null = null;
+  let wakerList: Target | null = null;
+  let densParts: Target | null = null;
+  let forceParts: Target | null = null;
   let seedPos: DataTexture | null = null;
   let seedVel: DataTexture | null = null;
   let infoTex: DataTexture | null = null;
@@ -410,7 +476,11 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
   const removal = createRemovalMask(texels);
 
   const pools: (Pool | null)[] = new Array<Pool | null>(SPH_MAX_POOLS).fill(null);
-  const pending: { spec: SphPoolSpec; particles: ParticleSet; range: PoolRange; slot: number; at: number | null }[] = [];
+  /**
+   * Bodies to seed at the next step. One whose `range` is null waits for pools to be halved to make
+   * room (Rev 4); its particles are made when its range is known.
+   */
+  const pending: { spec: SphPoolSpec; particles: ParticleSet | null; make: ParticleSet | ((count: number) => ParticleSet); want: number; range: PoolRange | null; slot: number; at: number | null }[] = [];
   const outReports: TdePoolReport[] = [];
   const outRefusals: { bodyId: string; reason: string }[] = [];
   const scratch = createReduceScratch(texels);
@@ -453,6 +523,27 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
   const timedBands = { density: 0, force: 0 };
   const counters = { substeps: 0, lastFrame: 0, readbacks: 0, dropped: 0, lostMass: 0, restores: 0, particles: 0 };
 
+  // Rev 4, the per-particle steps (blocks.ts). Times of the clock are texture times.
+  const clock = createBlockClock();
+  /** True when the block clock must start again before the next tick: the gas was seeded, freed, restored, or evaluated in place. */
+  let blockRestart = true;
+  /** Whether the ticks run for the present gas (decided when its cost is known; see BLOCK_MAX_FULL_MS). */
+  let blockOn = false;
+  /** The finest tick the last readback asks for (texture time; 0 before one). */
+  let floorWanted = 0;
+  let ticksOnThisFloor = 0;
+  /** Particles a tick of each level kicks, cumulative (blocks.ts, activeByLevel), estimated at the last readback. */
+  let activeLevels: number[] = new Array<number>(BLOCK_LEVELS + 1).fill(texels);
+  const stableScratch = new Float64Array(texels);
+  /** Measured over estimated GPU cost of the ticks, where the GPU has timers. */
+  let costRatio = 1;
+  let estimatedTickMs = 0;
+  const blockCounters = { ticks: 0, lastFrame: 0 };
+  /** Texels in use: one past the last texel of any pool. */
+  let usedTexels = 0;
+  /** True while a pool waits to be halved for a new star (resolve): stepping stops until an exact readback. */
+  let roomWanted = false;
+
   // The heavy bodies of the substep being drawn, and the uniform arrays they are packed into.
   // A slot keeps the body that left it until a later readback is counted (slots.ts).
   const holeTable = createSlotTable<FluidHole>(MAX_HOLES);
@@ -468,6 +559,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
   const uPoolMass = new Float32Array(SPH_MAX_POOLS);
   const uPoolGeodesic = new Int32Array(SPH_MAX_POOLS);
   const uShift = new Float32Array(3);
+  const uViscosity = new Float32Array(3);
   const uniforms: Record<string, UniformValue> = {};
 
   const livePools = (): Pool[] => pools.filter((p): p is Pool => p !== null);
@@ -495,16 +587,42 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     maskTex = gfx.dataTexture({ ...size, data: removal.data });
     removal.uploaded();
     debugPoints = gfx.points({ a_index: { data: new Float32Array(texels), size: 1 } });
+    if (blockSteps) {
+      const bd = { ...defines, SPH_H: layout.height };
+      blockPrograms = {
+        drift: gfx.program(FULLSCREEN_VERT, BLOCK_DRIFT_FRAG, { name: 'sph block drift', defines: bd }),
+        count: gfx.program(FULLSCREEN_VERT, BLOCK_COUNT_FRAG, { name: 'sph block count', defines: bd }),
+        prefix: gfx.program(FULLSCREEN_VERT, BLOCK_PREFIX_FRAG, { name: 'sph block prefix', defines: bd }),
+        list: gfx.program(FULLSCREEN_VERT, BLOCK_LIST_FRAG, { name: 'sph block list', defines: bd }),
+        densPart: gfx.program(FULLSCREEN_VERT, BLOCK_DENSITY_PART_FRAG, { name: 'sph block density sums', defines: bd }),
+        densGather: gfx.program(FULLSCREEN_VERT, BLOCK_DENSITY_GATHER_FRAG, { name: 'sph block density', defines: bd }),
+        forcePart: gfx.program(FULLSCREEN_VERT, BLOCK_FORCE_PART_FRAG, { name: 'sph block force sums', defines: bd }),
+        kick: gfx.program(FULLSCREEN_VERT, BLOCK_KICK_FRAG, { name: 'sph block kick', defines: bd }),
+        step: gfx.program(FULLSCREEN_VERT, BLOCK_STEP_FRAG, { name: 'sph block step', defines: bd }),
+        wake: gfx.program(FULLSCREEN_VERT, BLOCK_WAKE_FRAG, { name: 'sph block wake', defines: bd }),
+        init: gfx.program(FULLSCREEN_VERT, BLOCK_INIT_FRAG, { name: 'sph block init', defines: bd }),
+      };
+      kick = gfx.doubleTarget({ ...size, count: 2 });
+      rowCount = gfx.target({ width: layout.height, height: 1, format: 'rgba32f' });
+      rowPrefix = gfx.target({ width: layout.height, height: 1, format: 'rgba32f' });
+      activeList = gfx.target({ ...size, count: 1 });
+      wakerList = gfx.target({ ...size, count: 1 });
+      const spread = { ...size, height: BLOCK_SPLIT_SPREAD * layout.height };
+      densParts = gfx.target({ ...spread, count: 2 });
+      forceParts = gfx.target({ ...spread, count: 4 });
+    }
   }
 
   function packPools(): void {
     uPoolRange.fill(0);
     uPoolMass.fill(0);
+    usedTexels = 0;
     for (const p of pools) {
       if (!p) continue;
       uPoolRange[2 * p.slot] = p.first;
       uPoolRange[2 * p.slot + 1] = p.first + p.count;
       uPoolMass[p.slot] = p.particleMass;
+      usedTexels = Math.max(usedTexels, p.first + p.count);
     }
   }
 
@@ -794,6 +912,164 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     finishSubstep(w);
   }
 
+  /** Rev 4: start a block at the present moment: every particle starts a step of the finest tick with its present velocity and energy. */
+  function runBlockInit(floor: number): void {
+    const bp = blockPrograms!;
+    gfx.state();
+    gfx.pass(bp.init, kick!.write, { u_vel: particles!.read.textures[1]!, u_floorNext: floor });
+    kick!.swap();
+    clock.start(floor);
+    ticksOnThisFloor = 0;
+    blockRestart = false;
+  }
+
+  /**
+   * For checks: with `globalThis.ergosphereFluidProfile` true, each pass of a tick is timed on its
+   * own (GPU timer) instead of the whole frame's ticks, and `stats.blocks.passMs` shows the means.
+   */
+  const profiling = (): boolean => (globalThis as { ergosphereFluidProfile?: boolean }).ergosphereFluidProfile === true;
+  const PASS_NAMES = ['drift', 'count', 'prefix', 'list', 'density sums', 'density', 'force sums', 'kick', 'step', 'wakers', 'wake'] as const;
+  function timed(name: string, draw: () => void): void {
+    if (!profiling()) {
+      draw();
+      return;
+    }
+    gfx.timers.begin(`sph block ${name}`);
+    draw();
+    gfx.timers.end();
+  }
+
+  /** Bands for a heavy split pass expected to take `ms`. */
+  const splitBands = (ms: number): number => tilesOf(ms);
+
+  /**
+   * Rev 4: one tick of the per-particle steps, whole (blocks.glsl.ts, passes 1 to 9). `gather` has
+   * been called for the tick's end. `estimateMs` is the expected cost of its heavy work.
+   */
+  function runTick(t: BlockTick, estimateMs: number): void {
+    const bp = blockPrograms!;
+    const s = scale!;
+    const pr = particles!;
+    const kr = kick!;
+    setCommon();
+    if (removal.dirty) {
+      maskTex!.update(removal.data);
+      removal.uploaded();
+    }
+    const mask = removal.beginDrift();
+    // 1. drift
+    uniforms.u_pos = pr.read.textures[0]!;
+    uniforms.u_vel = pr.read.textures[1]!;
+    uniforms.u_acc = pr.read.textures[2]!;
+    uniforms.u_aux = pr.read.textures[3]!;
+    uniforms.u_kick0 = kr.read.textures[0]!;
+    uniforms.u_kick1 = kr.read.textures[1]!;
+    uniforms.u_mask = maskTex!.texture;
+    uniforms.u_dt = t.dt;
+    uniforms.u_start = t.start;
+    uniforms.u_shift = uShift;
+    uniforms.u_useMask = mask.apply ? 1 : 0;
+    gfx.state();
+    timed("drift", () => gfx.pass(bp.drift, predicted!, uniforms));
+    // 2 to 4: the active list. One uniform record serves every pass: no allocation per tick.
+    const u = uniforms;
+    const pos = predicted!.textures[0]!;
+    const vstar = predicted!.textures[1]!;
+    u.u_pos = pos;
+    u.u_end = t.end;
+    u.u_mode = 0;
+    timed("count", () => gfx.pass(bp.count, rowCount!, u));
+    u.u_count = rowCount!.textures[0]!;
+    timed("prefix", () => gfx.pass(bp.prefix, rowPrefix!, u));
+    u.u_prefix = rowPrefix!.textures[0]!;
+    timed("list", () => gfx.pass(bp.list, activeList!, u));
+    // 5, 6: density.
+    const list = activeList!.textures[0]!;
+    const share = densityMs / Math.max(1e-6, densityMs + forceMs);
+    u.u_vstar = vstar;
+    u.u_list = list;
+    u.u_used = usedTexels;
+    gfx.bind(densParts!);
+    gfx.uniforms(bp.densPart, u);
+    timed("density sums", () => gfx.drawTiled(splitBands(estimateMs * share), () => gfx.drawFullscreen()));
+    const d = density!;
+    u.u_info = infoTex!.texture;
+    u.u_sums = densParts!.textures[0]!;
+    u.u_curl = densParts!.textures[1]!;
+    u.u_state0 = d.read.textures[0]!;
+    u.u_coef0 = d.read.textures[1]!;
+    u.u_dens0 = d.read.textures[2]!;
+    timed("density", () => gfx.pass(bp.densGather, d.write, u));
+    // 7, 8: forces and the kick.
+    u.u_G = s.G;
+    uViscosity[0] = alpha;
+    uViscosity[1] = beta;
+    uViscosity[2] = damping;
+    u.u_viscosity = uViscosity;
+    u.u_shockHeat = shockHeating;
+    u.u_poolGeodesic = uPoolGeodesic;
+    u.u_accMax = 1e12;
+    u.u_coef = d.write.textures[1]!;
+    gfx.bind(forceParts!);
+    gfx.uniforms(bp.forcePart, u);
+    timed("force sums", () => gfx.drawTiled(splitBands(estimateMs * (1 - share)), () => gfx.drawFullscreen()));
+    u.u_vhalf = predicted!.textures[2]!;
+    u.u_dens = d.write.textures[2]!;
+    u.u_hydro = forceParts!.textures[0]!;
+    u.u_grav = forceParts!.textures[1]!;
+    u.u_extra = forceParts!.textures[2]!;
+    u.u_contact = forceParts!.textures[3]!;
+    timed("kick", () => gfx.pass(bp.kick, pr.write, u));
+    // 9: the next steps, and the wakes.
+    u.u_pos = pr.write.textures[0]!;
+    u.u_vel = pr.write.textures[1]!;
+    u.u_aux = pr.write.textures[3]!;
+    u.u_floorNext = t.floorNext;
+    u.u_top = t.top;
+    u.u_rebase = t.full ? t.end : 0;
+    timed("step", () => gfx.pass(bp.step, kr.write, u));
+    kr.swap();
+    // 10: the wakers listed, and their long-stepped neighbours woken. Nobody waits at the end of a block.
+    if (!t.full) {
+      u.u_mode = 1;
+      u.u_kicked = t.end;
+      u.u_kick1 = kr.read.textures[1]!;
+      gfx.pass(bp.count, rowCount!, u);
+      gfx.pass(bp.prefix, rowPrefix!, u);
+      timed('wakers', () => gfx.pass(bp.list, wakerList!, u));
+      u.u_kick0 = kr.read.textures[0]!;
+      u.u_wakers = wakerList!.textures[0]!;
+      timed('wake', () => gfx.pass(bp.wake, kr.write, u));
+      kr.swap();
+    }
+    d.swap();
+    pr.swap();
+    gathered = false;
+    removal.finish(mask);
+    uShift.fill(0);
+    forcesCurrent = true;
+    time += t.dt * s.unit;
+    counters.substeps++;
+    counters.lastFrame++;
+    blockCounters.ticks++;
+    blockCounters.lastFrame++;
+    substepsSinceReadback++;
+    ticksOnThisFloor++;
+    dtLast = t.dt;
+    clock.commit(t);
+    updateTextures();
+  }
+
+  /** The expected GPU cost of a tick of `level` (ms): its share of the heavy work, and the small passes. */
+  function tickCostMs(level: number): number {
+    const kicked = activeLevels[Math.min(level, activeLevels.length - 1)] ?? texels;
+    // From the development GPU's measured cost of the passes, not from `densityMs`: that follows a
+    // few timings of the global passes when gas is seeded, which can include a shader's first use
+    // (seen at 18 to 24 ms against 2.5). The GPU timer of the ticks corrects it (costRatio).
+    const full = (GUESS_DENSITY_MS + GUESS_FORCE_MS) * (texels / 16384) ** 2;
+    return costRatio * (TICK_OVERHEAD_MS + TICK_WORK_FACTOR * full * (kicked / texels));
+  }
+
   /** Wait for the GPU: one texel read. Only for the one-off calibration. */
   function sync(): void {
     const gl = gfx.gl;
@@ -802,10 +1078,12 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
   }
 
   function seed(snapshot: SimSnapshot): void {
-    if (pending.length === 0) return;
+    const ready = pending.filter((q) => q.range !== null && q.particles !== null);
+    if (ready.length === 0) return;
+    for (const q of ready) pending.splice(pending.indexOf(q), 1);
     build();
     const first = !anyPool();
-    for (const q of pending.splice(0)) {
+    for (const q of ready as { spec: SphPoolSpec; particles: ParticleSet; range: PoolRange; slot: number; at: number | null }[]) {
       const spec = q.spec;
       if (!scale) scale = fluidScale(spec.mass, spec.radius);
       const at = q.at !== null && Number.isFinite(q.at) ? q.at : snapshot.t;
@@ -828,7 +1106,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       const placed: SphPoolSpec = lag === 0 ? spec : { ...spec, pos: [spec.pos[0] + spec.vel[0] * lag, spec.pos[1] + spec.vel[1] * lag, spec.pos[2] + spec.vel[2] * lag] };
       const packed = packPool(placed, q.particles, q.range, q.slot, scale, anchor, seedPosData, seedVelData, infoData);
       const pool: Pool = {
-        id: spec.id, bodyId: spec.id, slot: q.slot, first: q.range.first, count: q.range.count, particleMass: packed.particleMass, particleMassSim: packed.particleMassSim,
+        id: spec.id, bodyId: spec.id, slot: q.slot, first: q.range.first, count: q.range.count, particleMass: packed.particleMass, particleMassSim: packed.particleMassSim, halveTo: 0,
         initialMass: spec.mass, anchorId: spec.anchorId, bodyMass: spec.mass, bodyRadius: spec.radius, cloud: spec.polytrope === null, seq: seq++,
         sums: createPoolSums(MAX_HOLES, SPH_MAX_BODIES), seen: false, seenAt: time,
         com: [(spec.pos[0] - anchor[0]) / scale.unit, (spec.pos[1] - anchor[1]) / scale.unit, (spec.pos[2] - anchor[2]) / scale.unit],
@@ -854,9 +1132,11 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     settleLeft = SETTLE_ITERATIONS;
     needForces = true;
     forcesCurrent = false;
+    blockRestart = true;
     // The stable step read so far knows nothing of the new gas: wait for one that does.
     dtStable = 0;
     dtLast = 0;
+    floorWanted = 0;
     updateTextures();
   }
 
@@ -897,7 +1177,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     const number = holeTable.requested();
     bodyTable.requested();
     const deaths: FluidField = { holes: holeTable.attribution().slice(), bodies: bodyTable.attribution().slice() };
-    const at = { current: forcesCurrent, epoch, time, anchor: [anchor[0], anchor[1], anchor[2]] as [number, number, number], field: deaths, list: livePools(), reduce: reducePoolList() };
+    const at = { current: forcesCurrent, epoch, time, substeps: counters.substeps, anchor: [anchor[0], anchor[1], anchor[2]] as [number, number, number], field: deaths, list: livePools(), reduce: reducePoolList() };
     const src = particles.read;
     Promise.all([gfx.readFloatsAsync(src, undefined, 0), gfx.readFloatsAsync(src, undefined, 1), gfx.readFloatsAsync(src, undefined, 3)]).then(
       ([pos, vel, aux]) => {
@@ -908,6 +1188,9 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
           digest({ pos: pos!, vel: vel!, aux: aux! }, at.time, at.anchor, at.field, at.list, at.reduce);
           holeTable.counted(number);
           bodyTable.counted(number);
+          // Pools to halve for a new star (Rev 4) need the particles exactly as they are now: a
+          // readback taken with no substep finished since.
+          if (roomWanted && at.substeps === counters.substeps && at.epoch === epoch && !gfx.lost) halvePools({ pos: pos!, vel: vel!, aux: aux! });
         }
         flushWaiters();
       },
@@ -999,6 +1282,13 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     if (Number.isFinite(dt) && dt > 0) {
       dtStable = dt;
       substepsOnThisStep = 0;
+      // Rev 4: the finest tick the per-particle steps need now, and how many particles a tick of
+      // each level is expected to kick (for the frame's budget).
+      floorWanted = pow2Floor(BLOCK_FLOOR_MARGIN * BLOCK_SAFETY * dt);
+      ticksOnThisFloor = 0;
+      for (let i = 0; i < texels; i++) stableScratch[i] = input.pos[4 * i + 3]! > 0 ? input.aux[4 * i]! : NaN;
+      const base = clock.idle ? floorWanted : Math.min(floorWanted, clock.tick);
+      activeLevels = activeByLevel(stableScratch, (i) => stableScratch[i]! > 0, base, BLOCK_LEVELS);
     }
 
     for (let k = 0; k < list.length; k++) {
@@ -1101,11 +1391,128 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       lastInput = null;
       settleLeft = 0;
       needForces = false;
+      floorWanted = 0;
+      roomWanted = false;
+      clock.reset();
     } else {
       needForces = true;
       forcesCurrent = false;
     }
+    blockRestart = true;
     updateTextures();
+  }
+
+  /**
+   * Rev 4: make room for the stars waiting in `pending` by halving the pools marked `halveTo`,
+   * from a readback that shows the particles exactly as they are. A halved pool keeps every other
+   * live particle with twice the mass and a smoothing length 2^(1/3) longer (the same neighbour
+   * mass), so its mass is unchanged (one particle's mass is counted lost when the live count is
+   * odd); the forces are worked out again before the next step. Then the waiting stars get their texels.
+   */
+  function halvePools(input: ReduceInput): void {
+    if (!scale || !particles || !programs) return;
+    roomWanted = false;
+    const grow = Math.cbrt(2);
+    for (const p of livePools()) {
+      if (!(p.halveTo > 0)) continue;
+      const old = p.count;
+      const half = p.halveTo;
+      p.halveTo = 0;
+      const alive: number[] = [];
+      for (let i = p.first; i < p.first + old; i++) if (input.pos[4 * i + 3]! > 0) alive.push(i);
+      const keep = Math.min(half, Math.floor(alive.length / 2));
+      if (alive.length % 2 === 1) {
+        p.lost += p.particleMassSim;
+        counters.lostMass += p.particleMassSim;
+      }
+      const massSim = 2 * p.particleMassSim;
+      for (let k = 0; k < old; k++) {
+        const at = 4 * (p.first + k);
+        if (k < keep) {
+          const src = 4 * alive[2 * k]!;
+          seedPosData[at] = input.pos[src]!;
+          seedPosData[at + 1] = input.pos[src + 1]!;
+          seedPosData[at + 2] = input.pos[src + 2]!;
+          seedPosData[at + 3] = input.pos[src + 3]! * grow;
+          for (let c = 0; c < 4; c++) seedVelData[at + c] = input.vel[src + c]!;
+        } else {
+          seedPosData.fill(0, at, at + 3);
+          seedPosData[at + 3] = DEAD_EMPTY;
+          seedVelData.fill(0, at, at + 4);
+        }
+        if (k < half) {
+          infoData[at] = massSim;
+          infoData[at + 1] = p.slot;
+        }
+        scratch.seenAlive[p.first + k] = k < keep ? 1 : 0;
+      }
+      p.count = half;
+      p.particleMass *= 2;
+      p.particleMassSim = massSim;
+      seedPos!.update(seedPosData);
+      seedVel!.update(seedVelData);
+      infoTex!.update(infoData);
+      const src = particles.read;
+      gfx.state();
+      gfx.pass(programs.seed, particles.write, {
+        u_pos: src.textures[0]!, u_vel: src.textures[1]!, u_acc: src.textures[2]!, u_aux: src.textures[3]!,
+        u_seedPos: seedPos!.texture, u_seedVel: seedVel!.texture, u_seedRange: [p.first, p.first + old], u_clear: 0,
+      });
+      particles.swap();
+    }
+    // The waiting stars now get their texels and their particles.
+    for (const q of pending.slice()) {
+      if (q.range !== null) continue;
+      const taken = [...livePools().map((p) => ({ first: p.first, count: p.count })), ...pending.filter((o) => o.range !== null).map((o) => o.range!)];
+      const range = allocateRange(taken, texels, q.want);
+      const fixed = typeof q.make === 'function' ? null : q.make;
+      if (!range || (fixed && fixed.count > range.count)) {
+        pending.splice(pending.indexOf(q), 1);
+        outRefusals.push({ bodyId: q.spec.id, reason: NO_ROOM });
+        continue;
+      }
+      const made = fixed ?? (q.make as (count: number) => ParticleSet)(range.count);
+      q.particles = made;
+      q.range = { first: range.first, count: Math.min(range.count, made.count) };
+    }
+    packPools();
+    epoch++;
+    abandon();
+    settleLeft = Math.max(settleLeft, 2);
+    needForces = true;
+    forcesCurrent = false;
+    blockRestart = true;
+    dtStable = 0;
+    dtLast = 0;
+    floorWanted = 0;
+    updateTextures();
+  }
+
+  /**
+   * Which pools to halve so that a gap of `target` texels opens: the largest first, each only while
+   * it is larger than `target` and its half holds POOL_MIN_PARTICLES. Null when that cannot open one.
+   */
+  function planHalving(target: number): Map<Pool, number> | null {
+    const plan = new Map<Pool, number>();
+    const sizeOf = (p: Pool): number => plan.get(p) ?? (p.halveTo > 0 ? p.halveTo : p.count);
+    // Stars already waiting take their gaps first, then this one.
+    const wants = [...pending.filter((q) => q.range === null).map((q) => q.want), target];
+    const fits = (): boolean => {
+      const taken: PoolRange[] = [...livePools().map((p) => ({ first: p.first, count: sizeOf(p) })), ...pending.filter((q) => q.range !== null).map((q) => q.range!)];
+      for (const w of wants) {
+        const range = allocateRange(taken, texels, w);
+        if (!range || range.count < w) return false;
+        taken.push(range);
+      }
+      return true;
+    };
+    for (let round = 0; round < 4 * SPH_MAX_POOLS; round++) {
+      if (fits()) return plan;
+      const largest = livePools().filter((p) => sizeOf(p) > target && sizeOf(p) / 2 >= POOL_MIN_PARTICLES).sort((a, b) => sizeOf(b) - sizeOf(a))[0];
+      if (!largest) return null;
+      plan.set(largest, sizeOf(largest) / 2);
+    }
+    return null;
   }
 
   const view = (p: Pool): PoolView => {
@@ -1194,6 +1601,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       settleLeft = 1;
       needForces = true;
       forcesCurrent = false;
+      blockRestart = true;
       updateTextures();
     } else {
       for (const p of livePools()) {
@@ -1248,6 +1656,62 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
     return true;
   }
 
+  /** Raw (uncorrected) estimate of the ticks' GPU time per frame, a running mean, against which the timer is compared. */
+  let estimatedFrameMs = 0;
+
+  /**
+   * Rev 4: as many ticks of the per-particle steps as the budget holds, each whole, never past the
+   * simulation time `until`. Starts the block clock when it must (blockRestart).
+   */
+  function runTicks(snapshot: SimSnapshot, budget: { left: number; did: number }, until: number): void {
+    const s = scale!;
+    if (blockRestart) {
+      if (!(floorWanted > 0)) {
+        if (!readbackInFlight) requestReadback();
+        return;
+      }
+      runBlockInit(floorWanted);
+    }
+    // The GPU timer's view of the ticks of an earlier frame corrects the estimates.
+    if (gfx.timers.gpu) {
+      const measured = gfx.timers.last('sph ticks');
+      if (measured !== null && measured > 0 && estimatedFrameMs > 0.05) costRatio = Math.min(20, Math.max(COST_RATIO_MIN, costRatio + 0.2 * (measured / estimatedFrameMs - costRatio)));
+    }
+    let raw = 0;
+    const began = now();
+    const wall = budget.left;
+    if (!profiling()) gfx.timers.begin('sph ticks');
+    for (let n = 0; n < MAX_TICKS_PER_FRAME; n++) {
+      if (ticksOnThisFloor >= MAX_STALE_TICKS) {
+        if (!readbackInFlight) requestReadback();
+        break;
+      }
+      let t = clock.plan(floorWanted > 0 ? floorWanted : clock.tick);
+      if (time + t.dt * s.unit > until) {
+        // The gas may not pass `until` (the worker is held to it): a finer tick that fits, or wait
+        // for the next frame. Without this a gas on long steps stood still for good once the
+        // frame's advance became shorter than its finest tick (seen in tde-three-stars).
+        if (!clock.refine((until - time) / s.unit)) break;
+        t = clock.plan(floorWanted > 0 ? floorWanted : clock.tick);
+        if (time + t.dt * s.unit > until) break;
+      }
+      const cost = tickCostMs(t.level);
+      if (budget.did > 0 && budget.left < cost) break;
+      // Guards against a cost model gone wrong (the GPU must never get seconds of work in one
+      // frame, which the driver's watchdog answers by resetting the GPU): the uncorrected estimate
+      // and the CPU's own time for issuing the ticks may not pass the frame's budget either.
+      if (budget.did > 0 && (raw + cost / costRatio > TICK_RAW_LIMIT * wall || now() - began > wall)) break;
+      gather(snapshot, time + t.dt * s.unit);
+      runTick(t, cost);
+      budget.left -= cost;
+      budget.did++;
+      raw += cost / costRatio;
+    }
+    if (!profiling()) gfx.timers.end();
+    estimatedFrameMs += 0.2 * (raw - estimatedFrameMs);
+    estimatedTickMs = blockCounters.lastFrame > 0 ? raw / blockCounters.lastFrame : estimatedTickMs;
+  }
+
   const fluid: Fluid = {
     available,
     unavailableReason: available ? null : UNAVAILABLE,
@@ -1273,7 +1737,7 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
         return { accepted: false, count: 0, notice: UNAVAILABLE };
       }
       if (findPool(spec.id) || pending.some((q) => q.spec.id === spec.id)) return { accepted: false, count: 0, notice: null };
-      const taken = (): PoolRange[] => [...livePools().map((p) => ({ first: p.first, count: p.count })), ...pending.map((q) => q.range)];
+      const taken = (): PoolRange[] => [...livePools().map((p) => ({ first: p.first, count: p.count })), ...pending.filter((q) => q.range !== null).map((q) => q.range!)];
       const fixed = typeof set === 'function' ? null : set;
       const want = Math.max(1, Math.min(spec.count, fixed ? fixed.count : texels));
       let range = allocateRange(taken(), texels, want);
@@ -1289,24 +1753,38 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       const usedSlots = new Set<number>([...livePools().map((p) => p.slot), ...pending.map((q) => q.slot)]);
       let slot = -1;
       for (let k = 0; k < SPH_MAX_POOLS && slot < 0; k++) if (!usedSlots.has(k)) slot = k;
-      if (!range || slot < 0) {
-        const reason = 'Too much gas is already being simulated to turn another body into gas, so this one stays a point.';
-        outRefusals.push({ bodyId: spec.id, reason });
-        return { accepted: false, count: 0, notice: reason };
+      if (slot < 0) {
+        outRefusals.push({ bodyId: spec.id, reason: NO_ROOM });
+        return { accepted: false, count: 0, notice: NO_ROOM };
       }
-      if (fixed && fixed.count > range.count) {
-        const reason = 'There is not enough room left for this body\'s gas, so it stays a point.';
-        outRefusals.push({ bodyId: spec.id, reason });
-        return { accepted: false, count: 0, notice: reason };
+      // Rev 4: several stars share the pool. A newcomer is given at least an equal share (the pool
+      // over the bodies that would then be gas, as a power of two); when no gap holds that, the
+      // largest pools are halved at the next exact readback (halvePools) and it waits for them.
+      const share = Math.max(POOL_MIN_PARTICLES, pow2Floor(texels / (livePools().length + pending.length + 1)));
+      const target = Math.min(want, share);
+      if (!range || range.count < target) {
+        const plan = planHalving(target);
+        if (plan) {
+          for (const [p, half] of plan) p.halveTo = half;
+          roomWanted = true;
+          pending.push({ spec, particles: null, make: set, want: target, range: null, slot, at: at ?? null });
+          const notice = `To make room for this star, the gas already being simulated now uses fewer particles; this star is simulated with about ${target.toLocaleString('en-US')}.`;
+          return { accepted: true, count: target, notice };
+        }
+      }
+      if (!range || (fixed && fixed.count > range.count)) {
+        outRefusals.push({ bodyId: spec.id, reason: NO_ROOM });
+        return { accepted: false, count: 0, notice: NO_ROOM };
       }
       const made = fixed ?? (set as (count: number) => ParticleSet)(range.count);
       const count = Math.min(range.count, made.count);
-      pending.push({ spec, particles: made, range: { first: range.first, count }, slot, at: at ?? null });
+      pending.push({ spec, particles: made, make: set, want: count, range: { first: range.first, count }, slot, at: at ?? null });
       return { accepted: true, count, notice: count < spec.count ? `This body is simulated with ${count.toLocaleString('en-US')} gas particles, fewer than usual, because other gas is using the rest.` : null };
     },
 
     step(snapshot, wallBudgetMs, until = Infinity) {
       counters.lastFrame = 0;
+      blockCounters.lastFrame = 0;
       if (!available || disposed || gfx.lost) return { advanced: 0, active: false, substeps: 0 };
       seed(snapshot);
       if (!anyPool() || !scale) return { advanced: 0, active: false, substeps: 0 };
@@ -1333,9 +1811,20 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
               work = newWork(0, true);
             }
           } else {
+            if (roomWanted) {
+              // Rev 4: pools wait to be halved for a new star: nothing moves until a readback shows
+              // the particles exactly as they are (halvePools).
+              if (!readbackInFlight && forcesCurrent) requestReadback();
+              break;
+            }
             if (!(dtStable > 0)) {
               // Nothing may move before the first stable step has been read back.
               if (!readbackInFlight) requestReadback();
+              break;
+            }
+            if (blockRestart) blockOn = blockSteps && blockPrograms !== null && densityMs + forceMs < BLOCK_MAX_FULL_MS;
+            if (blockOn) {
+              runTicks(snapshot, budget, until);
               break;
             }
             if (counters.lastFrame >= MAX_SUBSTEPS_PER_FRAME) break;
@@ -1381,6 +1870,33 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       abandon();
       gather(snapshot, time + dt);
       runWhole(newWork(dt / scale.unit, true));
+      // The global passes moved everyone: a block in progress no longer holds (Rev 4).
+      blockRestart = true;
+    },
+
+    blockTickExact(snapshot, dt) {
+      if (!available || disposed || gfx.lost) return false;
+      seed(snapshot);
+      if (!scale || !anyPool() || !blockPrograms) return false;
+      while (settleLeft > 0) {
+        settleLeft--;
+        gather(snapshot, time);
+        runWhole(newWork(0, false));
+      }
+      if (needForces) {
+        needForces = false;
+        gather(snapshot, time);
+        runWhole(newWork(0, true));
+      }
+      abandon();
+      const tick = pow2Floor(dt / scale.unit);
+      if (!(tick > 0)) return false;
+      runBlockInit(tick);
+      const t = clock.plan(tick);
+      gather(snapshot, time + t.dt * scale.unit);
+      runTick(t, 0);
+      blockRestart = true;
+      return true;
     },
 
     setDamping(perTime) {
@@ -1396,7 +1912,9 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
 
     get stats() {
       return {
-        available, capacity: texels, pools: livePools().length, particles: counters.particles, dt: scale ? DT_SAFETY * dtStable * scale.unit : 0,
+        available, capacity: texels, pools: livePools().length, particles: counters.particles, dt: scale ? (blockOn && !clock.idle ? clock.tick : DT_SAFETY * dtStable) * scale.unit : 0,
+        blocks: scale ? { on: blockOn, wanted: floorWanted * scale.unit, tick: clock.idle ? 0 : clock.tick * scale.unit, top: clock.idle ? 0 : clock.top * scale.unit, ticksLastFrame: blockCounters.lastFrame, ticks: blockCounters.ticks, activeByLevel: activeLevels.slice(), costRatio,
+          passMs: profiling() ? Object.fromEntries(PASS_NAMES.map((n) => [n, gfx.timers.mean(`sph block ${n}`) ?? -1])) : null } : null,
         substeps: counters.substeps, substepsLastFrame: counters.lastFrame, densityMs, forceMs, tiles: Math.max(tilesOf(densityMs), tilesOf(forceMs)),
         readbacks: counters.readbacks, droppedReadbacks: counters.dropped, lostMass: counters.lostMass, restores: counters.restores,
         shockHeating, accreted: accretedAll,
@@ -1416,6 +1934,26 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
         ring: (() => {
           const largest = livePools().sort((a, b) => b.count - a.count)[0];
           return largest ? ringOf(largest) : null;
+        })(),
+        steps: (() => {
+          const input = lastInput;
+          if (!input || !scale) return null;
+          let min = Infinity;
+          for (const p of livePools()) for (let i = p.first; i < p.first + p.count; i++) if (input.pos[4 * i + 3]! > 0 && input.aux[4 * i]! > 0) min = Math.min(min, input.aux[4 * i]!);
+          if (!Number.isFinite(min)) return null;
+          const counts: number[] = [];
+          let work = 0;
+          for (const p of livePools()) {
+            for (let i = p.first; i < p.first + p.count; i++) {
+              const dt = input.aux[4 * i]!;
+              if (!(input.pos[4 * i + 3]! > 0) || !(dt > 0)) continue;
+              const k = Math.min(40, Math.floor(Math.log2(dt / min)));
+              while (counts.length <= k) counts.push(0);
+              counts[k]!++;
+              work += min / dt;
+            }
+          }
+          return { min: min * scale.unit, counts, work };
         })(),
       };
     },
@@ -1479,6 +2017,9 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       removal.reset();
       holeTable.reset();
       bodyTable.reset();
+      roomWanted = false;
+      clock.reset();
+      blockRestart = true;
       epoch++;
     },
 
@@ -1535,6 +2076,14 @@ export function createFluid(gfx: Gfx, budget: Pick<TierBudget, 'fluidParticles'>
       infoTex?.dispose();
       maskTex?.dispose();
       debugPoints?.dispose();
+      if (blockPrograms) for (const p of Object.values(blockPrograms)) p.dispose();
+      kick?.dispose();
+      rowCount?.dispose();
+      rowPrefix?.dispose();
+      activeList?.dispose();
+      wakerList?.dispose();
+      densParts?.dispose();
+      forceParts?.dispose();
       texturesLive = false;
     },
   };

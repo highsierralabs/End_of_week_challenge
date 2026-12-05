@@ -81,24 +81,12 @@ uniform vec4 u_bodyPos[SPH_MAX_BODIES];
 uniform float u_bodyMass[SPH_MAX_BODIES];
 `;
 
-/**
- * The drift: the first kick, the move, and the predicted velocity the force pass will use
- * (the leapfrog of `referenceStep` in src/physics/tidal/sph.ts, first half). It also decides
- * who dies: a particle whose path this step touched a horizon or a body, one that left to
- * beyond the far radius, one the CPU marked. Outputs: position and smoothing length, predicted
- * velocity and energy, half-step velocity and energy.
- */
-export const SPH_DRIFT_FRAG = `#version 300 es
-precision highp float;
-precision highp int;
+/** COMMON and BODIES for the per-particle-step passes (blocks.glsl.ts, Rev 4). */
+export const SPH_COMMON = COMMON;
+export const SPH_BODIES = BODIES;
 
-#include <kerr>
-${COMMON}
-${BODIES}
-uniform highp sampler2D u_pos;
-uniform highp sampler2D u_vel;
-uniform highp sampler2D u_acc;
-uniform highp sampler2D u_aux;
+/** What every drift reads besides the particle state: the step, the move of the origin, who dies where. */
+const DRIFT_UNIFORMS = `
 uniform highp sampler2D u_mask;
 uniform float u_dt;
 // Subtracted from every position: how far the origin (the anchor) moved during this step,
@@ -107,11 +95,16 @@ uniform vec3 u_shift;
 uniform float u_farRadius;
 uniform vec2 u_hLimits;
 uniform int u_useMask;
+`;
 
-layout(location = 0) out vec4 o_pos;
-layout(location = 1) out vec4 o_vstar;
-layout(location = 2) out vec4 o_vhalf;
-
+/**
+ * The end of every drift, global or per-particle step (Rev 4): the smoothing length follows the
+ * density, and whoever died on the way is buried. Shared by SPH_DRIFT_FRAG and the block drift
+ * (blocks.glsl.ts) so that the two cannot disagree on who dies. `v` is what a particle whose
+ * numbers stopped being finite keeps; `vh`, `uh` the half-step velocity and energy; `vs`, `us`
+ * the predicted ones at the end of the drift.
+ */
+export const SPH_DRIFT_END = `
 // The point of the segment from p to q nearest to c.
 vec3 nearestOnSegment(vec3 p, vec3 q, vec3 c) {
   vec3 d = q - p;
@@ -120,29 +113,9 @@ vec3 nearestOnSegment(vec3 p, vec3 q, vec3 c) {
   return p + t * d;
 }
 
-void main() {
-  ivec2 tc = ivec2(gl_FragCoord.xy);
-  vec4 p = texelFetch(u_pos, tc, 0);
-  vec4 v = texelFetch(u_vel, tc, 0);
-  if (!(p.w > 0.0) || sphPoolOf(tc.y * SPH_W + tc.x) < 0) {
-    // Dead: frozen where it died, apart from following a move of the origin. A texel that
-    // belongs to no pool any more (its pool was retired) is emptied.
-    o_pos = vec4(p.xyz - u_shift, p.w > 0.0 ? float(${DEAD_EMPTY}) : p.w);
-    o_vstar = v;
-    o_vhalf = v;
-    return;
-  }
-  vec4 a = texelFetch(u_acc, tc, 0);
-  vec4 aux = texelFetch(u_aux, tc, 0);
-  float half_dt = 0.5 * u_dt;
-  vec3 vh = v.xyz + half_dt * a.xyz;
-  float uh = v.w + half_dt * a.w;
-  vec3 x0 = p.xyz - u_shift;
-  vec3 x1 = x0 + u_dt * vh;
-  vec3 vs = vh + half_dt * a.xyz;
-  float us = max(0.0, uh + half_dt * a.w);
+void sphDriftEnd(ivec2 tc, float h0, float divv, vec3 x0, vec3 x1, vec4 v, vec3 vh, float uh, vec3 vs, float us, out vec4 o_pos, out vec4 o_vstar, out vec4 o_vhalf) {
   // The smoothing length follows the density: dh/dt = (h / 3) div v (Price 2012, eq. 31).
-  float h1 = clamp(p.w * exp(clamp(u_dt * aux.z / 3.0, -0.25, 0.25)), u_hLimits.x, u_hLimits.y);
+  float h1 = clamp(h0 * exp(clamp(u_dt * divv / 3.0, -0.25, 0.25)), u_hLimits.x, u_hLimits.y);
 
   float code = 0.0;
   for (int k = 0; k < KERR_MAX_HOLES; k++) {
@@ -178,11 +151,143 @@ void main() {
 }
 `;
 
+/** The common head of the drift shaders: chunks, uniforms, outputs and the shared end. */
+export const SPH_DRIFT_HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+
+#include <kerr>
+${COMMON}
+${BODIES}
+${DRIFT_UNIFORMS}
+layout(location = 0) out vec4 o_pos;
+layout(location = 1) out vec4 o_vstar;
+layout(location = 2) out vec4 o_vhalf;
+${SPH_DRIFT_END}
+`;
+
+/**
+ * The drift: the first kick, the move, and the predicted velocity the force pass will use
+ * (the leapfrog of `referenceStep` in src/physics/tidal/sph.ts, first half). It also decides
+ * who dies: a particle whose path this step touched a horizon or a body, one that left to
+ * beyond the far radius, one the CPU marked. Outputs: position and smoothing length, predicted
+ * velocity and energy, half-step velocity and energy.
+ */
+export const SPH_DRIFT_FRAG = `${SPH_DRIFT_HEAD}
+uniform highp sampler2D u_pos;
+uniform highp sampler2D u_vel;
+uniform highp sampler2D u_acc;
+uniform highp sampler2D u_aux;
+
+void main() {
+  ivec2 tc = ivec2(gl_FragCoord.xy);
+  vec4 p = texelFetch(u_pos, tc, 0);
+  vec4 v = texelFetch(u_vel, tc, 0);
+  if (!(p.w > 0.0) || sphPoolOf(tc.y * SPH_W + tc.x) < 0) {
+    // Dead: frozen where it died, apart from following a move of the origin. A texel that
+    // belongs to no pool any more (its pool was retired) is emptied.
+    o_pos = vec4(p.xyz - u_shift, p.w > 0.0 ? float(${DEAD_EMPTY}) : p.w);
+    o_vstar = v;
+    o_vhalf = v;
+    return;
+  }
+  vec4 a = texelFetch(u_acc, tc, 0);
+  vec4 aux = texelFetch(u_aux, tc, 0);
+  float half_dt = 0.5 * u_dt;
+  vec3 vh = v.xyz + half_dt * a.xyz;
+  float uh = v.w + half_dt * a.w;
+  vec3 x0 = p.xyz - u_shift;
+  vec3 x1 = x0 + u_dt * vh;
+  vec3 vs = vh + half_dt * a.xyz;
+  float us = max(0.0, uh + half_dt * a.w);
+  sphDriftEnd(tc, p.w, aux.z, x0, x1, v, vh, uh, vs, us, o_pos, o_vstar, o_vhalf);
+}
+`;
+
+/**
+ * The density sums and what follows from them, as functions over a range of texels (Rev 4), so
+ * that the global density pass and the per-particle-step passes (blocks.glsl.ts), which split one
+ * particle's sum over several fragments, run the same arithmetic. Needs COMMON, the sphkernel
+ * chunk and the samplers u_pos and u_vstar (positions and predicted velocities of every particle).
+ */
+export const SPH_DENSITY_SUM = `
+// sums: (sum m W, sum m dW/dh, sum m dphi/dh, -sum m (va - vb).grad W); curl: sum of the curl terms.
+// Over the particles of every pool whose texel index lies in [lo, hi).
+void sphDensitySum(vec3 xa, float ha, vec3 va, int lo, int hi, inout vec4 sums, inout vec3 curl) {
+  float reach2 = 4.0 * ha * ha;
+  for (int k = 0; k < SPH_MAX_POOLS; k++) {
+    if (k >= u_poolCount) break;
+    int first = max(u_poolRange[k].x, lo);
+    int last = min(u_poolRange[k].y, hi);
+    float mb = u_poolMass[k];
+    for (int n = 0; n < SPH_N; n++) {
+      int i = first + n;
+      if (i >= last) break;
+      ivec2 tb = sphTexel(i);
+      vec4 pb = texelFetch(u_pos, tb, 0);
+      vec3 d = xa - pb.xyz;
+      float r2 = dot(d, d);
+      if (pb.w > 0.0 && r2 < reach2) {
+        float r = sqrt(r2);
+        sums.x += mb * sphKernel(r, ha);
+        sums.y += mb * sphKernelDh(r, ha);
+        sums.z += mb * sphGravDh(r, ha);
+        if (r2 > 0.0) {
+          vec3 vab = va - texelFetch(u_vstar, tb, 0).xyz;
+          float w = mb * sphKernelDeriv(r, ha) / r;
+          sums.w -= w * dot(vab, d);
+          curl += w * cross(vab, d);
+        }
+      }
+    }
+  }
+}
+
+// One Newton step of h towards h = eta (m / rho)^(1/3): the port of smoothingLengthStep (sph.ts).
+float smoothingLengthStep(float h, float mass, float rhoSum, float dWdhSum, float eta) {
+  if (!(h > 0.0) || !(mass > 0.0)) return h;
+  float e = eta / h;
+  float rhoH = mass * e * e * e;
+  float omega = 1.0 + (h / (3.0 * rhoH)) * dWdhSum;
+  float slope = (-3.0 * rhoH * omega) / h;
+  float next = slope < 0.0 ? h - (rhoH - rhoSum) / slope : (rhoH > rhoSum ? 2.0 * h : 0.5 * h);
+  if (isnan(next) || isinf(next)) return h;
+  return min(2.0 * h, max(0.5 * h, next));
+}
+
+// The density pass's outputs from the sums of a live particle of mass ma, smoothing length ha;
+// info is its row of the info texture.
+void sphDensityFinish(float ha, float ma, vec4 info, vec4 sums, vec3 curl, out vec4 o_state, out vec4 o_coef, out vec4 o_dens) {
+  // The particle itself is always in its own sum, so the density cannot be zero.
+  float rho = max(sums.x, 1.0e-30);
+  float dhdrho = -ha / (3.0 * rho);
+  float omega = max(1.0e-3, 1.0 - dhdrho * sums.y);
+  float zeta = dhdrho * sums.z;
+  float scale = omega * rho;
+  float dv = sums.w / scale;
+  float cv = length(curl) / scale;
+  float sum = abs(dv) + cv;
+  float balsara = sum > 0.0 ? abs(dv) / sum : 1.0;
+  o_state = vec4(rho, info.x, info.y, 1.0);
+  // Rev 4: (gamma - 1) / (Omega rho) without the energy, which the force pass takes from the
+  // predicted state: a particle on a long step keeps these numbers while its energy moves on.
+  o_coef = vec4(${f(GAMMA - 1)} / scale, zeta / omega, rho, balsara);
+  o_dens = vec4(omega, zeta, smoothingLengthStep(ha, ma, sums.x, sums.y, ${f(SPH_ETA)}), dv);
+}
+
+// What a dead texel, or one of no pool, holds in the density targets.
+void sphDensityDead(float h, vec4 info, out vec4 o_state, out vec4 o_coef, out vec4 o_dens) {
+  o_state = vec4(0.0, info.x, info.y, 0.0);
+  o_coef = vec4(0.0, 0.0, 0.0, 1.0);
+  o_dens = vec4(1.0, 0.0, h, 0.0);
+}
+`;
+
 /**
  * The density pass: `sphDensity` and `sphVelocityGradients` of the reference for one particle,
  * with one Newton step of the smoothing length in place of the iteration. Outputs:
  *   0 state: density, particle mass in sim units, pool index, alive (the contract's layout)
- *   1 coef:  P / (Omega rho^2), zeta / Omega, density, Balsara factor: what a neighbour's force needs
+ *   1 coef:  (gamma - 1) / (Omega rho) (times u, P / (Omega rho^2)), zeta / Omega, density, Balsara factor: what a neighbour's force needs
  *   2 dens:  Omega, zeta, the corrected smoothing length, div v
  */
 export const SPH_DENSITY_FRAG = `#version 300 es
@@ -199,19 +304,7 @@ uniform highp sampler2D u_info;
 layout(location = 0) out vec4 o_state;
 layout(location = 1) out vec4 o_coef;
 layout(location = 2) out vec4 o_dens;
-
-// One Newton step of h towards h = eta (m / rho)^(1/3): the port of smoothingLengthStep (sph.ts).
-float smoothingLengthStep(float h, float mass, float rhoSum, float dWdhSum, float eta) {
-  if (!(h > 0.0) || !(mass > 0.0)) return h;
-  float e = eta / h;
-  float rhoH = mass * e * e * e;
-  float omega = 1.0 + (h / (3.0 * rhoH)) * dWdhSum;
-  float slope = (-3.0 * rhoH * omega) / h;
-  float next = slope < 0.0 ? h - (rhoH - rhoSum) / slope : (rhoH > rhoSum ? 2.0 * h : 0.5 * h);
-  if (isnan(next) || isinf(next)) return h;
-  return min(2.0 * h, max(0.5 * h, next));
-}
-
+${SPH_DENSITY_SUM}
 void main() {
   ivec2 tc = ivec2(gl_FragCoord.xy);
   int ia = sphIndex();
@@ -219,60 +312,233 @@ void main() {
   vec4 info = texelFetch(u_info, tc, 0);
   int poolA = sphPoolOf(ia);
   if (!(pa.w > 0.0) || poolA < 0) {
-    o_state = vec4(0.0, info.x, info.y, 0.0);
-    o_coef = vec4(0.0, 0.0, 0.0, 1.0);
-    o_dens = vec4(1.0, 0.0, pa.w, 0.0);
+    sphDensityDead(pa.w, info, o_state, o_coef, o_dens);
     return;
   }
   vec4 va = texelFetch(u_vstar, tc, 0);
-  float ha = pa.w;
-  float ma = u_poolMass[poolA];
-  float reach2 = 4.0 * ha * ha;
-  float rhoSum = 0.0;
-  float dWdh = 0.0;
-  float dPhidh = 0.0;
-  float divv = 0.0;
+  vec4 sums = vec4(0.0);
   vec3 curl = vec3(0.0);
+  sphDensitySum(pa.xyz, pa.w, va.xyz, 0, SPH_N, sums, curl);
+  sphDensityFinish(pa.w, u_poolMass[poolA], info, sums, curl, o_state, o_coef, o_dens);
+}
+`;
+
+/**
+ * The uniforms, constants and functions of the force pass (Rev 4: functions over a range of
+ * texels, shared by the global force pass and the per-particle-step passes of blocks.glsl.ts).
+ * Needs COMMON, BODIES, the sphkernel and kerr chunks and the samplers u_pos, u_vstar and u_coef.
+ * With SPH_BLOCK defined it also reads u_kick1 (y: each particle's step) for the time-step limiter.
+ */
+export const SPH_FORCE_SUM = `
+// Newton's constant in the textures' units: the first star's mass over its radius, sim units.
+uniform float u_G;
+// Artificial viscosity strengths and the relaxation drag.
+uniform vec3 u_viscosity;
+// The share of the artificial viscosity's heating the gas keeps: 1 is adiabatic, 0 radiates all
+// of it at once (Rev 2, the "efficient cooling" limit; sphViscosity's shockHeating option).
+uniform float u_shockHeat;
+// Bit k set: this pool is light enough to move on hole k's geodesics.
+uniform int u_poolGeodesic[SPH_MAX_POOLS];
+uniform float u_accMax;
+uniform vec2 u_hLimits;
+
+const float SOUND = ${f(GAMMA * (GAMMA - 1))};
+const float BIG = 1.0e30;
+const float SPH_C_ORBIT = ${f(SPH_C_ORBIT)};
+// Rev 4: the per-particle steps' kick sets this below 1 (blocks.ts, BLOCK_ORBIT_SCALE); the global passes keep 1.
+float sphOrbitScale = 1.0;
+// ...and this to 1: under per-particle steps a particle plunging between one and two horizon radii
+// keeps shortening its step, so that it reaches the horizon rather than light speed (Rev 4).
+float sphOrbitFloor = 2.0;
+
+// The pull of the scene's heavy bodies on a particle at x (relative to the anchor) moving at v
+// (units of c): the port of sphExternalAccel (external.ts). Bit k of geodesic set means the
+// particle's pool is light beside hole k and moves on that hole's Kerr geodesics at every
+// distance (the contract's lawWeights after CCR-6); otherwise the hole pulls by Newton's law,
+// as every other body does. dtOrbit is the largest step that still resolves an orbit there.
+vec3 sphExternalAccel(vec3 xa, vec3 v, int geodesic, out float dtOrbit) {
+  vec3 ext = vec3(0.0);
+  dtOrbit = BIG;
+  for (int k = 0; k < KERR_MAX_HOLES; k++) {
+    if (k >= uKerrHoleCount) break;
+    float mass = uKerrHoleMassSpin[k].x;
+    if (!(mass > 0.0)) continue;
+    float spin = uKerrHoleMassSpin[k].y;
+    vec3 x = xa - uKerrHolePos[k];
+    float dist = max(length(x), 1.0e-6 * mass);
+    if (((geodesic >> k) & 1) == 1) {
+      mat3 rot = uKerrHoleRot[k];
+      ext += geodesicAccel(rot * x, rot * (v - u_holeVel[k]), mass, spin) * rot;
+    } else {
+      ext -= (mass / (dist * dist * dist)) * x;
+    }
+    // An orbit needs steps much shorter than its period; inside two horizon radii everything is
+    // falling in and a finer step would buy nothing.
+    float rr = max(dist, sphOrbitFloor * horizonRadius(mass, spin));
+    dtOrbit = min(dtOrbit, sphOrbitScale * SPH_C_ORBIT * sqrt(rr * rr * rr / mass));
+  }
+  for (int j = 0; j < SPH_MAX_BODIES; j++) {
+    if (j >= u_bodyCount) break;
+    float mass = u_bodyMass[j];
+    if (!(mass > 0.0)) continue;
+    vec3 x = xa - u_bodyPos[j].xyz;
+    float dist = max(length(x), max(u_bodyPos[j].w, 1.0e-6 * mass));
+    ext -= (mass / (dist * dist * dist)) * x;
+    dtOrbit = min(dtOrbit, sphOrbitScale * SPH_C_ORBIT * sqrt(dist * dist * dist / mass));
+  }
+  return ext;
+}
+
+// The fluid's pair sums for particle a (position and smoothing length pa, predicted velocity and
+// energy va, its coef row) over the particles of every pool whose texel lies in [lo, hi):
+//   hydro: pressure and viscous acceleration (xyz), reversible heating (w);
+//   grav:  gravitational acceleration and potential over G (self term not included);
+//   extra: shock heating (x), signal speed (y, the largest), the smallest and the largest step of
+//          a neighbour inside either kernel (z and w, only with SPH_BLOCK; left as given otherwise).
+void sphForceSum(vec4 pa, vec4 va, vec4 coefA, int lo, int hi, inout vec4 hydro, inout vec4 grav, inout vec4 extra) {
+  float ha = pa.w;
+  float ua = max(0.0, va.w);
+  float ca = sqrt(SOUND * ua);
+  float alpha = u_viscosity.x;
+  float beta = u_viscosity.y;
+  float alphaSignal = max(1.0, alpha);
   for (int k = 0; k < SPH_MAX_POOLS; k++) {
     if (k >= u_poolCount) break;
-    int first = u_poolRange[k].x;
-    int last = u_poolRange[k].y;
+    int first = max(u_poolRange[k].x, lo);
+    int last = min(u_poolRange[k].y, hi);
     float mb = u_poolMass[k];
     for (int n = 0; n < SPH_N; n++) {
       int i = first + n;
       if (i >= last) break;
       ivec2 tb = sphTexel(i);
       vec4 pb = texelFetch(u_pos, tb, 0);
-      vec3 d = pa.xyz - pb.xyz;
-      float r2 = dot(d, d);
-      if (pb.w > 0.0 && r2 < reach2) {
-        float r = sqrt(r2);
-        rhoSum += mb * sphKernel(r, ha);
-        dWdh += mb * sphKernelDh(r, ha);
-        dPhidh += mb * sphGravDh(r, ha);
-        if (r2 > 0.0) {
-          vec3 vab = va.xyz - texelFetch(u_vstar, tb, 0).xyz;
-          float w = mb * sphKernelDeriv(r, ha) / r;
-          divv -= w * dot(vab, d);
-          curl += w * cross(vab, d);
+      if (pb.w > 0.0) {
+        vec3 d = pa.xyz - pb.xyz;
+        float r2 = dot(d, d);
+        float reach = 2.0 * max(ha, pb.w);
+        if (r2 >= reach * reach) {
+          // Beyond both kernels: Newton's law exactly.
+          float ir = inversesqrt(r2);
+          grav.xyz -= (mb * ir * ir * ir) * d;
+          grav.w -= mb * ir;
+#ifdef SPH_BLOCK
+          // Rev 4, per-particle steps: a particle closing in from outside the kernels must not
+          // reach them unseen within a step. Within blockHorizon of the kernels, the time it
+          // takes to come in plus a Courant time at its closing speed bounds the step
+          // (blockContact). The global step needs no such bound: it is the smallest of all.
+          float watch = reach + blockHorizon;
+          if (r2 < watch * watch) {
+            float vdotr = dot(va.xyz - texelFetch(u_vstar, tb, 0).xyz, d);
+            if (vdotr < 0.0) {
+              float r = r2 * ir;
+              blockContact = min(blockContact, (r - reach + ${f(SPH_C_COURANT)} * ha) * r / -vdotr);
+            }
+          }
+#endif
+        } else if (r2 > 0.0) {
+          float hb = pb.w;
+          float r = sqrt(r2);
+          float ir = 1.0 / r;
+          vec4 vb = texelFetch(u_vstar, tb, 0);
+          vec4 coefB = texelFetch(u_coef, tb, 0);
+#ifdef SPH_BLOCK
+          float stepB = texelFetch(u_kick1, tb, 0).y;
+          extra.z = min(extra.z, stepB);
+          extra.w = max(extra.w, stepB);
+#endif
+          float dWa = sphKernelDeriv(r, ha);
+          float dWb = sphKernelDeriv(r, hb);
+          vec3 vab = va.xyz - vb.xyz;
+          float vdotr = dot(vab, d);
+          float vr = vdotr * ir;
+          // Pressure, symmetric form with the grad-h factors (Price 2012, eqs. 44 and 45);
+          // coef.x times u is P / (Omega rho^2) (Rev 4: u from the predicted state).
+          float fa = coefA.x * ua * dWa;
+          float fb = coefB.x * max(0.0, vb.w) * dWb;
+          float pair = -(fa + fb) * ir;
+          hydro.w += mb * fa * vr;
+          if (vdotr < 0.0) {
+            // Artificial viscosity with the Balsara factor (Price 2012, eq. 98; Springel 2005, eqs. 9 to 12 and 17).
+            float rhoMean = 0.5 * (coefA.z + coefB.z);
+            float hMean = 0.5 * (ha + hb);
+            float mu = (hMean * vdotr) / (r2 + ${f(SPH_VISCOSITY_EPSILON)} * hMean * hMean);
+            float cb = sqrt(SOUND * max(0.0, vb.w));
+            float visc = (-alpha * 0.5 * (ca + cb) * mu + beta * mu * mu) / max(rhoMean, 1.0e-30);
+            visc *= 0.5 * (coefA.w + coefB.w);
+            float grad = 0.5 * (dWa + dWb);
+            pair -= visc * grad * ir;
+            extra.x += mb * 0.5 * visc * grad * vdotr * ir;
+            extra.y = max(extra.y, alphaSignal * ca - beta * vr);
+          }
+          hydro.xyz += (mb * pair) * d;
+          // Gravity softened by the kernel, with the zeta term (Price and Monaghan 2007, eq. 27).
+          float force = 0.5 * (sphGravForce(r, ha) + sphGravForce(r, hb));
+          float soft = 0.5 * (coefA.y * dWa + coefB.y * dWb);
+          grav.xyz -= (mb * (force + soft) * ir) * d;
+          grav.w += mb * 0.5 * (sphGravPotential(r, ha) + sphGravPotential(r, hb));
         }
       }
     }
   }
-  // The particle itself is always in its own sum, so the density cannot be zero.
-  float rho = max(rhoSum, 1.0e-30);
-  float dhdrho = -ha / (3.0 * rho);
-  float omega = max(1.0e-3, 1.0 - dhdrho * dWdh);
-  float zeta = dhdrho * dPhidh;
-  float scale = omega * rho;
-  float dv = divv / scale;
-  float cv = length(curl) / scale;
-  float sum = abs(dv) + cv;
-  float balsara = sum > 0.0 ? abs(dv) / sum : 1.0;
-  float u = max(0.0, va.w);
-  o_state = vec4(rho, info.x, info.y, 1.0);
-  o_coef = vec4(${f(GAMMA - 1)} * u / scale, zeta / omega, rho, balsara);
-  o_dens = vec4(omega, zeta, smoothingLengthStep(ha, ma, rhoSum, dWdh, ${f(SPH_ETA)}), dv);
+}
+
+// The signal speed a particle starts its sum with: its own sound speed (times max(1, alpha)).
+float sphOwnSignal(vec4 va) {
+  return max(1.0, u_viscosity.x) * sqrt(SOUND * max(0.0, va.w));
+}
+
+// What the force pass writes for a dead texel, or one of no pool: vh is what it keeps as velocity.
+void sphForceDead(vec4 pa, vec4 vh, out vec4 o_pos, out vec4 o_vel, out vec4 o_acc, out vec4 o_aux) {
+  o_pos = pa;
+  o_vel = vh;
+  o_acc = vec4(0.0);
+  o_aux = vec4(BIG, 0.0, 0.0, 0.0);
+}
+
+// From the sums (the self potential already in grav.w) to the outputs: the external pull, the
+// stable step and the closing half kick of length halfKick. pa: position and the smoothing length
+// used; vh: half-step velocity and energy; densA: the density pass's dens row.
+void sphForceFinish(int poolA, vec4 pa, vec4 va, vec4 vh, vec4 densA, vec4 hydro, vec4 grav, vec4 extra, float halfKick, out vec4 o_pos, out vec4 o_vel, out vec4 o_acc, out vec4 o_aux) {
+  float ha = pa.w;
+  float vsig = extra.y;
+  // The reversible (p dV) heating always; the shock heating as far as the gas keeps it.
+  float dudt = hydro.w + u_shockHeat * extra.x;
+  vec3 accFluid = hydro.xyz + u_G * grav.xyz - u_viscosity.z * va.xyz;
+  float phi = u_G * grav.w;
+
+  // The largest stable step (Price et al. 2018, eqs. 72 and 73), from the gas's own forces: the
+  // pull of a hole is the same across a particle's neighbourhood and has its own condition below.
+  float aFluid = length(accFluid);
+  float dtCrit = vsig > 0.0 ? ${f(SPH_C_COURANT)} * ha / vsig : BIG;
+  if (aFluid > 0.0) dtCrit = min(dtCrit, ${f(SPH_C_FORCE)} * sqrt(ha / aFluid));
+
+  float dtOrbit;
+  vec3 ext = sphExternalAccel(pa.xyz, va.xyz, u_poolGeodesic[poolA], dtOrbit);
+  dtCrit = min(dtCrit, dtOrbit);
+
+  vec3 acc = accFluid + ext;
+  float aLen = length(acc);
+  if (aLen > u_accMax) acc *= u_accMax / aLen;
+  vec3 vNew = vh.xyz + halfKick * acc;
+  float uNew = max(0.0, vh.w + halfKick * dudt);
+  float hNew = clamp(densA.z, u_hLimits.x, u_hLimits.y);
+  // A particle pushed to light speed or past it (Rev 3): only the Newtonian pressure of very hot gas
+  // can do that, no timelike geodesic outside the horizon has a Kerr-Schild coordinate speed of 1
+  // or more, and T02's geodesic acceleration is not defined there. It is buried and counted as
+  // lost, as a number that stopped being finite is; left alive it heated its neighbours past
+  // light speed in turn (seen in tde-tight-orbit with the gas keeping its heat, 2026-12-05).
+  bool superluminal = dot(vNew, vNew) >= 1.0;
+  if (superluminal || !sphFinite(acc) || !sphFinite(vNew) || isnan(dudt) || isinf(dudt) || isnan(uNew) || isnan(hNew) || isnan(phi) || isinf(phi)) {
+    o_pos = vec4(pa.xyz, float(${DEAD_NOT_FINITE}));
+    o_vel = vh;
+    o_acc = vec4(0.0);
+    o_aux = vec4(BIG, 0.0, 0.0, 0.0);
+    return;
+  }
+  o_pos = vec4(pa.xyz, hNew);
+  o_vel = vec4(vNew, uNew);
+  o_acc = vec4(acc, dudt);
+  o_aux = vec4(dtCrit, phi, densA.w, vsig);
 }
 `;
 
@@ -302,66 +568,13 @@ uniform highp sampler2D u_vhalf;
 uniform highp sampler2D u_coef;
 uniform highp sampler2D u_dens;
 uniform float u_dt;
-// Newton's constant in the textures' units: the first star's mass over its radius, sim units.
-uniform float u_G;
-// Artificial viscosity strengths and the relaxation drag.
-uniform vec3 u_viscosity;
 uniform int u_fluidForces;
-// The share of the artificial viscosity's heating the gas keeps: 1 is adiabatic, 0 radiates all
-// of it at once (Rev 2, the "efficient cooling" limit; sphViscosity's shockHeating option).
-uniform float u_shockHeat;
-// Bit k set: this pool is light enough to move on hole k's geodesics.
-uniform int u_poolGeodesic[SPH_MAX_POOLS];
-uniform float u_accMax;
-uniform vec2 u_hLimits;
 
 layout(location = 0) out vec4 o_pos;
 layout(location = 1) out vec4 o_vel;
 layout(location = 2) out vec4 o_acc;
 layout(location = 3) out vec4 o_aux;
-
-const float SOUND = ${f(GAMMA * (GAMMA - 1))};
-const float BIG = 1.0e30;
-const float SPH_C_ORBIT = ${f(SPH_C_ORBIT)};
-
-// The pull of the scene's heavy bodies on a particle at x (relative to the anchor) moving at v
-// (units of c): the port of sphExternalAccel (external.ts). Bit k of geodesic set means the
-// particle's pool is light beside hole k and moves on that hole's Kerr geodesics at every
-// distance (the contract's lawWeights after CCR-6); otherwise the hole pulls by Newton's law,
-// as every other body does. dtOrbit is the largest step that still resolves an orbit there.
-vec3 sphExternalAccel(vec3 xa, vec3 v, int geodesic, out float dtOrbit) {
-  vec3 ext = vec3(0.0);
-  dtOrbit = BIG;
-  for (int k = 0; k < KERR_MAX_HOLES; k++) {
-    if (k >= uKerrHoleCount) break;
-    float mass = uKerrHoleMassSpin[k].x;
-    if (!(mass > 0.0)) continue;
-    float spin = uKerrHoleMassSpin[k].y;
-    vec3 x = xa - uKerrHolePos[k];
-    float dist = max(length(x), 1.0e-6 * mass);
-    if (((geodesic >> k) & 1) == 1) {
-      mat3 rot = uKerrHoleRot[k];
-      ext += geodesicAccel(rot * x, rot * (v - u_holeVel[k]), mass, spin) * rot;
-    } else {
-      ext -= (mass / (dist * dist * dist)) * x;
-    }
-    // An orbit needs steps much shorter than its period; inside two horizon radii everything is
-    // falling in and a finer step would buy nothing.
-    float rr = max(dist, 2.0 * horizonRadius(mass, spin));
-    dtOrbit = min(dtOrbit, SPH_C_ORBIT * sqrt(rr * rr * rr / mass));
-  }
-  for (int j = 0; j < SPH_MAX_BODIES; j++) {
-    if (j >= u_bodyCount) break;
-    float mass = u_bodyMass[j];
-    if (!(mass > 0.0)) continue;
-    vec3 x = xa - u_bodyPos[j].xyz;
-    float dist = max(length(x), max(u_bodyPos[j].w, 1.0e-6 * mass));
-    ext -= (mass / (dist * dist * dist)) * x;
-    dtOrbit = min(dtOrbit, SPH_C_ORBIT * sqrt(dist * dist * dist / mass));
-  }
-  return ext;
-}
-
+${SPH_FORCE_SUM}
 void main() {
   ivec2 tc = ivec2(gl_FragCoord.xy);
   int ia = sphIndex();
@@ -369,127 +582,20 @@ void main() {
   vec4 vh = texelFetch(u_vhalf, tc, 0);
   int poolA = sphPoolOf(ia);
   if (!(pa.w > 0.0) || poolA < 0) {
-    o_pos = pa;
-    o_vel = vh;
-    o_acc = vec4(0.0);
-    o_aux = vec4(BIG, 0.0, 0.0, 0.0);
+    sphForceDead(pa, vh, o_pos, o_vel, o_acc, o_aux);
     return;
   }
   vec4 va = texelFetch(u_vstar, tc, 0);
   vec4 coefA = texelFetch(u_coef, tc, 0);
   vec4 densA = texelFetch(u_dens, tc, 0);
-  float ha = pa.w;
-  float ma = u_poolMass[poolA];
-  float ca = sqrt(SOUND * max(0.0, va.w));
-  float alpha = u_viscosity.x;
-  float beta = u_viscosity.y;
-  float alphaSignal = max(1.0, alpha);
-  float vsig = alphaSignal * ca;
-  vec3 accH = vec3(0.0);
-  vec3 accG = vec3(0.0);
-  float dudt = 0.0;
-  float dudtShock = 0.0;
-  float phi = 0.0;
+  vec4 hydro = vec4(0.0);
+  vec4 grav = vec4(0.0);
+  vec4 extra = vec4(0.0, sphOwnSignal(va), BIG, 0.0);
   if (u_fluidForces == 1) {
-    for (int k = 0; k < SPH_MAX_POOLS; k++) {
-      if (k >= u_poolCount) break;
-      int first = u_poolRange[k].x;
-      int last = u_poolRange[k].y;
-      float mb = u_poolMass[k];
-      for (int n = 0; n < SPH_N; n++) {
-        int i = first + n;
-        if (i >= last) break;
-        ivec2 tb = sphTexel(i);
-        vec4 pb = texelFetch(u_pos, tb, 0);
-        if (pb.w > 0.0) {
-          vec3 d = pa.xyz - pb.xyz;
-          float r2 = dot(d, d);
-          float reach = 2.0 * max(ha, pb.w);
-          if (r2 >= reach * reach) {
-            // Beyond both kernels: Newton's law exactly.
-            float ir = inversesqrt(r2);
-            accG -= (mb * ir * ir * ir) * d;
-            phi -= mb * ir;
-          } else if (r2 > 0.0) {
-            float hb = pb.w;
-            float r = sqrt(r2);
-            float ir = 1.0 / r;
-            vec4 vb = texelFetch(u_vstar, tb, 0);
-            vec4 coefB = texelFetch(u_coef, tb, 0);
-            float dWa = sphKernelDeriv(r, ha);
-            float dWb = sphKernelDeriv(r, hb);
-            vec3 vab = va.xyz - vb.xyz;
-            float vdotr = dot(vab, d);
-            float vr = vdotr * ir;
-            // Pressure, symmetric form with the grad-h factors (Price 2012, eqs. 44 and 45).
-            float fa = coefA.x * dWa;
-            float fb = coefB.x * dWb;
-            float pair = -(fa + fb) * ir;
-            dudt += mb * fa * vr;
-            if (vdotr < 0.0) {
-              // Artificial viscosity with the Balsara factor (Price 2012, eq. 98; Springel 2005, eqs. 9 to 12 and 17).
-              float rhoMean = 0.5 * (coefA.z + coefB.z);
-              float hMean = 0.5 * (ha + hb);
-              float mu = (hMean * vdotr) / (r2 + ${f(SPH_VISCOSITY_EPSILON)} * hMean * hMean);
-              float cb = sqrt(SOUND * max(0.0, vb.w));
-              float visc = (-alpha * 0.5 * (ca + cb) * mu + beta * mu * mu) / max(rhoMean, 1.0e-30);
-              visc *= 0.5 * (coefA.w + coefB.w);
-              float grad = 0.5 * (dWa + dWb);
-              pair -= visc * grad * ir;
-              dudtShock += mb * 0.5 * visc * grad * vdotr * ir;
-              vsig = max(vsig, alphaSignal * ca - beta * vr);
-            }
-            accH += (mb * pair) * d;
-            // Gravity softened by the kernel, with the zeta term (Price and Monaghan 2007, eq. 27).
-            float force = 0.5 * (sphGravForce(r, ha) + sphGravForce(r, hb));
-            float soft = 0.5 * (coefA.y * dWa + coefB.y * dWb);
-            accG -= (mb * (force + soft) * ir) * d;
-            phi += mb * 0.5 * (sphGravPotential(r, ha) + sphGravPotential(r, hb));
-          }
-        }
-      }
-    }
-    phi += ma * sphGravPotential(0.0, ha);
+    sphForceSum(pa, va, coefA, 0, SPH_N, hydro, grav, extra);
+    grav.w += u_poolMass[poolA] * sphGravPotential(0.0, pa.w);
   }
-  // The reversible (p dV) heating always; the shock heating as far as the gas keeps it.
-  dudt += u_shockHeat * dudtShock;
-  vec3 accFluid = accH + u_G * accG - u_viscosity.z * va.xyz;
-  phi *= u_G;
-
-  // The largest stable step (Price et al. 2018, eqs. 72 and 73), from the gas's own forces: the
-  // pull of a hole is the same across a particle's neighbourhood and has its own condition below.
-  float aFluid = length(accFluid);
-  float dtCrit = vsig > 0.0 ? ${f(SPH_C_COURANT)} * ha / vsig : BIG;
-  if (aFluid > 0.0) dtCrit = min(dtCrit, ${f(SPH_C_FORCE)} * sqrt(ha / aFluid));
-
-  float dtOrbit;
-  vec3 ext = sphExternalAccel(pa.xyz, va.xyz, u_poolGeodesic[poolA], dtOrbit);
-  dtCrit = min(dtCrit, dtOrbit);
-
-  vec3 acc = accFluid + ext;
-  float aLen = length(acc);
-  if (aLen > u_accMax) acc *= u_accMax / aLen;
-  float half_dt = 0.5 * u_dt;
-  vec3 vNew = vh.xyz + half_dt * acc;
-  float uNew = max(0.0, vh.w + half_dt * dudt);
-  float hNew = clamp(densA.z, u_hLimits.x, u_hLimits.y);
-  // A particle pushed to light speed or past it (Rev 3): only the Newtonian pressure of very hot gas
-  // can do that, no timelike geodesic outside the horizon has a Kerr-Schild coordinate speed of 1
-  // or more, and T02's geodesic acceleration is not defined there. It is buried and counted as
-  // lost, as a number that stopped being finite is; left alive it heated its neighbours past
-  // light speed in turn (seen in tde-tight-orbit with the gas keeping its heat, 2026-12-05).
-  bool superluminal = dot(vNew, vNew) >= 1.0;
-  if (superluminal || !sphFinite(acc) || !sphFinite(vNew) || isnan(dudt) || isinf(dudt) || isnan(uNew) || isnan(hNew) || isnan(phi) || isinf(phi)) {
-    o_pos = vec4(pa.xyz, float(${DEAD_NOT_FINITE}));
-    o_vel = vh;
-    o_acc = vec4(0.0);
-    o_aux = vec4(BIG, 0.0, 0.0, 0.0);
-    return;
-  }
-  o_pos = vec4(pa.xyz, hNew);
-  o_vel = vec4(vNew, uNew);
-  o_acc = vec4(acc, dudt);
-  o_aux = vec4(dtCrit, phi, densA.w, vsig);
+  sphForceFinish(poolA, pa, va, vh, densA, hydro, grav, extra, 0.5 * u_dt, o_pos, o_vel, o_acc, o_aux);
 }
 `;
 

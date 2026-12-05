@@ -43,7 +43,8 @@ under the exact gravity of the hole. Several stars and clouds at once.
      the Balsara switch, softened self-gravity, `du/dt`. Then the external field: for each
      hole within range, T02's `geodesicAccel` (the `kerr` chunk) with the particle's own
      velocity; for other massive bodies, Newtonian gravity. Law weights as in the contracts.
-  3. *Integrate*: kick-drift-kick leapfrog with a single global time step per substep.
+  3. *Integrate*: kick-drift-kick leapfrog with a single global time step per substep (Rev 4: a
+     power-of-two step per particle, `blocks.ts`; the global step stays for checks).
      Particles inside a horizon, or inside a star or planet, are flagged dead and their mass,
      momentum and angular momentum written to an accretion tally texture.
   4. *Reduce* (every few frames): a mip-style reduction of the minimum time-step criterion,
@@ -204,6 +205,64 @@ solar masses without spin unless said; td is the star's dynamical time sqrt(R^3 
 - Before the light-speed guard the run that keeps its heat blew up at 4.6 h (particles at 7e6 c,
   u 1e14 c^2, the step 2e-8 s, the pool emptied by 11 h); with it, two particles (0.00024 of a
   solar mass) were removed in 240 s and the run went on.
+
+## Results of Rev 4 (2026-12-05, development GPU, ANGLE D3D11, other agents sharing the GPU)
+
+Production builds in `shots/t22r4/` served on port 5310 (scratch drivers `shots/t22r4/watch.mjs`,
+`eval.mjs`, not tracked); scenario `tde-tight-orbit` (warp 2,000 s/s), 16,384 particles, gas
+radiating its heat; "circular" is `stats.ring.circular`, the share of bound gas on orbits of
+eccentricity under 0.3.
+
+- **Pace** (simulated seconds per wall second, readings every 10 s of wall time):
+  - before (Rev 3 code, `dist-before`): after the first return (4.1 h, 25 s of wall time) 8 to 37 s/s
+    for a minute and a half, then 30 to 140; circular share 0.13 at 120 s of wall time, 0.47 at
+    170 s, 0.70 at 230 s (6.6 h). An intermediate Rev 4 build in global mode
+    (`ergosphereFluidBlockSteps = false`) gave the same: 0.46 at 170 s, 0.68 at 230 s.
+  - after (per-particle steps, final build): 48 to 940 s/s, through the collisions 100 to 410;
+    circular share 0.18 at 40 s of wall time, 0.49 at 50 s, 0.66 at 60 s, 0.72 at 70 s, 0.96 at
+    90 s, 1.00 from 120 s (8.9 h): median radius 14.9 M, circularisation radius 14.1 M (2.0 r_p),
+    eccentricity 0.16, H/R 0.017; nothing lost to bad numbers. An earlier build gave the same
+    within 10 s of wall time. The time bar read "about 6.2 minutes per second" at 90 s against
+    "about 48 seconds per second" before. Screenshots `shots/t22r4/after-*.png` and `before-*.png` (looked at: the fed
+    disk T03 draws at the hole covers most of the ring at the default camera; reported).
+  - Where the work goes (profiled per pass, `globalThis.ergosphereFluidProfile`): per tick on
+    average 0.15 to 1.1 ms for the split density sums and 0.4 to 1.2 ms for the force sums, every
+    other pass 0.003 to 0.05 ms; 4 to 30 ticks a frame.
+- **Same results** (dev page `compare`, final code, the global runs being the reference; tolerances
+  in `dev/sph.ts`): lone n = 1.5 star, 16,384 particles, 20 td: half-mass radius change 0.0237
+  global, 0.0254 blocks (difference 0.0017, tolerance 0.02); 90 percent radius difference 3e-4;
+  energy drift 4.0e-6 global, 1.3e-4 blocks (plan: 0.02); momentum 3.4e-8 and 1.4e-5 of M v_dyn
+  (plan: 1e-4); 1,913 substeps in 15.7 s against 1,732 ticks in 11.4 s. beta = 1 disruption, 30 td:
+  bound fraction 0.5010 global, 0.4984 blocks (0.5192 before BLOCK_ORBIT_SCALE, the bias that made
+  it); fallback slope -1.552 and -1.562 (difference 0.010, tolerance 0.15); remnant share at 1 and
+  10 td within 0.001 and 0.004; nothing lost to bad numbers. `compare`: pass.
+- **Shared pool** (dev page `share`: three Sun-like stars at a hole of 4e6, each asking for the whole
+  pool, as stars thrown one by one): three pools at once with 4,096, 8,192 and 4,096 particles (the
+  first halved twice), bound fractions 0.496, 0.496, 0.481, mass budgets exact, nothing lost, two
+  notices "To make room for this star, the gas already being simulated now uses fewer particles;
+  this star is simulated with about 8,192." (and 4,096). Pass.
+- **Three stars** (`tde-three-stars`, the scene another agent saw crash headless Chromium): two runs of
+  90 and 100 s in the production build, no crash, nothing lost, the gas keeping up with the warp
+  (about 50,000 s/s) until the gas returns; the longest pass, profiled, the force sums of a tick
+  that kicks every particle: 3.5 ms (the 50 ms limit is far). The crash was not reproduced. Found
+  on the way and fixed: a gas on long steps stood still for good once the frame's advance became
+  shorter than its finest tick (the clock now refines to fit), and a cost model that a bad early
+  timing could talk into issuing many frames' worth of ticks at once (ticks now also stop at twice
+  the budget by the uncorrected estimate and at the budget in CPU time).
+- **check:task T22**: PASS (11 files, 82 tests). **Smoke** (`--only fluid --port 5310`, the
+  final build): 16 passed, 0 failed.
+- **GPU self-test** (dev page, the app's `selfTest` and the smoke): 27 rows, none failing. New: one block tick
+  with every particle kicked against one global substep: position 0 (of the radius), velocity 4e-8
+  (of the star's speed), energy 6.6e-8 (tolerance 2e-5); the GLSL twins of blockStep, blockWakeEnd and
+  blockSplitLog2 equal blocks.ts in all 120 cases.
+- **Not the same: when the ring forms in simulated time.** With per-particle steps the circular
+  share reaches 0.5 at 6.3 to 6.8 h of gas time in five runs (6.6 h in the final build), against
+  5.7 to 6.0 h in three global runs (the end state agrees: radius about 2 r_p, eccentricity 0.1 to
+  0.2, thin). Halving every step (BLOCK_SAFETY 0.5) and a four times finer
+  orbital limit did not close it; one block run with every particle forced onto the finest step
+  reached 0.5 at 6.25 h. The cause is not found (see the Decision log); the global runs differ
+  among themselves by about 0.25 h.
+
 ## Smoke checks for T17 (`93-fluid`)
 
 - `10-selftest`: add the fluid's rows (`runFluidSelfTest(gfx)` from `src/sph/index.ts`, 2,048
@@ -255,6 +314,38 @@ solar masses without spin unless said; td is the star's dynamical time sqrt(R^3 
     `stats.stepSetBy` (which particle set the time step).
   - **Gas clouds (backlog A12)**: the throw tool's cloud is already resolved by this system and
     seeded by the driver with T21's `sampleCloud`; tests added (worker and driver).
+
+- **Rev 4 (2026-12-05): per-particle (block) time steps, and several stars sharing the pool.**
+  Done by a build-out agent. `FluidTextures`, `createFluid`, `createTdeDriver` and
+  `fluidFrameBudgetMs` are unchanged; `FluidOptions.blockSteps` (default true), check-only
+  `Fluid.blockTickExact`, `stats.steps`, `stats.blocks` are new.
+  - `src/sph/blocks.ts`: the power-of-two hierarchy (Springel 2005, section 4.2; Price et al. 2018,
+    section 2.3.4 and appendix A.6): `blockStep` (a kicked particle's next step: the largest power of
+    two at most its stable step, at most twice its last, on its own grid, within BLOCK_LIMIT = 2 of
+    its neighbours), `blockWakeEnd` (Saitoh and Makino 2009: a particle on a step more than
+    BLOCK_LIMIT times a neighbour's new one is cut short), the block clock (finest tick from the
+    readback, finer at any tick, coarser one level at a time where the grid passes, a new block
+    every 2^12 ticks), `activeByLevel` (the frame budget's estimate). Tests: `tests/sph/blocks.test.ts`.
+  - `src/sph/blocks.glsl.ts`: ten passes per tick (drift all; list the active particles by row
+    counts and offsets; their density and force sums split over up to 4 x 16,384 fragments; gather,
+    finish and kick the active ones, carry the rest; their next steps; list the wakers and wake their
+    neighbours). The physics is the global passes' own functions (`passes.glsl.ts` now has
+    `sphDensitySum`, `sphDensityFinish`, `sphForceSum`, `sphForceFinish`, `sphDriftEnd`); `coef.x`
+    no longer holds the energy (the force pass takes it from the predicted state). New in the force
+    sum under per-particle steps only: a particle closing in from outside the kernels bounds the
+    step (time to reach the kernels plus a Courant time at the closing speed), the orbital step
+    limit is BLOCK_ORBIT_SCALE = 0.25 of the global one and keeps shrinking down to one horizon
+    radius (two for the global step; with two, plunging particles reached light speed and were
+    counted lost in `tde-three-stars`). The clock refines to fit a frame's `until`; the ticks of a
+    frame stop at the budget by the GPU timer's estimate, at twice it by the uncorrected estimate
+    and at it in CPU time.
+  - Pool sharing (orchestrator's request after visitor QA: three stars thrown at Sgr A*, two
+    refused): a star that finds no room gets an equal share (the pool over the gas bodies, a power
+    of two); the largest pools are halved at the next exact readback (every other live particle kept,
+    twice as heavy, h times 2^(1/3)) and it is seeded then. Refused only when 8 pools exist, with a
+    message that says the star flies on as a point.
+  - Dev page: `compare` (block against global, lone star and beta = 1), `share` (three stars each
+    asking for the whole pool at a hole of 4e6), `blocks=0|1` on the other checks.
 
 ## Decision log
 
@@ -348,6 +439,53 @@ solar masses without spin unless said; td is the star's dynamical time sqrt(R^3 
 - 2026-12-05. Rev 3, slots: a body that wants a slot while every slot is held for one that left
   waits unfelt for a readback (a few frames); with MAX_HOLES and 8 body slots this needs more
   heavy bodies near the gas than the scenes have.
+- 2026-12-05. Rev 4: per-particle steps, not a faster global pass. Measured in `tde-tight-orbit`
+  through the collisions (stats.steps): the particles' stable steps spread over 8 to 11 powers of
+  two and the work per-particle steps need is 0.04 to 0.19 of the global step's; the neighbour grid
+  (Rev 2) would not change that ratio.
+- 2026-12-05. Rev 4: the active particles are compacted on the GPU (row counts, row offsets, a
+  list) rather than chosen by the CPU from a readback: a particle's step is decided when it is
+  kicked, several substeps before any readback could say so. Each active particle's sums are split
+  over 2^s fragments (up to 4 x 16,384 in all): measured, with at most 16,384 fragments the split
+  sums cost about twice their share of a global pass (with a few thousand particles active, a
+  fragment loops over a quarter of the pool or more), so the fragments were spread four times
+  wider. Inferred, not measured pass by pass after the change: the sums are bound by one
+  fragment's loop length rather than by the number of fragments.
+- 2026-12-05. Rev 4: a woken particle (Saitoh and Makino 2009) gets a step that is not a power of
+  two (from its start to the next multiple of BLOCK_LIMIT times the waking neighbour's step) and
+  its drift is corrected at the next substep so that its position is the leapfrog's for the
+  shortened step; the new end lies on every grid the finest tick can reach before it, so the clock
+  never skips it. The limiter's other half (a kicked particle within BLOCK_LIMIT of its
+  neighbours) uses the neighbours' present steps, as Phantom does. BLOCK_LIMIT = 2 is Phantom's
+  (Price et al. 2018, appendix A.6); Saitoh and Makino found 2 slightly better than 4.
+- 2026-12-05. Rev 4: no safety factor on a particle's step beyond the Courant number (Phantom's
+  choice, appendix A.6, eq. A2); the global step's 0.8 was for a step read back stale. Halving every
+  step (BLOCK_SAFETY 0.5) changed neither the pace's order nor the ring's timing (Results).
+- 2026-12-05. Rev 4: without a bound for particles closing in from outside the kernels, a cold
+  stream on 10 s orbital steps and a ring on the same could pass through each other between kicks
+  at 0.4 c (several smoothing lengths per step): neither sees the other in its Courant condition.
+  The force sum is all-pairs anyway, so the bound costs one more texture read for pairs within a
+  light-crossing of four of the particle's steps.
+- 2026-12-05. Rev 4: the orbital step limit is a quarter of the global passes' under per-particle
+  steps (BLOCK_ORBIT_SCALE): with the full limit the beta = 1 disruption's bound fraction was 0.519
+  against 0.501 with one global step (under the global step no particle ever took the orbital
+  limit); with a quarter, 0.498. The leapfrog with a step that changes from step to step has a
+  secular error (Springel 2005, figure 5). The global passes keep SPH_C_ORBIT, which the self-test
+  holds against external.ts.
+- 2026-12-05. Rev 4, unresolved: the ring forms about 0.5 to 0.8 h of gas time later with
+  per-particle steps than with the global step (Results). Not the step length (halving all steps
+  and the orbital limit left it), not the passes themselves (a tick with everyone kicked equals a
+  global substep to 4e-8). Left: stale density and pressure of neighbours on longer steps, and the
+  third-law imbalance between a particle and a neighbour on a step up to twice as long; neither was
+  isolated. What would decide it: the same run with BLOCK_LIMIT 1 (every neighbour on one step) and
+  a Sedov-type test with the dev page's `compare`.
+- 2026-12-05. Rev 4, pool sharing: halving the gas already there, rather than queueing the new star
+  until room frees: a queued star flies on as a point past its closest approach and its disruption
+  never happens; a halved pool only loses resolution. Halving needs the particles exactly as they
+  are, so stepping stops until a readback taken with no substep since lands (a frame or two).
+- 2026-12-05. Rev 4: `scripts/serve.mjs` run directly serves only `dist/` (the folder argument the
+  brief mentions exists for `startServer` and as `ERGOSPHERE_DIST`); the measurements used the
+  variable.
 - 2026-12-05. Rev 3: a particle whose speed reaches c is buried as not finite (counted as lost).
   Newtonian pressure has no speed limit; hot gas near the hole pushed particles past c, the
   geodesic acceleration of a superluminal particle is meaningless and the error spread through its

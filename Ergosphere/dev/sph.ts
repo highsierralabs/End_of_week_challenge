@@ -73,22 +73,41 @@ interface Rig {
   dispose(): void;
 }
 
-function makeRig(count: number, bodies: Body[], condenseCores = true): Rig {
+/** Rev 4: `blocks=0` in a check's parameters runs the gas with one global step, `blocks=1` (the default) with per-particle steps. */
+const blocksOf = (params: Params): boolean => Number(params.blocks ?? 1) !== 0;
+
+function makeRig(count: number, bodies: Body[], condenseCores = true, blockSteps = true, particles?: (snapshot: SimSnapshot, bodyId: string) => number): Rig {
   const core = new SimCore({ systems: tdeSystems });
-  const fluid = createFluid(gfx, { fluidParticles: count }, { condenseCores });
+  const fluid = createFluid(gfx, { fluidParticles: count }, { condenseCores, blockSteps });
   const scene: Scene = { ...emptyScene('fluid check'), bodies };
   const rig: Rig = {
     core, fluid,
     driver: createTdeDriver(fluid, (cmd: SimCommand) => {
       if (cmd.type === 'accrete') rig.accreteSent += cmd.mass;
       core.handle(cmd);
-    }),
+    }, particles ? { particles } : {}),
     snapshot: core.handle({ type: 'load', scene }) as SimSnapshot,
     events: [],
     accreteSent: 0,
     dispose: () => fluid.dispose(),
   };
   return rig;
+}
+
+/**
+ * Rev 4: per-particle steps cannot land on an end time closer than one finest tick, and a block
+ * that started on long steps may not refine that far: a loop with a fixed end stops when the gas
+ * has not moved for 30 frames (it is then within one tick of the end).
+ */
+function stallWatch(rig: Rig): () => boolean {
+  let last = Number.NaN;
+  let still = 0;
+  return () => {
+    const t = rig.fluid.time;
+    still = rig.fluid.pools().length > 0 && t === last ? still + 1 : 0;
+    last = t;
+    return still >= 30;
+  };
 }
 
 /** One frame of the chain: the gas first, for at most `budgetMs`, then the worker to where the gas got to (or to `target` when there is no gas). */
@@ -129,7 +148,7 @@ async function checkLone(params: Params): Promise<Result> {
   const n = Number(params.n ?? 1.5) === 3 ? 3 : 1.5;
   const duration = Number(params.t ?? 20);
   const td = dynamicalTime(1, SUN_RADIUS);
-  const fluid = createFluid(gfx, { fluidParticles: count }, { condenseCores: false });
+  const fluid = createFluid(gfx, { fluidParticles: count }, { condenseCores: false, blockSteps: blocksOf(params) });
   fluid.resolve({ id: 'star', anchorId: 'none', polytrope: n, mass: 1, radius: SUN_RADIUS, pos: [0, 0, 0], vel: [0, 0, 0], temperature: null, count }, (k) => sampleStar(n, k, 5));
   const started = performance.now();
   let first: PoolView | null = null;
@@ -158,7 +177,9 @@ async function checkLone(params: Params): Promise<Result> {
     // In units of the star's mass times its dynamical speed sqrt(G M / R).
     worstMomentum = Math.max(worstMomentum, norm(pool.momentum) / Math.sqrt(1 / SUN_RADIUS));
     if (guard % 50 === 0) statusEl.textContent = `Star alone: ${(fluid.time / td).toFixed(2)} of ${duration} dynamical times.`;
-    if (fluid.time >= duration * td * (1 - 1e-9) && pool.t >= duration * td * (1 - 1e-6)) break;
+    // Per-particle steps stop at the last tick before the end (Rev 4): within one finest tick of it.
+    const end = duration * td * (1 - 1e-9) - (fluid.stats.blocks?.on ? 2 * fluid.stats.dt : 0);
+    if (fluid.time >= end && pool.t >= end) break;
   }
   const wall = performance.now() - started;
   const stats = fluid.stats;
@@ -200,7 +221,7 @@ function makeEncounter(params: Params): Encounter {
   const start = parabolicApproach({ mass: holeMass, chi, pos: [0, 0, 0], vel: [0, 0, 0] }, Math.max(Number(params.start ?? 3.3) * tidal, 12 * holeMass), periapsis);
   if (!start) throw new Error('No orbit could be set up for these numbers.');
   const bodies: Body[] = [hole(holeMass, chi), star('star', start.pos, start.vel, n, mass, radius)];
-  return { rig: makeRig(count, bodies, Number(params.condense ?? 1) !== 0), td: dynamicalTime(mass, radius), tidal, periapsisWanted: start.periapsis, holeMass0: holeMass, starMass: mass, starRadius: radius };
+  return { rig: makeRig(count, bodies, Number(params.condense ?? 1) !== 0, blocksOf(params)), td: dynamicalTime(mass, radius), tidal, periapsisWanted: start.periapsis, holeMass0: holeMass, starMass: mass, starRadius: radius };
 }
 
 interface EncounterRun {
@@ -404,7 +425,8 @@ async function checkMulti(params: Params): Promise<Result> {
   const tEnd = ((Math.SQRT2 / 3) * Math.max(...plan.map((p) => p.start)) ** 1.5 + after) * td;
   let most = 0;
   const seen = new Map<string, PoolView>();
-  for (let guard = 0; guard < 400000 && rig.snapshot.t < tEnd; guard++) {
+  const stalled = stallWatch(rig);
+  for (let guard = 0; guard < 400000 && rig.snapshot.t < tEnd && !stalled(); guard++) {
     const gas = rig.fluid.pools().length > 0;
     frame(rig, gas ? budgetFor(rig.fluid, 6) : 1, gas ? Math.min(tEnd, Infinity) : Math.min(tEnd, rig.snapshot.t + 0.02 * td));
     if (gas) await rig.fluid.refresh();
@@ -497,7 +519,102 @@ async function checkSoak(params: Params): Promise<Result> {
   return { pass: contextLosses === lossesBefore && lost === 0, seconds: fix((performance.now() - begin) / 1000, 4), runs, substeps, contextLosses: contextLosses - lossesBefore, lostMass: lost };
 }
 
+/**
+ * Rev 4: the same star alone and the same disruption with one global step and with per-particle
+ * steps, and the differences against stated tolerances. The global runs are the reference. The
+ * tolerances: the lone star's half-mass and 90 percent radii agree to 2 percent of themselves and
+ * both drift under the plan's 2 percent in energy and 1e-4 in momentum (individual steps break the
+ * exact conservation of the leapfrog: Phantom, Price et al. 2018, section 2.2.11, expects energy
+ * to about 1e-3 and momentum to about 1e-6 with them, in double precision); the disruption's bound
+ * fraction agrees to 0.02 of the star, its fallback slope to 0.15, the remnant's share of the star
+ * at 1 and 10 dynamical times to 0.03, and neither loses mass to bad numbers.
+ */
+async function checkCompare(params: Params): Promise<Result> {
+  const lone = { count: params.count ?? 16384, t: params.t ?? 20 };
+  const g1 = await checkLone({ ...lone, blocks: 0 });
+  const b1 = await checkLone({ ...lone, blocks: 1 });
+  const dis = { count: params.count ?? 16384, after: params.after ?? 30 };
+  const g2 = await checkDisrupt({ ...dis, blocks: 0 });
+  const b2 = await checkDisrupt({ ...dis, blocks: 1 });
+  const at = (trace: unknown, td: number): number => ((trace as [number, number][] | undefined) ?? []).find((c) => c[0] >= td)?.[1] ?? Number.NaN;
+  const diff = {
+    loneHalfMassRadius: fix(Math.abs(Number(b1.halfMassRadiusChange) - Number(g1.halfMassRadiusChange)), 3),
+    loneRadius90: fix(Math.abs(Number(b1.radius90Change) - Number(g1.radius90Change)), 3),
+    loneEnergyDrift: { global: g1.energyDrift, blocks: b1.energyDrift },
+    loneMomentum: { global: g1.momentum, blocks: b1.momentum },
+    loneSubsteps: { global: g1.substeps, blocks: b1.substeps, wallSeconds: [g1.wallSeconds, b1.wallSeconds] },
+    disruptBound: fix(Math.abs(Number(b2.boundFraction) - Number(g2.boundFraction)), 3),
+    disruptSlope: fix(Math.abs(Number(b2.fallbackSlope) - Number(g2.fallbackSlope)), 3),
+    disruptCoreAt1: fix(Math.abs(at(b2.coreTrace, 1) - at(g2.coreTrace, 1)), 3),
+    disruptCoreAt10: fix(Math.abs(at(b2.coreTrace, 10) - at(g2.coreTrace, 10)), 3),
+    disruptSubsteps: { global: g2.substeps, blocks: b2.substeps, wallSeconds: [g2.wallSeconds, b2.wallSeconds] },
+  };
+  const pass = g1.pass && b1.pass && g2.pass && b2.pass
+    && diff.loneHalfMassRadius <= 0.02 && diff.loneRadius90 <= 0.02
+    && diff.disruptBound <= 0.02 && diff.disruptSlope <= 0.15 && !(diff.disruptCoreAt1 > 0.03) && !(diff.disruptCoreAt10 > 0.03);
+  return { pass, diff, global: { lone: g1, disrupt: g2 }, blocks: { lone: b1, disrupt: b2 } };
+}
+
+/**
+ * Rev 4: stars thrown one after another at a hole like Sagittarius A* (4e6 solar masses), each
+ * asking for the whole pool, as when a visitor throws them one by one: the pool must be shared
+ * (the gas already there halved), every star must become gas, and no mass may be lost.
+ */
+async function checkShare(params: Params): Promise<Result> {
+  const count = Number(params.count ?? 16384);
+  const holeMass = Number(params.hole ?? 4e6);
+  const stars = Number(params.stars ?? 3);
+  const after = Number(params.after ?? 3);
+  const tidal = tidalRadius(holeMass, 1, SUN_RADIUS);
+  const td = dynamicalTime(1, SUN_RADIUS);
+  const h = { mass: holeMass, chi: [0, 0, 0] as Vec3, pos: [0, 0, 0] as Vec3, vel: [0, 0, 0] as Vec3 };
+  const bodies: Body[] = [hole(holeMass)];
+  const starts: number[] = [];
+  for (let k = 0; k < stars; k++) {
+    const angle = (2 * Math.PI * k) / stars;
+    const start = 3.3 + 1.6 * k;
+    starts.push(start);
+    const s = parabolicApproach(h, start * tidal, tidal, [Math.cos(angle), Math.sin(angle), 0.1 * k], [-Math.sin(angle), Math.cos(angle), 0]);
+    if (!s) throw new Error(`No orbit for star ${k}.`);
+    bodies.push(star(`s${k}`, s.pos, s.vel, 1.5));
+  }
+  // Every star asks for the whole pool, as one thrown into a scene with no other star would.
+  const rig = makeRig(count, bodies, true, blocksOf(params), () => count);
+  const tEnd = ((Math.SQRT2 / 3) * Math.max(...starts) ** 1.5 + after) * td;
+  let most = 0;
+  const seen = new Map<string, PoolView>();
+  const notices: string[] = [];
+  const stalled = stallWatch(rig);
+  for (let guard = 0; guard < 400000 && rig.snapshot.t < tEnd && !stalled(); guard++) {
+    const gas = rig.fluid.pools().length > 0;
+    frame(rig, gas ? budgetFor(rig.fluid, 6) : 1, gas ? tEnd : Math.min(tEnd, rig.snapshot.t + 0.02 * td));
+    for (const n of rig.driver.notices()) notices.push(n);
+    if (gas) await rig.fluid.refresh();
+    const pools = rig.fluid.pools();
+    most = Math.max(most, pools.length);
+    for (const p of pools) if (p.t > 0) seen.set(p.bodyId, p);
+    if (guard % 25 === 0) statusEl.textContent = `Shared pool: ${(rig.snapshot.t / td).toFixed(2)} of ${(tEnd / td).toFixed(1)} dynamical times, ${pools.length} pools.`;
+  }
+  await rig.fluid.refresh();
+  frame(rig, 0.001, rig.snapshot.t);
+  for (const p of rig.fluid.pools()) seen.set(p.bodyId, p);
+  const out = [...Array(stars).keys()].map((k) => {
+    const pool = seen.get(`s${k}`);
+    const budget = pool ? (pool.mass + pool.accreted + pool.absorbed + pool.escaped + pool.lost + pool.condensed) / pool.initialMass - 1 : NaN;
+    return { id: `s${k}`, particles: pool?.count ?? 0, particleMass: pool ? fix(pool.particleMass, 4) : null, boundFraction: pool ? fix(pool.bound / pool.initialMass) : null, massBudgetError: fix(budget, 3), lost: pool ? pool.lost : null };
+  });
+  const refused = notices.filter((n) => n.includes('flies on as a point'));
+  const stats = rig.fluid.stats;
+  const result: Result = {
+    pass: most === stars && out.every((s) => s.particles > 0 && Math.abs(s.massBudgetError) < 1e-3) && refused.length === 0,
+    poolsAtOnce: most, stars: out, notices, lostMass: stats.lostMass, substeps: stats.substeps, dynamicalTimes: fix(rig.snapshot.t / td),
+  };
+  rig.dispose();
+  return result;
+}
+
 const CHECKS: Record<string, (params: Params) => Promise<Result>> = {
+  compare: checkCompare, share: checkShare,
   selftest: checkSelfTest, lone: checkLone, disrupt: checkDisrupt, partial: checkPartial, plunge: checkPlunge, swallow: checkSwallow, spin: checkSpin, multi: checkMulti, perf: checkPerf, soak: checkSoak,
 };
 
