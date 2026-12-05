@@ -7,7 +7,8 @@
 // the budget are taken from one moment and add up. The bound and unbound gas outside the core
 // are the live mass outside the core split in the proportion the particles' orbital energies
 // give, so a readback whose energies lag its masses by a particle still sums exactly.
-import { type AccretionHistory, type PoolView } from '../../sph/index';
+// Types only, from their file (Rev 5): `import type` is erased whole; the sph barrel would bring the fluid along.
+import type { AccretionHistory, PoolView } from '../../sph/fluid';
 import { type TdeEncounter } from '../../sim/systems/tde/protocol';
 import { DAY_S, SIM_TIME_S, YEAR_S } from '../../contracts/units';
 import { eddingtonAccretionRate } from '../../physics/disk/flux';

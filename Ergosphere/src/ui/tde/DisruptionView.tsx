@@ -11,7 +11,10 @@ import { BODY_STRIDE, OFF_CHI, OFF_RADIUS, type SimSnapshot } from '../../contra
 import { type AppServices } from '../../contracts/ui';
 import { tidalRadius } from '../../physics/tidal/index';
 import { gasHistories, gasHistory, gasSource } from '../../render/gas/link';
-import { TDE_SYSTEM_ID, coolingMode, setCoolingMode, type CoolingMode, type PoolView, type TdeEncounter, type TdeExtra } from '../../sph/index';
+// From the files, not the sph barrel (Rev 5), which would bring the whole fluid with the panel.
+import { coolingMode, setCoolingMode, type CoolingMode } from '../../sph/cooling';
+import type { PoolView } from '../../sph/fluid';
+import { TDE_SYSTEM_ID, type TdeEncounter, type TdeExtra } from '../../sim/systems/tde/protocol';
 import { Button } from '../kit/Button';
 import { Segmented } from '../kit/Choice';
 import { PanelSection } from '../kit/Panel';

@@ -398,3 +398,4 @@
 | EOWC-CHG-20261205-208 | Add seven Ergosphere missions and a daily challenge seeded by the date, and bind each mission attempt to its own load. |
 | EOWC-FIX-20261205-209 | Restore the viewport for Ergosphere gas in tiled photos, keep the fluid and tools out of the first load, defer faint stars, give every editor field its range, and let serve take a folder. |
 | EOWC-FIX-20261205-210 | Fix Ergosphere fluid review items: pool sharing keeps mass and momentum, no stall at low warp, signed energy for gas through a spinning horizon, neighbour steps within a factor two, a surviving core keeps its pull, and a fed disk inside the ring. |
+| EOWC-FIX-20261205-211 | Import the Ergosphere disruption panel types from their files, not the fluid barrel. |
