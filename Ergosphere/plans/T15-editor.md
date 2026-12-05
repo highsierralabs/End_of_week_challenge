@@ -165,6 +165,18 @@ Seen in the real app on 2026-12-05 (production build, `shots/qa1/massA`): "-5" a
 in red with their reason and given back; spin 1 set to 0.998 with the sentence; mass 1e15 set to
 1e12 with the sentence, and the camera backed away to 1.2e14 (120 M) with the disk in view.
 
+## Rev 5 (2026-12-05): every field with its range (polish unit)
+
+- The hole's mass now has `max={MASS_MAX}` and the spin `max={SPIN_MAX}`, like every other
+  number field, so the kit (T12 Rev 4-5, `checkQuantityText`) refuses a negative number, zero
+  and text the same way everywhere and holds a value past either end with its note. Every other
+  field already had its `min` (masses `MASS_MIN` or the kind's own floor, radii one kilometre,
+  orbit sizes `ORBIT_SIZE_MIN`, temperatures, rates and the disk's edge) and its `max` where the
+  model has one; distances have no upper limit in the model. Wrapped angles keep none.
+- `tests/ui/editor/ranges.test.ts`: reads `Inspector.tsx` and `Motion.tsx` and names any
+  `<Quantity>` without a `min` (wrapped angles excepted), and checks the mass, spin and
+  eccentricity maxima.
+- `npm run check:task -- T15`: PASS.
 ## Decision log
 
 - 2026-12-05 (Rev 4). Above the largest mass the action holds and says, rather than refusing:
@@ -241,3 +253,4 @@ in red with their reason and given back; spin 1 set to 0.998 with the sentence; 
 - 2026-12-04. The harness page lives in `tests/ui/editor/` (this plan's path), not `dev/`
   (T12's): the dev server serves any page under the root, and no build includes it.
 - 2026-12-05. Rev 3: the probe mass field is kept and labelled as cosmetic rather than removed, so a scene's stored value stays visible and editable.
+- 2026-12-05 (Rev 5). Every number field carries the range of what it edits, the hole's mass and the spin included (orchestrator, polish unit): the kit then refuses a sign, zero or text and holds a value past either end with its own note, as in every other field. This replaces Rev 4's choice to leave those two to the action's sentence; the action still holds and says for edits that do not come through a field. Wrapped angles (turn about z, node, periapsis angle, phase) keep no range: any number of degrees is put on the circle.

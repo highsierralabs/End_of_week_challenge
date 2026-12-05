@@ -240,6 +240,17 @@ The cube is unchanged and still used: by the lens pass for its own picture (fall
 debug views, dev pages) and by the pipeline where a pixel's footprint is wider than the table
 reaches.
 
+### Rev 4 (2026-12-05): the fainter stars after the first picture, as documented (polish unit)
+
+- [x] `loadSky` fetched `stars-faint.bin.gz` (114 kB) as soon as the bright stars were in,
+  though its comment said after the first picture. It now waits for the new option
+  `faintAfter` (a promise; the app's "first picture shown"), or by default for two animation
+  frames after it resolves (`afterTwoFrames`, exported; at once where there are none, as in
+  Node). The app shell was not affected: it passes `faintUrl: null` and fetches them itself after
+  the first picture (T14 Rev 5); it could pass `faintAfter` instead.
+- [x] `tests/render/sky/defer.test.ts`: the default wait is two frames, not one, and none without
+  animation frames.
+- [x] `npm run check:task -- T05`: PASS.
 ## Decision log
 
 - 2026-12-05 (Rev 3). Each star listed in every bin its reach touches (found by walking four
@@ -323,3 +334,4 @@ reaches.
 - 2026-12-04. Observed, cause inferred: on Direct3D 11 the cube holds 0.035 percent less flux
   than the catalogue, on SwiftShader 0.001 percent less. That is the size of a half-float
   rounding that always rounds down. Harmless at the 1 percent the plan asks for.
+- 2026-12-05 (Rev 4). `loadSky` fetches the fainter stars after `faintAfter` (default: two animation frames after it resolves), as its comment always said, not as soon as the bright ones are in. The app shell already fetches them itself after the first picture (`faintUrl: null`, T14 Rev 5); the default now matches for every other caller (dev pages, scripts).

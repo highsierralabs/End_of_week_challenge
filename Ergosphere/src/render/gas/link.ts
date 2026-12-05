@@ -10,8 +10,12 @@
 // history is written by the layer, once per frame, because the layer sees every snapshot and
 // the panel may be closed.
 import { type Vec3 } from '../../contracts/math';
-import { type AccretionHistory, type FluidScale, type PoolView } from '../../sph/index';
-import { type FallbackCurve, type FallbackOptions } from '../../physics/tidal/index';
+// Types only, from their files (Rev 5): `import type` is erased whole, where `import { type X }`
+// keeps the module as a side-effect import under verbatimModuleSyntax and brought the sph barrel,
+// and with it the fluid, into the first load.
+import type { AccretionHistory, PoolView } from '../../sph/fluid';
+import type { FluidScale } from '../../sph/layout';
+import type { FallbackCurve, FallbackOptions } from '../../physics/tidal/fallback';
 
 /** The part of T22's `Fluid` the gas needs: it is that object, narrowed. */
 export interface GasSource {

@@ -133,9 +133,9 @@ function HoleForm({ ctx, b, units }: FormProps) {
   return (
     <>
       {/* QA rev: a hole's mass stays in solar masses unless the visitor picks a unit (an automatic
-          unit turned a tiny hole's mass into kilograms without a word). No `max` here: a mass
-          above the largest is held there by the action, which says so in a sentence; the kit
-          still refuses zero, a negative number and text that is not a number. */}
+          unit turned a tiny hole's mass into kilograms without a word). Rev 5: the field has the
+          model's range like every other field, so the kit refuses zero, a negative number and
+          text that is not a number, and holds a mass past either end there with its note. */}
       <Quantity
         label="Mass"
         value={b.mass}
@@ -143,6 +143,7 @@ function HoleForm({ ctx, b, units }: FormProps) {
         {...units.mass}
         unit={units.mass.unit === 'auto' ? 'msun' : units.mass.unit}
         min={MASS_MIN}
+        max={MASS_MAX}
         slider={{ min: 1, max: 1e11, scale: 'log' }}
         hint={`From ${showNumber(MASS_MIN)} to ${showNumber(MASS_MAX)} solar masses.`}
         onChange={(mass) => ctx.run(actions.setMass(b.id, mass))}
@@ -182,11 +183,12 @@ function SpinFields({ ctx, id, chi }: { readonly ctx: EditorContext; readonly id
   };
   return (
     <>
-      {/* No `max`: a spin above the limit is held there by the action, which says so (QA rev). */}
+      {/* Rev 5: the range of a spin, 0 to SPIN_MAX, on the field, as on every editor field. */}
       <Quantity
         label="Spin"
         value={polar.size}
         min={0}
+        max={SPIN_MAX}
         digits={3}
         stepFloor={0.01}
         slider={{ min: 0, max: SPIN_MAX }}
@@ -209,6 +211,8 @@ function SpinFields({ ctx, id, chi }: { readonly ctx: EditorContext; readonly id
           onChange={(tilt) => setAxis(tilt, polar.turn)}
           onEditing={ctx.onEditing}
         />
+        {/* No min or max: a turn is an angle round a circle, and any number of degrees is wrapped
+            onto it (wrapTurn), so 400 degrees means 40, not 360. */}
         <Quantity
           label="Turn about z"
           name="Spin axis, turn about the z axis"

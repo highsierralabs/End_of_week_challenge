@@ -86,6 +86,26 @@ function createGas(gfx: Gfx): RenderLayer {
   const rgb = new Float32Array(3);
   const camera = { u_right: new Float32Array(3), u_up: new Float32Array(3), u_fwd: new Float32Array(3), u_tan: new Float32Array(2), u_focal: 1, u_viewport: new Float32Array(2) };
 
+  // The stage's viewport, kept so that it can be set again after gfx.bind resets it (Rev 5).
+  const gl = gfx.gl;
+  const viewport = new Int32Array(4);
+  let ownViewport = false;
+  // True while drawing one window of a tiled photo: the key then stays as the whole picture
+  // last had it, so the tiles share one display stretch and no seam shows between them.
+  let windowed = false;
+  function readViewport(ctx: FrameContext, w: number, h: number): void {
+    // An ordinary frame draws the whole target; only a window (or a scaled stage) reads the GL
+    // state, so the frame loop neither allocates nor queries.
+    ownViewport = ctx.width !== w || ctx.height !== h;
+    windowed = false;
+    if (!ownViewport) return;
+    viewport.set(gl.getParameter(gl.VIEWPORT) as Int32Array);
+    windowed = viewport[0] !== 0 || viewport[1] !== 0 || viewport[2] !== w || viewport[3] !== h;
+  }
+  function restoreViewport(): void {
+    if (ownViewport) gl.viewport(viewport[0]!, viewport[1]!, viewport[2]!, viewport[3]!);
+  }
+
   function drawSpheres(pools: readonly GasPool[]): void {
     let count = 0;
     for (const p of pools) {
@@ -176,9 +196,14 @@ function createGas(gfx: Gfx): RenderLayer {
 
       const w = Math.max(1, ctx.targets.scene.width);
       const h = Math.max(1, ctx.targets.scene.height);
+      // Rev 5: the viewport the pipeline set for this stage. In a window of a larger photo (T06
+      // Rev 6-7) it is the whole picture placed so that the window falls on the target, and
+      // gfx.bind resets it to the target, so it is put back after every bind below.
+      readViewport(ctx, w, h);
       if (!accum) accum = gfx.target({ width: w, height: h, format: 'rgba16f' });
       else if (accum.width !== w || accum.height !== h) accum.resize(w, h);
       gfx.bind(accum);
+      restoreViewport();
       gfx.clear(0, 0, 0, 0);
       gfx.state({ blend: 'add' });
       gfx.uniforms(program, {
@@ -198,16 +223,19 @@ function createGas(gfx: Gfx): RenderLayer {
       });
       splats.draw(program, Math.min(fluid.count, MAX_INSTANCES));
 
-      // The key, eased by alpha blending into its one texel.
-      gfx.bind(key);
-      gfx.state({ blend: 'alpha' });
-      keySize[0] = w;
-      keySize[1] = h;
-      gfx.uniforms(keyProgram, { u_gas: accum.textures[0]!, u_size: keySize });
-      gfx.drawFullscreen();
+      // The key, eased by alpha blending into its one texel; held in a window of a tiled photo.
+      if (!windowed) {
+        gfx.bind(key);
+        gfx.state({ blend: 'alpha' });
+        keySize[0] = w;
+        keySize[1] = h;
+        gfx.uniforms(keyProgram, { u_gas: accum.textures[0]!, u_size: keySize });
+        gfx.drawFullscreen();
+      }
 
       // Back to the scene target (the pipeline's own target object, which the contract types as TargetCore).
       gfx.bind(ctx.targets.scene as Target);
+      restoreViewport();
       gfx.state({ blend: 'add' });
       gfx.uniforms(composite, { u_gas: accum.textures[0]!, u_key: key.textures[0]! });
       gfx.drawFullscreen();

@@ -175,6 +175,27 @@ winds into a disk, and a panel that shows what the debris is doing against what 
     a star" or "Torn apart: about 98% ..."; without a measurement the depth's verdict, said as one.
   - `npm run check:task -- T23`: PASS (5 files, 25 tests). The GPU forms of the two open checks
     are still not run.
+- **Rev 5 (2026-12-05): gas in tiled photos, and the fluid out of the first load (polish unit).**
+  - `layer.ts`: `gfx.bind` resets the viewport to the target, which put the gas of a tiled photo
+    (T06 Rev 6-7: the scene stage draws the whole picture through a viewport that places the
+    window on the target) once per tile at the tile's own place. The layer now reads the stage's
+    viewport when the frame's size is not the target's (a window; an ordinary frame neither
+    queries nor allocates) and sets it again after binding its accumulation target and the
+    scene target. In a window the key pass is skipped, so every tile shares the key of the
+    whole picture last drawn on screen and no seam shows.
+  - Measured with the photo panel (production build, GPU Chromium, `tde-star-torn-apart` a few
+    seconds after the star came apart, camera 250 M out, paused): the 4K photo (6 tiles) against
+    the same moment drawn whole at 3840 x 2400. Before: six copies of the stream, one per tile,
+    1,158 pixels differing by more than 40 of 255. After: one stream where the whole picture has
+    it, 9 pixels differing by more than 40 (of 9.2 million; star texels).
+  - `gas.glsl.ts` takes `SPH_MAX_POOLS` from `src/sph/passes.glsl.ts`, `link.ts`,
+    `src/ui/tde/model.ts` and `DisruptionView.tsx` take their types with `import type` from
+    `src/sph/fluid.ts` and `layout.ts` and their values from `src/sph/cooling.ts` and the TDE
+    protocol, not from the `sph/index` barrel. Under `verbatimModuleSyntax` an
+    `import { type X }` stays a side-effect import of the barrel, which kept the whole fluid in
+    the first load. The build no longer warns that `sph/index` is imported both ways; the fluid's
+    chunk (about 24 kB gzipped) now loads after the first picture.
+  - `npm run check:task -- T23`: PASS (5 files, 25 tests).
 
 ## Decision log
 
@@ -229,3 +250,5 @@ winds into a disk, and a panel that shows what the debris is doing against what 
   `src/ui/tde`, and the production chunks import `main` only from lazily loaded ones.
 - 2026-12-05. Rev 4: a power of the brightness with a shoulder, not a logarithm: the logarithm turned each splat into a flat disc and lifted thin gas to full brightness (the opaque blob of visitor QA). Brightness is the largest channel, not the luminance, so deep red gas is not scaled into clipping.
 - 2026-12-05. Rev 4: the panel's fate sentence follows the measured share still a star, not the verdict of the depth; the verdict is said only before the closest pass or before the gas is measured.
+- 2026-12-05. Rev 5: the layer puts back the stage's viewport after each bind rather than drawing its target with a viewport of its own: the pipeline alone knows where a window falls, and an ordinary frame then reads no GL state. The key is held in a window so the tiles of one photo share one stretch.
+- 2026-12-05. Rev 5: sph types come in with `import type` from their own files; `import { type X }` from the barrel kept the barrel, and the fluid with it, in the first load.

@@ -14,6 +14,7 @@ export function createStore(client: SimClientLike, options: Partial<StoreOptions
 }
 
 export { buildStore, type CameraSource, type Store, type StoreOptions } from './store';
+export { type ScenarioEntry, type ScenarioSource, eagerScenarioSource, entryOf, lazyScenarioSource } from './scenario-source';
 export { type HistoryState, type LoadReason, type SceneRead, type SimClientLike, type SoundPrefs, type TierChoice } from './types';
 export { type ShareLink, LINK_WARN_CHARS, decodeShare, encodeShare, makeShareLink, shareDataOf } from './share';
 export { type StorageLike, STORAGE_KEY } from './persist';

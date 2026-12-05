@@ -44,6 +44,11 @@ export interface SkyOptions {
   readonly fluxV0?: number;
   /** Address of the file of fainter stars, fetched after the sky is made; null leaves them out. Default `STARS_FAINT_URL` beside `url`'s default. */
   readonly faintUrl?: string | null;
+  /**
+   * The fainter stars are fetched once this resolves (not at all if it rejects): pass the app's "first picture shown" to
+   * fetch them after it. Default: two animation frames after `loadSky` resolves (Rev 4).
+   */
+  readonly faintAfter?: PromiseLike<unknown>;
 }
 
 /** The star map: a `SkyResource` for the pipeline plus what labels, tests and the notes want. */
@@ -305,13 +310,25 @@ export async function loadSky(gfx: Gfx, budget: Pick<TierBudget, 'skyCube'>, opt
   const stars = await fetchStars(options.url ?? STARS_URL);
   const sky = createSky(gfx, stars, budget.skyCube, options);
   const faintUrl = options.faintUrl === undefined ? (options.url === undefined ? STARS_FAINT_URL : null) : options.faintUrl;
-  // After the first picture, not before it: the fainter stars are about 110 kB to fetch (twice that unpacked).
-  // Without them (an old browser, a failed fetch) the sky is the bright stars, as before.
+  // After the first picture, not before it: the fainter stars are about 110 kB to fetch (twice that
+  // unpacked) and their drawing takes a frame. Rev 4: the fetch waits for `faintAfter`, or by
+  // default for two animation frames after the sky is handed back, which is the first picture
+  // drawn with it when the caller draws at once. Without them (an old browser, a failed fetch)
+  // the sky is the bright stars, as before; `addStars` ignores a sky disposed meanwhile.
   if (faintUrl !== null) {
-    fetchStars(faintUrl).then(
-      (faint) => sky.addStars(faint),
-      () => undefined,
-    );
+    const after = options.faintAfter ?? afterTwoFrames();
+    Promise.resolve(after)
+      .then(() => fetchStars(faintUrl))
+      .then(
+        (faint) => sky.addStars(faint),
+        () => undefined,
+      );
   }
   return sky;
+}
+
+/** Resolves after the second animation frame from now (at once where there are no animation frames, as in Node). */
+export function afterTwoFrames(): Promise<void> {
+  if (typeof requestAnimationFrame !== 'function') return Promise.resolve();
+  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 }

@@ -11,7 +11,8 @@
 // CPU (pack.ts). The functions in the chunk have the names of their TypeScript twins and the
 // same arithmetic; the constants are written from those files so that the two cannot drift.
 import { LENSMAP_MIN_RADIUS_M } from '../../physics/kerr/lensmap';
-import { SPH_MAX_POOLS } from '../../sph/index';
+// From the file, not the sph barrel (Rev 5): the barrel would bring the whole fluid into the first load.
+import { SPH_MAX_POOLS } from '../../sph/passes.glsl';
 import { LENS_FULL_RADIUS_M, LENS_REACH_M } from '../bodies/apparent';
 import { GAS_ACCUM_SCALE, GAS_DECADES, GAS_DISPLAY_POWER, GAS_GAMMA, GAS_SHOULDER, GAS_KEY_BLEND, GAS_KEY_GRID, GAS_KEY_MAX, GAS_KEY_MIN, GAS_TOP, SPLAT_AREA, SPLAT_MIN_RADIUS_PX, SPLAT_PROFILE_POWER, SPLAT_SUPPORT_H } from './physics';
 

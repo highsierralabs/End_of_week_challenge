@@ -11,7 +11,7 @@ import { type Vec3 } from '../contracts/math';
 import { type CameraState } from '../contracts/render';
 import { type SimSnapshot } from '../contracts/sim';
 import { type Readable } from '../contracts/ui';
-import { rigs as registered } from '../registry/tools';
+import { collect } from '../registry/collect';
 import { createCameraCore, type CameraCore } from './controller';
 import { createGestures, type PointerTaker, type Tap } from './gestures';
 import { attachInput } from './input';
@@ -24,6 +24,12 @@ export { createGestures, idleInput, type Gestures, type PointerSample, type Poin
 export { ORBIT_ID, ORBIT_RAD_PER_PX } from './orbit';
 export { DIST_MAX, DIST_MIN, FOV_DEFAULT, FOV_MAX, FOV_MIN, fitDistance, placementOf, poseLookingAt, poseOf, type LookingAt, type Placement } from './pose';
 export { HORIZON_KEEP, INSIDE_FLOOR_M, SURFACE_KEEP } from './solids';
+
+// The registry's rigs, found by the same literal pattern as `src/registry/tools.ts` (Rev 4).
+// Importing them from there would bring the pointer tools' code, eagerly globbed in the same
+// module, into the first load; the shell loads the tools lazily. `collect` checks the files as
+// the registry does, and tests/camera compares this list with the registry's.
+export const registeredRigs: readonly CameraRigDef[] = collect<CameraRigDef>(import.meta.glob('../**/rig.ts', { eager: true }), 'rigs');
 
 /** What the controller may be given. Every field is optional; the store itself fits (`snapshot`). */
 export interface CameraServices {
@@ -55,7 +61,7 @@ export function createCameraController(canvas: HTMLElement, services: CameraServ
   const detach = attachInput(canvas, gestures);
   const query = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   const core = createCameraCore({
-    rigs: services.rigs ?? registered,
+    rigs: services.rigs ?? registeredRigs,
     reducedMotion: services.reducedMotion ?? ((): boolean => query?.matches ?? false),
     snapshot: () => services.snapshot?.peek() ?? null,
     shortcuts: services.shortcuts,

@@ -12,6 +12,7 @@ import { batch, computed, signal, type ReadonlySignal } from '@preact/signals';
 import { type GwHistory } from '../contracts/gw';
 import { type CameraPose, type GwObserver, type Scene, type ValidatedScene, type ViewSettings, DEFAULT_OBSERVER, DEFAULT_VIEW, emptyScene, validateScene } from '../contracts/scene';
 import { type ScenarioDef } from '../contracts/scenario';
+import { type ScenarioEntry, type ScenarioSource, eagerScenarioSource } from './scenario-source';
 import { type EditCommand, type Limiter, type SimCommand, type SimEvent, type SimSnapshot, OFF_MASS, numOf } from '../contracts/sim';
 import { type StoreServices, type TimeState, type UnitPrefs, type ViewPatch } from '../contracts/ui';
 import { type Dimension } from '../contracts/units';
@@ -30,8 +31,11 @@ export interface CameraSource {
 }
 
 export interface StoreOptions {
-  /** The scenarios `openScenario` can find. */
-  readonly scenarios: readonly ScenarioDef[];
+  /**
+   * The scenarios `openScenario` can find: a list in memory, or a source whose definitions load
+   * on demand behind a light index (Rev 4, scenario-source.ts).
+   */
+  readonly scenarios: readonly ScenarioDef[] | ScenarioSource;
   /** Where preferences and the last scene are kept. Undefined means the browser's storage; null means nowhere. */
   readonly storage?: StorageLike | null;
   /** Milliseconds of quiet before a change is written to storage. */
@@ -80,6 +84,10 @@ export interface Store extends StoreServices {
   /** What a visitor typed, as a sim-unit value, or null (see `parseValue` in units.ts). */
   parse(text: string, dimension: Dimension, near?: number): number | null;
 
+  /** Every scenario the store can open, as a light index known before any scenario's code has loaded (Rev 4). Sorted by order, then id. */
+  readonly scenarioIndex: readonly ScenarioEntry[];
+  /** A scenario's full definition, loading its file the first time (Rev 4). Null for an unknown id; rejects when the file cannot be loaded. */
+  loadScenario(id: string): Promise<ScenarioDef | null>;
   /** Open a scenario: build it, load it, start time at its warp, clear undo. False when it could not be built. */
   open(scenario: ScenarioDef): boolean;
   /** Load any scene, repaired if need be. The answer says what was repaired, or `usable: false` when nothing was loaded. */
@@ -135,6 +143,9 @@ export function buildStore(client: SimClientLike, options: StoreOptions): Store 
   const href = options.href ?? ((): string => (globalThis as { location?: { href?: string } }).location?.href ?? '');
   const number = options.formatNumber ?? formatNumber;
   const saved = readSaved(storage);
+  const scenarioSource: ScenarioSource = Array.isArray(options.scenarios) ? eagerScenarioSource(options.scenarios as readonly ScenarioDef[]) : (options.scenarios as ScenarioSource);
+  /** Counts loads: a scenario whose file arrives after another scene was loaded does not open (Rev 4). */
+  let loads = 0;
 
   const selection = signal<string | null>(null);
   const view = signal<ViewSettings>(DEFAULT_VIEW);
@@ -264,6 +275,7 @@ export function buildStore(client: SimClientLike, options: StoreOptions): Store 
   function load(input: unknown, reason: LoadReason = 'scene', scenarioId: string | null = null): ValidatedScene {
     const checked = validateScene(input);
     if (!checked.usable || disposed) return checked;
+    loads++;
     const scene = checked.scene;
     history.clear(() => {
       batch(() => {
@@ -433,9 +445,21 @@ export function buildStore(client: SimClientLike, options: StoreOptions): Store 
     },
 
     openScenario(id) {
-      const def = options.scenarios.find((s) => s.id === id);
-      if (def) open(def);
+      // At once when the scenario's file is in; otherwise when it arrives, unless another scene
+      // was loaded or another scenario asked for in the meantime (the later wish wins).
+      const ready = scenarioSource.loaded(id);
+      const ticket = ++loads;
+      if (ready) {
+        open(ready);
+        return;
+      }
+      scenarioSource.load(id).then(
+        (def) => { if (def && ticket === loads && !disposed) open(def); },
+        () => undefined,
+      );
     },
+    scenarioIndex: scenarioSource.index,
+    loadScenario: (id) => scenarioSource.load(id),
     open,
     loadScene(scene) {
       load(scene);

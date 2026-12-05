@@ -140,6 +140,22 @@ run 61 to 81 s (84 checks pass, the fluid's skipped).
   `95-missions` ("Swallowed whole" set by keyboard to about 1.6e8 solar masses, played to
   "Mission complete").
 
+## Rev 3 (2026-12-05): serve a named folder, and the capture check (polish unit)
+
+- `serve.mjs` 1.3: `node scripts/serve.mjs [port] [folder]`, in either order (a whole number is
+  the port); the folder argument wins over `ERGOSPHERE_DIST`, which still works; a relative
+  folder is taken from `Ergosphere/`; a folder that does not exist stops it with a sentence.
+  `serveArgs(args, env)` is exported.
+- `scripts/smoke/checks/96-capture.mjs` (T32's proposal): in a window of its own with downloads
+  allowed, a 4K photo of TON 618 (file name `ergosphere-ton-618-t+...-3840xH.png`, the PNG
+  decoded to that size, mean brightest channel within 15 percent of the canvas's), then a 3 s
+  clip of GW150914 (a `.webm` of more than 100 kB that a `<video>` reads as longer than 2.5 s).
+  Skipped without the `capture` panel.
+- Run (2026-12-05, `npm run build -- --outDir shots/polish/dist`, then
+  `ERGOSPHERE_DIST=shots/polish/dist` and port 5322): smoke PASS, 139 passed, 0 failed, 116.9 s.
+  Capture: 3840 x 2400 PNG, 1.55 MB, 6.0 s; brightness 16.1 against the canvas's 16.7 (ratio
+  0.961); clip 1,057 kB WebM, 2.90 s, 1440 x 900. `serve.mjs shots/polish/dist 5322` answered
+  200; a missing folder exits 1 with its sentence. `npm run check:task -- T17`: PASS.
 ## Decision log
 
 - 2026-12-04. The smoke test measures physics in the picture (the shadow's size, the bright
@@ -181,3 +197,5 @@ run 61 to 81 s (84 checks pass, the fluid's skipped).
   a control that is not there fails after 10 s, not Playwright's 30.
 - 2026-12-05 (Rev 2). The missions check plays "Swallowed whole": its warp makes the fall about 20 wall seconds; the orbit missions take minutes.
 - 2026-12-05 (Rev 2). The tour check enters one stop beyond the first, as the integration brief asked; T29's own script walks them all.
+- 2026-12-05 (Rev 3). `serve.mjs` takes the folder as an argument too, in either order with the port, because two agents passed one expecting it to be served; a folder argument wins over `ERGOSPHERE_DIST` and a missing folder is an error, not a server of 404s.
+- 2026-12-05 (Rev 3). `96-capture` opens its own window with downloads allowed and reads the files the browser saved, so it tests what a visitor gets; its PNG reader is written in the check, not imported from src/, as image.mjs does.

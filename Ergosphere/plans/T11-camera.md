@@ -177,6 +177,16 @@ a physical reason. The keep-out was not changed.
   eight are captured (spin 0 at 2.5 M); it runs at most ten times a second and only near a hole.
 - [x] Tests build the camera with `observerState` (the slice observer), not a flat frame.
 
+### Rev 4 (2026-12-05): the rigs without the tools (polish unit)
+
+- [x] `index.ts` finds the rigs with its own `import.meta.glob('../**/rig.ts', { eager: true })`
+  and the registry's `collect`, exported as `registeredRigs`, instead of importing `rigs` from
+  `src/registry/tools.ts`, which globs the pointer tools eagerly in the same module and so kept
+  both tools' code in the first load. The build's warning that the tools are imported both
+  statically and lazily is gone; the tools' chunk now loads on first use.
+- [x] `tests/camera/registered.test.ts`: the camera's list and the registry's are the same ids
+  in the same order.
+- [x] `npm run check:task -- T11`: PASS.
 ## Decision log
 
 - 2026-12-05 (Rev 2). The camera tells the shell why the view is black instead of refusing to
@@ -241,3 +251,4 @@ a physical reason. The keep-out was not changed.
 - 2026-12-04. The pointer-event fixture (`tests/camera/recorded.ts`) is a recording from
   Chromium with emulated input, not hand-written rows; its header says how it was made.
 - 2026-12-05 (Rev 3). Trace eight rays with the reference tracer rather than read the lens pass's coverage: the notice runs in the camera core, which has no GPU read-back, and the tracer is the lens pass's oracle.
+- 2026-12-05 (Rev 4). The camera globs the rigs itself, with the registry's literal pattern and `collect`, rather than importing `rigs` from `src/registry/tools.ts`: that module also globs the tools eagerly, and the import kept both tools' code in the first load. A test holds the two lists equal. The cleaner fix, a `src/registry/rigs.ts` of its own, is T00's to make.

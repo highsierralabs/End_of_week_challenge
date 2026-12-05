@@ -396,3 +396,4 @@
 | EOWC-CHG-20261205-206 | Add TRAPPIST-1, WASP-12, Kepler-16 and the large moons to Ergosphere with holes passing through, and three more wave events, each value from its source. |
 | EOWC-CHG-20261205-207 | Add Ergosphere swarms: the asteroid and Kuiper belts, Saturn rings and a star cluster as GPU test particles that a passing hole visibly rakes. |
 | EOWC-CHG-20261205-208 | Add seven Ergosphere missions and a daily challenge seeded by the date, and bind each mission attempt to its own load. |
+| EOWC-FIX-20261205-209 | Restore the viewport for Ergosphere gas in tiled photos, keep the fluid and tools out of the first load, defer faint stars, give every editor field its range, and let serve take a folder. |

@@ -128,6 +128,38 @@ Asked for by the orchestrator for T20's throw tool, which sends "Throw shower".
 not when the worker answers. A load in between gave a scene named "A black hole" with TON 618's
 bodies. New test in `tests/state/store.test.ts`.
 
+### Rev 4 (2026-12-05): scenarios behind a light index (polish unit)
+
+- `scenario-source.ts` (new): `ScenarioEntry` (a `ScenarioDef` without `blurb` and `build`),
+  `ScenarioSource` (`index`, `loaded(id)`, `load(id)`), `eagerScenarioSource(defs)`,
+  `lazyScenarioSource(indexByFile, loadersByFile)` (one load per file, a failed one may be tried
+  again, a file that no longer exports an indexed id is an error naming the file) and `entryOf`.
+- `StoreOptions.scenarios` takes a list (as before) or a source. The store adds
+  `scenarioIndex` and `loadScenario(id)`. `openScenario(id)` opens at once when the file is in;
+  otherwise when it arrives, unless another scene was loaded or another scenario asked for
+  meanwhile (the later wish wins).
+- Not done here, needs others: `createStore`'s default is still the eager registry list, and the
+  app's boot (T14) imports `src/registry/scenarios.ts` itself for ids and `needs`. The first
+  load drops the scenarios only when (1) T00's manifest carries a scenario index and `lazy.ts`
+  a non-eager glob of the scenario files, (2) `src/state/index.ts` builds
+  `lazyScenarioSource` from them, and (3) boot reads `store.scenarioIndex` instead of the eager
+  list. The first visit opens TON 618, whose file (`src/scenarios/scenarios.ts`, the 24 known
+  holes) must load before the first picture in any case; a link or a last session would not.
+- Checks: `tests/state/scenario-source.test.ts` (5 tests). `npm run check:task -- T13`: PASS.
+### Rev 5 (2026-12-05): the clock after the warp is lowered (T22 Rev 5's agent, review finding 3)
+
+- An advance asked at a high warp and answered after the warp was lowered left the world ahead of
+  the clock's target (lowering the warp shrinks the target to the reached time plus a tenth of a
+  second at the new warp, by design), and every later request (target plus a frame at 1e-6) was
+  behind the world: the worker answered "paused" for good. Seen in the app with
+  `tde-star-torn-apart`, warp 1e5 lowered to 1e-6, with or without gas.
+- `createClock` remembers the latest time it asked for since the last load (`asked`). A reached
+  time above the target and at most `asked` is where counting goes on from; one above `asked` is a
+  stale snapshot and is still not followed (the undo and load tests are unchanged and pass).
+- Test: `tests/state/time.test.ts`, "keeps moving after the warp is lowered while an advance asked at
+  the old warp is still on its way": before 0 s in 600 frames, after 1e-5 s. `npm run check:task --
+  T13`: PASS.
+
 ## Decision log
 
 - 2026-12-04. Undo stores whole exported scenes: a scene is a few kilobytes, and restoring one
@@ -179,3 +211,4 @@ bodies. New test in `tests/state/store.test.ts`.
 - 2026-12-04 (Rev 2). Redo of a batch loads the scene exported after it rather than sending
   the batch again: the same rule as every other edit, and exact even if bodies moved meanwhile.
 - 2026-12-05 (Rev 3). The camera source is read at the call too: the worker answers in order, so the bodies it exports are the ones the camera was looking at then.
+- 2026-12-05 (Rev 4). Scenarios behind a light index (`ScenarioSource`): `openScenario` opens at once when the file is in, otherwise when it arrives, unless another load or open came first; the index keeps everything but the blurb and `build`. The default of `createStore` stays the eager registry list until T00's manifest carries a scenario index and T14's boot reads `store.scenarioIndex`.
