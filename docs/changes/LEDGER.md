@@ -391,3 +391,5 @@
 | EOWC-CHG-20261205-201 | Load Ergosphere panels, tools, sound, gas and faint stars after the first picture from a build-time registry manifest: first load 449 kB gzipped. |
 | EOWC-CHG-20261205-202 | Add Ergosphere photo mode with tiled stills up to 8K, WebM clip export with sound, and an embed mode (photos and embed wired in a following unit). |
 | EOWC-FIX-20261205-203 | Draw Ergosphere stars as crisp points at every lens scale from a per-face star table, keeping lensed arcs bright. |
+| EOWC-CHG-20261205-204 | Wire Ergosphere photo mode and embed mode into the pipeline and shell: tiled windows of a larger picture, a held frame, and the embed flag. |
+| EOWC-FIX-20261205-205 | Hold Ergosphere merging spins inside every force evaluation, use the eccentric countdown away from circular orbits, base the shadow notice on traced corner rays, and refuse infinite quantities. |

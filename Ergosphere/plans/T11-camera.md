@@ -162,6 +162,21 @@ Checked why Shift+W "went through": it did not. In the real app (TON 618, fly ri
 (1.9 M at spin 0.5); there the shadow covers more than half the sky, so the picture is black for
 a physical reason. The keep-out was not changed.
 
+### Rev 3 (2026-12-05): the notice traces the corners of the picture (Codex review, finding 9)
+
+- [x] `notice.ts`: the static observer's shadow (`shadowAngle`) is now only the reason to look
+  (plus a 5 degree margin, `SHADOW_MARGIN`); `edgesInShadow(state, holes, aspect)` traces the
+  rays through the four corners and the four edge middles with T02's `traceRay`, from the
+  camera's own tetrad (rtol 1e-6, at most 4,000 steps; a ray cut short counts as sky). The
+  notice says the shadow fills the view only when all eight are captured. `viewNotice` takes the
+  lens pass's holes as a new last argument; `freecam.ts` exports `lensHoles(snapshot)`.
+- [x] Diskless Schwarzschild, camera at 4 M facing the hole, 60 degrees high, 16:9: before, a
+  66.72 degree static shadow against a 49.66 degree half-diagonal reported full coverage while
+  the ray through (0.95, 0.95) escaped; after, no notice. At 2.5 M the notice still comes.
+- [x] Cost, measured once in Node: 0.06 to 0.6 ms when a ray reaches the sky, 2.1 ms when all
+  eight are captured (spin 0 at 2.5 M); it runs at most ten times a second and only near a hole.
+- [x] Tests build the camera with `observerState` (the slice observer), not a flat frame.
+
 ## Decision log
 
 - 2026-12-05 (Rev 2). The camera tells the shell why the view is black instead of refusing to
@@ -225,3 +240,4 @@ a physical reason. The keep-out was not changed.
   must follow.
 - 2026-12-04. The pointer-event fixture (`tests/camera/recorded.ts`) is a recording from
   Chromium with emulated input, not hand-written rows; its header says how it was made.
+- 2026-12-05 (Rev 3). Trace eight rays with the reference tracer rather than read the lens pass's coverage: the notice runs in the camera core, which has no GPU read-back, and the tracer is the lens pass's oracle.

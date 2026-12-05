@@ -6,7 +6,8 @@ import { type Vec3 } from '../../../../src/contracts/math';
 import { OFF_CHI, OFF_POS, OFF_VEL, indexOfBody, vecOf, type SimSnapshot } from '../../../../src/contracts/sim';
 import { spinCircularOmega } from '../../../../src/physics/nbody';
 import { SimCore } from '../../../../src/sim/core/core';
-import { SPIN_SYSTEM_ID, systems } from '../../../../src/sim/systems/spin/system';
+import { holdSpins } from '../../../../src/sim/systems/spin/hold';
+import { SPIN_SYSTEM_ID, createSpinSystem, systems } from '../../../../src/sim/systems/spin/system';
 import { hole, run, sceneOf } from '../../core/scenes';
 
 const M1 = 30;
@@ -111,5 +112,30 @@ describe('the spin system', () => {
     const a = vecOf(snap, indexOfBody(snap, 'a'), OFF_CHI);
     expect(Math.abs(len(a) - 0.5)).toBeLessThan(1e-9);
     expect(angle(a, [0, 0, 1])).toBeLessThan(0.05);
+  });
+
+  it('gives a hole whose spin another system holds a rate of exactly zero, and still turns the other (Rev 7)', () => {
+    // Codex review of 2026-12-05: the merger's held pair kept precessing inside each step.
+    const core = new SimCore({ systems: [] });
+    core.handle({ type: 'load', scene: pairScene() });
+    const world = core.world;
+    const spin = createSpinSystem(world);
+    const out = new Float64Array(3 * world.count);
+    spin.rates!.rate(world, out);
+    const free = Array.from(out);
+    expect(Math.hypot(free[0]!, free[1]!, free[2]!)).toBeGreaterThan(0);
+    expect(Math.hypot(free[3]!, free[4]!, free[5]!)).toBeGreaterThan(0);
+    const a = world.indexOf('a');
+    holdSpins(world, 'test-holder', (w, i) => w.meta[i]!.id === 'a');
+    spin.rates!.rate(world, out);
+    for (let c = 0; c < 3; c++) {
+      expect(out[3 * a + c]).toBe(0);
+      // Hole a's spin is still a source: b's rate is what it was.
+      expect(out[3 * (1 - a) + c]).toBe(free[3 * (1 - a) + c]);
+    }
+    // A second registration under the same key replaces the first.
+    holdSpins(world, 'test-holder', () => false);
+    spin.rates!.rate(world, out);
+    expect(Array.from(out)).toEqual(free);
   });
 });

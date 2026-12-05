@@ -11,6 +11,7 @@ import { type ScenarioDef } from '../../contracts/scenario';
 import { BODY_STRIDE, OFF_MASS, OFF_POS, OFF_VEL, type SimSnapshot } from '../../contracts/sim';
 import { C_M_S, L_SUN_W, SIM_LENGTH_M, SIM_MASS_KG, SIM_TIME_S } from '../../contracts/units';
 import { type KnownHole, type Measured } from '../../data/types';
+import { pnCircularOmega } from '../../physics/nbody/pn';
 import { elementsFromState, orbitalPeriod } from '../../physics/orbits/kepler';
 import { mergerTime, mergerTimeCircular } from '../../physics/orbits/peters';
 import { type GwExtra, isGwExtra, GW_SYSTEM_ID } from '../../sim/systems/gw/wire';
@@ -196,10 +197,16 @@ export function frequencyMergerTime(pair: Pair, a: number, e: number): number {
   const omega = Math.hypot(lx, ly, lz) / r2;
   // Close in, a circular post-Newtonian orbit turns slower than Kepler's rate for its radius,
   // and its osculating eccentricity reads about 0.2 at 13 M though it does not move in or out:
-  // there the test is how little of the motion is radial.
+  // there the test is how little of the motion is radial, and (Rev 4) that the orbit turns at
+  // about the rate of a circular orbit of that radius. An eccentric orbit has no radial speed at
+  // its turning points too, but there it turns at sqrt(1 - e) or sqrt(1 + e) of the circular
+  // rate: taken for circular at apoapsis, a = 32 M, e = 0.5 read 36 times too long.
   const r = Math.sqrt(r2);
   const radial = Math.abs(x * u + y * v + z * w) / r;
-  const strongField = r < STRONG_FIELD_RADII * M && radial < CIRCULAR_RADIAL * omega * r;
+  // Blanchet 2014 (Living Rev. Rel. 17, 2), equation 373, as plan T07 implements it.
+  const circular = pnCircularOmega(M, M > 0 ? (pair.m1 * pair.m2) / (M * M) : 0, r);
+  const strongField = r < STRONG_FIELD_RADII * M && radial < CIRCULAR_RADIAL * omega * r
+    && circular > 0 && Math.abs(omega / circular - 1) < CIRCULAR_OMEGA_TOLERANCE;
   if ((e < CIRCULAR_E || strongField) && omega > 0 && Number.isFinite(omega) && M > 0) {
     return mergerTimeCircular(Math.cbrt(M / (omega * omega)), pair.m1, pair.m2);
   }
@@ -212,6 +219,14 @@ export const CIRCULAR_E = 0.2;
 export const STRONG_FIELD_RADII = 50;
 /** Radial speed below this fraction of the tangential speed counts as circular there. */
 export const CIRCULAR_RADIAL = 0.05;
+/**
+ * ...and only when the angular rate is within this fraction of the circular post-Newtonian rate
+ * at that radius (Rev 4). Our choice: at a turning point of an orbit of eccentricity e the rate is
+ * sqrt(1 -/+ e) of the circular one, so 0.1 lets through about what `CIRCULAR_E` does, e near 0.2.
+ * The spin-orbit terms (Kidder 1995, equation 4.5) move a circular rate at 13 M by about three
+ * percent for two equal holes of spin 0.9 along the axis, inside it.
+ */
+export const CIRCULAR_OMEGA_TOLERANCE = 0.1;
 
 /** The numbers of the panel's read-out from one snapshot. */
 export function liveNumbers(snapshot: SimSnapshot | null, gw: GwExtra | null, merger: MergerExtra | null): LiveNumbers {

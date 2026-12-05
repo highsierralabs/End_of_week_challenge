@@ -179,7 +179,8 @@ export function Quantity(props: QuantityProps) {
     state.current = next;
     redraw((n) => n + 1);
     if (next.unitId !== prev.unitId && action.type !== 'unit') chooseUnit(next.unitId, false);
-    if (!Object.is(next.sim, prev.sim) && action.type !== 'sync') onChange?.(next.sim);
+    // Rev 5: the reducer never holds a value that is not finite; this keeps one from leaving anyway.
+    if (!Object.is(next.sim, prev.sim) && action.type !== 'sync' && Number.isFinite(next.sim)) onChange?.(next.sim);
   };
   const chooseUnit = (unitChosen: string, apply = true): void => {
     if (props.unit === undefined) setOwnUnit(unitChosen);

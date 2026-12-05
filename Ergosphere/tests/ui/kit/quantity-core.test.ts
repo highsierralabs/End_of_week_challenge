@@ -501,3 +501,29 @@ describe('the Quantity reducer', () => {
     expect(shownValue(run(s, mass, { type: 'focus' }, { type: 'input', text: 'abc' }), mass)).toBe(333333);
   });
 });
+
+describe('a number that becomes infinite in sim units (Rev 5)', () => {
+  // Codex review of 2026-12-05: 1e308 au is a finite number of astronomical units, but times the
+  // unit's size in sim units (about 1.0e8) it is Infinity, and the field took it.
+  const length: QuantityConfig = { units: unitsFor('length') };
+  it('is refused, not applied', () => {
+    expect(1e308 * findUnit(length.units, 'au')!.sim).toBe(Infinity);
+    const c = checkQuantityText('1e308 au', 'au', length);
+    expect(c.ok).toBe(false);
+    expect(typingError('1e308 au', 'au', length)).not.toBeNull();
+    expect(checkQuantityText('-1e308 au', 'au', length).ok).toBe(false);
+  });
+  it('leaves the field on its last valid value, on Enter, on leaving it and on a nudge', () => {
+    const s0 = initQuantity(2, 'au', length);
+    const typed = reduceQuantity(reduceQuantity(s0, { type: 'focus' }, length), { type: 'input', text: '1e308 au' }, length);
+    const committed = reduceQuantity(typed, { type: 'commit' }, length);
+    expect(committed.sim).toBe(2);
+    expect(committed.error).not.toBeNull();
+    const left = reduceQuantity(typed, { type: 'blur' }, length);
+    expect(left.sim).toBe(2);
+    expect(Number.isFinite(left.sim)).toBe(true);
+    const big = initQuantity(1.7e308, 'au', length);
+    const nudged = reduceQuantity(big, { type: 'nudge', steps: 100 }, length);
+    expect(Number.isFinite(nudged.sim)).toBe(true);
+  });
+});

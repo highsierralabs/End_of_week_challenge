@@ -332,6 +332,17 @@ DataTexture.update: 1024 by 2 texels of rgba32f need 8192 numbers, got 32768`: T
 4,096-sample history) where the texture wants `cols x rows x 4`. Reported, not fixed (T26's path);
 with the grid now on by default it hides the waves after the first long scene of a visit.
 
+### Rev 4 (2026-12-05): the spins are frozen inside the step, not only after it (Codex review, finding 2)
+
+- [x] `engine.ts` registers its held pair with T07's `holdSpins` (Rev 7), so the spin system
+  gives the two holes no spin rate while the model plays: every force evaluation, a third
+  body's included, reads the hand-over spins. `place` still writes them back after each step,
+  now a backstop that changes nothing.
+- [x] Measured (`tests/sim/systems/merger/spinhold.test.ts`, a test system that reads
+  `world.chi` inside every force evaluation): before, the largest deviation of a held spin was
+  Infinity (Superkick) and 8.0e295 (Precessing spins); after, 0 in 76,546 and 88,365
+  evaluations.
+
 ## Decision log
 
 - 2026-12-04. The wave history is kept by the worker for every scene, merger or not, so the
@@ -410,3 +421,4 @@ with the grid now on by default it hides the waves after the first long scene of
 - 2026-12-05 (Rev 3). The superkick's start angle and the star-field directions are constants
   with tests that fail when the laws or T05's frame move them, not computed at build: the
   simulation layer may not import the renderer, and a build-time search would chase narrow dips.
+- 2026-12-05 (Rev 4). The freeze is a zero spin rate given by the spin system, not a write after the step: a write after the step cannot reach the trial values the forces read inside it.

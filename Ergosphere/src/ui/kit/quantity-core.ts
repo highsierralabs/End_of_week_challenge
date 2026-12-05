@@ -342,6 +342,11 @@ export type QuantityCheck = { readonly ok: true; readonly sim: number; readonly 
 
 /** The sentence for text that is not a number at all. */
 export const NOT_A_NUMBER_ERROR = 'This is not a number. Type it like 0.25 or 4.3e6.';
+/**
+ * The sentence for a number too large to hold once it is in the simulation's units (Rev 5): 1e308
+ * astronomical units is written as a finite number but is Infinity in sim lengths.
+ */
+export const TOO_LARGE_ERROR = 'This number is too large to use here.';
 
 /**
  * Why a number cannot be taken at all, or null: a field whose least value is zero or more (a
@@ -373,6 +378,8 @@ export function checkQuantityText(text: string, unitId: string, config: Quantity
     unit = named;
   }
   const raw = parsed.value * unit.sim;
+  // Rev 5: a finite number in a large unit can overflow; it is refused, and the field keeps its value.
+  if (!Number.isFinite(raw)) return { ok: false, error: TOO_LARGE_ERROR };
   const bad = signError(raw, unit, config);
   if (bad) return { ok: false, error: bad };
   const c = clampQuantity(raw, unit, config);
@@ -400,6 +407,7 @@ export function typingError(text: string, unitId: string, config: QuantityConfig
     return NOT_A_NUMBER_ERROR;
   }
   const unit = parsed.unit !== null ? findUnit(config.units, parsed.unit) : unitOf(config, unitId);
+  if (!Number.isFinite(parsed.value * (unit ?? unitOf(config, unitId)).sim)) return TOO_LARGE_ERROR;
   return signError(parsed.value * (unit ?? unitOf(config, unitId)).sim, unit ?? unitOf(config, unitId), config);
 }
 
@@ -459,6 +467,8 @@ export function reduceQuantity(state: QuantityState, action: QuantityAction, con
       }
       const u = unitOf(config, from.unitId);
       const shown = nudgeValue(from.sim / u.sim, action.steps, action.scale ?? 1, (config.stepFloor ?? 0) / u.sim);
+      // A step past the largest number there is keeps the value it stepped from (Rev 5).
+      if (!Number.isFinite(shown * u.sim)) return { ...from, text: textFor(from.sim, u, from.focused, config), error: null, notice: TOO_LARGE_ERROR };
       const c = clampQuantity(shown * u.sim, u, config);
       return { ...from, sim: c.sim, text: textFor(c.sim, u, from.focused, config), error: null, notice: c.notice };
     }

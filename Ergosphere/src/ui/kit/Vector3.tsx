@@ -72,10 +72,14 @@ export function Vector3({ label, value, onChange, dimension = 'none', unit, onUn
   direction.current = { tilt: polar.tilt, turn: polar.turn };
   const setPolar = (patch: Partial<Polar>) => {
     const next = { ...polar, ...patch };
+    // Rev 5: a vector that is not finite in every component never leaves; the last valid one stands.
+    const out = fromPolar(next);
+    if (!out.every(Number.isFinite)) return;
     direction.current = { tilt: Math.min(Math.PI, Math.max(0, next.tilt)), turn: wrapTurn(next.turn) };
-    onChange?.(fromPolar(next));
+    onChange?.(out);
   };
   const setAxis = (i: number, sim: number) => {
+    if (!Number.isFinite(sim)) return;
     const next: [number, number, number] = [v[0], v[1], v[2]];
     next[i] = sim;
     onChange?.(next);

@@ -206,3 +206,4 @@ between. `check:task -- T29`: 29 tests pass.
   is called, and set after the load in `returnToSaved`: the store's load leaves time alone, so
   the last stop's would stand (review; Rev 2).
 - 2026-12-05 (Rev 3). A live line under the caption rather than a caption that waits: the set piece goes on while the visitor reads, and the line follows it.
+- 2026-12-05 (Codex review, finding 8). The merger stops' live line (`live.ts`, `mergerLive`) took an eccentric turning point for a circular orbit through T27's `liveNumbers`; mended there (T27 Rev 4), so nothing changed here.

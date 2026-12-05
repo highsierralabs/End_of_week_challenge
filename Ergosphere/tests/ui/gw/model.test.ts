@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { type Vec3 } from '../../../src/contracts/math';
 import { C_M_S, G_SI, L_SUN_W, SIM_TIME_S } from '../../../src/contracts/units';
 import { KNOWN_HOLES } from '../../../src/data/blackholes';
-import { mergerTimeCircular } from '../../../src/physics/orbits/peters';
+import { mergerTime, mergerTimeCircular } from '../../../src/physics/orbits/peters';
 import { scenarios } from '../../../src/sim/systems/merger/scenarios';
 import { GW_SYSTEM_ID } from '../../../src/sim/systems/gw/wire';
 import {
@@ -115,6 +115,40 @@ describe('the live numbers', () => {
     const n0 = liveNumbers(fakeSnapshot(circularPair(m1, m2, r), 0), null, fakeMerger());
     const n1 = liveNumbers(fakeSnapshot(circularPair(m1, m2, later), 300), null, fakeMerger());
     expect((n0.timeToMergerS! - n1.timeToMergerS!) / SIM_TIME_S).toBeCloseTo(300, 6);
+  });
+
+  it('do not take an eccentric pair at a turning point for a circular one (Rev 4)', () => {
+    // Codex review of 2026-12-05: equal holes at r = 48 M, the apoapsis of an orbit with
+    // a = 32 M and e = 0.5, no radial speed. Inside 50 M the low radial speed alone used to pick
+    // the circular estimate at the orbit's angular rate, which at apoapsis is sqrt(1 - e) of
+    // Kepler's for that radius: 1,045,029 M against Peters' eccentric 29,311 M. The angular rate
+    // must also be that of a circular orbit at that radius (Blanchet 2014, equation 373, T07's
+    // pnCircularOmega) before the radial test counts.
+    const mh = 10;
+    const M = 2 * mh;
+    const a = 32 * M;
+    const e = 0.5;
+    const r = a * (1 + e);
+    // Vis-viva at apoapsis: v^2 = M (1 - e) / (a (1 + e)).
+    const v = Math.sqrt((M * (1 - e)) / (a * (1 + e)));
+    const bodies = [
+      { id: 'primary', kind: 'blackhole' as const, mass: mh, pos: [r / 2, 0, 0] as Vec3, vel: [0, v / 2, 0] as Vec3 },
+      { id: 'secondary', kind: 'blackhole' as const, mass: mh, pos: [-r / 2, 0, 0] as Vec3, vel: [0, -v / 2, 0] as Vec3 },
+    ];
+    const n = liveNumbers(fakeSnapshot(bodies), null, fakeMerger());
+    const peters = mergerTime(a, e, mh, mh);
+    console.log(`apoapsis at 48 M of a = 32 M, e = 0.5: panel ${(n.timeToMergerS! / SIM_TIME_S / M).toFixed(0)} M, Peters eccentric ${(peters / M).toFixed(0)} M`);
+    expect(n.timeToMergerBy).toBe('peters');
+    expect(n.timeToMergerS! / (peters * SIM_TIME_S)).toBeCloseTo(1, 6);
+    // And at the periapsis of the same orbit, 16 M, where the radial speed is zero again.
+    const rp = a * (1 - e);
+    const vp = Math.sqrt((M * (1 + e)) / (a * (1 - e)));
+    const peri = [
+      { ...bodies[0]!, pos: [rp / 2, 0, 0] as Vec3, vel: [0, vp / 2, 0] as Vec3 },
+      { ...bodies[1]!, pos: [-rp / 2, 0, 0] as Vec3, vel: [0, -vp / 2, 0] as Vec3 },
+    ];
+    const np = liveNumbers(fakeSnapshot(peri), null, fakeMerger());
+    expect(np.timeToMergerS! / (peters * SIM_TIME_S)).toBeCloseTo(1, 6);
   });
 
   it('take the time to the peak from the merger model while it plays', () => {

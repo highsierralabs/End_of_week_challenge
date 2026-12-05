@@ -13,7 +13,7 @@ import { type CameraState } from '../contracts/render';
 import { type CameraPose, type Scene } from '../contracts/scene';
 import { OFF_MASS, OFF_POS, indexOfBody, numOf, vecOf, type SimSnapshot } from '../contracts/sim';
 import { type Readable } from '../contracts/ui';
-import { MOTION_KEYS, held, isFreeRig } from './freecam';
+import { MOTION_KEYS, held, isFreeRig, lensHoles } from './freecam';
 import { FOV_DEFAULT, FOV_MAX, FOV_MIN, cleanPose, fitDistance, placementOf, poseLookingAt, poseOf, type Placement } from './pose';
 import { axesFromState, projectPoint, rayThroughPoint, type Pinhole } from './project';
 import { axesOf, clamp } from './quat';
@@ -223,7 +223,7 @@ export function createCameraCore(options: CameraCoreOptions): CameraCore {
     const elapsed = sinceLook;
     sinceLook = 0;
     // Not during a move the visitor did not make: it is passing through.
-    const now = move ? notice.peek() : viewNotice(state, solidsOf(snapshot, false), width / height, (id) => snapshot.meta.find((m) => m.id === id)?.name ?? 'the hole', inside.peek());
+    const now = move ? notice.peek() : viewNotice(state, solidsOf(snapshot, false), width / height, (id) => snapshot.meta.find((m) => m.id === id)?.name ?? 'the hole', inside.peek(), lensHoles(snapshot));
     const same = (a: ViewNotice | null, b: ViewNotice | null): boolean => (a === null ? b === null : b !== null && a.kind === b.kind && a.holeId === b.holeId);
     if (!same(now, wanted)) {
       wanted = now;

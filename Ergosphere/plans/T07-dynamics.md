@@ -220,6 +220,22 @@ next-to-leading spin-orbit terms (the J drift above is their size), the spin-squ
 3.25c is a flux, not a local force; the hang-up's size is therefore only rough), precession of a
 light body's or a hole's spin under the geodesic law (weight `pnShare` = 0 there).
 
+### Rev 7 (2026-12-05): a held hole's spin does not turn (Codex review, finding 2)
+
+- [x] `src/sim/systems/spin/hold.ts` (new): `holdSpins(world, key, test)`, `spinHoldOf`,
+  `spinHeld`: a per-world list of tests by which another system says "this hole's spin is mine".
+  The spin system (`system.ts`) gives such a hole a spin rate of exactly zero inside every force
+  evaluation, so the integrator's trial spin is its start value; its spin still acts on the other
+  bodies' spins. The merger system (T25 Rev 4) registers its held pair.
+- [x] Before: inside force evaluations while the merger held the pair, the largest change of a
+  held spin from its hand-over value was Infinity (overflow) in the superkick and 8.0e295 in the
+  precessing-spins scene, zero at the accepted step. After: exactly 0 in 76,546 and 88,365
+  evaluations (`tests/sim/systems/merger/spinhold.test.ts`, T25's). The predictor needs no
+  reset of its own: the merger's drawn positions already send the integrator cold every step,
+  and the change of claims at hand-over resets it.
+- [x] Test: `tests/sim/systems/spin/system.test.ts`, a held hole's rate is 0 and the other's is
+  unchanged; a second registration under one key replaces the first.
+
 ## Decision log
 
 - 2026-12-04. IAS15: one integrator from planets over centuries to a plunge in milliseconds,
@@ -390,3 +406,4 @@ light body's or a hole's spin under the geodesic law (weight `pnShare` = 0 there
   spin is not turned by it: the geodesic law has no reaction on the spin. A small effect (mass
   ratio below 1e-3), and in the notes.
 - 2026-12-05. Rev 5: a probe's active gravitational mass is zero in every law (`activeMass`); its stored mass is cosmetic. Kept the stored mass (scenes may carry one) rather than forcing it to zero.
+- 2026-12-05 (Rev 7). A list of hold tests per world (`hold.ts`), not a change to `SimSystem`: the contract is frozen, and `claims()` of another system is not visible to the spin system.

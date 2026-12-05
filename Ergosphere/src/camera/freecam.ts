@@ -9,7 +9,7 @@
 // turns them into a four-velocity and a tetrad. The notes say so to the visitor.
 import { type CameraRig } from '../contracts/camera';
 import { type Quat, type Vec3, type Vec4 } from '../contracts/math';
-import { MAX_HOLES } from '../contracts/physics';
+import { MAX_HOLES, type HoleParams } from '../contracts/physics';
 import { type CameraState } from '../contracts/render';
 import { holesOf, type SimSnapshot } from '../contracts/sim';
 import { sliceObserver, type CameraAxes } from '../physics/kerr/observers';
@@ -73,6 +73,11 @@ export function stepOf(dt: number): number {
   return Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
 }
 
+/** The holes the lens pass holds and the camera's frame is made for: the snapshot's heaviest `MAX_HOLES`. */
+export function lensHoles(snapshot: SimSnapshot): HoleParams[] {
+  return holesOf(snapshot).slice(0, MAX_HOLES).map((h) => h.hole);
+}
+
 const finite4 = (v: Vec4): boolean => Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2]) && Number.isFinite(v[3]);
 
 /**
@@ -84,7 +89,7 @@ const finite4 = (v: Vec4): boolean => Number.isFinite(v[0]) && Number.isFinite(v
 export function observerState(pos: Vec3, q: Quat, fovY: number, rig: string, moving: boolean, snapshot: SimSnapshot): { readonly state: CameraState; readonly axes: CameraAxes } {
   const a = axesOf(q);
   const axes: CameraAxes = { right: a.right, up: a.up, forward: a.forward };
-  const holes = holesOf(snapshot).slice(0, MAX_HOLES).map((h) => h.hole);
+  const holes = lensHoles(snapshot);
   const frame = sliceObserver(pos, holes, axes);
   if (frame.tetrad.every(finite4)) return { state: { pos, u: frame.u, tetrad: frame.tetrad, fovY, rig, moving }, axes };
   const flat = (v: Vec3): Vec4 => [0, v[0], v[1], v[2]];

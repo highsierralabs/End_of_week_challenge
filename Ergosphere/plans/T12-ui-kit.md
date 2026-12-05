@@ -259,3 +259,17 @@ Decision log of Rev 4:
 - 2026-12-05 (Rev 4). A negative number in a field whose least value is zero or more is an error, not a clamp: "-5 solar masses" is a mistake to mend, and clamping it to the least mass hid it.
 - 2026-12-05 (Rev 4). Leaving a field with bad text still puts the value back (not an error left on a valid number), but the note now says why and is drawn in the accent colour.
 - 2026-12-05 (Rev 4). Panel bodies are one `minmax(0, 1fr)` column: grid items no longer widen a panel to their min-content width.
+
+## Rev 5 (2026-12-05): a number that is infinite in sim units (Codex review, finding 10)
+
+- `checkQuantityText('1e308 au', 'au', ...)` returned ok with sim Infinity. Now a value that is
+  not finite after conversion is refused with `TOO_LARGE_ERROR` ("This number is too large to
+  use here."): on typing (`typingError`), on Enter (the field keeps its value and shows the
+  error) and on leaving it (the value is put back). A nudge that would overflow keeps the value
+  it stepped from. `Quantity` and `Vector3` also refuse to pass on a value that is not finite.
+- Checks: `tests/ui/kit/quantity-core.test.ts` (two new tests). `npm run check:task -- T12`:
+  PASS (3 files, 81 tests).
+
+Decision log of Rev 5:
+
+- 2026-12-05 (Rev 5). An overflow is an error that keeps the last valid value, not a clamp to the field's `max`: most fields have no `max`, and Infinity is a typing mistake.

@@ -24,6 +24,7 @@ import { standardForces } from '../../../physics/nbody/index';
 import { plungeRadius } from '../../core/absorb';
 import { MERGER_SYSTEM_ID } from '../../core/ids';
 import { resolveHeld, waveSourcesOf, type WaveModel } from '../gw/link';
+import { holdSpins } from '../spin/hold';
 import { SKIP_OPTION, type MergerActive, type MergerExtra, type MergerJump, type MergerSummary } from './wire';
 
 /** Before the wave system (900), so that it sees the pull given to a held pair. */
@@ -292,16 +293,23 @@ export function createMergerSystem(world: World): MergerSystem {
       world.pos[3 * b + c] = x + fb * rel[c]!;
       world.vel[3 * a + c] = v + fa * u;
       world.vel[3 * b + c] = v + fb * u;
-      // The spins stay as they were at hand-over (Rev 3). The spin system (plan T07 Rev 6) goes on
-      // turning every hole's spin inside a step, these two included, from the drawn motion, which
-      // is not an orbit the precession equations know: left alone the spins swung round by more
-      // than their length during the hold and once grew to 1e164. The fit already used these
-      // values, and the core takes this write as an edit and starts the next step afresh, as it
-      // does for the drawn positions.
+      // The spins stay as they were at hand-over (Rev 3, Rev 4). The spin system gives a held hole
+      // no spin rate (registered below with `holdSpins`), so inside every force evaluation of the
+      // step its spin is already this value; before Rev 4 it went on turning them from the drawn
+      // motion, which is not an orbit the precession equations know, and a force read spins as
+      // large as 1e298 inside a step although this write restored them after it. The write is
+      // kept as a backstop: it changes nothing when the spin system holds them.
       world.chi[3 * a + c] = h.chi1[c]!;
       world.chi[3 * b + c] = h.chi2[c]!;
     }
   }
+
+  // The spin system (plan T07 Rev 7) leaves the spins of a held pair alone inside every step (Rev 4).
+  holdSpins(world, MERGER_SYSTEM_ID, (w, index) => {
+    if (active.length === 0 || index >= w.count) return false;
+    const m = w.meta[index];
+    return m !== undefined && m.kind === 'blackhole' && isHeld(m.id);
+  });
 
   function forget(h: Held): void {
     const k = active.indexOf(h);

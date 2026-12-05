@@ -154,6 +154,17 @@ Measured 2026-12-04 (`npm run check:task -- T27`: PASS, 37 tests in 6 files; the
 - Checks: `npm run check:task -- T27` PASS (6 files, 39 tests; one new: a slow, PN-like
   circular pair, and two snapshots 300 apart whose estimates differ by 300).
 
+## Rev 4 (2026-12-05): an eccentric turning point is not a circular orbit (Codex review, finding 8)
+
+- Inside 50 M a small radial speed alone chose the circular estimate, so an eccentric orbit at
+  a turning point was timed as circular at its angular rate. The strong-field test now also asks
+  that the angular rate be within 10 percent (`CIRCULAR_OMEGA_TOLERANCE`) of the circular
+  post-Newtonian rate at that radius (T07's `pnCircularOmega`, Blanchet 2014 equation 373).
+- Equal holes at r = 48 M, the apoapsis of a = 32 M, e = 0.5: before, 1,045,029 M; after,
+  29,311 M, Peters' eccentric time; the periapsis (16 M) gives the same. The tour's live line
+  (T29, `src/tour/live.ts`) reads `liveNumbers`, so it is mended with it.
+- Checks: `npm run check:task -- T27` PASS (6 files, 40 tests).
+
 ## Decision log
 
 - 2026-12-04. Detector bands on the frequency axis: it answers "could we detect this?" without
@@ -187,3 +198,4 @@ Measured 2026-12-04 (`npm run check:task -- T27`: PASS, 37 tests in 6 files; the
   `:has()` rule until the shell does it (reported to the orchestrator).
 - 2026-12-05 (Rev 2). The switch reads the controller's `on`, not the store's mute flag: the flag said on while nothing had been started.
 - 2026-12-05 (Rev 3). Time by frequency, not by osculating a: the frequency is gauge-free, and it is what the merger model starts its chirp from, so the two estimates join at hand-over.
+- 2026-12-05 (Rev 4). The circular test compares the angular rate with the circular PN rate rather than keeping a history of radial excursions: it needs no state between snapshots, and a tolerance of 0.1 lets through about what the e < 0.2 test does (a turning point turns at sqrt(1 -/+ e) of the circular rate).
