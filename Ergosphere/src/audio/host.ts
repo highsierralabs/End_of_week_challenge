@@ -141,6 +141,21 @@ export class SoundHost {
     }
   }
 
+  private tap: MediaStreamAudioDestinationNode | null = null;
+
+  /**
+   * The output (after volume and mute) as a MediaStream, for recording a clip (plan T32). Made
+   * on first ask and kept; null before the sound is running.
+   */
+  stream(): MediaStream | null {
+    if (!this.ctx || !this.gain) return null;
+    if (!this.tap || this.tap.context !== this.ctx) {
+      this.tap = this.ctx.createMediaStreamDestination();
+      this.gain.connect(this.tap);
+    }
+    return this.tap.stream;
+  }
+
   /** The level asked for last. */
   get output(): number {
     return this.target;
@@ -188,6 +203,7 @@ export class SoundHost {
     const c = this.ctx;
     this.node = null;
     this.gain = null;
+    this.tap = null;
     this.ctx = null;
     if (c && c.state !== 'closed') void c.close().catch(() => undefined);
   }

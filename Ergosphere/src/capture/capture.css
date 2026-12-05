@@ -1,0 +1,118 @@
+/*
+ * Photo mode, clip recording and embed mode (plan T32). Colours, spacing and fonts are the kit's
+ * tokens (src/ui/kit/theme.css).
+ *
+ * The one thing to know before changing anything: photo mode hides the shell by an attribute on
+ * the root element, because this feature may not edit the shell. The rule below names the shell's
+ * two top-level boxes; when the shell offers a switch of its own (requested in plan T32), this rule
+ * goes. The bar of photo mode is outside the shell's tree, so it stays.
+ */
+:root[data-eg-photo] .eg-shell,
+:root[data-eg-photo] .eg-labels {
+  visibility: hidden;
+}
+
+.eg-capture__bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-4);
+  box-sizing: border-box;
+  max-width: calc(100vw - 2 * var(--sp-6));
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-3);
+  background: var(--c-panel);
+  color: var(--c-text);
+  font: var(--fs-md) / var(--lh-tight) var(--font-ui);
+  box-shadow: 0 var(--sp-2) var(--sp-6) var(--c-shadow);
+}
+
+.eg-capture__bar .ek-field {
+  min-width: 11rem;
+}
+
+.eg-capture__status {
+  min-width: 8rem;
+  color: var(--c-text-dim);
+  font-size: var(--fs-sm);
+}
+
+.eg-capture__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+  align-items: center;
+  margin-top: var(--sp-4);
+}
+
+.eg-capture__note {
+  margin: var(--sp-3) 0 0;
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+
+.eg-capture__note--warn {
+  color: var(--c-danger);
+}
+
+.eg-capture__code {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 4.5rem;
+  margin-top: var(--sp-4);
+  padding: var(--sp-3);
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-2);
+  background: var(--c-well);
+  color: var(--c-text-dim);
+  font: var(--fs-xs) / var(--lh-body) var(--font-mono);
+  resize: vertical;
+}
+
+.eg-capture__code:focus-visible {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: var(--sp-1);
+}
+
+/* Embed mode: the scene's name and the way to the full sandbox, in one corner. */
+.eg-embed {
+  position: fixed;
+  left: var(--sp-4);
+  bottom: var(--sp-4);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  max-width: calc(100vw - 2 * var(--sp-4));
+  box-sizing: border-box;
+  padding: var(--sp-2) var(--sp-4);
+  border: var(--rule-w) solid var(--c-rule);
+  border-radius: var(--r-3);
+  background: var(--c-panel);
+  color: var(--c-text);
+  font: var(--fs-md) / var(--lh-tight) var(--font-ui);
+}
+
+.eg-embed__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eg-embed__link {
+  color: var(--c-accent);
+  white-space: nowrap;
+}
+
+.eg-embed__link:focus-visible {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: var(--sp-1);
+}

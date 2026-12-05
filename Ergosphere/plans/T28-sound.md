@@ -211,6 +211,16 @@ from `src/audio/SoundView`.
 - Checks: `npm run check:task -- T28` PASS (10 files, 58 tests); the shift tests moved one
   octave up with the band.
 
+### Rev 4: a stream for clips (2026-12-05, made by the T32 builder at the orchestrator's word)
+
+- `SoundHost.stream()`: the output after volume and mute, as a `MediaStream` from a
+  `MediaStreamAudioDestinationNode` that the output gain also feeds; made on first ask, null
+  while the sound is not running, let go in `teardown`. `SoundController.recordStream()` hands it
+  on. Plan T32's clip recorder asks for it when the visitor wants the sound in a clip.
+- Test: `tests/audio/record-stream.test.ts` (null before running, one tap made once, gone with
+  the context). `npm run check:task -- T28` PASS (11 files, 60 tests). Recording a clip with
+  sound in the real app was not run: the automated browser does not start sound by itself.
+
 ## Decision log
 
 - 2026-12-04. The chirp is the computed strain itself, resampled, never a synthesized

@@ -59,6 +59,8 @@ export interface SoundController {
   setOn(on: boolean): void;
   setVolume(volume: number): void;
   setLayers(layers: { readonly chirp?: boolean; readonly ambient?: boolean }): void;
+  /** The sound as it leaves the output gain, for a clip (plan T32); null while no sound is running. */
+  recordStream(): MediaStream | null;
   dispose(): void;
 }
 
@@ -342,6 +344,9 @@ export function createSoundController(app: AppServices, page: SoundPage): SoundC
       setPrefs({ volume: Math.min(Math.max(volume, 0), 1) });
       if (host.state === 'running') applyOutput();
       refresh();
+    },
+    recordStream() {
+      return host.stream();
     },
     setLayers(next) {
       layers = { chirp: next.chirp ?? layers.chirp, ambient: next.ambient ?? layers.ambient };
