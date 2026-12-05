@@ -1,9 +1,9 @@
 ---
 id: T25
 title: Merger and wave-history systems of the worker
-status: planned
+status: done
 milestone: build-out
-owner: unassigned
+owner: T25 builder (Claude Code subagent)
 owns:
   - src/sim/systems/merger/
   - src/sim/systems/gw/
@@ -65,6 +65,41 @@ motion is recorded as a wave history that the displays and the sound read.
   ten orbits out; an equal pair of supermassive holes; a 10 to 1 pair; a pair with in-plane
   opposite spins (the superkick); a pair with a circumbinary planet; three holes.
 
+## Interfaces (what this plan exports for others)
+
+- **Systems**: `gw` (order 900) and `merger` (order 500), found by the registry. A system that
+  adds a force to a body with mass must have an order below 900, or the wave history will not
+  see that force.
+- **`extras.gw`** (`src/sim/systems/gw/wire.ts`, `GwExtra`, `isGwExtra`, `GW_SYSTEM_ID`): the
+  whole history as the contract's `GwHistory` (`dt`, `t0`, `count`, `q2`, `origin`: the state
+  store already takes it as the history), plus `epoch` (bumped when the samples are not the
+  last payload's plus new ones: replace any copy), `appended` (new samples at the end),
+  `capacity` (4,096), `power` (radiated now, units of c^5/G) and `waveOmega` (radians per sim
+  time; divide by 2 pi and `SIM_TIME_S` for hertz). The same object is sent again while nothing
+  was added.
+- **`extras.merger`** (`src/sim/systems/merger/wire.ts`, `MergerExtra`, `isMergerExtra`,
+  `MERGER_ID`): `active[]` (ids heavier first, `stage` 'pair' or 'ringdown', `tHandOver`,
+  `tPeak`, `tEnd`, `pos1`, `pos2` absolute, `blend` 0 to 1, `remnant`, `energyMatched`),
+  `last` (the finished merger for the remnant card: masses in, remnant, spin, kick speed, peak
+  luminosity in c^5/G, ringdown frequency and decay time, times, cause, the two matched
+  flags), `books` (`radiatedMass`, `radiatedMomentum`: add to `diag.momentum` for the conserved
+  total) and `jump` (present in the one snapshot after a skip-ahead).
+- **Events**: `merger-start` (with the predicted remnant), `merger-peak`, `remnant` (the
+  heavier hole keeps its id and name as the remnant; `info.modelled` true), and `notice` for a
+  wave whose energy could not be matched, an interrupted merger and a skip-ahead.
+- **Command**: `setOption { key: 'skipToOrbits' (SKIP_OPTION), value: N | { orbits: N, pair?:
+  [id, id] } }`. N counts orbits before hand-over; the model then plays about 11.5 more for
+  equal masses, 33 at ten to one. Without `pair` the closest bound pair of holes is moved.
+  Refusals come back as `refused` events.
+- **Scenarios** (group 'merger', need `merger` and `gw`): `gw150914` (with `knownHole`),
+  `merger-giants`, `merger-ten-to-one`, `merger-superkick`, `merger-planet`,
+  `merger-three-holes`. Ids of the holes: 'primary', 'secondary', 'third'; the planet 'planet'.
+- **Notes**: `merger-played`, `merger-skip-ahead` (feature 'merger'), `waves-history`
+  (feature 'waves').
+- **For tests and a main-thread host**: `createMergerSystem`, `createWaveSystem`,
+  `mergerSystemDef`, `waveSystemDef` in the two `engine.ts` files; `WaveSystem.ring` and
+  `MergerSystem.latest` (the model being played) are there for looking in.
+
 ## Checks (headless on `SimCore`)
 
 - An equal non-spinning pair started 20 orbits before hand-over: hands over once, peaks once,
@@ -86,15 +121,146 @@ motion is recorded as a wave history that the displays and the sound read.
 
 ## Progress
 
-- [ ] Wave system: quadrupole history, resampling, snapshot hand-off
-- [ ] Merger system: hand-over, claimed trajectory, remnant, events
-- [ ] Momentum and mass bookkeeping
-- [ ] Skip ahead
-- [ ] Render hand-off data
-- [ ] Scenarios
-- [ ] Smoke checks handed to T17
+- [x] Wave system: quadrupole history, resampling, snapshot hand-off
+- [x] Merger system: hand-over, claimed trajectory, remnant, events
+- [x] Momentum and mass bookkeeping
+- [x] Skip ahead
+- [x] Render hand-off data
+- [x] Scenarios
+- [x] Smoke checks handed to T17 (listed below)
+
+Measured 2026-12-04 on the development machine, with T07 Rev 2 and T24 Rev 2 in the tree
+(`npm run check:task -- T25 --slow`: 56 ordinary tests in 6 files and 11 slow tests in 2 files,
+all passing):
+
+- Wave history, circular binary of stars: every sample within 6.2e-6 of the amplitude of the
+  analytic sinusoid (the post-Newtonian drift of the phase over three orbits); eccentric
+  binary (e = 0.6) within 4.8e-8 of the peak against the state itself; strain through
+  `strainAt` within 0.5 percent of `4 Mc^(5/3) (pi f)^(2/3) / D`; reported power 0.9968 of
+  Peters'.
+- Resampling: refining by 2 at 16 samples a cycle keeps 0.99933 of the power; a 20 times finer
+  regrid inside the system 1.0035 as read by straight lines.
+- Equal pair, 20 orbits before hand-over: taken over once at 12 M after 19.96 simulated orbits
+  (8,250 M), peak 2,042 M and 11.5 modelled orbits later, one remnant (spin 0.68646, 4.827
+  percent radiated, no kick); 1,526 integrator steps in 0.13 s of wall time; the history's
+  grid was re-chosen 5 times (7.6 M to 0.46 M a sample) and never fell below 32 samples an
+  orbit. Across hand-over neighbouring sample-to-sample steps differ by at most a factor
+  1.39; after it the history is the model to 7e-4 of the peak; the ringdown read off the
+  history has M omega 0.5292 and decay time 12.21 M (Berti et al.'s fit: 0.5293 and 12.21).
+- While held, the two holes are on T24's illustrative path to rounding at every snapshot.
+- GW150914 scene: 15.5 orbits and 1.08 s to the peak (4.0 simulated); remnant 63.04 solar
+  masses, spin 0.6832, 3.16 radiated (all inside GWTC-1's intervals); from 35 Hz in the
+  detector to the peak 8.9 wave cycles in 0.160 s (observed about 0.2 s); peak power 3.32e56
+  erg/s (published 3.6 +- 0.4 e56); peak strain face on at 440 Mpc 1.75e-21 (observed
+  1.0e-21, not face on).
+- Kicks: 175.2 km/s at mass ratio 0.36; 2,942 km/s for spins of 0.8 in the plane at the best
+  phase; the superkick scene (spins 0.9) 3,249 km/s, 98 percent of the fit's best. Momentum
+  books (worker's total plus `books.radiatedMomentum`) closed to rounding, also with a third
+  hole at 80 M (9e-15).
+- Planet at 1,100 M of an equal pair: eccentricity 0 to 0.0505 and semi-major axis times
+  1.0532 (a sudden loss of 4.83 percent predicts 0.0507 and 1.0534).
+- Ten to one: 36.7 orbits to the peak, remnant spin 0.262, 0.84 percent radiated, 61.9 km/s,
+  flagged outside calibration, energy matched (scale 0.579).
+- Cost of the two systems in scenes without a merger, 20 s of a visit at the scene's own warp:
+  the solar system 0.21 to 0.27 ms a frame, the S stars 0.107 to 0.118, a two-body scene 0.024
+  to 0.033.
+- In the browser (dev server, GPU Chromium, the real worker): the GW150914 scenario went from
+  two bodies to one after 54 s at its warp, with no system disabled and no page error.
+
+### Smoke checks for T17
+
+- The worker reports the systems `merger` and `gw` among those it started.
+- Open `gw150914`: within 5 s `extras.gw.count` is above 30 and no number in `q2` is NaN;
+  after about 20 s at the scene's warp a `merger-start` event arrives and `extras.merger.active`
+  has one entry at stage 'pair' with `blend` 0; after about 55 s the snapshot has one body,
+  `remnant` has arrived with `info.modelled` true, and `extras.merger.last.remnant.mass` is
+  between 60 and 66.
+- `setOption { key: 'skipToOrbits', value: 2 }` in that scene before hand-over is answered by a
+  `notice` event and brings `merger-start` within about 12 s.
+- In a scene with no pair (`solar-system`), `extras.gw` is present, `power` is finite and
+  `extras.merger.active` is empty.
+
+## Revisions
+
+### Departures from the Approach above, made while building (2026-12-04)
+
+- **The remnant is the heavier hole, kept**, not a new body: its id, name and colour stay, so
+  the camera's focus, the selection and the trail survive the merger. The lighter hole is
+  removed. The remnant gets the heavier hole's disk, or the lighter one's if it had none.
+- **Scenes start four orbits before hand-over, not "ten orbits out"**. T24 Rev 2 hands a pair
+  over at 12 M and its model then carries about 11.5 orbits for equal masses, so a scene cannot
+  start ten orbits before the merger and still show any simulated inspiral. The texts say
+  about fifteen orbits (nearly forty at ten to one).
+- **The planet scene uses the pair of giants.** Round a pair of 30 solar masses any planet
+  close enough to share a time scale with the merger is far inside the distance at which the
+  pair's tide would pull it apart; round two holes of 4.3 million solar masses a planet at
+  1,100 M (93 au) is 50 times outside it.
+- **The sampling of the wave history** is 64 samples to the fastest orbit (the plan said at
+  least 32): re-chosen when it drifts by a factor of two, so 32 is the floor. A fast pair
+  that radiates under 1e-4 of the strongest pair's power does not set it. Coarsening waits
+  until everything held was recorded after the fast motion ended.
+- **`extras.gw` is the whole history every time something was added**, not only the new
+  samples: the state store (T13) already takes `extras.gw` as a `GwHistory` when it has its
+  fields, and no plan owns a main-thread half that could keep the buffer. 4,096 samples are
+  98 kB a snapshot. `epoch` and `appended` let a reader that keeps a copy update only the end.
+- **Momentum.** The worker's own diagnostic is not changed (it is T08's). The radiated
+  momentum is in `extras.merger.books`, and the sum of the two is what is conserved.
+- **Pairs that are not inspirals** (not in the Approach): a pair that is not bound is taken
+  over inside the core's `plungeRadius` (4 M), because T24's test leaves it until 2 M; a pair
+  turning at less than half Kepler's rate (a plunge) has the model's chirp given the time of
+  the fall, by passing a rate, and is flagged outside calibration.
+- **Below a mass ratio of 1e-3** the event is the core's own `capture`; this system adds no
+  text to it.
 
 ## Decision log
 
 - 2026-12-04. The wave history is kept by the worker for every scene, merger or not, so the
   wave displays work for anything the visitor builds and need no special case.
+- 2026-12-04. The history is sampled inside the integrator's steps, not at their ends: the
+  `accel` hook is called at every substep with every force already added, so it computes the
+  quadrupole's second derivative exactly there (T24's `quadrupole2Into`). The last evaluation
+  at each substep time of an accepted step is a true sample; the polynomial through the eight
+  of a step (barycentric Lagrange form) is read off on the even grid in `afterStep`. Step ends
+  alone would be a few dozen samples an orbit, unevenly spaced.
+- 2026-12-04. A re-chosen grid is filled up to the end of the step just taken from that
+  step's own polynomial, after the step was recorded on the old grid. Filling the gap by a
+  straight line cost 2 percent of the peak at each refinement (measured, then removed).
+- 2026-12-04. Regridding interpolates with a cubic through four samples; the straight line of
+  `sampleQ2` would lose 2 percent of the power at each refinement at 16 samples a cycle.
+- 2026-12-04. A held pair is put on T24's illustrative path between steps (which makes the
+  integrator start each step afresh) and turns under a pull of minus Omega squared times the
+  separation inside a step. Tried on paper and rejected: giving the holes the path's own
+  second derivative as a force. The model's phase is a piecewise cubic, once differentiable,
+  with a knot every 64th of a damping time, and IAS15 answers a force that is not smooth by
+  cutting its step.
+- 2026-12-04. The pull of another body on a held hole is asked of T07's three laws on a world
+  of just those two bodies (far, slow bodies get Newton's law written out), so it is the other
+  half of what that body feels from the hole. With Newton's pull alone the momentum books
+  were off by 7e-2 (of a total mass of 80) after one merger beside a third hole at 80 M,
+  because the third hole felt post-Newtonian terms the pair did not return; now 9e-15.
+- 2026-12-04. The model's wave is added on the history's grid directly from T24's `sample`,
+  and a held pair counts in the point-mass sum as one point at its centre of mass. The two
+  systems meet only through a list kept per world (`gw/link.ts`); either works without the
+  other.
+- 2026-12-04. No rate of the frequency is passed to `mergerWaveform` (orchestrator's message
+  after T24 Rev 2: the instantaneous rate swung between 0.5 and 2 times Peters'); the model's
+  default is used. The relative acceleration and the pair's last quadrupole value, from T07's
+  laws at the moment of hand-over, are passed, so the wave is continuous. `radiated` is not
+  passed: nobody keeps count of what a pair radiated before the scene began.
+- 2026-12-04. The mass radiated leaves all at once at the peak, with the kick; mass a held
+  hole was fed in the meantime is kept. The radiated angular momentum is not booked.
+- 2026-12-04. An edit of a held hole's mass, spin, position or velocity, or its removal,
+  ends the model with a `notice`; if the two are still close the model takes them again with
+  the new values. A new name, colour or disk does not.
+- 2026-12-04. Skip-ahead keeps the pair's centre of mass, its velocity, the orbit's plane and
+  the direction of the line between the holes; the clock does not move. `skipTo` is one call
+  that cannot be sliced: by T24's figure about 0.65 s for 1,000 orbits, in the worker (not
+  measured again here).
+- 2026-12-04. Scenario placement is `skipTo` called on first build and kept (20 ms the first
+  time, on the main thread), not stored numbers: it follows T07's laws when they change.
+  Nothing is computed when the module loads. The superkick's spins are aimed along the line
+  the holes will lie on at hand-over, predicted from the placement's orbit count.
+- 2026-12-04. `-0` in a scene breaks the share-link round trip (JSON has one zero): the
+  scenes add 0 to every component.
+- 2026-12-04. Peak luminosity is read off T24's `amplitudeAt` and `omegaAt` at 2,048 points
+  when the model takes over, by the same (8/5) Omega^2 A^2 + (2/5) (dA/dt)^2 its energy uses.
