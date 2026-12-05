@@ -1,0 +1,2 @@
+# Gzipped data files are binary; the repository root sets text=auto for everything else.
+*.gz binary
