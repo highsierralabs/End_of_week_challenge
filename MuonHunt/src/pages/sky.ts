@@ -5,12 +5,14 @@ import { MIN_MOMENTUM_GEV } from '../contracts';
 import {
   MIN_DETECTABLE_OPACITY, equivalentAltitudeShiftM, integralIntensity, pressureAnomalies, verticalSpectrum,
 } from '../physics';
-import { barometricCoefficient, queenOverhead } from './checks';
+import { queenOverhead } from './checks';
 import { ACCENT, Chart, DomeChart, RAMP, REFERENCE, withAlpha, type ChartSpec, type DomeSeries, type XY } from './charts';
+import { MODEL_SCALE_HEIGHT_M, skyBarometricCoefficient } from './crystal';
+import { crystalSection } from './crystalview';
 import { canvas, dataDetails, dataTable, figure, h, legend, mount, stat } from './dom';
 import { minus, sci, sig, signed } from './format';
 import {
-  CREDIT, MUON_THEORY, OBSERVATORY_MUON_SIMULATION, PUBLISHED_FIT, fitObservatory, observatoryDays, observatoryMeta, type ObservatoryDay,
+  CREDIT, OBSERVATORY_MUON_SIMULATION, PUBLISHED_FIT, fitObservatory, observatoryDays, observatoryMeta, type ObservatoryDay,
 } from './observatory';
 import { lineAt } from './stats';
 import {
@@ -423,28 +425,31 @@ function observatoryFigures(days: readonly ObservatoryDay[]): void {
     return [x, y - error, y + error] as const;
   });
   const anchor = lineAt(f, fitted.meanPressureHpa).y;
+  // the band between the two muon-only estimates: the game's model and the observatory's simulation
+  const gameModel = skyBarometricCoefficient();
+  const simulation = OBSERVATORY_MUON_SIMULATION.coefficient;
   const wedge = [xMin, xMax].map((x) => {
     const dx = x - fitted.meanPressureHpa;
-    const a = anchor * (1 + (MUON_THEORY.high / 100) * dx);
-    const b = anchor * (1 + (MUON_THEORY.low / 100) * dx);
+    const a = anchor * (1 + (gameModel / 100) * dx);
+    const b = anchor * (1 + (simulation / 100) * dx);
     return [x, Math.min(a, b), Math.max(a, b)] as const;
   });
   const scatterCanvas = canvas();
   const scatterFig = figure({
     id: 'fig-scatter',
     title: 'Rate against pressure, with the weighted fit',
-    alt: `Scatter of the daily overflow rate against the daily station pressure for ${days.length} days, with a straight line fitted to ${fitted.days} of them. The line slopes down by ${minus(fitted.coefficient, 3)} percent per hectopascal, steeper than the band that muon theory gives, ${MUON_THEORY.high} to ${MUON_THEORY.low} percent per hectopascal.`,
+    alt: `Scatter of the daily overflow rate against the daily station pressure for ${days.length} days, with a straight line fitted to ${fitted.days} of them. The line slopes down by ${minus(fitted.coefficient, 3)} percent per hectopascal, steeper than both muon-only estimates, ${gameModel.toFixed(3)} for the game's model and ${simulation} for the observatory's own simulation, in percent per hectopascal.`,
     canvases: [scatterCanvas],
     legend: legend([
       { name: 'days in the fit (1σ bars)', color: RAMP[1], marker: 'dot' },
       { name: 'days left out', color: RAMP[1], marker: 'ring' },
       { name: 'weighted fit, ±1σ', color: ACCENT },
-      { name: `muon theory, ${minus(MUON_THEORY.high, 2)} to ${minus(MUON_THEORY.low, 2)} % per hPa`, color: REFERENCE, marker: 'area' },
+      { name: `between two muon-only estimates: the game’s model ${minus(gameModel, 3)} and the observatory’s simulation ${minus(simulation, 3)} % per hPa`, color: REFERENCE, marker: 'area' },
     ]),
     caption: [
       h('p', null,
         'Each dot is a day. The orange line is the weighted least-squares fit (weights 1/σ² from counting statistics) and the shaded orange band is its 1σ error. ',
-        'The ivory wedge is the slope range that muon theory gives, drawn through the same rate at the mean pressure.'),
+        'The ivory band lies between two muon-only estimates, drawn through the same rate at the mean pressure: the game’s model, which reads a pressure change as a change of altitude (an assumed scale height of 8400 m) and applies the altitude law, and the observatory’s own muon-only simulation. Both are estimates, not measurements.'),
     ],
   });
   mount('scatter-fig').replaceChildren(scatterFig);
@@ -452,7 +457,7 @@ function observatoryFigures(days: readonly ObservatoryDay[]): void {
     x: { min: xMin, max: xMax, title: 'Station pressure (hPa)' },
     y: { min: yLo, max: yHi, title: 'Rate (counts/s)', format: (v) => v.toFixed(3) },
     series: [
-      { type: 'band', name: 'muon theory', color: REFERENCE, points: wedge },
+      { type: 'band', name: 'muon-only estimates', color: REFERENCE, points: wedge },
       { type: 'band', name: 'fit error', color: ACCENT, points: bandPoints },
       { type: 'line', name: 'fit', color: ACCENT, width: 2, points: [xMin, xMax].map((x) => [x, lineAt(f, x).y] as XY) },
       {
@@ -482,13 +487,13 @@ function observatoryFigures(days: readonly ObservatoryDay[]): void {
 function fitReport(): void {
   const f = fitObservatory();
   const [pLow, pHigh] = f.pressureRangeHpa;
-  const model = barometricCoefficient(observatoryMeta().altitudeM, 0);
+  const model = skyBarometricCoefficient(observatoryMeta().altitudeM);
   const anomalies = pressureAnomalies();
   const sd = Math.sqrt(anomalies.reduce((s, a) => s + a * a, 0) / anomalies.length);
   const tiles = h('dl', { class: 'stats' },
     stat('Slope of the rate against pressure', `${minus(f.coefficient, 3)} %/hPa`, `± ${sig(f.errorScaled, 2)} (formal ± ${sig(f.errorFormal, 2)}, scaled by √(χ²/dof) = ${sig(Math.sqrt(f.chi2PerDof), 3)})`),
     stat('The observatory’s published fit', `${minus(PUBLISHED_FIT.coefficient, 3)} %/hPa`, `± ${PUBLISHED_FIT.error}, ${PUBLISHED_FIT.days} days; earlier documented value ${minus(PUBLISHED_FIT.documented, 2)}`),
-    stat('Muon theory', `${minus(MUON_THEORY.high, 2)} to ${minus(MUON_THEORY.low, 2)} %/hPa`, `a rule-of-thumb range for muons at the surface; the observatory’s own muon-only simulation gives ${minus(OBSERVATORY_MUON_SIMULATION.coefficient, 3)} ± ${OBSERVATORY_MUON_SIMULATION.error}`),
+    stat('Muon-only estimates', `${minus(model, 3)} and ${minus(OBSERVATORY_MUON_SIMULATION.coefficient, 3)} %/hPa`, `the game’s model (the altitude law, with an assumed scale height of ${MODEL_SCALE_HEIGHT_M} m) and the observatory’s own muon-only simulation (± ${OBSERVATORY_MUON_SIMULATION.error}, in the Cascade notes)`),
     stat('Days in the fit', `${f.days} of ${observatoryDays().length}`, `pressure ${sig(pLow, 4)} to ${sig(pHigh, 4)} hPa; χ²/dof ${sig(f.chi2PerDof, 3)}; weighted r = ${signed(f.fit.correlation, 2).replace('+', '')}`),
   );
   mount('fit-stats').replaceChildren(tiles);
@@ -506,10 +511,10 @@ function fitReport(): void {
       h('p', null, h('strong', null, 'This is not a muon barometric coefficient.')),
       h('p', null,
         `The observatory's counter is a 1 cm\u00b3 CsI(Tl) crystal in a lead castle, and its overflow channel counts any deposit above about 2.78 MeV. That is not a muon count: it takes muons and other particles alike, and the observatory's own notes suggest a substantial part is not muons. `,
-        `The slope above, ${minus(f.coefficient, 2)} % per hPa, is therefore steeper than the roughly ${minus(MUON_THEORY.high, 2)} to ${minus(MUON_THEORY.low, 2)} % per hPa that muon theory gives: it lies ${sig(Math.abs(f.sigmaFromMuonTheory), 2)} of our errors beyond the steep end of that range, and it is also steeper than the observatory’s own muon-only simulation (${minus(OBSERVATORY_MUON_SIMULATION.coefficient, 3)} ± ${OBSERVATORY_MUON_SIMULATION.error}). It describes the counter, not the muons in it.`),
+        `The slope above, ${minus(f.coefficient, 2)} % per hPa, is steeper than both muon-only estimates: the game's model (${minus(model, 3)}) and the observatory's own simulation (${minus(OBSERVATORY_MUON_SIMULATION.coefficient, 3)} ± ${OBSERVATORY_MUON_SIMULATION.error}); it lies ${sig(Math.abs(f.sigmaFromSimulation), 2)} times the combined error beyond the steeper of the two. That is consistent with an overflow channel that also counts deposits that are not muons. It is not a measurement of the muon coefficient.`),
       h('p', null,
         h('strong', null, 'What the game uses: '),
-        `only the pressure column of this record, as its weather, replayed as anomalies about the mean (one standard deviation ${sig(sd, 2)} hPa). It does not use the counts. In the game's model the open-sky vertical muon rate at this altitude changes by ${minus(model, 2)} % per hPa, ${sig(model / f.coefficient, 2)} times what this counter shows.`),
+        `only the pressure column of this record, as its weather, replayed as anomalies about the mean (one standard deviation ${sig(sd, 2)} hPa). It does not use the counts. In the game's model the muon rate at this altitude changes by ${minus(model, 2)} % per hPa, ${sig(model / f.coefficient, 2)} times what this counter shows.`),
     ),
   );
   mount('fit-text').replaceChildren(text);
@@ -529,6 +534,8 @@ function main(): void {
     const days = observatoryDays();
     observatoryFigures(days);
     fitReport();
+    // the Monte Carlo takes a few tenths of a second: let the charts show first
+    setTimeout(crystalSection, 0);
   }, 0));
 }
 

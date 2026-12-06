@@ -43,7 +43,9 @@ Both pages load without errors from the production build; tests for any new math
   times Hebbeker and Timmermans (+1.0, +1.9, +1.5 sigma of their errors 7, 7, 17 %); cos^n exponent at
   3 GeV/c 1.91; altitude example 1.084 against 1.08; the PDG range nodes exact, worst leave-one-out
   interpolation error 0.42 %; barometric coefficient, vertical open sky, -0.107 % per hPa at sea level,
-  -0.131 at 1539 m, -0.013 behind 100 m of limestone. 2017 pyramid: 6.23 million muons for
+  -0.131 at 1539 m, -0.013 behind 100 m of limestone; for the muons above 1 GeV/c from the whole sky at
+  1539 m the game's model gives -0.122, against the observatory's muon-only simulation of -0.188 +-
+  0.006 (Cascade notes): ratio 0.65, the row differs. 2017 pyramid: 6.23 million muons for
   |tan| <= 1.3 (square), 5.81 for a cone, 5.03 for |tan| <= 1.0, 7.25 for the game's pyramid with its
   rooms, against 4.4 million (ratios 1.41, 1.32, 1.14, 1.65; all differ, all within a factor of 2);
   fraction reaching the film 1.56 % against "about 1 %" (agrees within a factor of 2).
@@ -57,13 +59,25 @@ Both pages load without errors from the production build; tests for any new math
   bars), the zenith dependence on a half circle (3, 10, 100 GeV/c, everything above 1 GeV/c, cos^2),
   survival against rock opacity with a second row in meters of limestone, the altitude factor with
   the stated range of the formula marked, then the observatory record: rate and pressure stacked on
-  one time axis, the scatter with the weighted fit and a wedge for the muon-theory slope, and a table
+  one time axis, the scatter with the weighted fit and a band between the two muon-only estimates, and a table
   of all 190 days. The fit uses 179 days (not settling, coverage at least 90 %) and gives -0.360 +-
   0.031 % per hPa (formal error 0.028 scaled by sqrt(chi2/dof) = 1.12; chi2/dof 1.26) against the
   observatory's published -0.363 +- 0.032 (174 days); 3.5 sigma steeper than the earlier -0.25 and
-  6.7 sigma beyond the steep end of the muon-theory range. The page says that the counter is a 1 cm^3
+  5.4 combined errors steeper than the observatory's muon-only simulation (-0.188 +- 0.006). The page says that the counter is a 1 cm^3
   crystal counting any deposit above about 2.78 MeV, not a muon count, and that the game uses only
   the pressure record.
+
+- 2026-12-05 Addition (orchestrator): Sky page section "What would muons alone give the observatory's
+  crystal?" (`src/pages/crystal.ts`, `crystalview.ts`) and "A short history of looking through stone
+  with muons" (eight dated, cited lines in `sky.html`). Seeded Monte Carlo of the game's sky through a
+  1 cm cube of CsI, 120,000 tracks, `createRng`, chords from `rayIntervals`: muons alone predict
+  0.0178 counts/s (Monte Carlo error 0.00006; 0.0148 to 0.0206 over the variations: sea level -17 %,
+  energy loss -14 % / +9 % for -20 % / +20 %, muons down to 0.3 GeV/c +16 %, turning the cube 0 %)
+  against the measured 0.0698 +- 0.0001 counts/s (180 non-settling days, weighted mean, error scaled by
+  sqrt(chi2/dof) = 1.48): ratio 0.26 (0.21 to 0.30). Cascade's independent estimate is 0.0245 +- 0.0007;
+  ours is 73 % of it, same range and same conclusion. The real `vite build` of all three pages works
+  (checked on `vite preview` at the root and under `/muon-hunt/`, at 1280 and 390 px, no console
+  errors, no request outside the folder). 49 tests in `tests/pages`.
 
 ## Decision log
 - The two experiments use the fixture of `tests/analysis/fixtures.ts` (a limestone pyramid with two
@@ -80,10 +94,15 @@ Both pages load without errors from the production build; tests for any new math
   10 % because the published number is a count; it differs, and the page lists the reasons (a subset
   of the data, no efficiency in the model, simplified geometry, the spectrum 14 to 25 % high at the
   momenta that cross the rock, the acceptance) instead of passing it.
-- The "muon theory, -0.10 to -0.15 % per hPa" range is the project brief's figure. It is not in the
-  observatory's notes and not traced to one measurement, and the page says so. The observatory's own
-  muon-only simulation (-0.188 +- 0.006, `Cascade/docs/rhaco_findings.md`) is shown next to it, since
-  it is steeper than the model here.
+- The "muon theory, -0.10 to -0.15 % per hPa" range was the orchestrator's brief, not a source, and was
+  removed from the pages and tests (2026-12-05). The barometric comparisons now use two sourced
+  estimates only: the game's model, derived live (`skyBarometricCoefficient` in `crystal.ts`: the
+  Hebbeker and Timmermans altitude law with a pressure change read as an altitude change at the
+  assumed scale height of 8400 m, for the muons above 1 GeV/c from the whole sky), and the
+  observatory's own muon-only simulation (-0.188 +- 0.006, Cascade `docs/rhaco_findings.md`), shown as
+  an independent estimate. The wedge on the scatter is the band between them. The validation row
+  compares the two, with the band "within 20 %" (neither has a stated systematic error), and it
+  differs (ratio 0.65); the row says only what can be checked: the model of each, not which is right.
 - Horizontal flux: the PDG round figure (10,000 per m^2 per minute, quoted in Morishima et al.) has no
   momentum cut and the model counts only above 1 GeV/c, so that row differs by design. A second row
   uses the cos^2 law with the vertical 70 (pi/2 x 70 = 110), which is at the same cut. No published
@@ -109,3 +128,22 @@ Both pages load without errors from the production build; tests for any new math
   not tested); the null test needs hundreds of seeds to bound a 1 % false-spot rate, so its
   interval is wide at 60; the page cannot say how the 2017 subset was chosen; no browser other than
   Chromium was tried.
+- Crystal estimate: the energy loss is the mean minimum-ionization loss of CsI, 1.243 MeV cm^2/g x
+  4.510 g/cm^3 = 5.605 MeV/cm (PDG Atomic and Nuclear Properties pages, read 2026-12-05, which also
+  give lead 11.35 g/cm^3 and 1.122 MeV cm^2/g, standard rock 1.688); no Landau fluctuation; CsI(Tl)
+  taken as CsI; a track counts with a chord of at least 2.78 / 5.605 = 0.496 cm. The castle is 30 mm
+  walls and a 40 mm lid of lead (the observatory's notes in the Cascade build, treated as pure lead).
+  The lead line is computed live: 34 g/cm^2 is 6.8 % of the 498 g/cm^2 range of a 1 GeV/c muon in the
+  game's table and costs about 38 MeV of 900 MeV, so it stops none of the muons counted. The sky is
+  the game's (Reyna above 1 GeV/c, altitude law at 1539 m, no tracks at cos(zenith) 0.02 or below).
+  The cube orientations (face, edge, corner up) are done by turning the ray into the crystal's frame,
+  because a box in the contract can only yaw and pitch; their shadows (1, sqrt 2, sqrt 3 cm^2) are
+  tested. The orientation changes the rate by 0.0 and 0.1 %: a broad sky equalizes it. The 0.3 GeV/c
+  row uses Reyna's fit below its stated range and is labeled so. The "-20 % / +20 %" energy loss is a
+  sensitivity, not an uncertainty. No interval on the page is called calibrated.
+- History lines are limited to what was read: Morishima et al. (Alvarez 1970, Tanaka 2007, Fujii
+  2013, the 2016 to 2017 void), Bajou et al. arXiv:2606.02557 (the early-2000s Los Alamos proofs of
+  concept), Benhammou et al. arXiv:2504.03078 (read in full text) and Procureur et al., Nature
+  Communications 14, 1144 (title, date, doi, and "about 9 m long, about 2.0 m by 2.0 m" read in the
+  Europe PMC record; the alphaXiv index does not have the paper). Port 5291 was in use by another
+  process, so the previews ran on 5292 and 5293.

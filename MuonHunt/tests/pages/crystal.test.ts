@@ -1,0 +1,123 @@
+// The crystal estimate of the Sky page (plan T08): the geometry of the Monte Carlo against shapes
+// whose answers are known, the lead arithmetic, and the numbers the page states.
+import { describe, expect, it } from 'vitest';
+import {
+  CSI, LEAD, THRESHOLD_MEV, angularTable, crystalRate, crystalReport, leadCheck, shadowAreaCm2, type AngularTable,
+} from '../../src/pages/crystal';
+import { CASCADE_ESTIMATE } from '../../src/pages/crystalview';
+import { measuredOverflowRate } from '../../src/pages/observatory';
+import { MIN_DETECTABLE_OPACITY } from '../../src/physics';
+
+/** A sky that is straight down only: every track is vertical. */
+const vertical: AngularTable = { cos: [0.9999, 1], intensity: [1, 1], cdf: [0, 1], total: 1 };
+
+describe('the cube and its shadow', () => {
+  it('has the shadow area of a unit cube along a face, an edge and a body diagonal', () => {
+    expect(shadowAreaCm2('face', [0, -1, 0])).toBeCloseTo(1, 1);
+    expect(shadowAreaCm2('edge', [0, -1, 0])).toBeCloseTo(Math.SQRT2, 1);
+    expect(shadowAreaCm2('corner', [0, -1, 0])).toBeCloseTo(Math.sqrt(3), 1);
+  });
+
+  it('counts every vertical track through a face-up cube, since each has a chord of 1 cm, above the 0.50 cm needed', () => {
+    const r = crystalRate({ seed: 3, samples: 60000, altitudeM: 0, mevPerCm: CSI.mevPerCm, thresholdMeV: THRESHOLD_MEV, orientation: 'face', table: vertical });
+    expect(r.chordMinCm).toBeCloseTo(THRESHOLD_MEV / CSI.mevPerCm, 12);
+    expect(r.chordMinCm).toBeCloseTo(0.496, 3);
+    // area of the disc times the share that passes is the area of the cube's face: 1 cm^2
+    const area = r.passFraction * Math.PI * (Math.sqrt(3) / 2) ** 2;
+    expect(area).toBeCloseTo(1, 1);
+    expect(r.hitFraction - r.passFraction).toBeLessThan(0.02); // only a few grazing tracks, tilted by under a degree, have a short chord
+  });
+
+  it('loses the tracks near the edge of a turned cube, whose chord is too short', () => {
+    const face = crystalRate({ seed: 3, samples: 60000, altitudeM: 0, mevPerCm: CSI.mevPerCm, thresholdMeV: THRESHOLD_MEV, orientation: 'face', table: vertical });
+    const corner = crystalRate({ seed: 3, samples: 60000, altitudeM: 0, mevPerCm: CSI.mevPerCm, thresholdMeV: THRESHOLD_MEV, orientation: 'corner', table: vertical });
+    expect(corner.hitFraction).toBeGreaterThan(face.hitFraction);
+    expect(corner.passFraction).toBeLessThan(corner.hitFraction);
+  });
+});
+
+describe('the sky table', () => {
+  it('is a distribution: cumulative from 0 to 1, with more muons overhead and more at altitude', () => {
+    const sea = angularTable(0, 60);
+    const high = angularTable(1539, 60);
+    expect(sea.cdf[0]).toBe(0);
+    expect(sea.cdf[sea.cdf.length - 1]).toBeCloseTo(1, 12);
+    for (let i = 1; i < sea.cdf.length; i++) expect(sea.cdf[i]!).toBeGreaterThanOrEqual(sea.cdf[i - 1]!);
+    expect(sea.intensity[sea.intensity.length - 1]!).toBeGreaterThan(sea.intensity[0]!);
+    expect(sea.intensity[sea.intensity.length - 1]!).toBeCloseTo(70.2, 0); // the vertical intensity above 1 GeV/c
+    expect(high.total).toBeGreaterThan(sea.total);
+    // pi times the vertical intensity would be the flux of a perfectly flat sky; ours is in between
+    expect(sea.total).toBeGreaterThan(Math.PI * 70.2 * 0.5);
+  });
+});
+
+describe('the lead castle', () => {
+  it('is 34 g/cm^2 in the walls and 45 in the lid, a small part of a 1 GeV/c muon\'s range and energy', () => {
+    const lead = leadCheck();
+    expect(lead.wallGcm2).toBeCloseTo(3 * LEAD.densityGcm3, 12);
+    expect(lead.lidGcm2).toBeCloseTo(4 * LEAD.densityGcm3, 12);
+    expect(lead.thresholdRangeGcm2).toBe(MIN_DETECTABLE_OPACITY);
+    expect(lead.wallShareOfRange).toBeCloseTo(0.068, 2);
+    expect(lead.lidShareOfRange).toBeCloseTo(0.091, 2);
+    expect(lead.kineticMeV).toBeGreaterThan(890);
+    expect(lead.kineticMeV).toBeLessThan(910);
+    expect(lead.wallLossMeV).toBeCloseTo(34.05 * 1.122, 6);
+    expect(lead.wallLossMeV).toBeLessThan(0.05 * lead.kineticMeV);
+    expect(lead.leftAfterWallMeV).toBeLessThan(lead.kineticMeV);
+    expect(lead.leftAfterWallMeV).toBeGreaterThan(0.9 * lead.kineticMeV);
+  });
+});
+
+describe('the report the page shows', () => {
+  const report = crystalReport(2026, 120_000);
+  const measured = measuredOverflowRate();
+
+  it('is the same twice, since the generator is seeded', () => {
+    const again = crystalReport(2026, 20_000);
+    const first = crystalReport(2026, 20_000);
+    expect(again.baseline.ratePerS).toBe(first.baseline.ratePerS);
+  });
+
+  it('predicts a few hundredths of a count per second, with a small Monte Carlo error', () => {
+    console.log(`crystal, muons alone: ${report.baseline.ratePerS.toFixed(5)} +- ${report.baseline.errorPerS.toFixed(5)} counts/s; variations ${report.low.toFixed(4)} to ${report.high.toFixed(4)}; measured ${measured.meanCps.toFixed(5)} +- ${measured.errorScaled.toFixed(5)}`);
+    expect(report.baseline.ratePerS).toBeGreaterThan(0.014);
+    expect(report.baseline.ratePerS).toBeLessThan(0.022);
+    expect(report.baseline.errorPerS / report.baseline.ratePerS).toBeLessThan(0.01);
+    expect(report.baseline.hitFraction).toBeGreaterThan(report.baseline.passFraction);
+  });
+
+  it('moves the right way when one thing is changed, and not at all when the cube is turned', () => {
+    const by = (id: string) => report.variants.find((v) => v.id === id)!;
+    expect(by('sea').change).toBeLessThan(-0.1); // less air overhead means more muons: removing the altitude factor lowers it
+    expect(by('dedx-low').change).toBeLessThan(0);
+    expect(by('dedx-high').change).toBeGreaterThan(0);
+    expect(by('low').change).toBeGreaterThan(0);
+    // a broad sky: the orientation of the cube hardly matters
+    expect(Math.abs(by('edge').change)).toBeLessThan(0.02);
+    expect(Math.abs(by('corner').change)).toBeLessThan(0.02);
+    expect(report.low).toBeLessThanOrEqual(report.baseline.ratePerS);
+    expect(report.high).toBeGreaterThanOrEqual(report.baseline.ratePerS);
+  });
+
+  it('is well short of the measured overflow rate, whichever variation is taken', () => {
+    expect(measured.days).toBe(180);
+    // the Cascade notes give 0.0698 +- 0.0001 for the same days
+    expect(measured.meanCps).toBeCloseTo(0.0698, 3);
+    expect(Math.abs(measured.meanCps - 0.0698)).toBeLessThan(0.0002);
+    expect(measured.errorScaled).toBeGreaterThan(measured.errorFormal);
+    expect(Math.abs(measured.simpleMeanCps - measured.meanCps)).toBeLessThan(0.0002);
+    expect(measured.errorScaled).toBeLessThan(0.0003);
+    expect(measured.meanCps / report.high).toBeGreaterThan(3);
+    expect(report.baseline.ratePerS / measured.meanCps).toBeGreaterThan(0.2);
+    expect(report.baseline.ratePerS / measured.meanCps).toBeLessThan(0.3);
+  });
+
+  it('lies in the same range as the independent estimate of the Cascade build, below it', () => {
+    const r = report.baseline.ratePerS / CASCADE_ESTIMATE.rate;
+    expect(r).toBeGreaterThan(0.6);
+    expect(r).toBeLessThan(1);
+    // letting slower muons in closes some of the difference
+    const low = report.variants.find((v) => v.id === 'low')!.result.ratePerS;
+    expect(Math.abs(low - CASCADE_ESTIMATE.rate)).toBeLessThan(Math.abs(report.baseline.ratePerS - CASCADE_ESTIMATE.rate));
+  });
+});

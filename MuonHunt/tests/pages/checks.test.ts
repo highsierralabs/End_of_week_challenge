@@ -5,6 +5,8 @@ import {
   angularFraction, barometricCoefficient, leaveOneOut, pyramidReport, queenOverhead, rockRows, skyRows, tally, weatherRows,
   weatherTable, type CheckRow,
 } from '../../src/pages/checks';
+import { MODEL_SCALE_HEIGHT_M, skyBarometricCoefficient } from '../../src/pages/crystal';
+import { OBSERVATORY_MUON_SIMULATION } from '../../src/pages/observatory';
 import { PYRAMID_2017 } from '../../src/pages/pyramid';
 import {
   HEBBEKER_TIMMERMANS, altitudeFactorAll, altitudeFactorAllAt, angularShape, angularShapeAll, cosineExponent, linSpace,
@@ -99,13 +101,35 @@ describe('the rock rows', () => {
 });
 
 describe('the weather rows', () => {
-  it('are well formed and put the open-sky coefficient inside the quoted range', () => {
+  it("are well formed and compare the game's model with the observatory's muon-only simulation", () => {
     const rows = weatherRows();
     wellFormed(rows);
-    const open = barometricCoefficient(1539, 0);
-    expect(open).toBeLessThan(-0.1);
-    expect(open).toBeGreaterThan(-0.15);
-    expect(rows[0]!.verdict).toBe('ok');
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    const ours = skyBarometricCoefficient(1539);
+    console.log(`barometric coefficient, game's model ${ours.toFixed(4)} %/hPa against the observatory's simulation ${OBSERVATORY_MUON_SIMULATION.coefficient}: ratio ${row.ratio.toFixed(3)}`);
+    expect(row.published).toContain('0.188');
+    expect(row.ours).toContain(ours.toFixed(3).replace('-', '−'));
+    expect(row.ratio).toBeCloseTo(ours / OBSERVATORY_MUON_SIMULATION.coefficient, 12);
+    // the verdict follows the rule written in the row: ours is a third shallower, outside 20 %
+    expect(row.ratio).toBeGreaterThan(0.5);
+    expect(row.ratio).toBeLessThan(0.8);
+    expect(row.verdict).toBe('differs');
+    expect(row.band).toContain('20 %');
+    const why = row.why.join(' ');
+    expect(why).toContain('8400'); // the assumed scale height is stated
+    expect(why).toContain('not measurements');
+    // no untraceable range is quoted anywhere in the row
+    expect(JSON.stringify(row)).not.toMatch(/muon theory|rule-of-thumb|0\.10/i);
+  });
+
+  it("puts the game's whole-sky coefficient near the vertical one, and larger at altitude", () => {
+    const sky = skyBarometricCoefficient(1539);
+    expect(sky).toBeLessThan(0);
+    expect(sky).toBeGreaterThan(-0.2);
+    expect(Math.abs(sky - barometricCoefficient(1539, 0))).toBeLessThan(0.02);
+    expect(Math.abs(skyBarometricCoefficient(1539))).toBeGreaterThan(Math.abs(skyBarometricCoefficient(0)));
+    expect(MODEL_SCALE_HEIGHT_M).toBe(8400);
   });
 
   it('shrink in magnitude with depth and grow with altitude', () => {

@@ -13,6 +13,7 @@ import {
 } from '../physics';
 import { SITES } from '../sites';
 import { millions, minus, percentDifference, sci, sig, signed, withError } from './format';
+import { MODEL_SCALE_HEIGHT_M, OBSERVATORY_ALTITUDE_M, skyBarometricCoefficient } from './crystal';
 import { OBSERVATORY_MUON_SIMULATION } from './observatory';
 import { PLAIN_FILM_AT, PLAIN_PYRAMID, PYRAMID_2017, expectedPyramidCount } from './pyramid';
 import { HEBBEKER_TIMMERMANS, altitudeFactorAll, cosineExponent } from './skydata';
@@ -305,24 +306,24 @@ export function weatherTable(): WeatherTable {
 }
 
 export function weatherRows(): CheckRow[] {
-  const ours = barometricCoefficient(1539, 0);
-  const inside = ours <= -0.1 && ours >= -0.15;
+  const ours = skyBarometricCoefficient(OBSERVATORY_ALTITUDE_M);
+  const sim = OBSERVATORY_MUON_SIMULATION;
+  const ratio = ours / sim.coefficient;
   return [row({
     id: 'barometric-open',
-    what: 'Change of the vertical muon rate per hPa of station pressure, open sky, at the observatory’s 1539 m (% per hPa)',
-    published: '−0.10 to −0.15',
-    source: 'muon theory, as a rule-of-thumb range for muons at the surface: not traced to a single measurement',
+    short: 'barometric coefficient against the observatory’s simulation',
+    what: 'Change of the muon rate per hPa of station pressure at the observatory’s 1539 m, muons above 1 GeV/c from the whole sky (% per hPa)',
+    published: `${minus(sim.coefficient, 3)} ± ${sim.error}`,
+    source: 'the RHACO observatory’s own muon-only simulation, in the notes of the Cascade build in this repository (docs/rhaco_findings.md): an independent estimate, not a measurement',
     ours: minus(ours, 3),
     ours_: ours,
-    published_: NaN,
-    ratio: NaN,
-    compare: `${inside ? 'inside' : 'outside'} the range`,
-    verdict: inside ? 'ok' : 'differs',
-    band: 'between −0.15 and −0.10',
+    published_: sim.coefficient,
+    verdict: Math.abs(ratio - 1) <= 0.2 ? 'ok' : 'differs',
+    band: 'within 20 % (neither number has a stated systematic error)',
     why: [
-      'A plausibility check only. We could not trace the range to a single measurement, so a match here does not validate the model.',
-      `The observatory’s own muon-only simulation (published with the Cascade build in this repository) gives ${minus(OBSERVATORY_MUON_SIMULATION.coefficient, 3)} ± ${OBSERVATORY_MUON_SIMULATION.error} % per hPa at its site depth, steeper than ours: different models of the same effect do not agree on it.`,
-      'The model turns a pressure change into a change of altitude (H = 8400 m) and applies the altitude formula above, which Hebbeker and Timmermans state for p above 10 GeV/c, where they expect no significant pressure correlation. Below that it is our extrapolation.',
+      `Two model estimates, not measurements, and they differ by a factor of ${sig(1 / ratio, 2)}. Ours is the game’s: a pressure change is read as a change of altitude with an assumed scale height of ${MODEL_SCALE_HEIGHT_M} m (dh = −dP × H / P), and the Hebbeker and Timmermans altitude law sets how the rate follows. They state that law for p above 10 GeV/c and h below 1000 m, so it is an extrapolation for most of these muons.`,
+      'The Cascade figure comes from a different model: its notes say it simulates air showers with a toy hadronic model, and takes the coefficient from muons recorded on planes at the site depth and at ±10 hPa. The two do not model the same thing in the same way.',
+      'This page cannot say which is closer to the real muon coefficient. Hebbeker and Timmermans expect no significant correlation between ground pressure and the flux of muons above 10 GeV/c.',
     ],
   })];
 }

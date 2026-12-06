@@ -22,12 +22,9 @@ export const PUBLISHED_FIT = {
   documented: -0.25,
 } as const;
 
-/** Roughly what muon theory gives for the rate of muons at the surface, percent per hPa: a rule-of-thumb
- *  range (the project brief's figure), not traced to a single measurement. */
-export const MUON_THEORY = { low: -0.15, high: -0.1 } as const;
-
-/** The observatory's own muon-only simulation at its site depth, percent per hPa (Cascade notes,
- *  docs/rhaco_findings.md in this repository): not recomputed here. */
+/** The observatory's own muon-only simulation of the barometric coefficient, percent per hPa, for the
+ *  muons that clear the lead and cross the crystal (Cascade notes, docs/rhaco_findings.md in this
+ *  repository): an independent estimate, quoted and not recomputed here. */
 export const OBSERVATORY_MUON_SIMULATION = { coefficient: -0.188, error: 0.006 } as const;
 
 export const MIN_COVERAGE = 0.9;
@@ -77,8 +74,8 @@ export interface ObservatoryFit {
   sigmaFromPublished: number;
   /** the difference from the earlier documented -0.25, in our scaled error */
   sigmaFromDocumented: number;
-  /** the difference from the top of the muon-theory range (-0.15), in our scaled error */
-  sigmaFromMuonTheory: number;
+  /** the difference from the observatory's muon-only simulation (-0.188 +- 0.006), in the combined error */
+  sigmaFromSimulation: number;
   pressureRangeHpa: [number, number];
 }
 
@@ -104,7 +101,7 @@ export function fitObservatory(days: readonly ObservatoryDay[] = observatoryDays
     chi2PerDof,
     sigmaFromPublished: (coefficient - PUBLISHED_FIT.coefficient) / Math.hypot(errorScaled, PUBLISHED_FIT.error),
     sigmaFromDocumented: (coefficient - PUBLISHED_FIT.documented) / errorScaled,
-    sigmaFromMuonTheory: (coefficient - MUON_THEORY.low) / errorScaled,
+    sigmaFromSimulation: (coefficient - OBSERVATORY_MUON_SIMULATION.coefficient) / Math.hypot(errorScaled, OBSERVATORY_MUON_SIMULATION.error),
     pressureRangeHpa: [Math.min(...pressures), Math.max(...pressures)],
   };
 }
@@ -116,5 +113,46 @@ export function observatoryMeta(): { altitudeM: number; source: string; detector
     detector: weather.detector,
     first: weather.firstDay,
     last: weather.lastDay,
+  };
+}
+
+export interface MeasuredRate {
+  days: number;
+  /** weighted mean (weights 1 / sigma^2), counts per second */
+  meanCps: number;
+  /** from the daily counting errors alone */
+  errorFormal: number;
+  /** the same times sqrt(chi2 / dof): the days scatter more than counting statistics say */
+  errorScaled: number;
+  chi2PerDof: number;
+  /** plain mean of the daily rates and its standard error from their scatter, as a check */
+  simpleMeanCps: number;
+  simpleStandardError: number;
+}
+
+/** The mean overflow rate over the days after the settling week (the first-week transient is left out). */
+export function measuredOverflowRate(days: readonly ObservatoryDay[] = observatoryDays()): MeasuredRate {
+  const set = days.filter((d) => !d.settling);
+  let sw = 0;
+  let swy = 0;
+  for (const d of set) {
+    const w = 1 / (d.errCps * d.errCps);
+    sw += w;
+    swy += w * d.rateCps;
+  }
+  const mean = swy / sw;
+  const chi2 = set.reduce((s, d) => s + ((d.rateCps - mean) / d.errCps) ** 2, 0);
+  const dof = set.length - 1;
+  const simple = set.reduce((s, d) => s + d.rateCps, 0) / set.length;
+  const variance = set.reduce((s, d) => s + (d.rateCps - simple) ** 2, 0) / dof;
+  const formal = Math.sqrt(1 / sw);
+  return {
+    days: set.length,
+    meanCps: mean,
+    errorFormal: formal,
+    errorScaled: formal * Math.sqrt(chi2 / dof),
+    chi2PerDof: chi2 / dof,
+    simpleMeanCps: simple,
+    simpleStandardError: Math.sqrt(variance / set.length),
   };
 }

@@ -87,14 +87,16 @@ describe('the observatory fit', () => {
     expect(fit.errorScaled).toBeCloseTo(0.027749 * Math.sqrt(1.26018), 5);
   });
 
-  it("lands near the observatory's published -0.363 +- 0.032, and far from muon theory", () => {
+  it("lands near the observatory's published -0.363 +- 0.032, and steeper than its muon-only simulation", () => {
     console.log(`observatory fit: ${fit.coefficient.toFixed(4)} +- ${fit.errorScaled.toFixed(4)} %/hPa from ${fit.days} days (published ${PUBLISHED_FIT.coefficient} +- ${PUBLISHED_FIT.error}, ${PUBLISHED_FIT.days} days)`);
     expect(Math.abs(fit.coefficient - PUBLISHED_FIT.coefficient)).toBeLessThan(0.5 * PUBLISHED_FIT.error);
     expect(fit.errorScaled).toBeGreaterThan(0.02);
     expect(fit.errorScaled).toBeLessThan(0.045);
-    // steeper than the earlier documented -0.25 by about 3.5 of our errors, and than muon theory's -0.15
+    // steeper than the earlier documented -0.25 by about 3.5 of our errors, and than the observatory's
+    // muon-only simulation (-0.188 +- 0.006) by more than 5 of the combined error
     expect(fit.sigmaFromDocumented).toBeLessThan(-3);
-    expect(fit.sigmaFromMuonTheory).toBeLessThan(-5);
+    expect(fit.sigmaFromSimulation).toBeLessThan(-5);
+    expect(fit.sigmaFromSimulation).toBeCloseTo((fit.coefficient + 0.188) / Math.hypot(fit.errorScaled, 0.006), 12);
     expect(fit.pressureRangeHpa[0]).toBeGreaterThan(830);
     expect(fit.pressureRangeHpa[1]).toBeLessThan(860);
   });
