@@ -15,7 +15,7 @@ import type { ExposureState, LevelDef, Vec3 } from '../../src/contracts';
 import { SPOT_SIGMA, triangulate } from '../../src/analysis';
 import { LEVELS, SITES } from '../../src/sites';
 import {
-  Session, bestPeaks, climbMeter, distancesToTarget, levelSeed, rng, surveyReport, type Marker, type Setup,
+  Session, bestPeaks, climbMeter, distancesToTarget, everyNaming, levelSeed, rng, surveyReport, type Marker, type Setup,
 } from './analyst';
 
 const level = (id: string): LevelDef => LEVELS.find((l) => l.id === id)!;
@@ -76,33 +76,37 @@ describe('level 5: nothing hidden', () => {
   const l = level('rumor');
   const setup: Setup = [['adit', 'large'], ['mouth', 'large']];
   it('gives no number worth reading with the barometer on, however the marker is moved, and a large one with it off', async () => {
-    const lines: string[] = [];
-    const worsts: number[] = [];
-    for (const barometer of [true, false]) {
-      let worst = 0;
-      for (const seed of seedsOf(l.id)) {
-        const s = await Session.open(l, setup, { seed, barometer });
-        const state = await s.runTo(l.parDetectorDays / 2);
-        const { min, max } = s.site.analysis;
-        const r = rng(seed);
-        for (let k = 0; k < STARTS; k++) {
-          const c = await climbMeter(s.engine, s.site, start(k, r, min, max, state), 1);
-          worst = Math.max(worst, c.sigma);
+    await everyNaming(2, async (ids) => {
+      const lines: string[] = [];
+      const worsts: number[] = [];
+      for (const barometer of [true, false]) {
+        let worst = 0;
+        for (const seed of seedsOf(l.id)) {
+          const s = await Session.open(l, setup, { seed, barometer });
+          const state = await s.runTo(l.parDetectorDays / 2);
+          const { min, max } = s.site.analysis;
+          const r = rng(seed);
+          for (let k = 0; k < STARTS; k++) {
+            const c = await climbMeter(s.engine, s.site, start(k, r, min, max, state), 1);
+            worst = Math.max(worst, c.sigma);
+          }
+          s.dispose();
         }
-        s.dispose();
+        lines.push(`telescopes ${ids.join(',')}, barometer ${barometer ? 'on' : 'off'}: the largest number found in ${STARTS} climbs on each of three seeds is ${worst.toFixed(1)} sigma`);
+        worsts.push(worst);
       }
-      lines.push(`barometer ${barometer ? 'on' : 'off'}: the largest number found in ${STARTS} climbs on each of three seeds is ${worst.toFixed(1)} sigma`);
-      worsts.push(worst);
-    }
-    console.log(`level 5:\n${lines.join('\n')}`);
-    // with the correction on, chance alone gives less than a number worth reading;
-    // without it the weather can give a large one: that is the level's point
-    expect(worsts[0]!, lines.join('\n')).toBeLessThan(SPOT_SIGMA);
-    expect(worsts[1]!, lines.join('\n')).toBeGreaterThan(worsts[0]!);
+      console.log(`level 5:\n${lines.join('\n')}`);
+      // with the correction on, chance alone gives less than a number worth reading;
+      // without it the weather can give a large one: that is the level's point
+      expect(worsts[0]!, lines.join('\n')).toBeLessThan(SPOT_SIGMA);
+      expect(worsts[1]!, lines.join('\n')).toBeGreaterThan(worsts[0]!);
+    });
   });
   it('shows a lean in the pictures with the barometer off', async () => {
-    const off = await surveyReport(l, setup, l.parDetectorDays / 2, { barometer: false });
-    expect(off.overall[0]!.z).toBeGreaterThan(15);
+    await everyNaming(2, async () => {
+      const off = await surveyReport(l, setup, l.parDetectorDays / 2, { barometer: false });
+      expect(off.overall[0]!.z).toBeGreaterThan(15);
+    });
   });
 });
 
@@ -112,16 +116,18 @@ describe('why levels 1, 3 and 4 do not show the number live', () => {
     const setup: Setup = [['trench-mid', 'standard']];
     const lines: string[] = [];
     let strayed = 0;
-    for (const seed of seedsOf(l.id)) {
-      const free = await climbs(l, setup, l.parDetectorDays, seed);
-      free.session.dispose();
-      const kept = await climbs(l, setup, l.parDetectorDays, seed, { lockedY: 18 });
-      kept.session.dispose();
-      lines.push(`seed ${seed}: height free ${free.right}/${free.readable} readable climbs end in the room; height kept ${kept.right}/${kept.readable}`);
-      expect(kept.right, lines.join('\n')).toBe(kept.readable);
-      expect(kept.best.surface, lines.join('\n')).toBeLessThanOrEqual(tolerance(l));
-      strayed += free.readable - free.right;
-    }
+    await everyNaming(1, async (ids) => {
+      for (const seed of seedsOf(l.id)) {
+        const free = await climbs(l, setup, l.parDetectorDays, seed);
+        free.session.dispose();
+        const kept = await climbs(l, setup, l.parDetectorDays, seed, { lockedY: 18 });
+        kept.session.dispose();
+        lines.push(`telescope ${ids.join('')}, seed ${seed}: height free ${free.right}/${free.readable} readable climbs end in the room; height kept ${kept.right}/${kept.readable}`);
+        expect(kept.right, lines.join('\n')).toBe(kept.readable);
+        expect(kept.best.surface, lines.join('\n')).toBeLessThanOrEqual(tolerance(l));
+        strayed += free.readable - free.right;
+      }
+    });
     console.log(`level 1:\n${lines.join('\n')}`);
     expect(strayed, lines.join('\n')).toBeGreaterThan(0);
   });
@@ -130,44 +136,50 @@ describe('why levels 1, 3 and 4 do not show the number live', () => {
     const setup: Setup = [['queen', 'standard'], ['gallery', 'standard']];
     const lines: string[] = [];
     let caught = 0;
-    for (const seed of seedsOf(l.id)) {
-      const t = await climbs(l, setup, l.parDetectorDays / 2, seed);
-      t.session.dispose();
-      lines.push(`seed ${seed}: best ${t.best.sigma.toFixed(1)} sigma, ${t.best.surface.toFixed(1)} m from the chamber; ${t.right}/${t.readable} readable climbs end in it`);
-      expect(t.best.surface, lines.join('\n')).toBeLessThanOrEqual(tolerance(l));
-      caught += t.readable - t.right;
-    }
+    await everyNaming(2, async (ids) => {
+      for (const seed of seedsOf(l.id)) {
+        const t = await climbs(l, setup, l.parDetectorDays / 2, seed);
+        t.session.dispose();
+        lines.push(`telescopes ${ids.join(',')}, seed ${seed}: best ${t.best.sigma.toFixed(1)} sigma, ${t.best.surface.toFixed(1)} m from the chamber; ${t.right}/${t.readable} readable climbs end in it`);
+        expect(t.best.surface, lines.join('\n')).toBeLessThanOrEqual(tolerance(l));
+        caught += t.readable - t.right;
+      }
+    });
     console.log(`level 3:\n${lines.join('\n')}`);
     expect(caught, lines.join('\n')).toBeGreaterThan(0);
   });
   it('level 3: the 3D spot and the crossing of the sight lines do lead to the chamber', async () => {
     const l = level('how-far-up');
     const setup: Setup = [['queen', 'standard'], ['gallery', 'standard']];
-    for (const seed of seedsOf(l.id)) {
-      const s = await Session.open(l, setup, { seed });
-      const state = await s.runTo(l.parDetectorDays / 2);
-      const spot = (await s.reconstruct()).voidPeak;
-      const peaks = [...bestPeaks(state, 1).values()];
-      const crossing = peaks.length === 2 ? triangulate(peaks) : null;
-      expect(spot, `seed ${seed}`).not.toBeNull();
-      expect(crossing, `seed ${seed}`).not.toBeNull();
-      for (const [name, at] of [['spot', spot!.center], ['crossing', crossing!.point]] as const) {
-        expect(distancesToTarget(l, at).surface, `seed ${seed} ${name}`).toBeLessThanOrEqual(tolerance(l));
+    await everyNaming(2, async (ids) => {
+      for (const seed of seedsOf(l.id)) {
+        const s = await Session.open(l, setup, { seed });
+        const state = await s.runTo(l.parDetectorDays / 2);
+        const spot = (await s.reconstruct()).voidPeak;
+        const peaks = [...bestPeaks(state, 1).values()];
+        const crossing = peaks.length === 2 ? triangulate(peaks) : null;
+        expect(spot, `${ids.join('')} seed ${seed}`).not.toBeNull();
+        expect(crossing, `${ids.join('')} seed ${seed}`).not.toBeNull();
+        for (const [name, at] of [['spot', spot!.center], ['crossing', crossing!.point]] as const) {
+          expect(distancesToTarget(l, at).surface, `${ids.join('')} seed ${seed} ${name}`).toBeLessThanOrEqual(tolerance(l));
+        }
+        s.dispose();
       }
-      s.dispose();
-    }
+    });
   });
   it('level 4: climbs end on a ridge away from the corridor, nearly as high as the corridor itself', async () => {
     const l = level('narrow-passage');
     const setup: Setup = [['desc-high', 'standard'], ['desc-low', 'standard']];
     const lines: string[] = [];
     let caught = 0;
-    for (const seed of seedsOf(l.id)) {
-      const t = await climbs(l, setup, l.parDetectorDays / 2, seed);
-      t.session.dispose();
-      lines.push(`seed ${seed}: best ${t.best.sigma.toFixed(1)} sigma, ${t.best.surface.toFixed(1)} m from the corridor; ${t.right}/${t.readable} readable climbs end in it`);
-      caught += t.readable - t.right;
-    }
+    await everyNaming(2, async (ids) => {
+      for (const seed of seedsOf(l.id)) {
+        const t = await climbs(l, setup, l.parDetectorDays / 2, seed);
+        t.session.dispose();
+        lines.push(`telescopes ${ids.join(',')}, seed ${seed}: best ${t.best.sigma.toFixed(1)} sigma, ${t.best.surface.toFixed(1)} m from the corridor; ${t.right}/${t.readable} readable climbs end in it`);
+        caught += t.readable - t.right;
+      }
+    });
     console.log(`level 4:\n${lines.join('\n')}`);
     expect(caught, lines.join('\n')).toBeGreaterThan(0);
   });

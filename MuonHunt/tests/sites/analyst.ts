@@ -25,6 +25,39 @@ export function levelSeed(id: string): number {
   return h >>> 0;
 }
 
+/** The game's telescope names: a new telescope takes the first letter no telescope now placed has. */
+export const GAME_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+/**
+ * Every way the game can name `count` telescopes of a setup, in the order of the setup. A player
+ * who places them in order gets A, B; one who removes the first and places it again elsewhere gets
+ * B, A; one who removes down to one telescope may be left with B or C.
+ */
+export function namings(count: number): string[][] {
+  if (count === 1) return [['A'], ['B']];
+  if (count === 2) return [['A', 'B'], ['B', 'A']];
+  return [GAME_IDS.slice(0, count), GAME_IDS.slice(0, count).reverse()];
+}
+
+let currentNaming: string[] | null = null;
+
+/**
+ * Runs `body` once for each way the game can name `count` telescopes (see `namings`), with that
+ * naming as the default of every `Session.open` inside it, and returns what each run gave.
+ */
+export async function everyNaming<T>(count: number, body: (ids: string[]) => Promise<T>): Promise<{ ids: string[]; result: T }[]> {
+  const out: { ids: string[]; result: T }[] = [];
+  for (const ids of namings(count)) {
+    currentNaming = ids;
+    try {
+      out.push({ ids, result: await body(ids) });
+    } finally {
+      currentNaming = null;
+    }
+  }
+  return out;
+}
+
 /** Cumulative days at which the analyst looks. */
 export const SCHEDULE = [1, 2, 4, 8, 16, 32, 64, 128, 256];
 
@@ -36,6 +69,10 @@ export interface SessionOptions {
   barometer?: boolean;
   /** hidden bodies to use instead of the level's */
   secrets?: Body[];
+  /** the telescopes' names, in the order of the setup. The default is the game's: A, B, C ... (the first free
+   *  letter, see LETTERS in src/game/store.ts). Counts depend on the name, so a level has to work under every
+   *  naming a player can end up with: see `namings`. */
+  ids?: string[];
 }
 
 export class Session {
@@ -61,7 +98,7 @@ export class Session {
       if (!pad) throw new Error(`no pad ${padId}`);
       if (level.pads.length && !level.pads.includes(padId)) throw new Error(`${level.id}: pad ${padId} is not allowed`);
       if (!level.sizes.includes(size)) throw new Error(`${level.id}: size ${size} is not allowed`);
-      return { id: `d${i + 1}`, padId, position: pad.position, azimuthDeg: pad.azimuthDeg, tiltDeg: pad.tiltDeg, size };
+      return { id: options.ids?.[i] ?? currentNaming?.[i] ?? GAME_IDS[i]!, padId, position: pad.position, azimuthDeg: pad.azimuthDeg, tiltDeg: pad.tiltDeg, size };
     });
     const session = new Session(level, site, engine, placements);
     session.state = await engine.setPlacements(placements);
@@ -281,7 +318,7 @@ export async function chooseDirection(level: LevelDef, setup: Setup, options: Se
   try {
     for (const d of SCHEDULE) {
       const state = await s.runTo(d);
-      const peak = bestPeaks(state, 1, SPOT_SIGMA).get('d1');
+      const peak = bestPeaks(state, 1, SPOT_SIGMA).get(s.placements[0]!.id);
       if (!peak) {
         log.push(`day ${d}: no peak`);
         continue;
@@ -582,6 +619,62 @@ export async function chooseCount(level: LevelDef, setup: Setup, options: Sessio
       }
     }
     return { days: null, detectorDays: null, choice: null, correct: false, log, counts };
+  } finally {
+    s.dispose();
+  }
+}
+
+/** The looks of the room count: a visitor clicks "1 day" a few times and then waits a little longer. */
+const ROOM_LOOKS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 32];
+
+export interface RoomCount extends ChooseOutcome { counts: number[]; crossings: Vec3[] }
+
+/** The distinct places where a line of sight from one telescope crosses one from another (within `rmsM`, inside the analysis box). */
+export function crossingPoints(state: ExposureState, site: SiteDef, rmsM = 2, apartM = 4): Vec3[] {
+  const points: Vec3[] = [];
+  const peaks = state.peaks.filter((p) => p.sign === 1);
+  for (const a of peaks) {
+    for (const b of peaks) {
+      if (a.detectorId >= b.detectorId) continue;
+      const c = triangulate([a, b]);
+      if (!c || c.rmsM > rmsM) continue;
+      if (![0, 1, 2].every((k) => c.point[k]! >= site.analysis.min[k]! && c.point[k]! <= site.analysis.max[k]!)) continue;
+      if (!points.some((q) => distance(q, c.point) < apartM)) points.push(c.point);
+    }
+  }
+  return points;
+}
+
+/**
+ * How many rooms (level 10), the way the level teaches it. With two telescopes the count is the
+ * number of places where a sight line (drawn to each marked patch) from one crosses a sight line
+ * from the other: a room is in both pictures, at matching places; a chance patch is in one. With
+ * one telescope it is the number of marked patches, which is a minimum. Every telescope must have
+ * marked a patch, and the same count must have come at `looks` looks in a row.
+ */
+export async function chooseRooms(level: LevelDef, setup: Setup, options: SessionOptions & { looks?: number } = {}): Promise<RoomCount> {
+  const answer = level.answer as Extract<Answer, { kind: 'choose' }>;
+  const looks = options.looks ?? 3;
+  const names = ['none', 'one', 'two', 'three'];
+  const s = await Session.open(level, setup, options);
+  const log: string[] = [];
+  const counts: number[] = [];
+  try {
+    for (const d of ROOM_LOOKS) {
+      const state = await s.runTo(d);
+      const marked = s.placements.map((p) => state.peaks.filter((k) => k.detectorId === p.id && k.sign === 1).length);
+      const crossings = crossingPoints(state, s.site);
+      const heard = marked.every((m) => m > 0);
+      const count = Math.min(3, s.placements.length > 1 ? crossings.length : Math.max(...marked));
+      counts.push(heard ? count : 0);
+      log.push(`day ${d}: patches marked ${marked.join('/')}, crossings ${crossings.length} -> ${heard ? names[count] : 'not yet'}`);
+      const recent = counts.slice(-looks);
+      if (recent.length === looks && heard && count > 0 && recent.every((c) => c === count)) {
+        const choice = names[count]!;
+        return { days: d, detectorDays: d * s.placements.length, choice, correct: choice === answer.correct, log, counts, crossings };
+      }
+    }
+    return { days: null, detectorDays: null, choice: null, correct: false, log, counts, crossings: [] };
   } finally {
     s.dispose();
   }

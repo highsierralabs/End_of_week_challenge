@@ -132,33 +132,38 @@ describe('text against the level data', () => {
 });
 
 describe('chapter 2 text against the level data', () => {
-  it('level 9: the door is 16 m north and 39 m up, the pocket to its left, the marker kinds are named as the game names them', () => {
+  it('level 9: the door is 16 m north and 39 m up, the marker kinds are named as the game names them', () => {
     const l = level('sealed-door');
-    const [x, y, z] = centre(secret(l, 'granite-door'));
+    const [, y, z] = centre(secret(l, 'granite-door'));
     expect(Math.round(-z)).toBe(16);
     expect(Math.round(y)).toBe(39);
     expect(l.hints.join(' ')).toContain('16 m north of the middle of the pyramid and 39 m up');
-    // seen from the telescope aimed north the right of the picture is east, so the pocket (west of the door) is to its left
-    expect(centre(secret(l, 'air-pocket'))[0]).toBeLessThan(x);
-    expect(l.hints.join(' ')).toContain('cyan patch to its left');
     expect(l.briefing.join(' ')).toContain('"Something dense"');
     expect(l.briefing.join(' ')).toContain('"Empty space"');
     expect((l.answer as { sign: string }).sign).toBe('dense');
   });
-  it('level 9: the two Queen\'s Chamber spots are on offer, one straight up and one aimed up and north', () => {
+  it('level 9: four spots are on offer, named as the hints name them', () => {
     const l = level('sealed-door');
     const pads = SITES.pyramid.pads;
-    const up = pads.find((p) => p.id === 'queen')!;
-    const north = pads.find((p) => p.id === 'queen-north')!;
-    expect(l.pads).toEqual(expect.arrayContaining(['queen', 'queen-north']));
-    expect(up.tiltDeg).toBe(0);
-    expect(north.tiltDeg).toBeGreaterThan(0);
-    expect(Math.abs(north.azimuthDeg - 270)).toBeLessThanOrEqual(20); // aimed north, a little east of it
-    expect(north.label).toMatch(/aimed north/);
-    expect(up.label).not.toBe(north.label);
-    expect(l.briefing.join(' ')).toMatch(/two spots, one looking straight up and one aimed up and north/);
-    expect(l.hints.join(' ')).toContain('Use the spot at the north wall');
-    expect(north.position[2]).toBeLessThan(up.position[2]); // the north wall side
+    const get = (id: string) => pads.find((p) => p.id === id)!;
+    expect(l.pads).toEqual(['queen', 'queen-north', 'corridor', 'gallery']);
+    expect(l.briefing.join(' ')).toContain('Four spots are on offer');
+    expect(get('queen').tiltDeg).toBe(0);
+    expect(get('queen-north').tiltDeg).toBeGreaterThan(0);
+    expect(Math.abs(get('queen-north').azimuthDeg - 270)).toBeLessThanOrEqual(20); // aimed north, a little east of it
+    expect(get('queen-north').label).toMatch(/aimed north/);
+    expect(get('corridor').label).toMatch(/Passage to the Queen's Chamber/);
+    expect(get('gallery').label).toMatch(/Grand Gallery/);
+    const hints = l.hints.join(' ');
+    expect(hints).toContain("The passage to the Queen's Chamber is too far from the door");
+    expect(hints).toContain('The spot in the Grand Gallery is the closest');
+    expect(hints).toContain("Queen's Chamber spot aimed north");
+    expect(hints).toContain("spot that looks straight up");
+  });
+  it('level 9: the air pocket is a labelled decoy, the only secret that is not the target', () => {
+    const l = level('sealed-door');
+    const others = l.secrets.filter((b) => b.id !== (l.answer as { targetId: string }).targetId);
+    expect(others.map((b) => [b.id, b.label, b.material])).toEqual([['air-pocket', 'air pocket', 'air']]);
   });
   it('level 10: three rooms in the data, the answer "three", and the two spots the hint names', () => {
     const l = level('how-many-rooms');
@@ -172,10 +177,11 @@ describe('chapter 2 text against the level data', () => {
     expect(yard.azimuthDeg).toBe(270); // looks north
     expect(yard.tiltDeg).toBeGreaterThan(0);
     expect(l.hints.join(' ')).toContain('middle of the trench');
-    // two of the rooms are one behind the other over the middle of the trench, 12 m apart
+    // two of the rooms are one behind the other over the middle of the trench, 17 m apart
+    expect(l.pads).toEqual(['trench-mid', 'yard']);
     const [a, b] = ['room-a', 'room-b'].map((id) => centre(secret(l, id)));
     expect(Math.hypot(a![0] - b![0], a![2] - b![2])).toBeLessThan(2);
-    expect(Math.round(Math.abs(a![1] - b![1]))).toBe(12);
+    expect(Math.round(Math.abs(a![1] - b![1]))).toBe(17);
   });
   it('level 11: the chamber is about 74 m up, west and north, under more than 100 m of limestone; a large telescope has four times the area', () => {
     const l = level('thick-rock');
@@ -188,5 +194,20 @@ describe('chapter 2 text against the level data', () => {
     expect((DETECTORS.large.sizeM / DETECTORS.standard.sizeM) ** 2).toBe(4);
     expect(l.sizes).toEqual(['small', 'standard', 'large']);
     expect(l.briefing.join(' ')).toContain('four times the area');
+  });
+});
+
+describe('the campaign list', () => {
+  it('shows every level the same way: no title is a site name, so each line shows the place', () => {
+    // the game puts the site's name under a level's title, and the site's description instead when the two are the same
+    const names = Object.values(SITES).map((site) => site.name);
+    for (const l of all) expect(names, `${l.id}: ${l.title}`).not.toContain(l.title);
+    for (const site of Object.values(SITES)) {
+      expect(site.name.length).toBeGreaterThan(3);
+      expect(site.blurb.length).toBeGreaterThan(10);
+    }
+  });
+  it('has distinct titles', () => {
+    expect(new Set(LEVELS.map((l) => l.title)).size).toBe(LEVELS.length);
   });
 });

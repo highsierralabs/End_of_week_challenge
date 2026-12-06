@@ -19,7 +19,7 @@ const NO_BAROMETER = { toggle: false, offByDefault: false } as const;
 const testBlock: LevelDef = {
   id: 'test-block',
   order: 1,
-  title: 'The test block',
+  title: 'The hidden room',
   siteId: 'block',
   briefing: [
     'Muons are small charged particles made high in the air when cosmic rays from space strike it. They rain down all the time. About one goes through the palm of your hand every second.',
@@ -76,7 +76,7 @@ const bigVoid: LevelDef = {
   pads: ['queen'],
   maxDetectors: 1,
   sizes: ['standard'],
-  parDetectorDays: 12,
+  parDetectorDays: 6,
   weather: false,
   barometer: NO_BAROMETER,
   meter: 'after',
@@ -201,7 +201,7 @@ const lostStope: LevelDef = {
   ],
   lesson: 'The sign tells a cavity from a body of ore: more muons than expected means less rock in the way, fewer means denser rock.',
   secrets: [
-    box('lost-stope', [14, 20, 7], [4, 3.5, 7], 'air', 'lost stope'),
+    box('lost-stope', [14, 20, 7], [6, 4, 8], 'air', 'lost stope'),
     { id: 'ore-lens', shape: { kind: 'ellipsoid', center: [28, 19, -9], radii: [5.5, 3.5, 5] }, material: 'ore', label: 'ore lens' },
   ],
   pads: ['mouth', 'junction', 'crosscut', 'face'],
@@ -259,7 +259,7 @@ const openPipe: LevelDef = {
 const sealedVault: LevelDef = {
   id: 'sealed-vault',
   order: 8,
-  title: 'The sealed vault',
+  title: 'What is in the vault?',
   siteId: 'vault',
   briefing: [
     'A concrete store has four sealed bays. Inspectors need to know whether one of them holds something very dense, such as a lead-shielded cask, without opening anything. Muon imaging has been studied as a way to check sealed containers.',

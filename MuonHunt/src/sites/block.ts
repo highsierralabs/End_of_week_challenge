@@ -14,11 +14,11 @@ export const BLOCK: SiteDef = {
     box('trench', [0, 1.1, 0], [14, 2.2, 3], 'air', 'the trench'),
   ],
   pads: [
-    { id: 'trench-mid', label: 'Trench, middle', position: [0, 0.2, 0], azimuthDeg: 90, tiltDeg: 0, kind: 'passage' },
+    { id: 'trench-mid', label: 'Trench, middle', position: [-0.5, 0.2, 0.5], azimuthDeg: 90, tiltDeg: 0, kind: 'passage' },
     { id: 'trench-west', label: 'Trench, west end', position: [-5, 0.2, 0], azimuthDeg: 90, tiltDeg: 0, kind: 'passage' },
     { id: 'trench-east', label: 'Trench, east end', position: [5, 0.2, 0], azimuthDeg: 90, tiltDeg: 0, kind: 'passage' },
-    { id: 'yard', label: 'Yard, south of the block', position: [0, 1, 26], azimuthDeg: 270, tiltDeg: 55, kind: 'ground' },
+    { id: 'yard', label: 'Yard, south of the block', position: [0, 1, 22], azimuthDeg: 270, tiltDeg: 55, kind: 'ground' },
   ],
-  analysis: { min: [-10, 8, -10], max: [10, 28, 10], voxelM: 0.5 },
+  analysis: { min: [-14, 8, -10], max: [14, 28, 10], voxelM: 0.5 },
   view: { target: [0, 13, 0], distance: 95, azimuthDeg: 55, elevationDeg: 22 },
 };

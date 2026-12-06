@@ -196,3 +196,47 @@ Done when: `npm run check:task -- T03` passes and the campaign list shows them.
   first guess at best"). Par 96 is 1.5 times that, so a quick visitor who trusts the first spot is
   far under par.
 - The meters of levels 9 to 11 are `after`. Nothing in them echoes a real discovery.
+
+### Revision 2, visitor QA round 3 (2026-12-06)
+- 10 redone. The tester's labels (the engine's peaks: connected regions at 4 sigma or more, three at
+  most per telescope) merged the three lobes after day 3 and showed a chance patch of 4.2 to 4.5
+  sigma by day 8. Now the rooms are further apart in the yard picture (the stack 17 m apart, the
+  third room at x = 12.5, the yard pad moved 4 m closer, the block's analysis box widened to
+  x +-14), so the yard marks three separate patches from day 2 and the trench two, and the sight
+  lines cross in three places. The rule taught (hints, lesson, `chooseRooms` in the analyst) is the
+  real one: count the places where a line from one telescope crosses a line from the other; a room
+  grows as you count and shows in both, a chance patch shows in one and fades. The analyst counts
+  crossings, not labels. Chance patches: the noise of a telescope depends on its name (the game
+  calls them A, B), place, aim and size and hardly on the rooms, so small moves of the rooms did not
+  change it; the trench pad moved 0.5 m (to -0.5, 0.5), which gives clean trench pictures (two
+  labels at every day from 3 to 14) for both A and B. Pads are now trench-mid and yard, large only.
+  Verified: days 5 to 8, both orders of placing, trench 2 and yard 3 labels, 3 crossings; nothing
+  hidden gives no crossing at two looks in a row (8 seeds, both orders). Analyst: 4 days, 8
+  detector-days on the level's seed, par 12 (seeds 4, 8, 8 days).
+- 9: the choice of pad is real now and the texts say what each buys: the passage to the Queen's
+  Chamber shows nothing above the speckle in two weeks, straight up is slower, the gallery spot
+  looks along the gallery (28 degrees to its axis, error 1.5 m against 0.4 m for the spot aimed
+  north, which looks across it at 77 degrees). The air pocket is the one secret that is not the
+  target; its `label` is "air pocket", for the judge ("that is a different, empty pocket").
+- 11: hint 4 said "a little west and north" of the gallery pad; the chamber is 13 m west and 12 m
+  south of it. Now "west of the passages and north of the middle of the pyramid", and
+  `tests/sites/compass.test.ts` checks every sentence with north, south, east, west or a picture
+  side against the data and fails for a sentence that has no check.
+- Campaign list: the game shows the site's name under a level's title, and the site's description
+  when the title equals the name (levels 1 and 8). Titles of 1 and 8 changed ("The hidden room",
+  "What is in the vault?") and a test keeps every title off the site names.
+
+### Telescope names (2026-12-06)
+The engine's counts depend on a telescope's name, and the game names them with the first free letter
+(`LETTERS` in `src/game/store.ts`: A, B, C ...). The analyst now does the same by default
+(`GAME_IDS` in `tests/sites/analyst.ts`; it used d1, d2) and every solvability test runs under every
+naming a player can get (`namings`, `everyNaming`, `tests/sites/support.ts`): A then B, B then A (a
+telescope removed and placed again), and a lone A or B; the daily under every ordered pair of A, B, C
+and with all three. A level must be right under each, the real seed within par, and par must be 1.3 to
+2 times the slowest naming's need on the real seed. Hill-climb tests run under the same names.
+Changed: level 2 par 12 to 6 (4 days); level 6 stope 4 x 3.5 x 7 m to 6 x 4 x 8 m (small telescopes
+took 4 to 32 days under B, A; now 2 and 4) with par 12; level 4 par 6 now measured on standard
+telescopes, the game's default (2 days; small ones take 4 to 16 and need not meet par); level 10's
+analyst looks at 1, 2, 3, 4, 5, 6, 8 ... days (3 and 4 days, par 12); daily par 12 to 16 (10 of 10
+within par for A,B; 8 to 10 for the other pairs). Unchanged: 1 (par 3), 3 (24), 5 (12), 7 (12),
+8 (6), 9 (12), 11 (96).
