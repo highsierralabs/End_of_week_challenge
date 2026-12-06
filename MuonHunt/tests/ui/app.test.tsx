@@ -100,6 +100,8 @@ describe.each([['desktop', false], ['phone', true]])('%s layout', (_name, compac
     await press(m, 'Mark a find');
     expect(m.store.claim.value).not.toBeNull();
     expect(words(m)).toContain('Your marker');
+    // the kind switch is explained where it is: it follows the color of the patch
+    expect(words(m)).toContain('Pick the kind that matches the patch you are marking: cyan is Empty space, magenta is Something dense.');
     expect(words(m)).toContain('East');
     expect(words(m)).toContain('North');
     expect(words(m)).toContain('Height');

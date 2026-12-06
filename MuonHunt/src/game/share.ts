@@ -59,6 +59,8 @@ export function decodeShare(hash: string, sites: Record<SiteId, SiteDef>): Share
     const siteId = raw.s as SiteId;
     const site = sites[siteId];
     const { k, p } = raw;
+    // the weather is 0 or 1 as written; anything else (a huge number, text) is not our link
+    if (raw.w !== 0 && raw.w !== 1) return null;
     if (!Array.isArray(k) || !Array.isArray(p) || k.length > LAB_MAX_SECRETS || p.length > LAB_MAX_DETECTORS) return null;
 
     const bodies: Body[] = [];

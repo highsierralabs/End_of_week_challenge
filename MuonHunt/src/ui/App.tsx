@@ -2,6 +2,7 @@
 // acts only through the GameStore.
 import type { JSX, RefObject } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { isChallengeLevel } from '../challenge';
 import type { GameStore } from '../contracts';
 import type { MuonStore } from '../game/store';
 import type { TourEnv } from '../tour/controller';
@@ -140,7 +141,7 @@ function screenTitle(store: GameStore): string {
   const level = store.level.value;
   if (screen === 'campaign') return 'Muon Hunt: Expeditions';
   if (screen === 'lab') return 'Muon Hunt: The lab';
-  if (screen === 'level' && level) return `Muon Hunt: ${level.title}`;
+  if (screen === 'level' && level) return `Muon Hunt: ${isChallengeLevel(level) ? 'Challenge: ' : ''}${level.title}`;
   return 'Muon Hunt';
 }
 

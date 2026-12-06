@@ -3,6 +3,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { GameStore, LevelDef, LevelResult, SiteDef, SiteId } from '../contracts';
+import { isChallengeLevel } from '../challenge';
 import { ClaimBar } from './ClaimBar';
 import { CountDock } from './CountDock';
 import { Briefing, BriefingCard, Goal, Hints } from './FieldBook';
@@ -71,10 +72,11 @@ function Guide({ store, compact }: { store: GameStore; compact: boolean }): JSX.
 }
 
 function BackButton({ store }: { store: GameStore }): JSX.Element {
-  const isLab = store.screen.value === 'lab';
+  // the lab and a friend's challenge hang off the title; a campaign level hangs off the expeditions
+  const toTitle = store.screen.value === 'lab' || isChallengeLevel(store.level.value);
   return (
-    <button type="button" class="back" onClick={() => (isLab ? store.actions.openTitle() : store.actions.openCampaign())}>
-      <Icon name="back" size={16} /> {isLab ? 'Title' : 'Expeditions'}
+    <button type="button" class="back" onClick={() => (toTitle ? store.actions.openTitle() : store.actions.openCampaign())}>
+      <Icon name="back" size={16} /> {toTitle ? 'Title' : 'Expeditions'}
     </button>
   );
 }
@@ -186,6 +188,8 @@ function Phone({ store, onHow, onExpand, sideways }: ScreenProps & { sideways: b
   const { result, shown, reshow, last } = useResult(store);
   if (!level || !site) return null;
   const finished = !isLab && store.revealed.value !== null;
+  // the lab and a friend's challenge hang off the title; a campaign level off the expeditions
+  const toTitle = isLab || isChallengeLevel(level);
   const tabs: [Tab, string, string][] = [
     ['book', isLab ? 'Hide' : 'Book', isLab ? 'eye' : 'book'],
     ['scopes', 'Telescopes', 'scope'],
@@ -197,8 +201,8 @@ function Phone({ store, onHow, onExpand, sideways }: ScreenProps & { sideways: b
     <div class="level-screen">
       <header class="phone-top" data-inset="top">
         <div class="phone-bar">
-          <IconButton icon="back" label={isLab ? 'Title' : 'Expeditions'}
-            onClick={() => (isLab ? store.actions.openTitle() : store.actions.openCampaign())} />
+          <IconButton icon="back" label={toTitle ? 'Title' : 'Expeditions'}
+            onClick={() => (toTitle ? store.actions.openTitle() : store.actions.openCampaign())} />
           <div class="phone-title">
             <p class="eyebrow">{levelEyebrow(level, store.levels.length)}</p>
             <h1 tabIndex={-1}>{isLab ? site.name : level.title}</h1>

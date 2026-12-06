@@ -1,6 +1,7 @@
 // Claim judging, as src/contracts/level.ts documents it. Pure: no DOM, no clocks.
 import { SIGNAL_SIGMA, type Body, type Claim, type ClaimSign, type LevelDef, type LevelResult, type Vec3 } from '../contracts';
-import { distance, distanceToShape, shapeCentre } from '../geometry';
+import { distance } from '../geometry';
+import { effectivePart } from './effective';
 
 export interface JudgeInput {
   level: LevelDef;
@@ -12,6 +13,14 @@ export interface JudgeInput {
   /** the most stars this attempt can earn (2 after a wrong claim on this level) */
   ceiling: 2 | 3;
 }
+
+/** Distances come out of floating-point arithmetic: a marker the claim slider put exactly on a
+ *  limit can measure 1.5000000000000004 m against 1.5 m. A limit is inclusive and is met within a
+ *  millionth of itself (and a nanometer, for a limit of nothing). */
+export const within = (value: number, limit: number): boolean => value <= limit * (1 + 1e-6) + 1e-9;
+
+/** A distance as the player is told it: the arithmetic's last digits rounded away (a micrometer). */
+export const snapDistance = (m: number): number => Math.round(m * 1e6) / 1e6;
 
 const metres = (m: number): string => `${m < 10 ? m.toFixed(1) : Math.round(m).toString()} m`;
 
@@ -53,7 +62,7 @@ export function starsFor(
   ceiling: 2 | 3,
 ): 0 | 1 | 2 | 3 {
   if (!correct) return 0;
-  const raw = !precise ? 1 : detectorDays <= par ? 3 : 2;
+  const raw = !precise ? 1 : within(detectorDays, par) ? 3 : 2;
   return Math.min(raw, ceiling) as 0 | 1 | 2 | 3;
 }
 
@@ -80,18 +89,23 @@ function judgeAnswer(level: LevelDef, claim: Claim, claimSigma: number | null): 
     return miss(`Not that. The answer was: ${sentence(label)}`);
   }
 
-  const target = level.secrets.find((b) => b.id === answer.targetId);
+  const at = level.secrets.findIndex((b) => b.id === answer.targetId);
+  const target = level.secrets[at];
   if (!target) return miss('This level has no target to compare with.');
   if (claim.kind === 'nothing') return miss('There was something there after all.');
   if (claim.kind !== 'sphere') return miss('This one is answered with a marker.');
 
-  const distanceM = distance(claim.center, shapeCentre(target.shape));
-  const fromSurface = distanceToShape(claim.center, target.shape);
-  const near = fromSurface <= answer.toleranceM;
+  // a later body lies over an earlier one: the target is what is left of it
+  const left = effectivePart(target, level.secrets.slice(at + 1));
+  if (!left.present) return miss('The target is buried under another body, so nothing can be found there.');
+  const middle = left.centre;
+  const distanceM = snapDistance(distance(claim.center, middle));
+  const fromSurface = left.distanceFrom(claim.center);
+  const near = within(fromSurface, answer.toleranceM);
   const kindRight = claim.sign === answer.sign;
   if (!near) {
     // say which part was wrong: the place, and the kind when that was wrong too
-    const where = `the middle of the target is ${metres(distanceM)} from your marker; it lies ${whereFrom(claim.center, shapeCentre(target.shape))} of it`;
+    const where = `the middle of the target is ${metres(distanceM)} from your marker; it lies ${whereFrom(claim.center, middle)} of it`;
     const high = claimSigma !== null && claimSigma >= SIGNAL_SIGMA ? ` ${WHY_HIGH}` : '';
     const text = kindRight
       ? `Not there. You were right that it is ${signWords(answer.sign)}, but the place was wrong: ${where}.${high}`
@@ -104,7 +118,7 @@ function judgeAnswer(level: LevelDef, claim: Claim, claimSigma: number | null): 
       distanceM,
     );
   }
-  const precise = distanceM <= answer.preciseM;
+  const precise = within(distanceM, answer.preciseM);
   return {
     correct: true,
     precise,
@@ -167,25 +181,33 @@ export function judgeLab(
   if (secrets.length === 0) {
     return { ...base, correct: false, precise: false, distanceM: null, message: 'Nothing is hidden in this lab yet.' };
   }
+  // what is still there of each body once the later ones are laid over it: a room buried under a
+  // later block is not hidden any more, and is not judged
   const ranked = secrets
-    .map((b) => ({
-      body: b,
-      surface: distanceToShape(claim.center, b.shape),
-      centre: distance(claim.center, shapeCentre(b.shape)),
-    }))
+    .map((body, i) => {
+      const left = effectivePart(body, secrets.slice(i + 1));
+      return {
+        body,
+        middle: left.centre,
+        present: left.present,
+        surface: left.present ? left.distanceFrom(claim.center) : Infinity,
+        centre: left.present ? snapDistance(distance(claim.center, left.centre)) : Infinity,
+      };
+    })
+    .filter((r) => r.present)
     .sort((a, b) => a.surface - b.surface || a.centre - b.centre);
-  const hit = ranked.find((r) => r.surface <= toleranceM && signOfBody(r.body) === claim.sign);
+  const hit = ranked.find((r) => within(r.surface, toleranceM) && signOfBody(r.body) === claim.sign);
   if (hit) {
     return {
       ...base,
       correct: true,
-      precise: hit.centre <= toleranceM,
+      precise: within(hit.centre, toleranceM),
       distanceM: hit.centre,
       message: `Found it. Your marker is ${fromMiddle(hit.centre)}.`,
     };
   }
   const nearest = ranked[0]!;
-  const wrongKind = nearest.surface <= toleranceM;
+  const wrongKind = within(nearest.surface, toleranceM);
   const high = claimSigma !== null && claimSigma >= SIGNAL_SIGMA ? ` ${WHY_HIGH}` : '';
   return {
     ...base,
@@ -194,7 +216,7 @@ export function judgeLab(
     distanceM: nearest.centre,
     message: wrongKind
       ? `The place was right, but the kind was wrong: it is ${signWords(signOfBody(nearest.body))}, not ${signWords(claim.sign)}.`
-      : `Not there. The nearest hidden thing is ${metres(nearest.centre)} from your marker; it lies ${whereFrom(claim.center, shapeCentre(nearest.body.shape))} of it.${high}`,
+      : `Not there. The nearest hidden thing is ${metres(nearest.centre)} from your marker; it lies ${whereFrom(claim.center, nearest.middle)} of it.${high}`,
   };
 }
 

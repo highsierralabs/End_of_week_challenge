@@ -5,7 +5,7 @@
 //          clicking (campaign, level 1, a pad in the 3D view, counting, the Excess picture in the
 //          right place, the 3D picture, the marker, dig) to a right answer with at least two
 //          stars and the stone opened; frames advancing at a sane rate; a share link round trip in
-//          the lab; the cold start (the first page of a fresh browser, with its marks printed); the
+//          the lab; a challenge link made, opened, missed, solved and tampered with; the cold start (the first page of a fresh browser, with its marks printed); the
 //          history (each screen has an address, Back walks level to campaign to title, a reload
 //          stays put, leaving the lab clears its hash, a link that will not open says so); the
 //          daily hunt on the visitor's local date; the camera back at its opening view after Try
@@ -22,6 +22,9 @@
 //   1.1  2026-12-05  The level 1 picture as a streak, level 3 two views, the tour.
 //   1.2  2026-12-05  Routes, deep links, share-link addresses, local daily date, camera and focus,
 //                    scene start failure, cold start marks and budget; --only.
+//   1.3  2026-12-05  The challenge link (plan T11): made in the lab, opened in a fresh context,
+//                    missed, tried again and solved from the secret in the link, nothing saved,
+//                    tampered links turned away.
 import { startServer } from './serve.mjs';
 import {
   ascii, boot, canvasSpread, countUntilSignal, dist, idle, keepsake, launchGpu, levelIsFresh, openApp, peakOffAxisDeg,
@@ -313,6 +316,160 @@ async function lab(base, browser) {
     }
   } finally {
     await a.context.close();
+  }
+}
+
+/** the challenge in a link, the whole way: a maker builds it in the lab by the page's own buttons, a
+ *  friend opens it in a fresh browser context, misses, tries again and solves it (the test reads the
+ *  secret from the decoded link, which a visitor could do too: the answer travels in the link), and
+ *  none of it is saved; a link that was tampered with is turned away with the line of words */
+async function challenge(base, browser) {
+  const a = await openApp(browser, base, { viewport: { width: 1600, height: 900 } });
+  let link = '';
+  try {
+    await boot(a.page, base);
+    await press(a.page, 'Lab');
+    const blockName = await a.page.evaluate(() => window.__muonhunt.store.sites.block.name);
+    await a.page.getByRole('button', { name: blockName }).first().click();
+    await a.page.waitForFunction(() => window.__muonhunt.store.screen.value === 'lab', null, { timeout: 5000 });
+    await idle(a.page);
+    // a room to find, and a dense block as a decoy
+    await a.page.evaluate(() => {
+      const st = window.__muonhunt.store;
+      st.actions.labSet({
+        revealed: true,
+        secrets: [
+          { id: 'x', material: 'air', shape: { kind: 'box', center: [4, 18, -3], size: [3, 2.5, 3] } },
+          { id: 'y', material: 'ore', shape: { kind: 'ellipsoid', center: [-7, 14, 4], radii: [2, 2, 2] } },
+        ],
+      });
+    });
+    await idle(a.page);
+    const maker = await a.page.evaluate(() => document.querySelector('.challenge-maker')?.textContent ?? '');
+    check(/Challenge a friend/.test(maker) && /What your friend sees/.test(maker), 'challenge: the lab offers "Challenge a friend", with a preview of what the friend will see');
+    check(/Someone hid a room and a dense block/.test(maker) && !/4 m east|18 m up/.test(maker), 'challenge: the preview says what was hidden by kind, not where');
+    await a.page.getByLabel(/^Name/).fill('Smoke test puzzle');
+    await a.page.getByRole('button', { name: 'Make the challenge link' }).click();
+    const box = a.page.getByLabel('Challenge link');
+    await box.waitFor({ timeout: 4000 });
+    link = await box.inputValue();
+    const tail = link.slice(link.indexOf('#'));
+    check(link.startsWith(base) && /^#challenge=[A-Za-z0-9_-]+$/.test(tail) && link.length < 2000, `challenge: the link is an address inside /muon-hunt/, ${link.length} characters (under 2000)`);
+    noProblems('challenge (maker)', a.problems);
+  } finally {
+    await a.context.close();
+  }
+
+  // what the link says, as a visitor could read it: the first body's middle
+  const payload = JSON.parse(Buffer.from(link.slice(link.indexOf('#challenge=') + 11), 'base64url').toString('utf8'));
+  const middle = [payload.k[0][2], payload.k[0][3], payload.k[0][4]];
+  check(payload.v === 1 && payload.s === 'block' && payload.t === 'Smoke test puzzle' && payload.k.length === 2, `challenge: the link holds version ${payload.v}, site ${payload.s}, ${payload.k.length} bodies, and its name`);
+
+  const b = await openApp(browser, base, { viewport: { width: 1920, height: 1080 } });
+  try {
+    await b.page.goto(link, { waitUntil: 'load' });
+    await b.page.waitForFunction(() => window.__muonhunt?.store, null, { timeout: 30000 });
+    await b.page.evaluate(() => window.__muonhunt.ready);
+    await idle(b.page);
+    const open = await b.page.evaluate(() => {
+      const st = window.__muonhunt.store;
+      return {
+        screen: st.screen.value, id: st.level.value?.id ?? '', title: st.level.value?.title, par: st.level.value?.parDetectorDays,
+        revealed: st.revealed.value, hash: location.hash, text: document.body.innerText,
+        toggles: [...document.querySelectorAll('[role="switch"], input[type="checkbox"]')].map((n) => (n.getAttribute('aria-label') ?? n.parentElement?.textContent ?? '').trim()),
+      };
+    });
+    check(open.screen === 'level' && open.id.startsWith('challenge-') && open.title === 'Smoke test puzzle' && open.par === 0, `challenge: the link opens a level named "${open.title}" with no par`);
+    check(open.hash === link.slice(link.indexOf('#')) && open.revealed === null, 'challenge: the address stays the link, and nothing is revealed');
+    check(/Someone hid a room and a dense block/.test(open.text) && !open.toggles.some((t) => /hidden|reveal/i.test(t)), `challenge: the friend reads what was hidden and has no reveal switch (${open.toggles.length} switches)`);
+    await b.page.screenshot({ path: 'shots/smoke-challenge.png' });
+
+    // a telescope, a little counting, and a wrong claim
+    const pad = await b.page.evaluate(() => window.__muonhunt.store.site.value.pads[0].id);
+    await b.page.evaluate((id) => window.__muonhunt.store.actions.addDetector(id), pad);
+    await idle(b.page);
+    await b.page.evaluate(() => window.__muonhunt.store.actions.expose(7));
+    await settled(b.page);
+    await press(b.page, 'Mark a find');
+    await b.page.waitForFunction(() => !!window.__muonhunt.store.claim.value, null, { timeout: 4000 });
+    await b.page.evaluate(() => window.__muonhunt.store.actions.updateClaim({ center: [-9, 5, 9], radiusM: 2 }));
+    await idle(b.page);
+    await b.page.getByRole('button', { name: /Dig here/ }).click();
+    await b.page.waitForFunction(() => window.__muonhunt.store.result.value !== null, null, { timeout: 15000 });
+    const miss = await b.page.evaluate(() => ({ r: window.__muonhunt.store.result.value, save: localStorage.getItem('muon-hunt:v1') }));
+    check(miss.r.correct === false && miss.r.stars === 0 && miss.r.distanceM > 5, `challenge: a marker far from it is judged a miss (${miss.r.distanceM?.toFixed(1)} m)`);
+    await b.page.waitForTimeout(2600);
+    const missCard = await b.page.evaluate(() => document.querySelector('.result h2')?.textContent ?? '');
+    check(missCard === 'Missed', `challenge: the card says "${missCard}"`);
+
+    // try again (same sky), then the middle of the room
+    await press(b.page, 'Try again');
+    await idle(b.page);
+    const fresh = await state(b.page);
+    check(fresh.result === null && fresh.placed === 0 && fresh.day === 0 && fresh.screen === 'level', 'challenge: Try again starts over on the same level with nothing placed');
+    await b.page.evaluate((id) => window.__muonhunt.store.actions.addDetector(id), pad);
+    await idle(b.page);
+    await b.page.evaluate(() => window.__muonhunt.store.actions.expose(7));
+    await settled(b.page);
+    await press(b.page, 'Mark a find');
+    await b.page.waitForFunction(() => !!window.__muonhunt.store.claim.value, null, { timeout: 4000 });
+    await b.page.evaluate((c) => window.__muonhunt.store.actions.updateClaim({ center: c, radiusM: 2 }), middle);
+    await idle(b.page);
+    await b.page.getByRole('button', { name: /Dig here/ }).click();
+    await b.page.waitForFunction(() => window.__muonhunt.store.result.value !== null, null, { timeout: 15000 });
+    await b.page.waitForTimeout(2600);
+    const hit = await b.page.evaluate(() => ({
+      r: window.__muonhunt.store.result.value, card: document.querySelector('.result')?.textContent ?? '', heading: document.querySelector('.result h2')?.textContent ?? '',
+      stars: document.querySelectorAll('.result .stars').length, save: localStorage.getItem('muon-hunt:v1'), progress: window.__muonhunt.store.progress.value.stars,
+      buttons: [...document.querySelectorAll('.result button')].map((n) => n.textContent.trim()),
+    }));
+    check(hit.r.correct === true && hit.heading === 'Challenge solved' && /Marker to middle/.test(hit.card) && /Detector-days/.test(hit.card), `challenge: the middle of it is "${hit.heading}" with its distance and detector-days (${hit.r.detectorDays})`);
+    check(hit.stars === 0 && hit.buttons.some((t) => /Make your own/.test(t)) && hit.buttons.some((t) => /Try again/.test(t)), `challenge: no stars on the card, and it offers ${hit.buttons.join(' / ')}`);
+    check(Object.keys(hit.progress).length === 0 && (hit.save === null || Object.keys(JSON.parse(hit.save).stars ?? {}).length === 0), 'challenge: nothing was saved: no stars, no progress');
+    await b.page.screenshot({ path: 'shots/smoke-challenge-result.png' });
+
+    // Back goes to the title; Make your own goes to the lab on the same site
+    await press(b.page, 'Make your own');
+    await b.page.waitForFunction(() => window.__muonhunt.store.screen.value === 'lab', null, { timeout: 5000 });
+    const lab = await b.page.evaluate(() => ({ site: window.__muonhunt.store.site.value.id, secrets: window.__muonhunt.store.lab.value.secrets.length, hash: location.hash }));
+    check(lab.site === 'block' && lab.secrets === 0 && /^#lab\/block$/.test(lab.hash), `challenge: "Make your own" opens an empty lab on the same site (${lab.hash})`);
+    await b.page.goBack();
+    await b.page.waitForFunction(() => window.__muonhunt.store.screen.value === 'title', null, { timeout: 5000 }).catch(() => {});
+    const back = await b.page.evaluate(() => ({ screen: window.__muonhunt.store.screen.value, hash: location.hash }));
+    check(back.screen === 'title' && back.hash === '', `challenge: Back from there is the title (${back.screen}, hash "${back.hash}")`);
+    noProblems('challenge (friend)', b.problems);
+  } finally {
+    await b.context.close();
+  }
+
+  // links that were tampered with: the title, the line of words, a clean address, and no blank page
+  const tampered = [
+    ['a changed character', link.slice(0, link.indexOf('#challenge=') + 13) + 'K' + link.slice(link.indexOf('#challenge=') + 14)],
+    ['a cut-off link', link.slice(0, link.length - 40)],
+    ['another version', `${link.slice(0, link.indexOf('#challenge='))}#challenge=${Buffer.from(JSON.stringify({ ...payload, v: 2 })).toString('base64url')}`],
+    ['no bodies', `${link.slice(0, link.indexOf('#challenge='))}#challenge=${Buffer.from(JSON.stringify({ ...payload, k: [] })).toString('base64url')}`],
+    ['a huge number', `${link.slice(0, link.indexOf('#challenge='))}#challenge=${Buffer.from('{"v":1,"s":"block","k":[[1,0,1e999,9,0,2,2,2]]}').toString('base64url')}`],
+    ['far too long', `${link.slice(0, link.indexOf('#challenge='))}#challenge=${'A'.repeat(6000)}`],
+  ];
+  for (const [what, bad] of tampered) {
+    const c = await openApp(browser, base, { viewport: { width: 1280, height: 800 } });
+    try {
+      await c.page.goto(bad, { waitUntil: 'load' });
+      await c.page.waitForFunction(() => window.__muonhunt?.store, null, { timeout: 30000 });
+      await c.page.evaluate(() => window.__muonhunt.ready);
+      await idle(c.page);
+      await c.page.waitForTimeout(400);
+      const got = await c.page.evaluate(() => ({
+        screen: window.__muonhunt.store.screen.value,
+        hash: location.hash,
+        toast: [...document.querySelectorAll('.toast, .app-toast')].map((n) => n.textContent.trim()).join(' | '),
+        blank: document.body.innerText.trim().length < 20,
+      }));
+      check(got.screen === 'title' && got.hash === '' && /That link could not be opened/.test(got.toast) && !got.blank, `challenge: ${what} lands on the title with "${got.toast.slice(0, 40)}" and a clean address`);
+      noProblems(`challenge (${what})`, c.problems);
+    } finally {
+      await c.context.close();
+    }
   }
 }
 
@@ -877,7 +1034,8 @@ const watchdog = setTimeout(async () => {
 }, (LIMITS.totalSeconds + 60) * 1000);
 
 try {
-  server = await startServer(0);
+  // MUONHUNT_DIST: test another build than dist/ (while dist/ is being rebuilt by someone else)
+  server = await startServer(0, process.env.MUONHUNT_DIST || undefined);
   const base = server.url;
   note(`serving a copy of dist/ at ${base}`);
   browser = await launchGpu();
@@ -890,6 +1048,7 @@ try {
   await run('daily', () => dailyDate(base, browser));
   await run('camera and focus', () => cameraAndFocus(base, browser));
   await run('lab', () => lab(base, browser));
+  await run('challenge', () => challenge(base, browser));
   await run('sound', () => sound(base, browser));
   await run('pages', () => pages(base, browser));
   await run('no WebGL 2', () => noWebGL(base, browser));

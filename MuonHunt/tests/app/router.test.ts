@@ -137,6 +137,13 @@ function fakeStore() {
   const store = {
     screen, level, site, sites,
     actions: actions as unknown as RouterStore['actions'],
+    openChallenge: (hash: string): boolean => {
+      const m = /^#challenge=ok-([a-z]+)$/.exec(hash);
+      calls.push(`openChallenge ${hash}`);
+      if (!m || !SITE_IDS.includes(m[1]!)) return false;
+      put('level', `challenge-ok-${m[1]}`, m[1]!);
+      return true;
+    },
     openShareLink: (hash: string): boolean => {
       const m = /^#lab=ok-([a-z]+)$/.exec(hash);
       calls.push(`openShareLink ${hash}`);
@@ -179,7 +186,8 @@ describe('addresses', () => {
     expect(parseRoute('#level=test-block')).toEqual({ kind: 'level', id: 'test-block' });
     expect(parseRoute('#lab/pyramid')).toEqual({ kind: 'lab', site: 'pyramid' });
     expect(parseRoute('#lab=abc_-')).toEqual({ kind: 'share', hash: '#lab=abc_-' });
-    for (const bad of ['#nonsense', '#level=', '#level=a b', '#level=../x', '#lab/', '#lab/Block', '#lab=', '#campaign/x']) {
+    expect(parseRoute('#challenge=abc_-')).toEqual({ kind: 'challenge', hash: '#challenge=abc_-' });
+    for (const bad of ['#nonsense', '#level=', '#level=a b', '#level=../x', '#lab/', '#lab/Block', '#lab=', '#challenge=', '#challenge', '#campaign/x']) {
       expect(parseRoute(bad), bad).toBeNull();
     }
   });
@@ -191,6 +199,7 @@ describe('addresses', () => {
     expect(pathTo('#daily')).toEqual(['', '#campaign', '#daily']);
     expect(pathTo('#lab/block')).toEqual(['', '#lab/block']);
     expect(pathTo('#lab=data')).toEqual(['', '#lab=data']);
+    expect(pathTo('#challenge=data')).toEqual(['', '#challenge=data']);
     expect(pathTo('#nonsense')).toEqual(['']);
   });
 });
@@ -406,6 +415,64 @@ describe('moving about', () => {
     s.b.back();
     expect(s.b.location.hash).toBe('#lab/block');
     expect(where(s)).toBe('lab:lab:block');
+  });
+});
+
+describe('a challenge link', () => {
+  it('opens the level, with the title below it, and Back goes to a title with no hash', () => {
+    const s = open('#challenge=ok-pyramid');
+    expect(s.calls).toContain('openChallenge #challenge=ok-pyramid');
+    expect(where(s)).toBe('level:challenge-ok-pyramid');
+    expect(s.b.urls).toEqual(['', '#challenge=ok-pyramid']);
+    s.b.back();
+    expect(s.screen.value).toBe('title');
+    expect(s.b.location.hash).toBe('');
+  });
+
+  it('that will not open: the title, a line of words, and a clean address', () => {
+    const s = open('#challenge=garbage');
+    expect(s.screen.value).toBe('title');
+    expect(s.notify).toHaveBeenCalledWith(BAD_LINK_TEXT);
+    expect(s.notify).toHaveBeenCalledTimes(1);
+    expect(s.b.urls).toEqual(['']);
+    expect(s.b.location.hash).toBe('');
+  });
+
+  it('typed in while another screen is open: a bad one changes nothing, a good one replaces it', () => {
+    const s = open('#campaign');
+    s.b.type('#challenge=broken');
+    expect(s.notify).toHaveBeenCalledWith(BAD_LINK_TEXT);
+    expect(s.screen.value).toBe('campaign');
+    expect(s.b.location.hash).toBe('#campaign');
+    s.b.type('#challenge=ok-cone');
+    expect(where(s)).toBe('level:challenge-ok-cone');
+    expect(s.b.urls.at(-1)).toBe('#challenge=ok-cone');
+    s.b.back();
+    expect(s.b.location.hash).toBe('#campaign');
+  });
+
+  it('is not started again when it is already on screen', () => {
+    const s = open('#challenge=ok-block');
+    const opened = s.calls.filter((c) => c.startsWith('openChallenge')).length;
+    s.b.type('#challenge=ok-block');
+    expect(s.calls.filter((c) => c.startsWith('openChallenge')).length).toBe(opened);
+    expect(where(s)).toBe('level:challenge-ok-block');
+  });
+
+  it("from 'Make your own' (the lab) takes the challenge's place, and Back goes to the title", () => {
+    const s = open('#challenge=ok-block');
+    s.actions.openLab('block');
+    expect(s.b.urls).toEqual(['', '#lab/block']);
+    s.b.back();
+    expect(s.screen.value).toBe('title');
+    expect(s.b.location.hash).toBe('');
+  });
+
+  it("the visitor's own way back to the title goes down one entry", () => {
+    const s = open('#challenge=ok-block');
+    s.actions.openTitle();
+    expect(s.b.location.hash).toBe('');
+    expect(s.b.urls[s.b.index]).toBe('');
   });
 });
 

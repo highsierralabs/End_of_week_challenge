@@ -1,11 +1,13 @@
 // What the dig found.
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { isChallengeLevel } from '../challenge';
 import type { GameStore, LevelDef, LevelResult } from '../contracts';
 import { confidence, int, meters, signed } from './format';
 import { Icon, Stars } from './widgets';
 
 function headline(level: LevelDef, result: LevelResult, isLab: boolean): string {
+  if (isChallengeLevel(level)) return result.correct ? 'Challenge solved' : 'Missed';
   if (level.answer.kind === 'choose') return result.correct ? 'Correct' : 'Not quite';
   if (!result.correct) return 'Not this time';
   if (result.distanceM === null) return 'Right: nothing there';
@@ -58,17 +60,21 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
   }, [result]);
   if (!level) return null;
   const isLab = store.screen.value === 'lab';
+  // a friend's challenge is played for the answer: no stars, nothing saved
+  const challenge = isChallengeLevel(level);
   const sigma = result.claimSigma;
   return (
     <div class={`result ${result.correct ? 'is-right' : 'is-wrong'}`} role="group" aria-label="Result">
       <header class="result-head">
-        {!isLab ? <Stars count={result.stars} size={34} /> : null}
+        {!isLab && !challenge ? <Stars count={result.stars} size={34} /> : null}
         <h2>{headline(level, result, isLab)}</h2>
       </header>
       <p class="result-message">{result.message}</p>
       {!isLab && !result.correct ? (
         <p class="result-next">
-          Look around to see where it was. Try again starts this expedition over, with the same sky and the same hidden room.
+          {challenge
+            ? 'Look around to see where it was. Try again starts the challenge over, with the same sky and the same hidden things.'
+            : 'Look around to see where it was. Try again starts this expedition over, with the same sky and the same hidden things.'}
         </p>
       ) : null}
       <dl class="result-stats">
@@ -93,7 +99,21 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
         </div>
       ) : null}
       <div class="result-actions">
-        {isLab ? (
+        {challenge ? (
+          <>
+            <button type="button" class="btn" onClick={() => store.actions.dismissResult()}>
+              <Icon name="eye" size={16} /> Look around
+            </button>
+            <button type="button" class={`btn${result.correct ? '' : ' primary'}`} ref={result.correct ? undefined : main}
+              onClick={() => store.actions.retry()}>
+              <Icon name="reset" size={16} /> Try again
+            </button>
+            <button type="button" class={`btn${result.correct ? ' primary' : ''}`} ref={result.correct ? main : undefined}
+              onClick={() => store.actions.openLab(level.siteId)}>
+              Make your own <Icon name="next" size={16} />
+            </button>
+          </>
+        ) : isLab ? (
           <>
             <button type="button" class="btn" onClick={() => store.actions.retry()}>Clear counts, try again</button>
             <button type="button" class="btn primary" ref={main} onClick={() => store.actions.dismissResult()}>
@@ -127,6 +147,7 @@ export function AfterDig({ store, onShow, missed = false }: {
 }): JSX.Element | null {
   const level = store.level.value;
   if (!level) return null;
+  const challenge = isChallengeLevel(level);
   return (
     <div class="claim idle after">
       <div class="claim-lead">
@@ -135,9 +156,15 @@ export function AfterDig({ store, onShow, missed = false }: {
       </div>
       {onShow ? <button type="button" class="btn" onClick={onShow}>Result</button> : null}
       <button type="button" class={`btn${missed ? ' primary' : ''}`} onClick={() => store.actions.retry()}>Try again</button>
-      <button type="button" class={`btn${missed ? '' : ' primary'}`} onClick={() => store.actions.nextLevel()}>
-        {nextLabel(level, store.levels.length)} <Icon name="next" size={16} />
-      </button>
+      {challenge ? (
+        <button type="button" class={`btn${missed ? '' : ' primary'}`} onClick={() => store.actions.openLab(level.siteId)}>
+          Make your own <Icon name="next" size={16} />
+        </button>
+      ) : (
+        <button type="button" class={`btn${missed ? '' : ' primary'}`} onClick={() => store.actions.nextLevel()}>
+          {nextLabel(level, store.levels.length)} <Icon name="next" size={16} />
+        </button>
+      )}
     </div>
   );
 }

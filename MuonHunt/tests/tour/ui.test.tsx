@@ -136,6 +136,19 @@ describe.each([['desktop', false], ['phone', true]])('the tour, %s layout', (_na
     m.unmount();
   });
 
+  it('lets the visitor leave while it prepares', async () => {
+    const m = await mount(compact, false);
+    button(m.root, 'Tour')!.fire('click');
+    await later(40);
+    expect(words(m)).toContain('Preparing the tour');
+    await press(m, 'Skip');
+    await later(1500);
+    expect(words(m)).not.toContain('Preparing the tour');
+    expect(card(m)).toBeNull();
+    expect(m.store.screen.value).toBe('title');
+    m.unmount();
+  });
+
   it('asks before taking the screen from a level with counts, and goes back to it after', async () => {
     const m = await mount(compact);
     m.store.actions.startLevel('test-block');

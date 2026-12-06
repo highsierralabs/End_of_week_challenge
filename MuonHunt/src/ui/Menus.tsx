@@ -1,7 +1,8 @@
 // The title screen and the list of expeditions.
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import type { GameStore, SiteId } from '../contracts';
+import type { GameStore, LevelDef, SiteId } from '../contracts';
+import { campaignLine, chaptersOf } from './chapters';
 import { Icon, IconButton, Stars } from './widgets';
 
 interface MenuProps {
@@ -72,7 +73,7 @@ export function Title({ store, compact, sideways, onHow, onTour }: MenuProps & {
               <span>
                 <b>Campaign</b>
                 <small>
-                  {store.levels.length} expeditions, from a test block to a sealed vault
+                  {campaignLine(store.levels)}
                   {stars.got ? ` · ${stars.got} of ${stars.of} stars` : ''}
                 </small>
               </span>
@@ -117,6 +118,20 @@ export function Campaign({ store, compact, onHow, today }: MenuProps & { today: 
   const total = totalStars(store);
   const next = store.levels.find((l) => !stars[l.id]);
   const daily = today ? stars[`daily-${today}`] ?? 0 : 0;
+  const chapters = chaptersOf(store.levels);
+  const row = (level: LevelDef): JSX.Element => (
+    <li key={level.id}>
+      <button type="button" class={`expedition${level === next ? ' is-next' : ''}`}
+        onClick={() => store.actions.startLevel(level.id)}>
+        <span class="medal">{level.order}</span>
+        <span class="expedition-text">
+          <b>{level.title}</b>
+          <small>{placeOf(store, level.siteId, level.title)}{level === next ? <em> {'·'} start here</em> : null}</small>
+        </span>
+        <Stars count={stars[level.id] ?? 0} />
+      </button>
+    </li>
+  );
   return (
     <main class="campaign-screen">
       <div class="campaign panel" data-inset={compact ? undefined : 'left'}>
@@ -135,31 +150,34 @@ export function Campaign({ store, compact, onHow, today }: MenuProps & { today: 
             <span class="total">{total.got} / {total.of} stars</span>
           </p>
         </div>
-        <ol class="expeditions panel-scroll">
-          {store.levels.map((level) => (
-            <li key={level.id}>
-              <button type="button" class={`expedition${level === next ? ' is-next' : ''}`}
-                onClick={() => store.actions.startLevel(level.id)}>
-                <span class="medal">{level.order}</span>
+        <div class="expeditions panel-scroll">
+          {chapters.length > 1
+            ? chapters.map((chapter) => {
+              const got = chapter.levels.reduce((sum, l) => sum + (stars[l.id] ?? 0), 0);
+              return (
+                <section key={chapter.number} class="chapter" aria-labelledby={`chapter-${chapter.number}`}>
+                  <h2 id={`chapter-${chapter.number}`} class="chapter-title">
+                    <span>{chapter.title}</span>
+                    <small>{got} / {chapter.levels.length * 3} stars</small>
+                  </h2>
+                  <ol class="expedition-list">{chapter.levels.map(row)}</ol>
+                </section>
+              );
+            })
+            : <ol class="expedition-list">{store.levels.map(row)}</ol>}
+          <ol class="expedition-list">
+            <li>
+              <button type="button" class="expedition is-daily" onClick={() => store.actions.startDaily()}>
+                <span class="medal"><Icon name="dice" size={16} /></span>
                 <span class="expedition-text">
-                  <b>{level.title}</b>
-                  <small>{placeOf(store, level.siteId, level.title)}{level === next ? <em> {'·'} start here</em> : null}</small>
+                  <b>Daily hunt</b>
+                  <small>A new hidden chamber each date, the same for everyone</small>
                 </span>
-                <Stars count={stars[level.id] ?? 0} />
+                <Stars count={daily} />
               </button>
             </li>
-          ))}
-          <li>
-            <button type="button" class="expedition is-daily" onClick={() => store.actions.startDaily()}>
-              <span class="medal"><Icon name="dice" size={16} /></span>
-              <span class="expedition-text">
-                <b>Daily hunt</b>
-                <small>A new hidden chamber each date, the same for everyone</small>
-              </span>
-              <Stars count={daily} />
-            </button>
-          </li>
-        </ol>
+          </ol>
+        </div>
       </div>
     </main>
   );

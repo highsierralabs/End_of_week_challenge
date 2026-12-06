@@ -1,6 +1,7 @@
 // Counting: how long, how far along, what it has cost.
 import type { JSX } from 'preact';
 import { useId, useState } from 'preact/hooks';
+import { isChallengeLevel } from '../challenge';
 import type { GameStore } from '../contracts';
 import { MAX_RUN_DAYS } from '../game/limits';
 import { count, int, signed } from './format';
@@ -27,6 +28,8 @@ export function CountDock({ store, onCount, compact = false }: {
   const spent = exposure?.detectorDays ?? 0;
   const par = level.parDetectorDays;
   const over = par > 0 && spent > par;
+  // a friend's challenge has no par, but it still tells what the answer cost
+  const challenge = isChallengeLevel(level);
   const weather = isLab ? store.lab.value.weather : level.weather;
   const barometer = store.view.value.barometer;
   const telescopes = store.placements.value.length;
@@ -108,7 +111,15 @@ export function CountDock({ store, onCount, compact = false }: {
           </span>
         </div>
       ) : null}
-      {compact && par <= 0 && exposure && exposure.day > 0 ? (
+      {challenge ? (
+        <div class="budget">
+          <span>
+            {compact && exposure && exposure.day > 0 ? `Day ${int(exposure.day)} · ` : ''}
+            <b>{int(spent)}</b> {dd(spent)} used
+          </span>
+        </div>
+      ) : null}
+      {compact && par <= 0 && !challenge && exposure && exposure.day > 0 ? (
         <p class="dock-line">Day {int(exposure.day)} · {count(exposure.muons)} muons</p>
       ) : null}
       {level.barometer.toggle && (!isLab || weather) ? (

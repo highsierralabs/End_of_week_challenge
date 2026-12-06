@@ -134,3 +134,10 @@ the radiograph forming, the excess, the claim, the dig. Then it hands over with 
   (the scene owns the rates); the title screen's Tour card and the "How it works" link both exist now,
   so the old three-picture panel is one click further than it was; nothing was listened to or tried on a
   phone, only emulated (touch events, 390x844, 360x640, 844x390).
+- **Co-edit by the T05 owner, from the independent review (2026-12-05).** `src/tour/controller.ts`: the tour watches the
+  game from its first moment (Back during "Preparing the tour" ends it and does not open level 1 over the
+  visitor; its own opening of level 1 is told from the visitor's by a flag); the wait for the game is bounded
+  (`prepareMs`, 15 s) and, when the engine never answers, the visitor goes back where they were; the level is
+  checked again before the first stop; a sleep ends when the tour leaves; the chime after the dig is dropped
+  when the stone closes, so a second dig within 1.5 s plays only its own. `src/tour/Tour.tsx`: the
+  preparing card has a Skip button. Tests in `tests/tour/controller.test.ts` and `tests/tour/ui.test.tsx`.

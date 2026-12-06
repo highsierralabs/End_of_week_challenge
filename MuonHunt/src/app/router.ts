@@ -7,9 +7,10 @@
 //   #daily          today's hunt
 //   #lab/<site>     the lab on a site
 //   #lab=<data>     a share link: a friend's lab (the data is the store's, see src/game/share.ts)
+//   #challenge=<data>  a challenge: a friend's hidden things to find (see src/challenge/payload.ts)
 //
 // The history always holds a path from the title down: title, then the campaign, then the level;
-// the lab and a share link hang straight off the title. So the entries below any screen are known,
+// the lab, a share link and a challenge hang straight off the title. So the entries below any screen are known,
 // and the router keeps its own copy of the path, with each entry's place in it in `history.state`.
 //
 //   store changes    deeper: push the missing entries. Up to an entry already in the path: `go`
@@ -22,6 +23,7 @@
 //
 // A change the router itself caused never starts another (`applying`), so there are no loops.
 import { effect, untracked, type ReadonlySignal } from '@preact/signals';
+import { challengeHashOf, CHALLENGE_HASH, CHALLENGE_ID_PREFIX } from '../challenge';
 import type { GameActions, Screen, SiteId } from '../contracts';
 
 export type Route =
@@ -30,7 +32,8 @@ export type Route =
   | { kind: 'level'; id: string }
   | { kind: 'daily' }
   | { kind: 'lab'; site: string }
-  | { kind: 'share'; hash: string };
+  | { kind: 'share'; hash: string }
+  | { kind: 'challenge'; hash: string };
 
 const LEVEL = /^#level=([A-Za-z0-9_-]{1,64})$/;
 const LAB = /^#lab\/([a-z]{1,16})$/;
@@ -46,6 +49,7 @@ export function parseRoute(hash: string): Route | null {
   const lab = LAB.exec(hash);
   if (lab) return { kind: 'lab', site: lab[1]! };
   if (hash.startsWith(SHARE_HASH) && hash.length > SHARE_HASH.length) return { kind: 'share', hash };
+  if (hash.startsWith(CHALLENGE_HASH) && hash.length > CHALLENGE_HASH.length) return { kind: 'challenge', hash };
   return null;
 }
 
@@ -66,6 +70,8 @@ export interface RouterStore {
   sites: Record<string, unknown>;
   actions: Pick<GameActions, 'openTitle' | 'openCampaign' | 'startLevel' | 'startDaily' | 'openLab'>;
   openShareLink(hash: string): boolean;
+  /** play a `#challenge=...` link; false, changing nothing, when it is not a valid one */
+  openChallenge(hash: string): boolean;
 }
 
 /** The parts of `window` the router touches. */
@@ -126,7 +132,8 @@ export function createRouter(options: RouterOptions): Router {
     if (screen === 'campaign') return '#campaign';
     if (screen === 'level') {
       const id = store.level.value?.id ?? '';
-      return id.startsWith('daily-') ? '#daily' : `#level=${id}`;
+      if (id.startsWith('daily-')) return '#daily';
+      return challengeHashOf(id) ?? `#level=${id}`;
     }
     const site = store.site.value?.id ?? '';
     if (sharedHash && sharedSite === site) return sharedHash;
@@ -156,6 +163,11 @@ export function createRouter(options: RouterOptions): Router {
         break;
       case 'lab':
         if ((screen !== 'lab' || siteId !== route.site) && route.site in store.sites) store.actions.openLab(route.site as SiteId);
+        break;
+      case 'challenge':
+        // already on screen (Back to this entry, or a reload that kept the attempt): leave it be
+        if (screen === 'level' && levelId === CHALLENGE_ID_PREFIX + hash.slice(CHALLENGE_HASH.length)) break;
+        if (!store.openChallenge(hash)) notify(BAD_LINK_TEXT);
         break;
       case 'share':
         if (store.openShareLink(hash)) {

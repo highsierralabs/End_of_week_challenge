@@ -1,8 +1,10 @@
 // The lab: what is hidden, the weather, and the link that hands it to a friend.
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { buildChallenge, MAX_CHALLENGE_BODIES, MAX_TITLE, previewChallenge } from '../challenge';
 import type { Body, GameStore, SiteDef, Vec3 } from '../contracts';
 import { denseMaterial, halfSizeRange, LAB_MAX_SECRETS } from '../game/lab';
+import type { MuonStore } from '../game/store';
 import { eastOf, height, meters, northOf, plural } from './format';
 import { bodyName } from './names';
 import { Icon, Segmented, Slider, Switch } from './widgets';
@@ -88,22 +90,16 @@ function BodyEditor({ site, body, onChange }: { site: SiteDef; body: Body; onCha
   );
 }
 
-function Share({ store }: { store: GameStore }): JSX.Element {
-  const [link, setLink] = useState('');
+/** A link in a box, selected and ready to copy, with a button that copies it. Where the browser will
+ *  not let a page copy, the link stays selected and the visitor is told how to copy it themselves.
+ *  Shown fresh (a new `key`) whenever the link changes. */
+function LinkBox({ link, label, note }: { link: string; label: string; note: string }): JSX.Element {
   // 'copied': the clipboard took it. 'manual': there is no clipboard (or it said no): the link is
   // selected and the visitor is told to copy it themselves.
   const [copy, setCopy] = useState<'idle' | 'copied' | 'manual'>('idle');
   const input = useRef<HTMLInputElement>(null);
-  const lab = store.lab.value;
-  const placements = store.placements.value;
-  // a link shown must match what is in the lab now
-  useEffect(() => {
-    setLink('');
-    setCopy('idle');
-  }, [lab.secrets, lab.weather, placements]);
   // the link appears selected, ready to copy
   useEffect(() => {
-    if (!link) return;
     input.current?.focus({ preventScroll: true });
     input.current?.select();
   }, [link]);
@@ -119,29 +115,99 @@ function Share({ store }: { store: GameStore }): JSX.Element {
   };
 
   return (
+    <>
+      <div class="share-row">
+        <input type="text" readOnly value={link} aria-label={label} ref={input} onFocus={(e) => e.currentTarget.select()} />
+        <button type="button" class="btn small" onClick={copyLink}>
+          {copy === 'copied' ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      <p class="note" role="status">
+        {copy === 'copied'
+          ? 'Copied to the clipboard.'
+          : copy === 'manual'
+            ? 'Could not copy by itself. The link is selected: press Ctrl+C (Cmd+C on a Mac).'
+            : note}
+      </p>
+    </>
+  );
+}
+
+function Share({ store }: { store: GameStore }): JSX.Element {
+  const [link, setLink] = useState('');
+  const lab = store.lab.value;
+  const placements = store.placements.value;
+  // a link shown must match what is in the lab now
+  useEffect(() => setLink(''), [lab.secrets, lab.weather, placements]);
+  return (
     <div class="share">
       {link ? (
-        <>
-          <div class="share-row">
-            <input type="text" readOnly value={link} aria-label="Share link" ref={input} onFocus={(e) => e.currentTarget.select()} />
-            <button type="button" class="btn small" onClick={copyLink}>
-              {copy === 'copied' ? 'Copied' : 'Copy'}
-            </button>
-          </div>
-          <p class="note" role="status">
-            {copy === 'copied'
-              ? 'Copied to the clipboard.'
-              : copy === 'manual'
-                ? 'Could not copy by itself. The link is selected: press Ctrl+C (Cmd+C on a Mac).'
-                : 'It opens with your things hidden, so a friend can hunt them.'}
-          </p>
-        </>
+        <LinkBox key={link} link={link} label="Share link" note="It opens with your things hidden, so a friend can hunt them." />
       ) : (
         <button type="button" class="btn" onClick={() => setLink(store.actions.shareLink())}>
           <Icon name="link" size={16} /> Make a share link
         </button>
       )}
     </div>
+  );
+}
+
+/** "Challenge a friend": the hidden things above, with a name, as a puzzle with one answer. The
+ *  maker sees what the friend will see (the same level, built the same way) before making the link. */
+function ChallengeMaker({ store, site }: { store: GameStore; site: SiteDef }): JSX.Element {
+  const [title, setTitle] = useState('');
+  const [link, setLink] = useState('');
+  const lab = store.lab.value;
+  const headingId = useId();
+  const hintId = useId();
+  // a link shown must match what is in the lab now
+  useEffect(() => setLink(''), [lab.secrets, title, site.id]);
+  useEffect(() => setTitle(''), [site.id]);
+
+  const built = buildChallenge(store.sites, { siteId: site.id, title, secrets: lab.secrets });
+  const preview = built ? previewChallenge(built.challenge, site) : null;
+  const make = (): void => setLink((store as Partial<MuonStore>).challengeLink?.(title) ?? '');
+
+  return (
+    <section class="challenge-maker" aria-labelledby={headingId}>
+      <h3 id={headingId}>Challenge a friend</h3>
+      <p class="note">
+        Name the puzzle and send the link. Your friend plays it on this site with up to {MAX_CHALLENGE_BODIES + 1} telescopes, and
+        finds the first thing you hid.
+      </p>
+      <label class="text-field">
+        <span class="field-name">Name <small>(optional)</small></span>
+        <input type="text" value={title} maxLength={MAX_TITLE} autoComplete="off" spellcheck={false}
+          placeholder="For example: Where is the room?" aria-describedby={hintId}
+          onInput={(e) => setTitle(e.currentTarget.value)} />
+        <small id={hintId} class="counter">{[...title].length} / {MAX_TITLE}</small>
+      </label>
+      {preview ? (
+        <div class="challenge-preview" role="group" aria-label="What your friend will see">
+          <p class="eyebrow">What your friend sees</p>
+          <p class="preview-title">{preview.level.title}</p>
+          <p>{preview.level.goal}</p>
+          <p class="note">
+            They can put up to 4 telescopes anywhere, with no par and no stars, and have {preview.level.hints.length} hints. The first
+            one: “{preview.level.hints[0]!.split('. ')[0]}.”
+          </p>
+        </div>
+      ) : lab.secrets.length > 0 ? (
+        <p class="note warn">The first thing you hid is buried under a later one, so nobody could find it. Move or remove one.</p>
+      ) : null}
+      {built && built.dropped > 0 ? (
+        <p class="note warn">A challenge holds {MAX_CHALLENGE_BODIES} things. Only the first {MAX_CHALLENGE_BODIES} go in the link.</p>
+      ) : null}
+      {preview?.warnings.map((text) => <p key={text} class="note warn">{text}</p>)}
+      {link ? (
+        <LinkBox key={link} link={link} label="Challenge link"
+          note="Your friend sees the puzzle, not where it is. The answer travels inside the link, so this is a game between friends." />
+      ) : (
+        <button type="button" class="btn primary" disabled={!built} onClick={make}>
+          <Icon name="link" size={16} /> Make the challenge link
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -219,6 +285,7 @@ export function LabEditor({ store }: { store: GameStore }): JSX.Element | null {
       <Switch label="Real weather" checked={weather} onChange={(on) => set({ weather: on })}
         hint="Replays a station's daily air pressure. Changing it clears the counts." />
       <Share store={store} />
+      {!hidden && secrets.length > 0 ? <ChallengeMaker store={store} site={site} /> : null}
     </div>
   );
 }

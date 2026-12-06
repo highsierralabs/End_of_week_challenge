@@ -137,3 +137,30 @@ including the radiograph canvases.
   from the title" test presses "How it works" instead of "Tour". The interface imports `../tour/`, which is
   not a layer the ESLint boundary rule names; the tour imports a few things back from `src/ui` (the
   radiograph canvas, formats, icons).
+- **Co-edits for plan T11 (2026-12-05).** `src/game/store.ts`: `openChallenge(hash)`, `challengeLink(title)`,
+  `startLevel` follows a `challenge-` id, a challenge is judged by `judgeChallenge` and never passes through
+  `record()`, `nextLevel` from a challenge goes to the title. `src/ui`: `LabEditor` ("Challenge a friend", and
+  the copy box factored out as `LinkBox`), `ResultCard` (headline "Challenge solved" / "Missed", no stars,
+  Make your own), `LevelScreen` (Back goes to the title), `CountDock` (detector-days used, no par), `App`
+  (page title), `names` (eyebrow "Challenge"), `styles.css`.
+- **Faults found by an independent review (2026-12-05), each with a regression test in `tests/game/review.test.ts`.**
+  (1) A marker exactly on a limit counted as a miss (1.5000000000000004 m against 1.5 m): `within()` allows a
+  millionth of the limit, and distances are rounded to a micrometer (`judge.ts`). (2) A lab edit while a dig's
+  evidence was being worked out made the old dig judge the new target: a lab change of the hidden things or the
+  weather is now a new epoch (everything in flight is dropped when it lands, the counts are cleared at once, no
+  detector-days are given back). (3) A second tab overwrote a better save: every write reads the stored save first
+  and merges (best stars, most wrong claims, newest settings), and the `storage` event brings in another tab's
+  changes (`save.ts`, `store.ts`). (4) Detector-days are the store's own tally: a day counter that goes down is an
+  engine counting again, not a refund. (5) A 3D picture is asked for with the data version of the moment and is
+  built again if the counts changed while it waited. (7) A telescope update the engine refuses puts the list back
+  to what the engine acknowledged (or retries with the whole list if the visitor changed it again), and runs are
+  charged for the acknowledged telescopes. (8) A confidence is published only if the draft claim and the counts
+  are still the ones it was asked about, and is cleared the moment the draft changes. (9) The lab judges what is
+  left of a hidden body after later bodies are laid over it (`src/game/effective.ts`); no campaign level has such
+  an overlap. (11) A lab with nothing hidden publishes no `revealed` list (an empty list locked the marker);
+  `wire.ts` still treats any non-null `revealed` as "dug", so a lab whose hidden things are shown cannot have its
+  marker dragged: one line there, `open = result === null`, would fix it. (12) A saved game with more than 600
+  keys keeps the campaign's and the daily hunts' records first. (13) A share link's weather must be 0 or 1.
+- **Chapters (2026-12-05).** `src/ui/chapters.ts` splits the campaign by order (1 to 8, then 9 on), the list shows
+  a heading and stars for each chapter, the title says "11 expeditions in two chapters", the totals are out of
+  three stars a level. The marker has a line that ties its kind to the colors of the pictures.

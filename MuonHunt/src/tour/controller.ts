@@ -40,6 +40,9 @@ export interface TourOptions {
   fadeMs?: number;
   /** run the frame loop (default). Tests turn it off and call `tick` themselves. */
   loop?: boolean;
+  /** the longest the game is given to get level 1 ready before the tour gives up and puts the
+   *  visitor back where they were, ms (default 15 000) */
+  prepareMs?: number;
   onExit?: (reason: ExitReason) => void;
 }
 
@@ -77,6 +80,7 @@ export interface TourController {
 const easeInOut = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const MARKER_GLIDE_S = 1.1;
 const FIND_AFTER_MS = 1500;
+const PREPARE_MS = 15_000;
 
 export function createTour(options: TourOptions): TourController {
   const { store } = options;
@@ -124,15 +128,21 @@ export function createTour(options: TourOptions): TourController {
   const closing = (): boolean => phase.peek() === 'leaving' || phase.peek() === 'closed';
   const stale = (mine: number): boolean => mine !== token || closing();
 
+  // a sleep ends early when the tour leaves, so whatever awaits it can see the tour is over and stop
+  const sleepers = new Set<() => void>();
   const sleep = (ms: number): Promise<void> =>
     ms <= 0
       ? Promise.resolve()
       : new Promise((resolve) => {
-        const id = setTimeout(() => {
+        const wake = (): void => {
+          clearTimeout(id);
           timers.delete(id);
+          sleepers.delete(wake);
           resolve();
-        }, ms);
+        };
+        const id = setTimeout(wake, ms);
         timers.add(id);
+        sleepers.add(wake);
       });
 
   const idle = (): Promise<void> => extras.idle?.() ?? Promise.resolve();
@@ -237,7 +247,18 @@ export function createTour(options: TourOptions): TourController {
 
   const untilNotCounting = (): Promise<void> => waitUntil(() => !store.running.value, 90_000);
 
+  // the chime that follows a dig by a moment; at most one is pending, and closing the stone drops it
+  // (else stepping back and into the dig again would play the first dig's chime during the second)
+  let findTimer: ReturnType<typeof setTimeout> | null = null;
+  function cancelFind(): void {
+    if (!findTimer) return;
+    clearTimeout(findTimer);
+    timers.delete(findTimer);
+    findTimer = null;
+  }
+
   function openStone(): void {
+    cancelFind();
     stoneOpen = true;
     opened.value = true;
     const secrets = store.level.peek()?.secrets ?? [];
@@ -245,12 +266,15 @@ export function createTour(options: TourOptions): TourController {
     env.play?.('dig');
     const id = setTimeout(() => {
       timers.delete(id);
+      if (findTimer === id) findTimer = null;
       if (stoneOpen) env.play?.('find');
     }, FIND_AFTER_MS);
+    findTimer = id;
     timers.add(id);
   }
 
   function closeStone(): void {
+    cancelFind();
     stoneOpen = false;
     opened.value = false;
     void env.scene?.reveal(null)?.catch?.(() => {});
@@ -457,6 +481,7 @@ export function createTour(options: TourOptions): TourController {
     stopWatch = null;
     if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
     rafId = 0;
+    for (const wake of [...sleepers]) wake();
     for (const id of timers) clearTimeout(id);
     timers.clear();
     if (marker) {
@@ -486,6 +511,24 @@ export function createTour(options: TourOptions): TourController {
     if (!silent) options.onExit?.(reason);
   }
 
+  /** Wait for the game to settle, but not forever: a request to the engine that never answers must
+   *  not strand the visitor behind "Preparing the tour". False when the time ran out. */
+  async function settleOrGiveUp(): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const gaveUp = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), options.prepareMs ?? PREPARE_MS);
+      timers.add(timer);
+    });
+    try {
+      return await Promise.race([idle().then(() => true as const, () => true as const), gaveUp]);
+    } finally {
+      if (timer) {
+        clearTimeout(timer);
+        timers.delete(timer);
+      }
+    }
+  }
+
   async function start(): Promise<void> {
     if (phase.peek() !== 'idle') return;
     phase.value = 'starting';
@@ -494,24 +537,42 @@ export function createTour(options: TourOptions): TourController {
       leave('aborted');
       return;
     }
+    // From the first moment the tour watches the game. Until it opens level 1 itself, the screen
+    // must stay where the visitor was (Back during the fade is the visitor leaving, and the tour
+    // must not open level 1 over that); once it has opened level 1, the screen must stay on it.
+    // The tour's own change (the one `startLevel` makes) is told from the visitor's by `ours`.
+    let ours = false;
+    const from = origin;
+    stopWatch = effect(() => {
+      const screen = store.screen.value;
+      const id = store.level.value?.id ?? null;
+      if (phase.peek() !== 'starting' && phase.peek() !== 'running') return;
+      const where = ours ? screen === 'level' && id === levelId : screen === from.screen && id === from.levelId;
+      if (!where) queueMicrotask(() => leave('aborted'));
+    });
     startLoop();
     curtain.value = fadeMs > 0;
     await sleep(fadeMs);
     if (closing()) return;
+    ours = true;
     store.actions.startLevel(levelId);
-    await idle();
+    if (!(await settleOrGiveUp())) {
+      // the engine did not answer in time: back to where the visitor was, with a note for tests
+      error = 'The game was not ready in time.';
+      leave('skipped');
+      return;
+    }
     if (closing()) return;
-    // the game leaves the tour if something else takes the screen (a shared link, say)
-    stopWatch = effect(() => {
-      const screen = store.screen.value;
-      const id = store.level.value?.id;
-      if (phase.peek() === 'running' && (screen !== 'level' || id !== levelId)) queueMicrotask(() => leave('aborted'));
-    });
     lastFrame = nearest(lastFrame, resolve(steps[0]!, true));
     lastVelocity = { ...ZERO };
     fly(lastFrame);
     await sleep(Math.round(fadeMs * 1.5));
     if (closing()) return;
+    // still on level 1? (the watch would have left already; this is the check before the tour runs)
+    if (store.screen.peek() !== 'level' || store.level.peek()?.id !== levelId) {
+      leave('aborted');
+      return;
+    }
     phase.value = 'running';
     curtain.value = false;
     enter(0);

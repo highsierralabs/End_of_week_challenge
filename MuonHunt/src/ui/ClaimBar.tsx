@@ -70,6 +70,9 @@ function Marker({ store, level, site, claim, data }: {
           onChange={(sign) => store.actions.updateClaim({ sign })} />
         <IconButton icon="close" label="Cancel the marker (Escape)" onClick={() => store.actions.cancelClaim()} />
       </div>
+      <p class="kind-note">
+        Pick the kind that matches the patch you are marking: cyan is <b>Empty space</b>, magenta is <b>Something dense</b>.
+      </p>
       <div class="claim-sliders">
         <Slider label="East" min={min[0]} max={max[0]} step={step} keyStep={keyStep} value={claim.center[0]} live
           format={eastOf} onValue={(v) => set(0, v)} />

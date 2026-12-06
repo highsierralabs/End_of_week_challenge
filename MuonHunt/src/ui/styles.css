@@ -1281,6 +1281,50 @@ html, body {
   font-size: 0.85em;
 }
 
+/* one line that ties the marker's kind to the colors of the pictures */
+.kind-note { margin: 0; font-size: 0.85em; color: var(--muted); }
+.kind-note b { color: var(--ivory); font-weight: 600; }
+
+.share + .challenge-maker { margin-top: 4px; }
+
+.challenge-maker {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.challenge-maker h3 { margin: 0; font-size: 1.02em; }
+
+.text-field { display: flex; flex-direction: column; gap: 4px; }
+
+.text-field input {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--well);
+  font-size: 0.95em;
+}
+
+.text-field .counter { align-self: flex-end; color: var(--muted); }
+
+.challenge-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.challenge-preview p { margin: 0; }
+.preview-title { font-family: var(--serif); font-size: 1.12em; color: var(--ivory); }
+
+.note.warn { color: var(--ember); }
+
 /* ---------- title ---------- */
 
 .title-screen, .campaign-screen { position: absolute; inset: 0; pointer-events: none; }
@@ -1436,6 +1480,26 @@ html, body {
 }
 
 .expeditions li { flex: 1 0 auto; display: flex; max-height: 78px; }
+
+/* the lists inside the scrolling column: one per chapter, and one for the daily hunt */
+.expedition-list { display: flex; flex-direction: column; gap: inherit; flex: 1 0 auto; margin: 0; padding: 0; list-style: none; }
+.chapter { display: flex; flex-direction: column; gap: 6px; flex: 1 0 auto; }
+
+.chapter-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 4px 2px 0;
+  font-family: var(--sans);
+  font-size: 0.85em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+.chapter-title small { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); }
 
 .expedition {
   display: flex;

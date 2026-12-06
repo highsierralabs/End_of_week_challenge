@@ -416,3 +416,97 @@ describe('playing by itself', () => {
     h.tour.dispose();
   });
 });
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe('Back or a hung engine while the tour is preparing', () => {
+  it('does not open level 1 over a Back pressed during the first fade', async () => {
+    const h = setup({ fadeMs: 40 }, 'campaign');
+    const started = h.tour.start();
+    expect(h.tour.phase.value).toBe('starting');
+    h.store.actions.openTitle();
+    await started;
+    await pause(120);
+    expect(h.exits).toEqual(['aborted']);
+    expect(h.tour.phase.value).toBe('closed');
+    // the visitor is where Back took them, not on level 1
+    expect(h.store.screen.value).toBe('title');
+    expect(h.store.level.value).toBeNull();
+  });
+
+  it('does not run over the list of expeditions when Back comes after level 1 opened', async () => {
+    const h = setup({ fadeMs: 40 }, 'campaign');
+    const started = h.tour.start();
+    await pause(60);
+    expect(h.store.level.value?.id).toBe('one');
+    expect(h.tour.phase.value).toBe('starting');
+    h.store.actions.openCampaign();
+    await started;
+    await pause(120);
+    expect(h.exits).toEqual(['aborted']);
+    expect(h.tour.phase.value).toBe('closed');
+    expect(h.store.screen.value).toBe('campaign');
+  });
+
+  it('is told its own opening of level 1 from the visitor leaving it', async () => {
+    const h = setup({ fadeMs: 20 }, 'title');
+    await h.tour.start();
+    await h.settled();
+    expect(h.exits).toEqual([]);
+    expect(h.tour.phase.value).toBe('running');
+    expect(h.store.level.value?.id).toBe('one');
+    h.tour.dispose();
+  });
+
+  it('can be skipped while it prepares, and then does not open level 1 behind the visitor', async () => {
+    const h = setup({ fadeMs: 40 }, 'title');
+    const started = h.tour.start();
+    h.tour.skip();
+    await started;
+    await pause(120);
+    expect(h.exits).toEqual(['skipped']);
+    expect(h.store.screen.value).toBe('title');
+    expect(h.store.level.value).toBeNull();
+  });
+
+  it('gives up on an engine that never answers and puts the visitor back', async () => {
+    const h = setup({ prepareMs: 40 }, 'campaign');
+    h.r.engine.configure = () => new Promise<void>(() => undefined);
+    await h.tour.start();
+    expect(h.exits).toEqual(['skipped']);
+    expect(h.tour.phase.value).toBe('closed');
+    expect(h.tour.lastError()).toContain('not ready');
+    expect(h.store.screen.value).toBe('campaign');
+  });
+});
+
+describe('the chime after the dig', () => {
+  it('is dropped when the stone closes, so a second dig within 1.5 s plays only its own', async () => {
+    const h = setup();
+    await h.tour.start();
+    const dig = STEPS.findIndex((s) => s.id === 'dig');
+    h.tour.goTo(dig);
+    await h.settled();
+    expect(h.sounds.filter((s) => s === 'dig')).toHaveLength(1);
+    h.tour.back();
+    await h.settled();
+    h.tour.goTo(dig);
+    await h.settled();
+    expect(h.sounds.filter((s) => s === 'dig')).toHaveLength(2);
+    const reopened = Date.now();
+    await pause(1700 - Math.min(400, Date.now() - reopened));
+    await pause(300);
+    expect(h.sounds.filter((s) => s === 'find')).toHaveLength(1);
+    h.tour.dispose();
+  });
+
+  it('does not play at all when the tour leaves before it is due', async () => {
+    const h = setup();
+    await h.tour.start();
+    h.tour.goTo(STEPS.findIndex((s) => s.id === 'dig'));
+    await h.settled();
+    h.tour.skip();
+    await pause(1800);
+    expect(h.sounds.filter((s) => s === 'find')).toHaveLength(0);
+  });
+});

@@ -202,9 +202,12 @@ export function Tour(props: TourProps): JSX.Element {
       <div class={`tour-curtain${ctl.curtain.value ? ' is-on' : ''}`} aria-hidden="true" />
       {/* the level opens behind a dark curtain for a moment: say so, rather than show a bare gradient */}
       {phase === 'starting' ? (
-        <div class="tour-preparing panel" role="status">
+        <div class="tour-preparing panel">
           <span class="spinner" aria-hidden="true" />
-          <span>Preparing the tour…</span>
+          <span role="status">Preparing the tour…</span>
+          <button type="button" class="tour-skip" onClick={() => ctl.skip()}>
+            <Icon name="close" size={14} /> Skip
+          </button>
         </div>
       ) : null}
       {compact && running && step.spot === 'radiograph' ? <MiniRadiograph store={store} sideways={sideways} /> : null}

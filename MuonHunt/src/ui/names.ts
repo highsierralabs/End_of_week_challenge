@@ -1,4 +1,5 @@
 // Names for things, in one place.
+import { isChallengeLevel } from '../challenge';
 import { DETECTORS, type Body, type DetectorSize, type LevelDef, type Placement, type SiteDef } from '../contracts';
 
 export function padLabel(site: SiteDef, placement: Placement): string {
@@ -16,6 +17,7 @@ export function bodyName(body: Body): string {
 }
 
 export function levelEyebrow(level: LevelDef, total: number): string {
+  if (isChallengeLevel(level)) return 'Challenge';
   if (level.order > 0) return `Expedition ${level.order} of ${total}`;
   return level.id.startsWith('daily-') ? 'Today' : 'Laboratory';
 }

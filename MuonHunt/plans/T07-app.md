@@ -150,3 +150,9 @@ The production build plays level 1 start to result in a browser; `npm run check:
   the chime, which the store's own result would otherwise trigger). Nothing else in `src/app` changed; the
   wiring is not touched, so a tour is just store actions as far as it goes. `window.__muonhunt` is
   unchanged; the tour is checked by reading the interface and the store through it.
+- **Co-edit for plan T11 (2026-12-05).** `src/app/router.ts`: a `challenge` route (`#challenge=<data>`), hung
+  straight off the title like a share link; `shown()` reads a challenge level's address from its id;
+  `show()` calls the store's `openChallenge` and, when the link is not valid, says the same line of words
+  as a bad share link; a challenge already on screen is not started again. `RouterStore` gained
+  `openChallenge`. `tests/app/router.test.ts` gained the cases. `scripts/smoke.mjs` gained the `challenge`
+  section and `MUONHUNT_DIST`. Nothing else in `src/app` changed.
