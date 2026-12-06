@@ -15,11 +15,15 @@ const STYLE = `
 .nogl a { color: #f3c983; text-underline-offset: 3px; }
 .nogl .links { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .nogl .detail { margin-top: 28px; font-size: 13px; color: rgba(243, 230, 204, 0.62); }
+.nogl .detail summary { cursor: pointer; }
+.nogl .detail p { margin: 8px 0 0; word-break: break-word; }
 `;
 
 export interface FallbackOptions {
   /** one short line of what went wrong, shown small at the bottom (ASCII) */
   detail?: string;
+  /** the plain sentence to open with (the scene's own, from SceneInitError); default: no WebGL 2 */
+  message?: string;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -49,7 +53,7 @@ export function showNoWebGL(doc: Document = document, options: FallbackOptions =
   main.append(
     el(doc, 'p', 'A game of looking through stone', 'eyebrow'),
     el(doc, 'h1', 'Muon Hunt'),
-    el(doc, 'p', 'This game draws its desert and its stone with WebGL 2, and this browser did not offer it.'),
+    el(doc, 'p', options.message || 'This game draws its desert and its stone with WebGL 2, and this browser did not offer it.'),
     el(doc, 'h2', 'What to do'),
   );
   const steps = el(doc, 'ul');
@@ -68,7 +72,12 @@ export function showNoWebGL(doc: Document = document, options: FallbackOptions =
     links.appendChild(a);
   }
   main.appendChild(links);
-  if (options.detail) main.appendChild(el(doc, 'p', `Detail for a bug report: ${options.detail}`, 'detail'));
+  if (options.detail) {
+    // collapsed: for a bug report, not for the visitor to read
+    const more = el(doc, 'details', undefined, 'detail');
+    more.append(el(doc, 'summary', 'Details for a bug report'), el(doc, 'p', options.detail));
+    main.appendChild(more);
+  }
 
   root.appendChild(main);
   doc.body.appendChild(root);

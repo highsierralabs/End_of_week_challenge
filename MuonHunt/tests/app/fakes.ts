@@ -59,7 +59,7 @@ export function fakeStore() {
   return { ...signals, actions, store: { ...signals, actions } as unknown as GameStore };
 }
 
-export function fakeScene() {
+export function fakeScene(options: { resetView?: boolean } = {}) {
   const calls: string[] = [];
   const log = (name: string) => (...args: unknown[]): void => {
     calls.push(`${name}${args.length ? ' ' : ''}${args.map(String).join(',')}`);
@@ -73,14 +73,16 @@ export function fakeScene() {
     setPeaks: vi.fn((peaks: Peak[], visible: boolean) => log('setPeaks')(peaks.length, visible)),
     setRecon: vi.fn((recon: ReconResult | null, view: { visible: boolean }) => log('setRecon')(recon ? 'picture' : 'none', view.visible)),
     setClaim: vi.fn((marker: { sign: string; center: number[] } | null, draggable: boolean) => log('setClaim')(marker ? marker.sign : 'none', draggable)),
+    flyTo: vi.fn((_pose: unknown, _ms: number) => Promise.resolve()),
+    resetView: vi.fn((_ms?: number) => Promise.resolve()),
     reveal: vi.fn((bodies: Body[] | null) => {
       log('reveal')(bodies ? bodies.map((b) => b.id).join('+') || 'empty' : 'null');
       return Promise.resolve();
     }),
   };
+  const { resetView: _resetView, ...rest } = spies;
   const scene = {
-    ...spies,
-    flyTo: vi.fn(() => Promise.resolve()),
+    ...(options.resetView ? spies : rest),
     setInsets: vi.fn(),
     on: vi.fn((h: (event: SceneEvent) => void) => {
       handler = h;

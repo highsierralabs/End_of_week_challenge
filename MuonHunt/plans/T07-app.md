@@ -28,7 +28,8 @@ The production build plays level 1 start to result in a browser; `npm run check:
   (campaign, a click on a pad ring in the 3D view, a week of counting, the Excess picture, the
   marker, Dig: right, 2 stars, 0.0 m, the stone opens). All eight levels, the daily hunt, the tour
   and the five lab sites start and count with no console message of any kind. `npm run smoke`
-  (plan T09) covers it and passes (about 64 s, 80 checks, also the tour and the two-view 3D picture).
+  (plan T09) covers it and passes (about 76 s, 115 checks, also the tour, the two-view 3D picture,
+  the history, the daily date, the camera and the scene start failure).
 - Files, all under `src/app/`: `main.ts` (entry; sets `window.__muonhunt`), `boot.ts` (builds and
   connects everything, the failure paths, the splash), `wire.ts` (store to scene and sound, scene
   events to actions), `engine.ts` (worker engine with the same-thread engine behind it), `env.ts`
@@ -42,7 +43,7 @@ The production build plays level 1 start to result in a browser; `npm run check:
   level, leaving it) holds the main thread 200 to 250 ms (`scene.setSite`, plan T04), measured in
   `shots/app/hitch.mjs`.
 - `window.__muonhunt` = `{ store, scene, engine, audio, renderer, quality, ready, failed,
-  wiring(), dispose() }`; `scene.dev` (renderer string, project, benchmark) is the scene's own
+  wiring(), router(), timings(), dispose() }`; `scene.dev` (renderer string, project, benchmark) is the scene's own
   extra member. `wiring()` returns counts the smoke test reads: site builds, reveals started and
   finished, muon ticks, the sounds asked for, caught errors.
 
@@ -82,15 +83,65 @@ The production build plays level 1 start to result in a browser; `npm run check:
   same page, with the error as a small detail line. Unhandled exceptions and rejections show one
   small notice (click to dismiss); the harmless ResizeObserver note is ignored.
 - **Quality** is decided once at boot: low on a coarse pointer or under 760 CSS pixels wide.
-- **Daily hunt date** is today in UTC. Storage is `localStorage` in a try/catch, else null.
-- **Splash.** The name in `index.html` fades in 0.18 s, the backdrop in 0.8 s, so the real title
-  never shows twice; it goes when the scene has drawn a frame (or after 8 s). A late line appears
-  after 12 s if nothing has happened.
+- **Daily hunt date** is today on the visitor's own calendar (`todayLocal`; it was UTC until the
+  visitor-QA round, which found "Daily hunt: 2026-12-06" at 21:44 Pacific on 5 December). The level
+  the store gets is `dailyLevel(iso)` with its title replaced by "Daily hunt: 5 Dec" (`plainDay`); the
+  interface's eyebrow already says "Today". The chamber now depends on the visitor's calendar date, so
+  "the same for everyone today" (the briefing in `src/sites/daily.ts`, the campaign list) holds only
+  within a time zone: reported. Storage is `localStorage` in a try/catch, else null.
+- **Splash.** The name in `index.html` fades in 0.18 s, the backdrop in 0.6 s (0.8 before), so the real
+  title never shows twice; it goes when the scene has drawn a frame (or after 8 s) and is removed
+  0.65 s later. A thin line with a light sliding along it shows that something is happening: a
+  transform animation, so it keeps moving while the main thread is busy building the scene. A late
+  line appears after 12 s if nothing has happened.
+- **History (`src/app/router.ts`).** Every screen has an address: none for the title, `#campaign`,
+  `#level=<id>`, `#daily`, `#lab/<site>`, and the share link `#lab=<data>` as before. The history
+  always holds a path from the title down (title, campaign, level; the lab and a share link hang off the
+  title), with each entry's place in it in `history.state`. A store change pushes the missing entries
+  when it goes deeper, `go`es back to an entry already in the path when it goes up (so the
+  "Expeditions" button and Back end in the same place without growing the history), and replaces the
+  current entry when it goes sideways (next level, another lab site). `popstate` calls the store's own
+  actions; the store's answer is compared with the address and the entry rewritten if it could not be
+  shown. A change the router caused never starts another. A reload of one of its own entries keeps the
+  entries below it; a fresh page at a deep address gets its ancestors pushed under it. Leaving a lab
+  clears its hash. A share link that will not open (or any `#lab=` the store refuses) lands on the title
+  with a clean address and the line "That link could not be opened". An address the router does not
+  know changes nothing on screen. 29 tests with a fake browser (push, replace, go, popstate, a deferred
+  popstate), mutation-checked.
+- **The toast for a bad link** is the app's own (`src/app/toast.ts`, a small line at the top of the
+  page, on the body because the interface owns and redraws `#ui`) because `MuonStore.toast` has no
+  setter. It uses `store.notify(text, kind)` if the store ever has one. Wanted from T05: either
+  `openShareLink` says "That link could not be opened" itself, or a `notify`.
+- **Camera.** Another level on the same site and pads (nothing is rebuilt), and Try again (the same
+  level and site, the counts back to nothing), send the camera to the opening view with the scene's
+  `resetView(900)` (`flyTo(site.view)` if a scene has none). A level that rebuilds the site, and the
+  way into a level, are left to the scene.
+- **Dialogs.** `src/app/modal.ts` watches `.hud[inert]` (what the interface sets while How it works, the
+  large radiographs or the tour is open) and calls `scene.setInteractive(!open)`, so the 3D view is not a
+  Tab stop under a dialog.
+- **Scene start failure.** `createScene` throws `SceneInitError`; the app shows the plain page (the
+  scene's own sentence, the steps, the links, and its `detail` in a collapsed line) and never a menu
+  over a black window. The WebGL 2 probe stays in front of it for the common case.
+- **Cold start (the first visit: empty cache and empty shader cache), measured with `mh:*` marks, five
+  fresh browser launches each, 1920 x 1080, GPU Chromium, a local server.** Milliseconds from the start
+  of the page, medians: JS fetched and evaluated 40; WebGL 2 probe (starts the GPU process) 137;
+  `createScene` done 3,650 (3,500 of them inside it); store, wiring, address 1; interface drawn 10; first
+  frame 37 later, so ready at about 3,700; loading screen gone about 4,370. Warm (cached page and shader
+  cache): 50, 56, 208, 209, 219, 254, and gone at 920. So 95 % of a cold start is `createScene` building
+  shaders on an empty shader cache, synchronously (it now also draws a probe site and warms every effect
+  before it returns, plan T04). The app's part is about 0.2 s. Before and after this round, on the same
+  scene code: ready 3,694 then 3,713 (no change: it is the scene's), loading screen gone 4,599 then 4,371
+  (the shorter fade). Bundle (gzip, measured with gzip -9): page 1.7 KB, script 238 KB (three.js is 82 % of its source by
+  size), styles 10.7 KB, worker 13.5 KB, physics and sites data 5 KB; the same-thread engine (7 KB gzip) is no longer fetched until a worker fails; the tour and the
+  How it works dialog are 24 KB of the script and 6 KB of the styles (2.8 %): not split, because they
+  are imported by `src/ui/App.tsx` (plan T05).
 - **Defects seen in other modules.** Fixed since by their owners: the level 1 3D picture (T02: a
   streak along the line of sight, a spot only from two telescopes at least 8 degrees apart), the
   result card arriving with the stone (T05, `REVEAL_MS`). Still open: `reveal` nudging the camera
   on every lab edit (T04, not re-checked after the scene rework); a 0.2 to 0.25 s main-thread hitch
   on each site change (T04, before the scene speed-up; not re-measured).
+- **Smoke guard for the cold start:** the first page of the smoke run is a cold start; it must be ready
+  within 8 s and its loading screen gone 3 s later, and the marks are printed.
 - **What is weak.** No phone or tablet was used; the phone is an emulation of 390 x 844 with touch
   events. Nothing was listened to by a person. The `muon-hit` ticks are tied to the scene's rate
   (at most about 12 a second), not to the real counts.

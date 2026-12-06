@@ -35,6 +35,26 @@ other builds (`--use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist`, headless 
   1.5 m from the line from the telescope through the room, limit 3 m; 1,027 voxels bright enough to
   show; no spot offered), and a new level 3 check (telescopes on the queen and gallery pads) wants
   a spot within 4 m of the chamber (observed 0.2 m after 14 days).
+- 2026-12-05 (visitor-QA round) **PASS**, 115 checks, about 76 s. New sections: **routes** (the title has
+  no hash; the campaign is #campaign and a level #level=<id>, one history entry each; the Expeditions
+  button goes up without adding an entry; Back from a level is the campaign and from the campaign the
+  title; Forward walks down again to a fresh level; the daily hunt is #daily and Back from it is the
+  campaign), **deep links** (a reload at a level stays on it; Back goes to the campaign and the title),
+  **lab addresses** (the lab is #lab/block and leaving clears the hash, a reload after leaving is the
+  title; a share link opens its lab and keeps its address; Back from it is the title with the hash cleared;
+  leaving it by its Title button does not bring it back on reload; a made-up and a truncated link land on
+  the title with "That link could not be opened" and a clean address), **daily** (Los Angeles, 20:44 on 5
+  December, which is already 6 December in UTC, with the page's clock fixed: the date is 2026-12-05, the
+  hunt is daily-2026-12-05 and says "Daily hunt: 5 Dec", no ISO date on screen), **camera and focus**
+  (zooming and turning by hand moves a point 144 px; Try again brings it back to 0.0 px; the 3D view is a
+  Tab stop in play, not while How it works is open, and again after), **scene fails** (the stage canvas
+  refuses WebGL while a probe canvas does not: the plain page with the scene's own sentence, no menu, the
+  detail collapsed, no other error), and the **cold start** (the first page of the fresh browser must be
+  ready within 8 s and its loading screen gone 3 s after; the `mh:*` marks are printed). Adapted to the
+  rest of the build: the tour's Escape now returns the visitor to the title they started it from (its last
+  button still opens level 1), the Sound button is one "Sound" with a pressed state, level 1's confidence
+  meter is 'after' (the check follows the level's own `meter`). The camera check was mutation-checked:
+  with the camera reset disabled it fails at 143.8 px. `--only=name,name` runs just those sections.
 - Checks (desktop 1920 x 1080): boot with no page error, console error, failed request or request
   outside the folder; the renderer string (observed: ANGLE, NVIDIA GeForce RTX 4070 SUPER,
   Direct3D11) is not a software one; the worker engine; the title (wordmark, menu, not a blank

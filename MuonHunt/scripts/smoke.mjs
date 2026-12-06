@@ -5,15 +5,23 @@
 //          clicking (campaign, level 1, a pad in the 3D view, counting, the Excess picture in the
 //          right place, the 3D picture, the marker, dig) to a right answer with at least two
 //          stars and the stone opened; frames advancing at a sane rate; a share link round trip in
-//          the lab; the validation and Sky pages. Then: no WebGL 2 (the plain page), a blocked
+//          the lab; the cold start (the first page of a fresh browser, with its marks printed); the
+//          history (each screen has an address, Back walks level to campaign to title, a reload
+//          stays put, leaving the lab clears its hash, a link that will not open says so); the
+//          daily hunt on the visitor's local date; the camera back at its opening view after Try
+//          again; the 3D view not a Tab stop under a dialog; the guided tour; the validation and
+//          Sky pages. Then: no WebGL 2 and a scene that will not start (the plain page), a blocked
 //          worker (the same-thread engine), and a phone (390 x 844) by touch with nothing
 //          overflowing sideways.
-// USAGE:   npm run build && npm run smoke
+// USAGE:   npm run build && npm run smoke            (npm run smoke -- --only=camera,routes: just those sections)
 // OUTPUT:  one ASCII line per check ("ok  " or "FAIL") and "smoke: PASS" or "smoke: FAIL";
 //          exit 0 / 1. No assertion on wall-clock time is tight: frame time and total time have
 //          wide margins.
 // VERSION HISTORY:
 //   1.0  2026-12-05  Initial release.
+//   1.1  2026-12-05  The level 1 picture as a streak, level 3 two views, the tour.
+//   1.2  2026-12-05  Routes, deep links, share-link addresses, local daily date, camera and focus,
+//                    scene start failure, cold start marks and budget; --only.
 import { startServer } from './serve.mjs';
 import {
   ascii, boot, canvasSpread, countUntilSignal, dist, idle, keepsake, launchGpu, levelIsFresh, openApp, peakOffAxisDeg,
@@ -30,11 +38,15 @@ const check = (ok, msg) => {
 const note = (msg) => console.log(`     ${ascii(msg)}`);
 
 /** the limits: wide on purpose, so a busy machine does not fail the run */
-const LIMITS = { totalSeconds: 180, minFps: 15, benchmarkMs: 60, bootMs: 20000, offAxisDeg: 8, streakM: 3, spotM: 4, visibleVoxels: 10, minStars: 2 };
+const LIMITS = { totalSeconds: 180, minFps: 15, benchmarkMs: 60, coldStartMs: 8000, overlayAfterReadyMs: 3000, offAxisDeg: 8, streakM: 3, spotM: 4, visibleVoxels: 10, minStars: 2 };
 
 const SOFTWARE = /swiftshader|llvmpipe|software|basic render|microsoft basic|softpipe/i;
 
+// `--only camera,routes` runs just those sections (while working on one); a full run is the default
+const only = (process.argv.find((a) => a.startsWith('--only=')) ?? '').slice(7).split(',').filter(Boolean);
+
 async function run(name, fn) {
+  if (only.length && !only.some((o) => name.includes(o))) return;
   try {
     await fn();
   } catch (error) {
@@ -94,12 +106,17 @@ async function fps(page, ms = 1500) {
 async function desktop(base, browser) {
   const { context, page, problems, warnings } = await openApp(browser, base, { viewport: { width: 1920, height: 1080 } });
   try {
+    // the first page of a fresh browser: a cold start (empty cache, empty shader cache)
     const bootMs = await boot(page, base);
     const hook = await page.evaluate(() => ({
       failed: window.__muonhunt.failed, renderer: window.__muonhunt.renderer, quality: window.__muonhunt.quality,
       engine: window.__muonhunt.engine?.kind, levels: window.__muonhunt.store.levels.length,
     }));
-    check(!hook.failed && bootMs < LIMITS.bootMs, `desktop: boots in ${bootMs} ms (limit ${LIMITS.bootMs}), quality ${hook.quality}, ${hook.levels} levels${hook.failed ? `, failed: ${hook.failed}` : ''}`);
+    check(!hook.failed && bootMs < LIMITS.coldStartMs, `desktop: a cold start is ready in ${bootMs} ms (limit ${LIMITS.coldStartMs}), quality ${hook.quality}, ${hook.levels} levels${hook.failed ? `, failed: ${hook.failed}` : ''}`);
+    const timings = await page.evaluate(() => window.__muonhunt.timings());
+    note(`cold start, ms from the start of the page: ${Object.entries(timings.marks).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+    const overlayGone = await page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: LIMITS.overlayAfterReadyMs }).then(() => true, () => false);
+    check(overlayGone, `desktop: the loading screen is gone within ${LIMITS.overlayAfterReadyMs} ms of the first frame`);
     note(`renderer: ${hook.renderer}`);
     check(!!hook.renderer && !SOFTWARE.test(hook.renderer), 'desktop: the renderer is the GPU, not a software renderer');
     check(hook.engine === 'worker', `desktop: the engine runs in a worker (${hook.engine})`);
@@ -198,8 +215,10 @@ async function desktop(base, browser) {
     check(dragged, 'desktop: dragging the marker in the 3D view moves the claim');
     await page.evaluate((c) => window.__muonhunt.store.actions.updateClaim({ center: c, radiusM: 2 }), room.center);
     await idle(page);
-    const hyp = await page.evaluate(() => window.__muonhunt.store.hypothesis.value?.sigma ?? null);
-    check(hyp !== null && hyp > 4, `desktop: the confidence meter reads ${hyp === null ? 'nothing' : `${hyp.toFixed(1)} sigma`} with the marker on the room`);
+    // the level says whether the meter follows the marker ('live') or waits for the dig ('after')
+    const meter = await page.evaluate(() => ({ kind: window.__muonhunt.store.level.value.meter, sigma: window.__muonhunt.store.hypothesis.value?.sigma ?? null, said: document.querySelector('.gauge')?.textContent ?? '' }));
+    if (meter.kind === 'live') check(meter.sigma !== null && meter.sigma > 4, `desktop: the confidence meter reads ${meter.sigma === null ? 'nothing' : `${meter.sigma.toFixed(1)} sigma`} with the marker on the room`);
+    else check(meter.sigma === null && /only after you dig/.test(meter.said), `desktop: this level keeps its confidence for after the dig, and the meter says so ("${meter.said.replace(/\s+/g, ' ').slice(0, 60)}")`);
     await page.getByRole('button', { name: /Dig here/ }).click();
     await page.waitForFunction(() => window.__muonhunt.store.result.value !== null, null, { timeout: 15000 });
     s = await state(page);
@@ -350,11 +369,14 @@ async function tour(base, browser) {
       await page.getByRole('button', { name: /^Tour/ }).first().click();
       return page.waitForFunction(() => /1 of 11/.test(document.querySelector('.tour-head .eyebrow')?.textContent ?? ''), null, { timeout: 8000 }).then(() => true, () => false);
     };
-    const fresh = async (label) => {
+    // leaving with Escape puts the visitor back where the tour found them (the title); its last button
+    // opens level 1. Either way the level the tour ran on is left as new.
+    const fresh = async (label, screen) => {
       const f = await levelIsFresh(page);
-      const clean = f.screen === 'level' && f.level === f.first && f.placements === 0 && f.muons === 0 && f.day === 0 && !f.running
-        && !f.claim && !f.result && !f.revealed && !f.recon && f.hints === 0 && f.mode === 'sigma' && !f.showRecon;
-      check(clean, `tour: ${label} leaves a fresh level 1 (screen ${f.screen}, ${f.level}, ${f.placements} telescopes, ${f.muons} muons, claim ${f.claim}, result ${f.result}, stone open ${f.revealed})`);
+      const where = screen === 'level' ? f.screen === 'level' && f.level === f.first : f.screen === 'title' && f.level === null;
+      const clean = where && f.placements === 0 && f.muons === 0 && f.day === 0 && !f.running
+        && !f.claim && !f.result && !f.revealed && !f.recon && f.hints === 0 && (screen === 'title' || f.mode === 'sigma') && !f.showRecon;
+      check(clean, `tour: ${label} leaves ${screen === 'level' ? 'a fresh level 1' : 'the title, with nothing left over'} (screen ${f.screen}, ${f.level}, ${f.placements} telescopes, ${f.muons} muons, claim ${f.claim}, result ${f.result}, stone open ${f.revealed})`);
       check((await keepsake(page)) === kept, `tour: ${label} leaves the saved progress and storage as they were`);
     };
 
@@ -372,7 +394,7 @@ async function tour(base, browser) {
     check(await tourGone(page), 'tour: Escape closes it');
     await idle(page);
     await page.waitForTimeout(400);
-    await fresh('Escape at a middle stop');
+    await fresh('Escape at a middle stop', 'title');
 
     // 2. the whole tour with Next, and its last button
     await page.evaluate(() => window.__muonhunt.store.actions.openTitle());
@@ -392,8 +414,282 @@ async function tour(base, browser) {
     check(await tourGone(page), 'tour: the last button closes it');
     await idle(page);
     await page.waitForTimeout(500);
-    await fresh('finishing it');
+    await fresh('finishing it', 'level');
     noProblems('tour', problems);
+  } finally {
+    await context.close();
+  }
+}
+
+/** where the page is: its address, the history, and what the store shows */
+const whereIs = (page) =>
+  page.evaluate(() => {
+    const s = window.__muonhunt.store;
+    return { len: history.length, hash: location.hash, screen: s.screen.value, level: s.level.value?.id ?? null, site: s.site.value?.id ?? null };
+  });
+const screenIs = (page, screen) =>
+  page.waitForFunction((want) => window.__muonhunt.store.screen.value === want, screen, { timeout: 6000 }).then(() => true, () => false);
+
+async function routes(base, browser) {
+  const { context, page, problems } = await openApp(browser, base, { viewport: { width: 1600, height: 900 } });
+  try {
+    await boot(page, base);
+    const start = await whereIs(page);
+    check(start.screen === 'title' && start.hash === '', 'routes: the title has no hash');
+    const level1 = await page.evaluate(() => window.__muonhunt.store.levels[0]);
+
+    // forward through the screens by clicking: each one is a history entry with its own hash
+    await press(page, 'Campaign');
+    await screenIs(page, 'campaign');
+    const campaign = await whereIs(page);
+    await page.getByRole('button', { name: new RegExp(level1.title) }).first().click();
+    await screenIs(page, 'level');
+    await idle(page);
+    const level = await whereIs(page);
+    check(campaign.hash === '#campaign' && level.hash === `#level=${level1.id}` && level.len === start.len + 2, `routes: the campaign is #campaign and level 1 is #level=${level1.id}, one history entry each (${start.len} to ${level.len})`);
+
+    // the way a level is left by the visitor's own button, and by the browser's Back
+    await page.getByRole('button', { name: /Expeditions/ }).first().click();
+    await screenIs(page, 'campaign');
+    const up = await whereIs(page);
+    check(up.hash === '#campaign' && up.len === level.len, `routes: the Expeditions button goes up a step without adding an entry (${level.len} to ${up.len})`);
+    await page.goBack();
+    await screenIs(page, 'title');
+    const home = await whereIs(page);
+    check(home.hash === '' && home.screen === 'title', 'routes: Back from the campaign is the title, with no hash');
+    await page.goForward();
+    await screenIs(page, 'campaign');
+    await page.goForward();
+    await screenIs(page, 'level');
+    await idle(page);
+    const again = await page.evaluate(() => ({ placed: window.__muonhunt.store.placements.value.length, level: window.__muonhunt.store.level.value?.id }));
+    check(again.level === level1.id && again.placed === 0, 'routes: Forward twice opens level 1 again, fresh');
+
+    // Back from a level is the campaign, then the title
+    await page.goBack();
+    const fromLevel = (await screenIs(page, 'campaign')) ? await whereIs(page) : null;
+    check(fromLevel?.hash === '#campaign', 'routes: Back from a level goes to the campaign');
+    await page.goBack();
+    check(await screenIs(page, 'title'), 'routes: and Back from there goes to the title');
+
+    // a level opened from the title by the daily button still sits above the campaign
+    await page.getByRole('button', { name: /Daily hunt/ }).first().click();
+    await screenIs(page, 'level');
+    const daily = await whereIs(page);
+    await page.goBack();
+    const dailyBack = (await screenIs(page, 'campaign')) ? await whereIs(page) : null;
+    check(daily.hash === '#daily' && dailyBack?.hash === '#campaign', `routes: the daily hunt is #daily and Back from it is the campaign (${daily.hash}, then ${dailyBack?.hash})`);
+    noProblems('routes', problems);
+  } finally {
+    await context.close();
+  }
+}
+
+async function deepLinks(base, browser) {
+  const { context, page, problems } = await openApp(browser, base, { viewport: { width: 1600, height: 900 } });
+  try {
+    const level1 = await (async () => {
+      await boot(page, base);
+      return page.evaluate(() => window.__muonhunt.store.levels[0].id);
+    })();
+    // a page opened at a level's address, as after a reload or from a bookmark
+    await page.goto(`${base}#level=${level1}`, { waitUntil: 'load' });
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__muonhunt?.store, null, { timeout: 30000 });
+    await page.evaluate(() => window.__muonhunt.ready);
+    const there = await whereIs(page);
+    check(there.screen === 'level' && there.level === level1, `routes: a reload at #level=${level1} stays on that level`);
+    await page.goBack();
+    const up = (await screenIs(page, 'campaign')) ? await whereIs(page) : null;
+    await page.goBack();
+    const top = (await screenIs(page, 'title')) ? await whereIs(page) : null;
+    check(up?.hash === '#campaign' && top?.hash === '', 'routes: and from there Back goes to the campaign and then the title');
+    noProblems('deep links', problems);
+  } finally {
+    await context.close();
+  }
+}
+
+async function labAddresses(base, browser) {
+  const a = await openApp(browser, base, { viewport: { width: 1600, height: 900 } });
+  try {
+    await boot(a.page, base);
+    // a lab from the title: its own address, cleared on leaving
+    await press(a.page, 'Lab');
+    const blockName = await a.page.evaluate(() => window.__muonhunt.store.sites.block.name);
+    await a.page.getByRole('button', { name: blockName }).first().click();
+    await screenIs(a.page, 'lab');
+    const inLab = await whereIs(a.page);
+    await a.page.getByRole('button', { name: /^\s*Title/ }).first().click();
+    await screenIs(a.page, 'title');
+    const out = await whereIs(a.page);
+    check(inLab.hash === '#lab/block' && out.hash === '', `routes: the lab is #lab/block and leaving it clears the hash (${inLab.hash} then "${out.hash}")`);
+    await a.page.reload({ waitUntil: 'load' });
+    await a.page.waitForFunction(() => window.__muonhunt?.store, null, { timeout: 30000 });
+    await a.page.evaluate(() => window.__muonhunt.ready);
+    check((await whereIs(a.page)).screen === 'title', 'routes: a reload after leaving the lab is the title, not the lab');
+
+    // a share link: the lab opens with its hash, leaving clears it, Back never strands the lab
+    const link = await a.page.evaluate(async () => {
+      const st = window.__muonhunt.store;
+      st.actions.openLab('block');
+      await st.idle();
+      st.actions.labSet({ secrets: [{ id: 'r', material: 'air', label: 'room', shape: { kind: 'box', center: [4, 18, -3], size: [3, 2.5, 3] } }], revealed: false });
+      st.actions.addDetector(st.site.value.pads[0].id);
+      await st.idle();
+      return st.actions.shareLink();
+    });
+    const b = await openApp(browser, base, { viewport: { width: 1600, height: 900 } });
+    try {
+      await b.page.goto(link, { waitUntil: 'load' });
+      await b.page.waitForFunction(() => window.__muonhunt?.store, null, { timeout: 30000 });
+      await b.page.evaluate(() => window.__muonhunt.ready);
+      await idle(b.page);
+      const opened = await whereIs(b.page);
+      check(opened.screen === 'lab' && opened.hash.startsWith('#lab='), 'routes: a share link opens its lab and keeps its address');
+      await b.page.goBack();
+      const back = (await screenIs(b.page, 'title')) ? await whereIs(b.page) : null;
+      check(back?.hash === '' && back.screen === 'title', `routes: Back from a shared lab is the title with the hash cleared ("${back?.hash}")`);
+      await b.page.goForward();
+      await screenIs(b.page, 'lab');
+      await b.page.getByRole('button', { name: /^\s*Title/ }).first().click();
+      await screenIs(b.page, 'title');
+      await b.page.reload({ waitUntil: 'load' });
+      await b.page.waitForFunction(() => window.__muonhunt?.store, null, { timeout: 30000 });
+      await b.page.evaluate(() => window.__muonhunt.ready);
+      const reloaded = await whereIs(b.page);
+      check(reloaded.screen === 'title' && reloaded.hash === '', 'routes: a shared lab left by its Title button does not come back on reload');
+      noProblems('lab addresses', [...a.problems, ...b.problems]);
+
+      // links that will not open: the title, a line of words, a clean address
+      for (const [what, hash] of [['a made-up link', '#lab=garbage'], ['a truncated link', link.slice(link.indexOf('#'), -14)]]) {
+        const c = await openApp(browser, base, { viewport: { width: 1600, height: 900 } });
+        try {
+          await c.page.goto(`${base}${hash}`, { waitUntil: 'load' });
+          await c.page.waitForFunction(() => window.__muonhunt?.store, null, { timeout: 30000 });
+          await c.page.evaluate(() => window.__muonhunt.ready);
+          await c.page.waitForTimeout(400);
+          const bad = await c.page.evaluate(() => ({
+            screen: window.__muonhunt.store.screen.value,
+            hash: location.hash,
+            toast: [...document.querySelectorAll('.toast, .app-toast')].map((n) => n.textContent.trim()).join(' | '),
+          }));
+          check(bad.screen === 'title' && bad.hash === '' && /That link could not be opened/.test(bad.toast), `routes: ${what} lands on the title with "${bad.toast.slice(0, 40)}" and a clean address`);
+          noProblems(`bad link (${what})`, c.problems);
+        } finally {
+          await c.context.close();
+        }
+      }
+    } finally {
+      await b.context.close();
+    }
+  } finally {
+    await a.context.close();
+  }
+}
+
+async function dailyDate(base, browser) {
+  // 20:44 on 5 December in Los Angeles is already 6 December in UTC
+  const { context, page, problems } = await openApp(browser, base, {
+    viewport: { width: 1600, height: 900 }, timezoneId: 'America/Los_Angeles', fixedTime: new Date('2026-12-06T04:44:00Z'),
+  });
+  try {
+    await boot(page, base);
+    const today = await page.evaluate(() => window.__muonhunt.store.today());
+    check(today === '2026-12-05', `daily: the date is the visitor's own, 2026-12-05, not the UTC date 2026-12-06 (${today})`);
+    await page.getByRole('button', { name: /Daily hunt/ }).first().click();
+    await screenIs(page, 'level');
+    await page.waitForTimeout(500);
+    const hunt = await page.evaluate(() => ({ id: window.__muonhunt.store.level.value.id, h1: document.querySelector('.level-head h1, .phone-title h1')?.textContent ?? '', eyebrow: document.querySelector('.level-head .eyebrow')?.textContent ?? '', text: document.body.innerText }));
+    check(hunt.id === 'daily-2026-12-05' && /5 Dec/.test(hunt.h1) && !/2026-12-0[56]/.test(hunt.text), `daily: the hunt is daily-2026-12-05 and says "${hunt.eyebrow} / ${hunt.h1}", with no ISO date on screen`);
+    noProblems('daily', problems);
+  } finally {
+    await context.close();
+  }
+}
+
+async function cameraAndFocus(base, browser) {
+  const { context, page, problems } = await openApp(browser, base, { viewport: { width: 1600, height: 900 } });
+  try {
+    await boot(page, base);
+    await page.evaluate(async () => {
+      const st = window.__muonhunt.store;
+      st.actions.startLevel(st.levels[0].id);
+      await st.idle();
+      st.actions.addDetector(st.level.value.pads[0]);
+      await st.idle();
+      st.actions.expose(1);
+      await new Promise((resolve) => { const t = setInterval(() => { if (!st.running.value) { clearInterval(t); resolve(); } }, 50); });
+      await st.idle();
+    });
+    // a point well off the middle of the view (the telescope stands nearly on the camera's axis, so
+    // zooming and turning would hardly move it): ten metres east and up from the orbit target
+    const pad = await page.evaluate(() => {
+      const t = window.__muonhunt.store.site.value.view.target;
+      return [t[0] + 10, t[1] + 10, t[2]];
+    });
+    const home = await steady(page, pad);
+    // turn and zoom the camera by hand, then start the level over
+    const box = await page.locator('#stage').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -1200);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 160, box.y + box.height / 2 + 40, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(900);
+    const moved = await project(page, pad);
+    const away = Math.hypot(moved.x - home.x, moved.y - home.y);
+    check(away > 60, `camera: zooming and turning by hand moves the view (${away.toFixed(0)} px)`);
+    await page.evaluate(() => window.__muonhunt.store.actions.retry());
+    const back = await steady(page, pad, 10000);
+    const off = Math.hypot(back.x - home.x, back.y - home.y);
+    check(off < 4, `camera: Try again returns the camera to the site's opening view (${off.toFixed(1)} px from where it began)`);
+
+    // the 3D view is a Tab stop in play mode, and not while a dialog covers it
+    const stop = () => page.evaluate(() => document.getElementById('stage').tabIndex);
+    const open = await stop();
+    await page.getByRole('button', { name: 'How it works' }).first().click();
+    await page.waitForTimeout(400);
+    const covered = await stop();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    const closed = await stop();
+    check(open === 0 && covered === -1 && closed === 0, `focus: the 3D view is a Tab stop in play (${open}), not while How it works is open (${covered}), and again after (${closed})`);
+    noProblems('camera and focus', problems);
+  } finally {
+    await context.close();
+  }
+}
+
+async function sceneFails(base, browser) {
+  // WebGL 2 is there for a probe canvas but not for the stage: the scene itself cannot start
+  const { context, page, problems } = await openApp(browser, base, {
+    viewport: { width: 1280, height: 800 },
+    init: () => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+        return this.id === 'stage' && /webgl/.test(String(type)) ? null : original.call(this, type, ...rest);
+      };
+    },
+  });
+  try {
+    await page.goto(base, { waitUntil: 'load' });
+    await page.waitForSelector('#nogl', { timeout: 10000 });
+    const info = await page.evaluate(() => ({
+      text: document.querySelector('#nogl')?.textContent ?? '',
+      menu: !!document.querySelector('.menu, .title-screen'),
+      links: [...document.querySelectorAll('#nogl a')].map((a) => a.href),
+      detail: (() => { const d = document.querySelector('#nogl details'); return d ? { open: d.open, text: d.textContent } : null; })(),
+      failed: window.__muonhunt?.failed ?? null,
+      splash: !!document.getElementById('boot'),
+    }));
+    check(/3D view needs WebGL 2/.test(info.text) && /hardware acceleration/.test(info.text), 'scene fails: the page says in plain words what the scene said, and what to do');
+    check(!info.menu && !info.splash && info.links.length === 2, 'scene fails: no menu over a black window, and the loading screen is gone');
+    check(info.detail !== null && info.detail.open === false && info.detail.text.length > 20, 'scene fails: the technical detail is there, collapsed');
+    check(!!info.failed, `scene fails: the hook says why (${String(info.failed).slice(0, 60)})`);
+    // the browser's own note about the context it was refused is expected; nothing else is
+    const stray = problems.filter((p) => !/WebGL|webgl|context/i.test(p));
+    check(stray.length === 0, `scene fails: no other error${stray.length ? ` (${stray.slice(0, 2).join(' | ')})` : ''}`);
   } finally {
     await context.close();
   }
@@ -422,16 +718,17 @@ async function sound(base, browser) {
     await page.getByRole('button', { name: 'Campaign' }).first().click();
     const running = await page.waitForFunction(() => window.__contexts.length === 1 && window.__contexts[0].state === 'running', null, { timeout: 4000 }).then(() => true, () => false);
     check(running, `sound: the first click starts one audio context and it runs (${(await states()).join(', ')})`);
-    await page.getByRole('button', { name: 'Mute sound' }).first().click();
+    await page.getByRole('button', { name: 'Sound', exact: true }).first().click();
     const quiet = await page.waitForFunction(() => window.__contexts[0].state === 'suspended', null, { timeout: 4000 }).then(() => true, () => false);
     const saved = await page.evaluate(() => window.__muonhunt.store.view.value.muted);
     check(quiet && saved, 'sound: one click on the sound button mutes it (the context is suspended)');
     await page.reload({ waitUntil: 'load' });
     await page.waitForFunction(() => window.__muonhunt, null, { timeout: 30000 });
     await page.evaluate(() => window.__muonhunt.ready);
-    const kept = await page.evaluate(() => ({ muted: window.__muonhunt.store.view.value.muted, label: document.querySelector('.icon-btn[aria-label*="sound" i]')?.getAttribute('aria-label') }));
-    check(kept.muted && /turn sound on/i.test(kept.label ?? ''), `sound: the mute is remembered after a reload (button says "${kept.label}")`);
-    await page.getByRole('button', { name: 'Campaign' }).first().click();
+    const kept = await page.evaluate(() => ({ muted: window.__muonhunt.store.view.value.muted, pressed: document.querySelector('.icon-btn[aria-label="Sound"]')?.getAttribute('aria-pressed') ?? null }));
+    check(kept.muted && kept.pressed === 'false', `sound: the mute is remembered after a reload (the Sound button reads pressed=${kept.pressed})`);
+    // the reload keeps the screen (the campaign): the next click is the way back to the title
+    await page.getByRole('button', { name: /^\s*Title/ }).first().click();
     await page.waitForTimeout(500);
     const after = await states();
     check(after.every((s) => s !== 'running'), `sound: and it stays quiet after the next click (${after.join(', ') || 'no context'})`);
@@ -587,10 +884,16 @@ try {
   await run('desktop', () => desktop(base, browser));
   await run('two views', () => twoViews(base, browser));
   await run('tour', () => tour(base, browser));
+  await run('routes', () => routes(base, browser));
+  await run('deep links', () => deepLinks(base, browser));
+  await run('lab addresses', () => labAddresses(base, browser));
+  await run('daily', () => dailyDate(base, browser));
+  await run('camera and focus', () => cameraAndFocus(base, browser));
   await run('lab', () => lab(base, browser));
   await run('sound', () => sound(base, browser));
   await run('pages', () => pages(base, browser));
   await run('no WebGL 2', () => noWebGL(base, browser));
+  await run('scene fails', () => sceneFails(base, browser));
   await run('worker blocked', () => blockedWorker(base, browser));
   await run('phone', () => phone(base, browser));
   // whatever any page asked for outside the folder (a browser's own /favicon.ico, say) reached the server

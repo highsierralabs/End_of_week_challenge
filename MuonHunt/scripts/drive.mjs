@@ -21,16 +21,19 @@ export const ascii = (text) => String(text).replace(/[^\x20-\x7e]+/g, '?');
  * request that is not under `base` (data: and blob: aside). Console warnings are only collected in
  * `warnings` (the GPU driver sometimes comments on a read-back).
  */
-export async function openApp(browser, base, { viewport, touch = false, scale = 1, init } = {}) {
+export async function openApp(browser, base, { viewport, touch = false, scale = 1, init, timezoneId, fixedTime } = {}) {
   const context = await browser.newContext({
     viewport,
     deviceScaleFactor: scale,
     isMobile: touch,
     hasTouch: touch,
     serviceWorkers: 'block',
+    ...(timezoneId ? { timezoneId } : {}),
   });
   if (init) await context.addInitScript(init);
   const page = await context.newPage();
+  // a moment the page believes it is (Date.now and new Date), for the date checks
+  if (fixedTime) await page.clock.setFixedTime(fixedTime);
   const problems = [];
   const warnings = [];
   page.on('pageerror', (e) => problems.push(`page error: ${ascii(e.message)}`));

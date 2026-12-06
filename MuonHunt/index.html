@@ -14,17 +14,28 @@
         position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; gap: 10px; text-align: center;
         background: radial-gradient(120% 80% at 18% 100%, #e0814a 0%, rgba(224, 129, 74, 0) 55%), linear-gradient(180deg, #171a36 0%, #3b2b55 62%, #4a2b52 100%);
         color: #f3e6cc; font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-        transition: opacity 0.8s ease; pointer-events: none;
+        transition: opacity 0.6s ease; pointer-events: none;
       }
       #boot.gone { opacity: 0; }
       /* the name goes first, quickly, so it never shows twice while the real title comes up under it */
-      #boot b, #boot span, #boot small { transition: opacity 0.18s ease; }
-      #boot.gone b, #boot.gone span, #boot.gone small { opacity: 0 !important; animation: none; }
+      #boot b, #boot span, #boot small, #boot .bar { transition: opacity 0.18s ease; }
+      #boot.gone b, #boot.gone span, #boot.gone small, #boot.gone .bar { opacity: 0 !important; animation: none; }
       #boot b { font: 600 clamp(40px, 9vw, 76px)/1.05 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif; letter-spacing: 0.01em; }
       #boot span { font-size: 12px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: #d9a45b; }
       #boot small { opacity: 0; font-size: 14px; color: rgba(243, 230, 204, 0.75); animation: boot-late 0.6s ease 12s forwards; }
       @keyframes boot-late { to { opacity: 1; } }
-      @media (prefers-reduced-motion: reduce) { #boot { transition: none; } }
+      /* a calm sign that something is happening: a light slides along a thin line. It is a transform
+         animation, so it keeps moving while the page is busy compiling the 3D view. */
+      #boot .bar { position: relative; overflow: hidden; justify-self: center; width: clamp(120px, 22vw, 200px); height: 2px; margin-top: 16px; border-radius: 1px; background: rgba(243, 230, 204, 0.16); }
+      #boot .bar::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: linear-gradient(90deg, transparent, #f0c27a, transparent); animation: boot-slide 1.5s ease-in-out infinite; }
+      @keyframes boot-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) { #boot { transition: none; } #boot .bar::after { animation: none; width: 100%; opacity: 0.45; } }
+      .app-toast {
+        position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 30; max-width: min(92vw, 440px);
+        padding: 9px 16px; border: 1px solid rgba(217, 164, 91, 0.55); border-radius: 12px; cursor: pointer;
+        background: rgba(36, 25, 44, 0.96); color: #f3e6cc; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+        font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+      }
       .app-notice {
         position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 30; max-width: min(92vw, 520px);
         padding: 10px 16px; border: 1px solid #e0814a; border-radius: 10px; cursor: pointer;
@@ -35,9 +46,10 @@
   <body>
     <canvas id="stage" aria-label="3D view of the site"></canvas>
     <div id="ui"></div>
-    <div id="boot" role="status">
+    <div id="boot" role="status" aria-busy="true">
       <span>A game of looking through stone</span>
       <b>Muon Hunt</b>
+      <i class="bar" aria-hidden="true"></i>
       <small>This is taking a while. If nothing appears, reload the page.</small>
       <noscript><small style="opacity:1;animation:none">Muon Hunt needs JavaScript. Turn it on for this page, then reload.</small></noscript>
     </div>

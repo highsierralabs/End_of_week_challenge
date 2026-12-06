@@ -151,3 +151,35 @@ describe('isWorkerFailure', () => {
     expect(isWorkerFailure(null)).toBe(false);
   });
 });
+
+describe('the spare engine is loaded only when it is needed', () => {
+  it('is not made when the worker works, and not even when the worker cannot start until a call needs it', async () => {
+    const l = fakeEngine('local');
+    const make = vi.fn(async () => l.engine);
+    const e = createResilientEngine({ worker: () => { throw new Error('Worker is not defined'); }, local: make });
+    expect(e.kind).toBe('local');
+    expect(make).not.toHaveBeenCalled();
+    await e.configure(config);
+    await e.setPlacements([pl('A')]);
+    expect(make).toHaveBeenCalledTimes(1);
+    expect(l.calls).toEqual(['local.configure', 'local.setPlacements']);
+  });
+
+  it('waits for the code to load when the worker dies on the first call, and replays what is needed', async () => {
+    const w = fakeEngine('worker', dead());
+    const l = fakeEngine('local');
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    const e = createResilientEngine({ worker: () => w.engine, local: async () => { await gate; return l.engine; } });
+    const done = e.configure(config);
+    release();
+    await done;
+    expect(e.kind).toBe('local');
+    expect(l.calls).toEqual(['local.configure']);
+  });
+
+  it('stop and dispose are safe before anything has loaded', () => {
+    const e = createResilientEngine({ worker: () => { throw new Error('no worker'); }, local: async () => fakeEngine('l').engine });
+    expect(() => { e.stop(); e.dispose(); }).not.toThrow();
+  });
+});

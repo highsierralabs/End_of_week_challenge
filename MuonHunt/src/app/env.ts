@@ -29,9 +29,20 @@ export function readQuality(win: Pick<Window, 'matchMedia' | 'innerWidth'> = win
   return pickQuality({ coarsePointer: coarse, innerWidth: win.innerWidth });
 }
 
-/** Today's date as YYYY-MM-DD in UTC, so everyone shares one daily hunt. */
-export function todayUtc(now: Date = new Date()): string {
-  return now.toISOString().slice(0, 10);
+/** Today's date as YYYY-MM-DD on the visitor's own calendar (their time zone): the daily hunt
+ *  changes at their midnight, and the date on screen is the one on their wall. */
+export function todayLocal(now: Date = new Date()): string {
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "5 Dec" for an ISO date (YYYY-MM-DD); the date itself when it is not one. */
+export function plainDay(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
+  return m && month ? `${Number(m[3])} ${month}` : iso;
 }
 
 /** localStorage, or null where the browser refuses it (private modes, sandboxed frames). Even

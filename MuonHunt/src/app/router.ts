@@ -1,0 +1,271 @@
+// Screens as addresses, so the browser's Back button (and an Android back button) walks the way a
+// visitor expects: from a level to the campaign, from the campaign to the title.
+//
+//   (no hash)       the title
+//   #campaign       the list of expeditions
+//   #level=<id>     a level of the campaign
+//   #daily          today's hunt
+//   #lab/<site>     the lab on a site
+//   #lab=<data>     a share link: a friend's lab (the data is the store's, see src/game/share.ts)
+//
+// The history always holds a path from the title down: title, then the campaign, then the level;
+// the lab and a share link hang straight off the title. So the entries below any screen are known,
+// and the router keeps its own copy of the path, with each entry's place in it in `history.state`.
+//
+//   store changes    deeper: push the missing entries. Up to an entry already in the path: `go`
+//                    back to it, so the visitor's own "Expeditions" button and the browser's Back
+//                    button end in the same place. Sideways (level to the next level, one lab site
+//                    to another): replace the current entry.
+//   popstate         read the address and call the store's own actions to show it. The store's
+//                    reply is then compared with the address; if the store could not show it (an
+//                    unknown level), the entry is rewritten to what is on screen.
+//
+// A change the router itself caused never starts another (`applying`), so there are no loops.
+import { effect, untracked, type ReadonlySignal } from '@preact/signals';
+import type { GameActions, Screen, SiteId } from '../contracts';
+
+export type Route =
+  | { kind: 'title' }
+  | { kind: 'campaign' }
+  | { kind: 'level'; id: string }
+  | { kind: 'daily' }
+  | { kind: 'lab'; site: string }
+  | { kind: 'share'; hash: string };
+
+const LEVEL = /^#level=([A-Za-z0-9_-]{1,64})$/;
+const LAB = /^#lab\/([a-z]{1,16})$/;
+export const SHARE_HASH = '#lab=';
+
+/** The route an address names, or null when it names nothing the game knows. */
+export function parseRoute(hash: string): Route | null {
+  if (hash === '' || hash === '#') return { kind: 'title' };
+  if (hash === '#campaign') return { kind: 'campaign' };
+  if (hash === '#daily') return { kind: 'daily' };
+  const level = LEVEL.exec(hash);
+  if (level) return { kind: 'level', id: level[1]! };
+  const lab = LAB.exec(hash);
+  if (lab) return { kind: 'lab', site: lab[1]! };
+  if (hash.startsWith(SHARE_HASH) && hash.length > SHARE_HASH.length) return { kind: 'share', hash };
+  return null;
+}
+
+/** The history entries from the title down to an address, the address last. */
+export function pathTo(hash: string): string[] {
+  const route = parseRoute(hash);
+  if (!route || route.kind === 'title') return [''];
+  if (route.kind === 'level' || route.kind === 'daily') return ['', '#campaign', hash];
+  return ['', hash];
+}
+
+/** What the router needs of the store: the signals that say what is on screen, and the actions
+ *  that put a screen there. `MuonStore` has all of it. */
+export interface RouterStore {
+  screen: ReadonlySignal<Screen>;
+  level: ReadonlySignal<{ id: string } | null>;
+  site: ReadonlySignal<{ id: string } | null>;
+  sites: Record<string, unknown>;
+  actions: Pick<GameActions, 'openTitle' | 'openCampaign' | 'startLevel' | 'startDaily' | 'openLab'>;
+  openShareLink(hash: string): boolean;
+}
+
+/** The parts of `window` the router touches. */
+export interface RouterWindow {
+  location: { hash: string; pathname: string; search: string };
+  history: {
+    readonly state: unknown;
+    pushState(state: unknown, title: string, url: string): void;
+    replaceState(state: unknown, title: string, url: string): void;
+    go(delta: number): void;
+  };
+  addEventListener(type: 'popstate', listener: (event: { state: unknown }) => void): void;
+  removeEventListener(type: 'popstate', listener: (event: { state: unknown }) => void): void;
+}
+
+export interface RouterOptions {
+  store: RouterStore;
+  win: RouterWindow;
+  /** say something to the visitor in a line (a toast) */
+  notify: (text: string) => void;
+}
+
+export interface Router {
+  /** show the address the page was opened at, build the history, and follow the store from then on */
+  start(): void;
+  dispose(): void;
+  /** the path the router believes the history holds, and where in it the visitor is (tests) */
+  path(): { trail: string[]; at: number };
+}
+
+export const BAD_LINK_TEXT = 'That link could not be opened';
+
+interface Mark { muonhunt: number }
+const markOf = (state: unknown): number | null => {
+  const k = (state as Partial<Mark> | null)?.muonhunt;
+  return typeof k === 'number' && Number.isInteger(k) && k >= 0 ? k : null;
+};
+
+export function createRouter(options: RouterOptions): Router {
+  const { store, win, notify } = options;
+  let trail: string[] = [''];
+  let at = 0;
+  let applying = false;
+  let started = false;
+  let stop: (() => void) | null = null;
+  // the share link behind the lab on screen, while that lab is the one it opened
+  let sharedHash: string | null = null;
+  let sharedSite: string | null = null;
+
+  const urlOf = (hash: string): string => win.location.pathname + win.location.search + hash;
+  const mark = (k: number): Mark => ({ muonhunt: k });
+
+  /** the address of what the store shows now */
+  function shown(): string {
+    const screen = store.screen.value;
+    if (screen !== 'lab') sharedHash = null;
+    if (screen === 'title') return '';
+    if (screen === 'campaign') return '#campaign';
+    if (screen === 'level') {
+      const id = store.level.value?.id ?? '';
+      return id.startsWith('daily-') ? '#daily' : `#level=${id}`;
+    }
+    const site = store.site.value?.id ?? '';
+    if (sharedHash && sharedSite === site) return sharedHash;
+    sharedHash = null;
+    return `#lab/${site}`;
+  }
+
+  /** put on screen what an address names */
+  function show(hash: string): void {
+    const route = parseRoute(hash);
+    if (!route) return;
+    const screen = store.screen.peek();
+    const levelId = store.level.peek()?.id;
+    const siteId = store.site.peek()?.id;
+    switch (route.kind) {
+      case 'title':
+        if (screen !== 'title') store.actions.openTitle();
+        break;
+      case 'campaign':
+        if (screen !== 'campaign') store.actions.openCampaign();
+        break;
+      case 'level':
+        if (screen !== 'level' || levelId !== route.id) store.actions.startLevel(route.id);
+        break;
+      case 'daily':
+        if (screen !== 'level' || !levelId?.startsWith('daily-')) store.actions.startDaily();
+        break;
+      case 'lab':
+        if ((screen !== 'lab' || siteId !== route.site) && route.site in store.sites) store.actions.openLab(route.site as SiteId);
+        break;
+      case 'share':
+        if (store.openShareLink(hash)) {
+          sharedHash = hash;
+          sharedSite = store.site.peek()?.id ?? null;
+        } else {
+          notify(BAD_LINK_TEXT);
+        }
+        break;
+    }
+  }
+
+  function run(hash: string): void {
+    applying = true;
+    try {
+      show(hash);
+    } finally {
+      applying = false;
+    }
+    // the store may not have been able to show it (an unknown level, a bad link): rewrite the entry
+    const actual = untracked(shown);
+    if (actual !== trail[at]) {
+      trail[at] = actual;
+      win.history.replaceState(mark(at), '', urlOf(actual));
+    }
+  }
+
+  /** the store moved: bring the history along */
+  function follow(hash: string): void {
+    if (hash === trail[at]) return;
+    const up = trail.lastIndexOf(hash);
+    if (up >= 0 && up < at) {
+      const delta = up - at;
+      at = up;
+      win.history.go(delta);
+      return;
+    }
+    const target = pathTo(hash);
+    const here = trail.slice(0, at + 1);
+    let common = 0;
+    while (common < here.length && common < target.length && here[common] === target[common]) common++;
+    trail = here;
+    let from = common;
+    if (common === here.length - 1 && common < target.length) {
+      // sideways: the same parent, another child
+      trail[at] = target[common]!;
+      win.history.replaceState(mark(at), '', urlOf(target[common]!));
+      from = common + 1;
+    }
+    for (let k = from; k < target.length; k++) {
+      trail.push(target[k]!);
+      at = trail.length - 1;
+      win.history.pushState(mark(at), '', urlOf(target[k]!));
+    }
+  }
+
+  function onPop(event: { state: unknown }): void {
+    const k = markOf(event.state);
+    if (k !== null && k < trail.length) {
+      at = k;
+      run(trail[k]!);
+      return;
+    }
+    // an address typed in by hand, or followed from another page: it is a new entry on this one
+    let hash = win.location.hash;
+    if (!parseRoute(hash)) hash = untracked(shown);
+    trail = [...trail.slice(0, at + 1), hash];
+    at = trail.length - 1;
+    win.history.replaceState(mark(at), '', urlOf(hash));
+    run(hash);
+  }
+
+  return {
+    start() {
+      if (started) return;
+      started = true;
+      const requested = win.location.hash;
+      const here = markOf(win.history.state);
+      applying = true;
+      try {
+        show(requested);
+      } finally {
+        applying = false;
+      }
+      const actual = untracked(shown);
+      trail = pathTo(actual);
+      if (here !== null && here === trail.length - 1) {
+        // a reload of one of our own entries: the entries below it are still there
+        at = here;
+        win.history.replaceState(mark(at), '', urlOf(actual));
+      } else {
+        // a fresh page: its one entry becomes the title, and the path down to the screen is built on it
+        win.history.replaceState(mark(0), '', urlOf(trail[0]!));
+        for (let k = 1; k < trail.length; k++) win.history.pushState(mark(k), '', urlOf(trail[k]!));
+        at = trail.length - 1;
+      }
+      win.addEventListener('popstate', onPop);
+      stop = effect(() => {
+        const hash = shown();
+        untracked(() => {
+          if (!applying) follow(hash);
+        });
+      });
+    },
+    dispose() {
+      stop?.();
+      stop = null;
+      if (started) win.removeEventListener('popstate', onPop);
+      started = false;
+    },
+    path: () => ({ trail: [...trail], at }),
+  };
+}

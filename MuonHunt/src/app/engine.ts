@@ -4,18 +4,44 @@
 // blocked file), the first call that fails for that reason moves everything to the same-thread
 // engine and is run again there. The visitor sees nothing: counting is a little less smooth and
 // that is all. A failure of any other kind is an ordinary error and goes on to the store.
+//
+// The same-thread engine is a spare: its code (the analysis, about 17 KB) is fetched only when it
+// is needed, not with the first page.
 import type { Engine, EngineConfig, ExposeOptions, ExposureState, Hypothesis, Placement } from '../contracts';
 import { createWorkerEngine } from '../engine/client';
-import { createLocalEngine } from '../engine/local';
 
 export interface EngineFactories {
   worker: () => Engine;
-  local: () => Engine;
+  /** may load its code first */
+  local: () => Engine | Promise<Engine>;
+}
+
+/** An engine whose real work is made, on first use, by `make` (which may fetch code). */
+export function deferredEngine(make: () => Engine | Promise<Engine>): Engine {
+  let loading: Promise<Engine> | null = null;
+  let loaded: Engine | null = null;
+  const get = (): Promise<Engine> => {
+    loading ??= Promise.resolve()
+      .then(make)
+      .then((engine) => (loaded = engine));
+    return loading;
+  };
+  return {
+    configure: async (config) => (await get()).configure(config),
+    setPlacements: async (placements) => (await get()).setPlacements(placements),
+    expose: async (days, options) => (await get()).expose(days, options),
+    stop: () => loaded?.stop(),
+    setBarometer: async (on) => (await get()).setBarometer(on),
+    hypothesis: async (h) => (await get()).hypothesis(h),
+    reconstruct: async () => (await get()).reconstruct(),
+    reset: async () => (await get()).reset(),
+    dispose: () => loaded?.dispose(),
+  };
 }
 
 export const defaultFactories: EngineFactories = {
   worker: () => createWorkerEngine(),
-  local: () => createLocalEngine(),
+  local: async () => (await import('../engine/local')).createLocalEngine(),
 };
 
 /** The client rejects every call with this prefix once its worker has failed (src/engine/client.ts). */
@@ -38,7 +64,7 @@ export function createResilientEngine(
   try {
     current = factories.worker();
   } catch (error) {
-    current = factories.local();
+    current = deferredEngine(factories.local);
     kind = 'local';
     onFallback?.(error);
   }
@@ -54,7 +80,7 @@ export function createResilientEngine(
     if (!switching) {
       switching = (async () => {
         const failed = current;
-        const next = factories.local();
+        const next = await factories.local();
         kind = 'local';
         current = next;
         onFallback?.(reason);

@@ -1,28 +1,41 @@
 // Start the app: the engine, the store, the scene, the sound and the interface, wired together.
 //
-// Failures are kept small. No WebGL 2: a plain page that says what to do (showNoWebGL). A worker
-// that will not start: the same-thread engine, silently (createResilientEngine). An exception in
-// the engine: the store turns it into a toast. An exception anywhere else: a small notice, and
-// the page stays up.
+// Failures are kept small. No WebGL 2, or a 3D view that will not start: a plain page that says what
+// to do (showNoWebGL), not a menu over black. A worker that will not start: the same-thread engine,
+// silently (createResilientEngine). An exception in the engine: the store turns it into a toast. An
+// exception anywhere else: a small notice, and the page stays up.
+//
+// Performance marks (`mh:boot`, `mh:probe`, `mh:scene`, ...) are left in the page's timeline so a
+// cold start can be taken apart: `window.__muonhunt.timings()` returns them.
 import { signal } from '@preact/signals';
 import { h, render } from 'preact';
 import { createAudio } from '../audio/audio';
-import type { AudioApi, SceneApi, Sound } from '../contracts';
+import type { AudioApi, Sound } from '../contracts';
 import { createStore, type MuonStore } from '../game/store';
-import { createScene, type DevSceneApi } from '../render/scene';
+import { createScene, SceneInitError, type DevSceneApi } from '../render/scene';
 import { dailyLevel, LEVELS, SITES } from '../sites';
 import { App } from '../ui/App';
 import { REVEAL_MS } from '../ui/ResultCard';
 import { createResilientEngine, type ResilientEngine } from './engine';
-import { hasWebGL2, openStorage, plainText, readQuality, todayUtc, type Quality } from './env';
+import { hasWebGL2, openStorage, plainDay, plainText, readQuality, todayLocal, type Quality } from './env';
 import { showNoWebGL } from './fallback';
+import { trackModal } from './modal';
+import { createRouter, type Router, type RouterWindow } from './router';
+import { notifier } from './toast';
 import { wire, type WireStats, type Wiring } from './wire';
+
+/** The marks of a start, in milliseconds from the start of the navigation, and the browser's own
+ *  navigation timings. */
+export interface StartTimings {
+  marks: Record<string, number>;
+  nav: { responseEnd: number; domInteractive: number; domContentLoaded: number; load: number } | null;
+}
 
 /** What `window.__muonhunt` holds: the smoke test's way in. Harmless to a visitor. */
 export interface MuonHuntHook {
   /** null when the 3D view could not start (then `failed` says why) */
   store: MuonStore | null;
-  scene: SceneApi | null;
+  scene: DevSceneApi | null;
   engine: ResilientEngine | null;
   audio: AudioApi | null;
   /** the WebGL renderer string, e.g. which GPU */
@@ -32,6 +45,8 @@ export interface MuonHuntHook {
   ready: Promise<void>;
   failed: string | null;
   wiring(): WireStats | null;
+  router(): ReturnType<Router['path']> | null;
+  timings(): StartTimings;
   dispose(): void;
 }
 
@@ -79,10 +94,41 @@ function unlockOnGesture(audio: AudioApi, win: Window): () => void {
   return stop;
 }
 
+const mark = (name: string): void => {
+  try {
+    performance.mark(`mh:${name}`);
+  } catch {
+    // no Performance API: nothing to measure
+  }
+};
+
+function readTimings(): StartTimings {
+  const marks: Record<string, number> = {};
+  let nav: StartTimings['nav'] = null;
+  try {
+    for (const m of performance.getEntriesByType('mark')) {
+      if (m.name.startsWith('mh:')) marks[m.name.slice(3)] = Math.round(m.startTime);
+    }
+    const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    if (entry) {
+      nav = {
+        responseEnd: Math.round(entry.responseEnd),
+        domInteractive: Math.round(entry.domInteractive),
+        domContentLoaded: Math.round(entry.domContentLoadedEventEnd),
+        load: Math.round(entry.loadEventEnd),
+      };
+    }
+  } catch {
+    // no Performance API
+  }
+  return { marks, nav };
+}
+
 export function boot(doc: Document = document, win: Window = window): MuonHuntHook {
+  mark('boot');
   const failedHook = (reason: string): MuonHuntHook => ({
     store: null, scene: null, engine: null, audio: null, renderer: null, quality: null,
-    ready: Promise.resolve(), failed: reason, wiring: () => null, dispose() {},
+    ready: Promise.resolve(), failed: reason, wiring: () => null, router: () => null, timings: readTimings, dispose() {},
   });
 
   const canvas = doc.getElementById('stage') as HTMLCanvasElement | null;
@@ -93,14 +139,16 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
     showNoWebGL(doc, { detail: 'no WebGL 2 context' });
     return failedHook('no WebGL 2');
   }
+  mark('probe');
 
   const quality = readQuality(win);
   const cleanups: Array<() => void> = [];
   let engine: ResilientEngine | null = null;
   let store: MuonStore | null = null;
-  let scene: SceneApi | null = null;
+  let scene: DevSceneApi | null = null;
   let audio: AudioApi | null = null;
   let wiring: Wiring | null = null;
+  let router: Router | null = null;
 
   const undo = (): void => {
     for (const cleanup of cleanups.splice(0).reverse()) {
@@ -114,7 +162,9 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
 
   try {
     // the scene first: it is what can fail on a machine that only pretends to have WebGL 2
+    mark('before-scene');
     scene = createScene(canvas, { quality });
+    mark('scene');
     cleanups.push(() => scene?.dispose());
     audio = createAudio();
     cleanups.push(() => audio?.dispose());
@@ -124,16 +174,20 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
       engine,
       levels: LEVELS,
       sites: SITES,
-      daily: dailyLevel,
+      // the daily hunt is today on the visitor's own calendar, and says so plainly
+      daily: (isoDate) => ({ ...dailyLevel(isoDate), title: `Daily hunt: ${plainDay(isoDate)}` }),
       storage: openStorage(win),
-      today: () => todayUtc(),
+      today: () => todayLocal(),
     });
     cleanups.push(() => store?.dispose());
+    mark('store');
   } catch (error) {
     undo();
-    const detail = plainText(error);
-    showNoWebGL(doc, { detail });
-    return failedHook(detail);
+    // the scene says in plain words why it could not start, and keeps the technical part apart
+    const plain = error instanceof SceneInitError ? plainText(error.message, 240) : undefined;
+    const detail = plainText(error instanceof SceneInitError && error.detail ? error.detail : error, 300);
+    showNoWebGL(doc, { detail, message: plain });
+    return failedHook(plain ? `${plain} ${detail}`.trim() : detail);
   }
 
   const theScene = scene;
@@ -158,13 +212,14 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
   cleanups.push(unlockOnGesture(theAudio, win));
   cleanups.push(installNotice(doc, win));
 
-  // share links: a #lab=... hash opens that lab, now and whenever the hash changes
-  const openHash = (): void => {
-    if (win.location.hash.length > 1) theStore.openShareLink(win.location.hash);
-  };
-  win.addEventListener('hashchange', openHash);
-  cleanups.push(() => win.removeEventListener('hashchange', openHash));
-  openHash();
+  // Screens are addresses: the page opens at the one in its address (a share link opens that lab),
+  // and the Back button walks from a level to the campaign to the title.
+  router = createRouter({ store: theStore, win: win as unknown as RouterWindow, notify: notifier(theStore, doc) });
+  router.start();
+  cleanups.push(() => router?.dispose());
+
+  // while a dialog (How it works, the large radiographs, the tour) covers the scene it is not a Tab stop
+  cleanups.push(trackModal(ui, (open) => theScene.setInteractive(!open)));
 
   const onResize = (): void => theScene.resize();
   win.addEventListener('resize', onResize);
@@ -174,6 +229,7 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
   const tour = { scene: theScene, play: (sound: Sound) => theAudio.play(sound) };
   render(h(App, { store: theStore, onInsets: (insets) => theScene.setInsets(insets), tour }), ui);
   cleanups.push(() => render(null, ui));
+  mark('ui');
 
   // the first-paint splash in index.html steps aside once there is a picture to show
   const ready = new Promise<void>((resolve) => {
@@ -181,10 +237,11 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
     const timer = win.setInterval(() => {
       if (theScene.stats().frames > 0 || Date.now() - started > 8000) {
         win.clearInterval(timer);
+        mark('frame');
         const splash = doc.getElementById('boot');
         if (splash) {
           splash.classList.add('gone');
-          win.setTimeout(() => splash.remove(), 900);
+          win.setTimeout(() => splash.remove(), 650);
         }
         resolve();
       }
@@ -197,11 +254,13 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
     scene: theScene,
     engine: theEngine,
     audio: theAudio,
-    renderer: (theScene as Partial<DevSceneApi>).dev?.renderer ?? null,
+    renderer: theScene.dev.renderer,
     quality,
     ready,
     failed: null,
     wiring: () => wiring?.stats() ?? null,
+    router: () => router?.path() ?? null,
+    timings: readTimings,
     dispose: undo,
   };
 }

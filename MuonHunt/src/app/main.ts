@@ -8,6 +8,7 @@ declare global {
   }
 }
 
+performance.mark('mh:main');
 const hook = boot();
 window.__muonhunt = hook;
 

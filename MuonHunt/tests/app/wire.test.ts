@@ -2,7 +2,7 @@
 // events do. Everything here runs against stand-ins (tests/app/fakes.ts).
 import { batch, signal } from '@preact/signals';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MIN_CHIME_MS, REVEAL_SETTLE_MS, STARS_AFTER_CHIME_MS, wire, type Wiring } from '../../src/app/wire';
+import { HOME_FLIGHT_MS, MIN_CHIME_MS, REVEAL_SETTLE_MS, STARS_AFTER_CHIME_MS, wire, type Wiring } from '../../src/app/wire';
 import { REVEAL_MS } from '../../src/ui/ResultCard';
 import { body, exposureOf, fakeAudio, fakeLater, fakeScene, fakeStore, levelOf, peak, placement, resultOf, siteOf } from './fakes';
 
@@ -19,9 +19,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(cardDelayMs?: number) {
+function setup(cardDelayMs?: number, sceneOptions: { resetView?: boolean } = {}) {
   const s = fakeStore();
-  const sc = fakeScene();
+  const sc = fakeScene(sceneOptions);
   const au = fakeAudio();
   const clock = fakeLater();
   const hidden = signal(false);
@@ -418,5 +418,82 @@ describe('errors and teardown', () => {
       s.running.value = false;
     }
     expect(w.stats().sounds).toHaveLength(60);
+  });
+});
+
+describe('the camera', () => {
+  it('stays with the scene on the way into a level (the scene glides in by itself)', () => {
+    const { s, sc, wiring: w } = setup();
+    enterLevel(s);
+    expect(sc.spies.flyTo).not.toHaveBeenCalled();
+    expect(w.stats().homeFlights).toBe(0);
+  });
+
+  it('goes back to the site\'s opening view when the same level starts over (Try again)', () => {
+    const { s, sc, wiring: w } = setup();
+    enterLevel(s);
+    s.exposure.value = exposureOf([peak(6)]);
+    // what the store does for a retry: the same level and site, with the attempt reset
+    batch(() => {
+      s.exposure.value = null;
+      s.placements.value = [];
+      s.result.value = null;
+    });
+    expect(sc.spies.flyTo).toHaveBeenCalledTimes(1);
+    expect(sc.spies.flyTo).toHaveBeenCalledWith({ target: [0, 0, 0], distance: 10, azimuthDeg: 0, elevationDeg: 10 }, HOME_FLIGHT_MS);
+    expect(w.stats().homeFlights).toBe(1);
+  });
+
+  it('goes back when another level opens on the same site with the same pads (nothing is rebuilt)', () => {
+    const { s, sc, wiring: w } = setup();
+    enterLevel(s, ['trench']);
+    const builds = w.stats().siteBuilds;
+    s.level.value = levelOf('two', 'block', ['trench']);
+    expect(w.stats().siteBuilds).toBe(builds);
+    expect(sc.spies.flyTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves it to the scene when the site is rebuilt (the new site starts at its opening view)', () => {
+    const { s, sc } = setup();
+    enterLevel(s, ['trench']);
+    s.level.value = levelOf('two', 'block', ['other']);
+    expect(sc.spies.flyTo).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when counts go to nothing on the title, or while counting goes on', () => {
+    const { s, sc } = setup();
+    s.exposure.value = exposureOf();
+    s.exposure.value = null;
+    enterLevel(s);
+    s.exposure.value = exposureOf();
+    s.exposure.value = exposureOf([peak(5)]);
+    expect(sc.spies.flyTo).not.toHaveBeenCalled();
+  });
+});
+
+describe('the camera, with a scene that can reset its own view', () => {
+  it('asks the scene to reset the view, and does not fly it by hand', () => {
+    const { s, sc, wiring: w } = setup(undefined, { resetView: true });
+    enterLevel(s);
+    batch(() => {
+      s.exposure.value = null;
+      s.placements.value = [];
+    });
+    s.exposure.value = exposureOf();
+    batch(() => {
+      s.exposure.value = null;
+    });
+    expect(sc.spies.resetView).toHaveBeenCalledWith(HOME_FLIGHT_MS);
+    expect(sc.spies.flyTo).not.toHaveBeenCalled();
+    expect(w.stats().homeFlights).toBe(sc.spies.resetView.mock.calls.length);
+  });
+
+  it('does it for another level on the same site, and not when the site is rebuilt', () => {
+    const { s, sc } = setup(undefined, { resetView: true });
+    enterLevel(s, ['trench']);
+    s.level.value = levelOf('two', 'block', ['trench']);
+    expect(sc.spies.resetView).toHaveBeenCalledTimes(1);
+    s.level.value = levelOf('three', 'block', ['elsewhere']);
+    expect(sc.spies.resetView).toHaveBeenCalledTimes(1);
   });
 });

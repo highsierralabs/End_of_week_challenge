@@ -10,9 +10,12 @@ import { effect, signal, untracked, type ReadonlySignal } from '@preact/signals'
 import type { AudioApi, Body, GameStore, Peak, SceneApi, SceneEvent, SiteDef, Sound } from '../contracts';
 import { REVEAL_MS } from '../ui/ResultCard';
 
+/** The scene, with the members the app uses beyond the contract when it has them (src/render). */
+export type WiredScene = SceneApi & { resetView?: (ms?: number) => Promise<void> };
+
 export interface WireOptions {
   store: GameStore;
-  scene: SceneApi;
+  scene: WiredScene;
   audio: AudioApi;
   /** the site drawn behind the title and the campaign list */
   titleSite: SiteDef;
@@ -29,6 +32,8 @@ export interface WireOptions {
 export interface WireStats {
   /** how many times the scene was told to build a site */
   siteBuilds: number;
+  /** how many times the camera was sent back to a site's opening view */
+  homeFlights: number;
   /** reveals started, and how many of them have finished */
   reveals: number;
   revealsDone: number;
@@ -50,6 +55,8 @@ export interface Wiring {
 export const STARS_AFTER_CHIME_MS = 700;
 /** Never sooner than this after the dig's thud, even when the card does not wait (reduced motion). */
 export const MIN_CHIME_MS = 400;
+/** How long the camera takes to fly back to a site's opening view (ms). */
+export const HOME_FLIGHT_MS = 900;
 /** In the lab, how long the hidden bodies must stay unchanged before the scene shows them (ms). */
 export const REVEAL_SETTLE_MS = 350;
 
@@ -67,7 +74,7 @@ export function wire(options: WireOptions): Wiring {
   const later = options.later ?? defaultLater;
   const chimeAfterMs = Math.max(options.cardDelayMs ?? REVEAL_MS, MIN_CHIME_MS);
 
-  const stats: WireStats = { siteBuilds: 0, reveals: 0, revealsDone: 0, ticks: 0, sounds: [], errors: 0, lastError: null };
+  const stats: WireStats = { siteBuilds: 0, homeFlights: 0, reveals: 0, revealsDone: 0, ticks: 0, sounds: [], errors: 0, lastError: null };
   const stops: Array<() => void> = [];
   const cancels = new Set<() => void>();
   let disposed = false;
@@ -169,6 +176,16 @@ export function wire(options: WireOptions): Wiring {
     cancels.add(cancel);
   };
 
+  /** fly the camera back to the site's opening view: the scene's own `resetView`, else a flight to `site.view` */
+  const goHome = (site: SiteDef): void => {
+    stats.homeFlights++;
+    const { target, distance, azimuthDeg, elevationDeg } = site.view;
+    const flight = scene.resetView
+      ? scene.resetView(HOME_FLIGHT_MS)
+      : scene.flyTo({ target: [...target], distance, azimuthDeg, elevationDeg }, HOME_FLIGHT_MS);
+    flight.catch((error: unknown) => fail('camera', error));
+  };
+
   /** everything the scene forgets when a site is built */
   const pushAll = (): void => {
     syncDetectors();
@@ -205,11 +222,30 @@ export function wire(options: WireOptions): Wiring {
         sceneSite = target;
         scenePads = key;
       }
-      if (mode === 'play' && sceneMode !== 'play') {
+      const entering = mode === 'play' && sceneMode !== 'play';
+      if (entering) {
         scene.setMode('play');
         sceneMode = 'play';
       }
       if (rebuild) pushAll();
+      // another level on the same site with the same pads: nothing is rebuilt, so the camera, which
+      // the visitor may have turned and zoomed, is sent back to the site's opening view
+      else if (mode === 'play' && !entering && site) goHome(site);
+    });
+  });
+
+  // Try again: the same level starts over (the store resets the attempt without changing the level
+  // or the site), so only the counts going back to nothing says so. Send the camera home as well.
+  let seen: { screen: string; level: unknown; site: unknown } | null = null;
+  watch('restart', () => {
+    const screen = store.screen.value;
+    const level = store.level.value;
+    const site = store.site.value;
+    const exposure = store.exposure.value;
+    untracked(() => {
+      const unchanged = seen !== null && seen.screen === screen && seen.level === level && seen.site === site;
+      seen = { screen, level, site };
+      if (unchanged && exposure === null && site && (screen === 'level' || screen === 'lab')) goHome(site);
     });
   });
 
