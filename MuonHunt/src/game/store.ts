@@ -2,7 +2,7 @@
 //
 // Engine calls go through one queue, so fast clicks cannot interleave. Every level or lab session
 // has an epoch; work queued or finishing for an older epoch is dropped.
-import { batch, effect, signal, type ReadonlySignal } from '@preact/signals';
+import { batch, effect, signal, type ReadonlySignal, type Signal } from '@preact/signals';
 import type {
   Body, Claim, ClaimDraft, DetectorSize, ExposureState, GameActions, GameStore, HypothesisResult,
   LabState, LevelDef, LevelResult, Placement, Progress, ReconResult, Screen, SiteDef, SiteId,
@@ -43,6 +43,9 @@ export interface MuonStore extends GameStore {
   challengeLink(title: string): string;
   /** the radiographs as they looked after earlier days of counting: the time machine's memory */
   timeline: Timeline;
+  /** the plate width the next telescope will have, as the visitor chose it in the tray (null: the level's
+   *  default). Kept here, not in the tray, so it survives the tray being closed and a reload (resume). */
+  newSize: Signal<DetectorSize | null>;
   /** the date of today's daily hunt, YYYY-MM-DD */
   today(): string;
   /** resolves when every queued engine call has finished (tests, smoke checks) */
@@ -119,6 +122,7 @@ export function createStore(deps: StoreOptions): MuonStore {
   const progress = signal<Progress>({ stars: { ...save.stars } });
   const lab = signal<LabState>({ secrets: [], revealed: true, weather: false });
   const toast = signal<Toast | null>(null);
+  const newSize = signal<DetectorSize | null>(null);
   const timeline = createTimeline();
 
   let disposed = false;
@@ -461,8 +465,10 @@ export function createStore(deps: StoreOptions): MuonStore {
       result.value = null;
       hintsShown.value = saved?.hints ?? 0;
       revealed.value = mode === 'lab' ? labShown() : null;
+      // what the radiograph panel showed and the size chosen for the next telescope come back with a run
+      newSize.value = saved?.ui?.size ?? null;
       view.value = {
-        ...view.peek(), imageMode: 'sigma', imageDetector: null, showRecon: false,
+        ...view.peek(), imageMode: saved?.ui?.mode ?? 'sigma', imageDetector: null, showRecon: false,
         reconSlice: null, showBeams: true, barometer: saved ? saved.barometer : !def.barometer.offByDefault,
       };
     });
@@ -470,7 +476,7 @@ export function createStore(deps: StoreOptions): MuonStore {
       // the detector-days are the run's own tally, not this page's: a reload gives none of them back
       spent = saved.spent;
       restoring = true;
-      select(saved.placements[0]?.id ?? null);
+      select(saved.ui?.scope ?? saved.placements[0]?.id ?? null);
     }
     configure(saved ?? undefined);
     return saved !== null;
@@ -595,6 +601,13 @@ export function createStore(deps: StoreOptions): MuonStore {
       claim: draft ? { center: [...draft.center], radiusM: draft.radiusM, sign: draft.sign } : null,
     };
     if (labNow) record.lab = { secrets: labNow.secrets, weather: labNow.weather, revealed: labNow.revealed };
+    // the picture the visitor was looking at: a telescope that is not standing is not kept
+    const shown = view.peek().imageDetector ?? selected.peek();
+    record.ui = {
+      mode: view.peek().imageMode,
+      scope: list.some((p) => p.id === shown) ? shown : null,
+      size: newSize.peek(),
+    };
     writeRun(session, record);
     return true;
   }
@@ -622,7 +635,7 @@ export function createStore(deps: StoreOptions): MuonStore {
     // Any change to what a run is made of schedules a write (one per 300 ms at most, however often the
     // counts report). The effect reads these signals only to be told when they change.
     stopSaving = effect(() => {
-      void [placements.value, hintsShown.value, claim.value, view.value, exposure.value, lab.value, screen.value, level.value, result.value];
+      void [placements.value, hintsShown.value, claim.value, view.value, exposure.value, lab.value, screen.value, level.value, result.value, newSize.value];
       keeper.schedule();
     });
     pageEvents.addEventListener?.('pagehide', onLeaving);
@@ -1081,7 +1094,7 @@ export function createStore(deps: StoreOptions): MuonStore {
 
   return {
     screen, level, site, placements, selected, exposure, running, busy, recon, view, claim,
-    hypothesis, result, revealed, hintsShown, progress, lab, levels, sites, actions, toast,
+    hypothesis, result, revealed, hintsShown, progress, lab, levels, sites, actions, toast, newSize,
 
     dismissToast() {
       toast.value = null;

@@ -6,7 +6,8 @@
 // day each began counting and the days counted), so a run is saved as its INPUTS and rebuilt on
 // return in a few tens of milliseconds. Nothing that is not an input is saved: no counts, no
 // pictures, no hidden bodies (the level's own data supplies those; the lab's are the visitor's
-// own and are an input).
+// own and are an input). What the screen was showing (the picture mode, the telescope whose
+// radiograph it was, the plate width chosen for the next telescope) rides along as `ui`.
 //
 // It lives in `sessionStorage`: per tab, kept across a reload, Back and Forward and a restored tab,
 // not shared with a new tab. One slot holds the run of the screen the visitor is on (a campaign
@@ -16,7 +17,7 @@
 // What is read back is text the visitor's browser holds, and is checked like a link from a
 // stranger: every field, against the level it claims to be for; anything wrong and the whole record
 // is ignored (`parseRun` returns null), never mended.
-import type { Body, ClaimDraft, LevelDef, Placement, SiteDef, Vec3 } from '../contracts';
+import type { Body, ClaimDraft, DetectorSize, ImageMode, LevelDef, Placement, SiteDef, Vec3 } from '../contracts';
 import { isChallengeId } from '../challenge';
 import { LAB_MAX_SECRETS, sanitizeSecrets } from './lab';
 import { claimRadiusRange, positionBounds } from './limits';
@@ -47,6 +48,20 @@ export interface SavedPlacement extends Placement { since: number }
 /** The lab's own inputs: what the visitor hid, and the weather. */
 export interface SavedLab { secrets: Body[]; weather: boolean; revealed: boolean }
 
+/** The choices the visitor made about what the screen shows (plan T05, "Polish 2"): which picture the
+ *  radiograph panel shows, which telescope's it is, and the plate width a new telescope will have.
+ *  They change nothing about the counts, and a record without them (an older one) is still good. The
+ *  phone sheet's tab is not kept: a reload opens the sheet on its first tab. */
+export interface SavedUi {
+  mode: ImageMode;
+  /** the telescope whose radiograph is shown (a letter of the record's telescopes), or null */
+  scope: string | null;
+  /** the plate width chosen for the next telescope, or null for the level's default */
+  size: DetectorSize | null;
+}
+
+export const IMAGE_MODES: readonly ImageMode[] = ['sigma', 'counts', 'expected', 'thickness'];
+
 export interface RunRecord {
   v: typeof RESUME_VERSION;
   /** which screen this is the run of (`runKey`) */
@@ -65,6 +80,8 @@ export interface RunRecord {
   claim: ClaimDraft | null;
   /** the lab's inputs; the lab only */
   lab?: SavedLab;
+  /** what the screen was showing; absent in a record written before it was kept */
+  ui?: SavedUi;
 }
 
 export type RunMode = 'level' | 'lab';
@@ -145,6 +162,17 @@ function readClaim(raw: unknown, ctx: RunContext): ClaimDraft | null | false {
   return { center: [center[0], center[1], center[2]], radiusM, sign };
 }
 
+/** The picture choices: undefined for none, false for a bad one. The telescope must be one of the record's. */
+function readUi(raw: unknown, ctx: RunContext, placements: readonly SavedPlacement[]): SavedUi | undefined | false {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) return false;
+  const { mode, scope, size } = raw;
+  if (typeof mode !== 'string' || !(IMAGE_MODES as readonly string[]).includes(mode)) return false;
+  if (scope !== null && (typeof scope !== 'string' || !placements.some((p) => p.id === scope))) return false;
+  if (size !== null && (typeof size !== 'string' || !(ctx.level.sizes as string[]).includes(size))) return false;
+  return { mode: mode as ImageMode, scope, size: size as DetectorSize | null };
+}
+
 function readLab(raw: unknown, site: SiteDef): SavedLab | null {
   if (!isObject(raw) || typeof raw.weather !== 'boolean' || typeof raw.revealed !== 'boolean') return null;
   const list = raw.secrets;
@@ -183,6 +211,8 @@ export function parseRun(text: unknown, ctx: RunContext): RunRecord | null {
   if (!placements) return null;
   const claim = readClaim(raw.claim, ctx);
   if (claim === false) return null;
+  const ui = readUi(raw.ui, ctx, placements);
+  if (ui === false) return null;
   let lab: SavedLab | undefined;
   if (mode === 'lab') {
     lab = readLab(raw.lab, site) ?? undefined;
@@ -195,6 +225,7 @@ export function parseRun(text: unknown, ctx: RunContext): RunRecord | null {
     v: RESUME_VERSION, key: raw.key, placements, days, barometer, hints, spent: Math.max(spent, floor), claim,
   };
   if (lab) record.lab = lab;
+  if (ui) record.ui = ui;
   return record;
 }
 

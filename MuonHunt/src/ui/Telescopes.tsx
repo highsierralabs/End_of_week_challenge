@@ -3,6 +3,7 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DETECTORS, type DetectorSize, type GameStore, type LevelDef, type Placement, type SiteDef } from '../contracts';
 import { positionBounds, SIZE_ORDER, viewHalfAngleDeg } from '../game/limits';
+import type { MuonStore } from '../game/store';
 import { azimuthWords, eastOf, height, northOf, plural } from './format';
 import { padLabel, sizeShort } from './names';
 import { Icon, Section, Segmented, Slider } from './widgets';
@@ -66,7 +67,15 @@ function Aim({ store, site, level, placement, free }: {
 export function Telescopes({ store, free = false }: { store: GameStore; free?: boolean }): JSX.Element | null {
   const level = store.level.value;
   const site = store.site.value;
-  const [wanted, setWanted] = useState<DetectorSize | null>(null);
+  // the plate width chosen for the next telescope lives in the store (it outlasts this tray being closed, and
+  // a reload brings it back); a store without it keeps it here
+  const [local, setLocal] = useState<DetectorSize | null>(null);
+  const kept = (store as Partial<MuonStore>).newSize;
+  const wanted = kept ? kept.value : local;
+  const setWanted = (size: DetectorSize): void => {
+    if (kept) kept.value = size;
+    else setLocal(size);
+  };
   const [aiming, setAiming] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   // a chip that places a telescope disappears with the click: focus goes to the new telescope's card

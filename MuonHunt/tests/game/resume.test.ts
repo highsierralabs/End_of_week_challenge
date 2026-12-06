@@ -218,6 +218,38 @@ describe('reading a record', () => {
     expect(parseRun(text(goodRecord(patch)), ctxOf())).toBeNull();
   });
 
+  it('takes the picture choices back (mode, telescope, size of the next one), and an older record without them', () => {
+    const withUi = parseRun(text(goodRecord({ ui: { mode: 'counts', scope: 'B', size: 'small' } })), ctxOf());
+    expect(withUi?.ui).toEqual({ mode: 'counts', scope: 'B', size: 'small' });
+    expect(parseRun(text(goodRecord({ ui: { mode: 'thickness', scope: null, size: null } })), ctxOf())?.ui)
+      .toEqual({ mode: 'thickness', scope: null, size: null });
+    expect(parseRun(text(goodRecord()), ctxOf())?.ui).toBeUndefined();
+  });
+
+  const badUi: [string, unknown][] = [
+    ['a mode that is not one', { mode: 'rainbow', scope: 'A', size: null }],
+    ['no mode', { scope: 'A', size: null }],
+    ['a mode that is not text', { mode: 3, scope: 'A', size: null }],
+    ['a telescope that is not in the record', { mode: 'sigma', scope: 'C', size: null }],
+    ['a telescope that is not text', { mode: 'sigma', scope: 1, size: null }],
+    ['no telescope field', { mode: 'sigma', size: null }],
+    ['a size the level does not allow', { mode: 'sigma', scope: 'A', size: 'large' }],
+    ['a size that is not a size', { mode: 'sigma', scope: 'A', size: '__proto__' }],
+    ['no size field', { mode: 'sigma', scope: 'A' }],
+    ['a list', ['sigma', 'A', null]],
+    ['text', 'counts'],
+    ['null', null],
+  ];
+  it.each(badUi)('ignores a record with %s in its picture choices', (_name, ui) => {
+    expect(parseRun(text(goodRecord({ ui })), ctxOf())).toBeNull();
+  });
+
+  it('ignores a picture telescope when there is no telescope at all', () => {
+    expect(parseRun(text(goodRecord({ placements: [], days: 0, spent: 3, ui: { mode: 'sigma', scope: 'A', size: null } })), ctxOf())).toBeNull();
+    expect(parseRun(text(goodRecord({ placements: [], days: 0, spent: 3, ui: { mode: 'sigma', scope: null, size: 'small' } })), ctxOf())?.ui)
+      .toEqual({ mode: 'sigma', scope: null, size: 'small' });
+  });
+
   it('ignores a marker on a level that has none (choose one)', () => {
     const record = goodRecord({ key: 'level:choose', claim: { center: [1, 5, 2], radiusM: 2, sign: 'void' } });
     expect(parseRun(text(record), ctxOf(LEVEL_CHOOSE))).toBeNull();
@@ -346,14 +378,16 @@ describe('what is saved', () => {
     const p = await playedLevel(4);
     const raw = p.session.data.get(RESUME_KEY)!;
     const record = JSON.parse(raw) as Record<string, unknown>;
-    expect(Object.keys(record).sort()).toEqual(['barometer', 'claim', 'days', 'hints', 'key', 'placements', 'spent', 'v']);
+    expect(Object.keys(record).sort()).toEqual(['barometer', 'claim', 'days', 'hints', 'key', 'placements', 'spent', 'ui', 'v']);
     expect(record).toMatchObject({ v: 1, key: 'level:one', days: 4, spent: 8, hints: 0, barometer: true, claim: null });
     expect((record.placements as unknown[]).map((row) => Object.keys(row as object).sort())).toEqual([
       ['azimuthDeg', 'id', 'padId', 'position', 'since', 'size', 'tiltDeg'],
       ['azimuthDeg', 'id', 'padId', 'position', 'since', 'size', 'tiltDeg'],
     ]);
     // the level's hidden room, the counts and the pictures are not in it
-    expect(raw).not.toMatch(/secret|room|counts|images|sigma|expected|muons|opacity/i);
+    // (the picture choices name a mode, "sigma" or "counts": they are looked at on their own)
+    expect(JSON.stringify({ ...record, ui: undefined })).not.toMatch(/secret|room|counts|images|sigma|expected|muons|opacity/i);
+    expect(record.ui).toEqual({ mode: 'sigma', scope: 'B', size: null });
     expect(raw).not.toContain(JSON.stringify(ROOM.shape.kind === 'box' ? ROOM.shape.center : []));
     expect(raw.length).toBeLessThan(1500);
   });
@@ -477,7 +511,8 @@ describe('coming back', () => {
     expect(back.store.hintsShown.value).toBe(2);
     expect(back.store.exposure.value).toMatchObject({ day: 4, detectorDays: 8, muons: before.muons });
     expect(back.store.exposure.value!.images.map((i) => i.detectorId)).toEqual(['A', 'B']);
-    expect(back.store.selected.value).toBe('A');
+    // the telescope whose picture was on screen (the last one put down) is the one that comes back
+    expect(back.store.selected.value).toBe('B');
     expect(back.store.busy.value).toBe(false);
     expect(back.store.running.value).toBe(false);
     expect(back.store.toast.value).toMatchObject({ kind: 'info', text: 'Picked up where you left off: 2 telescopes, 4 days.' });
@@ -486,6 +521,52 @@ describe('coming back', () => {
     expect(back.engine.placements.map((q) => q.id)).toEqual(['A', 'B']);
     // the time machine has the days it keeps
     expect(back.store.timeline.days.value).toEqual([1, 2, 3, 4]);
+  });
+
+  it('brings back which telescope\'s picture was shown, the picture mode and the size chosen for the next telescope', async () => {
+    const live = await playedLevel(3);
+    live.a.select('B');
+    live.a.setView({ imageMode: 'counts' });
+    live.store.newSize.value = 'small';
+    await settle(live);
+    expect(stored(live).ui).toEqual({ mode: 'counts', scope: 'B', size: 'small' });
+
+    const back = reload(live);
+    await open(back, 'one');
+    expect(back.store.selected.value).toBe('B');
+    expect(back.store.view.value.imageDetector).toBe('B');
+    expect(back.store.view.value.imageMode).toBe('counts');
+    expect(back.store.newSize.value).toBe('small');
+    // and a click on the level in the campaign starts it fresh, as before: the first telescope, the first picture
+    back.a.startLevel('one');
+    await back.store.idle();
+    expect(back.store.view.value.imageMode).toBe('sigma');
+    expect(back.store.view.value.imageDetector).toBeNull();
+    expect(back.store.newSize.value).toBeNull();
+  });
+
+  it('is not fooled by a picture telescope that was taken away: the record says none', async () => {
+    const live = await playedLevel(3);
+    live.a.select('B');
+    live.a.removeDetector('B');
+    await settle(live);
+    expect((stored(live).ui as { scope: string | null }).scope).not.toBe('B');
+    const back = reload(live);
+    await open(back, 'one');
+    expect(back.store.placements.value.map((p) => p.id)).toEqual(['A']);
+    expect(back.store.selected.value).toBe('A');
+  });
+
+  it('opens an older record, written before the picture choices were kept, on the first telescope and the Excess picture', async () => {
+    const live = await playedLevel(3);
+    const record = stored(live);
+    delete record.ui;
+    live.session.data.set(RESUME_KEY, JSON.stringify(record));
+    const back = reload(live);
+    await open(back, 'one');
+    expect(back.store.selected.value).toBe('A');
+    expect(back.store.view.value.imageMode).toBe('sigma');
+    expect(back.store.newSize.value).toBeNull();
   });
 
   it('rebuilds the counts without any animation: no durations, no progress callbacks needed', async () => {

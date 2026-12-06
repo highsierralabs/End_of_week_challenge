@@ -96,6 +96,7 @@ function Heading({ store, level, site }: { store: GameStore; level: LevelDef; si
         {isLab || site.name === level.title ? '' : ` · ${site.name}`}
       </p>
       <h1 tabIndex={-1}>{isLab ? 'The lab' : level.title}</h1>
+      <SkipButtons />
       {isLab ? (
         <label class="select site-select">
           <span>Site</span>
@@ -110,8 +111,10 @@ function Heading({ store, level, site }: { store: GameStore; level: LevelDef; si
   );
 }
 
-/** Two buttons that show only while they have the keyboard: before the field book's many controls, a way
- *  to jump to the radiograph or to the answer. (Buttons, not links to #ids: the address belongs to the router.) */
+/** Two buttons that show only while they have the keyboard: a way past the field book's many controls to the
+ *  radiograph or to the answer. They stand directly after the screen's heading in the page, because that is
+ *  where focus lands when a screen opens (see `focusHeading`): the first Tab after a screen change reaches them.
+ *  (Buttons, not links to #ids: the address belongs to the router.) */
 function SkipButtons(): JSX.Element {
   const go = (selector: string) => (): void => {
     const target = document.querySelector<HTMLElement>(selector);
@@ -140,7 +143,6 @@ function Desktop({ store, onHow, onExpand }: ScreenProps): JSX.Element | null {
   if (!level || !site) return null;
   return (
     <main class="level-screen">
-      <SkipButtons />
       <section class="panel side left" data-inset="left" aria-label="Field book">
         <header class="panel-top">
           <BackButton store={store} />
@@ -252,8 +254,12 @@ function Phone({ store, onHow, onExpand, sideways }: ScreenProps & { sideways: b
                   </button>
                 ))}
               </div>
-              <IconButton icon={open ? 'down' : 'up'} label={open ? 'Fold the panel away' : 'Open the panel'}
-                onClick={() => setOpen(!open)} />
+              {/* a word under the arrow, not the arrow alone: a visitor can tell that the sheet folds away and comes back */}
+              <button type="button" class="sheet-fold" aria-label={open ? 'Hide the panel' : 'Show the panel'}
+                onClick={() => setOpen(!open)}>
+                <Icon name={open ? 'down' : 'up'} size={16} />
+                <span>{open ? 'Hide' : 'Show'}</span>
+              </button>
             </div>
             {open ? (
               <div class="sheet-body" role="tabpanel">

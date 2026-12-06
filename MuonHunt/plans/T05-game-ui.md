@@ -407,3 +407,62 @@ itself is the app owner's. `package.json` has no `axe` script (not this plan's f
 4.55:1, worst large text 5.34:1; 0 critical, 0 serious, 0 moderate, 0 minor. (The first full run after the fixes found two false alarms in the
 script's own measuring, a line box one pixel taller than its control and a placeholder scrolled out of its box; both were corrected and the sessions
 they belonged to run again before this one.)
+
+## Polish 2 (2026-12-06): the last QA's minor items
+Seven items from the final QA, each looked at in a real build copy before and after (GPU Chromium, `shots/pl/`: `title.mjs`, `phone.mjs`,
+`claimgeo.mjs`, `forced.mjs`, `forced2.mjs`, `skip.mjs`, `resume.mjs`, `targets.mjs`; the before build is `shots/pl/before`, the after one
+`shots/pl/dist`). Tests: `tests/ui/polish2.test.tsx` (11) and 17 more in `tests/game/resume.test.ts` (110 in all).
+1. **Resume keeps the picture choices.** The record has an optional `ui: { mode, scope, size }` (`src/game/resume.ts`): the picture mode, the
+   telescope whose radiograph is shown, and the plate width chosen for the next telescope. Checked on read like the rest (a mode that is one of
+   the four, a telescope that is one of the record's own, a size the level allows; anything else and the whole record is ignored); a record without
+   it (an older one) is still good and opens on the first telescope and Excess. The phone sheet's tab is not kept: a reload opens it on its first tab,
+   as asked. The size choice moved from the tray's own state to the store (`MuonStore.newSize`, a writable signal, null for the level's default;
+   `Telescopes.tsx` reads and writes it, and keeps a local fallback for a store without it): it was lost every time the tray was closed (a phone tab
+   change, the lab's other tab) as well as on reload, and a new level starts it over. `src/game/store.ts` (the one outside file, inside this plan's
+   `owns`): `newSize`, the `ui` of `saveRun`, and `begin` putting the saved mode, size and telescope back (it used to select the first telescope
+   and Excess); `newSize` is among the signals that schedule a save. A size chosen before anything is placed is not kept on its own (a record is
+   only written when there is a run to keep). The record was not worth a version bump: the field is optional. Real browser, lab, desktop and a phone:
+   two telescopes, 1 m for the next, telescope B, Counted, then 2 m; reload; B, Counted and 2 m are back and on the page (`resume.mjs`).
+2. **Skip links come right after the heading.** `SkipButtons` is now inside `Heading`, directly after the `h1` that `focusHeading` focuses, so the first
+   Tab after a screen change reaches "Jump to the radiograph", the second "Jump to your answer", then the page (in the lab, before the site picker).
+   They were ahead of the field book's own header in the page, so the first Tab went on into the briefing and a visitor reached them only by cycling
+   round. Fixed position (`position: fixed`, the same place as before: under the guide) so where they show does not depend on the panel they stand in;
+   nothing changes for a mouse or a finger (they are still out of sight until focused). Tab order read in the browser, before: h1, briefing, "Read the
+   whole briefing", hint; after: h1, the two buttons, briefing. (A level opened by its address has no focus on the heading, as before: Tab then goes
+   Back, How it works, Sound, and the buttons.)
+3. **Targets of 24 px.** Found by `shots/pl/targets.mjs` (every visible control under 24 x 24 on the desktop screens, 1920 x 1080 and 1366 x 768;
+   an inline link in a sentence is exempt): the two "?" buttons (20), the range inputs (22), the time machine's slider (22), the mini size selector in the
+   tray (22 high), "Clear the counts" (22) and the title's Sky and Validation links (18 to 20 high), and the switch (an input of 34 x 20). Now: the "?"
+   is a 24 px button with its 20 px circle drawn by `::before` and a margin of -2 px, so the rows keep their size and the look is the same (compared at
+   2x; the focus ring is still round); the range input and the slider are 24 px tall (the rail and thumb are centered as before); the switch's input
+   is 34 x 24 and the pill has a pointer area of 34 x 24 by `::before` (the pill itself is still 34 x 20); the others take `min-height: 24px`. The phone
+   keeps its 40 px. After the change the script finds only the inline link.
+4. **Phone sheet.** `.sheet.panel` is solid (it was 0.96: the 3D scene's labels, "Trench, west end", ghosted through its head on the Picture tab). The
+   difference to a 0.96 sheet over a dark scene is not visible; the contrast is now the same on every frame.
+5. **Title.** (a) The Sound button no longer wraps alone: the three links are in their own flex row (`.title-links`) that wraps among itself, and the
+   button stays at the right of the first row (at 1366 x 768 "Validation" goes to a second row; before, the button did). (b) The dark portrait title:
+   the shade behind the words was a fraction of the window (0.88 from 24% of the height), and the words start much lower (43% at 390 x 844, 55% at
+   768 x 1024), so the pyramid, which the scene frames in the clear part above them, was shaded to near black. The shade is now the height of the
+   column of words plus a 72 px ramp above it (`--title-col-h`, set by `Title` from a `ResizeObserver` on the column, so it follows the type size and
+   the list of sites; taller than the window, the ramp is off the top). It holds 0.9 behind the first line, as before, so the contrast is the same
+   (`axe.mjs` measures it). The camera framing was already right (the pyramid sits in the clear part), so `scene.ts` was not touched. The landscape
+   phone and `prefers-contrast: more` keep their own shades (the latter given the same shape).
+6. **Short phones (up to 700 px high).** The marker's sheet was 72% of a 640 px window and left a 179 px strip of the scene. Now: 60% at most, the four
+   sliders in two columns (the last row stays clear of the Dig bar, which the sticky layout holds 10 px up into it), the hint under "Your marker"
+   and the line that ties the kinds to the colors left to the screen reader (the sign keys show the colors), tighter gaps; 379 px of 640 at 360 x 640,
+   with nothing to scroll (the scene is 261 px, from 179). The fold control is a button with a word under its arrow, "Hide" and "Show", in a framed
+   box (it was a bare arrow); its accessible name is "Hide the panel" or "Show the panel", which holds the visible word. At 390 x 700 the same.
+7. **Forced colors.** Light and dark emulation. The legend's swatches: the outline one (`.key-line`, near white on a white Canvas), the dashes and the
+   "your marker" cross (white arms) had vanished or nearly; all `.key` now have a 1 px edge in `CanvasText`, `.key-line` a 1.6 px one, and the cross
+   and the dashes `forced-color-adjust: none` with `CanvasText`. The patchy paragraphs: the panels keep their 0.93 alpha under forced colors, so the
+   browser put a patch of Canvas behind every line of text; panels, the claim bar, the card, the guide, the dialogs and the phone sheet are `Canvas`
+   now, and `.app p` too (for the ones that stand on the scene, the title's). Looked at in both schemes: the swatches and the cross show, the panels are
+   even, the title is readable on its Canvas patches.
+
+**Checks (2026-12-06).** `npm run check:task -- T05` (515 tests), `-- T10` (94), `npm run check` (typecheck, lint, plans, 1343 tests): pass.
+`MUONHUNT_DIST=shots/pl/dist npm run smoke`: PASS (97.7 s). `node scripts/axe.mjs --dir shots/pl/dist --port 5310`: `axe: PASS (155 runs, 118 checks, 0 failed)`, worst body text 4.55:1 and worst large 5.32:1 as before (the title's body text 5.46:1 at 390 x 844 and 1366 x 768, where it was 5.4:1).
+`node scripts/xbrowser.mjs --dist=shots/pl/dist --port=5310`: PASS (Chromium 90 ok, Firefox 90 ok, WebKit 88 ok and 2 warnings that are about this WebKit build: no Web Audio, and the result screenshot's brightness against Chromium's, not compared with an earlier run).
+
+**Not done, and why.** The 1366 x 768 title still wraps "Validation" to a second row (the links need 430 px of a 407 px row; making the column wider
+would change the menu's look). The marker's hint line is hidden on a short phone, not folded away behind a control. No real device: a touch screen was
+emulated, and Windows' own forced-colors palettes were not used (Chromium's emulation, light and dark).

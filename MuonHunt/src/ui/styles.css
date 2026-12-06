@@ -295,7 +295,7 @@ html, body {
 }
 
 .segmented.mini { grid-auto-columns: auto; padding: 2px; }
-.segmented.mini button { min-height: 22px; padding: 0 8px; font-size: 0.82em; }
+.segmented.mini button { min-height: 24px; padding: 0 8px; font-size: 0.82em; }
 
 .slider { display: block; min-width: 0; }
 
@@ -314,7 +314,7 @@ html, body {
   appearance: none;
   display: block;
   width: 100%;
-  height: 22px;
+  height: 24px;
   margin: 0;
   background: transparent;
   cursor: pointer;
@@ -364,7 +364,7 @@ html, body {
   position: absolute;
   opacity: 0;
   width: 34px;
-  height: 20px;
+  height: 24px;
   margin: 0;
   cursor: pointer;
 }
@@ -379,6 +379,9 @@ html, body {
   background: var(--well);
   transition: background 0.15s;
 }
+
+/* the pill is 34 x 20; its pointer area is 34 x 24 (WCAG 2.2, target size) */
+.switch-track::before { content: ''; position: absolute; inset: -2px 0; }
 
 .switch-track::after {
   content: '';
@@ -728,23 +731,39 @@ html, body {
 .run-bar { height: 4px; overflow: hidden; border-radius: 2px; background: rgba(243, 230, 204, 0.14); }
 .run-bar i { display: block; height: 100%; background: linear-gradient(90deg, #6fd8f0, #59e0ff); transition: width 0.2s linear; }
 
+/* a 24 px button (WCAG 2.2, target size) round a 20 px circle: the circle is drawn by ::before, and the negative margin
+   keeps the row exactly as tall and as wide as it was */
 .help-dot {
+  position: relative;
+  isolation: isolate;
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
+  margin: -2px;
   padding: 0;
-  border: 1px solid var(--line-strong);
+  border: 0;
   border-radius: 50%;
-  background: var(--raise);
+  background: none;
   color: var(--brass);
   font-size: 12px;
   font-weight: 700;
   line-height: 1;
 }
 
-.help-dot:hover, .help-dot[aria-expanded='true'] { background: rgba(217, 164, 91, 0.3); color: #fff6e4; }
+.help-dot::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--raise);
+}
+
+.help-dot:hover, .help-dot[aria-expanded='true'] { color: #fff6e4; }
+.help-dot:hover::before, .help-dot[aria-expanded='true']::before { background: rgba(217, 164, 91, 0.3); }
 .dock-help, .overall-note { font-size: 0.84em; line-height: 1.4; color: rgba(243, 230, 204, 0.88); }
 .dock-help { padding: 7px 10px; border-radius: 8px; background: var(--well); }
 .overall-note { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
@@ -777,7 +796,7 @@ html, body {
 .budget.is-over .budget-bar i { background: var(--ember); }
 .budget.is-over .budget-par { color: var(--ember); }
 
-.clear { align-self: flex-start; min-height: 20px; font-size: 0.86em; font-weight: 500; color: var(--muted) !important; }
+.clear { align-self: flex-start; min-height: 24px; font-size: 0.86em; font-weight: 500; color: var(--muted) !important; }
 
 /* ---------- instruments ---------- */
 
@@ -1319,10 +1338,10 @@ html, body {
 
 /* the slider: a rail and a thumb. Vertical swipes on it belong to the page (pan-y); a finger moves it
    only from its thumb or by a tap (see TimeMachine) */
-.time-slider { position: relative; height: 22px; cursor: pointer; touch-action: pan-y; }
+.time-slider { position: relative; height: 24px; cursor: pointer; touch-action: pan-y; }
 .time-slider:focus-visible { border-radius: 8px; }
-.time-rail { position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, rgba(217, 164, 91, 0.5), rgba(243, 230, 204, 0.2)); }
-.time-thumb { position: absolute; top: 3px; width: 16px; height: 16px; margin-left: -8px; box-sizing: border-box; border: 3px solid var(--brass); border-radius: 50%; background: var(--ivory); }
+.time-rail { position: absolute; left: 0; right: 0; top: 10px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, rgba(217, 164, 91, 0.5), rgba(243, 230, 204, 0.2)); }
+.time-thumb { position: absolute; top: 4px; width: 16px; height: 16px; margin-left: -8px; box-sizing: border-box; border: 3px solid var(--brass); border-radius: 50%; background: var(--ivory); }
 .is-compact .time-slider { height: 40px; }
 .is-compact .time-rail { top: 18px; }
 .is-compact .time-thumb { top: 8px; width: 24px; height: 24px; margin-left: -12px; }
@@ -1486,14 +1505,16 @@ html, body {
 
 .title-foot {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 22px;
+  align-items: flex-start;
+  gap: 6px 12px;
   margin-top: 6px;
   font-size: 0.92em;
 }
 
-.title-foot .icon-btn { margin-left: auto; }
+/* the links wrap among themselves: the Sound button stays at the right of the first row, never alone below them */
+.title-links { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: center; gap: 6px 22px; min-width: 0; }
+.title-links a { display: inline-flex; align-items: center; min-height: 24px; }
+.title-foot .icon-btn { flex: none; margin: -2px 0 0 auto; }
 
 /* ---------- expeditions ---------- */
 
@@ -1656,7 +1677,8 @@ html, body {
 .is-compact .btn, .is-compact .chip, .is-compact .choice, .is-compact .scope-head, .is-compact .link,
 .is-compact .back { min-height: 40px; }
 .is-compact .btn.small { min-height: 40px; }
-.is-compact .help-dot { width: 40px; height: 40px; border-radius: 10px; }
+.is-compact .help-dot { width: 40px; height: 40px; margin: 0; border-radius: 10px; }
+.is-compact .help-dot::before { inset: 0; border-radius: 10px; }
 .is-compact .link { min-width: 40px; justify-content: center; padding: 2px 8px; }
 .is-compact .icon-btn { width: 40px; height: 40px; }
 .is-compact .segmented button, .is-compact .segmented.mini button { min-height: 40px; }
@@ -1698,8 +1720,9 @@ html, body {
 .is-compact .guide-dots { display: none; }
 
 .sheet.panel {
-  /* a phone has no room for the scene to show through the words */
-  background: linear-gradient(180deg, rgba(74, 43, 82, 0.2), rgba(74, 43, 82, 0) 40%), rgba(21, 16, 29, 0.96);
+  /* a phone has no room for the scene to show through the words: the sheet is solid (at 0.96 the scene's labels,
+     "Trench, west end", ghosted through its head) */
+  background: linear-gradient(180deg, rgba(74, 43, 82, 0.2), rgba(74, 43, 82, 0) 40%), rgb(21, 16, 29);
 }
 
 .sheet {
@@ -1750,6 +1773,25 @@ html, body {
 }
 
 .tab-row button[aria-selected='true'] { color: #fff6e4; background: rgba(217, 164, 91, 0.24); }
+
+/* fold the sheet away, or bring it back: an arrow with its word under it, so it reads as a control and not as decoration */
+.sheet-tabs .sheet-fold {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  flex: none;
+  min-width: 48px;
+  min-height: 44px;
+  padding: 2px 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--raise);
+  color: var(--ivory);
+  font-size: 12px;
+  font-weight: 600;
+}
 
 .sheet-body {
   flex: 1 1 auto;
@@ -1831,10 +1873,15 @@ html, body {
 .is-compact .toast { top: auto; bottom: calc(52% + 8px); width: calc(100% - 16px); }
 
 .is-compact .title-screen::before {
-  inset: 0;
+  /* The words stand at the foot. The shade is as tall as their column (--title-col-h, measured in Title.tsx, so it follows the
+     type size and the list of sites) and fades in over 72 px above it: the scene shows in full over the words (it used to be
+     shaded to 0.88 from a quarter of the way down, where the words start much lower, and the pyramid was lost in it). It holds
+     0.9 behind the first line, as before (the contrast is measured by scripts/axe.mjs). Taller than the window, the ramp is
+     off the top of it. */
+  inset: auto 0 0 0;
   width: auto;
-  /* the words start as high as a quarter of the way down (the list of sites is tall): the shade is nearly full by there */
-  background: linear-gradient(180deg, rgba(14, 10, 22, 0.15) 0%, rgba(16, 11, 26, 0.88) 24%, rgba(16, 11, 26, 0.95) 50%);
+  height: calc(var(--title-col-h, 100%) + 72px);
+  background: linear-gradient(180deg, rgba(16, 11, 26, 0) 0, rgba(16, 11, 26, 0.9) 72px, rgba(16, 11, 26, 0.95) 100%);
 }
 
 .is-compact .title-col {
@@ -1854,6 +1901,7 @@ html, body {
 .is-compact .menu-row { grid-template-columns: 1fr; gap: 8px; }
 .is-compact .menu-row .menu-card { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 46px; }
 .is-compact .title-foot a { display: inline-flex; align-items: center; min-height: 40px; }
+.is-compact .title-foot .icon-btn { margin-top: 0; }
 
 .is-compact .campaign { top: 0; left: 0; right: auto; bottom: 0; width: min(100%, 560px); max-width: none; border-top: 0; border-bottom: 0; border-left: 0; border-radius: 0; }
 
@@ -1864,6 +1912,33 @@ html, body {
 .is-compact .expanded .modal-head { flex-wrap: wrap; }
 .is-compact .expanded .modal-head .segmented { order: 3; width: 100%; }
 .is-compact .expanded-grid { grid-template-columns: 1fr; }
+
+/* ---------- a short phone (360 x 640): the marker's sheet leaves the 3D view room ---------- */
+
+/* The marker is dragged in the 3D view above the sheet, and on a short phone the sheet took 72% of the window and left a
+   strip. The four sliders go in two columns; the hint under the title and the line that ties the two kinds to the colors
+   are left to the screen reader (the sign keys carry the colors in view, the guide says what to do); and the sheet is held
+   to 60%, with the Dig bar in view. */
+@media (max-height: 700px) {
+  .is-compact:not(.is-side) .sheet.is-open.tab-dig { max-height: 60%; }
+  .is-compact:not(.is-side) .claim.marking { gap: 4px; padding-top: 8px; }
+  .is-compact:not(.is-side) .claim-head { gap: 0 12px; }
+  .is-compact:not(.is-side) .claim-title small, .is-compact:not(.is-side) .kind-note {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  /* (the bottom margin keeps the last row of sliders clear of the Dig bar, which is held 10 px up into it) */
+  .is-compact:not(.is-side) .claim-sliders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; margin-bottom: 10px; }
+  .is-compact:not(.is-side) .claim-sliders .slider-top { flex-wrap: wrap; gap: 0 8px; }
+  /* a name and value that wrap to two lines in one column must not push its slider below its neighbor's: the sliders sit on one line */
+  .is-compact:not(.is-side) .claim-sliders .slider { display: flex; flex-direction: column; justify-content: flex-end; }
+  .is-compact:not(.is-side) .claim-foot { padding-top: 6px; }
+}
 
 /* ---------- smaller desktop windows ---------- */
 
@@ -2040,6 +2115,8 @@ html, body {
 .is-compact.is-side .title-col { right: auto; top: 0; width: min(520px, 58%); }
 
 .is-compact.is-side .title-screen::before {
+  inset: 0;
+  height: auto;
   background: linear-gradient(90deg, rgba(14, 10, 22, 0.92) 0%, rgba(16, 11, 26, 0.82) 55%, rgba(16, 11, 26, 0) 80%);
 }
 
@@ -2114,8 +2191,10 @@ html, body {
 /* the hint inside an empty field reads as well as the words around it (4.5:1) */
 .app input::placeholder { color: rgba(243, 230, 204, 0.66); opacity: 1; }
 
-/* skip buttons: out of sight until the keyboard is on them, then a button under the guide */
-.skip-links { position: absolute; left: 50%; top: 60px; z-index: 6; display: flex; gap: 8px; transform: translateX(-50%); }
+/* skip buttons: out of sight until the keyboard is on them, then a button under the guide. They stand in the page right after
+   the screen's heading (where focus lands), so the first Tab reaches them; fixed, so where they show does not depend on the
+   panel they stand in */
+.skip-links { position: fixed; left: 50%; top: 60px; z-index: 6; display: flex; gap: 8px; transform: translateX(-50%); }
 
 .skip-links button:not(:focus) {
   position: absolute;
@@ -2154,7 +2233,9 @@ html, body {
 /* the soft lower edge is a mask, which would fade the ring there: while the box has the keyboard it is all there */
 .briefing-scroll:focus-visible { -webkit-mask-image: none; mask-image: none; }
 /* a small round button inside a bordered row: the ring sits close, clear of the row's own border */
-.help-dot:focus-visible { outline-offset: 1px; }
+/* the ring runs round the 20 px circle (the button is 24 px: -1 puts it a pixel off the circle), clear of the row's border */
+.help-dot:focus-visible { outline-offset: -1px; }
+.is-compact .help-dot:focus-visible { outline-offset: 1px; }
 
 /* ---------- more contrast (prefers-contrast: more): solid panels, full-strength text, plain borders ---------- */
 
@@ -2176,7 +2257,7 @@ html, body {
   .modal-wrap { background: rgba(10, 7, 16, 0.92); }
   .panel, .claim, .result, .guide, .menu-card, .toast, .modal, .tour-card { border-width: 2px; }
   .title-screen::before { background: linear-gradient(90deg, rgba(14, 10, 22, 0.97) 0%, rgba(14, 10, 22, 0.95) 70%, rgba(14, 10, 22, 0) 100%); }
-  .is-compact .title-screen::before { background: linear-gradient(180deg, rgba(14, 10, 22, 0.55) 0%, rgba(14, 10, 22, 0.96) 34%, rgba(14, 10, 22, 0.98) 100%); }
+  .is-compact .title-screen::before { background: linear-gradient(180deg, rgba(14, 10, 22, 0) 0, rgba(14, 10, 22, 0.96) 72px, rgba(14, 10, 22, 0.98) 100%); }
   .btn, .icon-btn:hover, .chip, .choice, .scope-card, .expedition, .segmented, .overall, .text-field input, .share-row input, .select select {
     border-color: var(--brass);
   }
@@ -2216,8 +2297,22 @@ html, body {
   .guide-dots i.done, .tour-dots .done, .tour-dots button, .tour-dots i, .guide-dots i { forced-color-adjust: none; background: GrayText; }
   .tour-dots .on { background: Highlight; }
 
-  /* what the colors of the pictures mean stays in color, with its ring or slash beside it */
+  /* The panels are solid Canvas. Their glass keeps its alpha (0.93) under forced colors, and the browser then puts a
+     patch of Canvas behind every line of text over it: patchy paragraphs. A paragraph is Canvas too, for the ones that
+     stand straight on the scene (the title's). */
+  .panel, .claim, .result, .guide, .menu-card, .toast, .modal, .tour-card, .tour-preparing, .tour-radio, .sheet.panel, .phone-bar {
+    background: Canvas;
+  }
+  .app p { background: Canvas; }
+
+  /* what the colors of the pictures mean stays in color, with its ring or slash beside it; a swatch has an edge in the
+     system's text color, so one that is only an outline (or only white) does not vanish into a Canvas of its own color */
   .key, .legend-bar, .stars svg, .badge, .medal { forced-color-adjust: none; }
+  .key { border: 1px solid CanvasText; }
+  .key-line { border: 1.6px solid CanvasText; background: Canvas; }
+  .key-dash, .key-cross { forced-color-adjust: none; }
+  .key-dash, .key-dash.is-short { border-top-color: CanvasText; }
+  .key-cross::before, .key-cross::after { background: CanvasText; }
   .badge { background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; }
   .medal { border: 1px solid CanvasText; color: CanvasText; background: Canvas; }
   .star.on { fill: Highlight; stroke: Highlight; filter: none; }

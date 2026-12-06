@@ -1,6 +1,6 @@
 // The title screen and the list of expeditions.
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { GameStore, LevelDef, SiteId } from '../contracts';
 import { campaignLine, chaptersOf } from './chapters';
 import { Icon, IconButton, Stars } from './widgets';
@@ -39,9 +39,24 @@ export function Title({ store, compact, sideways, onHow, onTour }: MenuProps & {
   const [choosingSite, setChoosingSite] = useState(false);
   const stars = totalStars(store);
   const sites = SITE_ORDER.map((id) => store.sites[id]).filter(Boolean);
+  const screen = useRef<HTMLElement>(null);
+  const column = useRef<HTMLDivElement>(null);
+  // On a tall narrow window the words stand at the foot and the scene shows above them: the shade that holds the words
+  // up (styles.css) is as tall as the column, whatever the size of the type or the list shown, and fades out above it.
+  useLayoutEffect(() => {
+    const node = screen.current;
+    const col = column.current;
+    if (!node || !col) return;
+    const measure = (): void => node.style.setProperty('--title-col-h', `${col.offsetHeight || 0}px`);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(col);
+    return () => watch.disconnect();
+  }, []);
   return (
-    <main class="title-screen">
-      <div class="title-col" data-inset={compact && !sideways ? 'bottom' : 'left'}>
+    <main class="title-screen" ref={screen}>
+      <div class="title-col" ref={column} data-inset={compact && !sideways ? 'bottom' : 'left'}>
         <p class="eyebrow">A game of looking through stone</p>
         <h1 class="wordmark" tabIndex={-1}>Muon Hunt</h1>
         <p class="lede">
@@ -96,9 +111,12 @@ export function Title({ store, compact, sideways, onHow, onTour }: MenuProps & {
           </nav>
         )}
         <footer class="title-foot">
-          <button type="button" class="link" onClick={onHow}>How it works</button>
-          <a href="./sky.html">Sky<span class="long">: muons and weather</span></a>
-          <a href="./validation.html">Validation<span class="long">: checking the physics</span></a>
+          {/* the links wrap among themselves; the Sound button stays on the first row and is never alone below them */}
+          <div class="title-links">
+            <button type="button" class="link" onClick={onHow}>How it works</button>
+            <a href="./sky.html">Sky<span class="long">: muons and weather</span></a>
+            <a href="./validation.html">Validation<span class="long">: checking the physics</span></a>
+          </div>
           <SoundButton store={store} />
         </footer>
       </div>
