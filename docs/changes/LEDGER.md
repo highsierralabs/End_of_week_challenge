@@ -442,3 +442,4 @@
 | EOWC-DOC-20261205-252 | Refresh the Ergosphere README counts (tests, smoke, six reviews, three QA passes), describe the lens image precisely, and name two more limits. |
 | EOWC-FIX-20261205-253 | Keep the Ergosphere header on one row from 900 px with icon tools, open shared links without the catalogue or hint, and fade a fed disk in. |
 | EOWC-REL-20261205-254 | Release Ergosphere 1.0.0: README build cost, manifest entry, gallery. |
+| EOWC-CHG-20261205-255 | Muon Hunt design by Claude Sonnet 5.5: architecture, AGENTS and ten plans, frozen contracts, toolchain, the PDG muon range table and a subset of the published RHACO daily aggregates. |
