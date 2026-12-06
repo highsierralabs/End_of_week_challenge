@@ -258,13 +258,22 @@ describe('8 The sealed vault (the cask and its decoy)', () => {
     expectSolved(l, runs);
     expectHonestPar(l, runs[0]!);
   });
-  it('is also what the 3D picture offers, from every pair of telescopes that sees both bays', async () => {
-    for (const [a, b] of [['duct-3', 'duct-4'], ['duct-2', 'duct-4'], ['duct-2', 'duct-3']] as const) {
-      const o = await locateWithViews(l, pair(a, b, 'small'), { views: 1, agreeM: 4, stableM: 3 }, { seed: levelSeed(l.id) });
-      console.log(`vault ${a}+${b}: ${o.days} days, error ${o.judgement.distanceM?.toFixed(2)} m`);
+  it('is also placed in 3D by the one pair that has both telescopes on it, the pair the hint names', async () => {
+    // duct-3 (under the wall west of bay 3) and duct-4 (under bay 3) see the cask from opposite sides
+    for (const seed of seedsOf(l.id)) {
+      const o = await locateWithViews(l, pair('duct-3', 'duct-4', 'small'), { views: 2, agreeM: 4, stableM: 3 }, { seed });
+      console.log(`vault duct-3 + duct-4: ${o.days} days, error ${o.judgement.distanceM?.toFixed(2)} m`);
       expect(o.judgement.correct).toBe(true);
       expect(o.judgement.precise).toBe(true);
+      expect(o.detectorDays!).toBeLessThanOrEqual(l.parDetectorDays);
     }
+  });
+  it('offers no 3D spot where only one telescope sees the cask (the pad that scans all four bays)', async () => {
+    const o = await locateWithViews(l, pair('duct-2', 'duct-4', 'small'), { views: 1, agreeM: 4, stableM: 3 }, { seed: levelSeed(l.id) });
+    console.log(`vault duct-2 + duct-4: 3D spot ${o.claim ? 'offered' : 'not offered'} (the radiographs and the height do the work)`);
+    expect(o.claim).toBeNull();
+    // the hint's 3D pair is what the text names
+    expect(l.hints.some((h) => h.includes('opposite sides'))).toBe(true);
   });
   it('leaves the stack of concrete a fair decoy: seen, and clearly weaker than the cask', async () => {
     const s = await Session.open(l, pair('duct-2', 'duct-4', 'small'));

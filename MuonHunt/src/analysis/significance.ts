@@ -10,11 +10,19 @@
 /** Width of the smoothing kernel, bins. */
 export const SMOOTHING_BINS = 1;
 
-/** The signed Poisson deviance of a count n against a mean m > 0, in sigma. */
+/**
+ * The signed Poisson deviance of a count n against a mean m > 0, in sigma. Near equality the
+ * logarithm of the ratio is taken with log1p; far from it, as the difference of two logarithms
+ * (log1p of a number next to -1 has lost every digit).
+ */
 export function signedDeviance(n: number, m: number): number {
   const d = n - m;
-  const term = n > 0 ? n * Math.log1p(d / m) - d : m;
-  return (d < 0 ? -1 : 1) * Math.sqrt(Math.max(0, 2 * term));
+  let term: number;
+  if (!(n > 0)) term = m;
+  else if (Math.abs(d) < 0.5 * m) term = n * Math.log1p(d / m) - d;
+  else term = n * (Math.log(n) - Math.log(m)) - d;
+  const z = Math.sqrt(Math.max(0, 2 * term));
+  return z === 0 ? 0 : d < 0 ? -z : z;
 }
 
 /** Signed significance per bin; 0 in a bin where nothing is expected. */

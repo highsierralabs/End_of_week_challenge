@@ -8,9 +8,9 @@
 //
 // The site and the telescopes are those of tests/analysis/fixtures.ts (plan T02), copied here
 // because source files do not import from tests.
-import { triangulate } from '../analysis';
-import { type Body, type Engine, type Placement, type SiteDef, type Vec3 } from '../contracts';
-import { distance } from '../geometry';
+import { triangulate, voxelCentre } from '../analysis';
+import { type Body, type Engine, type Placement, type ReconResult, type SiteDef, type Vec3 } from '../contracts';
+import { detectorOrigin, distance, dot, normalize, sub } from '../geometry';
 import { median, wilson } from './stats';
 
 export const DAYS = 60;
@@ -58,12 +58,49 @@ export interface RunResult {
   blips: number;
   /** the largest |smoothed sigma| in any bin of any radiograph */
   maxSigma: number;
-  /** a 3D spot of either sign was reported (it needs 5 sigma) */
+  /** a 3D spot of either sign was offered: the analysis wants the counts to prefer it by 5 sigma and at least two telescopes, 8 degrees apart, to see it */
   spot: boolean;
   /** distance of the emptier spot from the center of the hidden ball, m; null if none */
   spotM: number | null;
   /** where the strongest sight lines cross, distance from the center of the ball, m; null if they do not */
   crossingM: number | null;
+  /** how far the bright voxels (above half the strongest) run along the line of sight to the ball from the first telescope, m; null with no bright voxel */
+  streakLengthM: number | null;
+  /** distance of the strongest voxel of the picture from that line of sight, m; null with no bright voxel */
+  streakOffsetM: number | null;
+}
+
+/**
+ * What a picture with no spot shows: the voxels brighter than half the strongest, along the line of
+ * sight from the first telescope to the center of the ball, and how far the strongest voxel is off it.
+ */
+export function streakOf(recon: ReconResult): { lengthM: number; offsetM: number } | null {
+  let top = -1;
+  let max = 0;
+  for (let j = 0; j < recon.delta.length; j++) {
+    if (recon.delta[j]! > max) {
+      max = recon.delta[j]!;
+      top = j;
+    }
+  }
+  if (top < 0) return null;
+  const grid = { min: recon.min, dims: recon.dims, voxelM: recon.voxelM, count: recon.delta.length };
+  const origin = detectorOrigin(VIEWPOINTS[0]!);
+  const dir = normalize(sub(VOID_CENTER, origin));
+  const off = (p: Vec3): number => {
+    const rel = sub(p, origin);
+    const t = dot(rel, dir);
+    return Math.hypot(rel[0] - t * dir[0], rel[1] - t * dir[1], rel[2] - t * dir[2]);
+  };
+  let near = Infinity;
+  let far = -Infinity;
+  for (let j = 0; j < recon.delta.length; j++) {
+    if (recon.delta[j]! < 0.5 * max) continue;
+    const t = dot(sub(voxelCentre(grid, j), origin), dir);
+    near = Math.min(near, t);
+    far = Math.max(far, t);
+  }
+  return { lengthM: far - near, offsetM: off(voxelCentre(grid, top)) };
 }
 
 /**
@@ -90,6 +127,7 @@ export async function runOnce(
   const best = new Map<string, (typeof state.peaks)[number]>();
   for (const peak of state.peaks) if (peak.sign === 1 && !best.has(peak.detectorId)) best.set(peak.detectorId, peak);
   const crossing = hidden && best.size >= 2 ? triangulate([...best.values()]) : null;
+  const streak = hidden ? streakOf(recon) : null;
 
   return {
     seed,
@@ -100,6 +138,8 @@ export async function runOnce(
     spot: recon.voidPeak !== null || recon.densePeak !== null,
     spotM: recon.voidPeak ? distance(recon.voidPeak.center, VOID_CENTER) : null,
     crossingM: crossing ? distance(crossing.point, VOID_CENTER) : null,
+    streakLengthM: streak ? streak.lengthM : null,
+    streakOffsetM: streak ? streak.offsetM : null,
   };
 }
 
@@ -116,6 +156,9 @@ export interface RecoverySummary {
   withCrossing: number;
   crossingMedianM: number;
   spotsM: number[];
+  /** the median, over runs, of the streak's length and of the strongest voxel's offset from the line of sight, m */
+  streakLengthMedianM: number;
+  streakOffsetMedianM: number;
 }
 
 export function summarizeRecovery(results: readonly RunResult[]): RecoverySummary {
@@ -131,6 +174,8 @@ export function summarizeRecovery(results: readonly RunResult[]): RecoverySummar
     withCrossing: crossings.length,
     crossingMedianM: median(crossings),
     spotsM: spots,
+    streakLengthMedianM: median(results.filter((r) => r.streakLengthM !== null).map((r) => r.streakLengthM!)),
+    streakOffsetMedianM: median(results.filter((r) => r.streakOffsetM !== null).map((r) => r.streakOffsetM!)),
   };
 }
 

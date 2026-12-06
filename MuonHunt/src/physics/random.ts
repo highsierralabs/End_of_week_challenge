@@ -66,18 +66,30 @@ function logFactorial(k: number): number {
   return (n - 0.5) * Math.log(n) - n + 0.5 * Math.log(2 * Math.PI) + (1 / 12 - (1 / 360 - 1 / (1260 * n2)) / n2) / n;
 }
 
-/** A Poisson-distributed whole number with the given mean. Zero for a mean that is not positive. */
+/** From this mean up a Poisson number is drawn as a rounded normal one (see `poisson`). */
+export const POISSON_EXACT_BELOW = 1e9;
+
+/**
+ * A Poisson-distributed whole number with the given mean. Zero for a mean that is not positive.
+ * Exact (to the precision of the generator) below a mean of 1e9; from there up it is a rounded
+ * normal number, because the rejection test subtracts logarithms of size about the mean and loses
+ * its precision (at 1e9 the Poisson skewness is 3e-5, which the normal number leaves out).
+ */
 export function poisson(mean: number, rng: Rng): number {
   if (!(mean > 0)) return 0;
+  if (mean >= POISSON_EXACT_BELOW) return Math.max(0, Math.round(mean + Math.sqrt(mean) * normal(rng)));
   if (mean < 10) {
     let k = 0;
     let p = Math.exp(-mean);
     let sum = p;
     const u = rng();
-    while (u > sum && k < 200) {
+    while (u > sum) {
       k++;
       p *= mean / k;
       sum += p;
+      // Past the mode the terms shrink below what u (at most 1 - 2^-53) can tell apart, and the
+      // sum stops short of it: the tail is not resolvable, so stop here.
+      if (k > mean && p < 1e-17) break;
     }
     return k;
   }

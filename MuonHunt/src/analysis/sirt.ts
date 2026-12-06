@@ -2,7 +2,7 @@
 // architecture 4). The step is the separable-surrogate form of weighted least squares:
 //   x_j += sum_i L_ij w_i r_i / (sum_i L_ij w_i R_i),  r_i the residual, R_i = sum_j L_ij,
 // which descends sum_i w_i r_i^2 itself. (The textbook SIRT step divides each residual by R_i
-// first; that overrates lines that only clip a corner of the box and fills the corners with noise.)
+// first, which gives a short line more say than its information earns it.)
 import type { LinearSystem } from './system';
 
 export interface SirtOptions {
@@ -18,7 +18,7 @@ export interface SirtOptions {
 
 // Chosen by measuring where an injected void or ore body comes out (plan T02, Decision log).
 // Without damping or smoothing the voxels that few lines see fill with noise.
-export const SIRT_DEFAULTS: SirtOptions = { iterations: 40, relaxation: 1, damping: 0.3, smoothing: 0.1 };
+export const SIRT_DEFAULTS: SirtOptions = { iterations: 30, relaxation: 1, damping: 0.3, smoothing: 0.1 };
 
 /** The neighbor mean over the voxels in use, blended in by `share`. */
 export function smoothField(

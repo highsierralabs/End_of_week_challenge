@@ -26,8 +26,12 @@ export interface DetectorGeometry {
   frame: DetectorFrame;
   /** acceptance G of each bin, m^2 sr */
   acceptance: Float64Array;
+  /** the part of G whose samples are above the horizon: what can count, m^2 sr */
+  visibleAcceptance: Float64Array;
   /** cos(zenith) of each bin's centre direction */
   cosCentre: Float64Array;
+  /** mean cos(zenith) of the samples above the horizon, weighted by their acceptance; 0 if none */
+  cosVisible: Float64Array;
   /** raysPerBin consecutive samples per bin, in bin order */
   rays: SubRay[];
   raysPerBin: number;
@@ -43,6 +47,8 @@ export interface Expectation {
   /** per sub-ray: muons per day, and d ln F / d altitude */
   rayRate: Float64Array;
   raySlope: Float64Array;
+  /** per sub-ray: how many muons a day fewer for each g/cm^2 more rock (zero below the cutoff) */
+  raySens: Float64Array;
 }
 
 /**
@@ -59,7 +65,9 @@ export function detectorGeometry(placement: Placement): DetectorGeometry {
   const n = SUBSAMPLES;
   const raysPerBin = n * n;
   const acceptance = new Float64Array(bins * bins);
+  const visibleAcceptance = new Float64Array(bins * bins);
   const cosCentre = new Float64Array(bins * bins);
+  const cosVisible = new Float64Array(bins * bins);
   const rays: SubRay[] = new Array<SubRay>(bins * bins * raysPerBin);
   let k = 0;
   for (let iy = 0; iy < bins; iy++) {
@@ -81,13 +89,19 @@ export function detectorGeometry(placement: Placement): DetectorGeometry {
             origin[1] + p * a * frame.r[1] + q * b * frame.w[1],
             origin[2] + p * a * frame.r[2] + q * b * frame.w[2],
           ];
-          rays[k++] = { origin: at, dir: directionFor(frame, u, v), g };
+          const dir = directionFor(frame, u, v);
+          rays[k++] = { origin: at, dir, g };
           acceptance[bin]! += g;
+          if (dir[1] > HORIZON_COS) {
+            visibleAcceptance[bin]! += g;
+            cosVisible[bin]! += g * dir[1];
+          }
         }
       }
+      if (visibleAcceptance[bin]! > 0) cosVisible[bin] = cosVisible[bin]! / visibleAcceptance[bin]!;
     }
   }
-  return { placement, bins, uMax, du, origin, frame, acceptance, cosCentre, rays, raysPerBin };
+  return { placement, bins, uMax, du, origin, frame, acceptance, visibleAcceptance, cosCentre, cosVisible, rays, raysPerBin };
 }
 
 /** Expected counts for a structure made of `bodies`. */
@@ -98,6 +112,7 @@ export function expectation(geom: DetectorGeometry, bodies: readonly Body[], tab
   const opacity = new Float64Array(count);
   const rayRate = new Float64Array(geom.rays.length);
   const raySlope = new Float64Array(geom.rays.length);
+  const raySens = new Float64Array(geom.rays.length);
   for (let bin = 0; bin < count; bin++) {
     let sum = 0;
     let slope = 0;
@@ -113,6 +128,7 @@ export function expectation(geom: DetectorGeometry, bodies: readonly Body[], tab
       const d = table.dLnFluxDh(cos, x);
       rayRate[k] = r;
       raySlope[k] = d;
+      raySens[k] = -r * table.dLnFluxDOpacity(cos, x);
       sum += r;
       slope += r * d;
       thickness += ray.g * x;
@@ -122,5 +138,5 @@ export function expectation(geom: DetectorGeometry, bodies: readonly Body[], tab
     sensitivity[bin] = sum > 0 ? slope / sum : 0;
     opacity[bin] = weight > 0 ? thickness / weight : NaN;
   }
-  return { rate, sensitivity, opacity, rayRate, raySlope };
+  return { rate, sensitivity, opacity, rayRate, raySlope, raySens };
 }

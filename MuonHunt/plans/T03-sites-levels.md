@@ -65,6 +65,14 @@ by simulation so each is solvable, fair and teaches its one idea.
   1.0 to 2.9 m, eight of ten within par 24.
 - The other three seeds of each level are all answered correctly; at least two of the four (the
   real one among them) are within par everywhere.
+- 2026-12-05 Re-measured after the engine's 3D-spot gate changed (a spot needs counts to prefer it
+  by 5 sigma and two telescopes at least 8 degrees apart that each see it at 2.5 sigma; one
+  telescope gives a streak and no spot). Real seed, days; detector-days; error; par: 1 test block
+  2; 2; 0.25 m; 3. 2 big void 8; 8; north; 12. 3 how far up 8; 16; 0.7 m; 24. 4 narrow passage
+  2; 4; 2.1 m; 6. 6 lost stope 4; 8; 0.7 m; 12. 7 open pipe 4; 8; 12. 8 sealed vault 2; 4; 0.2 m;
+  6 (3D spot with duct-3 + duct-4: 0.03 to 0.16 m). Daily: 2 to 8 days (4 to 16), median 8, par 12,
+  seven of ten within it. Level 5 unchanged. Levels 1, 4 and 8 and the real-seed run of 7 and 3
+  sit at the shortest the analyst's schedule allows (a look at day 1 and a second at day 2).
 
 ## Decision log
 - 2026-12-05 Level 1 states the room's height (one view gives direction only). The block is 30 m
@@ -90,8 +98,10 @@ by simulation so each is solvable, fair and teaches its one idea.
   on the level's seed over its first 6 days; with it on, nothing. A 3D spot is not produced by the
   lean, so "same place from two viewpoints" and the spot gate are what separate a room from the
   weather, and the lesson says that chance blips are normal (8 to 22 % of empty radiographs).
-- 2026-12-05 Level 6 hides a stope (5 x 3.5 x 7 m, long side across the tunnel so two spots along it
-  can cross) and an ore lens; small telescopes only. At 6 x 5 x 9 m it took two days.
+- 2026-12-05 Level 6 hides a stope (4 x 3.5 x 7 m, long side across the tunnel so two spots along it
+  can cross) and an ore lens; small telescopes only. At 6 x 5 x 9 m it took two days; with the
+  stricter 3D gate 5 x 3.5 x 7 m took two days again (par would have been 6) and 4 x 3 x 6 m took 8
+  to 256, so 4 x 3.5 x 7 m (4, 4, 2 and 8 days on four seeds) was taken.
 - 2026-12-05 Level 7: the cone is smaller (30 m radius at the foot, 24 m high) with a 4 m radius
   pipe, open 10 to 18 m and plugged 0 to 10 m; at 40 m radius the plug took 16 to 32 days with
   large telescopes. The plug is 5 to 9 times weaker than the open top in the test value, so a hasty
@@ -100,7 +110,11 @@ by simulation so each is solvable, fair and teaches its one idea.
   2.5 m. With a 1.8 m cask and a 3 x 2 x 3 m stack the 3D picture offered the stack. Now the cask is
   offered from every pair of duct pads that sees it; the stack is 5 to 8 times weaker in the test
   value from the pair that covers all four bays. A pair that cannot see bay 3 (`duct-1`, `duct-5`)
-  can only find the stack: that is the trap.
+  can only find the stack: that is the trap. With the stricter 3D gate only `duct-3` + `duct-4`
+  (under the wall west of bay 3 and under bay 3: opposite sides of the cask) put both telescopes
+  on the cask; with `duct-2` + `duct-4`, which scans all four bays, one telescope sees it and no 3D
+  spot is offered, so the radiographs and the height in the hint do the work. The briefing and the
+  last hint say this in words, and the duct pad labels now name the bay each lies under.
 - 2026-12-05 Sideways pads stand 1 m off the ground (engine rule): every `ground` pad of the
   block, pyramid, cone, mine and vault was raised from 0.2 or 0.3 m to 1 m, and a test keeps it so.
 - 2026-12-05 The test block and its trench stand on the ground (nothing is modelled below y = 0);

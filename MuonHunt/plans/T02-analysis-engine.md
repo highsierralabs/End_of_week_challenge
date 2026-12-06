@@ -47,8 +47,8 @@ architecture.md sections 3.3, 3.5, 3.6 and 4, and the `Engine` contract
 - 2026-12-05 Written: src/analysis (expectation, significance, peaks and triangulation, hypothesis,
   system, sirt, reconstruct), src/engine (local, serve, worker, client) and their tests.
   `npm run check:task -- T02` passes (43 tests; T01 44).
-- Measured, 3 large detectors, pyramid-like model with 3 rooms: configure and place 85 ms (aim
-  1 s), 100 days of exposure 54 ms (aim 0.5 s), reconstruct 363 ms on 36,000 voxels (aim 2 s),
+- Measured, 3 large detectors, pyramid-like model with 3 rooms: configure and place 90 ms (aim
+  1 s), 100 days of exposure 54 ms (aim 0.5 s), reconstruct 240 ms on 27,000 voxels (aim 2 s),
   hypothesis 4 ms. The eight campaign levels (run once through the engine with their own pads):
   reconstruct 110 to 360 ms, no non-finite value anywhere.
 - Recovery (two viewpoints, 8 to 10 m ball): sight lines cross 0.7 to 1.1 m from the center, the
@@ -79,24 +79,80 @@ architecture.md sections 3.3, 3.5, 3.6 and 4, and the `Engine` contract
   `muons` counts the detectors now placed. `reset()` returns both to zero.
 - The weather record starts at day `hash(seed, 'weather') mod N` and wraps. Barometer on: the
   expectation carries the weather factor of each day; off: not. The counts always carry it.
-- 3D picture: the step is weighted least squares in its separable form (no division of a residual
-  by the line's length in the box: that put noise in the box corners), damping 0.3, smoothing
-  0.1 per iteration, 40 iterations, bounds from the model (a voxel can be emptied of its matter,
-  or filled with at most the densest material of the contract), voxels with no matter of the
-  model held at zero. The thickness the counts imply and the thickness expected are both read from
-  the flux table, so counts as expected give exactly zero. Bins with fewer than 10 expected
-  counts, or thinner than 1.2 x the threshold opacity, do not enter, except a thin bin whose
-  counts fall 3 sigma short (something dense behind thin stone).
-- The spot: up to 6 well separated local maxima per sign, each refined to the center of its
-  cluster; the one the counts prefer most (hypothesis test, balls of 1, 2, 3 voxels) is offered if
-  it reaches SIGNAL_SIGMA + 1 (`SPOT_SIGMA`; chosen from the measurement above). Plain "largest
-  voxel" was worse with few viewpoints and drifted to poorly seen voxels. `coverage` is 1 from the
-  98th percentile of the information up, so a voxel beside a detector does not dwarf the rest.
+- 3D picture (rewritten 2026-12-05, after the app showed level 1 as an empty box):
+  * Rows. A bin's lines are weighted by their own d(rate)/d(opacity), which is zero for a line
+    through less than the cutoff opacity (498 g/cm^2): such a line cannot show a change, however
+    many muons it carries. The row is scaled to be the first-order change of the thickness read
+    back from the bin's total, so counts as expected give exactly zero. (The first form weighted
+    by the muons of each line and gave 96.7 % of a bin's weight to a metre of concrete that no
+    count can feel.) A bin whose lines are all under the cutoff enters only with a 3 sigma
+    shortfall of counts, weighted by muons (something dense behind thin stone). The thickness of
+    a bin is read from the samples above the horizon (their summed flux at their mean cosine), not
+    from the centre of the bin.
+  * Low counts. Below 100 expected muons the thickness change of a row is held to what the
+    Poisson deviance of its counts allows: the ratio of counts to expected has a long tail on the
+    thick side (a 3 sigma shortfall read as 7 sigma and made a false dense blob).
+  * Voxels. Every line is walked through the whole analysis box, clipped to its real edge (not
+    the rounded-up grid), so a dense body in open air is reachable. The bounds come from the mean
+    density of the model over each voxel, found by integrating every vertical material segment
+    over every voxel (no sampling: a 0.1 m layer is not missed): matter can be emptied to air, any
+    voxel can be filled with up to the densest material of the contract, open space cannot be
+    emptier than it is.
+  * Solver. The step is weighted least squares in its separable form (no division of a residual
+    by the line's length in the box, which overrates lines that clip a corner); damping 0.3 of the
+    mean voxel weight, smoothing 0.1 per iteration, 30 iterations. A ridge and a depth-weighted
+    prior were measured and dropped: with the new rows a one-viewpoint streak is already flat.
+  * What is drawn. The estimate of a voxel is shown only to the degree that the counts, looked at
+    for that voxel alone (sum of w L dX over the root of the sum of w L^2), differ from no change
+    in the same direction: nothing below 4.5 sigma, in full from 6.5 sigma. Connected groups of
+    fewer than 6 voxels are dropped. Empty-site runs (12 per setup, 14 setups): no voxel at all in
+    most, at most a few specks in 1 or 2 runs of 12, never a spot. Without the gate the same runs
+    showed up to 400 voxels and 2.7 g/cm^3.
+  * Coverage is 1 for voxels seen at least as well as the median voxel in use and falls with the
+    root of the information below that (the best seen voxel is always one beside a detector).
+- The spot (rewritten): up to 6 well separated local maxima per sign, each refined to the centre
+  of its cluster; the one the counts prefer most (hypothesis test, balls of 1, 2, 3 voxels) is the
+  spot, and its centre is the best of cluster centre, core and peak voxel by that test. It is
+  offered if it reaches SIGNAL_SIGMA + 1 (`SPOT_SIGMA`) AND is a place: at least two detectors each
+  see it alone at half of SIGNAL_SIGMA (`SEEN_SIGMA`) from directions at least 8 degrees apart
+  (`MIN_PARALLAX_DEG`). One telescope, or one that sees it with another that does not, gives a
+  direction and the picture shows the streak; no spot. (A shape test, "length over width", was tried
+  first: one-viewpoint streaks measured 6 to 9, two-viewpoint blobs 3.5 to 5.8, too close to build
+  a rule on.)
 - Honest limits (also in code comments): one viewpoint gives a direction and a streak, not a
   distance; the picture is blurred and its density values are smaller than the true difference
-  (a limestone void of 2.2 g/cm^3 comes out at 0.6 to 0.7); a spot is a place to claim, not a
-  size. `ReconResult.densePeak` is one spot: with two dense bodies it is the stronger.
+  (a limestone void of 2.2 g/cm^3 comes out at 0.2 to 0.3 along a long streak and 0.6 to 0.8 where
+  two views cross); a spot is a place to claim, not a size. `ReconResult.densePeak` is one spot:
+  with two dense bodies it is the stronger.
 - The engine returns copies of its arrays in every state, so callers may keep or change them.
 - `createWorkerEngine(spawn?)` takes an optional worker factory so tests can stand in a fake; the
   worker file is the literal `new Worker(new URL('./worker.ts', import.meta.url), { type:
   'module' })` Vite looks for.
+- 2026-12-05 Level 1 defect from the app (an empty box after "Build 3D picture") and an independent
+  review, both fixed in src/analysis and src/engine; tests/engine/levels.test.ts runs the real
+  levels (1, 3, 4, 5, 6, 7, 8 and three daily dates) and looks at what the scene would draw.
+  Cause on level 1: the picture's strongest voxels were noise. 992 rows, but a patch of bins at
+  large angles with 10 to 30 muons each and sigmas of 1000 g/cm^2 clipped a corner of the box for
+  1 to 20 cm each, and the solver let the voxels they alone see take up to 2.5 g/cm^3 while the
+  true streak was 0.3: the scene normalizes by the strongest voxel and showed the frame. Measured
+  before and after, same harness, 46 level and day cases: the strongest voxel is on the target or
+  its line of sight in 31 of 41 two-viewpoint cases before, 39 of 39 non-empty after (2 pictures
+  are empty by design: a telescope that sees nothing); the share of visible voxels on the target
+  or its line of sight 63 % to 92 %; the share in the 2-voxel edge shell 26 % to 15 %.
+- From the review, in src/analysis and src/engine (tests in tests/analysis/regressions.test.ts,
+  system.test.ts and tests/engine/regressions.test.ts): rows weighted by d(rate)/d(opacity); a
+  dense body in open air is reached; the hypothesis test gives the candidate each counted day with
+  its own pressure shift and sensitivity (`DetectorData.shifts`); a bin that counted muons with
+  its centre below the horizon has a thickness (`visibleAcceptance`, `cosVisible`); mean density
+  per voxel is integrated, not sampled; duplicate detector ids are refused before anything
+  changes; an exposure whose callback starts another no longer takes the new one's claim on
+  `running`; the worker client rejects and cancels a request whose progress callback throws,
+  handles `messageerror`, and `dispose()` terminates after an `error`; the last partial voxel is
+  clipped at the real box edge; `poissonLogRatio` has the zero-rate cases (one-sided zeros are
+  plus or minus infinity, no counts under a zero reference cost the candidate's mean); a map of
+  zeros has no peak; `signedDeviance` far from equality uses logarithms (and no negative zero);
+  `triangulate` accepts lines that meet exactly at a detector.
+- Answered, not changed: the significance map is the Poisson deviance (architecture 4 says
+  Pearson; the orchestrator corrects the text). The per-bin counts in an image are single
+  precision (the contract's type) and hold whole numbers only to 2^24 = 16.7 million: the exact
+  total is `DetectorImage.total`, a double, and the comment where it is computed says so.

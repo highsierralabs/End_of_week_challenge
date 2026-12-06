@@ -199,7 +199,7 @@ const lostStope: LevelDef = {
   ],
   lesson: 'The sign tells a cavity from a body of ore: more muons than expected means less rock in the way, fewer means denser rock.',
   secrets: [
-    box('lost-stope', [14, 20, 7], [5, 3.5, 7], 'air', 'lost stope'),
+    box('lost-stope', [14, 20, 7], [4, 3.5, 7], 'air', 'lost stope'),
     { id: 'ore-lens', shape: { kind: 'ellipsoid', center: [28, 19, -9], radii: [5.5, 3.5, 5] }, material: 'ore', label: 'ore lens' },
   ],
   pads: ['mouth', 'junction', 'crosscut', 'face'],
@@ -261,7 +261,7 @@ const sealedVault: LevelDef = {
   siteId: 'vault',
   briefing: [
     'A concrete store has four sealed bays. Inspectors need to know whether one of them holds something very dense, such as a lead-shielded cask, without opening anything. Muon imaging has been studied as a way to check sealed containers.',
-    'A service duct runs under the bays. You have two telescopes and may move them. A moved telescope starts counting again from zero.',
+    'A service duct runs under the bays. You have two telescopes and may move them. A moved telescope starts counting again from zero. A telescope sees only what is within about one bay-width of it, and to place something in 3D, two telescopes must both see it.',
     'The cask may not be the only heavy thing stored here, so do not stop at the first magenta patch.',
   ],
   goal: 'Mark the dense cask.',
@@ -270,6 +270,7 @@ const sealedVault: LevelDef = {
     'A telescope sees only the bays near it. Two telescopes in the duct can between them cover all four bays.',
     'Casks stand on the floor of a bay, so their middle is about 4.5 m above the duct floor. Lead stops far more muons than a stack of concrete, so the deeper patch is the cask.',
     'The cask is in the third bay from the west, toward the south wall.',
+    'To place it in 3D, put one telescope in the duct under the wall west of that bay and the other under the bay itself: they see the cask from opposite sides, and their lines cross at it.',
   ],
   lesson: 'Muons can look inside a closed structure. Dense material casts a shadow, and how deep the shadow is says how much material is in the way.',
   secrets: [

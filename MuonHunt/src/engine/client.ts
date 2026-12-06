@@ -16,6 +16,13 @@ export function createWorkerEngine(
   const pending = new Map<number, Pending>();
   let nextId = 1;
   let dead: Error | null = null;
+  let terminated = false;
+
+  const terminate = (): void => {
+    if (terminated) return;
+    terminated = true;
+    worker.terminate();
+  };
 
   const fail = (error: Error): void => {
     dead = error;
@@ -28,7 +35,15 @@ export function createWorkerEngine(
     const p = pending.get(reply.id);
     if (!p) return;
     if (reply.type === 'progress') {
-      p.progress?.(reply.state);
+      try {
+        p.progress?.(reply.state);
+      } catch (error) {
+        // The caller's callback failed: its request fails with that error, and the worker is told
+        // to stop counting for it (later replies of this request find nothing waiting).
+        pending.delete(reply.id);
+        p.reject(error instanceof Error ? error : new Error(String(error)));
+        if (!dead) worker.postMessage({ id: nextId++, method: 'stop', args: [] });
+      }
       return;
     }
     pending.delete(reply.id);
@@ -36,6 +51,8 @@ export function createWorkerEngine(
     else p.reject(new Error(reply.message));
   };
   worker.onerror = (event: ErrorEvent) => fail(new Error(`engine worker failed: ${event.message || 'could not start'}`));
+  // a reply that arrived but could not be read back (it did not clone): nothing can be trusted now
+  worker.onmessageerror = () => fail(new Error('engine worker sent a message that could not be read'));
 
   function call<T>(method: EngineMethod, args: unknown[], progress?: (state: ExposureState) => void): Promise<T> {
     if (dead) return Promise.reject(dead);
@@ -66,9 +83,9 @@ export function createWorkerEngine(
     reconstruct: () => call<ReconResult>('reconstruct', []),
     reset: () => call<ExposureState>('reset', []),
     dispose() {
-      if (dead) return;
-      worker.terminate();
-      fail(new Error('engine disposed'));
+      // after an error too: a failed worker may still be running
+      terminate();
+      if (!dead) fail(new Error('engine disposed'));
     },
   };
 }

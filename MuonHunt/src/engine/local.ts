@@ -18,7 +18,7 @@ import {
   type DetectorImage, type Engine, type EngineConfig, type ExposeOptions, type ExposureState, type Peak, type Placement,
 } from '../contracts';
 import {
-  HORIZON_COS, createFluxTable, createRng, equivalentAltitudeShiftM, hashSeed, poisson, pressureAnomalies,
+  createFluxTable, createRng, equivalentAltitudeShiftM, hashSeed, poisson, pressureAnomalies,
   type FluxTable,
 } from '../physics';
 
@@ -43,6 +43,8 @@ interface Station {
   corrected: Float64Array;
   /** the same without the weather */
   plain: Float64Array;
+  /** the altitude shift (m) that each day counted put on the rates, in order */
+  shifts: number[];
 }
 
 interface Experiment {
@@ -89,6 +91,7 @@ export function createLocalEngine(): Engine {
       counts: new Float64Array(bins),
       corrected: new Float64Array(bins),
       plain: new Float64Array(bins),
+      shifts: [],
     };
   }
 
@@ -111,6 +114,7 @@ export function createLocalEngine(): Engine {
         }
       }
       station.days++;
+      station.shifts.push(shift);
     }
     day++;
     detectorDays += stations.length;
@@ -126,12 +130,13 @@ export function createLocalEngine(): Engine {
     const opacity = new Float32Array(size);
     const impliedOpacity = new Float32Array(size);
     for (let i = 0; i < size; i++) {
-      const cos = geom.cosCentre[i]!;
-      const above = cos > HORIZON_COS;
-      opacity[i] = above ? reference.opacity[i]! : NaN;
-      impliedOpacity[i] = above && counts[i]! >= MIN_COUNTS_FOR_THICKNESS && expected[i]! > 0
+      // A bin shows a thickness if any of its samples is above the horizon, however low its
+      // centre: those samples are what counted. The thickness is read from their summed flux.
+      const seen = geom.visibleAcceptance[i]! > 0;
+      opacity[i] = seen ? reference.opacity[i]! : NaN;
+      impliedOpacity[i] = seen && counts[i]! >= MIN_COUNTS_FOR_THICKNESS && expected[i]! > 0
         // the intensity the counts imply: the known one, scaled by counted over expected
-        ? x.table.opacityFor(cos, (reference.rate[i]! / (geom.acceptance[i]! * DAY_S)) * (counts[i]! / expected[i]!))
+        ? x.table.opacityFor(geom.cosVisible[i]!, (reference.rate[i]! / (geom.visibleAcceptance[i]! * DAY_S)) * (counts[i]! / expected[i]!))
         : NaN;
     }
     return {
@@ -140,6 +145,10 @@ export function createLocalEngine(): Engine {
         bins: geom.bins,
         uMax: geom.uMax,
         days: station.days,
+        // The exact total, in a double. The per-bin counts below are single precision (the
+        // contract's type), which holds whole numbers only up to 2^24 = 16.7 million per bin: over
+        // a year of the thinnest rock a bin can pass that, and the bins then add to a little less
+        // or more than this total.
         total: station.total,
         counts: Float32Array.from(counts),
         expected: Float32Array.from(expected),
@@ -167,7 +176,14 @@ export function createLocalEngine(): Engine {
   function data(): DetectorData[] {
     return stations
       .filter((s) => s.days > 0)
-      .map((s) => ({ geom: s.geom, reference: s.reference, counts: s.counts, expected: expectedOf(s) }));
+      .map((s) => ({
+        geom: s.geom,
+        reference: s.reference,
+        counts: s.counts,
+        expected: expectedOf(s),
+        // the expectation carries the weather of the days counted only with the barometer on
+        ...(barometer ? { shifts: s.shifts } : { days: s.days }),
+      }));
   }
 
   /** Finish a running exposure where it stands. */
@@ -195,6 +211,13 @@ export function createLocalEngine(): Engine {
 
     async setPlacements(placements) {
       const x = current();
+      const ids = new Set<string>();
+      for (const p of placements) {
+        // Ids name the detectors, and the draws of a detector come from its id: two with one id
+        // would count the same muons twice. Refused before anything changes.
+        if (ids.has(p.id)) throw new Error(`two detectors have the id "${p.id}"`);
+        ids.add(p.id);
+      }
       halt();
       const before = new Map(stations.map((s) => [s.key, s]));
       stations = placements.map((p) => {
@@ -217,9 +240,11 @@ export function createLocalEngine(): Engine {
       return new Promise<ExposureState>((resolve, reject) => {
         let done = 0;
         let timer: ReturnType<typeof setTimeout> | undefined;
+        // `running` says which exposure owns the engine; an exposure that was ended by another
+        // (a callback of it started a new one) must leave that one's claim alone.
         const end = (): void => {
           clearTimeout(timer);
-          running = null;
+          if (running === finish) running = null;
         };
         const finish = (): void => {
           end();
@@ -287,6 +312,7 @@ export function createLocalEngine(): Engine {
         s.counts.fill(0);
         s.corrected.fill(0);
         s.plain.fill(0);
+        s.shifts = [];
       }
       return snapshot();
     },

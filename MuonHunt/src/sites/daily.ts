@@ -59,7 +59,7 @@ export function dailyLevel(isoDate: string): LevelDef {
     pads: ['queen', 'gallery', 'king'],
     maxDetectors: 3,
     sizes: ['standard'],
-    parDetectorDays: 24,
+    parDetectorDays: 12,
     weather: false,
     barometer: { toggle: false, offByDefault: false },
     meter: 'after',

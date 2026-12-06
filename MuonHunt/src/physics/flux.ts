@@ -17,14 +17,25 @@ const N_OPACITY = 161;
 
 export interface FluxTable {
   readonly altitudeM: number;
-  /** muons m^-2 s^-1 sr^-1; zero at or below the horizon (cosZenith <= 0.02) */
+  /**
+   * muons m^-2 s^-1 sr^-1; zero at or below the horizon (cosZenith <= 0.02). The cutoff is a
+   * choice, not the spectrum: Reyna's formula still gives about 0.035 m^-2 s^-1 sr^-1 at 1.15
+   * degrees above the horizon, but there it is an extrapolation far outside its fit and the paths
+   * are a thousand kilometers of air; nothing is counted there.
+   */
   flux(cosZenith: number, opacity: number): number;
+  /**
+   * d ln F / d opacity, per g/cm^2 (zero or negative): how fast the flux falls as the rock gets
+   * thicker. Zero at and below MIN_DETECTABLE_OPACITY, where the count does not depend on the
+   * thickness, and zero beyond the last node of the table.
+   */
+  dLnFluxDOpacity(cosZenith: number, opacity: number): number;
   /** d ln F / d altitude, per m: how the intensity changes with height above the detector site */
   dLnFluxDh(cosZenith: number, opacity: number): number;
   /**
    * The opacity that gives this flux. Never below MIN_DETECTABLE_OPACITY (a flux at or above the
-   * unshielded one returns it: "this thick or thinner"), never above MAX_TABLE_OPACITY; NaN at or
-   * below the horizon.
+   * unshielded one returns it: "this thick or thinner"), never above MAX_TABLE_OPACITY (a flux
+   * below the last node returns it: "at least this thick"); NaN at or below the horizon.
    */
   opacityFor(cosZenith: number, flux: number): number;
 }
@@ -47,7 +58,8 @@ function simpson(a: number, b: number, n: number, cosZenith: number, altitudeM: 
  * reference the table is tested against, and what the validation page can show.
  */
 export function integralIntensity(minP: number, cosZenith: number, altitudeM = 0, steps = 600): number {
-  if (!(cosZenith > 0)) return 0;
+  // nothing above the top of the integral (negligible there) is counted
+  if (!(cosZenith > 0) || !(minP < TOP_MOMENTUM)) return 0;
   const out: [number, number] = [0, 0];
   simpson(Math.log(minP), Math.log(TOP_MOMENTUM), steps, cosZenith, altitudeM, out);
   return out[0];
@@ -131,6 +143,15 @@ export function createFluxTable(altitudeM: number): FluxTable {
       locateCos(cosZenith);
       locateOpacity(opacity);
       return bilinear(slope);
+    },
+    dLnFluxDOpacity(cosZenith, opacity) {
+      if (!(cosZenith > HORIZON_COS) || !(opacity > MIN_DETECTABLE_OPACITY) || !(opacity < MAX_TABLE_OPACITY)) return 0;
+      locateCos(cosZenith);
+      locateOpacity(opacity);
+      const a = ic * N_OPACITY + ix;
+      const b = a + N_OPACITY;
+      const perLog = ((1 - fc) * (lnF[a + 1]! - lnF[a]!) + fc * (lnF[b + 1]! - lnF[b]!)) / dx;
+      return perLog / opacity;
     },
     opacityFor(cosZenith, flux) {
       if (!(cosZenith > HORIZON_COS)) return NaN;

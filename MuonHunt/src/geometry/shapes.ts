@@ -5,6 +5,10 @@ import { add, cross, dot, length, scale, sub } from './vec';
 
 /** Intervals shorter than this (m) are treated as a miss: grazing rays carry no material. */
 const EPS = 1e-9;
+/** A ray parallel to a face and closer to it than this (m) counts as lying in it. */
+const PARALLEL_GAP = 1e-9;
+/** Below this a quadratic's leading term is zero for practical purposes (rays are unit vectors). */
+const FLAT = 1e-30;
 
 export interface Bounds { min: Vec3; max: Vec3 }
 
@@ -32,9 +36,13 @@ export function boxAxes(box: BoxShape): { x: Vec3; y: Vec3; z: Vec3 } {
 let lo = 0;
 let hi = 0;
 
-/** Keep the part of [lo, hi] where `value + t * slope <= 0`. False when nothing is left. */
+/**
+ * Keep the part of [lo, hi] where `value + t * slope <= 0`. False when nothing is left.
+ * A ray parallel to the plane is in only if it is strictly on the inside: one lying in a face of
+ * the solid touches it and crosses no material.
+ */
 function clip(value: number, slope: number): boolean {
-  if (Math.abs(slope) < 1e-14) return value <= 0;
+  if (Math.abs(slope) < 1e-14) return value < -PARALLEL_GAP;
   const t = -value / slope;
   if (slope > 0) {
     if (t < hi) hi = t;
@@ -44,7 +52,7 @@ function clip(value: number, slope: number): boolean {
 
 /** Keep the part of [lo, hi] where `A t^2 + B t + C <= 0` with A > 0 (or A about 0). */
 function clipQuadratic(A: number, B: number, C: number): boolean {
-  if (A < 1e-14) return clip(C, B);
+  if (A < FLAT) return clip(C, B);
   const disc = B * B - 4 * A * C;
   if (disc <= 0) return false;
   const q = -0.5 * (B + (B >= 0 ? 1 : -1) * Math.sqrt(disc));
@@ -109,15 +117,15 @@ function clipFrustum(o: Vec3, d: Vec3, s: FrustumShape): boolean {
   const A = d[0] * d[0] + d[2] * d[2] - k * k * d[1] * d[1];
   const B = 2 * (x * d[0] + z * d[2] - r0 * k * d[1]);
   const C = x * x + z * z - r0 * r0;
-  if (A > 1e-12) return clipQuadratic(A, B, C);
-  if (A > -1e-12) return clip(C, B);
+  if (A > FLAT) return clipQuadratic(A, B, C);
+  if (A > -FLAT) return clip(C, B);
   // The ray is steeper than the side of the cone: it is inside outside the two roots. Only one
   // of the two pieces can lie between the end caps (the other belongs to the mirrored cone).
   const disc = B * B - 4 * A * C;
   if (disc <= 0) return true;
-  const root = Math.sqrt(disc);
-  let r1 = (-B - root) / (2 * A);
-  let r2 = (-B + root) / (2 * A);
+  const q = -0.5 * (B + (B >= 0 ? 1 : -1) * Math.sqrt(disc));
+  let r1 = q / A;
+  let r2 = q !== 0 ? C / q : r1;
   if (r1 > r2) {
     const tmp = r1;
     r1 = r2;

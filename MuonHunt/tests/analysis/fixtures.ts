@@ -76,3 +76,15 @@ export const pipe: Body[] = [
 /** Looking at the cone from the east and from the south, tilted up. */
 export const fromEast = telescope('east', [46, 0.3, 0], { azimuthDeg: 180, tiltDeg: 68 });
 export const fromSouth = telescope('south', [0, 0.3, 46], { azimuthDeg: 270, tiltDeg: 68 });
+
+/** A limestone slab with open ground beside it; the analysis box takes in both. */
+export const yardSite: SiteDef = {
+  id: 'block',
+  name: 'Test yard',
+  blurb: 'A test model.',
+  altitudeM: 0,
+  known: [{ id: 'slab', material: 'limestone', shape: { kind: 'box', center: [-12.5, 8, 0], size: [15, 16, 30] } }],
+  pads: [],
+  analysis: { min: [-10, 0, -10], max: [10, 12, 10], voxelM: 1 },
+  view: { target: [0, 6, 0], distance: 60, azimuthDeg: 45, elevationDeg: 20 },
+};

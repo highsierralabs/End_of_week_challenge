@@ -2,6 +2,7 @@
 // browser by the modules the game uses. The deterministic rows are computed in a few milliseconds;
 // the two experiments (a hidden void, and nothing hidden) run through the engine in background
 // workers and fill their tables as each seed finishes, so the page stays responsive.
+import { MIN_PARALLAX_DEG, SEEN_SIGMA, SPOT_SIGMA } from '../analysis';
 import type { Engine } from '../contracts';
 import { createWorkerEngine } from '../engine/client';
 import { createLocalEngine } from '../engine/local';
@@ -135,14 +136,19 @@ function recoverySection(): void {
   function render(): void {
     const sums = ([1, 2, 3] as const).map((k) => summarizeRecovery(results[k]));
     const table = dataTable(
-      `Where the 3D spot lands: distance from the true center of a ball of air of radius ${VOID_RADIUS_M} m, ${DAYS} days per telescope`,
+      `What the 3D picture shows of a ball of air of radius ${VOID_RADIUS_M} m: a spot, and its distance from the true center, or no spot (${DAYS} days per telescope)`,
       [
         { header: 'Viewpoints', cell: (s: ReturnType<typeof summarizeRecovery>) => `${s.viewpoints} viewpoint${s.viewpoints > 1 ? 's' : ''}` },
-        { header: 'Seeds run', numeric: true, cell: (s) => `${s.runs}` },
         { header: 'Spot offered', numeric: true, cell: (s) => (s.runs ? `${s.withSpot} of ${s.runs}` : '…') },
-        { header: 'Median distance', numeric: true, cell: (s) => meters(s.medianM) },
-        { header: 'Worst', numeric: true, cell: (s) => meters(s.worstM) },
-        { header: `Within ${VOID_RADIUS_M} m (inside the ball)`, numeric: true, cell: (s) => (s.runs ? `${s.inside} of ${s.runs}` : '…') },
+        {
+          header: 'What the picture shows',
+          cell: (s) => (!s.runs ? '…' : s.withSpot === 0
+            ? `no spot offered: a streak along the line of sight, ${meters(s.streakLengthMedianM)} long, its strongest voxel ${meters(s.streakOffsetMedianM)} off the line (medians)`
+            : 'a spot'),
+        },
+        { header: 'Median distance of the spot', numeric: true, cell: (s) => (s.withSpot ? meters(s.medianM) : '—') },
+        { header: 'Worst', numeric: true, cell: (s) => (s.withSpot ? meters(s.worstM) : '—') },
+        { header: `Within ${VOID_RADIUS_M} m (inside the ball)`, numeric: true, cell: (s) => (s.withSpot ? `${s.inside} of ${s.runs}` : '—') },
         { header: 'Sight lines cross: median miss', numeric: true, cell: (s) => (s.viewpoints < 2 ? 'cannot cross' : s.withCrossing ? meters(s.crossingMedianM) : '…') },
       ],
       sums.map((s, i) => ({ ...s, viewpoints: i + 1 })),
@@ -154,10 +160,12 @@ function recoverySection(): void {
     const rows = Array.from({ length: seeds }, (_, i) => i + 1);
     const cell = (k: 1 | 2 | 3, seed: number): string => {
       const r = results[k].find((x) => x.seed === seed);
-      return r ? (r.spotM === null ? 'no spot' : meters(r.spotM)) : '…';
+      if (!r) return '…';
+      if (r.spotM !== null) return meters(r.spotM);
+      return r.streakLengthM === null || r.streakOffsetM === null ? 'no spot' : `no spot (streak ${meters(r.streakLengthM)}, ${meters(r.streakOffsetM)} off)`;
     };
     detailHost.replaceChildren(dataDetails('Every seed', dataTable(
-      'Distance of the 3D spot from the true center, by seed',
+      'Distance of the 3D spot from the true center, or what the picture shows instead, by seed',
       [
         { header: 'Seed', cell: (seed: number) => `${seed}` },
         { header: '1 viewpoint', numeric: true, cell: (seed) => cell(1, seed) },
@@ -167,13 +175,13 @@ function recoverySection(): void {
       rows,
     )));
 
-    if (sums.every((s) => s.withSpot > 0)) {
-      const [one, two, three] = sums as [typeof sums[0], typeof sums[0], typeof sums[0]];
+    const [one, two, three] = sums as [typeof sums[0], typeof sums[0], typeof sums[0]];
+    if (one.runs > 0 && two.withSpot > 0 && three.withSpot > 0) {
       const text = [
-        `Median distance of the spot from the true center: ${meters(one.medianM)} with one viewpoint, ${meters(two.medianM)} with two, ${meters(three.medianM)} with three (the ball's radius is ${VOID_RADIUS_M} m). `,
-        one.medianM > VOID_RADIUS_M
-          ? 'One viewpoint gives a direction and no distance, so its spot can land anywhere along the line of sight: it misses the ball by more than the ball is wide. '
-          : 'One viewpoint gives a direction and no distance, so its spot can land anywhere along the line of sight. ',
+        one.withSpot === 0
+          ? `With one viewpoint no spot is offered in ${one.runs} runs. The picture is a streak along the line of sight to the ball, about ${meters(one.streakLengthMedianM)} long (the voxels above half the strongest, median over runs), and its strongest voxel is ${meters(one.streakOffsetMedianM)} from that line: it shows the direction of the ball and not how far away it is. `
+          : `With one viewpoint a spot was offered in ${one.withSpot} of ${one.runs} runs, at a median ${meters(one.medianM)} from the center. `,
+        `The spot is ${meters(two.medianM)} from the true center with two viewpoints and ${meters(three.medianM)} with three, medians (the ball's radius is ${VOID_RADIUS_M} m). `,
         two.worstM <= VOID_RADIUS_M && three.worstM <= VOID_RADIUS_M
           ? 'With two or three viewpoints every spot so far lands inside the ball. '
           : 'With two or three viewpoints some spots land outside the ball. ',
@@ -246,7 +254,7 @@ function nullSection(): void {
       stat('Seeds run', `${s.runs}`, `3 telescopes, ${DAYS} days each, nothing hidden`),
       stat('Radiograph blip, 4 sigma or more', s.runs ? `${s.withBlip} of ${s.runs}` : '…',
         s.runs ? `${pct(s.withBlip / s.runs)}; 95 % interval ${pct(s.blipRate.low)} to ${pct(s.blipRate.high)}` : undefined),
-      stat('3D spot, 5 sigma', s.runs ? `${s.withSpot} of ${s.runs}` : '…',
+      stat('3D spot offered', s.runs ? `${s.withSpot} of ${s.runs}` : '…',
         s.runs ? `${pct(s.withSpot / s.runs)}; 95 % interval ${pct(s.spotRate.low)} to ${pct(s.spotRate.high)}` : undefined),
       stat('Largest smoothed sigma in any bin', s.runs ? sig(s.worstSigma, 3) : '…', 'over all radiographs'),
     );
@@ -259,8 +267,7 @@ function nullSection(): void {
           : `The 3D picture offered a false spot in ${s.withSpot} of ${s.runs} runs (${pct(s.withSpot / s.runs)}).`,
       ),
       h('p', { class: 'note' },
-        'The 5 sigma needed for a spot was chosen during development from 1920 spot tests in eight setups, which gave 31 at 4 sigma and none at 5 (recorded in the project’s development notes, and not recomputed here). ',
-        'Chance could still reach 5 sigma now and then. This test only bounds how often.',
+        `The rule for offering a spot is the analysis code's: the counts must prefer it by ${SPOT_SIGMA} sigma, and at least two telescopes, ${MIN_PARALLAX_DEG} degrees or more apart, must each see it alone at ${SEEN_SIGMA} sigma. A single telescope never offers one. The 5 sigma is reached after searching for the best candidate, so this test is what says how often chance gets there; it can still happen now and then.`,
       ),
     );
   }

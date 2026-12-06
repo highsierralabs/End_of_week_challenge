@@ -4,6 +4,8 @@ import { directionFor, dot, sub } from '../geometry';
 import type { DetectorGeometry } from './expectation';
 
 export const MAX_PEAKS_PER_DETECTOR = 3;
+/** How far behind its detector a crossing may lie and still count as at it, m. */
+const BEHIND_M = 1e-6;
 
 /**
  * The strongest connected regions (neighbors in the 8 directions) of one sign at or beyond
@@ -21,7 +23,8 @@ export function findPeaks(
   const peaks: Peak[] = [];
   for (let start = 0; start < bins * bins; start++) {
     const value = sigma[start]!;
-    if (seen[start] || !(Math.abs(value) >= threshold)) continue;
+    // a region of zeros has no strength and no centre
+    if (seen[start] || value === 0 || !(Math.abs(value) >= threshold)) continue;
     const sign: 1 | -1 = value > 0 ? 1 : -1;
     const region = [start];
     seen[start] = 1;
@@ -34,7 +37,7 @@ export function findPeaks(
       for (let y = Math.max(0, iy - 1); y <= Math.min(bins - 1, iy + 1); y++) {
         for (let x = Math.max(0, ix - 1); x <= Math.min(bins - 1, ix + 1); x++) {
           const next = y * bins + x;
-          if (!seen[next] && sign * sigma[next]! >= threshold) {
+          if (!seen[next] && sign * sigma[next]! > 0 && sign * sigma[next]! >= threshold) {
             seen[next] = 1;
             region.push(next);
           }
@@ -90,8 +93,8 @@ export function distanceToSightLine(point: Vec3, line: Line): number {
 
 /**
  * Where two or more lines of sight come closest. Null for fewer than two lines, for lines that are
- * all but parallel, or when the nearest point lies behind a detector. Lines of one detector cannot
- * fix a distance; give lines from different places.
+ * all but parallel, or when the nearest point lies behind a detector (a point at a detector is not
+ * behind it). Lines of one detector cannot fix a distance; give lines from different places.
  */
 export function triangulate(lines: readonly Line[]): Crossing | null {
   if (lines.length < 2) return null;
@@ -119,7 +122,7 @@ export function triangulate(lines: readonly Line[]): Crossing | null {
     (c1 * b0 + (a0 * a8 - a2 * a6) * b1 + (a2 * a3 - a0 * a5) * b2) / det,
     (c2 * b0 + (a1 * a6 - a0 * a7) * b1 + (a0 * a4 - a1 * a3) * b2) / det,
   ];
-  if (lines.some((l) => dot(sub(point, l.origin), l.direction) <= 0)) return null;
+  if (lines.some((l) => dot(sub(point, l.origin), l.direction) < -BEHIND_M)) return null;
   const rms = Math.sqrt(lines.reduce((s, l) => s + distanceToSightLine(point, l) ** 2, 0) / lines.length);
   return { point, rmsM: rms };
 }

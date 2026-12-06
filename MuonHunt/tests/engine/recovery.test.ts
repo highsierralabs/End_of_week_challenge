@@ -5,7 +5,7 @@ import { SIGNAL_SIGMA, type Body, type Engine, type Placement, type ReconResult,
 import { distanceToSightLine, triangulate, voxelCentre } from '../../src/analysis';
 import { createLocalEngine } from '../../src/engine/local';
 import { distance, normalize, sub } from '../../src/geometry';
-import { coneSite, east, fromEast, fromSouth, hidden, north, pipe, pyramidSite, VOID_AT, VOID_RADIUS, west } from '../analysis/fixtures';
+import { coneSite, east, fromEast, fromSouth, hidden, north, pipe, pyramidSite, telescope, VOID_AT, VOID_RADIUS, west, yardSite } from '../analysis/fixtures';
 
 async function run(secrets: Body[], placements: Placement[], days: number, seed: number): Promise<Engine> {
   const engine = createLocalEngine();
@@ -103,7 +103,7 @@ describe('a hidden ball of air', () => {
     let across = 0;
     for (let j = 0; j < recon.delta.length; j++) {
       if (recon.delta[j]! < 0.5 * top) continue;
-      const rel = sub(voxelCentre({ min: recon.min, dims: recon.dims, voxelM: recon.voxelM, count: recon.delta.length }, j), [-12, 22, 0]);
+      const rel = sub(voxelCentre({ min: recon.min, dims: recon.dims, voxelM: recon.voxelM }, j), [-12, 22, 0]);
       const along = rel[0] * line[0] + rel[1] * line[1] + rel[2] * line[2];
       near = Math.min(near, along);
       far = Math.max(far, along);
@@ -124,6 +124,27 @@ describe('a hidden ball of air', () => {
     expect(recon.densePeak!.value).toBeLessThan(0);
     expect(distance(recon.densePeak!.center, VOID_AT)).toBeLessThan(6);
     expect((await engine.hypothesis({ center: VOID_AT, radiusM: 6, sign: 'dense' })).sigma).toBeGreaterThan(20);
+    engine.dispose();
+  });
+});
+
+describe('a dense body in open air, outside every body of the model', () => {
+  it('is in the picture, with coverage, and is the dense spot', async () => {
+    const ball: [number, number, number] = [3, 6, -1];
+    const engine = createLocalEngine();
+    await engine.configure({ site: yardSite, secrets: [hidden(ball, 1.5, 'ore')], seed: 3, weather: false, barometer: true });
+    await engine.setPlacements([telescope('a', [3, 0.3, -8], { size: 'large' }), telescope('b', [7, 0.3, 6], { size: 'large' })]);
+    await engine.expose(5);
+    expect((await engine.hypothesis({ center: ball, radiusM: 1.5, sign: 'dense' })).sigma).toBeGreaterThan(20);
+    const recon = await engine.reconstruct();
+    // the voxel the ball is in: x 13, y 6, z 9 of a 1 m grid from (-10, 0, -10)
+    const j = 13 + recon.dims[0] * (6 + recon.dims[1] * 9);
+    expect(recon.coverage[j]!).toBeGreaterThan(0.5);
+    expect(recon.delta[j]!).toBeLessThan(0);
+    expect(recon.densePeak).not.toBeNull();
+    expect(distance(recon.densePeak!.center, ball)).toBeLessThan(2);
+    expect(recon.densePeak!.value).toBeLessThan(0);
+    expect(recon.voidPeak).toBeNull();
     engine.dispose();
   });
 });
@@ -171,5 +192,5 @@ function strongestVoxel(recon: ReconResult): Vec3 {
   for (let j = 0; j < recon.delta.length; j++) {
     if (recon.coverage[j]! >= 0.02 && recon.delta[j]! > recon.delta[at]!) at = j;
   }
-  return voxelCentre({ min: recon.min, dims: recon.dims, voxelM: recon.voxelM, count: recon.delta.length }, at);
+  return voxelCentre({ min: recon.min, dims: recon.dims, voxelM: recon.voxelM }, at);
 }

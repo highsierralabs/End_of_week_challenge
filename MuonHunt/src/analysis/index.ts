@@ -6,4 +6,4 @@ export * from './peaks';
 export * from './reconstruct';
 export * from './significance';
 export { SIRT_DEFAULTS, type SirtOptions } from './sirt';
-export { voxelCentre, voxelGrid, type VoxelGrid } from './system';
+export { buildSystem, densityBounds, meanDensity, voxelCentre, voxelGrid, walkVoxels, type LinearSystem, type VoxelGrid } from './system';

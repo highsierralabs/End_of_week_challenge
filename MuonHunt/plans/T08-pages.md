@@ -49,12 +49,16 @@ Both pages load without errors from the production build; tests for any new math
   |tan| <= 1.3 (square), 5.81 for a cone, 5.03 for |tan| <= 1.0, 7.25 for the game's pyramid with its
   rooms, against 4.4 million (ratios 1.41, 1.32, 1.14, 1.65; all differ, all within a factor of 2);
   fraction reaching the film 1.56 % against "about 1 %" (agrees within a factor of 2).
-- Live in the page (worker engine, about 20 s for both on this machine): hidden ball of radius 5 m,
-  seeds 1 to 10: the 3D spot lands a median 9.4 m away with one viewpoint (worst 18.7, none inside
-  the ball), 2.2 m with two (worst 2.7, sight lines cross 0.8 m off), 1.5 m with three (worst 1.8).
-  Nothing hidden, 3 telescopes, 60 seeds: a 4 sigma radiograph blip in 14 (23 %, 95 % interval 14 to
-  35 %), a 5 sigma 3D spot in none (95 % upper bound 6.0 %), largest smoothed sigma 4.70. The "more
-  seeds" buttons narrow those bounds.
+- Live in the page (worker engine, about 20 s for both on this machine), rechecked 2026-12-05 against
+  the reconstruction that offers a spot only when two telescopes at least 8 degrees apart each see it
+  (`SPOT_SIGMA` 5, `SEEN_SIGMA` 2): hidden ball of radius 5 m, seeds 1 to 10: one viewpoint offers no
+  spot (0 of 10) and the picture is a streak along the line of sight, about 60 m long, its strongest
+  voxel about 2 m off the line; two viewpoints give a spot a median 2.3 m from the center (worst 2.7,
+  sight lines cross 0.8 m off), three a median 1.9 m (worst 2.3). Nothing hidden, 3 telescopes, 60
+  seeds: a 4 sigma radiograph blip in 14 (23 %, 95 % interval 14 to 35 %), a 3D spot in none (95 %
+  upper bound 6.0 %), largest smoothed sigma 4.70: the same as before the change. The "more seeds"
+  buttons narrow those bounds. The page no longer quotes the old development figure of 1920 spot
+  tests, which belonged to the previous rule.
 - Sky page: spectrum (log-log, with a switch to intensity x p^2.7 that shows the published error
   bars), the zenith dependence on a half circle (3, 10, 100 GeV/c, everything above 1 GeV/c, cos^2),
   survival against rock opacity with a second row in meters of limestone, the altitude factor with

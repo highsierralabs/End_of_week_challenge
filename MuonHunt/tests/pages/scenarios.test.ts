@@ -7,17 +7,20 @@ import {
 } from '../../src/pages/scenarios';
 
 const result = (patch: Partial<RunResult>): RunResult => ({
-  seed: 1, viewpoints: 3, hidden: true, blips: 0, maxSigma: 3.5, spot: false, spotM: null, crossingM: null, ...patch,
+  seed: 1, viewpoints: 3, hidden: true, blips: 0, maxSigma: 3.5, spot: false, spotM: null, crossingM: null,
+  streakLengthM: null, streakOffsetM: null, ...patch,
 });
 
 describe('summaries', () => {
   it('summarize recovery: counts spots, those inside the ball, medians and the worst miss', () => {
     const s = summarizeRecovery([
-      result({ seed: 1, spotM: 1, crossingM: 0.5 }),
-      result({ seed: 2, spotM: 3, crossingM: 0.9 }),
-      result({ seed: 3, spotM: 9 }),
+      result({ seed: 1, spotM: 1, crossingM: 0.5, streakLengthM: 30, streakOffsetM: 1 }),
+      result({ seed: 2, spotM: 3, crossingM: 0.9, streakLengthM: 50, streakOffsetM: 2 }),
+      result({ seed: 3, spotM: 9, streakLengthM: 40, streakOffsetM: 3 }),
       result({ seed: 4, spotM: null }),
     ]);
+    expect(s.streakLengthMedianM).toBe(40);
+    expect(s.streakOffsetMedianM).toBe(2);
     expect(s.runs).toBe(4);
     expect(s.withSpot).toBe(3);
     expect(s.inside).toBe(2);
@@ -48,16 +51,22 @@ describe('summaries', () => {
 });
 
 describe('runs through the engine', () => {
-  it('finds a hidden ball: one viewpoint misses its depth, two or three land inside it', async () => {
+  it('finds a hidden ball: one viewpoint offers no spot, only a streak on the line of sight; two or three land a spot inside it', async () => {
     const engine = createLocalEngine();
     const one = await runOnce(engine, { seed: 1, viewpoints: 1, hidden: true });
     const two = await runOnce(engine, { seed: 1, viewpoints: 2, hidden: true });
     const three = await runOnce(engine, { seed: 1, viewpoints: 3, hidden: true });
     engine.dispose();
-    console.log(`void spot misses, seed 1: 1 viewpoint ${one.spotM?.toFixed(1)} m, 2 ${two.spotM?.toFixed(1)} m (sight lines ${two.crossingM?.toFixed(1)} m), 3 ${three.spotM?.toFixed(1)} m`);
-    expect(one.crossingM).toBeNull(); // one viewpoint cannot cross lines
-    expect(one.spotM).not.toBeNull();
-    expect(one.spotM!).toBeGreaterThan(two.spotM!);
+    console.log(`seed 1: one viewpoint spot ${one.spot}, streak ${one.streakLengthM?.toFixed(0)} m long with its strongest voxel ${one.streakOffsetM?.toFixed(1)} m off the line of sight; two viewpoints spot ${two.spotM?.toFixed(1)} m (sight lines ${two.crossingM?.toFixed(1)} m); three ${three.spotM?.toFixed(1)} m`);
+    // one telescope gives a direction, never a place
+    expect(one.spot).toBe(false);
+    expect(one.spotM).toBeNull();
+    expect(one.crossingM).toBeNull();
+    expect(one.streakLengthM).not.toBeNull();
+    expect(one.streakLengthM!).toBeGreaterThan(4 * VOID_RADIUS_M); // a streak much longer than the ball is wide
+    expect(one.streakOffsetM!).toBeLessThan(VOID_RADIUS_M); // and it lies on the line of sight to the ball
+    expect(two.spotM).not.toBeNull();
+    expect(three.spotM).not.toBeNull();
     expect(two.spotM!).toBeLessThan(VOID_RADIUS_M);
     expect(three.spotM!).toBeLessThan(VOID_RADIUS_M);
     expect(two.crossingM!).toBeLessThan(VOID_RADIUS_M);

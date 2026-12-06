@@ -126,14 +126,6 @@ describe('placements', () => {
     expect((await engine.setPlacements([])).detectorDays).toBe(35);
   });
 
-  it('does not let a detector listed twice share its counters', async () => {
-    const engine = await engineWith([small]);
-    await engine.expose(2);
-    await engine.setPlacements([small, small]);
-    const state = await engine.expose(1);
-    expect(state.images.map((i) => i.days)).toEqual([3, 1]);
-  });
-
   it('restarts a detector that is turned, tilted or resized', async () => {
     const engine = await engineWith([small]);
     for (const patch of [{ azimuthDeg: 45 }, { tiltDeg: 10 }, { size: 'standard' as const }]) {

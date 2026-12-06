@@ -85,3 +85,17 @@ Physics:
 - Not verified, assumed: the Reyna formula below p cos(theta) = 1 GeV/c (shallow directions) and
   Hebbeker and Timmermans' altitude length above 1000 m or below 10 GeV/c are used as
   extrapolations; nothing here tests them against data.
+- 2026-12-05 After an independent review: a ray lying in a face of a solid (parallel to it, within
+  1 nm) is not in the material, so it adds no opacity; the quadratics of the cylinder and the
+  frustum keep their root for any nonzero transverse motion (a ray a hair off the axis of a
+  cylinder 2 micrometers across used to run to the far cap); `poisson` stops its inversion where
+  the terms fall below what a uniform number resolves (it ran to a cap of 200 for a draw of
+  1 - 2^-53), and from a mean of 1e9 up it is a rounded normal number (documented: the rejection
+  test loses its precision there); `integralIntensity` is 0 above the momentum the integral stops
+  at; the table has `dLnFluxDOpacity(cos, X)` (the slope of ln F in the thickness, zero at and
+  below the cutoff opacity and beyond the table). Tests: tests/geometry/regressions.test.ts and
+  tests/physics/regressions.test.ts.
+- Answered, not changed: `flux(0.02, 0)` is 0 although the spectrum gives about 0.035 m^-2 s^-1
+  sr^-1 there: the cutoff is a choice (an extrapolation of the fit, a thousand kilometers of air),
+  now said in the comment of `FluxTable.flux`. Opacity beyond the last node (6e5 g/cm^2) and below
+  the cutoff opacity is held: said in the comments of `flux` and `opacityFor`.
