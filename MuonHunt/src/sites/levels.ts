@@ -42,7 +42,7 @@ const testBlock: LevelDef = {
   parDetectorDays: 3,
   weather: false,
   barometer: NO_BAROMETER,
-  meter: 'live',
+  meter: 'after',
   answer: { kind: 'locate', targetId: 'room', sign: 'void', toleranceM: 1.5, preciseM: 1.5 },
 };
 
@@ -101,13 +101,14 @@ const howFarUp: LevelDef = {
   briefing: [
     'This hidden chamber is invented for the game. Somewhere above you there is one, and this time you must say exactly where, including how high.',
     'One telescope tells you which way a hole lies, but not reliably how far away it is: a small hole near you and a larger one farther off make much the same patch. Two telescopes in different places give two lines, and where they cross is the object. This is triangulation.',
-    "You may use the Queen's Chamber and a spot halfway up the Grand Gallery, north of it and higher. Turn on the sight lines in the 3D view.",
+    "You may use the Queen's Chamber and a spot halfway up the Grand Gallery, north of it and higher. Look at the sight lines in the 3D view.",
   ],
   goal: 'Mark the chamber, at the right height.',
   hints: [
     "Put one telescope in the Queen's Chamber and one in the Grand Gallery, and count with both.",
-    'Switch on the sight lines. Look for the place where the two beams cross.',
-    'Build the 3D picture. A single view draws a long streak; two views narrow it to a spot.',
+    'Look at the sight lines in the 3D view. Look for the place where the two beams cross.',
+    'Look at the 3D picture. A single view draws a long streak; two views narrow it to a spot.',
+    'Put the marker on the spot, or where the two beams cross.',
     'The chamber is west of the passages, a little north, about 55 m above the base.',
   ],
   lesson: 'Two views cross at the object. The farther apart the viewpoints, the better the depth is pinned down.',
@@ -118,7 +119,7 @@ const howFarUp: LevelDef = {
   parDetectorDays: 24,
   weather: false,
   barometer: NO_BAROMETER,
-  meter: 'live',
+  meter: 'after',
   answer: { kind: 'locate', targetId: 'upper-chamber', sign: 'void', toleranceM: 4, preciseM: 4 },
 };
 
@@ -129,17 +130,17 @@ const narrowPassage: LevelDef = {
   siteId: 'pyramid',
   briefing: [
     'Above the entrance on the north face is a set of large stones laid as chevrons. Muon teams found a short corridor behind them, and in 2023 measured it: about 9 m long and 2 m wide and high (Procureur et al., Nature Communications 14, 1144).',
-    'The corridor in this game is a model of that find, not a survey of it. It is small. A small thing makes a small patch, and a long thin one is hard to pin down from two spots in a line. The confidence number helps to settle it.',
-    'The descending passage runs below it. Only the smaller telescopes fit there.',
+    'The corridor in this game is a model of that find, not a survey of it. It is small, so it makes a small patch and needs a good many muons.',
+    'Both spots are in the descending passage, about 12 m apart along one north-south line. Their sight lines cross at a shallow angle, so they fix the direction well and the height only roughly. The passage is about 1 m wide: the small and standard telescopes fit, the large one does not.',
   ],
-  goal: 'Mark the middle of the corridor to within a couple of meters.',
+  goal: 'Mark the corridor to within a few meters.',
   hints: [
     'Use both spots in the descending passage.',
     'Look for a small cyan stripe running from top to bottom of the picture, that is, north to south.',
-    'Start the marker where the sight lines cross, about 23 m above the base, then move it a little at a time. The confidence number is largest when the marker is inside the corridor.',
+    'Two spots in nearly one line cannot fix depth. The 3D spot can sit a few meters above or beside the corridor, so trust where the sight lines point more than how high the spot is.',
     'The corridor is level, in line with the passages, about 23 m up and just inside the north face.',
   ],
-  lesson: 'A small hole is a small patch of sky. It takes enough muons in that patch to see it, viewpoints well apart to place it, and the confidence number to settle where inside the patch it lies.',
+  lesson: 'A small hole is a small patch of sky. It takes enough muons in that patch to see it, and viewpoints that are not in one line to place it: two spots in nearly one line leave the depth a few meters uncertain.',
   secrets: [box('north-corridor', [7, 23, -88.5], [2, 2, 9], 'air', 'hidden corridor')],
   pads: ['desc-high', 'desc-low'],
   maxDetectors: 2,
@@ -147,8 +148,8 @@ const narrowPassage: LevelDef = {
   parDetectorDays: 6,
   weather: false,
   barometer: NO_BAROMETER,
-  meter: 'live',
-  answer: { kind: 'locate', targetId: 'north-corridor', sign: 'void', toleranceM: 2, preciseM: 4 },
+  meter: 'after',
+  answer: { kind: 'locate', targetId: 'north-corridor', sign: 'void', toleranceM: 3.5, preciseM: 5 },
 };
 
 const rumor: LevelDef = {
@@ -166,7 +167,7 @@ const rumor: LevelDef = {
   hints: [
     'Use both telescopes and count for several days. Compare the muons counted with the muons expected.',
     'If a whole picture leans toward cyan or magenta, suspect the sky before you suspect the rock. Switch the barometer correction on.',
-    'A blip in one picture is not a room. A real room shows at the same place from two viewpoints, and gets stronger the longer you count. Check the sight lines and the 3D picture.',
+    'A blip in one picture is not a room. A real room shows at the same place from two viewpoints, and gets stronger the longer you count. Check the sight lines and the 3D picture. Moving the marker about always finds a few sigma by chance, and without the barometer correction the weather alone can give a large number.',
     'There is nothing there.',
   ],
   lesson: 'Muon counts rise and fall with the air pressure, so correct for it before you call a signal. Even then, looking at thousands of pixels turns up a few blips by chance. A real room shows at the same place from two viewpoints and keeps growing as you count. When neither happens, the right answer is that there is nothing.',
@@ -189,13 +190,14 @@ const lostStope: LevelDef = {
   briefing: [
     'Miners dig out ore in rooms called stopes. One stope in this hill was left off the maps.',
     'There is also a lens of heavy sulfide ore that was never mined. Both change the muon count, in opposite ways. The company wants the empty room found before it drills.',
+    'The telescope spots are listed from the portal inwards, each with its distance from the portal along the tunnel.',
   ],
   goal: 'Mark the empty stope, not the ore.',
   hints: [
     'Emptier shows cyan. Denser shows magenta.',
-    'Count from two spots in the tunnel that are far enough apart to cross their sight lines.',
-    'The empty stope is about 20 m above the tunnel floor, a few meters south of the tunnel.',
-    'It is above and just east of the crosscut. The magenta patch is the ore: leave it.',
+    'A telescope sees only the rock near it: about as far to each side as the rock is thick over it. Two spots at the two ends of the tunnel have nothing in common. Choose two that share the same rock, and are far enough apart to cross their sight lines.',
+    'The empty stope is about 20 m above the tunnel floor, about 60 m in from the portal, and a few meters south of the tunnel.',
+    'Use the spots 45 m and 63 m in from the portal. The magenta patch is the ore: leave it.',
   ],
   lesson: 'The sign tells a cavity from a body of ore: more muons than expected means less rock in the way, fewer means denser rock.',
   secrets: [
@@ -268,7 +270,7 @@ const sealedVault: LevelDef = {
   hints: [
     'Dense things stop muons: look for magenta.',
     'A telescope sees only the bays near it. Two telescopes in the duct can between them cover all four bays.',
-    'Casks stand on the floor of a bay, so their middle is about 4.5 m above the duct floor. Lead stops far more muons than a stack of concrete, so the deeper patch is the cask.',
+    'Casks stand on the floor of a bay, so their middle is about 4.5 m up on the Height slider (the duct floor is 0 m). Lead stops far more muons than a stack of concrete, so the deeper patch is the cask.',
     'The cask is in the third bay from the west, toward the south wall.',
     'To place it in 3D, put one telescope in the duct under the wall west of that bay and the other under the bay itself: they see the cask from opposite sides, and their lines cross at it.',
   ],

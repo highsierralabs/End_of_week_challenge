@@ -50,7 +50,7 @@ export function dailyLevel(isoDate: string): LevelDef {
     ],
     goal: "Mark today's hidden chamber.",
     hints: [
-      "Start with a large telescope in the Queen's Chamber to get a direction.",
+      "Start with a telescope in the Queen's Chamber to get a direction.",
       'Add a second viewpoint well away from the first, such as the Grand Gallery, and cross the sight lines.',
       'The chamber is higher than 50 m above the base.',
     ],

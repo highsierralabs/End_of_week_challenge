@@ -5,10 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import { SIGNAL_SIGMA, type Body, type DetectorSize, type LevelDef } from '../../src/contracts';
 import { SPOT_SIGMA } from '../../src/analysis';
-import { LEVELS, dailyLevel } from '../../src/sites';
+import { LEVELS, SITES, dailyLevel } from '../../src/sites';
 import { box } from '../../src/sites/shapes';
 import {
-  Session, bestPeaks, chooseDirection, choosePipe, compass, levelSeed, locateAtHeight, locateWithViews, surveyReport,
+  Session, bestPeaks, chooseDirection, choosePipe, compass, distancesToTarget, levelSeed, locateAtHeight, locateWithViews, surveyReport,
   type LocateRules, type Setup,
 } from './analyst';
 
@@ -123,18 +123,36 @@ describe('3 How far up? (two viewpoints)', () => {
   });
 });
 
-describe('4 The narrow passage (a small target, the confidence number)', () => {
+describe('4 The narrow passage (a small target, two spots in one line)', () => {
   const l = level('narrow-passage');
-  it('is found with the marker dragged to the best confidence number', async () => {
-    const runs: Run[] = [];
-    for (const seed of seedsOf(l.id)) runs.push(await locateRun(l, pair('desc-high', 'desc-low', 'small'), { views: 2, agreeM: 4, stableM: 3, refineRadiusM: 1.5 }, seed));
-    expectSolved(l, runs);
-    expectHonestPar(l, runs[0]!);
+  it('is placed by the 3D spot and the sight lines, with small or standard telescopes', async () => {
+    for (const size of ['small', 'standard'] as const) {
+      const runs: Run[] = [];
+      for (const seed of seedsOf(l.id)) runs.push(await locateRun(l, pair('desc-high', 'desc-low', size), { views: 2, agreeM: 4, stableM: 3 }, seed));
+      expectSolved(l, runs);
+      if (size === 'small') expectHonestPar(l, runs[0]!);
+    }
   });
-  it('is not placed well by the crossing of sight lines alone', async () => {
-    const o = await locateWithViews(l, pair('desc-high', 'desc-low', 'standard'), { views: 2, agreeM: 4, stableM: 3 }, { seed: levelSeed(l.id) });
-    console.log(`narrow passage without the confidence number: error ${o.judgement.distanceM?.toFixed(1)} m, right ${o.judgement.correct}`);
-    expect(o.judgement.correct).toBe(false);
+  it('lands the spot a few meters off the corridor, and says so: the two spots are nearly in one line', async () => {
+    const o = await locateWithViews(l, pair('desc-high', 'desc-low', 'small'), { views: 2, agreeM: 4, stableM: 3 }, { seed: levelSeed(l.id) });
+    const { surface } = distancesToTarget(l, o.claim!);
+    console.log(`narrow passage: the spot is ${surface.toFixed(1)} m from the corridor (tolerance ${(l.answer as { toleranceM: number }).toleranceM} m)`);
+    expect(surface).toBeGreaterThan(1);
+    expect(surface).toBeLessThanOrEqual((l.answer as { toleranceM: number }).toleranceM);
+    // the two sight lines meet at a shallow angle
+    const pads = ['desc-high', 'desc-low'].map((id) => SITES.pyramid.pads.find((p) => p.id === id)!);
+    const target = (l.secrets[0]!.shape as { center: [number, number, number] }).center;
+    const dir = pads.map((p) => {
+      const d = [0, 1, 2].map((k) => target[k]! - p.position[k]!);
+      const n = Math.hypot(d[0]!, d[1]!, d[2]!);
+      return d.map((x) => x / n);
+    });
+    const angle = (Math.acos(dir[0]!.reduce((s, x, k) => s + x * dir[1]![k]!, 0)) * 180) / Math.PI;
+    console.log(`narrow passage: the two sight lines meet at ${angle.toFixed(0)} degrees`);
+    expect(angle).toBeLessThan(45);
+  });
+  it('keeps the confidence number for the end: on this level it does not lead to the corridor', () => {
+    expect(l.meter).toBe('after');
   });
   it('shows a stripe after one day and a clearly stronger one after a week', async () => {
     const s = await Session.open(l, pair('desc-high', 'desc-low', 'small'));

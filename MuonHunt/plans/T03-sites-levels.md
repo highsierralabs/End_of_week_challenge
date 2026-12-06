@@ -87,17 +87,35 @@ by simulation so each is solvable, fair and teaches its one idea.
   telescope offers no 3D spot and two offer one within 2.5 m. Wording of the briefing is "not
   reliably how far": one view does carry some depth information (in a test the one-view spot was
   0.9 m off at 32 days on one seed, and 3 to 11 m off on others), so the text does not say "cannot".
-- 2026-12-05 Level 4: the sight lines of an elongated target seen from two spots in one plane cross
-  above it (spot 5.6 m off). So the level has `meter: 'live'` and a hint to move the marker to the
-  best confidence number; the analyst drags the marker (hill climb on `engine.hypothesis`) and then
-  is 2.0 to 2.8 m from the centre. The corridor moved 1 m deeper (2 m behind the face).
-  `preciseM` is 4, about half the corridor's length.
+- 2026-12-05 Level 4 (changed after visitor QA): the live number led a tester 7.5 m off, to a
+  ridge of balls near the face (+61 against +65 at the corridor on a 3 day run). Measured with
+  hill climbs on `engine.hypothesis` (`climbMeter` in tests/sites/analyst.ts: east, north, height
+  and radius): the global maximum is in the corridor, but only 3 of 8 readable climbs end there.
+  Tried and dropped: a corridor running east to west (no 3D spot offered under the strict gate),
+  pads spread 26 m apart (the far pad sees 5 sigma in 3 days), a shorter or bigger corridor. The two
+  spots are in one line (12 m apart in the descending passage, about 33 degrees between the sight
+  lines), which fixes direction and not depth. So the level has `meter: 'after'`, tolerance 3.5 m
+  (the 3D spot lands 3 m above the corridor), `preciseM` 5 (half the length plus a little), and the
+  briefing and a hint say that two spots in one line cannot fix depth. The passage is 1.05 m wide:
+  small and standard fit, large does not, and the text now says exactly that.
+- 2026-12-05 Levels 1 and 3 also have `meter: 'after'`. Level 1 (one telescope): with the height
+  kept at 18 m every readable climb ends in the room (5/5, 8/8, 3/3 on three seeds), with it let go
+  some end 2 to 9 m along the line of sight at the same number. Level 3: the largest number is on
+  the chamber (19 sigma) and the 3D spot and the sight-line crossing lead to it, but about half the
+  readable climbs from the sight lines end on smaller peaks (13 sigma) 6 to 13 m away, and the
+  marker starts in the flat middle of the box. Only level 5 shows the number live: nothing hidden,
+  the best number in 60 climbs is 2.9 sigma with the barometer on and 11.3 with it off.
 - 2026-12-05 Level 5 is set at the mine (Nevada, like the pressure record), with pads `adit` (10 m
   of rock) and `mouth` (20 m); `junction` (31 m of rock) showed only 0.1 % and 3 sigma, so it is not
   used. With the barometer off the adit leans 0.48 % (35 sigma overall, smoothed bins to 10 sigma)
   on the level's seed over its first 6 days; with it on, nothing. A 3D spot is not produced by the
   lean, so "same place from two viewpoints" and the spot gate are what separate a room from the
   weather, and the lesson says that chance blips are normal (8 to 22 % of empty radiographs).
+- 2026-12-05 Level 6 hints (after visitor QA): hint 2 sent visitors to the two ends of the tunnel,
+  which share no rock. Now it says a telescope sees about as far to each side as the rock is thick,
+  hint 3 gives the stope's height and distance from the portal (about 60 m in), hint 4 names the
+  spots 45 m and 63 m in, and the pad labels give their distance from the portal and are listed in
+  that order, as the briefing says.
 - 2026-12-05 Level 6 hides a stope (4 x 3.5 x 7 m, long side across the tunnel so two spots along it
   can cross) and an ore lens; small telescopes only. At 6 x 5 x 9 m it took two days; with the
   stricter 3D gate 5 x 3.5 x 7 m took two days again (par would have been 6) and 4 x 3 x 6 m took 8

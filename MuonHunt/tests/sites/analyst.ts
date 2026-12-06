@@ -12,6 +12,7 @@ import {
 import { SPOT_SIGMA, distanceToSightLine, triangulate } from '../../src/analysis';
 import { createLocalEngine } from '../../src/engine/local';
 import { distance, distanceToShape, shapeCentre } from '../../src/geometry';
+import { claimRadiusRange } from '../../src/game/limits';
 import { SITES } from '../../src/sites';
 
 /** The engine seed of a level: FNV-1a (32 bit, unsigned) of its id, as the game store computes it. */
@@ -376,4 +377,70 @@ export async function surveyReport(level: LevelDef, setup: Setup, days: number, 
   } finally {
     s.dispose();
   }
+}
+
+export interface Marker { center: Vec3; radiusM: number }
+export interface Climb extends Marker { sigma: number; evaluations: number }
+
+/** A small seeded generator for the random starts (mulberry32). */
+export function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t = (t + Math.imul(t ^ (t >>> 7), t | 61)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * A visitor moving the marker by the sliders to make the live confidence number as large as it
+ * will go: east, north, height and size, one slider at a time, in coarse and then fine steps,
+ * within the ranges the game offers (the analysis box; the size range of `claimRadiusRange`).
+ */
+export async function climbMeter(engine: Engine, site: SiteDef, start: Marker, sign: 1 | -1, options: { lockHeight?: boolean } = {}): Promise<Climb> {
+  const { min, max } = site.analysis;
+  const range = claimRadiusRange(site);
+  const clamp = (m: Marker): Marker => ({
+    center: [0, 1, 2].map((k) => Math.min(max[k]!, Math.max(min[k]!, m.center[k]!))) as Vec3,
+    radiusM: Math.min(range.max, Math.max(range.min, m.radiusM)),
+  });
+  let evaluations = 0;
+  const score = async (m: Marker): Promise<number> => {
+    evaluations++;
+    return (await engine.hypothesis({ center: m.center, radiusM: m.radiusM, sign: sign > 0 ? 'void' : 'dense' })).sigma;
+  };
+  let best = clamp(start);
+  let bestValue = await score(best);
+  for (const step of [8, 4, 2, 1, 0.5]) {
+    for (let guard = 0; guard < 400; guard++) {
+      let next: Marker | null = null;
+      let nextValue = bestValue + 1e-9;
+      for (const move of [0, 1, 2, 3] as const) {
+        if (move === 1 && options.lockHeight) continue;
+        for (const dir of [-1, 1]) {
+          const c: Marker = { center: [best.center[0], best.center[1], best.center[2]], radiusM: best.radiusM };
+          if (move === 3) c.radiusM += dir * Math.max(0.25, step / 2);
+          else c.center[move] += dir * step;
+          const m = clamp(c);
+          const v = await score(m);
+          if (v > nextValue) {
+            next = m;
+            nextValue = v;
+          }
+        }
+      }
+      if (!next) break;
+      best = next;
+      bestValue = nextValue;
+    }
+  }
+  return { ...best, sigma: bestValue, evaluations };
+}
+
+/** Where a claim at `center` stands against a locate level's target: from its surface and its middle, m. */
+export function distancesToTarget(level: LevelDef, centre: Vec3): { surface: number; middle: number } {
+  const answer = level.answer as Extract<Answer, { kind: 'locate' }>;
+  const target = level.secrets.find((b) => b.id === answer.targetId)!;
+  return { surface: distanceToShape(centre, target.shape), middle: distance(centre, shapeCentre(target.shape)) };
 }
