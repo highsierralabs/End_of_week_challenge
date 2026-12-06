@@ -467,3 +467,4 @@
 | EOWC-CHG-20261205-277 | Muon Hunt: challenge a friend (hidden rooms in a link, solved by someone else, nothing saved), two-chapter campaign list, and 12 fixes from the second Codex review (boundary claims, lab edit races, stale saves across tabs, accounting after engine swap, stale 3D picture, tour start) with regression tests (922 tests in all). |
 | EOWC-FIX-20261205-278 | Muon Hunt scene dev page follows the scene API changes. |
 | EOWC-FIX-20261205-279 | Muon Hunt level 5 names the RHACO citizen observatory as the source of the pressure record; American spelling in the test block blurb. |
+| EOWC-DOC-20261205-280 | Muon Hunt README draft: what it is, how the physics works with sources, the weather and observatory record, how it was checked, limits, running it, code layout, credits; the lead clip and build cost come at release. |
