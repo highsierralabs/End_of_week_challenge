@@ -1,0 +1,377 @@
+// Sound (plan T06) against a fake AudioContext: no browser, no speakers.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Sound } from '../../src/contracts';
+import { createAudio, MAX_TICKS_PER_SECOND } from '../../src/audio/audio';
+
+const SOUNDS: Sound[] = ['click', 'place', 'find', 'miss', 'star', 'dig', 'page'];
+
+class FakeParam {
+  private current = 0;
+  /** every value this parameter was told to take */
+  values: number[] = [];
+  exponentialTargets: number[] = [];
+  get value(): number {
+    return this.current;
+  }
+  set value(v: number) {
+    this.current = v;
+    this.values.push(v);
+  }
+  setValueAtTime(v: number): this {
+    this.current = v;
+    this.values.push(v);
+    return this;
+  }
+  linearRampToValueAtTime(v: number): this {
+    this.values.push(v);
+    return this;
+  }
+  exponentialRampToValueAtTime(v: number): this {
+    this.values.push(v);
+    this.exponentialTargets.push(v);
+    return this;
+  }
+  cancelScheduledValues(): this {
+    return this;
+  }
+}
+
+class FakeNode {
+  connected: FakeNode[] = [];
+  disconnected = false;
+  onended: (() => void) | null = null;
+  connect<T extends FakeNode>(to: T): T {
+    this.connected.push(to);
+    return to;
+  }
+  disconnect(): void {
+    this.disconnected = true;
+  }
+}
+
+class FakeGain extends FakeNode {
+  gain = new FakeParam();
+}
+class FakeSource extends FakeNode {
+  started: number[] = [];
+  stopped: number[] = [];
+  frequency = new FakeParam();
+  playbackRate = new FakeParam();
+  type = 'sine';
+  buffer: unknown = null;
+  loop = false;
+  start(at = 0): void {
+    this.started.push(at);
+  }
+  stop(at = 0): void {
+    this.stopped.push(at);
+  }
+}
+class FakeFilter extends FakeNode {
+  type = 'lowpass';
+  frequency = new FakeParam();
+  Q = new FakeParam();
+}
+class FakeCompressor extends FakeNode {
+  threshold = new FakeParam();
+  knee = new FakeParam();
+  ratio = new FakeParam();
+  attack = new FakeParam();
+  release = new FakeParam();
+}
+
+let contexts: FakeContext[] = [];
+
+class FakeContext {
+  currentTime = 0;
+  sampleRate = 44100;
+  state: 'suspended' | 'running' | 'closed' = 'suspended';
+  destination = new FakeNode();
+  gains: FakeGain[] = [];
+  sources: FakeSource[] = [];
+  filters: FakeFilter[] = [];
+  resumes = 0;
+  suspends = 0;
+  closes = 0;
+  constructor() {
+    contexts.push(this);
+  }
+  createGain(): FakeGain {
+    const g = new FakeGain();
+    this.gains.push(g);
+    return g;
+  }
+  createOscillator(): FakeSource {
+    const s = new FakeSource();
+    this.sources.push(s);
+    return s;
+  }
+  createBufferSource(): FakeSource {
+    const s = new FakeSource();
+    this.sources.push(s);
+    return s;
+  }
+  createBiquadFilter(): FakeFilter {
+    const f = new FakeFilter();
+    this.filters.push(f);
+    return f;
+  }
+  createDynamicsCompressor(): FakeCompressor {
+    return new FakeCompressor();
+  }
+  createBuffer(_channels: number, length: number): { getChannelData(): Float32Array } {
+    const data = new Float32Array(length);
+    return { getChannelData: () => data };
+  }
+  resume(): Promise<void> {
+    this.resumes++;
+    this.state = 'running';
+    return Promise.resolve();
+  }
+  suspend(): Promise<void> {
+    this.suspends++;
+    this.state = 'suspended';
+    return Promise.resolve();
+  }
+  close(): Promise<void> {
+    this.closes++;
+    this.state = 'closed';
+    return Promise.resolve();
+  }
+}
+
+const started = (c: FakeContext) => c.sources.filter((s) => s.started.length > 0).length;
+
+beforeEach(() => {
+  contexts = [];
+  vi.stubGlobal('AudioContext', FakeContext);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('createAudio before unlock', () => {
+  it('creates nothing until unlock(), and every call is safe', () => {
+    const audio = createAudio();
+    expect(() => {
+      audio.tick();
+      audio.play('find');
+      audio.ambience(true);
+      audio.ambience(false);
+      audio.setMuted(true);
+      audio.setMuted(false);
+    }).not.toThrow();
+    expect(contexts).toHaveLength(0);
+  });
+
+  it('is safe in a browser without Web Audio', () => {
+    vi.stubGlobal('AudioContext', undefined);
+    const audio = createAudio();
+    expect(() => {
+      audio.unlock();
+      audio.tick();
+      audio.play('dig');
+      audio.ambience(true);
+      audio.setMuted(true);
+      audio.dispose();
+    }).not.toThrow();
+  });
+
+  it('survives a context that cannot be built', () => {
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        constructor() {
+          throw new Error('no audio device');
+        }
+      },
+    );
+    const audio = createAudio();
+    expect(() => {
+      audio.unlock();
+      audio.play('star');
+      audio.tick();
+    }).not.toThrow();
+  });
+
+  it('exposes the whole contract', () => {
+    const audio = createAudio();
+    for (const name of ['unlock', 'setMuted', 'tick', 'play', 'ambience', 'dispose'] as const) {
+      expect(typeof audio[name]).toBe('function');
+    }
+  });
+});
+
+describe('unlock', () => {
+  it('builds one context and wakes it; a second unlock builds no more', () => {
+    const audio = createAudio();
+    audio.unlock();
+    audio.unlock();
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0]!.state).toBe('running');
+  });
+
+  it('starts the wind asked for before the first gesture', () => {
+    const audio = createAudio();
+    audio.ambience(true);
+    expect(contexts).toHaveLength(0);
+    audio.unlock();
+    const c = contexts[0]!;
+    // two noise layers and four slow swells
+    expect(started(c)).toBe(6);
+    expect(c.sources.filter((s) => s.loop)).toHaveLength(2);
+  });
+});
+
+describe('sounds', () => {
+  it.each(SOUNDS)('%s makes sound that is gentle and well formed', (sound) => {
+    const audio = createAudio();
+    audio.unlock();
+    const c = contexts[0]!;
+    const before = { gains: c.gains.length, sources: c.sources.length };
+    audio.play(sound);
+    expect(c.sources.length).toBeGreaterThan(before.sources);
+    for (const s of c.sources.slice(before.sources)) {
+      expect(s.started).toHaveLength(1);
+      expect(s.stopped).toHaveLength(1);
+      expect(s.stopped[0]!).toBeGreaterThan(s.started[0]!);
+    }
+    for (const g of c.gains.slice(before.gains)) {
+      for (const v of g.gain.values) {
+        expect(Number.isFinite(v)).toBe(true);
+        expect(v).toBeGreaterThan(0);
+        // one voice never goes past 0.6 before the master and the limiter
+        expect(v).toBeLessThanOrEqual(0.6);
+      }
+      // an exponential ramp may never aim at zero
+      for (const v of g.gain.exponentialTargets) expect(v).toBeGreaterThan(0);
+    }
+    for (const f of c.filters) {
+      for (const v of f.frequency.values) expect(v).toBeGreaterThan(0);
+      for (const v of f.frequency.exponentialTargets) expect(v).toBeGreaterThan(0);
+    }
+  });
+
+  it('all sounds use only the seeded generator', () => {
+    const random = vi.spyOn(Math, 'random');
+    const audio = createAudio();
+    audio.unlock();
+    for (const s of SOUNDS) audio.play(s);
+    audio.tick();
+    audio.ambience(true);
+    expect(random).not.toHaveBeenCalled();
+  });
+});
+
+describe('tick', () => {
+  it('is limited to about fifteen a second however often it is called', () => {
+    const audio = createAudio();
+    audio.unlock();
+    const c = contexts[0]!;
+    const base = started(c);
+    for (let ms = 0; ms < 1000; ms++) {
+      c.currentTime = ms / 1000;
+      audio.tick();
+    }
+    // each tick is a tone and a noise tick
+    const ticks = (started(c) - base) / 2;
+    expect(ticks).toBeGreaterThan(MAX_TICKS_PER_SECOND - 3);
+    expect(ticks).toBeLessThanOrEqual(MAX_TICKS_PER_SECOND + 1);
+  });
+
+  it('varies from tick to tick', () => {
+    const audio = createAudio();
+    audio.unlock();
+    const c = contexts[0]!;
+    const base = c.sources.length;
+    for (let i = 0; i < 6; i++) {
+      c.currentTime = i * 0.2;
+      audio.tick();
+    }
+    const pitches = c.sources
+      .slice(base)
+      .filter((s) => s.frequency.values.length > 0 && s.type === 'sine')
+      .map((s) => s.frequency.values[0]);
+    expect(new Set(pitches).size).toBeGreaterThan(3);
+  });
+});
+
+describe('mute', () => {
+  it('suspends when muted, wakes when not, and makes no sound while muted', () => {
+    const audio = createAudio();
+    audio.unlock();
+    const c = contexts[0]!;
+    audio.setMuted(true);
+    expect(c.state).toBe('suspended');
+    const before = c.sources.length;
+    audio.play('find');
+    audio.tick();
+    expect(c.sources.length).toBe(before);
+    audio.setMuted(false);
+    expect(c.state).toBe('running');
+    audio.play('find');
+    expect(c.sources.length).toBeGreaterThan(before);
+  });
+
+  it('stays asleep when unlocked while muted', () => {
+    const audio = createAudio();
+    audio.setMuted(true);
+    audio.unlock();
+    const c = contexts[0]!;
+    expect(c.state).toBe('suspended');
+    audio.play('place');
+    expect(started(c)).toBe(0);
+  });
+});
+
+describe('ambience', () => {
+  it('starts once, however often it is asked, and stops after a fade', () => {
+    const audio = createAudio();
+    audio.unlock();
+    const c = contexts[0]!;
+    audio.ambience(true);
+    audio.ambience(true);
+    expect(started(c)).toBe(6);
+    audio.ambience(false);
+    const winds = c.sources.filter((s) => s.loop || s.started.length > 0);
+    for (const s of winds) expect(s.stopped.length).toBeGreaterThan(0);
+    // and it can come back
+    audio.ambience(true);
+    expect(started(c)).toBe(12);
+  });
+
+  it('keeps the wind layers quiet under the master', () => {
+    const audio = createAudio();
+    audio.unlock();
+    audio.ambience(true);
+    const c = contexts[0]!;
+    const master = c.gains[0]!;
+    const windOut = c.gains.find((g) => g.connected.includes(master))!;
+    const layers = c.gains.filter((g) => g.connected.includes(windOut));
+    expect(layers).toHaveLength(2);
+    const loudest = layers.map((g) => Math.max(...g.gain.values));
+    for (const level of loudest) expect(level).toBeLessThanOrEqual(0.1);
+    expect(loudest.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(0.15);
+  });
+});
+
+describe('dispose', () => {
+  it('closes the context and makes later calls harmless', () => {
+    const audio = createAudio();
+    audio.unlock();
+    audio.ambience(true);
+    const c = contexts[0]!;
+    audio.dispose();
+    audio.dispose();
+    expect(c.closes).toBe(1);
+    const sources = c.sources.length;
+    audio.play('find');
+    audio.tick();
+    audio.unlock();
+    audio.ambience(true);
+    expect(c.sources.length).toBe(sources);
+    expect(contexts).toHaveLength(1);
+  });
+});

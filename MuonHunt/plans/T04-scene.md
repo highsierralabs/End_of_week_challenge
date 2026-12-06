@@ -1,7 +1,7 @@
 ---
 id: T04
 title: The 3D scene
-status: todo
+status: done
 owns:
   - src/render/
   - dev/
@@ -49,5 +49,95 @@ marker, the reveal.
 - `npm run check:task -- T04` passes.
 
 ## Progress
+- 2026-12-05: done. `createScene(canvas, { quality?: 'high' | 'low' })` in `src/render/scene.ts`
+  implements all of `SceneApi`; it returns the contract object plus a `dev` member (renderer
+  string, a GPU-synchronised `benchmark(frames)`, `project`, `info`, `show`) that only the dev page
+  and measurements use. Modules, all under `src/render/`:
+  - `sky.ts` (gradient dome, low sun, thin lit clouds, stars, three far mountain ranges),
+    `ground.ts` (dune grid with self-shadow, wind ripples, the structure's long shadow from a depth
+    map taken at the sun, a pit when something lies below ground), `structure.ts` (ghost stone,
+    dark lamp-lit rooms for air bodies, tinted known solids, the hidden bodies and the reveal),
+    `camp.ts` (a small expedition camp for scale), `instruments.ts` (pads, telescopes, hover
+    labels, picking), `muons.ts`, `beams.ts`, `recon.ts` (raymarched 3D texture and slice),
+    `claim.ts`, `camera.ts` (damped orbit, flights, insets, stand-back distance), `post.ts` (bloom,
+    filmic curve, vignette, dither), `shapes.ts` (the six shapes as meshes, outlines, bounds),
+    `layout.ts` (scale, footprint, pit from a `SiteDef`), `lines.ts` (pixel-width lines), `glsl.ts`
+    and `environment.ts` (the shared sky, haze and sun).
+  - Imports from src/geometry: `containsPoint`, `raySegments`, `detectorFrame`, `directionFor`,
+    `detectorOrigin`. Nothing else outside `src/contracts` and three.
+  - The dev page: `dev/scene.html`, `dev/scene.ts`, `dev/fixtures.ts`. A button per API call; the
+    five real sites from `src/sites` plus a site with all six shapes, and one with a cellar. URL
+    switches for scripted shots: `site mode det select exposing peaks recon slice threshold claim
+    reveal insets quality ui az el dist ty`.
+- Checked in headless Chromium on the GPU (renderer string, observed: ANGLE, NVIDIA GeForce RTX
+  4070 SUPER, Direct3D11), screenshots read by eye under `shots/scene/`: all five sites in play
+  mode and in title mode; all six shape kinds (`shapes.png`); detectors, sight lines, the 3D picture, the
+  slice, claim markers of both signs, the reveal, a pit; the pyramid with panels' insets; a phone
+  size (390 x 844). No console errors or warnings in any of them.
+- Frame cost (60 frames back to back, GPU waited on after each, pyramid with two telescopes,
+  sight lines, the 3D picture and muons falling): 1920x1080 3.8 ms (worst 5.8); 2560x1440 4.7 ms
+  (worst 5.5); 2880x1800 (a 1440x900 window at pixel ratio 2) 5.9 ms (worst 8.1); `quality: 'low'`
+  at 1080p 2.9 ms; low at phone size (585x1266 pixels) 2.6 ms. This is the cost of a frame on this
+  GPU, not the time a phone would take: no phone was tried.
+- Behaviour checked by script (`shots/scene/interact.mjs`, `behave.mjs`, `sleep.mjs`): a click on a
+  pad gives `pad`, on a telescope `detector`; dragging the claim gives `claim-move` and wheel and
+  drag move the camera; `muon-hit` came at 10 a second with three telescopes exposing and not at
+  all when not exposing; `flyTo(900)` resolved in 901 ms and `reveal` in 2400 ms; with reduced
+  motion an idle play scene drew 0 frames in 3 s; 18 site changes in a row left the renderer's
+  geometry and texture counts no higher than they began; after 50 s untouched play mode drew 0
+  frames in 3 s and a mouse move woke it; after a forced GPU context loss and restore
+  (`shots/scene/lose.mjs`) the picture came back with its telescopes, sight lines, 3D picture and
+  claim (the browser logs a few "object does not belong to this context" warnings while the old
+  objects are dropped).
 
 ## Decision log
+- **Sun.** Low (5.6 degrees) and western: its azimuth is held between 150 and 212 degrees (from +x
+  towards +z; roughly the sunset range at about 40 degrees north), and inside that range it sits
+  behind and to one side of the site's opening view so the sun is in the frame and one wall of a
+  structure catches the light.
+- **Ghost stone.** Three layers back to front: far walls (a dim, darker backdrop so rooms read
+  against them), then rooms and known solids, then the near faces (almost clear head-on, bright at
+  grazing angles and along the courses). The foot is more opaque, so the site stands against the
+  sky; the floor is drawn as a dim plan with a survey grid. `title` draws the same stone solid.
+  Sand is lit through the glass under a ghost, so its floor is not a black slab.
+- **Pads and telescopes are drawn over everything** (a second render pass with the depth buffer
+  cleared) and are enlarged when they would be smaller than about 30 to 45 pixels: a 1 m telescope
+  in a 230 m pyramid is a few pixels at the opening view. The contract says the planes are "the
+  size of the spec"; they are, whenever the camera is near enough, and otherwise drawn larger. Said
+  here and in the report; not said on screen.
+- **Muon streaks are an illustration.** Directions follow cos^2 of the zenith angle (cos zenith is
+  U^(1/3)); where a streak stops is drawn from a made-up range distribution against the
+  `known` bodies (`raySegments` and `MATERIALS` densities), so more rock stops more of them. The
+  rate, speed and ranges are chosen to be seen and are not the physics model. Streaks bound for a
+  telescope come in through directions it accepts.
+- **`SceneStats.frameMs`** is the smoothed gap between animation frames, which a smoke test can
+  read, not the cost of drawing one (`dev.benchmark` gives that). It is 6 ms on this 165 Hz
+  display, because the browser asks for frames that often.
+- **Idle.** Play mode with nothing happening draws a light drizzle at about 30 frames a second;
+  after 45 s untouched it stops and draws nothing until touched. Title mode and exposing draw
+  about 60 a second; camera movement, flights and the reveal draw every frame. A hidden tab draws
+  nothing. If frames take over 27 ms for four seconds the pixel ratio is lowered, never below 1.
+- **Reduced motion** (the media query): no title orbit, no falling streaks except a few while
+  exposing or in title mode, flights and the reveal finish at once.
+- **Stand-back distance.** `SiteDef.view.distance` is taken as the design for a wide window; the
+  camera stands further off (measured from the outline of the host, to the clear part of the window
+  that `setInsets` leaves) so the whole site fits on a phone or beside two panels. Zooming is on
+  top of that.
+- **The camp** (two tents, crates, a lamp) is scenery for scale, placed beside the opening view
+  clear of the bodies and pads. It is not in any `SiteDef` and is not a claim about any real site.
+- **Ground below zero.** No current site has anything below ground; the scene supports it anyway
+  (an opening in the sand with strata walls, the structure's floor opens over it, rooms below are
+  hidden by the sand and seen through the opening). Checked with the dev page's cellar site only.
+- **Fat lines** (outlines, markers) come from three's `LineSegments2`, so their width is in pixels
+  and holds at any scale.
+- **Gotchas found (observed).** (1) `pow(x, y)` with a negative `x` is NaN on this GPU path; MSAA
+  can carry a varying just outside 0..1, so every `pow` base is clamped, and a single NaN pixel
+  turned the whole frame black through the bloom. A guard pass before the bloom now drops NaN and
+  infinity. (2) A mesh pinched to a point (a roughened dome's pole) has a zero normal; shaders
+  never `normalize` a possibly-zero vector. (3) Faces lying exactly on the sand z-fight with it;
+  downward faces are lifted by 0.12 percent of the site scale.
+- **What is weak.** No phone or tablet was tried; the scene is only seen at 1920x1080, 2560x1440
+  and a 390x844 emulation. The title and play views of the cone and the mine are less striking
+  than the pyramid's (natural shapes read as smooth lumps or glass domes; the roughening is
+  procedural and inward only). The reconstruction raymarch ignores the dunes (a ridge in front
+  does not hide it). Sound-to-picture timing of `muon-hit` was not tested with the real audio.
