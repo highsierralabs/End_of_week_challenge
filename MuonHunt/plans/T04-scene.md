@@ -177,6 +177,43 @@ marker, the reveal.
   gaps of 103 and 139 ms with each scene call under 2 ms and about 30 ms of JavaScript: that is the
   interface (panels and canvases), not the scene.
 
+## Follow-up 4 (2026-12-05, first level and first telescope)
+- **Measured** (fresh Chromium profile per run, headless GPU flags, `npm run build`, no profiler,
+  `shots/scene/first2.mjs` and `sweep.mjs`): main-thread milliseconds of `setSite` plus the next
+  frame the scene draws, after opening level 1 from the title with `prepare` done. Before: setSite
+  0.8 to 1.1 and a first frame of 6.4 to 7.1, one program linked again (39 to 40); the first telescope
+  frame 7.0 to 7.8 with 2 to 4 programs linked again. After: setSite 0.7 to 1.2 and a first frame of
+  1.8 to 4.9 for the eleven levels (one session, each opened from the title); a telescope costs no frame over 1.1 ms and links
+  nothing. Opening level 1 straight after `ready`, before `prepare` has built anything, costs setSite
+  1.8 to 1.9 and a first frame of 1.8 to 2.3. Cold ready 932 ms (median of 5, range 897 to 985),
+  `createScene` 704 ms; steady cost 3.35 ms at 1080p, 4.1 at 1440p, 2.1 on the low setting.
+- **Not the scene.** Each level opening also shows one 20 to 24 ms callback: the interface's
+  `measure` in `src/ui/App.tsx` (`getBoundingClientRect` on the freshly mounted screen). The
+  `scene.setInsets` it calls took under 0.5 ms. A CPU profile of the same few seconds charged 38 to
+  64 ms to `getProgram`/`getParameters`, which the frames do not show (the first frame was 6.4 ms
+  then); inferred, not tested, that the profile's sampling overhead inflates call-heavy code like that.
+- **What changed.** (1) `prepare` also draws each site it has built once, into a one-pixel target, eight
+  objects at a time with a pause between: three works out a material's program and sends its geometry at
+  the material's first draw, and `renderer.compile` does not save that (it leaves the first draw to call
+  `getProgram` again; seen in a profile), so the draw is what moves the cost out of the first frame.
+  (2) After the warm-up and again after `prepare`, each program gets one extra hold, so that disposing
+  its last material (pad rings of the site left, a pit filled in) no longer deletes it and links it again
+  at the next use. This keeps the programs of the warm-up's telescope, recon and claim, which used to be
+  deleted at its reset: 47 programs at `ready` where there were 39. (3) A telescope taken away hands
+  its brass and plane shader materials to a pool, and the next takes them: three forgets a shader's source
+  with its last material, so the program's key changes and it is linked again (2 programs per telescope
+  before, 0 now).
+- **API note for the app.** `prepare(sites)` should be called once after the first frame, as
+  `src/app/boot.ts` does. About a second of slices (11 sites), each a few milliseconds, then done; a
+  level opened earlier is built by `setSite` as before. Nothing else is needed.
+- **Observed, not mine.** The worst frame gap after `ready` in the real app is 145 to 152 ms, about 170 ms
+  after `ready`, in every cold run. In a development-server profile the busiest function at that moment is
+  `build` in `src/audio/audio.ts` (about 40 ms there); production was not profiled. The smoke test's
+  check "no audio context exists before the first gesture" fails with the audio file as it is now (it makes the
+  context once the first frame is out); that file is not in this task's edit set.
+- `dev.info()` also returns `programNames` (name, id and the start of each program's key), to see
+  which program a step adds.
+
 ## Decision log
 - **Sun.** Low (5.6 degrees) and western: its azimuth is held between 150 and 212 degrees (from +x
   towards +z; roughly the sunset range at about 40 degrees north), and inside that range it sits

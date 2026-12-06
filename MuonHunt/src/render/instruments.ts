@@ -219,6 +219,11 @@ export function createInstruments(kit: LineKit): Instruments {
 
   let pads: PadMark[] = [];
   const telescopes = new Map<string, Telescope>();
+  // A telescope taken away hands its two shader materials to these lists, and the next one takes
+  // them from there. Three forgets a shader's source when the last material using it is disposed,
+  // and then builds a program again for the next one: a link at the moment a telescope is placed.
+  const spareBrass: ShaderMaterial[] = [];
+  const sparePlanes: ShaderMaterial[] = [];
   let selected: string | null = null;
   let hover: Picked | null = null;
   let siteScale = 50;
@@ -274,8 +279,8 @@ export function createInstruments(kit: LineKit): Instruments {
     if (!t) return;
     detectorGroup.remove(t.body, t.view, t.base);
     t.viewLines?.dispose();
-    for (const m of t.planes) m.dispose();
-    t.brass.dispose();
+    sparePlanes.push(...t.planes);
+    spareBrass.push(t.brass);
     (t.base.material as MeshBasicMaterial).dispose();
     t.view.traverse((o) => {
       if (o instanceof Mesh) {
@@ -338,11 +343,14 @@ export function createInstruments(kit: LineKit): Instruments {
     body.position.copy(position);
     body.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(w, r, n));
 
-    const brassMat = new ShaderMaterial({
-      vertexShader: brassVertex,
-      fragmentShader: brassFragment,
-      uniforms: { uColor: { value: brass.clone() }, uGlow: { value: 0 } },
-    });
+    const brassMat =
+      spareBrass.pop() ??
+      new ShaderMaterial({
+        vertexShader: brassVertex,
+        fragmentShader: brassFragment,
+        uniforms: { uColor: { value: brass.clone() }, uGlow: { value: 0 } },
+      });
+    brassMat.uniforms.uGlow!.value = 0;
     const half = spec.sizeM / 2;
     const bar = spec.sizeM * 0.055;
     const addBar = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
@@ -365,14 +373,20 @@ export function createInstruments(kit: LineKit): Instruments {
       [0, 0],
       [spec.gapM, 1],
     ] as const) {
-      const material = new ShaderMaterial({
-        vertexShader: planeVertex,
-        fragmentShader: planeFragment,
-        uniforms: { uFlash: { value: 0 }, uAxis: { value: axis }, uSelected: { value: 0 }, uHit: { value: { x: 0.5, y: 0.5 } } },
-        transparent: true,
-        depthWrite: false,
-        side: DoubleSide,
-      });
+      const material =
+        sparePlanes.pop() ??
+        new ShaderMaterial({
+          vertexShader: planeVertex,
+          fragmentShader: planeFragment,
+          uniforms: { uFlash: { value: 0 }, uAxis: { value: axis }, uSelected: { value: 0 }, uHit: { value: { x: 0.5, y: 0.5 } } },
+          transparent: true,
+          depthWrite: false,
+          side: DoubleSide,
+        });
+      material.uniforms.uFlash!.value = 0;
+      material.uniforms.uAxis!.value = axis;
+      material.uniforms.uSelected!.value = 0;
+      material.uniforms.uHit!.value = { x: 0.5, y: 0.5 };
       const plane = new Mesh(planeGeo, material);
       plane.scale.set(spec.sizeM, spec.sizeM, 1);
       plane.position.z = z;
@@ -627,6 +641,7 @@ export function createInstruments(kit: LineKit): Instruments {
       clearPads();
       dropLabel();
       for (const id of [...telescopes.keys()]) dropTelescope(id);
+      for (const m of [...spareBrass, ...sparePlanes]) m.dispose();
       ringGeo.dispose();
       discGeo.dispose();
       baseGeo.dispose();

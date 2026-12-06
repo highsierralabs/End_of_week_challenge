@@ -385,7 +385,7 @@ export interface Structure {
   /** `viewAzimuth` (radians) is the side a hill or cone is opened on: the one the camera first looks from */
   build(bodies: Body[], scale: number, viewAzimuth: number): void;
   /** make a site's structure ahead of time (kept for a later `build`), without showing it */
-  prebuild(bodies: Body[], scale: number, viewAzimuth: number): void;
+  prebuild(bodies: Body[], scale: number, viewAzimuth: number): Group;
   /** 0 solid stone, 1 glass ghost */
   setGhost(value: number): void;
   /** the opening cut in the sand, so the structure's floor can open over it too; null for none */
@@ -598,14 +598,17 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
 
     prebuild(bodies, scale, viewAzimuth) {
       const key = `${scale}|${viewAzimuth.toFixed(3)}|${JSON.stringify(bodies)}`;
-      if (cache.has(key)) return;
-      cache.set(key, makeEntry(key, bodies, scale, viewAzimuth));
+      const had = cache.get(key);
+      if (had) return had.group;
+      const entry = makeEntry(key, bodies, scale, viewAzimuth);
+      cache.set(key, entry);
       for (const [k, e] of cache) {
         if (cache.size <= KEEP) break;
-        if (e === active) continue;
+        if (e === active || e === entry) continue;
         cache.delete(k);
         dropEntry(e);
       }
+      return entry.group;
     },
     build(bodies, scale, viewAzimuth) {
       shared.uLift.value = Math.max(0.004, scale * 0.0012);

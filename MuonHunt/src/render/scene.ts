@@ -1,7 +1,7 @@
 // The three.js scene (plan T04): an implementation of SceneApi from src/contracts/scene.ts.
 // Desert expedition at dusk. Everything of a site is drawn from its SiteDef; the sky, dunes and
 // camp are scenery. Colour has one meaning: cyan emptier, magenta denser.
-import { NoToneMapping, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { type Group, HalfFloatType, NoToneMapping, Scene, SRGBColorSpace, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { Body, ClaimMarker, Peak, Placement, ReconResult, ReconView, SceneApi, SceneEvent, SceneStats, SiteDef } from '../contracts';
 import { createBeams } from './beams';
 import { createCamp } from './camp';
@@ -63,7 +63,7 @@ export interface DevSceneApi extends SceneApi {
     /** draw one frame now, wait for the GPU, and say how long that took (ms): a first-use cost shows here */
     probe(): number;
     /** what the renderer holds and drew last: leaks show as growth across site changes */
-    info(): { geometries: number; textures: number; programs: number; calls: number; triangles: number };
+    info(): { geometries: number; textures: number; programs: number; calls: number; triangles: number; programNames: string[] };
     /** debug: how far the baked sand height is from the CPU height the camera uses, in site scales */
     groundError(): number | null;
     /** milliseconds spent in each part of the last setSite, and the first frame after it */
@@ -665,21 +665,51 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
       updateFocusable();
     },
     prepare(sites) {
-      const queue = [...sites];
-      const next = () => {
-        const s = queue.shift();
-        if (!s || disposed) return;
-        if (!document.hidden) {
+      // Three works out a material's program the first time it draws the material (a third of a
+      // millisecond or so each, and the geometry goes to the GPU then too), so the first frame of a
+      // site with dozens of them is a long one. Each site built ahead is therefore also drawn once
+      // here, into a one-pixel target, a few objects at a time between frames.
+      const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+      const primeTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
+      const holder = new Scene();
+      const PIECES = 8;
+      const prime = async (group: Group) => {
+        const pieces = [...group.children];
+        for (let at = 0; at < pieces.length; at += PIECES) {
+          // entered meanwhile (then it is drawn for real), or dropped from the cache: leave it be
+          if (disposed || group.parent) return;
+          const chunk = pieces.slice(at, at + PIECES).filter((o) => o.parent === group);
+          if (!chunk.length) return;
+          holder.add(...chunk);
+          const previous = renderer.getRenderTarget();
+          renderer.setRenderTarget(primeTarget);
+          try {
+            renderer.render(holder, rig.camera);
+          } finally {
+            renderer.setRenderTarget(previous);
+            group.add(...chunk);
+          }
+          await pause(4);
+        }
+      };
+      void (async () => {
+        await pause(200);
+        for (const s of sites) {
+          if (disposed) break;
+          if (document.hidden) continue;
           try {
             const l = layoutSite(s);
-            structure.prebuild(s.known, l.scale, s.view.azimuthDeg * DEG);
+            const group = structure.prebuild(s.known, l.scale, s.view.azimuthDeg * DEG);
+            await pause(5);
+            await prime(group);
           } catch {
             // a site that cannot be prepared is built when it is entered, as before
           }
+          await pause(30);
         }
-        setTimeout(next, 30);
-      };
-      setTimeout(next, 200);
+        primeTarget.dispose();
+        pinPrograms();
+      })();
     },
     resetView(ms = 900) {
       if (!site) return Promise.resolve();
@@ -735,7 +765,8 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
       },
       info() {
         const i = renderer.info;
-        return { geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0, calls: i.render.calls, triangles: i.render.triangles };
+        const names = (i.programs ?? []).map((p) => `${p.name}#${p.id}|${p.cacheKey.slice(0, 80)}`);
+        return { geometries: i.memory.geometries, textures: i.memory.textures, programs: names.length, calls: i.render.calls, triangles: i.render.triangles, programNames: names };
       },
       show(part, on) {
         const parts: Record<string, { visible: boolean }> = {
@@ -1030,6 +1061,20 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
   };
   resize();
 
+  // Three deletes a program when the last material that uses it is disposed, and links it again the
+  // next time one is needed: the pad rings of a site left, the lines of a pit filled in. One extra
+  // hold on each program that exists when this runs keeps it for the life of the renderer. (A shader
+  // material's program can still be rebuilt under a new key; the telescope's two are therefore pooled
+  // in instruments.ts.)
+  const pinned = new WeakSet<object>();
+  function pinPrograms(): void {
+    for (const program of renderer.info.programs ?? []) {
+      if (pinned.has(program)) continue;
+      pinned.add(program);
+      program.usedTimes++;
+    }
+  }
+
   // Draw every kind of thing once, in a made-up site, before any real one: a shader that does not
   // compile on this device is found here and refused, not met later as a black window.
   warming = true;
@@ -1052,6 +1097,7 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     const pixel = new Uint8Array(4);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
     if (gl.isContextLost()) shaderFault ??= 'the graphics context was lost';
+    pinPrograms();
   } catch (error) {
     api.dispose();
     throw new SceneInitError('The 3D view could not start on this device.', String(error instanceof Error ? error.message : error), { cause: error });
