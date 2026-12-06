@@ -193,6 +193,22 @@
       "clipAlt": "The camera comes down from above a glowing disk to its edge, and the far side of the disk rises into an arch over the black hole's shadow; then a star is pulled into an orange stream that wraps round a hole while a bright ring lights up round its shadow",
       "tech": ["WebGL2", "Kerr ray marching", "GPU fluid", "Web Audio", "Preact", "TypeScript"],
       "tag": "ergosphere-v1.0.0"
+    },
+    {
+      "slug": "muon-hunt",
+      "dir": "MuonHunt",
+      "title": "Muon Hunt",
+      "tagline": "See through stone with cosmic rays",
+      "caption": "Count cosmic-ray muons through a pyramid, a mine or a volcano and find the chamber hidden inside, then hide a room of your own for a friend.",
+      "summary": "A muography game and laboratory. Place muon telescopes in a pyramid, a mine, a volcano or a vault and let them count: a picture sharpens out of noise, cyan marks where more muons got through, and a hidden room shows itself. Eleven expeditions in two chapters, a daily hunt, a lab where you hide rooms and send challenges to friends, a guided tour, and pages that check the physics against published numbers and against a real observatory's pressure record.",
+      "date": "2026-12-06",
+      "madeBy": { "agent": "Claude Code", "model": "Claude Sonnet 5.5", "id": "claude-sonnet-5-5" },
+      "image": "MuonHunt/docs/screenshots/card.jpg",
+      "imageAlt": "A limestone block in the desert at dusk, its hidden room found: a glowing cyan plume rises along the telescope's line of sight beside a radiograph with a bright patch",
+      "clip": "MuonHunt/docs/screenshots/muon-hunt.gif",
+      "clipAlt": "The camera comes down from the sky to a stone block; a telescope counts for a week while the radiograph sharpens to a bright patch, a marker goes onto the room and the stone opens on it",
+      "tech": ["three.js", "WebGL2", "Web Worker", "Poisson statistics", "Preact", "TypeScript"],
+      "tag": "muon-hunt-v1.0.0"
     }
   ]
 }

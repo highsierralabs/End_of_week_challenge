@@ -269,8 +269,8 @@ The *game* uses only the pressure column. The *Sky page* also shows the observat
 and its coverage (the counter's accumulation time per UTC day as a share of the day, not a calibrated live fraction: 79
 of the 190 values exceed 1, up to 1.003), and fits the rate against the pressure. The file is a subset (date, mean
 pressure, rate with its error, coverage) of the daily aggregates already published with the Cascade build in this
-repository, included at its operator's request. Because it ships the operator's data, the release was planned to wait
-for the operator's review of that data (architecture 10), and the push is the operator's to make.
+repository, included at its operator's request. Because it ships the operator's data, the release was held for the
+operator's review of that data before anything was pushed (architecture 10).
 
 **The counter is not a muon telescope.** The observatory documents it as a 1 cm^3 CsI(Tl) crystal in a lead castle whose
 overflow channel counts any deposit above about 2.78 MeV: muons and other particles alike. The observatory's own notes
@@ -324,7 +324,7 @@ correction off: on the level's own seed the pressure alone makes the picture lea
 ## How it was checked
 
 At the time of writing (the counts of tests, checks and runs below move as the build does), `npm run check` runs the
-typecheck, the lint, the plan-ownership check (12 plans) and then 1,290 tests in 68 files, in about two minutes. Tests
+typecheck, the lint, the plan-ownership check (12 plans) and then 1,429 tests in 72 files, in about two minutes. Tests
 run in Node, in double precision, with a fake browser for the interface and fake engines where a test needs to hold a
 call open or refuse it.
 
@@ -413,8 +413,8 @@ the room, the marker, the dig) to a right answer with at least two stars and the
 to a spot near the chamber; the tour; a share link restored in a fresh browser; a challenge link made, opened in a fresh
 browser, missed, retried and solved, with nothing saved, and tampered links turned away; the cold start; Back, deep links,
 reloads and the daily hunt on the local date; sound; both pages; a missing WebGL2, a scene that will not start and a
-blocked worker; and a phone-sized touch viewport with no sideways overflow. Its last recorded count was 146 checks in
-about 92 s; two later passing runs took 94 s (the plans do not record their counts).
+blocked worker; and a phone-sized touch viewport with no sideways overflow. Its last run, on the release build, passed 171 checks
+in about two minutes (a limit of 180 s is part of the test) with none failing.
 
 **Cross-browser** (`node scripts/xbrowser.mjs`, plan T09). The production build was played in Chromium 156 (the control),
 Firefox 157.0 and WebKit 27.2 (Playwright's build for Windows): 90, 90 and 88 checks passed, covering level 1 from the
@@ -633,3 +633,82 @@ tree, each writing only inside the paths its plan owns, and played the four visi
 session that routed defects between plans, recorded contract questions and committed. Codex ran the four independent
 reviews. What each of those changed is in the plans and the ledger, which record the changes and their reasons and not
 which agent wrote which line.
+
+## Build cost
+
+What the build took, from Claude Code's own records of the session: its usage meter, and the transcripts of the main
+session and of every subagent, summed by [`tools/build-cost.mjs`](../tools/build-cost.mjs). The run started on
+5 December 2026 at 18:10 Pacific. These figures stop on 6 December at 07:05 Pacific, when this section was written; the
+release commit, the gate, the tag and the closing report came after it and are not counted.
+
+| | |
+|---|---|
+| Elapsed, wall clock | 12 h 55 min |
+| Model time, summed over all agents (many ran in parallel; each agent's first to last response) | 55 h 17 min |
+| Model | Claude Sonnet 5.5 (`claude-sonnet-5-5`) for the main session and for every subagent. No model reached a limit of its own during the run |
+| API responses | 4,456 |
+| Output tokens | 6,373,505 |
+| Input tokens: uncached / written to cache / read from cache | 9,140 / 27,264,952 / 1,783,348,913 |
+| Cost at API prices, as metered by Claude Code | $315.61, |
+| The account's weekly meter (all models) during the run | from 81% to 96% |
+| Allowance given | all of what was left of the week: 19 points, less about two points held back for the release |
+
+How to read these:
+
+- **The dollar figure is an estimate, not a bill.** The run was on a subscription; $315.61, is what Claude Code's meter
+  says the same calls would cost at API prices.
+- **The weekly meter is the account's**, not the build's alone, so it is an upper bound on what this build used: the run
+  began at 81% after an earlier build of the same week, and another session could have added to it.
+- **Almost all input is cache reads.** Every API call re-reads its agent's conversation so far, so 4,456 calls read
+  1.8 billion tokens from cache while writing 27 million new ones. A fresh subagent with a small context costs far less
+  per call than a long-lived one; later units were given to fresh agents for that reason.
+- **Not counted:** the five independent Codex reviews (Codex runs on its own account and meter; each was started by a
+  small wrapper agent whose own rows are in the table), the machine's own work (the GPU, the test, smoke, axe and
+  cross-browser runs, the browsers, ffmpeg), and the GitHub Actions run that deploys the site.
+- **Why it stopped at 96% and not at the 98% the allowance allowed.** After the fifth Codex review and the final visitor
+  pass reported nothing worse than minor items and their fixes had been checked, what was left was either a check no agent
+  here can do (a real phone, real Safari or Firefox on other hardware, a real screen reader, listening to the sound) or a
+  change to the core hours before release that risked more than it would add. The last two points were the release reserve.
+
+The same hours by commit time (Pacific): the design at 18:33, the science core at 19:05, the game, scene, levels and
+pages by 19:44, the whole app wired by 19:52 (the first version), the rebuilt 3D picture after the first Codex review at
+20:41, the guided tour at 21:20, the smoke test at 21:40, the cold start cut to 0.9 s at 22:54, chapter 2 at 23:04,
+challenges and the second review's fixes at 23:15, the time machine at 00:13, adaptive quality and the cross-browser
+pass by 02:03, resume after reload at 02:46, the accessibility pass at 03:38 and the fifth review's fixes by 06:42.
+42 commits in all before the release commit.
+
+<details>
+<summary>Per agent: 28 rows (the main session and 27 subagents)</summary>
+
+| Agent | Model | API responses | Input (uncached) | Output | Cache writes | Cache reads | Span |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Main session | `claude-sonnet-5-5` | 292 | 702 | 320,073 | 1,138,205 | 155,788,353 | 775 min |
+| Subagent: visitor QA 5, release build | `claude-sonnet-5-5` | 190 | 382 | 180,816 | 432,577 | 49,937,105 | 74 min |
+| Subagent: accessibility audit with axe | `claude-sonnet-5-5` | 243 | 490 | 245,610 | 600,604 | 108,489,804 | 80 min |
+| Subagent: final polish round | `claude-sonnet-5-5` | 126 | 256 | 121,180 | 344,414 | 32,709,449 | 45 min |
+| Subagent: resume a run after reload | `claude-sonnet-5-5` | 77 | 154 | 145,159 | 318,878 | 18,818,459 | 27 min |
+| Subagent: validation and Sky pages | `claude-sonnet-5-5` | 319 | 652 | 529,371 | 2,985,871 | 161,534,871 | 293 min |
+| Subagent: 3D scene and sound | `claude-sonnet-5-5` | 321 | 648 | 618,151 | 4,493,938 | 150,741,294 | 326 min |
+| Subagent: physics and engine | `claude-sonnet-5-5` | 136 | 280 | 434,018 | 1,326,686 | 56,407,816 | 122 min |
+| Subagent: visitor QA 4, regression | `claude-sonnet-5-5` | 322 | 646 | 178,934 | 1,559,843 | 111,942,662 | 45 min |
+| Subagent: app shell and smoke test | `claude-sonnet-5-5` | 299 | 612 | 427,903 | 2,467,354 | 145,133,974 | 254 min |
+| Subagent: fix resume and focus review items | `claude-sonnet-5-5` | 142 | 288 | 253,985 | 550,509 | 57,160,376 | 58 min |
+| Subagent: Read RadiaCode 110 crystal spec | `claude-sonnet-5-5` | 3 | 6 | 1,611 | 15,513 | 19,303 | 0 min |
+| Subagent: refresh the README | `claude-sonnet-5-5` | 80 | 160 | 120,937 | 364,600 | 18,203,766 | 17 min |
+| Subagent: Codex review of game, app and tour code | `claude-sonnet-5-5` | 4 | 10 | 8,991 | 45,763 | 86,210 | 8 min |
+| Subagent: visitor QA 3, new features | `claude-sonnet-5-5` | 156 | 312 | 125,551 | 310,553 | 28,567,016 | 35 min |
+| Subagent: visitor QA, campaign play | `claude-sonnet-5-5` | 244 | 488 | 159,843 | 513,392 | 74,413,218 | 30 min |
+| Subagent: adaptive quality and weak GPUs | `claude-sonnet-5-5` | 135 | 276 | 231,967 | 491,801 | 47,610,620 | 71 min |
+| Subagent: Codex review of the evidence pages | `claude-sonnet-5-5` | 5 | 12 | 13,893 | 44,547 | 121,151 | 9 min |
+| Subagent: Codex review of the muon physics core | `claude-sonnet-5-5` | 7 | 16 | 10,618 | 47,772 | 192,860 | 13 min |
+| Subagent: fix governor and scene review items | `claude-sonnet-5-5` | 60 | 120 | 108,665 | 255,320 | 11,945,989 | 24 min |
+| Subagent: sites and levels | `claude-sonnet-5-5` | 221 | 456 | 552,270 | 2,956,676 | 109,970,371 | 412 min |
+| Subagent: Firefox and WebKit pass | `claude-sonnet-5-5` | 103 | 206 | 118,045 | 338,613 | 23,879,301 | 34 min |
+| Subagent: game state and UI | `claude-sonnet-5-5` | 547 | 1,112 | 947,690 | 4,228,179 | 288,045,912 | 405 min |
+| Subagent: visitor QA, lab and phone | `claude-sonnet-5-5` | 150 | 300 | 144,225 | 374,124 | 39,002,732 | 44 min |
+| Subagent: Codex review of scene, audio, challenge, UI | `claude-sonnet-5-5` | 9 | 18 | 11,571 | 43,250 | 263,834 | 11 min |
+| Subagent: Codex review of resume, governor, fallbacks | `claude-sonnet-5-5` | 7 | 14 | 10,892 | 41,549 | 187,554 | 8 min |
+| Subagent: draft the README | `claude-sonnet-5-5` | 86 | 176 | 95,337 | 387,711 | 21,769,868 | 20 min |
+| Subagent: guided tour | `claude-sonnet-5-5` | 172 | 348 | 256,199 | 586,710 | 70,405,045 | 77 min |
+
+</details>
