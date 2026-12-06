@@ -19,18 +19,18 @@
 // is ignored (`parseRun` returns null), never mended.
 import type { Body, ClaimDraft, DetectorSize, ImageMode, LevelDef, Placement, SiteDef, Vec3 } from '../contracts';
 import { isChallengeId } from '../challenge';
-import { LAB_MAX_SECRETS, sanitizeSecrets } from './lab';
+import { LAB_MAX_SECRETS, sanitizeSecrets, secretsAreExact } from './lab';
 import { claimRadiusRange, positionBounds } from './limits';
 
 export const RESUME_KEY = 'muon-hunt:run';
 export const RESUME_VERSION = 1;
 
-/** The most days of counting that are rebuilt (about a third of a second of engine time). A run
- *  past this is not saved, and what was saved is dropped, so a reload never brings back an older,
- *  cheaper state of the same run. */
-export const MAX_RESUME_DAYS = 400;
-/** The most detector-days a record may claim. */
-export const MAX_RESUME_SPENT = 100_000;
+/** The most days of counting that are rebuilt in one go: the engine does 100 days in 50 to 125 ms, so this is
+ *  one to three seconds at the worst, with the screen already showing the run meanwhile. A run past it is
+ *  not dropped: it is saved as a CHECKPOINT that keeps everything but the counts (see `lapsed`). */
+export const MAX_RESUME_DAYS = 2000;
+/** The most detector-days a record may claim: a bound on a hostile record, far beyond any real run. */
+export const MAX_RESUME_SPENT = 1_000_000_000;
 /** The most telescopes a record may hold, whatever a level allows. */
 const MAX_TELESCOPES = 8;
 const MAX_KEY = 2200;
@@ -82,6 +82,14 @@ export interface RunRecord {
   lab?: SavedLab;
   /** what the screen was showing; absent in a record written before it was kept */
   ui?: SavedUi;
+  /** Set only on a checkpoint: this many days had been counted, more than a reload rebuilds
+   *  (`MAX_RESUME_DAYS`). The telescopes, the hints, the marker and ALL of the detector-days spent are
+   *  kept, and the counts start again from day 0 (`days` is 0 and every `since` is 0), with a line that says
+   *  so. Never a free fresh start: the spend stays. */
+  lapsed?: number;
+  /** The day of the run at the last barometer change. The time machine of the live run dropped the pictures
+   *  of the days up to it (they were counted under the other setting), so the rebuilt one shows none either. */
+  tlFrom?: number;
 }
 
 export type RunMode = 'level' | 'lab';
@@ -94,10 +102,10 @@ export interface RunContext {
   mode: RunMode;
 }
 
-/** The address of a screen's run: a campaign level, today's hunt, a friend's challenge and a lab
- *  each have their own, so one is never taken for another. */
-export function runKey(level: Pick<LevelDef, 'id' | 'siteId'>, mode: RunMode): string {
-  if (mode === 'lab') return `lab:${level.siteId}`;
+/** The address of a screen's run: a campaign level, today's hunt, a friend's challenge, the lab and each
+ *  shared lab (named by `shareIdOf` of its link) have their own, so one is never taken for another. */
+export function runKey(level: Pick<LevelDef, 'id' | 'siteId'>, mode: RunMode, share: string | null = null): string {
+  if (mode === 'lab') return share ? `share:${level.siteId}:${share}` : `lab:${level.siteId}`;
   if (isChallengeId(level.id)) return `challenge:${level.id}`;
   if (level.id.startsWith('daily-')) return `daily:${level.id}`;
   return `level:${level.id}`;
@@ -184,6 +192,10 @@ function readLab(raw: unknown, site: SiteDef): SavedLab | null {
     const sizes = shape.kind === 'box' ? shape.size : shape.kind === 'ellipsoid' ? shape.radii : null;
     if (!isPoint(shape.center) || !isPoint(sizes)) return null;
   }
+  // What was saved is what the editor made, exactly: a material that is not air or this site's dense one, a
+  // size or a place outside the limits is refused, never repaired (`sanitizeSecrets` would replay another
+  // experiment under the visitor's own name). Only the names are renumbered, as the editor does.
+  if (!secretsAreExact(site, list as Body[])) return null;
   const secrets = sanitizeSecrets(site, list as Body[]);
   if (secrets.length !== list.length) return null;
   return { secrets, weather: raw.weather, revealed: raw.revealed };
@@ -213,6 +225,12 @@ export function parseRun(text: unknown, ctx: RunContext): RunRecord | null {
   if (claim === false) return null;
   const ui = readUi(raw.ui, ctx, placements);
   if (ui === false) return null;
+  // a checkpoint of a run too long to rebuild: nothing counted, every telescope from day 0
+  const { lapsed, tlFrom } = raw;
+  if (lapsed !== undefined) {
+    if (!whole(lapsed, 1, MAX_RESUME_SPENT) || days !== 0 || placements.some((p) => p.since !== 0)) return null;
+  }
+  if (tlFrom !== undefined && !whole(tlFrom, 0, days)) return null;
   let lab: SavedLab | undefined;
   if (mode === 'lab') {
     lab = readLab(raw.lab, site) ?? undefined;
@@ -226,6 +244,8 @@ export function parseRun(text: unknown, ctx: RunContext): RunRecord | null {
   };
   if (lab) record.lab = lab;
   if (ui) record.ui = ui;
+  if (lapsed !== undefined) record.lapsed = lapsed as number;
+  if (tlFrom !== undefined && tlFrom > 0) record.tlFrom = tlFrom as number;
   return record;
 }
 
@@ -277,8 +297,14 @@ export function openSession(win: { sessionStorage?: Storage }): SessionLike | nu
 }
 
 /** The line shown when a run comes back. */
-export function pickedUpText(record: { placements: readonly unknown[]; days: number; spent: number }): string {
-  const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+export function pickedUpText(record: { placements: readonly unknown[]; days: number; spent: number; lapsed?: number }): string {
+  const plural = (n: number, word: string): string => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+  if (record.lapsed) {
+    // too long to count again in a moment: the telescopes and the spend stay, the counts start over
+    const scopes = record.placements.length ? `${plural(record.placements.length, 'telescope')}. ` : '';
+    return `Picked up where you left off: ${scopes}Your ${plural(record.lapsed, 'day')} of counts were too many to rebuild, `
+      + `so counting starts again at day 0. The ${plural(record.spent, 'detector-day')} you used still count.`;
+  }
   const parts: string[] = [];
   if (record.placements.length) parts.push(plural(record.placements.length, 'telescope'));
   if (record.days) parts.push(plural(record.days, 'day'));

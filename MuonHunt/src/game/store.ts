@@ -4,7 +4,7 @@
 // has an epoch; work queued or finishing for an older epoch is dropped.
 import { batch, effect, signal, type ReadonlySignal, type Signal } from '@preact/signals';
 import type {
-  Body, Claim, ClaimDraft, DetectorSize, ExposureState, GameActions, GameStore, HypothesisResult,
+  Body, Claim, ClaimDraft, DetectorSize, Engine, ExposureState, GameActions, GameStore, HypothesisResult,
   LabState, LevelDef, LevelResult, Placement, Progress, ReconResult, Screen, SiteDef, SiteId,
   StoreDeps, Vec3, ViewOptions,
 } from '../contracts';
@@ -20,10 +20,10 @@ import {
 import { loadSave, mergeSaves, readSave, SAVE_KEY, writeSave, type SaveData } from './save';
 import {
   clearRun, createCoalescer, MAX_RESUME_DAYS, MAX_RESUME_SPENT, pickedUpText, readRun, runKey, SAVE_DELAY_MS,
-  writeRun, type Coalescer, type RunRecord, type SavedLab, type SessionLike, type Timers,
+  writeRun, type Coalescer, type RunRecord, type SessionLike, type Timers,
 } from './resume';
 import { createTimeline, keepsDay, placementKey, type Timeline } from './timeline';
-import { decodeShare, encodeShare } from './share';
+import { decodeShare, encodeShare, shareIdOf } from './share';
 
 export interface Toast { id: number; kind: 'info' | 'error'; text: string }
 
@@ -48,6 +48,9 @@ export interface MuonStore extends GameStore {
   newSize: Signal<DetectorSize | null>;
   /** the date of today's daily hunt, YYYY-MM-DD */
   today(): string;
+  /** While the guided tour has the screen, nothing it does is written to the resume slot: its telescopes and
+   *  counts are the tour's, not the visitor's, and must not come back with a Forward or a reload. */
+  holdSaves(on: boolean): void;
   /** resolves when every queued engine call has finished (tests, smoke checks) */
   idle(): Promise<void>;
   /** Run `open` (a call of `startLevel`, `startDaily`, `openLab`, `openShareLink` or `openChallenge`) as
@@ -93,6 +96,11 @@ const isPoint = (p: unknown): p is Vec3 => Array.isArray(p) && p.length === 3 &&
 
 /** said when a saved run could not be rebuilt and the level starts again */
 export const RESUME_FAILED_TEXT = 'Your earlier counts could not be rebuilt, so this hunt starts again.';
+
+/** Which engine the answers are about: the app's resilient engine counts its replacements (a worker that
+ *  died, taken over by the same-thread engine, which begins every telescope at its own day 0). An engine
+ *  that does not say is one engine for ever. */
+const generationOf = (engine: Engine): number => (engine as Partial<{ generation: number }>).generation ?? 0;
 
 export function createStore(deps: StoreOptions): MuonStore {
   const { engine, levels, sites, daily, storage, today } = deps;
@@ -152,6 +160,17 @@ export function createStore(deps: StoreOptions): MuonStore {
   // a saved run is being rebuilt: nothing is written until it is done, so a half-built state cannot
   // replace the record it is built from
   let restoring = false;
+  // The engine generation the store last saw (see `engineReplaced`).
+  let seenGeneration = generationOf(engine);
+  // "Clear the counts" commands the engine has not yet answered: the record already says cleared, so a reload
+  // in that moment cannot bring the counts back
+  let resetsPending = 0;
+  // the day of the run at the last barometer change: the time machine shows no day up to it (see resume.ts, `tlFrom`)
+  let barometerFrom = 0;
+  // the guided tour has the screen: nothing is saved for it
+  let held = false;
+  // which shared lab is on screen (`shareIdOf` its link), or null: the lab of the page, or no lab
+  let labShare: string | null = null;
   // true only inside `fromAddress`: the start in progress answers an address, and may resume
   let answering = false;
 
@@ -197,6 +216,8 @@ export function createStore(deps: StoreOptions): MuonStore {
     engineDay = 0;
     startedAt = new Map();
     restoring = false;
+    resetsPending = 0;
+    barometerFrom = 0;
     dataVersion++;
     claimVersion++;
     timeline.clear();
@@ -228,6 +249,40 @@ export function createStore(deps: StoreOptions): MuonStore {
     return screen.peek() === 'lab' ? lab.peek().secrets : (level.peek()?.secrets ?? []);
   }
 
+  /**
+   * Has the engine been REPLACED since the store last looked (a dead worker taken over by the same-thread
+   * engine)? The replacement begins every telescope it holds at its own day 0, whatever the old one had
+   * reached, so what the store keeps in the old engine's days is wrong from that moment: the day each
+   * telescope began counting (all back to 0), the day the engine is on, and the pictures of the days before.
+   * The detector-days SPENT are carried forward whole: what was counted and paid for stays paid for, and the
+   * new engine's days are charged on top, from zero. A day that goes down is no longer how this is told.
+   * Returns true when it was replaced (and the counts the screen shows are from the old one).
+   */
+  function engineReplaced(): boolean {
+    const now = generationOf(engine);
+    if (now === seenGeneration) return false;
+    seenGeneration = now;
+    startedAt = new Map(acknowledged.map((p) => [placementKey(p), 0]));
+    engineDay = 0;
+    barometerFrom = 0;
+    timeline.clear();
+    invalidateCounts();
+    return true;
+  }
+
+  /** the engine changed under a call that brings no state of its own (a confidence, a 3D picture): ask for
+   *  the state it stands in now, so the screen shows what it counted (nothing yet) and not what the old one did */
+  function resyncEngine(): void {
+    enqueue(async (alive) => {
+      const sent = acknowledged.map(copyPlacement);
+      const state = await engine.setPlacements(sent);
+      if (!alive()) return;
+      engineReplaced();
+      noteStarts(sent, state.day);
+      setExposure(state);
+    });
+  }
+
   /** remember on which day of the run each of these telescopes began to count (the ones already known keep theirs) */
   function noteStarts(list: readonly Placement[], day: number): void {
     const next = new Map<string, number>();
@@ -252,6 +307,8 @@ export function createStore(deps: StoreOptions): MuonStore {
     for (const p of record.placements) if (p.since > 0) stops.add(p.since);
     if (record.days > 0) stops.add(record.days);
 
+    // the time machine of the live run dropped the pictures of the days before the last barometer change
+    const from = record.tlFrom ?? 0;
     let placed = standing(0);
     let state = await engine.setPlacements(placed);
     if (!alive()) return false;
@@ -262,7 +319,7 @@ export function createStore(deps: StoreOptions): MuonStore {
       // a different day means the engine counted from nothing again (it was swapped): not this run
       if (state.day !== stop) throw new Error(`the engine is at day ${state.day}, not day ${stop}`);
       day = stop;
-      timeline.record(state, placed);
+      if (stop > from) timeline.record(state, placed);
       const next = standing(stop);
       if (next.length !== placed.length) {
         state = await engine.setPlacements(next);
@@ -272,6 +329,7 @@ export function createStore(deps: StoreOptions): MuonStore {
     }
     acknowledged = placed;
     startedAt = new Map(record.placements.map((p) => [placementKey(p), p.since]));
+    barometerFrom = from;
     timeline.sync(placements.peek());
     dataVersion++;
     setExposure(state);
@@ -294,6 +352,8 @@ export function createStore(deps: StoreOptions): MuonStore {
         barometer: view.peek().barometer,
       });
       if (!alive()) return;
+      // a fresh experiment on whatever engine this is: an earlier replacement is not news
+      seenGeneration = generationOf(engine);
       if (restore) {
         let done = false;
         try {
@@ -347,6 +407,7 @@ export function createStore(deps: StoreOptions): MuonStore {
       const draft = claimVersion;
       const counts = dataVersion;
       const h = await engine.hypothesis({ center: [...c.center], radiusM: c.radiusM, sign: c.sign });
+      if (alive() && engineReplaced()) resyncEngine();
       if (alive() && draft === claimVersion && counts === dataVersion && claim.peek() && !finished) hypothesis.value = h;
     });
   }
@@ -367,6 +428,7 @@ export function createStore(deps: StoreOptions): MuonStore {
       if (!hasData()) return;
       const picture = await engine.reconstruct();
       if (!alive()) return;
+      if (engineReplaced()) resyncEngine();
       if (requested === dataVersion) recon.value = picture;
       else if (view.peek().showRecon) buildRecon();
     }, true);
@@ -401,6 +463,8 @@ export function createStore(deps: StoreOptions): MuonStore {
         const state = await engine.setPlacements(sent);
         if (!alive()) return;
         acknowledged = sent;
+        // a replaced engine has every telescope at its day 0 (and says day 0): rebase before noting the starts
+        engineReplaced();
         noteStarts(sent, state.day);
         setExposure(state);
         refreshHypothesis();
@@ -424,30 +488,29 @@ export function createStore(deps: StoreOptions): MuonStore {
     });
   }
 
-  /** What a saved lab run may bring back, given the lab the page holds: the page's own empty lab takes
-   *  the saved one whole; a lab with hidden things (a friend's link) takes it only when they are the same. */
-  function labFits(held: LabState | undefined, saved: SavedLab): boolean {
-    if (!held || (held.secrets.length === 0 && !held.weather && held.revealed)) return true;
-    return held.weather === saved.weather && JSON.stringify(held.secrets) === JSON.stringify(saved.secrets);
-  }
-
   /** Open a level or the lab. Returns true when it picked up a run saved in this tab (only when the
    *  start answers an address, see `fromAddress`): the saved telescopes, hints, marker and detector-days
-   *  are put back at once, and the counts are rebuilt behind them. */
-  function begin(def: LevelDef, mode: 'level' | 'lab', labState?: LabState): boolean {
+   *  are put back at once, and the counts are rebuilt behind them.
+   *  `share` names the shared lab being opened (`shareIdOf` its link): the run saved for it is its own, whatever
+   *  the lab of the same site holds, and what it saved (the edits, the weather, the counts) comes back
+   *  whole, not the link's original rooms. */
+  function begin(def: LevelDef, mode: 'level' | 'lab', labState?: LabState, share: string | null = null): boolean {
     const st = sites[def.siteId];
     if (!st) return false;
-    const key = runKey(def, mode);
+    const shared = mode === 'lab' ? share : null;
+    const key = runKey(def, mode, shared);
     // What is on screen is saved before it is replaced; a run that belongs to another screen is let go
     // below (a new start of any screen, resumed or not, empties the slot first).
     if (answering && screenKey() === key) keeper.flush();
     else keeper.cancel();
     newEpoch();
     acknowledged = [];
+    // the lab held in memory is the friend's (this link) or the page's (null) until another lab is opened: a level
+    // started in between leaves it as it was, and so does the identity that goes with it
+    if (mode === 'lab') labShare = shared;
     let saved: RunRecord | null = null;
     if (session) {
       if (answering) saved = readRun(session, { key, level: def, site: st, mode });
-      if (saved?.lab && !labFits(labState, saved.lab)) saved = null;
       if (!saved) clearRun(session);
     }
     batch(() => {
@@ -559,7 +622,7 @@ export function createStore(deps: StoreOptions): MuonStore {
   function screenKey(): string | null {
     const lv = level.peek();
     const mode = screen.peek();
-    return lv && (mode === 'level' || mode === 'lab') ? runKey(lv, mode) : null;
+    return lv && (mode === 'level' || mode === 'lab') ? runKey(lv, mode, mode === 'lab' ? labShare : null) : null;
   }
 
   /** the engine is between changes: what the screen holds is what the engine holds */
@@ -568,38 +631,56 @@ export function createStore(deps: StoreOptions): MuonStore {
   /**
    * Write the run on screen: its inputs, and nothing else. Returns false when it was not yet a good
    * moment (the engine was changing), to be tried again; `final` writes whatever there is.
+   *
+   * What is written is the engine's last ACKNOWLEDGED checkpoint (the day it reported, the detector-days
+   * charged for the days up to it, the day each telescope it holds began counting) with the visitor's
+   * commands the engine has not answered yet put on top of it EXPLICITLY, as the engine will apply them:
+   *   - Clear the counts pending: the counts are cleared (day 0, every telescope from day 0), the spend stays;
+   *   - telescopes changed pending: the list the visitor made, each telescope the engine does not hold yet
+   *     beginning to count at the checkpoint's day.
+   * So a final write at the moment the page goes (when the engine is mid-command) never brings back counts
+   * the visitor cleared, and never gives a telescope the engine has not installed a day the engine did not
+   * give it. An exposure still running is a checkpoint too: the day and the spend of its last report, which
+   * go together (the spend is charged before the day is taken in), never a day the engine has not reported.
    */
   function saveRun(final: boolean): boolean {
-    if (!session || disposed || restoring) return true;
+    if (!session || disposed || restoring || held) return true;
     const lv = level.peek();
     const mode = screen.peek();
     const key = screenKey();
     // a finished level, or one being dug, is never resumed: its record was dropped when it was dug
     if (!lv || !key || (mode !== 'level' && mode !== 'lab') || finished || submitting || result.peek() !== null) return true;
     if (!final && !settled()) return false;
-    const days = engineDay;
+    const cleared = resetsPending > 0;
+    const reported = cleared ? 0 : engineDay;
     const list = placements.peek();
     const labNow = mode === 'lab' ? lab.peek() : null;
     const draft = claim.peek();
     const hints = hintsShown.peek();
-    const worth = list.length > 0 || days > 0 || spent > 0 || hints > 0 || draft !== null
+    const worth = list.length > 0 || reported > 0 || spent > 0 || hints > 0 || draft !== null
       || (labNow !== null && (labNow.secrets.length > 0 || labNow.weather));
-    // nothing to keep, or a run too long to rebuild in a moment (an older record must not come back
-    // in its place: it holds fewer detector-days)
-    if (!worth || days > MAX_RESUME_DAYS || spent > MAX_RESUME_SPENT) {
+    if (!worth) {
       clearRun(session);
       return true;
     }
+    // A run too long to rebuild in a moment is kept as a checkpoint: the telescopes, the hints, the marker and
+    // ALL the spend stay, the counts start again at day 0, and the record says so (it is never a free start).
+    const lapsed = reported > MAX_RESUME_DAYS;
+    const days = lapsed ? 0 : reported;
+    const since = (p: Placement): number => (cleared || lapsed ? 0 : Math.min(startedAt.get(placementKey(p)) ?? reported, days));
     const record: RunRecord = {
       v: 1,
       key,
-      placements: list.map((p) => ({ ...bare(p), since: Math.min(startedAt.get(placementKey(p)) ?? days, days) })),
+      placements: list.map((p) => ({ ...bare(p), since: since(p) })),
       days,
       barometer: view.peek().barometer,
       hints,
-      spent,
+      spent: Math.min(spent, MAX_RESUME_SPENT),
       claim: draft ? { center: [...draft.center], radiusM: draft.radiusM, sign: draft.sign } : null,
     };
+    if (lapsed) record.lapsed = reported;
+    const from = cleared || lapsed ? 0 : Math.min(barometerFrom, days);
+    if (from > 0) record.tlFrom = from;
     if (labNow) record.lab = { secrets: labNow.secrets, weather: labNow.weather, revealed: labNow.revealed };
     // the picture the visitor was looking at: a telescope that is not standing is not kept
     const shown = view.peek().imageDetector ?? selected.peek();
@@ -636,7 +717,11 @@ export function createStore(deps: StoreOptions): MuonStore {
     // counts report). The effect reads these signals only to be told when they change.
     stopSaving = effect(() => {
       void [placements.value, hintsShown.value, claim.value, view.value, exposure.value, lab.value, screen.value, level.value, result.value, newSize.value];
-      keeper.schedule();
+      // A page out of sight may be thrown away at any moment, and its timers are slowed to a crawl (a background tab
+      // gets one a minute after a while): what the engine reports while it is hidden is written as it comes, so the
+      // answer to a Stop given just before is in the record, not waiting for a timer that may never run.
+      if (doc?.visibilityState === 'hidden') keeper.flush();
+      else keeper.schedule();
     });
     pageEvents.addEventListener?.('pagehide', onLeaving);
     doc?.addEventListener?.('visibilitychange', onVisibility);
@@ -704,7 +789,9 @@ export function createStore(deps: StoreOptions): MuonStore {
     openLab(siteId) {
       const st = sites[siteId];
       if (!st) return;
-      const fresh: LabState = labSite === siteId ? lab.peek() : { secrets: [], revealed: true, weather: false };
+      // the lab of the page keeps what it hides while the visitor goes about; a friend's lab is not the page's
+      // own, and the page's lab opened from it starts empty (it is a different lab, with its own saved run)
+      const fresh: LabState = labSite === siteId && labShare === null ? lab.peek() : { secrets: [], revealed: true, weather: false };
       labSite = siteId;
       begin(labLevel(st), 'lab', fresh);
     },
@@ -800,12 +887,15 @@ export function createStore(deps: StoreOptions): MuonStore {
         try {
           if (mine.cancelled) return;
           // detector-days are the store's own tally: the days each report adds, times the telescopes
-          // the engine is counting with. A report whose day went DOWN is the engine counting again
-          // from nothing (it was swapped for another): its days are new days, not a refund.
+          // the engine is counting with. When the engine is REPLACED (the engine says so: its generation)
+          // its days start from 0 again: they are new days, charged on top of what was spent, never a
+          // refund and never skipped because the first report of the new one is not below the old day.
+          // (A report whose day went down is still taken for a replacement, for an engine that cannot say.)
           let lastDay = engineDay;
           let ran = 0;
           const telescopes = acknowledged.length;
           const account = (state: ExposureState): void => {
+            if (engineReplaced()) lastDay = 0;
             if (state.day < lastDay) lastDay = 0;
             const added = Math.max(0, state.day - lastDay);
             ran += added;
@@ -849,12 +939,21 @@ export function createStore(deps: StoreOptions): MuonStore {
       if (!open()) return;
       stopRun();
       invalidate();
+      // The record says "cleared" from this moment, not from the engine's answer: a page that goes away in
+      // between must not bring the counts back (see `saveRun`).
+      resetsPending++;
       enqueue(async (alive) => {
-        const state = await engine.reset();
-        if (!alive()) return;
-        // every telescope counts from nothing again, from day 0; the detector-days spent are not given back
-        startedAt = new Map(acknowledged.map((p) => [placementKey(p), 0]));
-        setExposure(state);
+        try {
+          const state = await engine.reset();
+          if (!alive()) return;
+          engineReplaced();
+          // every telescope counts from nothing again, from day 0; the detector-days spent are not given back
+          startedAt = new Map(acknowledged.map((p) => [placementKey(p), 0]));
+          barometerFrom = 0;
+          setExposure(state);
+        } finally {
+          if (alive()) resetsPending = Math.max(0, resetsPending - 1);
+        }
       }, true);
     },
 
@@ -870,9 +969,15 @@ export function createStore(deps: StoreOptions): MuonStore {
       if (next.barometer !== current.barometer) {
         stopRun();
         invalidate();
+        // pictures of the days up to here were counted under the other setting: the time machine keeps none
+        barometerFrom = engineDay;
         enqueue(async (alive) => {
           const state = await engine.setBarometer(view.peek().barometer);
           if (!alive()) return;
+          // the run that was stopped may have reported once more, under the old setting, since the clear above
+          timeline.clear();
+          engineReplaced();
+          barometerFrom = state.day;
           setExposure(state);
           refreshHypothesis();
           if (view.peek().showRecon) buildRecon();
@@ -1105,18 +1210,25 @@ export function createStore(deps: StoreOptions): MuonStore {
       const st = shared ? sites[shared.siteId] : undefined;
       if (!shared || !st) return false;
       labSite = shared.siteId;
+      // a shared lab is named by the link it came from: its saved run (the edits, the weather, the counts)
+      // belongs to that link, and the link itself keeps saying what it said when it was made
       const resumed = begin(labLevel(st), 'lab', {
         secrets: shared.secrets,
         // a friend's rooms arrive hidden, to be hunted
         revealed: shared.secrets.length === 0,
         weather: shared.weather,
-      });
+      }, shareIdOf(hash));
       // the queued configure reads this list when it runs (a run picked up from this tab has its own)
       if (!resumed) {
         placements.value = shared.placements;
         select(shared.placements[0]?.id ?? null);
       }
       return true;
+    },
+
+    holdSaves(on) {
+      held = on;
+      if (on) keeper.cancel();
     },
 
     fromAddress<T>(open: () => T): T {

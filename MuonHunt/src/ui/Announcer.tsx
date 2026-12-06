@@ -19,8 +19,22 @@ interface Memory {
   resultSaid: unknown;
 }
 
+/** An invisible mark that is not read aloud. A live region speaks when its content CHANGES, so a sentence that
+ *  is the same as the last one (Telescope A placed on the same pad, taken away and put there again) would be
+ *  silent: it is said again with this mark added or removed, which changes the text and nothing the ear hears. */
+const ZERO_WIDTH = '\u200B';
+
 export function Announcer({ store }: { store: GameStore }): JSX.Element {
-  const [text, setText] = useState('');
+  // `n` counts what was said: each sentence is a new node in the region (keyed by it), and one that repeats the last
+  // is told apart by the mark above, whichever way a screen reader decides what changed
+  const [said, setSaid] = useState({ text: '', n: 0 });
+  const setText = (next: string): void => {
+    setSaid((last) => {
+      if (next === '') return last.text === '' ? last : { text: '', n: last.n + 1 };
+      const same = last.text.replace(ZERO_WIDTH, '') === next;
+      return { text: same && !last.text.endsWith(ZERO_WIDTH) ? next + ZERO_WIDTH : next, n: last.n + 1 };
+    });
+  };
 
   useEffect(() => {
     const memory: Memory = { screen: null, levelId: null, placed: 0, running: false, signalSaid: false, resultSaid: null };
@@ -84,5 +98,9 @@ export function Announcer({ store }: { store: GameStore }): JSX.Element {
     });
   }, [store]);
 
-  return <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{text}</div>;
+  return (
+    <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+      <span key={said.n}>{said.text}</span>
+    </div>
+  );
 }

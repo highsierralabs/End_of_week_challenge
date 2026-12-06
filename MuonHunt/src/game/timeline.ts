@@ -62,7 +62,10 @@ const sizeOf = (image: DetectorImage): number =>
 
 export function createTimeline(limit = TIMELINE_BYTES): Timeline {
   let records: TimelineRecord[] = [];
-  // the rock above each telescope does not change with the days: one array for all its pictures
+  // The rock above a telescope does not change with the days: one array for all its pictures. It is the rock
+  // above THAT telescope as it stands (`placementKey`: letter, size, aim and spot), not above a letter: a
+  // telescope moved to another spot is another telescope with another rock, and its pictures must not borrow
+  // the old one's. Entries go when the last picture that uses them goes (`dropUnusedRock`).
   let rock = new Map<string, Float32Array>();
   let held = 0;
   const days = signal<number[]>([]);
@@ -75,6 +78,14 @@ export function createTimeline(limit = TIMELINE_BYTES): Timeline {
       days.value = records.map((r) => r.day);
       if (replay.peek() !== null && !records.some((r) => r.day === replay.peek())) replay.value = null;
     });
+  }
+
+  /** forget the rock of a telescope none of the kept pictures belongs to any more */
+  function dropUnusedRock(): void {
+    if (rock.size === 0) return;
+    const used = new Set<string>();
+    for (const r of records) for (const key of r.keys) used.add(key);
+    for (const key of [...rock.keys()]) if (!used.has(key)) rock.delete(key);
   }
 
   /** Drop pictures until the memory fits. Always the one whose neighbors are nearest, counted on a
@@ -94,6 +105,7 @@ export function createTimeline(limit = TIMELINE_BYTES): Timeline {
       held -= weigh(records[drop]!);
       records.splice(drop, 1);
     }
+    dropUnusedRock();
   }
 
   return {
@@ -109,11 +121,19 @@ export function createTimeline(limit = TIMELINE_BYTES): Timeline {
         held = 0;
       }
       const keyOf = new Map(placements.map((p) => [p.id, placementKey(p)]));
-      const images = state.images.map((image): DetectorImage => {
-        if (!rock.has(image.detectorId)) rock.set(image.detectorId, image.opacity);
-        return { ...image, opacity: rock.get(image.detectorId)! };
+      const keys = state.images.map((i) => keyOf.get(i.detectorId) ?? '');
+      const images = state.images.map((image, i): DetectorImage => {
+        const key = keys[i]!;
+        // a picture of a telescope that is not one of the engine's has nothing to share its rock with
+        if (key === '') return image;
+        const known = rock.get(key);
+        if (!known) {
+          rock.set(key, image.opacity);
+          return image;
+        }
+        return { ...image, opacity: known };
       });
-      const record: TimelineRecord = { day, images, keys: state.images.map((i) => keyOf.get(i.detectorId) ?? ''), peaks: [...state.peaks] };
+      const record: TimelineRecord = { day, images, keys, peaks: [...state.peaks] };
       const last = records.at(-1);
       if (last && last.day === day) {
         // the same day reported again (the run's last report): the later one is the truer
@@ -143,6 +163,7 @@ export function createTimeline(limit = TIMELINE_BYTES): Timeline {
       });
       if (!changed) return;
       held = records.reduce((sum, r) => sum + weigh(r), 0);
+      dropUnusedRock();
       publish();
     },
     daysOf(detectorId) {

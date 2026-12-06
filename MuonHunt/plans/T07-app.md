@@ -225,3 +225,37 @@ The production build plays level 1 start to result in a browser; `npm run check:
   the router case is in `tests/game/resume.test.ts` ("which starts are answers to an address"); the rest is the store's, in the
   same file, and the browser check of plan T05's Resume section. `wire.ts` is not touched: a resumed run reaches the scene as an
   ordinary level start with its telescopes already placed (`setSite`, then `pushAll`).
+
+## Review 5 (resume) (2026-12-06): the router, the engine's generation, the smoke section
+Faults of an independent review of the history and the engine hand-over, each with a test that fails against the old code (`tests/app/review5.test.ts`,
+19 tests, over the fake browser and store of `tests/app/routerkit.ts`, whose browser carries out a `go()` LATER, from the history as it is then, as a real
+one does) and checked in my own build copy of the real app (`shots/rr/check.mjs`, port 5312). Plan T05 has the game side (its "Review 5").
+- **Sibling routes take each other's place by their parent, not by what lies below.** `follow` replaces the current entry when the new address hangs from
+  the same parent as the one on screen (`pathTo`: the campaign for levels and the daily hunt, the title for the lab, a share link and a challenge), whatever
+  path was adopted under it. Open the lab, type `#level=test-block` (the history is title, lab, campaign, test block), press Next expedition: it was
+  title, lab, campaign, test block, campaign, big void (Back twice landed on the test block); now title, lab, campaign, big void. A lab site switch over a typed
+  level no longer pushes either. The old common-prefix rule is kept for every other move.
+- **A `go()` is finished when the browser says so.** `follow` used to change its place and go on, so a store change that came before the popstate pushed an entry on
+  the one the browser had not left, and the popstate then landed on the old screen and showed it again: Expeditions and at once another level ended on the old level.
+  Now the traversal is `pending` until its popstate (or `TRAVERSAL_WAIT_MS`, 1.5 s, if none comes: it then believes the entry the browser says it is on); a store change
+  meanwhile only sets `moved`, and is followed once, from wherever the store is, when the browser has landed. Our own landing does not show its address again. Any other
+  popstate while waiting is the visitor's own Back or Forward, and the address decides. `path().at` still moves at once (the old test says so). The fallback timer is cleared
+  by `dispose`. Real browser: Expeditions, then another level in the same task and with Playwright's clicks: the new level stays, the history does not grow, Back is the
+  campaign and then the title.
+- **Share identity in the route checks.** `#lab/<site>` over a shared lab of the same site opens the page's own lab (`sharedHash` is dropped before `openLab`; it used to
+  be written back to the old share); the same share's address typed again while it is on screen is left be. `#daily` with a hunt of another date on screen (after midnight)
+  starts today's: `RouterStore.today?()` (the store has it; a store without it behaves as before).
+- **`ResilientEngine.generation`** (`src/app/engine.ts`): 0, and one more when the dead worker is replaced by the same-thread engine, bumped when the replacement is
+  installed, before it is told where the old one stood. An addition to the client object (the `Engine` contract is unchanged); the store reads it
+  (plan T05, "Review 5", item 2). Tests: 0 to begin with, 1 after the swap and once, 1 by the time the call that found the worker dead answers; with a real engine
+  under a store in `tests/game/review5.test.ts`; and in the real app by killing the worker (an `error` event on it, from an init script that keeps the workers):
+  `engine.kind` local, generation 1, 9 detector-days, a reload rebuilds the same counts to the muon.
+- **`scripts/smoke.mjs`** (1.4): a `review 5` section (25 s): a record of 1500 days and a checkpoint (written into the tab before the app starts: the old page's own
+  `pagehide` would write over one set from inside it), the replaced worker, a shared lab edited and reloaded and `#lab/block` over it, Clear the counts as the page
+  goes, the history over a half-finished Back and Next expedition from a typed level, focus after Clear the counts, Try again, "Stay here" and Escape, "Jump to the
+  radiograph" and the live region; and in the tour section, nothing of the tour in the resume slot.
+- **`src/ui/App.tsx`** (T05's file): `holdSaves(true)` when the tour begins and `holdSaves(false)` when it ends, the one edit outside "focus only".
+- **Checks (2026-12-06, my build copy `shots/rr/dist`).** `npm run check:task -- T05` (582 tests), `-- T07` (147), `-- T10` (94), `-- T11` (112) and `npm run check`
+  (typecheck, lint, plans, 1,429 tests): pass. `MUONHUNT_DIST=shots/rr/dist npm run smoke`: PASS (118.6 s; the new section alone 25 s).
+  `node scripts/axe.mjs --dir shots/rr/dist --port 5312`: `axe: PASS (155 runs, 118 checks, 0 failed)`, 0 violations. `node shots/rr/check.mjs` (scratch, not shipped): every
+  section passes, including the real 365 + 36 day run (40 s of counting, 0.43 s to rebuild after a reload).

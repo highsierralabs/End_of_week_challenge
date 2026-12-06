@@ -114,7 +114,8 @@ export class FakeEngine implements Engine {
     return this.calls.map((c) => c.name);
   }
 
-  private state(): ExposureState {
+  /** what the engine reports now (tests that report a day by hand use it) */
+  state(): ExposureState {
     return {
       day: this.day,
       detectorDays: this.day * this.placements.length,

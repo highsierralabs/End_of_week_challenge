@@ -25,6 +25,10 @@
 //   1.3  2026-12-05  The challenge link (plan T11): made in the lab, opened in a fresh context,
 //                    missed, tried again and solved from the secret in the link, nothing saved,
 //                    tampered links turned away.
+//   1.4  2026-12-06  Review 5 of the resume feature: a record past the old 400 days and a checkpoint past the
+//                    replay budget, an engine replaced under a run, a shared lab's edits, Clear the counts as
+//                    the page goes, the history over a half-finished Back, focus after a control is taken away;
+//                    the tour's own run is not kept in the resume slot.
 import { startServer } from './serve.mjs';
 import {
   ascii, boot, canvasSpread, countUntilSignal, dist, idle, keepsake, launchGpu, levelIsFresh, openApp, peakOffAxisDeg,
@@ -547,6 +551,7 @@ async function tour(base, browser) {
     const mid = await tourStop(page);
     const during = await levelIsFresh(page);
     check(mid?.at === 6 && during.placements >= 1, `tour: the arrow key steps to stop ${mid?.at} of ${mid?.of}, where the real game has ${during.placements} telescope and ${during.muons} muons`);
+    check((await page.evaluate(() => sessionStorage.getItem('muon-hunt:run'))) === null, 'tour: its own telescopes and counts are not kept in the resume slot, so a Forward or a reload cannot bring them back');
     await page.keyboard.press('Escape');
     check(await tourGone(page), 'tour: Escape closes it');
     await idle(page);
@@ -1061,6 +1066,331 @@ async function phone(base, browser) {
   }
 }
 
+/** Independent review 5 (the resume feature, the history and the keyboard), in the real browser: a long run's
+ *  record kept, a checkpoint of one too long to rebuild, an engine replaced under a run, a shared lab's edits
+ *  and counts, Clear the counts as the page goes, the history when a level is opened over a half-finished
+ *  Back, and where focus lands when the control that had it is taken away. */
+async function review5(base, browser) {
+  const view = { width: 1600, height: 900 };
+  const snap = (page) =>
+    page.evaluate(() => {
+      const s = window.__muonhunt.store;
+      const e = s.exposure.value;
+      return {
+        screen: s.screen.value, level: s.level.value?.id ?? null, placed: s.placements.value.length, day: e?.day ?? 0, muons: e?.muons ?? 0,
+        detectorDays: e?.detectorDays ?? 0, toast: s.toast.value?.text ?? null, hash: location.hash,
+        weather: s.screen.value === 'lab' ? s.lab.value.weather : null, rooms: s.screen.value === 'lab' ? s.lab.value.secrets.length : null,
+        counts: (e?.images ?? []).map((i) => Array.from(i.counts)),
+      };
+    });
+  const record = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('muon-hunt:run') ?? 'null'));
+  const reload = async (page) => {
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__muonhunt, null, { timeout: 60000 });
+    await page.evaluate(() => window.__muonhunt.ready);
+    await idle(page);
+  };
+
+  // 1. records written by hand, put in the tab before the app starts (the old page's pagehide would write over one set inside it)
+  {
+    const one = await openApp(browser, base, { viewport: view });
+    let crafted;
+    try {
+      await boot(one.page, `${base}#level=how-far-up`);
+      crafted = await one.page.evaluate(async () => {
+        const st = window.__muonhunt.store;
+        st.actions.addDetector('queen');
+        st.actions.addDetector('gallery');
+        await st.idle();
+        return { v: 1, key: 'level:how-far-up', placements: st.placements.value.map((p) => ({ ...p, since: 0 })), days: 1500, barometer: true, hints: 0, spent: 3000, claim: null };
+      });
+    } finally {
+      await one.context.close();
+    }
+    const withRecord = async (rec) => {
+      const t = await openApp(browser, base, { viewport: view, init: `if (!sessionStorage.getItem('muon-hunt:run')) sessionStorage.setItem('muon-hunt:run', ${JSON.stringify(JSON.stringify(rec))});` });
+      try {
+        const t0 = Date.now();
+        await boot(t.page, `${base}#level=how-far-up`);
+        await idle(t.page);
+        return { ...(await snap(t.page)), ms: Date.now() - t0, problems: t.problems };
+      } finally {
+        await t.context.close();
+      }
+    };
+    const long = await withRecord(crafted);
+    check(long.day === 1500 && long.detectorDays === 3000 && long.ms < 10000, `review 5: a record of 1500 days (past the old limit of 400) is rebuilt: day ${long.day}, ${long.detectorDays} detector-days, in ${long.ms} ms with the page`);
+    const cut = await withRecord({ ...crafted, days: 0, lapsed: 2500, spent: 5000 });
+    check(cut.day === 0 && cut.detectorDays === 5000 && cut.placed === 2 && /too many to rebuild/.test(cut.toast ?? '') && /5,000 detector-days/.test(cut.toast ?? ''),
+      `review 5: a checkpoint of a run too long to rebuild keeps the telescopes and every detector-day, and says so (day ${cut.day}, ${cut.detectorDays} detector-days, ${cut.placed} telescopes)`);
+    noProblems('review 5 long runs', [...long.problems, ...cut.problems]);
+  }
+
+  // 2. a worker that dies under a run: the replacement's counts are what a reload rebuilds
+  {
+    const init = () => {
+      const W = window.Worker;
+      window.__workers = [];
+      window.Worker = class extends W {
+        constructor(...args) {
+          super(...args);
+          window.__workers.push(this);
+        }
+      };
+    };
+    const { context, page, problems } = await openApp(browser, base, { viewport: view, init });
+    try {
+      await boot(page, `${base}#level=how-far-up`);
+      await page.evaluate(async () => {
+        const st = window.__muonhunt.store;
+        st.actions.addDetector('queen');
+        await st.idle();
+        st.actions.expose(3);
+      });
+      await settled(page);
+      await page.evaluate(async () => {
+        const st = window.__muonhunt.store;
+        st.actions.addDetector('gallery'); // begins on day 3
+        await st.idle();
+        window.__workers.at(-1).dispatchEvent(new ErrorEvent('error', { message: 'smoke: the worker dies' }));
+        st.actions.expose(3);
+      });
+      await settled(page);
+      const live = await snap(page);
+      const engine = await page.evaluate(() => ({ kind: window.__muonhunt.engine.kind, generation: window.__muonhunt.engine.generation }));
+      await page.waitForTimeout(700);
+      const rec = await record(page);
+      await reload(page);
+      const back = await snap(page);
+      check(engine.kind === 'local' && engine.generation === 1 && live.day === 3 && live.detectorDays === 9, `review 5: the worker was replaced under a run (engine ${engine.kind}, generation ${engine.generation}); day ${live.day}, ${live.detectorDays} detector-days (the 3 before, and 3 days of 2 telescopes)`);
+      check(rec?.placements.every((p) => p.since === 0) && back.muons === live.muons && JSON.stringify(back.counts) === JSON.stringify(live.counts) && back.detectorDays === 9, `review 5: after a reload every count is the same to the muon (${back.muons}), both telescopes from day 0`);
+      noProblems('review 5 replaced engine', problems.filter((p) => !/smoke: the worker dies|worker/i.test(p)));
+    } finally {
+      await context.close();
+    }
+  }
+
+  // 3. a shared lab, edited, counted, reloaded; and the lab of the page typed over it
+  {
+    const maker = await openApp(browser, base, { viewport: view });
+    let link = '';
+    try {
+      await boot(maker.page, base);
+      link = await maker.page.evaluate(async () => {
+        const st = window.__muonhunt.store;
+        st.actions.openLab('block');
+        await st.idle();
+        st.actions.labSurprise();
+        await st.idle();
+        return st.actions.shareLink();
+      });
+    } finally {
+      await maker.context.close();
+    }
+    const { context, page, problems } = await openApp(browser, base, { viewport: view });
+    try {
+      await boot(page, link);
+      await page.evaluate(async () => {
+        const st = window.__muonhunt.store;
+        st.actions.labSet({ weather: true });
+        await st.idle();
+        st.actions.labSet({ secrets: [], revealed: true });
+        await st.idle();
+        st.actions.addDetector(st.site.value.pads[0].id);
+        await st.idle();
+        st.actions.expose(2);
+      });
+      await settled(page);
+      await page.waitForTimeout(700);
+      const edited = await snap(page);
+      await reload(page);
+      const back = await snap(page);
+      check(back.hash === edited.hash && back.weather === true && back.rooms === 0 && back.day === 2 && back.placed === 1 && back.detectorDays === edited.detectorDays,
+        `review 5: a shared lab that was edited comes back as it was after a reload, though its address holds the original (weather ${back.weather}, ${back.rooms} rooms, day ${back.day}, ${back.placed} telescope)`);
+      await page.evaluate(() => { location.hash = '#lab/block'; });
+      await page.waitForFunction(() => window.__muonhunt.store.screen.value === 'lab' && location.hash === '#lab/block', null, { timeout: 5000 });
+      await idle(page);
+      await page.waitForTimeout(400);
+      const plain = await snap(page);
+      check(plain.hash === '#lab/block' && plain.rooms === 0 && plain.placed === 0, `review 5: #lab/block over a shared lab is the page's own lab, and the address stays "${plain.hash}"`);
+      noProblems('review 5 shared lab', problems);
+    } finally {
+      await context.close();
+    }
+  }
+
+  // 4. Clear the counts, and the page goes in the same moment
+  {
+    const { context, page } = await openApp(browser, base, { viewport: view });
+    try {
+      await boot(page, `${base}#level=how-far-up`);
+      await page.evaluate(async () => {
+        const st = window.__muonhunt.store;
+        st.actions.addDetector('queen');
+        st.actions.addDetector('gallery');
+        await st.idle();
+        st.actions.expose(4);
+      });
+      await settled(page);
+      await page.waitForTimeout(700);
+      const rec = await page.evaluate(() => {
+        window.__muonhunt.store.actions.resetCounts();
+        window.dispatchEvent(new Event('pagehide'));
+        return JSON.parse(sessionStorage.getItem('muon-hunt:run'));
+      });
+      await idle(page);
+      await reload(page);
+      const back = await snap(page);
+      check(rec.days === 0 && rec.spent === 8 && back.day === 0 && back.detectorDays === 8 && back.placed === 2, `review 5: Clear the counts then the page goes: the counts stay cleared, the 8 detector-days stay spent (record days ${rec.days}, spent ${rec.spent})`);
+    } finally {
+      await context.close();
+    }
+  }
+
+  // 5. the history: a level opened over a Back the browser has not finished; Next expedition from a typed level
+  {
+    const { context, page, problems } = await openApp(browser, base, { viewport: view });
+    try {
+      await boot(page, base);
+      const ids = await page.evaluate(() => window.__muonhunt.store.levels.slice(0, 2).map((l) => l.id));
+      const before = await page.evaluate(async (levels) => {
+        const a = window.__muonhunt.store.actions;
+        a.openCampaign();
+        a.startLevel(levels[0]);
+        await window.__muonhunt.store.idle();
+        return history.length;
+      }, ids);
+      await page.evaluate((levels) => {
+        const a = window.__muonhunt.store.actions;
+        a.openCampaign();
+        a.startLevel(levels[1]);
+      }, ids);
+      await page.waitForTimeout(600);
+      const after = await page.evaluate(() => ({ len: history.length, hash: location.hash, level: window.__muonhunt.store.level.value?.id }));
+      await page.goBack();
+      await page.waitForTimeout(300);
+      const up = await whereIs(page);
+      await page.goBack();
+      await page.waitForTimeout(300);
+      const top = await whereIs(page);
+      check(after.level === ids[1] && after.hash === `#level=${ids[1]}` && after.len === before && up.screen === 'campaign' && top.screen === 'title',
+        `review 5: Expeditions and at once another level: the new level stays (${after.hash}), history ${before} -> ${after.len}, Back is the campaign and then the title`);
+      await page.evaluate(async () => {
+        window.__muonhunt.store.actions.openLab('block');
+        await window.__muonhunt.store.idle();
+      });
+      await page.waitForTimeout(300);
+      await page.evaluate((id) => { location.hash = `#level=${id}`; }, ids[0]);
+      await page.waitForFunction((id) => window.__muonhunt.store.level.value?.id === id, ids[0], { timeout: 5000 });
+      await idle(page);
+      const len = await page.evaluate(() => history.length);
+      await page.evaluate(() => window.__muonhunt.store.actions.nextLevel());
+      await page.waitForTimeout(500);
+      const next = await page.evaluate(() => ({ len: history.length, level: window.__muonhunt.store.level.value?.id, trail: history.state?.trail }));
+      await page.goBack();
+      await page.waitForTimeout(300);
+      await page.goBack();
+      await page.waitForTimeout(300);
+      const lab = await whereIs(page);
+      check(next.level === ids[1] && next.len === len && JSON.stringify(next.trail) === JSON.stringify(['', '#lab/block', '#campaign', `#level=${ids[1]}`]) && lab.screen === 'lab',
+        `review 5: Next expedition from a level typed in over the lab takes its place (history ${len} -> ${next.len}), and Back twice is the lab (${lab.screen})`);
+      noProblems('review 5 history', problems);
+    } finally {
+      await context.close();
+    }
+  }
+
+  // 6. focus where the control that had it is taken away, the radiograph heading, the live region
+  {
+    const { context, page, problems } = await openApp(browser, base, { viewport: view });
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await boot(page, `${base}#level=test-block`);
+      const active = () => page.evaluate(() => {
+        const el = document.activeElement;
+        return { tag: el?.tagName ?? null, text: (el?.textContent ?? '').trim().slice(0, 30), id: el?.id ?? '', label: el?.getAttribute?.('aria-label') ?? '' };
+      });
+      await page.getByRole('button', { name: 'Jump to the radiograph' }).focus();
+      await page.keyboard.press('Enter');
+      let a = await active();
+      check(a.tag === 'H2' && a.id === 'radiograph-heading', `review 5: "Jump to the radiograph" with no telescope placed lands on the radiograph's heading (${a.tag}#${a.id}), not the switch below it`);
+      await page.evaluate(async () => {
+        const st = window.__muonhunt.store;
+        st.actions.addDetector(st.level.value.pads[0]);
+        await st.idle();
+        st.actions.expose(2);
+      });
+      await settled(page);
+      await page.waitForTimeout(300);
+      await page.getByRole('button', { name: /Clear the counts/ }).click();
+      await page.waitForTimeout(400);
+      a = await active();
+      check(a.tag === 'BUTTON' && a.text === '1 day', `review 5: Clear the counts leaves focus on the "${a.text}" button`);
+      const changes = async () => {
+        await page.evaluate(async () => {
+          const st = window.__muonhunt.store;
+          st.actions.removeDetector('A');
+          await st.idle();
+          st.actions.addDetector(st.level.value.pads[0]);
+          await st.idle();
+        });
+        await page.waitForTimeout(300);
+        return page.evaluate(() => window.__mutations);
+      };
+      await page.evaluate(() => {
+        window.__mutations = 0;
+        new MutationObserver(() => { window.__mutations++; }).observe(document.querySelector('[role=status].sr-only'), { subtree: true, childList: true, characterData: true });
+      });
+      const one = await changes();
+      const two = await changes();
+      check(one > 0 && two > one, `review 5: placing A on the same pad a second and a third time is a new announcement each time (${one}, then ${two} changes in the live region)`);
+      await page.evaluate(async () => {
+        const st = window.__muonhunt.store;
+        st.actions.expose(2);
+      });
+      await settled(page);
+      await page.evaluate(() => {
+        const st = window.__muonhunt.store;
+        const box = st.site.value.analysis;
+        st.actions.submit({ kind: 'sphere', center: [box.min[0] + 1, box.min[1] + 1, box.min[2] + 1], radiusM: 1, sign: 'dense' });
+      });
+      await page.waitForFunction(() => window.__muonhunt.store.result.value !== null, null, { timeout: 10000 });
+      await page.waitForTimeout(600);
+      await page.getByRole('button', { name: 'Try again', exact: true }).first().click();
+      await page.waitForTimeout(500);
+      a = await active();
+      check(a.tag === 'H1', `review 5: Try again on the same level leaves focus on the screen's heading (${a.tag} "${a.text}")`);
+      await page.evaluate(async () => {
+        const st = window.__muonhunt.store;
+        st.actions.addDetector(st.level.value.pads[0]);
+        await st.idle();
+        st.actions.expose(2);
+      });
+      await settled(page);
+      await page.getByRole('button', { name: 'How it works' }).first().click();
+      await page.waitForTimeout(300);
+      await page.getByRole('button', { name: 'Take the guided tour' }).click();
+      await page.waitForTimeout(300);
+      await page.getByRole('button', { name: 'Stay here' }).click();
+      await page.waitForTimeout(400);
+      a = await active();
+      check(a.label === 'How it works', `review 5: "Stay here" gives focus back to the control that opened the help panel ("${a.label}")`);
+      // and Escape, which asks the same thing
+      await page.getByRole('button', { name: 'How it works' }).first().click();
+      await page.waitForTimeout(300);
+      await page.getByRole('button', { name: 'Take the guided tour' }).click();
+      await page.waitForTimeout(300);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(400);
+      a = await active();
+      check(a.label === 'How it works', `review 5: Escape on the tour's question does the same ("${a.label}")`);
+      noProblems('review 5 focus', problems);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 // -------------------------------------------------------------------------------------------------
 
 let server = null;
@@ -1088,6 +1418,7 @@ try {
   await run('site changes', () => siteChanges(base, browser));
   await run('lab', () => lab(base, browser));
   await run('challenge', () => challenge(base, browser));
+  await run('review 5', () => review5(base, browser));
   await run('sound', () => sound(base, browser));
   await run('pages', () => pages(base, browser));
   await run('no WebGL 2', () => noWebGL(base, browser));

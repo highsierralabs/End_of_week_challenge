@@ -466,3 +466,59 @@ Seven items from the final QA, each looked at in a real build copy before and af
 **Not done, and why.** The 1366 x 768 title still wraps "Validation" to a second row (the links need 430 px of a 407 px row; making the column wider
 would change the menu's look). The marker's hint line is hidden on a short phone, not folded away behind a control. No real device: a touch screen was
 emulated, and Windows' own forced-colors palettes were not used (Chromium's emulation, light and dark).
+
+## Review 5 (resume) (2026-12-06): faults of an independent review of the newest code
+Files: `src/game/` (`store.ts`, `resume.ts`, `timeline.ts`, `share.ts`, `lab.ts`), `src/ui/` (focus only, plus the one wiring line below),
+`tests/game/review5.test.ts` (new, 51 tests; helpers in `tests/game/resumekit.ts`), `tests/ui/review5.test.tsx` (new, 16), `tests/ui/fakedom.ts`
+(a removed node is no longer "connected", nothing inside `[inert]` takes focus, `document.querySelector`), `scripts/smoke.mjs` (a `review 5`
+section). Each fault has a test that fails against the old code (mutation-checked: the engine generation read, the pending reset, the share
+identity, the rock cache, the sibling rule, the pending traversal, the focus targets, the live-region mark). Real browser, my own build copy
+(`shots/rr/check.mjs`, port 5312, GPU Chromium): every item below, no console message.
+1. **A long run kept its record.** `MAX_RESUME_DAYS` is 2000 (was 400), measured: a record of 1500 days is rebuilt to the muon in 0.85 s with the
+   whole page booting, a 401-day run (365 and 36 more, as in the review) in 0.43 s, so 2000 days is about a second. Past it the record is a CHECKPOINT,
+   never dropped: the telescopes, hints, marker and ALL the spend are kept, `days` is 0, every `since` is 0, and the record carries `lapsed: <days
+   counted>`; the rebuilt run says "Your 2,226 days of counts were too many to rebuild, so counting starts again at day 0. The 4,452 detector-days you
+   used still count." and goes on at the full price. `MAX_RESUME_SPENT` is 1,000,000,000 (a bound on a hostile record; the writer clamps to it, it
+   never deletes). `parseRun` takes a checkpoint only when it is one (`lapsed` a whole number, no days, no `since`).
+2. **An engine replaced under a run.** `ResilientEngine.generation` (src/app/engine.ts, an addition to the client object; the `Engine` contract is
+   unchanged) counts replacements. The store reads it after each engine call and in each progress report (`engineReplaced`): every telescope's `since`
+   goes back to 0, the day the store holds goes to 0, the time machine's pictures go, and the new engine's days are charged from zero ON TOP of the
+   spend (the old rule inferred a swap from a day that went down and skipped charges when the first report was at or above the old day: 5 days then
+   a replaced engine reporting 8 charged 3 instead of 8). A call that brings no counts (a confidence, a 3D picture) that finds the engine replaced
+   drops its answer and asks for the new engine's state (`resyncEngine`), so the screen shows its counts (none yet).
+3. **A shared lab has a run of its own.** `runKey(level, 'lab', shareId)` is `share:<site>:<16 hex>`, `shareIdOf(link)` two FNV-1a passes over the link
+   text; the plain lab stays `lab:<site>`. A shared run is matched by its link and brings back the edits (rooms, weather, shown or hidden), the
+   telescopes and the counts, though the address still holds the original. `labFits` is gone: identity makes it unnecessary. The lab of the page opened
+   from a friend's lab (or after a level in between) starts empty; it keeps its own rooms through a level, as before (`labShare` names whose lab the
+   `lab` signal holds).
+4. **A page that goes away mid-command.** `saveRun` writes the engine's last ACKNOWLEDGED checkpoint (the day it reported, the spend charged for
+   exactly those days, each telescope's start day) and puts the visitor's unanswered commands on top of it explicitly: Clear the counts pending
+   (`resetsPending`, set when the button is pressed) is written as day 0, every telescope from day 0, the spend kept; a telescope the engine has not
+   installed begins at the checkpoint's day (the answer then writes the day it really got); a barometer change pending writes its cutoff. An exposure
+   still running is saved at its last report (day and spend together). While the page is hidden every change is written as it comes (a hidden tab's timers
+   are slowed to a crawl, and the page may be discarded: the answer to a Stop given just before is in the record, not waiting for a timer). Honest limit: the
+   days an engine counted after its last report and before its reply are in no record, so a page killed in that moment reloads at the last report, with the
+   spend of that report (never a day more than was charged).
+5. **The time machine.** The rock above a telescope is kept by `placementKey` (letter, size, aim, spot) and let go with the last picture that uses it
+   (`dropUnusedRock`, after `sync` and `thin`): count at one pad, move A, count again, replay the new day shows the new spot's rock (0 of 1024 bins differ,
+   was 814). The record carries `tlFrom`, the day of the last barometer change (acknowledged by the engine; a clear and a new attempt reset it), and a
+   rebuilt run keeps no picture up to it, as the live one did not. The guided tour's own attempt is kept out of the slot: `MuonStore.holdSaves(on)`,
+   called by `App` when the tour begins and when it is over (3 lines in `src/ui/App.tsx`, outside "focus only", reported); a skipped tour leaves the slot empty.
+6. **Router** (logged in T07).
+7. **Angles and lab records.** `decodeShare` turns a link's azimuth into 0 up to 360 (`canonicalAzimuth`: -1 is 359, 360 is 0) before the engine seeds
+   the telescope, so the number the engine counted with is the number the record holds; a record that holds exactly 360 (older, or hand made) is still
+   read and the engine is given that very number, so its seed does not change. A lab record is validated against what the editor makes
+   (`secretsAreExact`: material air or the site's dense one, middle inside the analysis box, sizes inside the limits, at most six) and REFUSED otherwise;
+   nothing is clamped (`sanitizeSecrets` still mends a stranger's link). The spend floor (`spent` raised to what the standing telescopes must have counted)
+   is tested to hold in every record the store writes, after counting, clearing, removing, a replaced engine and a checkpoint; no failing case was found.
+8. **Focus** (`src/ui`). Clear the counts hands focus to the "1 day" button before it goes away. Try again (the card, the bar after a dig, the lab's
+   "Clear counts, try again") focuses the screen's heading (`headingAfter`). The tour's question cancelled (Stay here, Escape, the scrim) goes back to
+   the control that opened the help panel before it (`App` keeps it across the handoff: the panel is gone when the question starts), the heading if that
+   is gone; `ConfirmDialog` no longer restores by itself, and no dialog restores to `body`. The radiograph panel has its own heading (`h2#radiograph-heading`,
+   `tabindex -1`); "Jump to the radiograph" goes there (it landed on the "Sight lines" switch before a telescope was placed). The live region says a
+   repeated sentence again: each announcement is a new node (`key`), and a sentence equal to the last one is told apart by a zero-width mark.
+- **Known issues of "Resume" settled:** (1) the tour's attempt is no longer saved; (2) the barometer cutoff is kept; (3) a telescope the engine has not
+  installed is saved at the checkpoint's day, and the answer writes its own.
+- **Not done.** A page killed between an exposure's last report and its reply (above). The Escape key of the tour's question is covered in the browser
+  (smoke), not in the fake DOM (its `window` takes no listeners). Phone layout has no "Jump to" buttons (none before either).
+- **Checks.** See T07's "Review 5" for the commands run and their results.

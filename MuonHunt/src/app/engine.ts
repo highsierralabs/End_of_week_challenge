@@ -94,6 +94,15 @@ export interface ResilientEngine extends Engine {
   /** which engine is doing the work now (the worker until the move to the same-thread one is done) */
   readonly kind: 'worker' | 'local';
   readonly phase: EnginePhase;
+  /**
+   * Which engine's counts the answers are about: 0 for the first, and one more each time the engine is
+   * REPLACED (the move from a dead worker to the same-thread engine). The replacement starts every telescope
+   * it is told about at its own day 0, whatever day the old one had reached, so a day number (and the day a
+   * telescope began counting) means something only inside one generation. The store reads this after each
+   * call and rebases what it keeps (src/game/store.ts, `engineReplaced`). It is an addition to the client
+   * object only: the `Engine` contract is unchanged.
+   */
+  readonly generation: number;
 }
 
 export function createResilientEngine(
@@ -118,6 +127,8 @@ export function createResilientEngine(
   let swap: Promise<void> | null = null;
   /** bumped by every stop(): a call that sees it changed was stopped */
   let stops = 0;
+  /** bumped when the engine is replaced (see `ResilientEngine.generation`) */
+  let generation = 0;
 
   const gone = (): never => {
     throw new Error('engine disposed');
@@ -144,6 +155,8 @@ export function createResilientEngine(
       }
       current = next;
       kind = 'local';
+      // from here every answer is about the replacement's counts, which begin at day 0
+      generation++;
       onFallback?.(reason);
       try {
         failed.dispose();
@@ -187,6 +200,9 @@ export function createResilientEngine(
     },
     get phase() {
       return phase;
+    },
+    get generation() {
+      return generation;
     },
     async configure(next: EngineConfig) {
       // a new experiment supersedes what the last one told the engine

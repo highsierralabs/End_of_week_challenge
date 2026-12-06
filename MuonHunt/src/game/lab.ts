@@ -77,6 +77,33 @@ export function sanitizeSecrets(site: SiteDef, bodies: readonly Body[]): Body[] 
   return out;
 }
 
+/**
+ * True when every body is exactly what the lab editor makes, as it stands: a box or ball of air or of this
+ * site's dense material, its middle inside the analysis box, its sizes inside the limits, at most six. Nothing
+ * is clamped or repaired. `sanitizeSecrets` mends what a stranger's link says; a record this tab wrote itself
+ * is either exactly right or refused, because a mended one would replay another experiment (a material that
+ * is not one of ours turned into the dense one, a negative size into the smallest box).
+ */
+export function secretsAreExact(site: SiteDef, bodies: readonly Body[]): boolean {
+  if (!Array.isArray(bodies) || bodies.length > LAB_MAX_SECRETS) return false;
+  const range = halfSizeRange(site);
+  const { min, max } = site.analysis;
+  const dense = denseMaterial(site.id);
+  const within = (n: number, lo: number, hi: number): boolean => finite(n) && n >= lo && n <= hi;
+  for (const body of bodies) {
+    const shape = body?.shape;
+    if (!shape || (shape.kind !== 'box' && shape.kind !== 'ellipsoid')) return false;
+    if (body.material !== 'air' && body.material !== dense) return false;
+    const { center } = shape;
+    if (!Array.isArray(center) || center.length !== 3 || !center.every((n, i) => within(n, min[i]!, max[i]!))) return false;
+    const sizes = shape.kind === 'box' ? shape.size : shape.radii;
+    const lo = shape.kind === 'box' ? range.min * 2 : range.min;
+    const hi = shape.kind === 'box' ? range.max * 2 : range.max;
+    if (!Array.isArray(sizes) || sizes.length !== 3 || !sizes.every((n) => within(n, lo, hi))) return false;
+  }
+  return true;
+}
+
 /** True when the point is in the site's solid material: later bodies override earlier ones. */
 export function solidAt(site: SiteDef, p: Vec3): boolean {
   const body = bodyAt(p, site.known);

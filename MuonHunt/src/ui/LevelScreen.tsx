@@ -123,7 +123,7 @@ function SkipButtons(): JSX.Element {
   };
   return (
     <div class="skip-links">
-      <button type="button" class="btn" onClick={go('#instruments')}>Jump to the radiograph</button>
+      <button type="button" class="btn" onClick={go('#radiograph-heading')}>Jump to the radiograph</button>
       <button type="button" class="btn" onClick={go('#answer')}>Jump to your answer</button>
     </div>
   );

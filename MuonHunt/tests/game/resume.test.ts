@@ -204,7 +204,7 @@ describe('reading a record', () => {
     ['days that are infinite', { days: 1e999 }],
     ['detector-days below 0', { spent: -4 }],
     ['detector-days that are not whole', { spent: 1.5 }],
-    ['detector-days beyond any run', { spent: 1e9 }],
+    ['detector-days beyond any run', { spent: 1e10 }],
     ['more hints than the level has', { hints: 4 }],
     ['a barometer that is not on or off', { barometer: 1 }],
     ['a barometer the level cannot have', { barometer: false }],
@@ -456,7 +456,7 @@ describe('what is saved', () => {
     }
   });
 
-  it('is not written for a run beyond what a reload can rebuild, and an older record does not stay', async () => {
+  it('keeps a long run whole, as far as a reload can rebuild it: the record follows it past the old limit of 400 days', async () => {
     const p = await playedLevel(4);
     expect(p.session.data.has(RESUME_KEY)).toBe(true);
     p.a.expose(365);
@@ -464,7 +464,9 @@ describe('what is saved', () => {
     p.a.expose(100);
     await settle(p);
     expect(p.store.exposure.value!.day).toBe(469);
-    expect(p.session.data.has(RESUME_KEY)).toBe(false);
+    // it used to be dropped at day 401 (and an older, cheaper record with it): now it is the run itself
+    expect(stored(p)).toMatchObject({ days: 469, spent: 2 * 469 });
+    expect(stored(p).lapsed).toBeUndefined();
   });
 
   it('survives a storage that throws on every call, or none at all', async () => {

@@ -47,6 +47,29 @@ export function encodeShare(lab: SharedLab): string {
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
+/** An azimuth as the rest of the game holds it: 0 up to (not including) 360. A link may say -1 or 360; the
+ *  engine seeds a telescope's muons from its numbers, so the telescope has to be given the same ones
+ *  every time it is put down, and a saved run (which accepts 0 to 360) has to hold what the engine had. */
+export const canonicalAzimuth = (deg: number): number => ((deg % 360) + 360) % 360;
+
+/**
+ * The identity of a shared lab: a short fingerprint of the link it was opened from, so that the run saved
+ * for it (src/game/resume.ts) belongs to that link and to no other lab, shared or not. Two FNV-1a passes
+ * with different starting values (64 bits, as 16 hex digits); the same text always gives the same one.
+ */
+export function shareIdOf(hash: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x9747b28c;
+  for (let i = 0; i < hash.length; i++) {
+    const c = hash.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x85ebca6b);
+    b ^= b >>> 13;
+  }
+  const hex = (n: number): string => (n >>> 0).toString(16).padStart(8, '0');
+  return hex(a) + hex(b);
+}
+
 export function decodeShare(hash: string, sites: Record<SiteId, SiteDef>): SharedLab | null {
   try {
     if (!hash.startsWith(SHARE_PREFIX) || hash.length > MAX_LENGTH) return null;
@@ -106,7 +129,7 @@ export function decodeShare(hash: string, sites: Record<SiteId, SiteDef>): Share
         id: IDS[placements.length]!,
         padId: pad ? pad.id : null,
         position: pad ? [...pad.position] : [x, y, z],
-        azimuthDeg: azimuth,
+        azimuthDeg: canonicalAzimuth(azimuth),
         tiltDeg: tilt,
         size: sizeName,
       });

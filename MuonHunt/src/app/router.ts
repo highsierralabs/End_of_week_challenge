@@ -19,7 +19,11 @@
 //   store changes    deeper: push the missing entries. Up to an entry already in the path: `go`
 //                    back to it, so the visitor's own "Expeditions" button and the browser's Back
 //                    button end in the same place. Sideways (level to the next level, one lab site
-//                    to another): replace the current entry.
+//                    to another): replace the current entry. Sideways is told by the PARENT the two
+//                    routes hang from (`pathTo`), not by the entries below in whatever path was adopted,
+//                    so a level opened from a typed address does not grow a second campaign above it.
+//                    A `go` is not finished until the browser says so (popstate): store changes that come
+//                    meanwhile wait for it, so nothing is pushed on an entry the browser has not left.
 //   popstate         read the address, adopt the entry's own path, and call the store's own actions to show it. The store's
 //                    reply is then compared with the address; if the store could not show it (an
 //                    unknown level), the entry is rewritten to what is on screen.
@@ -79,6 +83,8 @@ export interface RouterStore {
   /** Run a start as the answer to an ADDRESS (a reload, a restored tab, Back or Forward), so that a run saved in
    *  this tab for the same screen is picked up (src/game/resume.ts). A store without it just starts. */
   fromAddress?<T>(open: () => T): T;
+  /** today's date, YYYY-MM-DD: the daily hunt on screen is another day's after midnight, and `#daily` means today's */
+  today?(): string;
 }
 
 /** The parts of `window` the router touches. */
@@ -111,6 +117,9 @@ export interface Router {
 
 export const BAD_LINK_TEXT = 'That link could not be opened';
 
+/** How long a `history.go()` may stay unanswered before the router stops waiting for its popstate, ms. */
+export const TRAVERSAL_WAIT_MS = 1500;
+
 /** what each history entry carries: where it is, and the path it belongs to */
 interface Mark { muonhunt: number; trail: string[] }
 
@@ -134,6 +143,13 @@ export function createRouter(options: RouterOptions): Router {
   // the share link behind the lab on screen, while that lab is the one it opened
   let sharedHash: string | null = null;
   let sharedSite: string | null = null;
+  // A `history.go()` the router asked for and the browser has not finished (its popstate has not come). The
+  // internal place (`at`) already says where it is going; but nothing else may be pushed or replaced on the
+  // entry the browser is still on, so a store change that comes meanwhile is remembered (`moved`) and followed
+  // once the browser has landed.
+  let pending: { to: number } | null = null;
+  let moved = false;
+  let waitTimer: ReturnType<typeof setTimeout> | null = null;
 
   const urlOf = (hash: string): string => win.location.pathname + win.location.search + hash;
   /** the mark for the current entry: the path as it stands, and where this entry is in it */
@@ -178,18 +194,31 @@ export function createRouter(options: RouterOptions): Router {
       case 'level':
         if (screen !== 'level' || levelId !== route.id) store.actions.startLevel(route.id);
         break;
-      case 'daily':
-        if (screen !== 'level' || !levelId?.startsWith('daily-')) store.actions.startDaily();
+      case 'daily': {
+        // yesterday's hunt on screen after midnight is not today's: `#daily` means the one of today's date
+        const today = store.today?.();
+        const staleDay = !!levelId?.startsWith('daily-') && today !== undefined && levelId !== `daily-${today}`;
+        if (screen !== 'level' || !levelId?.startsWith('daily-') || staleDay) store.actions.startDaily();
         break;
-      case 'lab':
-        if ((screen !== 'lab' || siteId !== route.site) && route.site in store.sites) store.actions.openLab(route.site as SiteId);
+      }
+      case 'lab': {
+        if (!(route.site in store.sites)) break;
+        // the lab of the page, not the friend's lab that happens to be on the same site
+        const same = screen === 'lab' && siteId === route.site && sharedHash === null;
+        if (!same) {
+          sharedHash = null;
+          store.actions.openLab(route.site as SiteId);
+        }
         break;
+      }
       case 'challenge':
         // already on screen (Back to this entry, or a reload that kept the attempt): leave it be
         if (screen === 'level' && levelId === CHALLENGE_ID_PREFIX + hash.slice(CHALLENGE_HASH.length)) break;
         if (!store.openChallenge(hash)) notify(BAD_LINK_TEXT);
         break;
       case 'share':
+        // already on screen (Back to this entry, the same link typed again): leave it be
+        if (screen === 'lab' && sharedHash === hash) break;
         if (store.openShareLink(hash)) {
           sharedHash = hash;
           sharedSite = store.site.peek()?.id ?? null;
@@ -215,14 +244,63 @@ export function createRouter(options: RouterOptions): Router {
     }
   }
 
+  /** the route an address hangs from, or null for the title and for an address that names nothing */
+  const parentOf = (hash: string): string | null => {
+    const path = pathTo(hash);
+    return path.length > 1 ? path[path.length - 2]! : null;
+  };
+
+  function clearWait(): void {
+    if (waitTimer !== null) clearTimeout(waitTimer);
+    waitTimer = null;
+  }
+
+  /** the browser has landed (or has taken too long): the store may have moved on meanwhile, follow it now */
+  function landed(): void {
+    pending = null;
+    clearWait();
+    if (!moved) return;
+    moved = false;
+    follow(untracked(shown));
+  }
+
   /** the store moved: bring the history along */
   function follow(hash: string): void {
+    if (pending) {
+      // the browser is still going to an earlier entry: wait for it, then follow wherever the store is
+      moved = true;
+      return;
+    }
     if (hash === trail[at]) return;
     const up = trail.lastIndexOf(hash);
     if (up >= 0 && up < at) {
       const delta = up - at;
       at = up;
+      pending = { to: up };
+      clearWait();
+      waitTimer = setTimeout(() => {
+        waitTimer = null;
+        if (!pending) return;
+        // no popstate came: believe the entry the browser says it is on, then catch up
+        const here = markOf(win.history.state);
+        if (here && here.trail[here.muonhunt] === win.location.hash) {
+          trail = here.trail;
+          at = here.muonhunt;
+        }
+        landed();
+      }, TRAVERSAL_WAIT_MS);
       win.history.go(delta);
+      return;
+    }
+    // A route that hangs from the same parent as the one on screen (the next level, another lab site) takes
+    // its place, whatever path the entries below were adopted from: judged by the parents, not by what lies
+    // under the current entry (a level opened from a typed address sits under a campaign that is not the
+    // title's neighbor)
+    const parent = parentOf(hash);
+    if (at >= 1 && parent !== null && parent === parentOf(trail[at]!)) {
+      trail = trail.slice(0, at + 1);
+      trail[at] = hash;
+      win.history.replaceState(mark(at), '', urlOf(hash));
       return;
     }
     const target = pathTo(hash);
@@ -251,6 +329,21 @@ export function createRouter(options: RouterOptions): Router {
     // the address is the truth; an entry's recorded place is believed only when it holds that address
     const hash = win.location.hash;
     const m = markOf(event.state);
+    if (pending) {
+      // The landing of the traversal the router asked for: the store already shows (or has moved past) it,
+      // so it is not shown again, and a store change that came while it was under way is followed now.
+      // Any other landing is the visitor's own Back or Forward: the address decides, as below.
+      const mine = m !== null && m.muonhunt === pending.to && m.trail[m.muonhunt] === hash;
+      if (mine) {
+        trail = m.trail;
+        at = m.muonhunt;
+        landed();
+        return;
+      }
+      pending = null;
+      moved = false;
+      clearWait();
+    }
     if (m && m.trail[m.muonhunt] === hash) {
       trail = m.trail;
       at = m.muonhunt;
@@ -325,6 +418,9 @@ export function createRouter(options: RouterOptions): Router {
     dispose() {
       stop?.();
       stop = null;
+      clearWait();
+      pending = null;
+      moved = false;
       if (started) win.removeEventListener('popstate', onPop);
       started = false;
     },

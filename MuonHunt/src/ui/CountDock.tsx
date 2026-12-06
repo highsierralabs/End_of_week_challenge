@@ -1,6 +1,6 @@
 // Counting: how long, how far along, what it has cost.
 import type { JSX } from 'preact';
-import { useId, useState } from 'preact/hooks';
+import { useId, useRef, useState } from 'preact/hooks';
 import { isChallengeLevel } from '../challenge';
 import type { GameStore } from '../contracts';
 import { MAX_RUN_DAYS } from '../game/limits';
@@ -18,6 +18,9 @@ export function CountDock({ store, onCount, compact = false }: {
   const [asked, setAsked] = useState<{ days: number; from: number } | null>(null);
   const [help, setHelp] = useState(false);
   const noteId = useId();
+  // "Clear the counts" disappears with the counts: focus goes to the first count button, where the visitor
+  // would go next, rather than to the page
+  const firstCount = useRef<HTMLButtonElement>(null);
   const level = store.level.value;
   if (!level) return null;
   const isLab = store.screen.value === 'lab';
@@ -72,6 +75,7 @@ export function CountDock({ store, onCount, compact = false }: {
       <div class="count-buttons">
         {SPANS.map(([n, label]) => (
           <button key={n} type="button" class={`btn count${running && asked?.days === n ? ' is-active' : ''}`}
+            ref={n === SPANS[0]![0] ? firstCount : undefined}
             aria-disabled={!ready || running} onClick={() => { if (ready && !running) run(n); }}>
             {label}
           </button>
@@ -130,7 +134,10 @@ export function CountDock({ store, onCount, compact = false }: {
             : 'Heavier air stops more muons. This allows for it.'} />
       ) : null}
       {!compact && exposure && exposure.day > 0 && !locked ? (
-        <button type="button" class="link clear" onClick={() => store.actions.resetCounts()}>
+        <button type="button" class="link clear" onClick={() => {
+          store.actions.resetCounts();
+          firstCount.current?.focus?.({ preventScroll: true });
+        }}>
           <Icon name="reset" size={13} /> Clear the counts
         </button>
       ) : null}

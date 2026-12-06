@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { isChallengeLevel } from '../challenge';
 import type { GameStore, LevelDef, LevelResult } from '../contracts';
 import { confidence, int, meters, signed } from './format';
+import { headingAfter } from './focus';
 import { reshown } from './reshow';
 import { Icon, Stars } from './widgets';
 
@@ -66,6 +67,12 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
     reshown.value = false;
     store.actions.dismissResult();
   };
+  // Try again takes the card (and the button) away, and the level is the same one, so no screen change moves
+  // focus: it goes to the screen's heading, the place a fresh start begins
+  const again = (e: Event): void => {
+    headingAfter(e.currentTarget as Element);
+    store.actions.retry();
+  };
   // a friend's challenge is played for the answer: no stars, nothing saved
   const challenge = isChallengeLevel(level);
   const sigma = result.claimSigma;
@@ -122,7 +129,7 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
               <Icon name="eye" size={16} /> Look around
             </button>
             <button type="button" class={`btn${result.correct ? '' : ' primary'}`} ref={result.correct ? undefined : main}
-              onClick={() => store.actions.retry()}>
+              onClick={again}>
               <Icon name="reset" size={16} /> Try again
             </button>
             <button type="button" class={`btn${result.correct ? ' primary' : ''}`} ref={result.correct ? main : undefined}
@@ -132,7 +139,7 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
           </>
         ) : isLab ? (
           <>
-            <button type="button" class="btn" onClick={() => store.actions.retry()}>Clear counts, try again</button>
+            <button type="button" class="btn" onClick={again}>Clear counts, try again</button>
             <button type="button" class="btn primary" ref={main} onClick={dismiss}>
               Keep exploring
             </button>
@@ -144,7 +151,7 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
             </button>
             {/* after a miss the way on is to try again; after a find it is the next expedition */}
             <button type="button" class={`btn${result.correct ? '' : ' primary'}`} ref={result.correct ? undefined : main}
-              onClick={() => store.actions.retry()}>
+              onClick={again}>
               <Icon name="reset" size={16} /> Try again
             </button>
             <button type="button" class={`btn${result.correct ? ' primary' : ''}`} ref={result.correct ? main : undefined}
@@ -172,7 +179,10 @@ export function AfterDig({ store, onShow, missed = false }: {
         <small>Look around as long as you like.</small>
       </div>
       {onShow ? <button type="button" class="btn" onClick={onShow}>Result</button> : null}
-      <button type="button" class={`btn${missed ? ' primary' : ''}`} onClick={() => store.actions.retry()}>Try again</button>
+      <button type="button" class={`btn${missed ? ' primary' : ''}`} onClick={(e) => {
+        headingAfter(e.currentTarget);
+        store.actions.retry();
+      }}>Try again</button>
       {challenge ? (
         <button type="button" class={`btn${missed ? '' : ' primary'}`} onClick={() => store.actions.openLab(level.siteId)}>
           Make your own <Icon name="next" size={16} />

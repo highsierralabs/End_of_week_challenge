@@ -187,28 +187,52 @@ export function App({ store, onInsets, tour }: AppProps): JSX.Element {
     setHow(false);
     setExpanded(false);
   }, []);
-  const openHow = (): void => setHow(true);
+  // What opened the dialog the visitor is in, kept across the handoff from "How it works" to the question that
+  // follows it: the first dialog is gone by the time the second one asks "who had focus?", and the control that
+  // started it all is the one to go back to. The screen's heading stands in when that control is gone.
+  const opener = useRef<HTMLElement | null>(null);
+  const remember = (): void => {
+    const now = document.activeElement as HTMLElement | null;
+    if (now && now !== document.body && now.isConnected) opener.current = now;
+  };
+  const openHow = (): void => {
+    remember();
+    setHow(true);
+  };
   const begin = (): void => {
     setHow(false);
     setConfirming(false);
+    // what the tour does to the game is the tour's, not the visitor's: none of it is kept for a reload
+    extras.holdSaves?.(true);
     setTouring(true);
   };
   const openTour = (): void => {
     // the tour opens a fresh level 1: ask before it throws away counts
     if (counted(store) > 0) {
+      if (!how) remember();
       setHow(false);
       setConfirming(true);
     } else begin();
   };
+  // "Stay here" (and Escape, and a click outside): back to the control that started it, or the heading
+  const cancelConfirm = (): void => {
+    setConfirming(false);
+    requestAnimationFrame(() => {
+      const from = opener.current;
+      if (from?.isConnected) from.focus?.({ preventScroll: true });
+      else focusHeading(root.current);
+    });
+  };
   // the tour is over: the interface comes back, and the keyboard goes to the screen's heading
   const closeTour = useCallback((): void => {
     setTouring(false);
+    (store as Partial<MuonStore>).holdSaves?.(false);
     requestAnimationFrame(() => {
       const hud = root.current?.querySelector('.hud');
       focusHeading(hud ?? null);
       if (!hud?.contains(document.activeElement)) hud?.querySelector<HTMLElement>('button, a')?.focus?.({ preventScroll: true });
     });
-  }, []);
+  }, [store]);
   const openExpanded = (): void => setExpanded(true);
 
   useEffect(() => setExpanded(false), [screen, levelId]);
@@ -218,7 +242,7 @@ export function App({ store, onInsets, tour }: AppProps): JSX.Element {
     const onKey = (e: KeyboardEvent): void => {
       // the guided tour owns the keyboard while it runs
       if (e.key !== 'Escape' || e.defaultPrevented || touring) return;
-      if (confirming) setConfirming(false);
+      if (confirming) cancelConfirm();
       else if (how || expanded) closeModals();
       else if (store.result.peek() || reshown.peek()) {
         reshown.value = false;
@@ -255,7 +279,7 @@ export function App({ store, onInsets, tour }: AppProps): JSX.Element {
           title="Leave this attempt for the tour?"
           body={`The tour plays on a fresh copy of level 1. Your ${lost === 1 ? '1 detector-day' : `${Math.round(lost)} detector-days`} of counts on this screen will be cleared, and the tour brings you back to a fresh start here.`}
           confirm="Take the tour" cancel="Stay here"
-          onConfirm={begin} onCancel={() => setConfirming(false)} />
+          onConfirm={begin} onCancel={cancelConfirm} />
       ) : null}
       {touring ? (
         <Tour store={store} env={tour} compact={compact} sideways={sideways} onSpot={setTourSpot}

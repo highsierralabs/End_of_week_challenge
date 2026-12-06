@@ -55,6 +55,8 @@ export class FakeNode {
   nodeType = 1;
   parentNode: FakeNode | null = null;
   childNodes: FakeNode[] = [];
+  /** taken out of the page by its parent (and not put back): nothing under it is connected */
+  removed = false;
 
   get firstChild(): FakeNode | null {
     return this.childNodes[0] ?? null;
@@ -72,6 +74,7 @@ export class FakeNode {
     if (at < 0) this.childNodes.push(node);
     else this.childNodes.splice(at, 0, node);
     node.parentNode = this;
+    node.removed = false;
     return node;
   }
 
@@ -83,6 +86,9 @@ export class FakeNode {
     const at = this.childNodes.indexOf(node);
     if (at >= 0) this.childNodes.splice(at, 1);
     node.parentNode = null;
+    // a node that was in the page and has been taken out is gone, as in a browser (a node that never was in it
+    // is not "disconnected" here: the top of the mounted tree has no parent either)
+    node.removed = true;
     return node;
   }
 
@@ -96,6 +102,8 @@ export class FakeNode {
   }
 
   get isConnected(): boolean {
+    if (this.removed) return false;
+    for (let node = this.parentNode; node; node = node.parentNode) if (node.removed) return false;
     return true;
   }
 
@@ -227,6 +235,8 @@ export class FakeElement extends FakeNode {
   }
 
   focus(): void {
+    // as in a browser, nothing inside an inert subtree (the interface behind a dialog) can be given focus
+    if (this.closest('[inert]')) return;
     if (activeDocument) activeDocument.activeElement = this;
   }
 
@@ -238,6 +248,8 @@ export class FakeElement extends FakeNode {
 }
 
 export interface FakeDocument {
+  /** the first element still in the page that matches (the page is whatever was created and not taken out) */
+  querySelector: (selector: string) => FakeElement | null;
   createElement: (tag: string) => FakeElement;
   createElementNS: (ns: string, tag: string) => FakeElement;
   createTextNode: (text: string) => FakeText;
@@ -270,9 +282,16 @@ export function install(): { document: FakeDocument; restore: () => void } {
     before[name] = g[name];
     g[name] = value;
   };
+  const created: FakeElement[] = [];
+  const make = (tag: string, ns?: string): FakeElement => {
+    const el = new FakeElement(tag, ns);
+    created.push(el);
+    return el;
+  };
   const document: FakeDocument = {
-    createElement: (tag: string) => new FakeElement(tag),
-    createElementNS: (ns: string, tag: string) => new FakeElement(tag, ns),
+    querySelector: (selector: string) => created.find((el) => el.isConnected && el.matches(selector)) ?? null,
+    createElement: (tag: string) => make(tag),
+    createElementNS: (ns: string, tag: string) => make(tag, ns),
     createTextNode: (text: string) => new FakeText(text),
     activeElement: null,
     title: '',

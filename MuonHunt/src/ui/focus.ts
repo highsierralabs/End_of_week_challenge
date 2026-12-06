@@ -68,7 +68,9 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, options: TrapOp
       document.removeEventListener('keydown', onKey, true);
       if (options.restore === false) return;
       requestAnimationFrame(() => {
-        if (opener?.isConnected) opener.focus?.({ preventScroll: true });
+        // the page itself is no place to hand focus back to (a dialog opened from one that has just closed finds
+        // nothing focused when it starts), and a control that has been taken away cannot have it
+        if (opener && opener !== document.body && opener.isConnected) opener.focus?.({ preventScroll: true });
       });
     };
   }, [active]);
@@ -77,6 +79,17 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, options: TrapOp
 /** Move focus to a screen's heading (it carries tabindex -1): where a new screen starts. */
 export function focusHeading(root: ParentNode | null): void {
   root?.querySelector<HTMLElement>('h1[tabindex="-1"]')?.focus?.({ preventScroll: true });
+}
+
+/**
+ * A press that takes away the control that was pressed (Try again) must say where the keyboard goes, or it falls to
+ * the page, and the level is the same one, so no change of screen does it. For a start over that is the screen's
+ * heading, the same place a new screen starts. Call it in the press itself, while the control is still in the page,
+ * so the screen it belongs to can be found.
+ */
+export function headingAfter(from: Element | null | undefined): void {
+  const screen = from?.closest?.('.app') ?? null;
+  requestAnimationFrame(() => focusHeading(screen));
 }
 
 /** Select all the text of a field. `select()` alone does nothing on iOS Safari when the field is read-only;

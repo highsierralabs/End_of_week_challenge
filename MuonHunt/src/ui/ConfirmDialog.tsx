@@ -12,7 +12,9 @@ export function ConfirmDialog(props: {
   onCancel: () => void;
 }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
-  useFocusTrap(box, { initial: '[data-safe]' });
+  // where focus goes when the question is put away is the owner's business (it can be the "Take the tour" button
+  // of a dialog that has already closed): the opener kept across the handoff, or the screen's heading
+  useFocusTrap(box, { initial: '[data-safe]', restore: false });
   return (
     <div class="modal-wrap" onClick={(e) => { if (e.target === e.currentTarget) props.onCancel(); }}>
       <div class="modal panel confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title"

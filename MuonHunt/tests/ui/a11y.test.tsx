@@ -146,7 +146,9 @@ describe('dialogs', () => {
     const dialog = find(m.root, (e) => e.attributes.role === 'dialog')!;
     expect(dialog.attributes['aria-label']).toBe('Radiographs, large');
     const outside = button(m.root, 'Expeditions')!;
-    outside.focus();
+    // focus that has strayed (the interface behind the dialog is inert, so it cannot be focused: the page can only
+    // be left with it, by a click on the backdrop or the browser's own focus ring)
+    (env.document as { activeElement: unknown }).activeElement = outside;
     expect(dialog.contains(focused())).toBe(false);
     const e = pressKey('Tab');
     expect(e.defaultPrevented).toBe(true);

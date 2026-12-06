@@ -346,7 +346,9 @@ export function RadiographPanel({ store, onExpand }: { store: GameStore; onExpan
       <header class="radio-title">
         {current ? <b class="badge">{current.id}</b> : null}
         <div class="radio-heading">
-          <h2>{current ? padLabel(site, current) : 'Radiograph'}</h2>
+          {/* a heading the keyboard can be sent to ("Jump to the radiograph"): with no telescope yet the panel has
+              nothing else to focus, and the first control below it is the 3D picture's switch */}
+          <h2 id="radiograph-heading" tabIndex={-1}>{current ? padLabel(site, current) : 'Radiograph'}</h2>
           <p class="radio-meta" title={counted ? `${int(image.total)} muons counted` : undefined}>
             {!current ? 'what a telescope sees' : counted
               ? replay !== null
