@@ -14,6 +14,7 @@ import { HowItWorks } from './HowItWorks';
 import { ExpandedPictures } from './Instruments';
 import { LevelScreen } from './LevelScreen';
 import { Campaign, Title } from './Menus';
+import { reshown } from './reshow';
 import { IconButton } from './widgets';
 import './styles.css';
 
@@ -219,7 +220,10 @@ export function App({ store, onInsets, tour }: AppProps): JSX.Element {
       if (e.key !== 'Escape' || e.defaultPrevented || touring) return;
       if (confirming) setConfirming(false);
       else if (how || expanded) closeModals();
-      else if (store.result.peek()) store.actions.dismissResult();
+      else if (store.result.peek() || reshown.peek()) {
+        reshown.value = false;
+        store.actions.dismissResult();
+      }
       else if (store.claim.peek()) store.actions.cancelClaim();
       else if (store.screen.peek() === 'campaign') store.actions.openTitle();
       else return;

@@ -40,7 +40,7 @@ function generator(seed: number): () => number {
   };
 }
 
-export function createAudio(): AudioApi {
+export function createAudio(): AudioApi & { settled(): boolean } {
   const random = generator(0x6d756f6e);
   let graph: Graph | null = null;
   let wind: Wind | null = null;
@@ -237,17 +237,46 @@ export function createAudio(): AudioApi {
     wind = { sources, gain, nodes };
   }
 
+  // winds that are fading out: a fade runs on the context's clock, so it only ends while the clock runs
+  const fading = new Set<Wind>();
+
+  /** stop a wind now: no fade, and its nodes let go */
+  function cut(old: Wind): void {
+    fading.delete(old);
+    for (const source of old.sources) {
+      try {
+        source.stop();
+      } catch {
+        // already stopped
+      }
+    }
+    for (const node of old.nodes) node.disconnect();
+  }
+
   function stopWind(fade: number): void {
     if (!graph || !wind) return;
     const { ctx } = graph;
     const old = wind;
     wind = null;
+    // A fade is scheduled on the context's own clock, which stands still while the context sleeps (muted,
+    // or not yet allowed to run): the wind would hang on and be heard again when it wakes. So with no
+    // clock running, or no fade asked for, it stops at once.
+    if (fade <= 0 || muted || ctx.state !== 'running') {
+      cut(old);
+      return;
+    }
+    fading.add(old);
     old.gain.gain.cancelScheduledValues(ctx.currentTime);
     old.gain.gain.setValueAtTime(Math.max(SILENT, old.gain.gain.value), ctx.currentTime);
     old.gain.gain.linearRampToValueAtTime(SILENT, ctx.currentTime + fade);
     for (const s of old.sources) s.stop(ctx.currentTime + fade + 0.05);
     const first = old.sources[0];
-    if (first) first.onended = () => old.nodes.forEach((n) => n.disconnect());
+    if (first) {
+      first.onended = () => {
+        fading.delete(old);
+        old.nodes.forEach((n) => n.disconnect());
+      };
+    }
   }
 
   let waking = false;
@@ -256,8 +285,10 @@ export function createAudio(): AudioApi {
     if (disposed) return;
     graph ??= build();
     if (!graph) return;
-    if (muted) swallow(graph.ctx.suspend());
-    else swallow(graph.ctx.resume());
+    if (muted) {
+      for (const old of [...fading]) cut(old);
+      swallow(graph.ctx.suspend());
+    } else swallow(graph.ctx.resume());
     if (wantWind) startWind();
   }
 
@@ -282,8 +313,14 @@ export function createAudio(): AudioApi {
       if (disposed) return;
       muted = next;
       if (!graph || !unlocked) return;
+      // going quiet stops the clock: a wind that was fading out would stall half way and be heard again later
+      if (muted) for (const old of [...fading]) cut(old);
       if (muted) swallow(graph.ctx.suspend());
       else swallow(graph.ctx.resume());
+    },
+    settled() {
+      // the gesture has been used and the context is awake, or is meant to sleep (muted): nothing is left to try
+      return unlocked && graph !== null && (muted || graph.ctx.state === 'running');
     },
     tick() {
       const g = live();
@@ -309,7 +346,8 @@ export function createAudio(): AudioApi {
     },
     dispose() {
       if (disposed) return;
-      stopWind(0.05);
+      stopWind(0);
+      for (const old of [...fading]) cut(old);
       disposed = true;
       if (graph) swallow(graph.ctx.close());
       graph = null;

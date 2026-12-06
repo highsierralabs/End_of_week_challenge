@@ -13,6 +13,7 @@ import { LabEditor } from './LabEditor';
 import { SoundButton } from './Menus';
 import { levelEyebrow } from './names';
 import { AfterDig, ResultGate } from './ResultCard';
+import { reshown } from './reshow';
 import { Telescopes } from './Telescopes';
 import { Icon, IconButton, Section, Segmented } from './widgets';
 
@@ -29,19 +30,22 @@ function useResult(store: GameStore): {
   result: LevelResult | null; reshow: (() => void) | null; shown: LevelResult | null; last: LevelResult | null;
 } {
   const result = store.result.value;
-  const [again, setAgain] = useState(false);
+  const again = reshown.value;
   const kept = useRef<{ level: LevelDef | null; result: LevelResult } | null>(null);
   const level = store.level.value;
   if (result) kept.current = { level, result };
   if (kept.current && kept.current.level !== level) kept.current = null;
-  useEffect(() => setAgain(false), [level, result]);
+  // a card brought back belongs to this level and this result: a new one starts without it
+  useEffect(() => {
+    reshown.value = false;
+  }, [level, result]);
   const last = kept.current?.result ?? null;
   const finished = store.screen.value === 'level' && store.revealed.value !== null;
   return {
     result,
     last,
     shown: result ?? (finished && again ? last : null),
-    reshow: finished && last && !again ? () => setAgain(true) : null,
+    reshow: finished && last && !again ? () => { reshown.value = true; } : null,
   };
 }
 

@@ -32,3 +32,27 @@ describe('the big panels', () => {
     }
   });
 });
+
+describe('what QA3 asked the style sheet for', () => {
+  const tour = readFileSync(new URL('../../src/tour/tour.css', import.meta.url), 'utf8');
+
+  it('gives the tour\'s dots a hit area of 24 px around the 8 px dot', () => {
+    expect(/\.tour-dots button, \.tour-dots i\s*\{[^}]*width:\s*8px;[^}]*height:\s*8px/.test(tour)).toBe(true);
+    expect(/\.tour-dots button::after\s*\{[^}]*inset:\s*-8px\s*;/.test(tour)).toBe(true);
+  });
+
+  it('cues that the right panel scrolls: a glow at the foot that stays while there is more below', () => {
+    const body = rule('.side.right > .panel-scroll');
+    // two covers that scroll with the content, and two glows that stay (the classic scroll shadows)
+    expect((body.match(/\blocal\b/g) ?? []).length).toBe(2);
+    expect((body.match(/\bscroll\b/g) ?? []).length).toBe(2);
+  });
+
+  it('shows the whole-briefing button whenever the text overflows, at any size', () => {
+    expect(css).toMatch(/\.briefing-card\.has-more \.briefing-more[^{]*\{\s*display:\s*inline-flex/);
+  });
+
+  it('keeps the pointer on the time slider from scrolling it away: a finger scrolls the page vertically', () => {
+    expect(rule('.time-slider')).toMatch(/touch-action:\s*pan-y/);
+  });
+});

@@ -4,10 +4,16 @@
 // While counting, the store hands every state the engine reports to `record`. A picture is kept for
 // every day up to 14, then every 2nd, 4th, 8th ... day (`keepsDay`), and the whole memory is held to
 // about a megabyte by dropping the pictures whose neighbors are nearest in days. It is dropped
-// whenever the counts are: a reset, a retry, a telescope that is added, moved or taken away, the
-// barometer. Pure apart from its signals: no DOM, no clocks.
+// whenever the counts are: a reset, a retry, the barometer, a lab edit. A telescope that is taken away,
+// moved or turned takes its own pictures with it (the engine counts it from nothing again) and no
+// one else's: a picture is kept with the telescope it came from, as it stood (`placementKey`), and
+// `sync` drops the ones whose telescope is no longer so. Pure apart from its signals: no DOM, no clocks.
 import { batch, signal, type ReadonlySignal } from '@preact/signals';
-import type { DetectorImage, ExposureState, Peak } from '../contracts';
+import type { DetectorImage, ExposureState, Peak, Placement } from '../contracts';
+
+/** A telescope as the engine tells it apart: its letter, size, aim and spot. Counts belong to one. */
+export const placementKey = (p: Placement): string =>
+  `${p.id}|${p.size}|${p.azimuthDeg}|${p.tiltDeg}|${p.position.join(',')}`;
 
 /** about this many bytes of arrays are kept */
 export const TIMELINE_BYTES = 1_000_000;
@@ -24,6 +30,8 @@ export interface TimelineRecord {
   day: number;
   /** one picture per telescope, in placement order */
   images: DetectorImage[];
+  /** which telescope, as it stood, each picture is of (`placementKey`) */
+  keys: string[];
   peaks: Peak[];
 }
 
@@ -32,8 +40,12 @@ export interface Timeline {
   readonly days: ReadonlySignal<number[]>;
   /** the day being replayed, or null: the picture is live */
   readonly replay: ReadonlySignal<number | null>;
-  /** keep this state if its day is one to keep */
-  record(state: ExposureState): void;
+  /** keep this state if its day is one to keep; `placements` are the telescopes the engine counted with */
+  record(state: ExposureState, placements: readonly Placement[]): void;
+  /** forget the pictures of any telescope that is no longer as it was in `placements` (gone, moved, turned) */
+  sync(placements: readonly Placement[]): void;
+  /** the days with a picture of this telescope, ascending */
+  daysOf(detectorId: string): number[];
   /** the stored pictures of a day, if there are any */
   at(day: number): TimelineRecord | null;
   /** replay a stored day (any other value goes back to live) */
@@ -46,6 +58,7 @@ export interface Timeline {
 
 const sizeOf = (image: DetectorImage): number =>
   image.counts.byteLength + image.expected.byteLength + image.sigma.byteLength + image.impliedOpacity.byteLength;
+
 
 export function createTimeline(limit = TIMELINE_BYTES): Timeline {
   let records: TimelineRecord[] = [];
@@ -86,7 +99,7 @@ export function createTimeline(limit = TIMELINE_BYTES): Timeline {
   return {
     days,
     replay,
-    record(state) {
+    record(state, placements) {
       const day = state.day;
       if (!keepsDay(day) || state.images.length === 0) return;
       if (records.length > 0 && records[records.length - 1]!.day > day) {
@@ -95,11 +108,12 @@ export function createTimeline(limit = TIMELINE_BYTES): Timeline {
         rock = new Map();
         held = 0;
       }
+      const keyOf = new Map(placements.map((p) => [p.id, placementKey(p)]));
       const images = state.images.map((image): DetectorImage => {
         if (!rock.has(image.detectorId)) rock.set(image.detectorId, image.opacity);
         return { ...image, opacity: rock.get(image.detectorId)! };
       });
-      const record: TimelineRecord = { day, images, peaks: [...state.peaks] };
+      const record: TimelineRecord = { day, images, keys: state.images.map((i) => keyOf.get(i.detectorId) ?? ''), peaks: [...state.peaks] };
       const last = records.at(-1);
       if (last && last.day === day) {
         // the same day reported again (the run's last report): the later one is the truer
@@ -111,6 +125,28 @@ export function createTimeline(limit = TIMELINE_BYTES): Timeline {
       held += weigh(record);
       thin();
       publish();
+    },
+    sync(placements) {
+      const keys = new Set(placements.map(placementKey));
+      let changed = false;
+      records = records.flatMap((record) => {
+        const keep = record.images.map((_, i) => keys.has(record.keys[i]!));
+        if (keep.every(Boolean)) return [record];
+        changed = true;
+        if (!keep.some(Boolean)) return [];
+        return [{
+          ...record,
+          images: record.images.filter((_, i) => keep[i]),
+          keys: record.keys.filter((_, i) => keep[i]),
+          peaks: record.peaks.filter((p) => record.images.some((im, i) => keep[i] && im.detectorId === p.detectorId)),
+        }];
+      });
+      if (!changed) return;
+      held = records.reduce((sum, r) => sum + weigh(r), 0);
+      publish();
+    },
+    daysOf(detectorId) {
+      return records.filter((r) => r.images.some((i) => i.detectorId === detectorId)).map((r) => r.day);
     },
     at(day) {
       return records.find((r) => r.day === day) ?? null;

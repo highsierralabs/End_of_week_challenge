@@ -422,3 +422,94 @@ describe('dispose', () => {
     expect(contexts).toHaveLength(1);
   });
 });
+
+describe('a wind that is stopped while the clock is not running', () => {
+  it('stops at once, and lets go of its nodes, when the sound is muted (a fade would never end)', () => {
+    const audio = createAudio();
+    unlockNow(audio);
+    audio.ambience(true);
+    const c = contexts[0]!;
+    audio.setMuted(true);
+    expect(c.state).toBe('suspended');
+    const winds = c.sources.filter((s) => s.loop || s.started.length > 0);
+    expect(winds.length).toBeGreaterThan(0);
+    audio.ambience(false);
+    for (const s of winds) {
+      // stopped now (time 0), not scheduled for the end of a fade on a clock that stands still
+      expect(s.stopped).toEqual([0]);
+      expect(s.disconnected).toBe(true);
+    }
+    // and it does not come back when the sound does
+    const before = winds.map((s) => s.stopped.length);
+    audio.setMuted(false);
+    expect(winds.map((s) => s.stopped.length)).toEqual(before);
+  });
+
+  it('fades out as before while the clock runs, and is cut if the sound is muted half way', () => {
+    const audio = createAudio();
+    unlockNow(audio);
+    audio.ambience(true);
+    const c = contexts[0]!;
+    audio.ambience(false);
+    const winds = c.sources.filter((s) => s.loop || s.started.length > 0);
+    for (const s of winds) {
+      expect(s.stopped).toHaveLength(1);
+      expect(s.stopped[0]).toBeGreaterThan(1);
+      expect(s.disconnected).toBe(false);
+    }
+    audio.setMuted(true);
+    for (const s of winds) {
+      expect(s.stopped.length).toBe(2);
+      expect(s.disconnected).toBe(true);
+    }
+  });
+
+  it('is cut at once on dispose, fade or none', () => {
+    const audio = createAudio();
+    unlockNow(audio);
+    audio.ambience(true);
+    const c = contexts[0]!;
+    const winds = c.sources.filter((s) => s.loop || s.started.length > 0);
+    audio.dispose();
+    for (const s of winds) {
+      expect(s.stopped).toEqual([0]);
+      expect(s.disconnected).toBe(true);
+    }
+  });
+
+  it('is cut when the context never woke (the browser kept it asleep)', () => {
+    const audio = createAudio();
+    unlockNow(audio);
+    audio.ambience(true);
+    const c = contexts[0]!;
+    c.state = 'suspended';
+    const winds = c.sources.filter((s) => s.loop || s.started.length > 0);
+    audio.ambience(false);
+    for (const s of winds) expect(s.stopped).toEqual([0]);
+  });
+});
+
+describe('settled', () => {
+  it('is false before the first gesture, and true once the context is awake, or meant to sleep', () => {
+    const audio = createAudio();
+    expect(audio.settled()).toBe(false);
+    audio.unlock();
+    // the wake-up comes a moment after the click
+    expect(audio.settled()).toBe(false);
+    vi.advanceTimersByTime(100);
+    expect(audio.settled()).toBe(true);
+    const muted = createAudio();
+    muted.setMuted(true);
+    unlockNow(muted);
+    expect(muted.settled()).toBe(true);
+  });
+
+  it('stays false while the browser keeps the context asleep, so the next gesture tries again', () => {
+    const audio = createAudio();
+    unlockNow(audio);
+    contexts[0]!.state = 'suspended';
+    expect(audio.settled()).toBe(false);
+    audio.unlock();
+    expect(contexts[0]!.resumes).toBeGreaterThan(1);
+  });
+});

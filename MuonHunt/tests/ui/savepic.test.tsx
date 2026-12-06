@@ -7,6 +7,7 @@ import type { App as AppComponent } from '../../src/ui/App';
 import {
   pageEnv, PICTURE_HEIGHT, PICTURE_WIDTH, pictureFileName, renderPicture, savePicture, SITE_URL, type PictureSpec, type SaveEnv,
 } from '../../src/ui/savepic';
+import { truthFor } from '../../src/ui/truth';
 import { rig } from '../game/fixtures';
 import { button, find, install, later, type FakeElement } from './fakedom';
 
@@ -100,13 +101,47 @@ describe('the picture', () => {
     expect(texts).toContain('meters of limestone');
   });
 
-  it('says what the outlines are only when they are there', () => {
+  it('says what the outlines are only when they are there, and lists only what is drawn', () => {
     const plain = recorder();
     renderPicture(plain.ctx, spec());
     expect(plain.texts.join('\n')).not.toContain('where it really was');
-    const withTruth = recorder();
-    renderPicture(withTruth.ctx, spec({ truth: { marks: [], cross: null } }));
-    expect(withTruth.texts.join('\n')).toContain('dashed outline: where it really was');
+    const body = { id: 'room', material: 'air' as const, shape: { kind: 'box' as const, center: [3, 18, -1] as [number, number, number], size: [2, 2, 2] as [number, number, number] } };
+    const drawn = recorder();
+    renderPicture(drawn.ctx, spec({ truth: truthFor(placement, 1.25, [body], 'room', false, [3, 18, -1]) }));
+    expect(drawn.texts.join('\n')).toContain('long dashes: where it really was · cross: your marker');
+    // the marker was outside this picture: no cross is drawn, so none is listed
+    const off = recorder();
+    renderPicture(off.ctx, spec({ truth: truthFor(placement, 1.25, [body], 'room', false, [300, 18, -1]) }));
+    expect(off.texts.join('\n')).toContain('long dashes: where it really was');
+    expect(off.texts.join('\n')).not.toContain('your marker');
+    // nothing hidden is in view either
+    const none = recorder();
+    renderPicture(none.ctx, spec({ truth: { marks: [], cross: null } }));
+    expect(none.texts.join('\n')).toContain('lies outside this telescope');
+    // no text of the outlines is painted on the picture itself
+    expect(drawn.texts).not.toContain('also hidden');
+  });
+
+  it('paints the picture and the outlines inside its square only: nothing reaches the header (a clip comes first)', () => {
+    const body = { id: 'room', material: 'air' as const, shape: { kind: 'box' as const, center: [0, 3, 0] as [number, number, number], size: [2, 2, 2] as [number, number, number] } };
+    const order: string[] = [];
+    const ctx = new Proxy({}, {
+      get: (_t, name: string) => {
+        if (name === 'measureText') return (text: string) => ({ width: text.length * 8 });
+        if (name === 'createLinearGradient') return () => ({ addColorStop: () => undefined });
+        return (): void => void order.push(name);
+      },
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    renderPicture(ctx, spec({ truth: truthFor(placement, 1.25, [body], 'room', false, null) }));
+    const translate = order.indexOf('translate');
+    const clip = order.indexOf('clip', translate);
+    expect(translate).toBeGreaterThan(-1);
+    expect(clip).toBeGreaterThan(translate);
+    // from the translate to the clip, nothing is painted
+    expect(order.slice(translate, clip).some((c) => c === 'fillRect' || c === 'stroke' || c === 'fillText')).toBe(false);
+    // and the outlines of a body that fills the whole view were drawn after the clip
+    expect(order.slice(clip).includes('stroke')).toBe(true);
   });
 });
 

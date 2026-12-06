@@ -11,6 +11,9 @@ interface MenuProps {
   onHow: () => void;
 }
 
+/** The first sentence of a blurb: what an expedition's line says when its title is its site's name. */
+const firstSentence = (text: string): string => /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
+
 const SITE_ORDER: SiteId[] = ['block', 'pyramid', 'cone', 'mine', 'vault'];
 
 /** One name, "Sound", and a pressed state (pressed: it is on): a label that flipped as well would
@@ -23,9 +26,6 @@ export function SoundButton({ store }: { store: GameStore }): JSX.Element {
       onClick={() => store.actions.setView({ muted: !muted })} />
   );
 }
-
-/** The first sentence of a blurb: what an expedition's line says when its title is its site's name. */
-const firstSentence = (text: string): string => /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
 
 function totalStars(store: GameStore): { got: number; of: number } {
   const stars = store.progress.value.stars;
@@ -106,7 +106,9 @@ export function Title({ store, compact, sideways, onHow, onTour }: MenuProps & {
   );
 }
 
-/** The site's name, unless the level already has it as its title: then what the site is. */
+/** The site's name, unless the level already has it as its title: then what the site is (an earlier QA
+ *  pass asked for exactly this: a row must not say the same name twice). The two kinds of line come only
+ *  from levels whose title is their site's name; when no title is, every row says the site's name. */
 function placeOf(store: GameStore, siteId: SiteId, title: string): string {
   const site = store.sites[siteId];
   if (!site) return '';

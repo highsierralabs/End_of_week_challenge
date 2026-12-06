@@ -82,3 +82,7 @@ published game; no server, no account: everything is in the link.
   numbers finite, sizes positive, then clamped into the site by the same `sanitizeSecrets` as the
   share link; an unknown site, shape, kind or version rejects the whole link. Titles are NFKC,
   letters, digits, spaces and `.,!?':;()-` only.
+- **Revision (2026-12-06, plan T05 revision 4).** `challengeProblem` joins "buried" as a reason a challenge is not offered or opened: the first
+  body must leave a trace in the counts (different in density from the site where it lies) and lie in the field of a pad's
+  telescope above its horizon. `buildChallenge` now returns `{ challenge, dropped, problem }` (null only when nothing can be
+  hidden or the site is unknown); the maker shows `problem` and disables the link. Tests in `tests/challenge/payload.test.ts`.

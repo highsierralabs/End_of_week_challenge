@@ -73,8 +73,8 @@ describe('judge: locate', () => {
     // target middle (4, 9, -3): lower marker is too high, a marker south of it needs to go north
     expect(run(sphere([4, 20, -3])).message).toContain('about 11 m lower');
     expect(run(sphere([4, 9, 7])).message).toContain('about 10 m north');
-    expect(whereFrom([0, 0, 0], [6, 4, 0])).toBe('about 6 m east and 4 m higher');
-    expect(whereFrom([0, 0, 0], [0, 0, 5])).toBe('about 5 m south');
+    expect(whereFrom([0, 0, 0], [6, 4, 0])).toBe('about 6 m east of your marker and 4 m higher');
+    expect(whereFrom([0, 0, 0], [0, 0, 5])).toBe('about 5 m south of your marker');
     expect(whereFrom([0, 0, 0], [0.2, 0.3, 0.1])).toBe('very close by');
   });
 

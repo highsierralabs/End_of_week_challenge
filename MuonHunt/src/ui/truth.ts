@@ -5,24 +5,31 @@
 // (d.r / d.n, d.w / d.n), the same coordinates the picture's squares and the patches' labels use.
 // Pure but for `drawTruth`, which paints into a 2D context it is given.
 import type { Body, Placement, Shape, Vec3 } from '../contracts';
-import { boxAxes, detectorFrame, detectorOrigin, shapeCentre, uvFor } from '../geometry';
+import { boxAxes, containsPoint, detectorFrame, detectorOrigin, shapeCentre, uvFor } from '../geometry';
+import type { Box } from './pixels';
 
 export type Uv = [number, number];
 
 export interface TruthMark {
   /** this is the thing the visitor was asked to find (else another hidden thing) */
   target: boolean;
-  /** the outline of the body as the telescope sees it: a convex polygon in (u, v) */
+  /** the outline of the body as the telescope sees it: a convex polygon in (u, v), already cut to
+   *  what the picture can show (its square, and the directions above the horizon) */
   outline: Uv[];
+  /** `real[i]`: the edge from outline[i] to the next point is the body's own silhouette. The edges that
+   *  only run along the edge of the picture or the horizon are the cut, not the body, and are not drawn. */
+  real: boolean[];
   /** where its middle is, if the telescope can see it */
   centre: Uv | null;
   /** some of the outline falls inside the picture */
   inView: boolean;
+  /** the telescope stands inside the body: every direction ends in it, so there is no outline to draw */
+  surrounds: boolean;
 }
 
 export interface Truth {
   marks: TruthMark[];
-  /** where the visitor's marker was, if it is in front of the telescope */
+  /** where the visitor's marker was, if the picture shows that direction (else null: nothing is drawn) */
   cross: Uv | null;
 }
 
@@ -135,13 +142,81 @@ export function uvOf(placement: Placement, point: Vec3): Uv | null {
   return hit ? [hit.u, hit.v] : null;
 }
 
-/** One hidden body as one telescope sees it: the outline of the parts in front of the telescope. */
+/** Closer to the plane of the telescope than this (m along its axis) counts as on it. */
+const ON_PLANE = 1e-4;
+type Half = [number, number, number];
+
+/** Keep the part of a convex polygon where a*u + b*v + c >= 0. */
+function clip(poly: Uv[], [a, b, c]: Half): Uv[] {
+  const value = (p: Uv): number => a * p[0] + b * p[1] + c;
+  const out: Uv[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]!;
+    const q = poly[(i + 1) % poly.length]!;
+    const vp = value(p);
+    const vq = value(q);
+    if (vp >= 0) out.push(p);
+    if ((vp >= 0) !== (vq >= 0)) {
+      const t = vp / (vp - vq);
+      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+    }
+  }
+  return out;
+}
+
+/** One hidden body as one telescope sees it: the outline of what a telescope could count. The body is
+ *  cut to the directions in front of the telescope (a body that reaches its plane runs off to the edge
+ *  of the picture, not to a made-up corner), above the horizon (no muons come up from below) and
+ *  inside the picture; a telescope inside the body sees it in every direction, so draws nothing. */
 export function projectBody(placement: Placement, body: Body, uMax: number, target: boolean): TruthMark {
-  const points = shapePoints(body.shape).map((p) => uvOf(placement, p)).filter((p): p is Uv => p !== null);
-  const outline = convexHull(points);
-  const inView = outline.length > 0 && Math.min(...outline.map((p) => p[0])) <= uMax && Math.max(...outline.map((p) => p[0])) >= -uMax
-    && Math.min(...outline.map((p) => p[1])) <= uMax && Math.max(...outline.map((p) => p[1])) >= -uMax;
-  return { target, outline, centre: uvOf(placement, shapeCentre(body.shape)), inView };
+  const none = (surrounds: boolean, centre: Uv | null = null): TruthMark =>
+    ({ target, outline: [], real: [], centre, inView: false, surrounds });
+  const origin = detectorOrigin(placement);
+  if (containsPoint(body.shape, origin)) return none(true);
+  const frame = detectorFrame(placement);
+  const rel = shapePoints(body.shape).map((p): Vec3 => [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]]);
+  const along = rel.map((d) => d[0] * frame.n[0] + d[1] * frame.n[1] + d[2] * frame.n[2]);
+  const uvAt = (d: Vec3, a: number): Uv => [(d[0] * frame.r[0] + d[1] * frame.r[1] + d[2] * frame.r[2]) / a, (d[0] * frame.w[0] + d[1] * frame.w[1] + d[2] * frame.w[2]) / a];
+  const front = rel.map((_, i) => i).filter((i) => along[i]! > ON_PLANE);
+  const back = rel.map((_, i) => i).filter((i) => along[i]! <= ON_PLANE);
+  const centre = shapeCentre(body.shape);
+  const centreUv = uvOf(placement, centre);
+  if (front.length === 0) return none(false, null);
+  const points: Uv[] = front.map((i) => uvAt(rel[i]!, along[i]!));
+  // where the body crosses the plane of the telescope, its outline runs off to infinity: points on the
+  // plane itself stand for that, and the cut to the picture below trims it
+  for (const i of front) {
+    for (const j of back) {
+      const t = (along[i]! - ON_PLANE) / (along[i]! - along[j]!);
+      const d: Vec3 = [rel[i]![0] + (rel[j]![0] - rel[i]![0]) * t, rel[i]![1] + (rel[j]![1] - rel[i]![1]) * t, rel[i]![2] + (rel[j]![2] - rel[i]![2]) * t];
+      points.push(uvAt(d, ON_PLANE));
+    }
+  }
+  // the cuts: above the horizon (the direction's height is n.y + v w.y), and the picture's square
+  const cuts: Half[] = [
+    [0, frame.w[1], frame.n[1]],
+    [1, 0, uMax], [-1, 0, uMax], [0, 1, uMax], [0, -1, uMax],
+  ];
+  let polygon = convexHull(points);
+  for (const cut of cuts) {
+    if (polygon.length < 3) break;
+    polygon = clip(polygon, cut);
+  }
+  if (polygon.length < 3) return none(false, centreUv);
+  const scale = Math.max(1, uMax);
+  const sharedCut = (p: Uv, q: Uv): boolean =>
+    cuts.some(([a, b, c]) => Math.abs(a * p[0] + b * p[1] + c) < 1e-9 * scale && Math.abs(a * q[0] + b * q[1] + c) < 1e-9 * scale);
+  const real = polygon.map((p, i) => !sharedCut(p, polygon[(i + 1) % polygon.length]!));
+  return { target, outline: polygon, real, centre: centreUv, inView: true, surrounds: false };
+}
+
+/** Where the marker shows in a telescope's picture: in its square, in front of it, above its horizon. */
+export function crossOf(placement: Placement, marker: Vec3, uMax: number): Uv | null {
+  const o = detectorOrigin(placement);
+  const d: Vec3 = [marker[0] - o[0], marker[1] - o[1], marker[2] - o[2]];
+  const uv = uvOf(placement, marker);
+  if (!uv || !(d[1] > 0) || Math.abs(uv[0]) > uMax || Math.abs(uv[1]) > uMax) return null;
+  return uv;
 }
 
 /**
@@ -159,27 +234,50 @@ export function truthFor(
 ): Truth {
   return {
     marks: bodies.map((b) => projectBody(placement, b, uMax, inLab || (targetId !== null && b.id === targetId))),
-    cross: marker ? uvOf(placement, marker) : null,
+    cross: marker ? crossOf(placement, marker, uMax) : null,
   };
 }
 
-const TEXT_TARGET = 'where it really was';
-const TEXT_OTHER = 'also hidden';
+/** The room the marker's cross takes on a picture `size` pixels wide, for the labels to keep clear of. */
+export function crossBox(truth: Truth, size: number, uMax: number, ratio: number): Box[] {
+  if (!truth.cross) return [];
+  const x = ((truth.cross[0] + uMax) / (2 * uMax)) * size;
+  const y = ((uMax - truth.cross[1]) / (2 * uMax)) * size;
+  const r = 10 * ratio;
+  return [{ x: x - r, y: y - r, w: 2 * r, h: 2 * r }];
+}
 
-/** Paint the dashed outlines, their labels and the cross into a square canvas `size` pixels wide. */
-export function drawTruth(ctx: CanvasRenderingContext2D, size: number, uMax: number, truth: Truth, ratio: number): void {
+/** Paint the dashed outlines and the cross into a square canvas `size` pixels wide. The target's
+ *  outline has long dashes and the others short ones, with no text on the picture itself (a key under
+ *  it says which is which); `keepClear` boxes (the patch labels) are left unpainted so they stay readable. */
+export function drawTruth(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  uMax: number,
+  truth: Truth,
+  ratio: number,
+  keepClear: readonly Box[] = [],
+): void {
   const toX = (u: number): number => ((u + uMax) / (2 * uMax)) * size;
   const toY = (v: number): number => ((uMax - v) / (2 * uMax)) * size;
   ctx.save();
+  // the picture's square, less the labels
+  ctx.beginPath();
+  ctx.rect(0, 0, size, size);
+  for (const box of keepClear) ctx.rect(box.x - 2 * ratio, box.y - 2 * ratio, box.w + 4 * ratio, box.h + 4 * ratio);
+  ctx.clip('evenodd');
   ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  const labelled = new Set<string>();
+  ctx.lineCap = 'butt';
   for (const mark of truth.marks) {
-    if (!mark.inView || mark.outline.length < 2) continue;
+    if (!mark.inView || mark.outline.length < 3) continue;
     const path = (): void => {
       ctx.beginPath();
-      mark.outline.forEach(([u, v], i) => (i === 0 ? ctx.moveTo(toX(u), toY(v)) : ctx.lineTo(toX(u), toY(v))));
-      ctx.closePath();
+      mark.outline.forEach((p, i) => {
+        if (!mark.real[i]) return;
+        const q = mark.outline[(i + 1) % mark.outline.length]!;
+        ctx.moveTo(toX(p[0]), toY(p[1]));
+        ctx.lineTo(toX(q[0]), toY(q[1]));
+      });
     };
     // a dark line under a light one, so the outline reads over any color
     ctx.setLineDash([]);
@@ -187,52 +285,46 @@ export function drawTruth(ctx: CanvasRenderingContext2D, size: number, uMax: num
     ctx.lineWidth = (mark.target ? 4.5 : 3.5) * ratio;
     path();
     ctx.stroke();
-    ctx.setLineDash([7 * ratio, 5 * ratio]);
-    ctx.strokeStyle = mark.target ? 'rgba(255,240,190,1)' : 'rgba(255,240,190,0.7)';
-    ctx.lineWidth = (mark.target ? 2.2 : 1.6) * ratio;
+    ctx.setLineDash(mark.target ? [8 * ratio, 5 * ratio] : [3 * ratio, 4 * ratio]);
+    ctx.strokeStyle = mark.target ? 'rgba(255,240,190,1)' : 'rgba(255,240,190,0.78)';
+    ctx.lineWidth = (mark.target ? 2.2 : 1.7) * ratio;
     path();
     ctx.stroke();
-
-    const text = mark.target ? TEXT_TARGET : TEXT_OTHER;
-    if (labelled.has(text) && !mark.target) continue;
-    labelled.add(text);
-    ctx.setLineDash([]);
-    ctx.font = `600 ${(mark.target ? 12.5 : 11.5) * ratio}px system-ui, sans-serif`;
-    ctx.textBaseline = 'middle';
-    const width = ctx.measureText(text).width + 12 * ratio;
-    const height = 19 * ratio;
-    const minX = Math.min(...mark.outline.map((p) => toX(p[0])));
-    const maxY = Math.max(...mark.outline.map((p) => toY(p[1])));
-    const minY = Math.min(...mark.outline.map((p) => toY(p[1])));
-    const left = Math.min(size - width - 2 * ratio, Math.max(2 * ratio, minX));
-    // under the outline if there is room, else over it
-    const top = maxY + 5 * ratio + height < size - 2 * ratio ? maxY + 5 * ratio : Math.max(2 * ratio, minY - 5 * ratio - height);
-    ctx.fillStyle = 'rgba(14,10,18,0.9)';
-    ctx.fillRect(left, top, width, height);
-    ctx.fillStyle = mark.target ? 'rgba(255,240,190,1)' : 'rgba(255,240,190,0.75)';
-    ctx.fillRect(left, top, 2 * ratio, height);
-    ctx.fillStyle = '#fff6e4';
-    ctx.fillText(text, left + 7 * ratio, top + height / 2 + ratio * 0.5);
   }
+  ctx.restore();
 
   if (truth.cross) {
     const [u, v] = truth.cross;
-    if (Math.abs(u) <= uMax && Math.abs(v) <= uMax) {
-      const x = toX(u);
-      const y = toY(v);
-      const arm = 6 * ratio;
-      const stroke = (width: number, color: string): void => {
-        ctx.setLineDash([]);
-        ctx.lineWidth = width;
-        ctx.strokeStyle = color;
-        ctx.beginPath();
-        ctx.moveTo(x - arm, y - arm); ctx.lineTo(x + arm, y + arm);
-        ctx.moveTo(x - arm, y + arm); ctx.lineTo(x + arm, y - arm);
-        ctx.stroke();
-      };
-      stroke(4.5 * ratio, 'rgba(10,7,16,0.9)');
-      stroke(2 * ratio, '#ffffff');
-    }
+    const x = toX(u);
+    const y = toY(v);
+    const arm = 6 * ratio;
+    ctx.save();
+    ctx.lineCap = 'round';
+    const stroke = (width: number, color: string): void => {
+      ctx.setLineDash([]);
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x - arm, y - arm); ctx.lineTo(x + arm, y + arm);
+      ctx.moveTo(x - arm, y + arm); ctx.lineTo(x + arm, y - arm);
+      ctx.stroke();
+    };
+    stroke(4.5 * ratio, 'rgba(10,7,16,0.9)');
+    stroke(2 * ratio, '#ffffff');
+    ctx.restore();
   }
-  ctx.restore();
+}
+
+export interface KeyItem { kind: 'target' | 'other' | 'cross' | 'inside'; text: string }
+
+/** What a picture's key lists after the dig: only what is drawn on it. */
+export function truthKeyItems(truth: Truth): KeyItem[] {
+  const drawn = truth.marks.filter((m) => m.inView && m.outline.length >= 3);
+  const hasTarget = drawn.some((m) => m.target);
+  const items: KeyItem[] = [];
+  if (hasTarget) items.push({ kind: 'target', text: 'where it really was' });
+  if (drawn.some((m) => !m.target)) items.push({ kind: 'other', text: hasTarget ? 'also hidden' : 'where the hidden things were' });
+  if (truth.cross) items.push({ kind: 'cross', text: 'your marker' });
+  if (truth.marks.some((m) => m.surrounds)) items.push({ kind: 'inside', text: 'the telescope stood inside it' });
+  return items;
 }

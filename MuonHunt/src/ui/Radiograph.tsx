@@ -5,10 +5,10 @@ import type { DetectorImage, ImageMode, Peak, Placement } from '../contracts';
 import { detectorFrame, directionFor } from '../geometry';
 import { chancePercent, confidence, directionWords, edgeLabel, int, meters, signed } from './format';
 import {
-  binValues, cellAt, cellUv, drawRadiograph, gradientCss, legendLabels, offAxisDeg, rockMeters, totals,
+  binValues, cellAt, cellUv, drawRadiograph, gradientCss, legendLabels, offAxisDeg, peakLabels, rockMeters, totals,
   type Cell,
 } from './pixels';
-import { drawTruth, type Truth } from './truth';
+import { crossBox, drawTruth, type Truth } from './truth';
 
 interface CanvasProps {
   image: DetectorImage | null;
@@ -19,6 +19,8 @@ interface CanvasProps {
   detail?: boolean;
   cursor?: Cell | null;
   peaks?: Peak[];
+  /** after the dig: the labels of the patches keep clear of the marker's cross */
+  truth?: Truth | null;
 }
 
 /** The width of a square canvas in device pixels, kept up to date as the page is resized. */
@@ -38,7 +40,7 @@ function useCanvasSize(ref: { current: HTMLCanvasElement | null }): number {
 }
 
 /** A square canvas that redraws itself at the screen's own resolution. */
-export function PixelCanvas({ image, mode, density, version, detail = true, cursor, peaks }: CanvasProps): JSX.Element {
+export function PixelCanvas({ image, mode, density, version, detail = true, cursor, peaks, truth }: CanvasProps): JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null);
   const size = useCanvasSize(ref);
 
@@ -55,15 +57,18 @@ export function PixelCanvas({ image, mode, density, version, detail = true, curs
     }
     drawRadiograph(ctx, size, image, {
       mode, density, detail, cursor: cursor ?? null, peaks, ratio: globalThis.devicePixelRatio || 1,
+      avoid: truth ? crossBox(truth, size, image.uMax, globalThis.devicePixelRatio || 1) : undefined,
     });
-  }, [image, version, mode, density, detail, cursor?.ix, cursor?.iy, peaks, size]);
+  }, [image, version, mode, density, detail, cursor?.ix, cursor?.iy, peaks, size, truth]);
 
   return <canvas ref={ref} class="pixels" aria-hidden="true" />;
 }
 
 /** Where the hidden things really were, drawn over a radiograph after the dig. It fades in with the
  *  reveal (a style rule; no motion is asked for when the visitor prefers none). */
-export function TruthCanvas({ truth, uMax }: { truth: Truth; uMax: number }): JSX.Element {
+export function TruthCanvas({ truth, uMax, peaks, labelled }: {
+  truth: Truth; uMax: number; peaks: Peak[]; labelled: boolean;
+}): JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null);
   const size = useCanvasSize(ref);
   useLayoutEffect(() => {
@@ -74,8 +79,14 @@ export function TruthCanvas({ truth, uMax }: { truth: Truth; uMax: number }): JS
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, size, size);
-    drawTruth(ctx, size, uMax, truth, globalThis.devicePixelRatio || 1);
-  }, [truth, uMax, size]);
+    const ratio = globalThis.devicePixelRatio || 1;
+    // the patch labels are on the picture beneath (in the Excess picture): the outlines leave them be
+    ctx.font = `600 ${12 * ratio}px system-ui, sans-serif`;
+    const labels = labelled
+      ? peakLabels((t) => ctx.measureText(t).width, size, uMax, peaks, ratio, crossBox(truth, size, uMax, ratio))
+      : [];
+    drawTruth(ctx, size, uMax, truth, ratio, labels);
+  }, [truth, uMax, size, peaks, labelled]);
   return <canvas ref={ref} class="truth" aria-hidden="true" />;
 }
 
@@ -155,8 +166,10 @@ export function Radiograph(props: RadiographProps): JSX.Element {
         e.preventDefault();
       }}>
       <PixelCanvas image={empty ? null : image} mode={props.mode} density={props.density} version={props.version}
-        cursor={cursor} peaks={props.peaks} />
-      {props.truth && image && !empty ? <TruthCanvas truth={props.truth} uMax={image.uMax} /> : null}
+        cursor={cursor} peaks={props.peaks} truth={props.truth} />
+      {props.truth && image && !empty ? (
+        <TruthCanvas truth={props.truth} uMax={image.uMax} peaks={props.peaks} labelled={props.mode === 'sigma'} />
+      ) : null}
       <span class="edge edge-top" title="what the top edge looks toward">{edgeLabel(frame.w)}</span>
       <span class="edge edge-bottom">{edgeLabel(frame.w.map((n) => -n) as [number, number, number])}</span>
       <span class="edge edge-left">{edgeLabel(frame.r.map((n) => -n) as [number, number, number])}</span>

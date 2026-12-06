@@ -88,8 +88,8 @@ export function CountDock({ store, onCount, compact = false }: {
         <div class="run-status">
           <span>
             {forever
-              ? `Runs on until you press Stop: day ${int(done)} of up to ${MAX_RUN_DAYS}`
-              : `Counting ${asked ? asked.days : ''} ${asked?.days === 1 ? 'day' : 'days'}: day ${int(done)} of ${asked?.days ?? ''}`}
+              ? `Runs on until you press Stop, or for up to ${MAX_RUN_DAYS} more days`
+              : asked ? `Counting ${asked.days} more ${asked.days === 1 ? 'day' : 'days'}` : 'Counting'}
           </span>
           {!forever ? <span class="run-bar" aria-hidden="true"><i style={{ width: `${progress}%` }} /></span> : null}
         </div>

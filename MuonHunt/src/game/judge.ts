@@ -32,21 +32,24 @@ const signWords = (sign: ClaimSign): string => (sign === 'void' ? 'empty space' 
 /** `text` as a sentence: it ends in a full stop (or ! or ?) whatever it ended in before. */
 const sentence = (text: string): string => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 
-/** Where the target lies from the marker, in the words of the field book: "about 6 m lower and 4 m
- *  east". Only the two biggest offsets of a meter or more; east is +x, north is -z, up is +y. */
-export function whereFrom(marker: Vec3, target: Vec3): string {
-  const d: [number, string, string][] = [
-    [target[1] - marker[1], 'higher', 'lower'],
-    [target[0] - marker[0], 'east', 'west'],
-    [-(target[2] - marker[2]), 'north', 'south'],
+/** Where the target lies from the marker, in the words of the field book: "about 20 m south of your
+ *  marker and 9 m lower". Only the two biggest offsets of a meter or more; east is +x, north is -z,
+ *  up is +y. The compass words take "of <where>" once, after the last of them. */
+export function whereFrom(marker: Vec3, target: Vec3, of = 'your marker'): string {
+  const d: [number, string, string, boolean][] = [
+    [target[1] - marker[1], 'higher', 'lower', false],
+    [target[0] - marker[0], 'east', 'west', true],
+    [-(target[2] - marker[2]), 'north', 'south', true],
   ];
   const biggest = Math.max(...d.map(([n]) => Math.abs(n)));
   const parts = d
     .filter(([n]) => Math.abs(n) >= 1 && Math.abs(n) >= biggest / 4)
     .sort((a, b) => Math.abs(b[0]) - Math.abs(a[0]))
     .slice(0, 2)
-    .map(([n, plus, minus]) => `${Math.round(Math.abs(n))} m ${n > 0 ? plus : minus}`);
-  return parts.length ? `about ${parts.join(' and ')}` : 'very close by';
+    .map(([n, plus, minus, compass]) => ({ text: `${Math.round(Math.abs(n))} m ${n > 0 ? plus : minus}`, compass }));
+  if (!parts.length) return 'very close by';
+  const lastCompass = parts.map((p) => p.compass).lastIndexOf(true);
+  return `about ${parts.map((p, i) => (i === lastCompass ? `${p.text} of ${of}` : p.text)).join(' and ')}`;
 }
 
 /** When the evidence number was high but the place was wrong: why that is no contradiction. */
@@ -105,7 +108,17 @@ function judgeAnswer(level: LevelDef, claim: Claim, claimSigma: number | null): 
   const kindRight = claim.sign === answer.sign;
   if (!near) {
     // say which part was wrong: the place, and the kind when that was wrong too
-    const where = `the middle of the target is ${metres(distanceM)} from your marker; it lies ${whereFrom(claim.center, middle)} of it`;
+    const where = `the middle of the target is ${metres(distanceM)} from your marker, ${whereFrom(claim.center, middle, 'it')}`;
+    // a marker that is on another hidden thing of the kind it said: the right idea, the wrong one
+    const other = level.secrets.find((b, i) => {
+      if (i === at) return false;
+      const rest = effectivePart(b, level.secrets.slice(i + 1));
+      return rest.present && within(rest.distanceFrom(claim.center), answer.toleranceM) && (b.material === 'air' ? 'void' : 'dense') === claim.sign;
+    });
+    if (other) {
+      const name = other.label ? ` (${/^(a|an|the)\s/i.test(other.label) ? other.label : `the ${other.label}`})` : '';
+      return miss(`That is a different hidden thing${name}, not the one you were after. The one you were after is ${metres(distanceM)} from your marker, ${whereFrom(claim.center, middle, 'it')}.`, distanceM);
+    }
     const high = claimSigma !== null && claimSigma >= SIGNAL_SIGMA ? ` ${WHY_HIGH}` : '';
     const text = kindRight
       ? `Not there. You were right that it is ${signWords(answer.sign)}, but the place was wrong: ${where}.${high}`
@@ -216,7 +229,7 @@ export function judgeLab(
     distanceM: nearest.centre,
     message: wrongKind
       ? `The place was right, but the kind was wrong: it is ${signWords(signOfBody(nearest.body))}, not ${signWords(claim.sign)}.`
-      : `Not there. The nearest hidden thing is ${metres(nearest.centre)} from your marker; it lies ${whereFrom(claim.center, nearest.middle)} of it.${high}`,
+      : `Not there. The nearest hidden thing is ${metres(nearest.centre)} from your marker; it lies ${whereFrom(claim.center, nearest.middle)}.${high}`,
   };
 }
 

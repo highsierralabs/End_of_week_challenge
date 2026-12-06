@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { isChallengeLevel } from '../challenge';
 import type { GameStore, LevelDef, LevelResult } from '../contracts';
 import { confidence, int, meters, signed } from './format';
+import { reshown } from './reshow';
 import { Icon, Stars } from './widgets';
 
 function headline(level: LevelDef, result: LevelResult, isLab: boolean): string {
@@ -60,6 +61,11 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
   }, [result]);
   if (!level) return null;
   const isLab = store.screen.value === 'lab';
+  // putting the card away: the store forgets the result, and a card that was brought back is put away too
+  const dismiss = (): void => {
+    reshown.value = false;
+    store.actions.dismissResult();
+  };
   // a friend's challenge is played for the answer: no stars, nothing saved
   const challenge = isChallengeLevel(level);
   const sigma = result.claimSigma;
@@ -101,7 +107,7 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
       <div class="result-actions">
         {challenge ? (
           <>
-            <button type="button" class="btn" onClick={() => store.actions.dismissResult()}>
+            <button type="button" class="btn" onClick={dismiss}>
               <Icon name="eye" size={16} /> Look around
             </button>
             <button type="button" class={`btn${result.correct ? '' : ' primary'}`} ref={result.correct ? undefined : main}
@@ -116,13 +122,13 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
         ) : isLab ? (
           <>
             <button type="button" class="btn" onClick={() => store.actions.retry()}>Clear counts, try again</button>
-            <button type="button" class="btn primary" ref={main} onClick={() => store.actions.dismissResult()}>
+            <button type="button" class="btn primary" ref={main} onClick={dismiss}>
               Keep exploring
             </button>
           </>
         ) : (
           <>
-            <button type="button" class="btn" onClick={() => store.actions.dismissResult()}>
+            <button type="button" class="btn" onClick={dismiss}>
               <Icon name="eye" size={16} /> Look around
             </button>
             {/* after a miss the way on is to try again; after a find it is the next expedition */}

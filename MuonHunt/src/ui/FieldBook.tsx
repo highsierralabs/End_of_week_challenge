@@ -28,14 +28,27 @@ export function Briefing({ store, id }: { store: GameStore; id?: string }): JSX.
   );
 }
 
-/** The briefing in a card of its own on the desktop. Its state belongs to one level (keyed by it). */
+/** The briefing in a card of its own on the desktop. Its state belongs to one level (keyed by it). The
+ *  button that opens the whole of it is there whenever the text does not fit, at any window size. */
 export function BriefingCard({ store }: { store: GameStore }): JSX.Element | null {
   const [open, setOpen] = useState(false);
+  const [overflows, setOverflows] = useState(false);
   const id = useId();
   const scroll = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = scroll.current;
+    if (!box || open) return;
+    const measure = (): void => setOverflows(box.scrollHeight - box.clientHeight > 2);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    if (box.firstElementChild) observer.observe(box.firstElementChild);
+    return () => observer.disconnect();
+  }, [open, store.level.value]);
   if (!store.level.value) return null;
   return (
-    <div class={`briefing-card${open ? ' is-open' : ''}`}>
+    <div class={`briefing-card${open ? ' is-open' : ''}${overflows ? ' has-more' : ''}`}>
       <div class="panel-scroll briefing-scroll" ref={scroll} tabIndex={0} aria-label="Briefing">
         <Briefing store={store} id={id} />
       </div>

@@ -141,3 +141,5 @@ the radiograph forming, the excess, the claim, the dig. Then it hands over with 
   checked again before the first stop; a sleep ends when the tour leaves; the chime after the dig is dropped
   when the stone closes, so a second dig within 1.5 s plays only its own. `src/tour/Tour.tsx`: the
   preparing card has a Skip button. Tests in `tests/tour/controller.test.ts` and `tests/tour/ui.test.tsx`.
+- **Edit by the T05 owner (2026-12-06, plan T05 revision 4).** `src/tour/tour.css`: the dots' hit area is 24 px square around the
+  8 px dot (it was 18 x 24), checked by `tests/ui/styles.test.ts`.

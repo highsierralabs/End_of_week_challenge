@@ -159,6 +159,69 @@ export function totals(image: DetectorImage): Totals | null {
   return { counted, expected, percent: (counted / expected - 1) * 100, uncertainty: 100 / Math.sqrt(expected) };
 }
 
+/** A rectangle on a picture, in the canvas's own pixels. */
+export interface Box { x: number; y: number; w: number; h: number }
+
+export interface PeakLabel extends Box { text: string; sign: 1 | -1 }
+
+const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+/**
+ * Where the labels of the strongest patches go ("+30.7σ"): above the patch, or below it near the top
+ * edge, clear of the N, S, E, W letters in the middle of each edge, of each other, and of the `avoid`
+ * boxes (a marker's cross). One function, so the page, the saved picture and the outlines drawn over
+ * the picture (which leave the labels alone) all agree on where they are. `measure` gives a text's width.
+ */
+export function peakLabels(
+  measure: (text: string) => number,
+  size: number,
+  uMax: number,
+  peaks: readonly Peak[],
+  ratio: number,
+  avoid: readonly Box[] = [],
+): PeakLabel[] {
+  const out: PeakLabel[] = [];
+  const h = 18 * ratio;
+  const letters: Array<Box & { side: string }> = [
+    { x: size / 2 - 16 * ratio, y: 0, w: 32 * ratio, h: 24 * ratio, side: 'top' },
+    { x: size / 2 - 16 * ratio, y: size - 24 * ratio, w: 32 * ratio, h: 24 * ratio, side: 'bottom' },
+    { x: 0, y: size / 2 - 12 * ratio, w: 32 * ratio, h: 24 * ratio, side: 'left' },
+    { x: size - 32 * ratio, y: size / 2 - 12 * ratio, w: 32 * ratio, h: 24 * ratio, side: 'right' },
+  ];
+  for (const peak of peaks) {
+    const x = ((peak.u + uMax) / (2 * uMax)) * size;
+    const y = ((uMax - peak.v) / (2 * uMax)) * size;
+    const text = `${peak.sign > 0 ? '+' : '−'}${peak.sigma.toFixed(peak.sigma >= 100 ? 0 : 1)}σ`;
+    const w = measure(text) + 10 * ratio;
+    let left = Math.min(size - w - 2 * ratio, Math.max(2 * ratio, x - w / 2));
+    let top = y > 34 * ratio ? y - 28 * ratio : y + 12 * ratio;
+    for (const box of letters) {
+      if (!overlaps({ x: left, y: top, w, h }, box)) continue;
+      if (box.side === 'left') left = box.x + box.w + 2 * ratio;
+      else if (box.side === 'right') left = box.x - w - 2 * ratio;
+      else if (box.side === 'top') top = box.y + box.h + 2 * ratio;
+      else top = box.y - h - 2 * ratio;
+    }
+    // off whatever is in the way: the other side of it, above or below (a few passes, for a crowd)
+    for (let pass = 0; pass < 6; pass++) {
+      let moved = false;
+      for (const other of [...avoid, ...out]) {
+        if (!overlaps({ x: left, y: top, w, h }, other)) continue;
+        const above = other.y - h - 2 * ratio;
+        const below = other.y + other.h + 2 * ratio;
+        const up = top + h / 2 < other.y + other.h / 2;
+        // the side that is inside the picture, if the nearer one is not
+        const choice = up ? (above >= 2 * ratio ? above : below) : (below <= size - h - 2 * ratio ? below : above);
+        top = Math.min(size - h - 2 * ratio, Math.max(2 * ratio, choice));
+        moved = true;
+      }
+      if (!moved) break;
+    }
+    out.push({ x: left, y: top, w, h, text, sign: peak.sign });
+  }
+  return out;
+}
+
 export interface DrawOptions {
   mode: ImageMode;
   density: number;
@@ -168,6 +231,8 @@ export interface DrawOptions {
   peaks?: Peak[];
   /** device pixels per CSS pixel, for line widths and text */
   ratio: number;
+  /** boxes the patch labels keep clear of (the marker's cross, after a dig) */
+  avoid?: Box[];
 }
 
 /** Draw a radiograph into a square canvas context `size` device pixels wide, one crisp block per
@@ -291,35 +356,13 @@ export function drawRadiograph(
     ctx.save();
     ctx.font = `600 ${12 * ratio}px system-ui, sans-serif`;
     ctx.textBaseline = 'middle';
-    for (const peak of peaks ?? []) {
-      const x = ((peak.u + image.uMax) / (2 * image.uMax)) * size;
-      const y = ((image.uMax - peak.v) / (2 * image.uMax)) * size;
-      const text = `${peak.sign > 0 ? '+' : '−'}${peak.sigma.toFixed(peak.sigma >= 100 ? 0 : 1)}σ`;
-      const width = ctx.measureText(text).width + 10 * ratio;
-      let left = Math.min(size - width - 2 * ratio, Math.max(2 * ratio, x - width / 2));
-      let top = y > 34 * ratio ? y - 28 * ratio : y + 12 * ratio;
-      // keep clear of the N, S, E, W letters the page draws in the middle of each edge
-      const boxH = 18 * ratio;
-      const letters = [
-        { x: size / 2 - 16 * ratio, y: 0, w: 32 * ratio, h: 24 * ratio, side: 'top' },
-        { x: size / 2 - 16 * ratio, y: size - 24 * ratio, w: 32 * ratio, h: 24 * ratio, side: 'bottom' },
-        { x: 0, y: size / 2 - 12 * ratio, w: 32 * ratio, h: 24 * ratio, side: 'left' },
-        { x: size - 32 * ratio, y: size / 2 - 12 * ratio, w: 32 * ratio, h: 24 * ratio, side: 'right' },
-      ];
-      for (const box of letters) {
-        const hit = left < box.x + box.w && left + width > box.x && top < box.y + box.h && top + boxH > box.y;
-        if (!hit) continue;
-        if (box.side === 'left') left = box.x + box.w + 2 * ratio;
-        else if (box.side === 'right') left = box.x - width - 2 * ratio;
-        else if (box.side === 'top') top = box.y + box.h + 2 * ratio;
-        else top = box.y - boxH - 2 * ratio;
-      }
+    for (const label of peakLabels((t) => ctx.measureText(t).width, size, image.uMax, peaks ?? [], ratio, options.avoid ?? [])) {
       ctx.fillStyle = 'rgba(14,10,18,0.86)';
-      ctx.fillRect(left, top, width, boxH);
-      ctx.fillStyle = peak.sign > 0 ? COLORS.void : COLORS.dense;
-      ctx.fillRect(left, top, 2 * ratio, boxH);
+      ctx.fillRect(label.x, label.y, label.w, label.h);
+      ctx.fillStyle = label.sign > 0 ? COLORS.void : COLORS.dense;
+      ctx.fillRect(label.x, label.y, 2 * ratio, label.h);
       ctx.fillStyle = '#fff6e4';
-      ctx.fillText(text, left + 6 * ratio, top + boxH / 2 + ratio);
+      ctx.fillText(label.text, label.x + 6 * ratio, label.y + label.h / 2 + ratio);
     }
     ctx.restore();
   }

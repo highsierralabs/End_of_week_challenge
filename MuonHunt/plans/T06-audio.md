@@ -68,4 +68,7 @@ suspended. Levels gentle: nothing harsh at full volume.
   nothing sounds before `unlock()`: `unlocked` gates `play`, `tick`, `setMuted` and the wind, so no sound is queued
   to burst out at the first gesture. `unlock()` wakes it (it builds one itself if the click came first). The
   contract is unchanged. Tests: `tests/audio/audio.test.ts` ("the context is made when the page is idle").
-
+- **Edit by the T05 owner (2026-12-06, plan T05 revision 4).** `createAudio` cuts a wind at once when it is stopped while the
+  context's clock is not running (muted, or the browser kept it asleep), when the sound is muted while one is fading out, and on
+  dispose; and has `settled()` (the gesture has done its work). `createAudio()` is typed `AudioApi & { settled(): boolean }`; the
+  contract is unchanged. Tests: `tests/audio/audio.test.ts` ("a wind that is stopped while the clock is not running", "settled").

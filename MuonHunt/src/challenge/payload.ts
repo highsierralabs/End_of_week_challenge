@@ -12,7 +12,8 @@
 // size, version, site, count, shape or number rejects it whole; what can be repaired is repaired
 // (bodies are clamped into the site's analysis box and size limits, the title is cleaned). Nothing
 // here reads or writes the page, and nothing is random: pure, so it runs in tests and in a worker.
-import type { Body, SiteDef, SiteId, Vec3 } from '../contracts';
+import { DETECTORS, MATERIALS, type Body, type SiteDef, type SiteId, type Vec3 } from '../contracts';
+import { detectorFrame, detectorOrigin, densityAt, uvFor } from '../geometry';
 import { effectivePart } from '../game/effective';
 import { denseMaterial, sanitizeSecrets } from '../game/lab';
 
@@ -79,9 +80,45 @@ function rowOf(body: Body): Row | null {
   ];
 }
 
-/** Is some of the first body still there after the later ones are laid over it? A later body
- *  overrides an earlier one, so a target buried under a decoy cannot be found by anyone. */
-const targetShows = (bodies: Body[]): boolean => effectivePart(bodies[0]!, bodies.slice(1)).present;
+/** Two densities closer than this (g/cm^3) are the same stuff as far as counting muons goes. */
+const SAME_DENSITY = 0.05;
+
+/**
+ * Why nobody could find the first body, or null when somebody could. A challenge whose answer leaves
+ * no trace in the counts is not a puzzle, so the maker will not publish one and a link for one is not
+ * opened. The first body must be (1) still there after the later bodies are laid over it, (2) different
+ * in density from what the site has there anyway (a room in open air changes nothing; a dense block
+ * in a place that is already as dense does not either), and (3) in the view of some pad's telescope.
+ */
+export function challengeProblem(site: SiteDef, bodies: readonly Body[]): string | null {
+  const target = bodies[0];
+  if (!target) return 'Nothing is hidden.';
+  const left = effectivePart(target, bodies.slice(1));
+  if (!left.present) return 'The first thing you hid is buried under a later one, so nobody could find it. Move or remove one.';
+  // against the site as it is: the target is the first body, so what it replaces is the known structure
+  const mine = MATERIALS[target.material].density;
+  const changes = left.samples.filter((p) => Math.abs(densityAt(p, site.known) - mine) > SAME_DENSITY);
+  if (changes.length === 0) {
+    return target.material === 'air'
+      ? 'The first room is in space that is already empty, so the counts cannot show it. Put it inside rock.'
+      : 'The first block is no denser than the rock it sits in, so the counts cannot show it. Put it where the site has less, or make it a room.';
+  }
+  const { sizeM, gapM } = DETECTORS.large;
+  const reach = sizeM / gapM;
+  const seen = site.pads.some((pad) => {
+    const placement = { azimuthDeg: pad.azimuthDeg, tiltDeg: pad.tiltDeg, position: pad.position, size: 'large' as const };
+    const origin = detectorOrigin(placement);
+    const frame = detectorFrame(placement);
+    return changes.some((p) => {
+      const d: Vec3 = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]];
+      const uv = uvFor(frame, d);
+      // inside the telescope's field, and above the horizon (no muons come up from below)
+      return uv !== null && Math.abs(uv.u) <= reach && Math.abs(uv.v) <= reach && d[1] > 0;
+    });
+  });
+  if (!seen) return 'No telescope spot at this site looks at the first thing you hid. Move it nearer the middle of the site.';
+  return null;
+}
 
 /** The ids the bodies of a challenge carry, so nothing outside needs to guess which is which. */
 export const TARGET_ID = 'challenge-target';
@@ -107,19 +144,20 @@ function rounded(bodies: Body[]): Body[] {
 
 /**
  * A challenge made from what the lab holds: the first three hidden things (more are dropped), clamped
- * into the site, with a cleaned title. Null when there is nothing to hide or the site is unknown.
+ * into the site, with a cleaned title. Null when there is nothing to hide or the site is unknown;
+ * `problem` says why a challenge made of it could not be published (see `challengeProblem`).
  */
 export function buildChallenge(
   sites: Record<SiteId, SiteDef>,
   input: { siteId: SiteId; title?: string; secrets: readonly Body[] },
-): { challenge: Challenge; dropped: number } | null {
+): { challenge: Challenge; dropped: number; problem: string | null } | null {
   if (!Object.hasOwn(sites, input.siteId)) return null;
   const site = sites[input.siteId];
   const usable = sanitizeSecrets(site, input.secrets.slice(0, MAX_CHALLENGE_BODIES));
   if (usable.length === 0) return null;
   const bodies = named(rounded(usable));
-  if (!targetShows(bodies)) return null;
   return {
+    problem: challengeProblem(site, bodies),
     challenge: { siteId: input.siteId, title: cleanTitle(input.title ?? ''), bodies },
     dropped: Math.max(0, input.secrets.length - usable.length),
   };
@@ -180,8 +218,8 @@ export function decodeChallenge(hash: string, sites: Record<SiteId, SiteDef>): C
     const kept = sanitizeSecrets(site, bodies);
     if (kept.length !== bodies.length) return null;
     const placed = named(rounded(kept));
-    // a target under a later body is not in the world: no one could solve it
-    if (!targetShows(placed)) return null;
+    // a target nobody could find (buried, or leaving no trace in the counts) is not a puzzle
+    if (challengeProblem(site, placed) !== null) return null;
     return { siteId: siteId as SiteId, title: cleanTitle(o.t), bodies: placed };
   } catch {
     return null;

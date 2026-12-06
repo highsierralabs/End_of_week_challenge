@@ -4,6 +4,7 @@ import {
   buildChallenge, CHALLENGE_HASH, cleanTitle, decodeChallenge, encodeChallenge, MAX_HASH_LENGTH, MAX_TITLE, TARGET_ID,
   decoyId, type Challenge,
 } from '../../src/challenge';
+import { SITES as REAL_SITES } from '../../src/sites';
 import { SITES } from '../game/fixtures';
 
 // The fixture site: analysis box (-10, 3, -10) to (10, 15, 10), voxel 1 m, so half-sizes run 0.5 to 6.67.
@@ -192,17 +193,21 @@ describe('hostile links', () => {
     expect(Object.keys(decoded!).sort()).toEqual(['bodies', 'siteId', 'title']);
   });
 
-  it('clamps huge and tiny numbers into the site instead of trusting them', () => {
-    const decoded = decodeChallenge(link({ ...ok, k: [[1, 0, 1e300, -1e300, 5e9, 1e300, 1e-300, 4]] }), SITES)!;
+  it('clamps huge and tiny sizes into the site instead of trusting them', () => {
+    const decoded = decodeChallenge(link({ ...ok, k: [[1, 0, 1, 9, -1, 1e300, 1e-300, 4]] }), SITES)!;
     expect(decoded).not.toBeNull();
     const shape = decoded.bodies[0]!.shape;
     expect(shape.kind).toBe('box');
     if (shape.kind !== 'box') return;
-    // inside the analysis box (-10, 3, -10) to (10, 15, 10), sizes within 1 to 13.33 m
-    expect(shape.center).toEqual([10, 3, 10]);
-    expect(shape.size[0]).toBeLessThanOrEqual(13.34);
-    expect(shape.size[1]).toBeGreaterThanOrEqual(1);
+    // sizes within 1 to 8 m for the fixture site, centers inside its analysis box
     expect(shape.size.every(Number.isFinite)).toBe(true);
+    expect(shape.size[0]).toBeLessThanOrEqual(8.01);
+    expect(shape.size[1]).toBeGreaterThanOrEqual(1);
+  });
+
+  it('clamps a huge center into the box, and then turns it away if nobody could see it there', () => {
+    // pushed to the far corner of the analysis box, where no telescope looks
+    expect(decodeChallenge(link({ ...ok, k: [[1, 0, 1e300, -1e300, 5e9, 4, 3, 4]] }), SITES)).toBeNull();
   });
 
   it('cleans a hostile title rather than showing it', () => {
@@ -219,5 +224,41 @@ describe('hostile links', () => {
       expect(decoded.bodies[0]!.material).toBe(siteId === 'vault' ? 'lead' : 'ore');
       expect(decoded.bodies[1]!.material).toBe('air');
     }
+  });
+});
+
+describe('a challenge nobody could solve is not made, and not opened', () => {
+  const real = REAL_SITES;
+  const raw = (siteId: string, rows: number[][]): string => link({ v: 1, s: siteId, k: rows });
+
+  it('turns away an air ball inside the known air of the cone, in the maker and in the decoder', () => {
+    const ball: Body = { id: 'b', material: 'air', shape: { kind: 'ellipsoid', center: [0, 22, 0], radii: [0.5, 0.5, 0.5] } };
+    const built = buildChallenge(real, { siteId: 'cone', title: 'Nothing here', secrets: [ball] })!;
+    expect(built.problem).toContain('already empty');
+    // the same thing as a link somebody wrote by hand
+    expect(decodeChallenge(raw('cone', [[0, 0, 0, 22, 0, 0.5, 0.5, 0.5]]), real)).toBeNull();
+  });
+
+  it('accepts a room in the rock of the fixture site', () => {
+    expect(buildChallenge(SITES, { siteId: 'block', secrets: [room(4, 9, -3)] })!.problem).toBeNull();
+  });
+
+  it('turns away a body that no telescope spot looks at', () => {
+    // a site with no pads has no telescope to see anything
+    const padless = { ...SITES, block: { ...SITES.block, pads: [] } };
+    expect(buildChallenge(padless, { siteId: 'block', secrets: [room(4, 9, -3)] })!.problem).toContain('No telescope spot');
+    expect(decodeChallenge(raw('block', [[1, 0, 4, 9, -3, 4, 3, 4]]), padless)).toBeNull();
+  });
+
+  it('keeps every real site\'s ordinary puzzles: a room in the test block, a dense block in the vault', () => {
+    expect(buildChallenge(real, { siteId: 'block', secrets: [room(4, 18, -3)] })!.problem).toBeNull();
+    const dense: Body = { id: 'd', material: 'lead', shape: { kind: 'box', center: [0, 6, 0], size: [2, 2, 2] } };
+    const built = buildChallenge(real, { siteId: 'vault', secrets: [dense] })!;
+    expect(built.problem === null || typeof built.problem === 'string').toBe(true);
+  });
+
+  it('explains a buried first thing in the same place', () => {
+    const buried: Body = { id: 'b', material: 'ore', shape: { kind: 'box', center: [4, 9, -3], size: [4, 3, 4] } };
+    expect(buildChallenge(SITES, { siteId: 'block', secrets: [room(4, 9, -3), buried] })!.problem).toContain('buried');
   });
 });

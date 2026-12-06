@@ -255,8 +255,14 @@ export function createStore(deps: StoreDeps): MuonStore {
 
   /** the counts behind any picture or confidence are about to change */
   function invalidate(): void {
-    dataVersion++;
     timeline.clear();
+    invalidateCounts();
+  }
+
+  /** the counts behind the picture are about to change, but the pictures of the days gone by are kept
+   *  for the telescopes that are not changing (see `timeline.sync`) */
+  function invalidateCounts(): void {
+    dataVersion++;
     batch(() => {
       recon.value = null;
       hypothesis.value = null;
@@ -265,7 +271,8 @@ export function createStore(deps: StoreDeps): MuonStore {
 
   function placementsChanged(): void {
     stopRun();
-    invalidate();
+    invalidateCounts();
+    timeline.sync(placements.peek());
     if (queued.placements) return;
     queued.placements = true;
     enqueue(async (alive) => {
@@ -431,7 +438,7 @@ export function createStore(deps: StoreDeps): MuonStore {
     const st = site.peek();
     if (screen.peek() !== 'lab' || !st) return '';
     const built = buildChallenge(sites, { siteId: st.id, title, secrets: lab.peek().secrets });
-    const hash = built ? encodeChallenge(built.challenge) : null;
+    const hash = built && !built.problem ? encodeChallenge(built.challenge) : null;
     if (!hash) return '';
     return (typeof location === 'undefined' ? '' : location.href.replace(/#.*$/, '')) + hash;
   }
@@ -563,7 +570,10 @@ export function createStore(deps: StoreDeps): MuonStore {
             spent += added * telescopes;
             lastDay = state.day;
             setExposure(state);
-            timeline.record(state);
+            // pictured as the engine counted (its telescopes), then pruned to the telescopes as they stand now:
+            // a run that was stopped by moving one reports its old picture last, and it must not be kept
+            timeline.record(state, acknowledged);
+            timeline.sync(placements.peek());
           };
           const state = await engine.expose(wanted, {
             durationMs: durationFor(wanted),

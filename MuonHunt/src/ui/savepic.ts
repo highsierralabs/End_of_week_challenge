@@ -6,8 +6,9 @@
 import type { DetectorImage, ImageMode, Peak, Placement } from '../contracts';
 import { detectorFrame } from '../geometry';
 import { count, edgeLabel, plural } from './format';
-import { drawRadiograph, gradientStops, legendLabels, rgb } from './pixels';
-import { drawTruth, type Truth } from './truth';
+import { drawRadiograph, gradientStops, legendLabels, peakLabels, rgb } from './pixels';
+import { crossBox, drawTruth, truthKeyItems, type Truth } from './truth';
+import { FOUR_SIGMA_SHORT } from './words';
 
 /** the address printed in the footer */
 export const SITE_URL = 'highsierralabs.github.io/End_of_week_challenge/muon-hunt';
@@ -16,13 +17,13 @@ export const SITE_URL = 'highsierralabs.github.io/End_of_week_challenge/muon-hun
 const PICTURE_PX = 1024;
 const MARGIN = 48;
 const HEADER = 196;
-const LEGEND = 128;
+const LEGEND = 156;
 const FOOTER = 78;
 export const PICTURE_WIDTH = PICTURE_PX + 2 * MARGIN;
 export const PICTURE_HEIGHT = HEADER + PICTURE_PX + LEGEND + FOOTER;
 
 const MODE_WORDS: Record<ImageMode, string> = {
-  sigma: 'Counted minus expected, in σ (the size of ordinary chance). Past 4σ is a real signal.',
+  sigma: `Counted minus expected, in σ. ${FOUR_SIGMA_SHORT}`,
   counts: 'Muons that reached the telescope from each direction. Brighter: more got through.',
   expected: 'What the known structure alone would give in the same time.',
   thickness: 'How much rock the counts suggest in each direction.',
@@ -99,9 +100,21 @@ export function renderPicture(ctx: Ctx, spec: PictureSpec): void {
   // the radiograph itself: blocks, rings, outlines and patches as on the page
   ctx.save();
   ctx.translate(MARGIN, HEADER);
+  // nothing of the picture or the outlines may reach the header or the legend: the square is a clip
+  ctx.beginPath();
+  ctx.rect(0, 0, PICTURE_PX, PICTURE_PX);
+  ctx.clip();
   const ratio = PICTURE_PX / 480;
-  drawRadiograph(ctx, PICTURE_PX, image, { mode, density, detail: true, peaks: spec.peaks, ratio });
-  if (spec.truth) drawTruth(ctx, PICTURE_PX, image.uMax, spec.truth, ratio);
+  const avoid = spec.truth ? crossBox(spec.truth, PICTURE_PX, image.uMax, ratio) : [];
+  drawRadiograph(ctx, PICTURE_PX, image, { mode, density, detail: true, peaks: spec.peaks, ratio, avoid });
+  if (spec.truth) {
+    // the patch labels were laid out by the same rule as on the page: the outlines leave them be
+    ctx.font = `600 ${12 * ratio}px system-ui, sans-serif`;
+    const labels = mode === 'sigma'
+      ? peakLabels((t) => ctx.measureText(t).width, PICTURE_PX, image.uMax, spec.peaks, ratio, avoid)
+      : [];
+    drawTruth(ctx, PICTURE_PX, image.uMax, spec.truth, ratio, labels);
+  }
   // which way each edge looks, as the page's N, E, S, W
   const frame = detectorFrame(placement);
   const flip = (v: [number, number, number]): [number, number, number] => [-v[0], -v[1], -v[2]];
@@ -133,11 +146,15 @@ export function renderPicture(ctx: Ctx, spec: PictureSpec): void {
   ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(243,230,204,0.72)';
   ctx.font = '400 19px system-ui, sans-serif';
-  const keys = [
-    mode === 'sigma' ? 'ring: more muons than expected · slash: fewer · outline: past 4σ' : '',
-    spec.truth ? 'dashed outline: where it really was · cross: your marker' : '',
-  ].filter(Boolean).join('   |   ');
-  if (keys) ctx.fillText(keys, MARGIN, barY + 82);
+  // the keys list only what is drawn: the marks of the Excess picture, and, after a dig, the outlines
+  if (mode === 'sigma') ctx.fillText('ring: more muons than expected · slash: fewer · outline: past 4σ', MARGIN, barY + 82);
+  if (spec.truth) {
+    const words: Record<string, string> = { target: 'long dashes', other: 'short dashes', cross: 'cross', inside: '' };
+    const text = truthKeyItems(spec.truth)
+      .map((item) => (words[item.kind] ? `${words[item.kind]}: ${item.text}` : item.text))
+      .join(' · ');
+    ctx.fillText(text || "what was hidden lies outside this telescope's view", MARGIN, barY + (mode === 'sigma' ? 112 : 82));
+  }
 
   // the footer
   ctx.fillStyle = '#d9a45b';

@@ -11,8 +11,9 @@ import { padLabel } from './names';
 import { Legend, Overall, PixelCanvas, Radiograph, Readout } from './Radiograph';
 import { hostRock, type Cell } from './pixels';
 import { pictureFileName, savePicture } from './savepic';
+import { FOUR_SIGMA_LONG, FOUR_SIGMA_SHORT } from './words';
 import { isChallengeLevel } from '../challenge';
-import { truthFor, type Truth } from './truth';
+import { truthFor, truthKeyItems, type Truth } from './truth';
 import { Icon, IconButton, Segmented, Slider, Switch, type Option } from './widgets';
 
 const MODES: Option<ImageMode>[] = [
@@ -23,7 +24,7 @@ const MODES: Option<ImageMode>[] = [
 ];
 
 function modeNote(mode: ImageMode, rock: string): string {
-  if (mode === 'sigma') return 'Excess: counted minus expected, in σ (the size of ordinary chance). Past 4σ is a real signal.';
+  if (mode === 'sigma') return `Excess: counted minus expected, in σ (the size of ordinary chance). ${FOUR_SIGMA_SHORT}`;
   if (mode === 'counts') return 'Muons counted in each direction. Brighter: more got through.';
   if (mode === 'expected') return 'What the known structure alone would give in the same time.';
   return `How much rock the counts suggest in each direction, as if all ${rock}.`;
@@ -74,54 +75,118 @@ function shownOf(store: GameStore, id: string): Shown {
   return { image: imageOf(store, id), peaks: peaksOf(store, id), replay: null };
 }
 
+const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
+
+interface Press { pointer: number; x: number; y: number; at: number; touch: boolean; drag: boolean }
+/** a finger that moves less than this (px) and lifts within this long (ms) has tapped */
+const TAP_MOVE = 10;
+const TAP_MS = 450;
+
 /** "Show day 3 of 7": a slider under the picture that replays the counting. The picture of every
- *  telescope is the one it had after that day; at the far end it is live again. Hidden while
- *  counting, and until there is a second day to compare. */
+ *  telescope is the one it had after that day; at the far end it is live again. It is shown for any
+ *  telescope that has counted two days or more, and while counting it stays, asleep, so the page does
+ *  not jump. A finger moves it only by a drag that starts on its thumb or by a clean tap: a swipe that
+ *  starts on the track scrolls the sheet and leaves the slider alone. */
 export function TimeMachine({ store, placement }: { store: GameStore; placement: Placement }): JSX.Element | null {
   const id = useId();
+  const track = useRef<HTMLDivElement>(null);
+  const press = useRef<Press | null>(null);
   const timeline = timelineOf(store);
   if (!timeline) return null;
-  const days = timeline.days.value;
   const replay = timeline.replay.value;
   const live = store.exposure.value;
   const liveImage = imageOf(store, placement.id);
-  if (store.running.value || !live || live.day < 2 || !liveImage || liveImage.days < 2) return null;
-  // the days that can be shown, ending at the live one (which may not be one that is kept)
-  const positions = [...days.filter((d) => d < live.day), live.day];
-  if (positions.length < 2) return null;
+  const running = store.running.value;
+  if (!live || !liveImage || liveImage.days < 2) return null;
+  // the days of this telescope's own pictures before today, then today (which may not be one that is kept)
+  const earlier = timeline.days.value.filter((d) => {
+    const image = timeline.at(d)?.images.find((i) => i.detectorId === placement.id);
+    return image !== undefined && image.days < liveImage.days;
+  });
+  if (earlier.length === 0) return null;
+  const positions = [...earlier, live.day];
   const last = positions.length - 1;
-  const index = replay === null ? last : Math.max(0, positions.indexOf(replay));
-  const daysOf = (position: number): number => {
-    if (position === last) return liveImage.days;
-    return timeline.at(positions[position]!)?.images.find((i) => i.detectorId === placement.id)?.days ?? 0;
-  };
+  const at = replay === null ? -1 : positions.indexOf(replay);
+  const index = at < 0 ? last : at;
+  const daysOf = (position: number): number =>
+    position === last ? liveImage.days : timeline.at(positions[position]!)?.images.find((i) => i.detectorId === placement.id)?.days ?? 0;
   const shown = daysOf(index);
   if (shown <= 0) return null;
+  const replaying = replay !== null && at >= 0 && !running;
   const text = `day ${shown} of ${liveImage.days}`;
-  const goTo = (position: number): void => timeline.show(position >= last ? null : positions[position]!);
+  const goTo = (position: number): void => {
+    if (running) return;
+    const next = Math.min(last, Math.max(0, position));
+    timeline.show(next >= last ? null : positions[next]!);
+  };
+  const valueAt = (clientX: number): number => {
+    const box = track.current?.getBoundingClientRect();
+    if (!box || !(box.width > 0)) return index;
+    return Math.round(clamp01((clientX - box.left) / box.width) * last);
+  };
+  const onThumb = (clientX: number): boolean => {
+    const box = track.current?.getBoundingClientRect();
+    if (!box) return false;
+    return Math.abs(clientX - (box.left + (index / last) * box.width)) <= 22;
+  };
+
   return (
-    <div class={`timemachine${replay !== null ? ' is-replay' : ''}`}>
+    <div class={`timemachine${replaying ? ' is-replay' : ''}${running ? ' is-busy' : ''}`}>
       <div class="slider-top">
-        <label class="slider-name" id={`${id}-name`} for={id}>Show day <b>{shown}</b> of {liveImage.days}</label>
-        {replay !== null
+        <span class="slider-name" id={`${id}-name`}>Show day <b>{shown}</b> of {liveImage.days}</span>
+        {replaying
           ? <button type="button" class="link" onClick={() => timeline.show(null)}>Back to live</button>
-          : <span class="slider-value" aria-hidden="true">live</span>}
+          : <span class="slider-value" aria-hidden="true">{running ? 'counting' : 'live'}</span>}
       </div>
-      <input id={id} class="time-slider" type="range" min={0} max={last} step={1} value={index}
-        aria-labelledby={`${id}-name`} aria-valuetext={replay === null ? `${text}, live` : text}
-        onInput={(e) => goTo(Number(e.currentTarget.value))}
-        onChange={(e) => goTo(Number(e.currentTarget.value))}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && replay !== null) {
-            e.preventDefault();
-            e.stopPropagation();
-            timeline.show(null);
+      <div class="time-slider" ref={track} role="slider" tabIndex={running ? -1 : 0} aria-labelledby={`${id}-name`}
+        aria-valuemin={0} aria-valuemax={last} aria-valuenow={index} aria-disabled={running ? 'true' : undefined}
+        aria-valuetext={running ? `${text}, counting` : replay === null ? `${text}, live` : text}
+        onPointerDown={(e) => {
+          if (running) return;
+          const touch = e.pointerType === 'touch';
+          const grab = !touch || onThumb(e.clientX);
+          press.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, at: Date.now(), touch, drag: grab };
+          // a mouse or a pen goes where it is pressed; a finger only if it holds the thumb
+          if (grab) {
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            if (!touch) goTo(valueAt(e.clientX));
           }
-        }} />
+        }}
+        onPointerMove={(e) => {
+          const p = press.current;
+          if (p && p.drag && p.pointer === e.pointerId) goTo(valueAt(e.clientX));
+        }}
+        onPointerUp={(e) => {
+          const p = press.current;
+          press.current = null;
+          if (!p || p.pointer !== e.pointerId || p.drag) return;
+          // a clean tap on the track (a finger that did not swipe)
+          if (Math.hypot(e.clientX - p.x, e.clientY - p.y) <= TAP_MOVE && Date.now() - p.at <= TAP_MS) goTo(valueAt(e.clientX));
+        }}
+        onPointerCancel={() => {
+          press.current = null;
+        }}
+        onKeyDown={(e) => {
+          if (running || e.ctrlKey || e.metaKey || e.altKey) return;
+          const step = e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1
+            : e.key === 'PageDown' ? -3 : e.key === 'PageUp' ? 3 : 0;
+          if (step) goTo(index + step);
+          else if (e.key === 'Home') goTo(0);
+          else if (e.key === 'End') goTo(last);
+          else if (e.key === 'Escape' && replay !== null) timeline.show(null);
+          else return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}>
+        <i class="time-rail" aria-hidden="true" />
+        <i class="time-thumb" aria-hidden="true" style={{ left: `${last > 0 ? (index / last) * 100 : 100}%` }} />
+      </div>
       <p class="note" role="status">
-        {replay !== null
-          ? `This is how the picture looked after ${text}. Slide right to watch it sharpen.`
-          : 'Slide left to see the picture as it looked on earlier days.'}
+        {running
+          ? 'Replay is back when counting stops.'
+          : replaying
+            ? `This is how the picture looked after ${text}. Slide right to watch it sharpen.`
+            : 'Slide left to see the picture as it looked on earlier days.'}
       </p>
     </div>
   );
@@ -186,16 +251,19 @@ function useTruth(store: GameStore, placement: Placement, image: DetectorImage |
   );
 }
 
-/** What the outlines on a picture are, in words (after the dig). */
-function TruthKey({ truth, uMax }: { truth: Truth; uMax: number }): JSX.Element {
-  const seen = truth.marks.some((m) => m.inView && m.outline.length > 1);
-  const target = truth.marks.some((m) => m.target && m.inView && m.outline.length > 1);
-  const cross = truth.cross !== null && Math.abs(truth.cross[0]) <= uMax && Math.abs(truth.cross[1]) <= uMax;
-  if (!seen && !cross) return <p class="truth-key">What was hidden lies outside this telescope's view.</p>;
+/** What the outlines on a picture are, in words (after the dig): only what is drawn on it. */
+function TruthKey({ truth }: { truth: Truth }): JSX.Element {
+  const items = truthKeyItems(truth);
+  if (items.length === 0) return <p class="truth-key">What was hidden lies outside this telescope's view.</p>;
   return (
     <p class="truth-key">
-      {seen ? <span><i class="key-dash" aria-hidden="true" /> {target ? 'where it really was' : 'what was hidden'}</span> : null}
-      {cross ? <span><i class="key-cross" aria-hidden="true" /> your marker</span> : null}
+      {items.map((item) => (
+        <span key={item.kind}>
+          {item.kind === 'cross' ? <i class="key-cross" aria-hidden="true" /> : item.kind === 'inside' ? null
+            : <i class={`key-dash${item.kind === 'other' ? ' is-short' : ''}`} aria-hidden="true" />}
+          {' '}{item.text}
+        </span>
+      ))}
     </p>
   );
 }
@@ -219,7 +287,7 @@ function Picture({ store, site, placement, replayControl = false }: {
         peaks={peaks} cursor={cursor} onCursor={setCursor} onKeyboard={setByKey} waiting={waiting} truth={truth} />
       {replayControl ? <TimeMachine store={store} placement={placement} /> : null}
       <Legend image={image} mode={mode} density={rock.density} rock={rock.name} />
-      {truth && image ? <TruthKey truth={truth} uMax={image.uMax} /> : null}
+      {truth && image ? <TruthKey truth={truth} /> : null}
       <Overall key={`${placement.id}-${mode}`} image={image} barometer={store.level.value?.barometer.toggle ?? false} />
       <Readout image={image} placement={placement} cursor={cursor} peaks={peaks} density={rock.density} rock={rock.name}
         live={byKey} />
@@ -298,7 +366,7 @@ export function RadiographPanel({ store, onExpand }: { store: GameStore; onExpan
         <div class="radio-panel">
           <DetectorTabs {...shared} />
           <ModeTabs store={store} />
-          <p class="mode-note">{modeNote(store.view.value.imageMode, rock.name)}</p>
+          <p class="mode-note" title={store.view.value.imageMode === 'sigma' ? FOUR_SIGMA_LONG : undefined}>{modeNote(store.view.value.imageMode, rock.name)}</p>
           <Orientation placement={current} />
           <Picture store={store} site={site} placement={current} replayControl />
         </div>

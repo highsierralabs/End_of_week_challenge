@@ -169,8 +169,8 @@
   transition: width 0.25s ease, background 0.25s ease;
 }
 
-/* a bigger target than the dot itself */
-.tour-dots button::after { content: ''; position: absolute; inset: -8px -5px; }
+/* a bigger target than the dot itself: 24 px square around an 8 px dot */
+.tour-dots button::after { content: ''; position: absolute; inset: -8px; }
 .tour-dots .done { background: rgba(217, 164, 91, 0.62); }
 .tour-dots .on { width: 20px; border-radius: 4px; background: #f3c983; }
 .tour-dots button:hover:not(.on) { background: rgba(243, 230, 204, 0.55); }

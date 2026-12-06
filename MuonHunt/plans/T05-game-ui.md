@@ -209,3 +209,46 @@ browsers each).
   detector-day par bar and the two-telescope tray read well. On a short window the Run explanation takes no room
   (still read out).
 
+## Revision 4 (2026-12-06): visitor QA pass 3 and independent review 4
+Fixed in src/game, src/ui, src/challenge, src/audio, src/tour (and one line of src/app/boot.ts, logged in T07); each with a
+regression test, checked in a real build copy at 1920 x 1080 and 390 x 844 (`shots/t13/verify.mjs`).
+- **Time machine.** The memory is per telescope (`placementKey`: letter, size, aim, spot): a telescope that is taken away,
+  moved or turned takes its own pictures and no one else's, so removing B leaves A its slider (it showed none until the counts
+  were cleared) and moving B leaves A's. A report is kept as the engine counted it (its acknowledged telescopes) and then pruned
+  to the telescopes as they stand (`sync`), so a run stopped by moving a telescope cannot bring the old aim's picture back
+  under the new one ("day 4 of 2"). Shown for any telescope with two counted days or more; while counting it stays, asleep
+  (`is-busy`, "Replay is back when counting stops."), so the page does not jump. The slider is its own widget (a `role=slider`
+  with a rail and a thumb, `touch-action: pan-y`): a mouse goes where it is pressed; a finger moves it only by a drag that
+  starts on the thumb or by a clean tap (under 10 px, under 450 ms), so a vertical swipe on the track scrolls the sheet and
+  leaves it alone. Checked with real touch events (CDP) on a 390 px window.
+- **Outlines on the radiograph.** No text on the picture any more: the target's outline has long dashes, the others short, and
+  a key under the picture (and in the saved PNG) lists only what is drawn (a cross only when the marker is in the picture). The
+  patch labels ("+132σ") are laid out by one function (`peakLabels`) shared by the page, the saved picture and the outlines, which
+  are cut out around them and keep the cross's room clear. The outline is what a telescope could count: a body is cut to the
+  directions in front of the telescope, above its horizon and inside the picture (the cut is not drawn as an edge of the body;
+  a body that reaches the telescope's plane runs off to the border instead of to a made-up corner), and a telescope inside the
+  body draws nothing ("the telescope stood inside it"). The saved picture clips the image and the outlines to the square.
+- **Result words.** "20 m south of your marker and 9 m lower", "about 12 m east and 11 m north of it". A marker on another hidden
+  thing of the kind it said: "That is a different hidden thing (the air pocket), not the one you were after", with the
+  body's label if it has one (the challenge's decoys have none), and where the wanted one is. Campaign rows keep the rule
+  of an earlier QA pass (the site's name, or its one-line description where the title already is the name); it reads
+  uniformly once no title is a site's name.
+- **Challenge maker.** `challengeProblem` (maker and decoder): the first body must be still there under the later ones, differ in
+  density from the site where it lies (an air ball inside the cone's known crater changes nothing), and be in the field of some
+  pad's telescope, above its horizon. The maker says why in a line and offers no link; a hand-made link for such a puzzle is
+  not opened. (A clamped link whose body ends up where no telescope looks is turned away for the same reason.)
+- **Judging touching bodies.** `effectivePart` cuts boxes square to the axes exactly (the target minus the boxes over it is a few
+  boxes): a block that only touches a face takes nothing, a 0.1 m strip is a strip. Other shapes keep the grid, and a grid that
+  finds nothing covered gives the whole body.
+- **Smaller.** A result card brought back with "Result" is put away by "Look around" and by Escape (one `reshown` flag for the
+  card, the screen and Escape). Run says its plan once ("Counting 7 more days", "Runs on until you press Stop, or for up to 365
+  more days") beside the overall "Day 57". The live region is cleared on a screen or level change. The tour's dots have a 24 px
+  hit area. The Excess note says "Past 4σ is worth a look, not proof: chance alone makes one now and then" with the rate in
+  its tooltip (a run of three telescopes counting nothing but chance showed a 4σ patch somewhere in about one run in five;
+  `src/pages/scenarios.ts`, `tests/pages/scenarios.test.ts`, the Validation page). The briefing's "Read the whole briefing"
+  button is there whenever the text overflows (at any size; opened it takes all of its text and the column scrolls). The right
+  panel fits two telescopes at 1920 x 1080 (the picture gives up height) and carries scroll glows at head and foot. Level
+  and chapter text untouched.
+- **Audio.** A wind that is stopped while the clock is not running (muted, or the browser kept the context asleep) is cut at once and
+  its nodes let go (a fade would never end and the wind came back, audible, when it woke); a wind fading out when the sound is
+  muted is cut then; dispose cuts at once. `settled()` says when a gesture has done its work.

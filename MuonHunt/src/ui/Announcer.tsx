@@ -11,6 +11,7 @@ import { padLabel } from './names';
 
 /** What was announced already in this attempt, so each milestone is said once. */
 interface Memory {
+  screen: string | null;
   levelId: string | null;
   placed: number;
   running: boolean;
@@ -22,8 +23,9 @@ export function Announcer({ store }: { store: GameStore }): JSX.Element {
   const [text, setText] = useState('');
 
   useEffect(() => {
-    const memory: Memory = { levelId: null, placed: 0, running: false, signalSaid: false, resultSaid: null };
+    const memory: Memory = { screen: null, levelId: null, placed: 0, running: false, signalSaid: false, resultSaid: null };
     return effect(() => {
+      const screen = store.screen.value;
       const level = store.level.value;
       const site = store.site.value;
       const placements = store.placements.value;
@@ -31,7 +33,14 @@ export function Announcer({ store }: { store: GameStore }): JSX.Element {
       const exposure = store.exposure.value;
       const result = store.result.value;
 
+      // what was said belongs to the screen it was said on: a new screen or level starts quiet (else "Counting
+      // finished at day 7" is still in the page on the title, and on the tour)
+      if (screen !== memory.screen) {
+        memory.screen = screen;
+        setText('');
+      }
       if ((level?.id ?? null) !== memory.levelId) {
+        setText('');
         memory.levelId = level?.id ?? null;
         memory.placed = 0;
         memory.running = false;

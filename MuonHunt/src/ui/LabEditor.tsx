@@ -165,7 +165,9 @@ function ChallengeMaker({ store, site }: { store: GameStore; site: SiteDef }): J
   useEffect(() => setTitle(''), [site.id]);
 
   const built = buildChallenge(store.sites, { siteId: site.id, title, secrets: lab.secrets });
-  const preview = built ? previewChallenge(built.challenge, site) : null;
+  // a challenge nobody could solve (buried, or no trace in the counts, or out of sight) is not offered
+  const problem = built?.problem ?? null;
+  const preview = built && !problem ? previewChallenge(built.challenge, site) : null;
   const make = (): void => setLink((store as Partial<MuonStore>).challengeLink?.(title) ?? '');
 
   return (
@@ -192,8 +194,8 @@ function ChallengeMaker({ store, site }: { store: GameStore; site: SiteDef }): J
             one: “{preview.level.hints[0]!.split('. ')[0]}.”
           </p>
         </div>
-      ) : lab.secrets.length > 0 ? (
-        <p class="note warn">The first thing you hid is buried under a later one, so nobody could find it. Move or remove one.</p>
+      ) : problem ? (
+        <p class="note warn" role="status">{problem}</p>
       ) : null}
       {built && built.dropped > 0 ? (
         <p class="note warn">A challenge holds {MAX_CHALLENGE_BODIES} things. Only the first {MAX_CHALLENGE_BODIES} go in the link.</p>
@@ -203,7 +205,7 @@ function ChallengeMaker({ store, site }: { store: GameStore; site: SiteDef }): J
         <LinkBox key={link} link={link} label="Challenge link"
           note="Your friend sees the puzzle, not where it is. The answer travels inside the link, so this is a game between friends." />
       ) : (
-        <button type="button" class="btn primary" disabled={!built} onClick={make}>
+        <button type="button" class="btn primary" disabled={!built || problem !== null} onClick={make}>
           <Icon name="link" size={16} /> Make the challenge link
         </button>
       )}
