@@ -66,6 +66,8 @@ interface RadiographProps {
   onCursor: (cell: Cell | null) => void;
   /** words over an empty picture */
   waiting: string;
+  /** true while the arrow keys, not the pointer, are moving the cursor */
+  onKeyboard?: (byKey: boolean) => void;
 }
 
 /** The interactive radiograph: point, tap or use the arrow keys to read a bin. */
@@ -87,6 +89,7 @@ export function Radiograph(props: RadiographProps): JSX.Element {
   }, [placement.id, bins]);
 
   const move = (dx: number, dy: number): void => {
+    props.onKeyboard?.(true);
     const from = cursor ?? { ix: Math.floor(bins / 2), iy: Math.floor(bins / 2) };
     const next = cursor
       ? { ix: Math.max(0, Math.min(bins - 1, from.ix + dx)), iy: Math.max(0, Math.min(bins - 1, from.iy + dy)) }
@@ -99,10 +102,14 @@ export function Radiograph(props: RadiographProps): JSX.Element {
     <div class={`radio-frame${empty ? ' is-empty' : ''}`} tabIndex={0} role="application"
       aria-label={`Radiograph of telescope ${placement.id}. Use the arrow keys to read spots.`}
       onPointerMove={(e) => {
-        if (e.pointerType === 'mouse' || e.buttons > 0) onCursor(read(e));
+        if (e.pointerType === 'mouse' || e.buttons > 0) {
+          props.onKeyboard?.(false);
+          onCursor(read(e));
+        }
       }}
       onPointerDown={(e) => {
         pinned.current = e.pointerType !== 'mouse';
+        props.onKeyboard?.(false);
         onCursor(read(e));
       }}
       onPointerLeave={() => {
@@ -198,19 +205,22 @@ export function Overall({ image, barometer = false }: { image: DetectorImage | n
   );
 }
 
-export function Readout({ image, placement, cursor, peaks, density, rock }: {
+export function Readout({ image, placement, cursor, peaks, density, rock, live = false }: {
   image: DetectorImage | null;
   placement: Placement;
   cursor: Cell | null;
   peaks: Peak[];
   density: number;
   rock: string;
+  /** announce changes (only while the keyboard is moving the cursor) */
+  live?: boolean;
 }): JSX.Element {
+  const mode = live ? 'polite' : 'off';
   const frame = detectorFrame(placement);
 
   if (!image || image.days <= 0) {
     return (
-      <div class="readout" aria-live="polite">
+      <div class="readout" aria-live={mode}>
         <p class="readout-hint">Each square is one direction seen from the telescope. The middle is straight along its axis, and 20° and 40° rings show the angle off it.</p>
       </div>
     );
@@ -218,7 +228,7 @@ export function Readout({ image, placement, cursor, peaks, density, rock }: {
 
   if (!cursor) {
     return (
-      <div class="readout" aria-live="polite">
+      <div class="readout" aria-live={mode}>
         {peaks.length ? (
           <ul class="peaks">
             {peaks.slice(0, 2).map((p, i) => (
@@ -249,7 +259,7 @@ export function Readout({ image, placement, cursor, peaks, density, rock }: {
   );
   if (below) {
     return (
-      <div class="readout" aria-live="polite">
+      <div class="readout" aria-live={mode}>
         {where}
         <p class="readout-hint">At or below the horizon: no muons arrive from here.</p>
       </div>
@@ -258,7 +268,7 @@ export function Readout({ image, placement, cursor, peaks, density, rock }: {
   const sigma = binValues(image, 'sigma', density)[i]!;
   const implied = rockMeters(image.impliedOpacity[i]!, density);
   return (
-    <div class="readout" aria-live="polite">
+    <div class="readout" aria-live={mode}>
       {where}
       <dl class="readout-grid">
         <div title="Muons that came from this direction"><dt>Counted</dt><dd>{int(image.counts[i]!)} muons</dd></div>

@@ -69,7 +69,9 @@ describe('what the captions claim', () => {
 
   it('the old drawings step is a fact of level 1, not of the tour: the goal gives the height', () => {
     expect(level.answer.kind).toBe('locate');
-    expect(level.meter).toBe('live');
+    // the level states the room's height (the tour shows the same number); whether its confidence meter
+    // is live or held back until the dig is the level designer's choice and not the tour's concern
+    expect(level.goal).toMatch(/\d+(\.\d+)? m above the ground/);
   });
 });
 

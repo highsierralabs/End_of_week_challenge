@@ -444,6 +444,10 @@ export function createStore(deps: StoreDeps): MuonStore {
           if (!alive()) return;
           dataVersion++;
           account(state);
+          // the longest run ends by itself: say so, rather than let it look as if it froze
+          if (wanted >= MAX_RUN_DAYS && !mine.cancelled && state.day - startDay >= wanted) {
+            say('info', `The run stopped after ${MAX_RUN_DAYS} days. Press Run to keep counting.`);
+          }
         } finally {
           if (run === mine) {
             run = null;

@@ -22,9 +22,17 @@ interface Harness {
   settled(): Promise<void>;
 }
 
-function setup(over: Partial<TourOptions> = {}): Harness {
+/** Where the visitor is when the tour begins. By default on level 1 itself, where a skip leaves a fresh
+ *  level 1; elsewhere a skip takes them back to where they were. */
+type From = 'level' | 'title' | 'campaign' | 'other level' | 'lab';
+
+function setup(over: Partial<TourOptions> = {}, from: From = 'level'): Harness {
   const r = rig();
   const store = createStore(r.deps);
+  if (from === 'level') store.actions.startLevel('one');
+  else if (from === 'campaign') store.actions.openCampaign();
+  else if (from === 'other level') store.actions.startLevel('two');
+  else if (from === 'lab') store.actions.openLab('block');
   const flights: Harness['flights'] = [];
   const reveals: Harness['reveals'] = [];
   const sounds: Sound[] = [];
@@ -95,7 +103,7 @@ describe('opening', () => {
   });
 
   it('leaves at once, without touching the game, when the level it needs is not there', async () => {
-    const h = setup({ levelId: 'no-such-level' });
+    const h = setup({ levelId: 'no-such-level' }, 'title');
     await h.tour.start();
     expect(h.exits).toEqual(['aborted']);
     expect(h.store.screen.value).toBe('title');
@@ -184,6 +192,73 @@ describe('stepping by hand', () => {
     expect(show(h).placed).toBe(0);
     expect(h.tour.index.value).toBe(0);
     h.tour.dispose();
+  });
+});
+
+describe('where a skip goes', () => {
+  const skipFrom = async (from: From): Promise<Harness> => {
+    const h = setup({}, from);
+    await h.store.idle();
+    await h.tour.start();
+    h.tour.goTo(6);
+    await h.settled();
+    h.tour.skip();
+    await h.store.idle();
+    return h;
+  };
+
+  it('returns to the title when the tour began there, leaving nothing behind', async () => {
+    const h = await skipFrom('title');
+    expect(h.store.screen.value).toBe('title');
+    expect(h.store.level.value).toBeNull();
+    expect(h.store.placements.value).toEqual([]);
+    expect(h.store.running.value).toBe(false);
+    expect(h.exits).toEqual(['skipped']);
+    expect(h.store.progress.value.stars).toEqual({});
+    expect([...h.r.saved.keys()]).toEqual([]);
+  });
+
+  it('returns to the list of expeditions when it began there', async () => {
+    const h = await skipFrom('campaign');
+    expect(h.store.screen.value).toBe('campaign');
+    expect(h.store.level.value).toBeNull();
+  });
+
+  it('returns to a fresh copy of the level it began on', async () => {
+    const h = await skipFrom('other level');
+    expect(h.store.screen.value).toBe('level');
+    expect(h.store.level.value?.id).toBe('two');
+    expect(h.store.placements.value).toEqual([]);
+    expect(h.store.exposure.value?.muons ?? 0).toBe(0);
+  });
+
+  it('returns to the lab it began in', async () => {
+    const h = await skipFrom('lab');
+    expect(h.store.screen.value).toBe('lab');
+    expect(h.store.site.value?.id).toBe('block');
+    expect(h.store.placements.value).toEqual([]);
+  });
+
+  it('still opens level 1 when the tour is finished, wherever it began', async () => {
+    const h = setup({}, 'title');
+    await h.tour.start();
+    h.tour.goTo(STEPS.length - 1);
+    await h.settled();
+    h.tour.next();
+    await h.store.idle();
+    expect(h.exits).toEqual(['finished']);
+    isFresh(h);
+  });
+
+  it('does not move the camera when it goes back to a screen of its own', async () => {
+    const h = setup({}, 'title');
+    await h.tour.start();
+    h.tour.goTo(4);
+    await h.settled();
+    const flown = h.flights.length;
+    h.tour.skip();
+    await h.store.idle();
+    expect(h.flights.length).toBe(flown);
   });
 });
 

@@ -296,6 +296,38 @@ describe('counting', () => {
     expect(store.exposure.value).toMatchObject({ day: 5, detectorDays: 5 });
   });
 
+  it('stops the longest run at 365 days by itself, and says so', async () => {
+    const { store, a, engine } = setup();
+    a.startLevel('one');
+    a.addDetector('p1');
+    await store.idle();
+    // more than a year is asked for: a year is what the engine is asked to run
+    a.expose(1000);
+    await store.idle();
+    expect(engine.calls.filter((c) => c.name === 'expose').map((c) => c.args[0])).toEqual([365]);
+    expect(store.running.value).toBe(false);
+    expect(store.toast.value).toMatchObject({ kind: 'info' });
+    expect(store.toast.value?.text).toContain('stopped after 365 days');
+    expect(store.toast.value?.text).toContain('Press Run');
+  });
+
+  it('says nothing about the end of a run that was stopped, or a short one', async () => {
+    const { store, a, engine } = setup();
+    engine.manual = true;
+    a.startLevel('one');
+    a.addDetector('p1');
+    await store.idle();
+    a.expose(365);
+    await new Promise((r) => setTimeout(r, 0));
+    a.stop();
+    await store.idle();
+    expect(store.toast.value).toBeNull();
+    engine.manual = false;
+    a.expose(7);
+    await store.idle();
+    expect(store.toast.value).toBeNull();
+  });
+
   it('does not start a second run while one is going', async () => {
     const { store, a, engine } = setup();
     engine.manual = true;

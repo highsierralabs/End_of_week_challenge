@@ -1,6 +1,6 @@
 // The claim: mark a find, weigh it, dig. Or say there is nothing, or pick a statement.
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ClaimDraft, ClaimSign, GameStore, LevelDef, SiteDef, Vec3 } from '../contracts';
 import { claimRadiusRange } from '../game/limits';
 import { confidence, eastOf, height, meters, northOf, signed } from './format';
@@ -36,7 +36,7 @@ function Gauge({ store, level, data }: { store: GameStore; level: LevelDef; data
         <i style={{ width: `${fill}%` }} />
         <span class="gauge-tick" style={{ left: `${(4 / GAUGE_SIGMA) * 100}%` }}>4{'σ'}</span>
       </div>
-      <small>Hunting for the best spot flatters this number.</small>
+      <small>Hunting for the best spot flatters this number, and other spots on the same line of sight can score as high.</small>
     </div>
   );
 }
@@ -46,7 +46,9 @@ function Marker({ store, level, site, claim, data }: {
 }): JSX.Element {
   const range = claimRadiusRange(site);
   const { min, max, voxelM } = site.analysis;
-  const step = Math.max(0.1, Math.round(voxelM * 2.5) / 10);
+  // the mouse moves by a tenth of a meter; an arrow key by about a voxel (Shift: a tenth)
+  const step = 0.1;
+  const keyStep = Math.max(0.5, voxelM);
   const set = (axis: 0 | 1 | 2, value: number): void => {
     const center: Vec3 = [...claim.center];
     center[axis] = value;
@@ -69,13 +71,13 @@ function Marker({ store, level, site, claim, data }: {
         <IconButton icon="close" label="Cancel the marker (Escape)" onClick={() => store.actions.cancelClaim()} />
       </div>
       <div class="claim-sliders">
-        <Slider label="East" min={min[0]} max={max[0]} step={step} value={claim.center[0]} live
+        <Slider label="East" min={min[0]} max={max[0]} step={step} keyStep={keyStep} value={claim.center[0]} live
           format={eastOf} onValue={(v) => set(0, v)} />
-        <Slider label="North" min={-max[2]} max={-min[2]} step={step} value={-claim.center[2]} live
+        <Slider label="North" min={-max[2]} max={-min[2]} step={step} keyStep={keyStep} value={-claim.center[2]} live
           format={northOf} onValue={(v) => set(2, -v)} />
-        <Slider label="Height" min={min[1]} max={max[1]} step={step} value={claim.center[1]} live
+        <Slider label="Height" min={min[1]} max={max[1]} step={step} keyStep={keyStep} value={claim.center[1]} live
           format={height} onValue={(v) => set(1, v)} />
-        <Slider label="Size (radius)" min={range.min} max={range.max} step={0.1} value={claim.radiusM} live
+        <Slider label="Size (radius)" min={range.min} max={range.max} step={0.1} keyStep={0.5} value={claim.radiusM} live
           format={meters} onValue={(radiusM) => store.actions.updateClaim({ radiusM })} />
       </div>
       <div class="claim-foot">
@@ -124,38 +126,56 @@ function ClaimBarFor({ store }: { store: GameStore }): JSX.Element | null {
   const site = store.site.value;
   const claim = store.claim.value;
   const [sure, setSure] = useState(false);
+  const slot = useRef<HTMLDivElement>(null);
+  const before = useRef({ marking: claim !== null, sure: false });
+  const marking = claim !== null;
+  // each step swaps the control that had focus for another: put focus on its successor, so a
+  // keyboard visitor is never dropped on the page
+  useEffect(() => {
+    const prev = before.current;
+    before.current = { marking, sure };
+    const box = slot.current;
+    if (!box) return;
+    const focus = (selector: string): void => box.querySelector<HTMLElement>(selector)?.focus?.({ preventScroll: true });
+    if (marking && !prev.marking) focus('input[type="range"]');
+    else if (!marking && prev.marking) focus('[data-mark]');
+    else if (sure && !prev.sure) focus('[data-confirm]');
+    else if (!sure && prev.sure) focus('[data-nothing]');
+  }, [marking, sure]);
   if (!level || !site) return null;
   const data = (store.exposure.value?.detectorDays ?? 0) > 0 && (store.exposure.value?.muons ?? 0) > 0;
 
-  if (level.answer.kind === 'choose') return <Choose store={store} level={level} data={data} />;
-  if (claim) return <Marker store={store} level={level} site={site} claim={claim} data={data} />;
-
-  if (sure) {
-    return (
+  let body: JSX.Element | null;
+  if (level.answer.kind === 'choose') body = <Choose store={store} level={level} data={data} />;
+  else if (claim) body = <Marker store={store} level={level} site={site} claim={claim} data={data} />;
+  else if (sure) {
+    body = (
       <div class="claim idle" role="group" aria-label="Confirm: nothing there">
         <div class="claim-lead">
           <h2>Nothing hidden there?</h2>
           <small>This is your final answer.</small>
         </div>
-        <button type="button" class="btn primary" onClick={() => store.actions.submit({ kind: 'nothing' })}>
+        <button type="button" class="btn primary" data-confirm onClick={() => store.actions.submit({ kind: 'nothing' })}>
           Yes, nothing there
         </button>
         <button type="button" class="btn" onClick={() => setSure(false)}>Back</button>
       </div>
     );
-  }
-  return (
-    <div class="claim idle">
-      <div class="claim-lead">
-        <h2>Found something?</h2>
-        <small>{data ? 'Mark where it is, then dig.' : 'Count muons, then mark your find.'}</small>
+  } else {
+    body = (
+      <div class="claim idle">
+        <div class="claim-lead">
+          <h2>Found something?</h2>
+          <small>{data ? 'Mark where it is, then dig.' : 'Count muons, then mark your find.'}</small>
+        </div>
+        <button type="button" class={`btn${data ? ' primary' : ''}`} data-mark onClick={() => store.actions.startClaim()}>
+          <Icon name="target" size={18} /> Mark a find
+        </button>
+        <button type="button" class="btn" data-nothing disabled={!data} onClick={() => setSure(true)}>
+          <Icon name="nothing" size={18} /> Nothing there
+        </button>
       </div>
-      <button type="button" class={`btn${data ? ' primary' : ''}`} onClick={() => store.actions.startClaim()}>
-        <Icon name="target" size={18} /> Mark a find
-      </button>
-      <button type="button" class="btn" disabled={!data} onClick={() => setSure(true)}>
-        <Icon name="nothing" size={18} /> Nothing there
-      </button>
-    </div>
-  );
+    );
+  }
+  return <div class="claim-slot" ref={slot}>{body}</div>;
 }

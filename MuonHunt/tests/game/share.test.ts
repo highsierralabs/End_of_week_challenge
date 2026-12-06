@@ -41,6 +41,11 @@ describe('share links', () => {
     expect(decodeShare(forged, SITES)!.placements[0]!.position).toEqual([4, 0.2, 0]);
   });
 
+  it('accepts free telescopes inside the lab, at the edge too, and different pads', () => {
+    const ok = link({ ...valid, p: [[null, 0, 1, 0, 0, 0, 1], ['p1', 0, 0, 0, 0, 0, 1], ['p2', 0, 0, 0, 0, 0, 1]] });
+    expect(decodeShare(ok, SITES)?.placements).toHaveLength(3);
+  });
+
   it('accepts a minimal valid link', () => {
     expect(decodeShare(link(valid), SITES)).not.toBeNull();
   });
@@ -66,6 +71,9 @@ describe('share links', () => {
     ['bad size index', link({ ...valid, p: [['p1', 0, 0, 0, 0, 0, 7]] })],
     ['tilt out of range', link({ ...valid, p: [[null, 0, 0, 0, 0, 120, 1]] })],
     ['far away telescope', link({ ...valid, p: [[null, 1e9, 0, 0, 0, 0, 1]] })],
+    ['free telescope outside the lab', link({ ...valid, p: [[null, 60, 1, 0, 0, 0, 1]] })],
+    ['free telescope below ground', link({ ...valid, p: [[null, 0, -0.5, 0, 0, 0, 1]] })],
+    ['two telescopes on one pad', link({ ...valid, p: [['p1', 0, 0, 0, 0, 0, 1], ['p1', 0, 0, 0, 90, 0, 2]] })],
     ['azimuth out of range', link({ ...valid, p: [[null, 0, 0, 0, 9999, 0, 1]] })],
   ])('ignores a bad link: %s', (_name, text) => {
     expect(decodeShare(text, SITES)).toBeNull();

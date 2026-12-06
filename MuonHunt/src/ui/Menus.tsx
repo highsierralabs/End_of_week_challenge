@@ -12,13 +12,19 @@ interface MenuProps {
 
 const SITE_ORDER: SiteId[] = ['block', 'pyramid', 'cone', 'mine', 'vault'];
 
+/** One name, "Sound", and a pressed state (pressed: it is on): a label that flipped as well would
+ *  read as the opposite of what the state says. */
 export function SoundButton({ store }: { store: GameStore }): JSX.Element {
   const muted = store.view.value.muted;
   return (
-    <IconButton icon={muted ? 'muted' : 'sound'} label={muted ? 'Turn sound on' : 'Mute sound'} pressed={!muted}
+    <IconButton icon={muted ? 'muted' : 'sound'} label="Sound" pressed={!muted}
+      title={muted ? 'Sound is off. Press to turn it on.' : 'Sound is on. Press to mute it.'}
       onClick={() => store.actions.setView({ muted: !muted })} />
   );
 }
+
+/** The first sentence of a blurb: what an expedition's line says when its title is its site's name. */
+const firstSentence = (text: string): string => /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
 
 function totalStars(store: GameStore): { got: number; of: number } {
   const stars = store.progress.value.stars;
@@ -36,7 +42,7 @@ export function Title({ store, compact, sideways, onHow, onTour }: MenuProps & {
     <main class="title-screen">
       <div class="title-col" data-inset={compact && !sideways ? 'bottom' : 'left'}>
         <p class="eyebrow">A game of looking through stone</p>
-        <h1 class="wordmark">Muon Hunt</h1>
+        <h1 class="wordmark" tabIndex={-1}>Muon Hunt</h1>
         <p class="lede">
           Particles from space fall through everything. Rock stops some of them. Count what gets through, and a
           hidden room shows itself.
@@ -99,6 +105,13 @@ export function Title({ store, compact, sideways, onHow, onTour }: MenuProps & {
   );
 }
 
+/** The site's name, unless the level already has it as its title: then what the site is. */
+function placeOf(store: GameStore, siteId: SiteId, title: string): string {
+  const site = store.sites[siteId];
+  if (!site) return '';
+  return site.name === title ? firstSentence(site.blurb) : site.name;
+}
+
 export function Campaign({ store, compact, onHow, today }: MenuProps & { today: string | null }): JSX.Element {
   const stars = store.progress.value.stars;
   const total = totalStars(store);
@@ -116,7 +129,7 @@ export function Campaign({ store, compact, onHow, today }: MenuProps & { today: 
           <SoundButton store={store} />
         </header>
         <div class="campaign-head">
-          <h1>Expeditions</h1>
+          <h1 tabIndex={-1}>Expeditions</h1>
           <p>
             <Icon name="book" size={14} /> One idea at a time. Any order you like.
             <span class="total">{total.got} / {total.of} stars</span>
@@ -130,7 +143,7 @@ export function Campaign({ store, compact, onHow, today }: MenuProps & { today: 
                 <span class="medal">{level.order}</span>
                 <span class="expedition-text">
                   <b>{level.title}</b>
-                  <small>{store.sites[level.siteId]?.name}{level === next ? <em> {'·'} start here</em> : null}</small>
+                  <small>{placeOf(store, level.siteId, level.title)}{level === next ? <em> {'·'} start here</em> : null}</small>
                 </span>
                 <Stars count={stars[level.id] ?? 0} />
               </button>

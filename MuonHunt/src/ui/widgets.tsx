@@ -1,6 +1,6 @@
 // Small building blocks: icons, buttons, segmented controls, sliders, switches, stars.
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useId, useState } from 'preact/hooks';
 
 const PATHS: Record<string, string> = {
   back: 'M15 5l-7 7 7 7',
@@ -40,9 +40,11 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }): JSX.
   );
 }
 
-export function IconButton(props: { icon: string; label: string; onClick: () => void; pressed?: boolean; class?: string }): JSX.Element {
+export function IconButton(props: {
+  icon: string; label: string; onClick: () => void; pressed?: boolean; class?: string; title?: string;
+}): JSX.Element {
   return (
-    <button type="button" class={`icon-btn ${props.class ?? ''}`} aria-label={props.label} title={props.label}
+    <button type="button" class={`icon-btn ${props.class ?? ''}`} aria-label={props.label} title={props.title ?? props.label}
       aria-pressed={props.pressed} onClick={props.onClick}>
       <Icon name={props.icon} />
     </button>
@@ -70,8 +72,12 @@ export function Segmented<T extends string>(props: {
   );
 }
 
+const decimalsOf = (step: number): number => (String(step).split('.')[1] ?? '').length;
+
 /** A labelled range input. `live` reports every movement; otherwise only the released value, for
- *  changes that throw counts away. */
+ *  changes that throw counts away. The label names the input (not the number beside it), and the
+ *  value is spoken in words ("2.6 m east"). Arrow keys take `keyStep`, Shift takes the fine `step`,
+ *  so a keyboard visitor is not made to press a key a hundred times. */
 export function Slider(props: {
   label: string;
   value: number;
@@ -82,25 +88,42 @@ export function Slider(props: {
   onValue: (value: number) => void;
   live?: boolean;
   disabled?: boolean;
+  /** what a plain arrow key moves it by (default: `step`) */
+  keyStep?: number;
 }): JSX.Element {
+  const id = useId();
   const [shown, setShown] = useState(props.value);
   useEffect(() => setShown(props.value), [props.value]);
   const text = props.format(shown);
+  const coarse = props.keyStep ?? props.step;
+
+  const onKeyDown = (e: KeyboardEvent): void => {
+    if (coarse === props.step || e.ctrlKey || e.metaKey || e.altKey) return;
+    const dir = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    const moved = shown + dir * (e.shiftKey ? props.step : coarse);
+    const next = Number(Math.min(props.max, Math.max(props.min, moved)).toFixed(decimalsOf(props.step)));
+    setShown(next);
+    props.onValue(next);
+  };
+
   return (
-    <label class="slider">
-      <span class="slider-top">
-        <span class="slider-name">{props.label}</span>
-        <output class="slider-value">{text}</output>
-      </span>
-      <input type="range" min={props.min} max={props.max} step={props.step} value={shown} disabled={props.disabled}
-        aria-valuetext={text}
+    <div class="slider">
+      <div class="slider-top">
+        <label class="slider-name" id={`${id}-name`} for={id}>{props.label}</label>
+        <output class="slider-value" for={id} aria-hidden="true">{text}</output>
+      </div>
+      <input id={id} type="range" min={props.min} max={props.max} step={props.step} value={shown} disabled={props.disabled}
+        aria-labelledby={`${id}-name`} aria-valuetext={text}
+        onKeyDown={onKeyDown}
         onInput={(e) => {
           const v = Number(e.currentTarget.value);
           setShown(v);
           if (props.live) props.onValue(v);
         }}
         onChange={(e) => props.onValue(Number(e.currentTarget.value))} />
-    </label>
+    </div>
   );
 }
 

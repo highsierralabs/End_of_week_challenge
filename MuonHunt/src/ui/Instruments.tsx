@@ -1,8 +1,10 @@
 // The instruments: one radiograph per telescope, its modes and readout, the 3D picture controls.
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { DetectorImage, GameStore, ImageMode, Peak, Placement, SiteDef } from '../contracts';
-import { count, int, plural } from './format';
+import { detectorFrame } from '../geometry';
+import { count, directionWords, edgeWords, int, plural } from './format';
+import { useFocusTrap } from './focus';
 import { padLabel } from './names';
 import { Legend, Overall, PixelCanvas, Radiograph, Readout } from './Radiograph';
 import { hostRock, type Cell } from './pixels';
@@ -74,6 +76,9 @@ function DetectorTabs({ store, site, placements, current }: Shared): JSX.Element
 /** Radiograph, legend and readout of one telescope. */
 function Picture({ store, site, placement }: { store: GameStore; site: SiteDef; placement: Placement }): JSX.Element {
   const [cursor, setCursor] = useState<Cell | null>(null);
+  // the readout speaks only when the arrow keys move the cursor: a mouse sweeping over the picture
+  // would otherwise talk over everything
+  const [byKey, setByKey] = useState(false);
   const rock = hostRock(site);
   const mode = store.view.value.imageMode;
   const image = imageOf(store, placement.id);
@@ -82,11 +87,24 @@ function Picture({ store, site, placement }: { store: GameStore; site: SiteDef; 
   return (
     <>
       <Radiograph image={image} placement={placement} mode={mode} density={rock.density} version={store.exposure.value}
-        peaks={peaks} cursor={cursor} onCursor={setCursor} waiting={waiting} />
+        peaks={peaks} cursor={cursor} onCursor={setCursor} onKeyboard={setByKey} waiting={waiting} />
       <Legend image={image} mode={mode} density={rock.density} rock={rock.name} />
-      <Overall image={image} barometer={store.level.value?.barometer.toggle ?? false} />
-      <Readout image={image} placement={placement} cursor={cursor} peaks={peaks} density={rock.density} rock={rock.name} />
+      <Overall key={`${placement.id}-${mode}`} image={image} barometer={store.level.value?.barometer.toggle ?? false} />
+      <Readout image={image} placement={placement} cursor={cursor} peaks={peaks} density={rock.density} rock={rock.name}
+        live={byKey} />
     </>
+  );
+}
+
+/** A telescope that leans looks along its axis, so north is no longer at the top: say what is. */
+function Orientation({ placement }: { placement: Placement }): JSX.Element | null {
+  if (placement.tiltDeg < 8) return null;
+  const f = detectorFrame(placement);
+  return (
+    <p class="orient-note">
+      Leans {Math.round(placement.tiltDeg)}° from straight up, so the middle of the picture looks {directionWords(f.n)}.
+      The top of the picture is {edgeWords(f.w)}; its right side is {edgeWords(f.r)}.
+    </p>
   );
 }
 
@@ -117,6 +135,7 @@ export function RadiographPanel({ store, onExpand }: { store: GameStore; onExpan
           <DetectorTabs {...shared} />
           <ModeTabs store={store} />
           <p class="mode-note">{modeNote(store.view.value.imageMode, rock.name)}</p>
+          <Orientation placement={current} />
           <Picture store={store} site={site} placement={current} />
         </div>
       ) : (
@@ -131,6 +150,7 @@ export function RadiographPanel({ store, onExpand }: { store: GameStore; onExpan
 }
 
 export function Picture3D({ store }: { store: GameStore }): JSX.Element {
+  const [adjust, setAdjust] = useState(false);
   const view = store.view.value;
   const recon = store.recon.value;
   const data = (store.exposure.value?.muons ?? 0) > 0;
@@ -154,7 +174,12 @@ export function Picture3D({ store }: { store: GameStore }): JSX.Element {
         <Switch label="Sight lines" checked={view.showBeams} onChange={(showBeams) => set({ showBeams })} />
       </div>
       {recon && view.showRecon ? (
-        <div class="picture3d-controls">
+        <button type="button" class="link adjust-toggle" aria-expanded={adjust} onClick={() => setAdjust(!adjust)}>
+          {adjust ? 'Hide the 3D controls' : 'Adjust the 3D picture'}
+        </button>
+      ) : null}
+      {recon && view.showRecon ? (
+        <div class={`picture3d-controls${adjust ? ' is-open' : ''}`}>
           <Slider label="Hide faint parts" min={0} max={0.9} step={0.05} value={view.reconThreshold} live
             format={(v) => `below ${Math.round(v * 100)}%`} onValue={(reconThreshold) => set({ reconThreshold })} />
           <Switch label="Cut it open" checked={view.reconSlice !== null}
@@ -177,15 +202,14 @@ export function Picture3D({ store }: { store: GameStore }): JSX.Element {
 export function ExpandedPictures({ store, onClose }: { store: GameStore; onClose: () => void }): JSX.Element | null {
   const shared = useShared(store);
   const close = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    close.current?.querySelector('button')?.focus();
-  }, []);
+  useFocusTrap(close);
   if (!shared) return null;
   const { site, placements } = shared;
   const rock = hostRock(site);
   return (
     <div class="modal-wrap" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div class="modal panel expanded" role="dialog" aria-modal="true" aria-label="Radiographs, large" ref={close}>
+      <div class="modal panel expanded" role="dialog" aria-modal="true" aria-label="Radiographs, large" ref={close}
+        tabIndex={-1}>
         <header class="modal-head">
           <h2>Radiographs</h2>
           <ModeTabs store={store} />

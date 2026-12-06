@@ -78,18 +78,20 @@ describe('directions', () => {
 describe('positions', () => {
   it('reads east and north of the middle, and height above ground', () => {
     expect(eastOf(4.3)).toBe('4.3 m east');
-    expect(eastOf(-13)).toBe('13 m west');
+    expect(eastOf(-13)).toBe('13.0 m west');
     expect(northOf(2.8)).toBe('2.8 m north');
-    expect(northOf(-7)).toBe('7 m south');
+    expect(northOf(-7)).toBe('7.0 m south');
     expect(eastOf(0)).toContain('middle');
-    expect(height(9)).toBe('9 m above ground');
-    expect(height(-3)).toBe('3 m below ground');
+    // a marker placed by hand reads to a tenth of a meter
+    expect(height(9)).toBe('9.0 m above ground');
+    expect(height(18.25)).toBe('18.3 m above ground');
+    expect(height(-3)).toBe('3.0 m below ground');
   });
 
   it('puts north where the field book does: north is minus z', () => {
     // a marker at z = -3 reads "3 m north" when the slider shows -z
     const z = -3;
-    expect(northOf(-z)).toBe('3 m north');
+    expect(northOf(-z)).toBe('3.0 m north');
   });
 });
 

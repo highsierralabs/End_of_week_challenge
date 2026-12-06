@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Body, Claim } from '../../src/contracts';
-import { judge, judgeLab, starsFor } from '../../src/game/judge';
+import { judge, judgeLab, starsFor, whereFrom } from '../../src/game/judge';
 import { level, LEVEL_CHOOSE, LEVEL_NOTHING, ORE, ROOM } from './fixtures';
 
 // The room is a box centred (4, 9, -3), 4 x 3 x 4 m. Tolerance and precision are 1.5 m.
@@ -63,12 +63,49 @@ describe('judge: locate', () => {
     expect(far.stars).toBe(0);
     expect(far.distanceM).toBeCloseTo(4);
     expect(far.message).toContain('Not there');
+    // the marker (x 8) is 4 m east of the target's middle (x 4): the target lies west of it
+    expect(far.message).toContain('right that it is empty space');
+    expect(far.message).toContain('the place was wrong');
+    expect(far.message).toContain('about 4 m west');
+  });
+
+  it('says in which direction a wrong marker is off', () => {
+    // target middle (4, 9, -3): lower marker is too high, a marker south of it needs to go north
+    expect(run(sphere([4, 20, -3])).message).toContain('about 11 m lower');
+    expect(run(sphere([4, 9, 7])).message).toContain('about 10 m north');
+    expect(whereFrom([0, 0, 0], [6, 4, 0])).toBe('about 6 m east and 4 m higher');
+    expect(whereFrom([0, 0, 0], [0, 0, 5])).toBe('about 5 m south');
+    expect(whereFrom([0, 0, 0], [0.2, 0.3, 0.1])).toBe('very close by');
+  });
+
+  it('explains a high evidence number beside a wrong place, once, and not otherwise', () => {
+    const high = judge({ level: level(), claim: sphere([9, 9, 9]), detectorDays: 5, claimSigma: 22.7, ceiling: 3 });
+    expect(high.message).toContain('other places along the same lines of sight');
+    expect(high.message).toContain('different pad');
+    const low = judge({ level: level(), claim: sphere([9, 9, 9]), detectorDays: 5, claimSigma: 1.2, ceiling: 3 });
+    expect(low.message).not.toContain('lines of sight');
+    const right = judge({ level: level(), claim: sphere([4, 9, -3]), detectorDays: 5, claimSigma: 22.7, ceiling: 3 });
+    expect(right.message).not.toContain('lines of sight');
+  });
+
+  it('names both parts when the place and the kind are both wrong', () => {
+    const r = run(sphere([9, 9, 9], 'dense'));
+    expect(r.message).toContain('the kind was wrong too');
+    expect(r.message).toContain('not something denser');
+  });
+
+  it('explains a two-star result that is right and precise but over par', () => {
+    const r = run(sphere([4, 9, -3]), { days: 14, lv: level({ parDetectorDays: 12 }) });
+    expect(r.stars).toBe(2);
+    expect(r.message).toContain('Two stars: right and precise, but 14 detector-days against par 12.');
+    // within par there is nothing to explain
+    expect(run(sphere([4, 9, -3]), { days: 12, lv: level({ parDetectorDays: 12 }) }).message).not.toContain('Two stars');
   });
 
   it('is wrong when the kind is wrong, even at the right place', () => {
     const r = run(sphere([4, 9, -3], 'dense'));
     expect(r.correct).toBe(false);
-    expect(r.message).toContain('wrong kind');
+    expect(r.message).toContain('place was right, but the kind was wrong');
   });
 
   it('wants a dense claim for a dense target', () => {
@@ -114,6 +151,9 @@ describe('judge: nothing and choose', () => {
     const wrong = run({ kind: 'choice', optionId: 'a' }, { lv: LEVEL_CHOOSE });
     expect(wrong.correct).toBe(false);
     expect(wrong.message).toContain('B');
+    // sentences end in a full stop, whatever the option's label ended in
+    expect(wrong.message).toMatch(/\.$/);
+    expect(run({ kind: 'choice', optionId: 'b' }, { lv: LEVEL_CHOOSE }).message).toBe('Right: B.');
     expect(run(sphere([0, 0, 0]), { lv: LEVEL_CHOOSE }).correct).toBe(false);
   });
 });
@@ -129,7 +169,7 @@ describe('judgeLab', () => {
   });
 
   it('is wrong for the wrong kind or far away', () => {
-    expect(judgeLab(secrets, sphere([-5, 8, 5], 'void'), 1.5, 8, null).message).toContain('wrong kind');
+    expect(judgeLab(secrets, sphere([-5, 8, 5], 'void'), 1.5, 8, null).message).toContain('the kind was wrong');
     expect(judgeLab(secrets, sphere([0, 14, 9]), 1.5, 8, null).message).toContain('nearest hidden thing');
   });
 

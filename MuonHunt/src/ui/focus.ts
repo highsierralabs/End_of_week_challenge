@@ -1,0 +1,80 @@
+// Keyboard focus: a trap for dialogs, and a way to move focus to a screen's heading.
+import type { RefObject } from 'preact';
+import { useEffect } from 'preact/hooks';
+
+const FOCUSABLE = [
+  'a[href]', 'button:not([disabled])', 'input:not([disabled]):not([type="hidden"])', 'select:not([disabled])',
+  'textarea:not([disabled])', '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+const shown = (el: HTMLElement): boolean => typeof el.getClientRects !== 'function' || el.getClientRects().length > 0;
+
+/** The controls inside `root` that a Tab can reach, in order. */
+export function focusables(root: Element): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => el.getAttribute('aria-hidden') !== 'true' && !el.closest('[inert]') && shown(el),
+  );
+}
+
+export interface TrapOptions {
+  /** hand focus back to what had it before (default yes) */
+  restore?: boolean;
+  /** a selector inside the dialog for the control that starts with focus, or 'root' for the dialog
+   *  itself (it needs tabindex -1) */
+  initial?: string;
+  /** the trap works only while this is true (default true): for a dialog that appears later */
+  active?: boolean;
+}
+
+/**
+ * Keep Tab and Shift+Tab inside a dialog while it is on screen. Focus starts inside it and, when it
+ * closes, goes back to what had it. The key is caught before anything else sees it, so the 3D
+ * view behind never becomes a stop.
+ */
+export function useFocusTrap(ref: RefObject<HTMLElement | null>, options: TrapOptions = {}): void {
+  const active = options.active !== false;
+  useEffect(() => {
+    const root = ref.current;
+    if (!root || !active) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const wanted = options.initial === 'root' ? root : options.initial ? root.querySelector<HTMLElement>(options.initial) : null;
+    const start = wanted ?? focusables(root)[0] ?? root;
+    if (!root.contains(document.activeElement)) start.focus?.({ preventScroll: true });
+
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Tab') return;
+      const list = focusables(root);
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (!first || !last) {
+        e.preventDefault();
+        root.focus?.({ preventScroll: true });
+        return;
+      }
+      const active = document.activeElement;
+      if (!active || !root.contains(active)) {
+        e.preventDefault();
+        first.focus?.({ preventScroll: true });
+      } else if (e.shiftKey && (active === first || active === root)) {
+        e.preventDefault();
+        last.focus?.({ preventScroll: true });
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus?.({ preventScroll: true });
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      if (options.restore === false) return;
+      requestAnimationFrame(() => {
+        if (opener?.isConnected) opener.focus?.({ preventScroll: true });
+      });
+    };
+  }, [active]);
+}
+
+/** Move focus to a screen's heading (it carries tabindex -1): where a new screen starts. */
+export function focusHeading(root: ParentNode | null): void {
+  root?.querySelector<HTMLElement>('h1[tabindex="-1"]')?.focus?.({ preventScroll: true });
+}

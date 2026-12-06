@@ -24,11 +24,11 @@ const PAD: Pad = { id: 'trench-mid', label: 'Trench, middle', position: [0, 0.2,
 const block: SiteDef = { ...SITE, pads: [PAD] };
 const tourLevel: LevelDef = { ...LEVEL_ONE, id: 'test-block', title: 'The test block', pads: ['trench-mid'], maxDetectors: 1 };
 
-interface Mounted { root: FakeElement; store: MuonStore; flights: unknown[]; reveals: Array<Body[] | null> }
+interface Mounted { root: FakeElement; store: MuonStore; flights: unknown[]; reveals: Array<Body[] | null>; unmount: () => void }
 
-async function mount(compact = false): Promise<Mounted> {
+async function mount(compact = false, reducedMotion = true): Promise<Mounted> {
   (globalThis as Record<string, unknown>).matchMedia = (query: string) => ({
-    matches: (compact && query.startsWith('(max-width')) || query.includes('prefers-reduced-motion'),
+    matches: (compact && query.startsWith('(max-width')) || (reducedMotion && query.includes('prefers-reduced-motion')),
     addEventListener() {},
     removeEventListener() {},
   });
@@ -43,7 +43,7 @@ async function mount(compact = false): Promise<Mounted> {
   };
   render(h(App, { store, tour: { scene } }), root as unknown as HTMLElement);
   await later();
-  return { root, store, flights, reveals };
+  return { root, store, flights, reveals, unmount: () => render(null, root as unknown as HTMLElement) };
 }
 
 const words = (m: Mounted): string => m.root.textContent;
@@ -114,12 +114,73 @@ describe.each([['desktop', false], ['phone', true]])('the tour, %s layout', (_na
     expect(card(m)).toBeNull();
     expect(app(m).attributes['data-tour']).toBeUndefined();
     expect(find(m.root, (e) => hasClass(e, 'hud'))?.attributes.inert).toBeUndefined();
-    expect(m.store.screen.value).toBe('level');
-    expect(m.store.level.value?.id).toBe('test-block');
+    // the tour began on the title, so that is where a skip goes; nothing it did is left behind
+    expect(m.store.screen.value).toBe('title');
+    expect(m.store.level.value).toBeNull();
     expect(m.store.placements.value).toEqual([]);
     expect(m.store.exposure.value?.muons ?? 0).toBe(0);
     expect(m.store.claim.value).toBeNull();
     expect(m.store.progress.value.stars).toEqual({});
+  });
+
+  it('shows a calm "Preparing the tour" card while the level opens, then the first stop', async () => {
+    // with motion allowed the level opens behind a fade: a moment with nothing to read otherwise
+    const m = await mount(compact, false);
+    button(m.root, 'Tour')!.fire('click');
+    await later(40);
+    expect(words(m)).toContain('Preparing the tour');
+    expect(card(m)).toBeNull();
+    await later(1500);
+    expect(card(m)).not.toBeNull();
+    expect(words(m)).not.toContain('Preparing the tour');
+    m.unmount();
+  });
+
+  it('asks before taking the screen from a level with counts, and goes back to it after', async () => {
+    const m = await mount(compact);
+    m.store.actions.startLevel('test-block');
+    await m.store.idle();
+    m.store.actions.addDetector('trench-mid');
+    m.store.actions.expose(3);
+    await m.store.idle();
+    await later(40);
+    await press(m, 'How it works');
+    await press(m, 'Take the guided tour');
+    // nothing has started: a question is on screen, with the safe answer first
+    expect(words(m)).toContain('Leave this attempt for the tour?');
+    expect(words(m)).toContain('3 detector-days');
+    expect(card(m)).toBeNull();
+    expect(m.store.exposure.value?.detectorDays).toBe(3);
+    await press(m, 'Stay here');
+    expect(words(m)).not.toContain('Leave this attempt');
+    expect(m.store.exposure.value?.detectorDays).toBe(3);
+    // asking again and agreeing starts the tour
+    await press(m, 'How it works');
+    await press(m, 'Take the guided tour');
+    await press(m, /^Take the tour$/);
+    await m.store.idle();
+    await later(120);
+    expect(card(m)).not.toBeNull();
+    await press(m, 'Skip');
+    await m.store.idle();
+    await later(60);
+    // back on the level it left (fresh)
+    expect(m.store.screen.value).toBe('level');
+    expect(m.store.level.value?.id).toBe('test-block');
+  });
+
+  it('does not ask when there is nothing to lose', async () => {
+    const m = await mount(compact);
+    m.store.actions.startLevel('test-block');
+    await m.store.idle();
+    await later(40);
+    await press(m, 'How it works');
+    await press(m, 'Take the guided tour');
+    expect(words(m)).not.toContain('Leave this attempt');
+    await m.store.idle();
+    await later(120);
+    expect(card(m)).not.toBeNull();
+    await press(m, 'Skip');
   });
 
   it('is offered by the help panel of a level, which is otherwise as it was', async () => {

@@ -6,6 +6,9 @@ import type { GameStore } from '../contracts';
 import type { MuonStore } from '../game/store';
 import type { TourEnv } from '../tour/controller';
 import { Tour, type TourSpot } from '../tour/Tour';
+import { Announcer } from './Announcer';
+import { ConfirmDialog } from './ConfirmDialog';
+import { focusHeading } from './focus';
 import { HowItWorks } from './HowItWorks';
 import { ExpandedPictures } from './Instruments';
 import { LevelScreen } from './LevelScreen';
@@ -24,10 +27,12 @@ export interface AppProps {
   tour?: TourEnv;
 }
 
-/** narrow or very short windows get the sheet layout */
-export const COMPACT_QUERY = '(max-width: 759px), (max-height: 499px)';
-/** a phone on its side: the sheet stands at the right instead of the bottom */
-export const SIDE_QUERY = '(orientation: landscape) and (max-height: 499px)';
+/** The three-column layout needs about 420 px of scene between the panels: under 1120 px of width
+ *  (or 500 px of height) the interface becomes a header and one sheet. A window zoomed to 150%
+ *  counts by its CSS pixels, so a 1366 px laptop at 150% gets the sheet too. */
+export const COMPACT_QUERY = '(max-width: 1119px), (max-height: 499px)';
+/** a landscape window in the sheet layout: the sheet stands at the right instead of the bottom */
+export const SIDE_QUERY = '(orientation: landscape) and (max-height: 499px), (orientation: landscape) and (min-width: 760px) and (max-width: 1119px)';
 
 function useMediaQuery(query: string): boolean {
   const get = (): boolean => globalThis.matchMedia?.(query).matches ?? false;
@@ -121,6 +126,24 @@ function Toasts({ store }: { store: Partial<MuonStore> }): JSX.Element | null {
   );
 }
 
+/** What a visitor who has counted on a level stands to lose if the tour takes the screen. */
+function counted(store: GameStore): number {
+  const screen = store.screen.peek();
+  if (screen !== 'level' && screen !== 'lab') return 0;
+  // a level already dug is over: nothing is lost
+  if (screen === 'level' && store.revealed.peek() !== null) return 0;
+  return store.exposure.peek()?.detectorDays ?? 0;
+}
+
+function screenTitle(store: GameStore): string {
+  const screen = store.screen.value;
+  const level = store.level.value;
+  if (screen === 'campaign') return 'Muon Hunt: Expeditions';
+  if (screen === 'lab') return 'Muon Hunt: The lab';
+  if (screen === 'level' && level) return `Muon Hunt: ${level.title}`;
+  return 'Muon Hunt';
+}
+
 export function App({ store, onInsets, tour }: AppProps): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
   const compact = useMediaQuery(COMPACT_QUERY);
@@ -128,49 +151,73 @@ export function App({ store, onInsets, tour }: AppProps): JSX.Element {
   const [how, setHow] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [touring, setTouring] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [tourSpot, setTourSpot] = useState<TourSpot>('none');
-  const opener = useRef<HTMLElement | null>(null);
   const screen = store.screen.value;
+  const levelId = store.level.value?.id ?? '';
   const extras = store as Partial<MuonStore>;
   const inLevel = screen === 'level' || screen === 'lab';
+  const title = screenTitle(store);
 
   useInsets(root, onInsets);
 
-  const remember = (): void => {
-    opener.current = document.activeElement as HTMLElement | null;
-  };
+  // each screen says where it is: the page title, and focus on the screen's heading (not at first
+  // load, and not while the tour or a dialog has the keyboard)
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+  const firstScreen = useRef(true);
+  const busy = useRef(false);
+  busy.current = how || touring || confirming;
+  useEffect(() => {
+    if (firstScreen.current) {
+      firstScreen.current = false;
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      if (!busy.current) focusHeading(root.current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [screen, levelId]);
+
+  // dialogs hand focus back to what opened them (see useFocusTrap)
   const closeModals = useCallback((): void => {
     setHow(false);
     setExpanded(false);
-    const back = opener.current;
-    requestAnimationFrame(() => back?.focus?.({ preventScroll: true }));
   }, []);
-  const openHow = (): void => {
-    remember();
-    setHow(true);
-  };
-  const openTour = (): void => {
+  const openHow = (): void => setHow(true);
+  const begin = (): void => {
     setHow(false);
+    setConfirming(false);
     setTouring(true);
   };
-  // the tour is over: the interface comes back, and the keyboard goes to its first control
+  const openTour = (): void => {
+    // the tour opens a fresh level 1: ask before it throws away counts
+    if (counted(store) > 0) {
+      setHow(false);
+      setConfirming(true);
+    } else begin();
+  };
+  // the tour is over: the interface comes back, and the keyboard goes to the screen's heading
   const closeTour = useCallback((): void => {
     setTouring(false);
-    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.hud button, .hud a')?.focus?.({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      const hud = root.current?.querySelector('.hud');
+      focusHeading(hud ?? null);
+      if (!hud?.contains(document.activeElement)) hud?.querySelector<HTMLElement>('button, a')?.focus?.({ preventScroll: true });
+    });
   }, []);
-  const openExpanded = (): void => {
-    remember();
-    setExpanded(true);
-  };
+  const openExpanded = (): void => setExpanded(true);
 
-  useEffect(() => setExpanded(false), [screen, store.level.value?.id]);
+  useEffect(() => setExpanded(false), [screen, levelId]);
 
   // Escape closes what is on top, then cancels the claim
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       // the guided tour owns the keyboard while it runs
       if (e.key !== 'Escape' || e.defaultPrevented || touring) return;
-      if (how || expanded) closeModals();
+      if (confirming) setConfirming(false);
+      else if (how || expanded) closeModals();
       else if (store.result.peek()) store.actions.dismissResult();
       else if (store.claim.peek()) store.actions.cancelClaim();
       else if (store.screen.peek() === 'campaign') store.actions.openTitle();
@@ -179,11 +226,13 @@ export function App({ store, onInsets, tour }: AppProps): JSX.Element {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [how, expanded, touring, store]);
+  }, [how, expanded, touring, confirming, store]);
 
-  const modal = how || touring || (expanded && inLevel);
+  const modal = how || touring || confirming || (expanded && inLevel);
+  const lost = counted(store);
   return (
-    <div class={`app is-${screen}${compact ? ' is-compact' : ''}`} ref={root} data-tour={touring ? tourSpot : undefined}>
+    <div class={`app is-${screen}${compact ? ' is-compact' : ''}${compact && sideways ? ' is-side' : ''}`} ref={root}
+      data-tour={touring ? tourSpot : undefined}>
       <div class="hud" inert={modal}>
         {screen === 'title' ? <Title store={store} compact={compact} sideways={sideways} onHow={openHow} onTour={openTour} /> : null}
         {screen === 'campaign' ? (
@@ -194,7 +243,15 @@ export function App({ store, onInsets, tour }: AppProps): JSX.Element {
         ) : null}
         <Toasts store={extras} />
       </div>
+      <Announcer store={store} />
       {how ? <HowItWorks onClose={closeModals} onTour={openTour} /> : null}
+      {confirming ? (
+        <ConfirmDialog
+          title="Leave this attempt for the tour?"
+          body={`The tour plays on a fresh copy of level 1. Your ${lost === 1 ? '1 detector-day' : `${Math.round(lost)} detector-days`} of counts on this screen will be cleared, and the tour brings you back to a fresh start here.`}
+          confirm="Take the tour" cancel="Stay here"
+          onConfirm={begin} onCancel={() => setConfirming(false)} />
+      ) : null}
       {touring ? (
         <Tour store={store} env={tour} compact={compact} sideways={sideways} onSpot={setTourSpot}
           onDone={closeTour} />

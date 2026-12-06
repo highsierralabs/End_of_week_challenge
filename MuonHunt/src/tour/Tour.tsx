@@ -10,6 +10,7 @@ import { SoundButton } from '../ui/Menus';
 import { count, meters, plural } from '../ui/format';
 import { hostRock } from '../ui/pixels';
 import { Legend, PixelCanvas } from '../ui/Radiograph';
+import { useFocusTrap } from '../ui/focus';
 import { Icon } from '../ui/widgets';
 import { createTour, type ExitReason, type TourController, type TourEnv } from './controller';
 import { centerOf, distance3, isLast } from './logic';
@@ -130,6 +131,8 @@ export function Tour(props: TourProps): JSX.Element {
   const bar = useRef<HTMLElement>(null);
 
   const phase = ctl.phase.value;
+  // Tab and Shift+Tab stay on the card (the scene behind is not a stop); App returns focus on leaving
+  useFocusTrap(card, { active: phase === 'running', restore: false, initial: 'root' });
   const i = ctl.index.value;
   const steps = ctl.steps;
   const step = steps[i]!;
@@ -197,6 +200,13 @@ export function Tour(props: TourProps): JSX.Element {
     <div class={`tour${compact ? ' is-compact' : ''}${sideways ? ' is-sideways' : ''}`} data-phase={phase}>
       <div class="tour-shield" aria-hidden="true" />
       <div class={`tour-curtain${ctl.curtain.value ? ' is-on' : ''}`} aria-hidden="true" />
+      {/* the level opens behind a dark curtain for a moment: say so, rather than show a bare gradient */}
+      {phase === 'starting' ? (
+        <div class="tour-preparing panel" role="status">
+          <span class="spinner" aria-hidden="true" />
+          <span>Preparing the tour…</span>
+        </div>
+      ) : null}
       {compact && running && step.spot === 'radiograph' ? <MiniRadiograph store={store} sideways={sideways} /> : null}
       {running ? (
         <section class={`tour-card panel${last ? ' is-last' : ''}`} role="dialog" aria-modal="true"

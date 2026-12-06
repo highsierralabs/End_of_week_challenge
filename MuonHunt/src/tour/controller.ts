@@ -5,7 +5,7 @@
 // call the real dig ends in, but it does not call `store.actions.submit`, which would write stars
 // into the visitor's progress.
 import { effect, signal, type ReadonlySignal } from '@preact/signals';
-import type { GameStore, SceneApi, Sound, Vec3 } from '../contracts';
+import type { GameStore, SceneApi, SiteId, Sound, Vec3 } from '../contracts';
 import type { MuonStore } from '../game/store';
 import { alignDrift, frameOf, nearest, poseOf, sample, sane, velocityOf, ZERO, type Frame, type Leg } from './camera';
 import {
@@ -113,6 +113,8 @@ export function createTour(options: TourOptions): TourController {
   let marker: { t: number; from: Vec3; to: Vec3; token: number; done: () => void } | null = null;
   let error: string | null = null;
   let silent = false;
+  /** where the visitor was when the tour began: a skip takes them back there */
+  let origin: { screen: string; levelId: string | null; siteId: string | null } | null = null;
   let rafId = 0;
   let lastNow = 0;
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -434,6 +436,19 @@ export function createTour(options: TourOptions): TourController {
     rafId = raf(frame);
   }
 
+  /** Put the visitor back where the tour found them. False when there is nothing to go back to (they
+   *  came from level 1 itself), and then the tour leaves a fresh level 1. */
+  function returnHome(): boolean {
+    const from = origin;
+    if (!from) return false;
+    if (from.screen === 'title') store.actions.openTitle();
+    else if (from.screen === 'campaign') store.actions.openCampaign();
+    else if (from.screen === 'lab' && from.siteId) store.actions.openLab(from.siteId as SiteId);
+    else if (from.screen === 'level' && from.levelId && from.levelId !== levelId) store.actions.startLevel(from.levelId);
+    else return false;
+    return true;
+  }
+
   function leave(reason: ExitReason): void {
     if (closing()) return;
     phase.value = 'leaving';
@@ -452,10 +467,13 @@ export function createTour(options: TourOptions): TourController {
     if (store.running.peek()) store.actions.stop();
     if (stoneOpen || opened.peek()) closeStone();
     if (reason !== 'aborted') {
-      // a fresh level 1: nothing placed, counted, marked or opened, nothing saved
-      store.actions.startLevel(levelId);
+      // Skipped: back to the title, the list or the level the visitor came from. Finished ("Play level
+      // 1"), or nowhere to go back to: a fresh level 1, with nothing placed, counted, marked or
+      // opened and nothing saved.
+      const returned = reason === 'skipped' && returnHome();
+      if (!returned) store.actions.startLevel(levelId);
       const home = store.site.peek()?.view;
-      if (home && env.scene) {
+      if (!returned && home && env.scene) {
         void env.scene.flyTo(
           { target: home.target, distance: home.distance, azimuthDeg: home.azimuthDeg, elevationDeg: home.elevationDeg },
           reason === 'finished' ? 700 : 1500,
@@ -471,6 +489,7 @@ export function createTour(options: TourOptions): TourController {
   async function start(): Promise<void> {
     if (phase.peek() !== 'idle') return;
     phase.value = 'starting';
+    origin = { screen: store.screen.peek(), levelId: store.level.peek()?.id ?? null, siteId: store.site.peek()?.id ?? null };
     if (!store.levels.some((l) => l.id === levelId) || steps.length === 0) {
       leave('aborted');
       return;

@@ -544,7 +544,7 @@ html, body {
 }
 
 .briefing-scroll {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-height: 76px;
   padding: 0 16px 22px;
   /* a soft lower edge says there is more to read */
@@ -553,7 +553,7 @@ html, body {
 }
 
 .tray-scroll {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   max-height: 46%;
   padding: 10px 14px 12px;
   border-top: 1px solid var(--line);
@@ -1578,7 +1578,7 @@ html, body {
 }
 
 .phone-title { flex: 1; min-width: 0; line-height: 1.2; }
-.phone-title .eyebrow { font-size: 10px; }
+.phone-title .eyebrow { font-size: 12px; }
 .phone-title h1 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1.3em; }
 
 .is-compact .guide { max-width: calc(100% - 16px); padding: 6px 12px; border-radius: 12px; font-size: 0.93em; }
@@ -1594,6 +1594,8 @@ html, body {
   left: 0;
   right: 0;
   bottom: 0;
+  width: min(100%, 720px);
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   max-height: calc(100% - 118px);
@@ -1630,7 +1632,7 @@ html, body {
   border-radius: 9px;
   background: none;
   color: var(--muted);
-  font-size: 11.5px !important;
+  font-size: 12px !important;
   font-weight: 600;
 }
 
@@ -1734,7 +1736,7 @@ html, body {
 .is-compact .menu-row .menu-card { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 46px; }
 .is-compact .title-foot a { display: inline-flex; align-items: center; min-height: 40px; }
 
-.is-compact .campaign { top: 0; left: 0; right: 0; bottom: 0; width: auto; max-width: none; border: 0; border-radius: 0; }
+.is-compact .campaign { top: 0; left: 0; right: auto; bottom: 0; width: min(100%, 560px); max-width: none; border-top: 0; border-bottom: 0; border-left: 0; border-radius: 0; }
 
 .is-compact .modal-wrap { padding: 8px; }
 .is-compact .modal { padding: 12px 14px 14px; }
@@ -1744,38 +1746,9 @@ html, body {
 .is-compact .expanded .modal-head .segmented { order: 3; width: 100%; }
 .is-compact .expanded-grid { grid-template-columns: 1fr; }
 
-/* a phone on its side: the sheet moves to the right */
-@media (orientation: landscape) and (max-height: 499px) {
-  .is-compact .sheet, .is-compact .sheet.is-open, .is-compact .sheet.is-result, .is-compact .sheet.is-open.tab-picture,
-  .is-compact .sheet.is-open.tab-dig {
-    left: auto;
-    top: 0;
-    width: min(380px, 52%);
-    height: auto;
-    max-height: none;
-    border-radius: 16px 0 0 16px;
-  }
-
-  .is-compact .sheet.is-closed { top: auto; }
-  .is-compact .phone-top { right: min(380px, 52%); }
-  .is-compact .radio-frame, .is-compact .radio-panel:has(.scope-tabs) .radio-frame { max-width: min(100%, 240px); }
-  .is-compact .title-col { gap: 7px; }
-  .is-compact .wordmark { font-size: 40px; }
-  .is-compact .lede { font-size: 0.98em; }
-  .is-compact .menu { gap: 6px; }
-  .is-compact .menu-primary { min-height: 48px; padding: 6px 14px; }
-  .is-compact .menu-primary b { font-size: 1.3em; }
-  .is-compact .menu-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .is-compact .menu-row .menu-card { flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 10px; }
-  .is-compact .title-screen::before {
-    background: linear-gradient(90deg, rgba(14, 10, 22, 0.92) 0%, rgba(16, 11, 26, 0.82) 55%, rgba(16, 11, 26, 0) 80%);
-  }
-  .is-compact .title-col { right: auto; top: 0; width: min(440px, 62%); }
-}
-
 /* ---------- smaller desktop windows ---------- */
 
-@media (max-height: 820px) and (min-width: 760px) {
+@media (max-height: 820px) and (min-width: 1120px) {
   .result { padding: 11px 18px 12px; }
   .result-head h2 { font-size: 1.75em; }
   .result-head .stars svg { width: 28px; height: 28px; }
@@ -1806,3 +1779,178 @@ html, body {
   .spinner { opacity: 1; }
   .reveal-bar { display: none; }
 }
+
+
+/* ======================================================================================
+   Reworked for small windows, keyboards and touch (the visitor-QA fixes)
+   ====================================================================================== */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* a heading or dialog that takes focus from code needs no ring: it is not a control */
+.app [tabindex='-1']:focus { outline: none; }
+
+/* a button that cannot act now keeps its place in the tab order (and focus), and looks off */
+.btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+.btn[aria-disabled='true']:hover { border-color: var(--line); background: var(--raise); }
+.btn.count.is-active[aria-disabled='true'] {
+  opacity: 1;
+  border-color: #f3c983;
+  background: rgba(217, 164, 91, 0.3);
+  color: #fff6e4;
+}
+
+/* a vertical swipe that starts on a slider scrolls the sheet; a sideways drag moves the slider */
+.app input[type='range'] { touch-action: pan-y; }
+
+.slider-name { cursor: default; }
+
+/* ---------- the field book column ---------- */
+
+.briefing-card { flex: 1 1 0; min-height: 96px; display: flex; flex-direction: column; }
+
+.briefing-more {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-height: 28px;
+  margin: 0 16px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raise);
+  color: var(--brass);
+  font-size: 0.88em;
+  font-weight: 600;
+}
+
+.briefing-more:hover { border-color: var(--line-strong); background: rgba(217, 164, 91, 0.16); }
+
+.hints { flex: none; padding: 0 16px 8px; }
+.hints ol { max-height: 8.6em; overflow-y: auto; scrollbar-width: thin; }
+.sheet-body .hints { padding: 0; }
+.add-label { margin: 8px 0 5px; }
+.run-note, .orient-note { font-size: 0.82em; line-height: 1.35; color: var(--muted); }
+.orient-note { padding: 5px 9px; border-left: 2px solid var(--line-strong); border-radius: 0 7px 7px 0; background: var(--well); }
+.adjust-toggle { display: none; align-self: flex-start; }
+
+/* a short window (a laptop): the briefing folds to a card of about eight lines that scrolls, with a
+   plain button to read all of it; the goal, the hint link, the legend and the readout stay in view,
+   and the 3D controls sit behind a button until wanted */
+@media (max-height: 800px) and (min-width: 1120px) {
+  .briefing-card:not(.is-open) { flex: 0 1 auto; }
+  .briefing-card:not(.is-open) .briefing-scroll { flex: 0 1 auto; max-height: 16em; }
+  .briefing-more { display: inline-flex; }
+  .panel-foot { max-height: 36%; }
+  .picture3d-controls { display: none; }
+  .picture3d-controls.is-open { display: flex; }
+  .adjust-toggle { display: inline-flex; }
+  .radio-panel:has(.scope-tabs) .radio-frame { max-width: max(250px, calc(100vh - 500px)); }
+  .radio-panel:has(.orient-note) .radio-frame { max-width: max(250px, calc(100vh - 480px)); }
+  .orient-note { padding: 3px 8px; font-size: 0.78em; line-height: 1.3; }
+  .hints ol { max-height: 6.4em; }
+}
+
+/* the claim and the result never run off the window: they scroll inside themselves */
+.result, .claim.marking, .claim.choose { max-height: calc(100dvh - 84px); overflow-y: auto; scrollbar-width: thin; }
+.bottom-card { container-type: inline-size; }
+.claim-head { flex-wrap: wrap; }
+
+@container (max-width: 560px) {
+  .claim-sliders { grid-template-columns: 1fr; gap: 2px; }
+  .claim-foot { flex-direction: column; gap: 8px; }
+  .choices { grid-template-columns: 1fr; }
+}
+
+/* ---------- dialogs ---------- */
+
+.modal.how { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); overflow: hidden; }
+.how .modal-head, .how-foot { flex: none; }
+.how-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.confirm { width: min(460px, 100%); }
+.confirm h2 { margin-bottom: 8px; font-size: 1.4em; color: #fff2d8; }
+.confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.is-compact .modal.how { max-height: calc(100dvh - 16px); }
+
+/* ---------- the sheet layout beside the scene (landscape phone, tablet, 150% zoom) ---------- */
+
+.is-compact.is-side { --side-w: min(400px, 52%); }
+
+.is-compact.is-side .sheet,
+.is-compact.is-side .sheet.is-open,
+.is-compact.is-side .sheet.is-result,
+.is-compact.is-side .sheet.is-open.tab-picture,
+.is-compact.is-side .sheet.is-open.tab-dig {
+  left: auto;
+  right: 0;
+  top: 0;
+  width: var(--side-w);
+  height: auto;
+  max-height: none;
+  margin: 0;
+  border-radius: 16px 0 0 16px;
+}
+
+.is-compact.is-side .sheet.is-closed { top: auto; }
+.is-compact.is-side .phone-top { right: var(--side-w); }
+.is-compact.is-side .toast { bottom: 12px; width: min(420px, calc(100% - var(--side-w) - 24px)); left: calc((100% - var(--side-w)) / 2); }
+.is-compact.is-side .radio-frame { max-width: min(100%, max(220px, calc(100vh - 300px))); }
+.is-compact.is-side .radio-panel:has(.scope-tabs) .radio-frame { max-width: min(100%, max(200px, calc(100vh - 360px))); }
+.is-compact.is-side .how-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.is-compact.is-side .how-steps p { font-size: 0.9em; }
+.is-compact.is-side .title-col { right: auto; top: 0; width: min(520px, 58%); }
+
+.is-compact.is-side .title-screen::before {
+  background: linear-gradient(90deg, rgba(14, 10, 22, 0.92) 0%, rgba(16, 11, 26, 0.82) 55%, rgba(16, 11, 26, 0) 80%);
+}
+
+/* a phone on its side is also short: the title and the picture shrink to fit */
+@media (max-height: 499px) {
+  .is-compact.is-side .radio-frame,
+  .is-compact.is-side .radio-panel:has(.scope-tabs) .radio-frame { max-width: min(100%, 240px); }
+  .is-compact.is-side .title-col { gap: 7px; }
+  .is-compact.is-side .wordmark { font-size: 40px; }
+  .is-compact.is-side .lede { font-size: 0.98em; }
+  .is-compact.is-side .menu { gap: 6px; }
+  .is-compact.is-side .menu-primary { min-height: 48px; padding: 6px 14px; }
+  .is-compact.is-side .menu-primary b { font-size: 1.3em; }
+  .is-compact.is-side .menu-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .is-compact.is-side .menu-row .menu-card { flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 10px; }
+  .is-compact.is-side .title-col { width: min(440px, 62%); }
+}
+
+/* ---------- nothing under 12 px, and every target at least 40 px, in the sheet layout ---------- */
+
+.is-compact :is(.eyebrow, .goal-tag, small, .note, .legend, .legend-labels, .legend-keys, .overall, .overall-note,
+  .dock-help, .run-status, .orient-note, .readout, .readout-grid dt, .mode-note, .scope-size, .radio-meta, .budget,
+  .budget span, .budget-par, .dock-line, .section-head h2, .dock-head h2, .dock-stats, .gauge-tick, .edge, .help-dot,
+  .count, .section-aside, .segmented.mini button, .slider-top, .field-name, .hints li) { font-size: 12px !important; }
+.is-compact .edge { font-size: 12px; line-height: 20px; }
+.is-compact .gauge-tick { font-size: 12px; }
+.is-compact .title-foot a, .is-compact .title-foot .link { min-width: 40px; min-height: 40px; justify-content: center; padding: 0 6px; }
+.is-compact .briefing-more { display: none; }
+
+.edge { font-size: 12px; }
+
+/* the guide to the idea, in a short landscape window: header and buttons stay in view, three columns between */
+.is-compact.is-side .modal { padding: 10px 14px 10px; }
+.is-compact.is-side .modal-head { margin-bottom: 6px; }
+.is-compact.is-side .modal-head h2 { font-size: 1.3em; }
+.is-compact.is-side .how-foot { flex-direction: row; align-items: center; gap: 12px; margin-top: 8px; }
+.is-compact.is-side .how-foot p { font-size: 12px; }
+.is-compact.is-side .how-buttons { display: flex; flex: none; gap: 8px; }
+.is-compact.is-side .how-buttons .btn { min-width: 0; padding: 4px 14px; }
+.is-compact.is-side .how-key { margin-top: 8px; padding: 6px 10px; }
+.is-compact.is-side .how-steps svg { max-height: 120px; }
+.is-compact.is-side .how-steps h3 { margin: 8px 0 4px; }

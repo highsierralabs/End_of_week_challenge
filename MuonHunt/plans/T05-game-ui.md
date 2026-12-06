@@ -69,6 +69,22 @@ including the radiograph canvases.
   detector-days and counted vs expected, with units; readout numbers carry units; after a miss "Try
   again" is the main button; peak labels keep clear of the N/S/E/W letters; the phone sheet is
   near-opaque. 192 tests.
+- 2026-12-05 (visitor-QA pass): the three-column layout now needs 420 px of scene between the panels:
+  under 1120 px of width (a 1366 px laptop at 150% zoom, a tablet) the interface is the sheet, at the right
+  in landscape (`is-side`) and at the bottom in portrait; the result card and claim bar scroll inside
+  themselves and never leave the window. On a laptop (height under 800 px) the briefing folds to a card of
+  about 16 em that scrolls, with "Read the whole briefing"; the goal, the hint link, the legend and the
+  readout stay in view, and the 3D controls sit behind "Adjust". Sliders are named by their label and read
+  their value in words; arrow keys move a marker by a voxel (Shift: a tenth); a real focus trap for the
+  dialogs (`src/ui/focus.ts`); focus follows the interface (screen headings, placed telescope, marker, count
+  button); page title per screen; one calm live region (`Announcer.tsx`) for milestones instead of live
+  numbers; "Sound" as one name with a pressed state. Messages: a wrong claim says which part was wrong, the
+  direction, and why a high evidence number does not contradict it; a two-star result says why; the guide
+  keeps suggesting another spot (and a bigger telescope) past par and leads with it after twice par; Run is
+  explained beside its button and ends at 365 days with a message; share links validate pad duplicates,
+  bounds and height and the Copy button says "press Ctrl+C" when it cannot copy; the tilted telescope's
+  orientation is stated; one-decimal marker positions; 12 px minimum and 40 px targets on the sheet.
+  Tests: 307 across `tests/game`, `tests/ui`, `tests/tour`.
 - Not done here (other plans): the 3D scene's reaction to `onInsets`, sound, the app wiring and share
   hash handling (T07), and the browser smoke test (T09). The Sky and Validation links point at
   `./sky.html` and `./validation.html` (T08).

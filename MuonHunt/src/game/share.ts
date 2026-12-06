@@ -5,6 +5,7 @@ import {
   DETECTORS, type Body, type DetectorSize, type Placement, type SiteDef, type SiteId, type Vec3,
 } from '../contracts';
 import { denseMaterial, LAB_MAX_DETECTORS, LAB_MAX_SECRETS, sanitizeSecrets } from './lab';
+import { positionBounds } from './limits';
 
 export const SHARE_PREFIX = '#lab=';
 const MAX_LENGTH = 4000;
@@ -76,11 +77,9 @@ export function decodeShare(hash: string, sites: Record<SiteId, SiteDef>): Share
       });
     }
 
-    // generous bounds for a telescope: the analysis box and the pads, plus their own spread
-    const span = Math.max(
-      ...[0, 1, 2].map((i) => site.analysis.max[i]! - site.analysis.min[i]!),
-      ...site.pads.map((pad) => Math.max(...pad.position.map(Math.abs))),
-    );
+    // where a telescope may stand: around the analysis box and the pads, with the lab's own margin
+    const bounds = positionBounds(site);
+    const padsUsed = new Set<string>();
     const placements: Placement[] = [];
     for (const row of p as unknown[]) {
       if (!Array.isArray(row) || row.length !== 7) return null;
@@ -91,8 +90,16 @@ export function decodeShare(hash: string, sites: Record<SiteId, SiteDef>): Share
       if (!sizeName || !DETECTORS[sizeName]) return null;
       const pad = typeof padId === 'string' ? site.pads.find((q) => q.id === padId) : undefined;
       if (padId !== null && !pad) return null;
-      // a telescope on a pad stands on the pad; only a free one has a position to trust
-      if (!pad && [x, y, z].some((n) => Math.abs(n) > 4 * span)) return null;
+      // a pad holds one telescope
+      if (pad && padsUsed.has(pad.id)) return null;
+      if (pad) padsUsed.add(pad.id);
+      // a telescope on a pad stands on the pad; only a free one has a position to trust, and it
+      // stands above ground and inside the lab's bounds
+      if (!pad) {
+        if (y < 0) return null;
+        const inside = [x, y, z].every((n, i) => n >= bounds.min[i]! - 1e-6 && n <= bounds.max[i]! + 1e-6);
+        if (!inside) return null;
+      }
       placements.push({
         id: IDS[placements.length]!,
         padId: pad ? pad.id : null,

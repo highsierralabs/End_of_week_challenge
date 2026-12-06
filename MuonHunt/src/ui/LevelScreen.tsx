@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { GameStore, LevelDef, LevelResult, SiteDef, SiteId } from '../contracts';
 import { ClaimBar } from './ClaimBar';
 import { CountDock } from './CountDock';
-import { Briefing, Goal } from './FieldBook';
+import { Briefing, BriefingCard, Goal, Hints } from './FieldBook';
 import { guideState, nextStep } from './guide';
 import { Picture3D, RadiographPanel } from './Instruments';
 import { LabEditor } from './LabEditor';
@@ -60,8 +60,8 @@ function Guide({ store, compact }: { store: GameStore; compact: boolean }): JSX.
   const step = nextStep(guideState(store, compact));
   const busy = store.busy.value;
   return (
-    <div class="guide" role="status">
-      <span class="guide-dots" aria-label={`Step ${step.step} of 4`}>
+    <div class="guide">
+      <span class="guide-dots" role="img" aria-label={`Step ${step.step} of 4`}>
         {[1, 2, 3, 4].map((n) => <i key={n} class={n === step.step ? 'on' : n < step.step ? 'done' : ''} />)}
       </span>
       <span class="guide-text">{step.text}</span>
@@ -85,9 +85,10 @@ function Heading({ store, level, site }: { store: GameStore; level: LevelDef; si
     <div class="level-head">
       <p class="eyebrow">
         {levelEyebrow(level, store.levels.length)}
-        {isLab ? '' : ` · ${site.name}`}
+        {/* a level named after its site would say the same thing twice */}
+        {isLab || site.name === level.title ? '' : ` · ${site.name}`}
       </p>
-      <h1>{isLab ? 'The lab' : level.title}</h1>
+      <h1 tabIndex={-1}>{isLab ? 'The lab' : level.title}</h1>
       {isLab ? (
         <label class="select site-select">
           <span>Site</span>
@@ -136,11 +137,12 @@ function Desktop({ store, onHow, onExpand }: ScreenProps): JSX.Element | null {
         ) : (
           <>
             <Goal store={store} />
-            <div class="panel-scroll briefing-scroll"><Briefing store={store} /></div>
+            <BriefingCard key={level.id} store={store} />
+            <Hints store={store} />
             <div class="panel-scroll tray-scroll"><Telescopes store={store} /></div>
           </>
         )}
-        <CountDock store={store} />
+        <CountDock key={level.id} store={store} />
       </aside>
 
       <div class="top-center">
@@ -199,7 +201,7 @@ function Phone({ store, onHow, onExpand, sideways }: ScreenProps & { sideways: b
             onClick={() => (isLab ? store.actions.openTitle() : store.actions.openCampaign())} />
           <div class="phone-title">
             <p class="eyebrow">{levelEyebrow(level, store.levels.length)}</p>
-            <h1>{isLab ? site.name : level.title}</h1>
+            <h1 tabIndex={-1}>{isLab ? site.name : level.title}</h1>
           </div>
           <IconButton icon="help" label="How it works" onClick={onHow} />
           <SoundButton store={store} />
@@ -246,6 +248,7 @@ function Phone({ store, onHow, onExpand, sideways }: ScreenProps & { sideways: b
                     <>
                       <Goal store={store} />
                       <Briefing store={store} />
+                      <Hints store={store} />
                     </>
                   )
                 ) : null}
@@ -263,7 +266,7 @@ function Phone({ store, onHow, onExpand, sideways }: ScreenProps & { sideways: b
             ) : null}
             {/* the marker's sliders and a question's answers need the room the count buttons take */}
             {open && tab === 'dig' && (claiming || level.answer.kind === 'choose') ? null : (
-              <CountDock store={store} compact onCount={() => pick('picture')} />
+              <CountDock key={level.id} store={store} compact onCount={() => pick('picture')} />
             )}
           </>
         )}

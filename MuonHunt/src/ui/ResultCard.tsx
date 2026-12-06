@@ -60,7 +60,7 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
   const isLab = store.screen.value === 'lab';
   const sigma = result.claimSigma;
   return (
-    <div class={`result ${result.correct ? 'is-right' : 'is-wrong'}`} role="dialog" aria-label="Result" aria-live="polite">
+    <div class={`result ${result.correct ? 'is-right' : 'is-wrong'}`} role="group" aria-label="Result">
       <header class="result-head">
         {!isLab ? <Stars count={result.stars} size={34} /> : null}
         <h2>{headline(level, result, isLab)}</h2>

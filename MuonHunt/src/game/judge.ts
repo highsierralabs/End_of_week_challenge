@@ -1,5 +1,5 @@
 // Claim judging, as src/contracts/level.ts documents it. Pure: no DOM, no clocks.
-import type { Body, Claim, ClaimSign, LevelDef, LevelResult, Vec3 } from '../contracts';
+import { SIGNAL_SIGMA, type Body, type Claim, type ClaimSign, type LevelDef, type LevelResult, type Vec3 } from '../contracts';
 import { distance, distanceToShape, shapeCentre } from '../geometry';
 
 export interface JudgeInput {
@@ -20,6 +20,30 @@ const fromMiddle = (m: number): string => (m < 0.05 ? 'right on the middle' : `$
 
 const signWords = (sign: ClaimSign): string => (sign === 'void' ? 'empty space' : 'something denser');
 
+/** `text` as a sentence: it ends in a full stop (or ! or ?) whatever it ended in before. */
+const sentence = (text: string): string => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
+
+/** Where the target lies from the marker, in the words of the field book: "about 6 m lower and 4 m
+ *  east". Only the two biggest offsets of a meter or more; east is +x, north is -z, up is +y. */
+export function whereFrom(marker: Vec3, target: Vec3): string {
+  const d: [number, string, string][] = [
+    [target[1] - marker[1], 'higher', 'lower'],
+    [target[0] - marker[0], 'east', 'west'],
+    [-(target[2] - marker[2]), 'north', 'south'],
+  ];
+  const biggest = Math.max(...d.map(([n]) => Math.abs(n)));
+  const parts = d
+    .filter(([n]) => Math.abs(n) >= 1 && Math.abs(n) >= biggest / 4)
+    .sort((a, b) => Math.abs(b[0]) - Math.abs(a[0]))
+    .slice(0, 2)
+    .map(([n, plus, minus]) => `${Math.round(Math.abs(n))} m ${n > 0 ? plus : minus}`);
+  return parts.length ? `about ${parts.join(' and ')}` : 'very close by';
+}
+
+/** When the evidence number was high but the place was wrong: why that is no contradiction. */
+const WHY_HIGH =
+  'The evidence number was high because the counts can also be explained by other places along the same lines of sight. More viewpoints, or a different pad, are needed to pin the place down.';
+
 /** One star for right, two for right and precise, three for right, precise and at or under par. */
 export function starsFor(
   correct: boolean,
@@ -35,7 +59,7 @@ export function starsFor(
 
 interface Verdict { correct: boolean; precise: boolean; distanceM: number | null; message: string }
 
-function judgeAnswer(level: LevelDef, claim: Claim): Verdict {
+function judgeAnswer(level: LevelDef, claim: Claim, claimSigma: number | null): Verdict {
   const answer = level.answer;
   const miss = (message: string, distanceM: number | null = null): Verdict =>
     ({ correct: false, precise: false, distanceM, message });
@@ -51,9 +75,9 @@ function judgeAnswer(level: LevelDef, claim: Claim): Verdict {
     if (claim.kind !== 'choice') return miss('This one is answered by picking a statement.');
     const label = answer.options.find((o) => o.id === answer.correct)?.label ?? '';
     if (claim.optionId === answer.correct) {
-      return { correct: true, precise: true, distanceM: null, message: `Right: ${label}` };
+      return { correct: true, precise: true, distanceM: null, message: `Right: ${sentence(label)}` };
     }
-    return miss(`Not that. The answer was: ${label}`);
+    return miss(`Not that. The answer was: ${sentence(label)}`);
   }
 
   const target = level.secrets.find((b) => b.id === answer.targetId);
@@ -64,11 +88,21 @@ function judgeAnswer(level: LevelDef, claim: Claim): Verdict {
   const distanceM = distance(claim.center, shapeCentre(target.shape));
   const fromSurface = distanceToShape(claim.center, target.shape);
   const near = fromSurface <= answer.toleranceM;
+  const kindRight = claim.sign === answer.sign;
   if (!near) {
-    return miss(`Not there. The middle of the target is ${metres(distanceM)} from your marker.`, distanceM);
+    // say which part was wrong: the place, and the kind when that was wrong too
+    const where = `the middle of the target is ${metres(distanceM)} from your marker; it lies ${whereFrom(claim.center, shapeCentre(target.shape))} of it`;
+    const high = claimSigma !== null && claimSigma >= SIGNAL_SIGMA ? ` ${WHY_HIGH}` : '';
+    const text = kindRight
+      ? `Not there. You were right that it is ${signWords(answer.sign)}, but the place was wrong: ${where}.${high}`
+      : `Not there, and the kind was wrong too. It is ${signWords(answer.sign)}, not ${signWords(claim.sign)}, and ${where}.${high}`;
+    return miss(text, distanceM);
   }
-  if (claim.sign !== answer.sign) {
-    return miss(`Right place, wrong kind: it is ${signWords(answer.sign)}, not ${signWords(claim.sign)}.`, distanceM);
+  if (!kindRight) {
+    return miss(
+      `The place was right, but the kind was wrong: it is ${signWords(answer.sign)}, not ${signWords(claim.sign)}.`,
+      distanceM,
+    );
   }
   const precise = distanceM <= answer.preciseM;
   return {
@@ -83,11 +117,16 @@ function judgeAnswer(level: LevelDef, claim: Claim): Verdict {
 
 export function judge(input: JudgeInput): LevelResult {
   const { level, claim, detectorDays, claimSigma, ceiling } = input;
-  const v = judgeAnswer(level, claim);
+  const v = judgeAnswer(level, claim, claimSigma);
   const stars = starsFor(v.correct, v.precise, detectorDays, level.parDetectorDays, ceiling);
   let message = v.message;
   const uncapped = starsFor(v.correct, v.precise, detectorDays, level.parDetectorDays, 3);
   if (stars < uncapped) message += ' An earlier wrong claim caps this level at two stars.';
+  // two stars for a right, precise answer that cost more than par: say why it is not three
+  if (v.correct && v.precise && stars === 2 && uncapped === 2 && level.parDetectorDays > 0) {
+    const what = level.answer.kind === 'locate' ? 'right and precise' : 'right';
+    message += ` Two stars: ${what}, but ${Math.round(detectorDays)} detector-days against par ${Math.round(level.parDetectorDays)}.`;
+  }
   // say the price of a wrong claim when it is paid (levels that keep stars)
   if (!v.correct && ceiling === 3) message += ' From now on this level tops out at two stars.';
   return {
@@ -147,14 +186,15 @@ export function judgeLab(
   }
   const nearest = ranked[0]!;
   const wrongKind = nearest.surface <= toleranceM;
+  const high = claimSigma !== null && claimSigma >= SIGNAL_SIGMA ? ` ${WHY_HIGH}` : '';
   return {
     ...base,
     correct: false,
     precise: false,
     distanceM: nearest.centre,
     message: wrongKind
-      ? `Right place, wrong kind: it is ${signWords(signOfBody(nearest.body))}.`
-      : `Not there. The nearest hidden thing is ${metres(nearest.centre)} away.`,
+      ? `The place was right, but the kind was wrong: it is ${signWords(signOfBody(nearest.body))}, not ${signWords(claim.sign)}.`
+      : `Not there. The nearest hidden thing is ${metres(nearest.centre)} from your marker; it lies ${whereFrom(claim.center, shapeCentre(nearest.body.shape))} of it.${high}`,
   };
 }
 

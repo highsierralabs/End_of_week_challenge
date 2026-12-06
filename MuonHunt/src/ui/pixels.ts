@@ -203,7 +203,7 @@ export function drawRadiograph(
   }
   if (dark / bins > 0.12) {
     ctx.save();
-    ctx.font = `${11 * ratio}px system-ui, sans-serif`;
+    ctx.font = `${12 * ratio}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(243,230,204,0.5)';
@@ -217,7 +217,7 @@ export function drawRadiograph(
   ctx.lineWidth = ratio;
   ctx.setLineDash([2 * ratio, 4 * ratio]);
   ctx.fillStyle = 'rgba(243,230,204,0.5)';
-  ctx.font = `${10 * ratio}px system-ui, sans-serif`;
+  ctx.font = `${12 * ratio}px system-ui, sans-serif`;
   for (const deg of [20, 40]) {
     const radius = (Math.tan((deg * Math.PI) / 180) / (2 * image.uMax)) * size;
     if (radius * 1.1 > size / 2) continue;
@@ -278,7 +278,7 @@ export function drawRadiograph(
 
     // the strongest patches, labelled with their significance
     ctx.save();
-    ctx.font = `600 ${11 * ratio}px system-ui, sans-serif`;
+    ctx.font = `600 ${12 * ratio}px system-ui, sans-serif`;
     ctx.textBaseline = 'middle';
     for (const peak of peaks ?? []) {
       const x = ((peak.u + image.uMax) / (2 * image.uMax)) * size;
@@ -288,7 +288,7 @@ export function drawRadiograph(
       let left = Math.min(size - width - 2 * ratio, Math.max(2 * ratio, x - width / 2));
       let top = y > 34 * ratio ? y - 28 * ratio : y + 12 * ratio;
       // keep clear of the N, S, E, W letters the page draws in the middle of each edge
-      const boxH = 17 * ratio;
+      const boxH = 18 * ratio;
       const letters = [
         { x: size / 2 - 16 * ratio, y: 0, w: 32 * ratio, h: 24 * ratio, side: 'top' },
         { x: size / 2 - 16 * ratio, y: size - 24 * ratio, w: 32 * ratio, h: 24 * ratio, side: 'bottom' },
@@ -304,11 +304,11 @@ export function drawRadiograph(
         else top = box.y - boxH - 2 * ratio;
       }
       ctx.fillStyle = 'rgba(14,10,18,0.86)';
-      ctx.fillRect(left, top, width, 17 * ratio);
+      ctx.fillRect(left, top, width, boxH);
       ctx.fillStyle = peak.sign > 0 ? COLORS.void : COLORS.dense;
-      ctx.fillRect(left, top, 2 * ratio, 17 * ratio);
+      ctx.fillRect(left, top, 2 * ratio, boxH);
       ctx.fillStyle = '#fff6e4';
-      ctx.fillText(text, left + 6 * ratio, top + 9 * ratio);
+      ctx.fillText(text, left + 6 * ratio, top + boxH / 2 + ratio);
     }
     ctx.restore();
   }

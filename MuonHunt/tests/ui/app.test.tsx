@@ -314,9 +314,9 @@ describe('words on screen', () => {
     m.store.actions.updateClaim({ center: [4, 9, -3] });
     await m.store.idle();
     await later();
-    expect(words(m)).toContain('4 m east');
-    expect(words(m)).toContain('3 m north');
-    expect(words(m)).toContain('9 m above ground');
+    expect(words(m)).toContain('4.0 m east');
+    expect(words(m)).toContain('3.0 m north');
+    expect(words(m)).toContain('9.0 m above ground');
   });
 
   it('shows counted against expected, with its chance, under the picture', async () => {

@@ -1,6 +1,6 @@
 // The lab: what is hidden, the weather, and the link that hands it to a friend.
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Body, GameStore, SiteDef, Vec3 } from '../contracts';
 import { denseMaterial, halfSizeRange, LAB_MAX_SECRETS } from '../game/lab';
 import { eastOf, height, meters, northOf, plural } from './format';
@@ -90,18 +90,32 @@ function BodyEditor({ site, body, onChange }: { site: SiteDef; body: Body; onCha
 
 function Share({ store }: { store: GameStore }): JSX.Element {
   const [link, setLink] = useState('');
-  const [copied, setCopied] = useState(false);
+  // 'copied': the clipboard took it. 'manual': there is no clipboard (or it said no): the link is
+  // selected and the visitor is told to copy it themselves.
+  const [copy, setCopy] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const input = useRef<HTMLInputElement>(null);
   const lab = store.lab.value;
   const placements = store.placements.value;
   // a link shown must match what is in the lab now
   useEffect(() => {
     setLink('');
-    setCopied(false);
+    setCopy('idle');
   }, [lab.secrets, lab.weather, placements]);
+  // the link appears selected, ready to copy
+  useEffect(() => {
+    if (!link) return;
+    input.current?.focus({ preventScroll: true });
+    input.current?.select();
+  }, [link]);
 
-  const copy = (input: HTMLInputElement | null): void => {
-    input?.select();
-    void navigator.clipboard?.writeText(link).then(() => setCopied(true), () => setCopied(false));
+  const copyLink = (): void => {
+    input.current?.select();
+    const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
+    if (!clipboard?.writeText) {
+      setCopy('manual');
+      return;
+    }
+    clipboard.writeText(link).then(() => setCopy('copied'), () => setCopy('manual'));
   };
 
   return (
@@ -109,13 +123,18 @@ function Share({ store }: { store: GameStore }): JSX.Element {
       {link ? (
         <>
           <div class="share-row">
-            <input type="text" readOnly value={link} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
-            <button type="button" class="btn small"
-              onClick={(e) => copy(e.currentTarget.parentElement?.querySelector('input') ?? null)}>
-              {copied ? 'Copied' : 'Copy'}
+            <input type="text" readOnly value={link} aria-label="Share link" ref={input} onFocus={(e) => e.currentTarget.select()} />
+            <button type="button" class="btn small" onClick={copyLink}>
+              {copy === 'copied' ? 'Copied' : 'Copy'}
             </button>
           </div>
-          <p class="note">It opens with your things hidden, so a friend can hunt them.</p>
+          <p class="note" role="status">
+            {copy === 'copied'
+              ? 'Copied to the clipboard.'
+              : copy === 'manual'
+                ? 'Could not copy by itself. The link is selected: press Ctrl+C (Cmd+C on a Mac).'
+                : 'It opens with your things hidden, so a friend can hunt them.'}
+          </p>
         </>
       ) : (
         <button type="button" class="btn" onClick={() => setLink(store.actions.shareLink())}>

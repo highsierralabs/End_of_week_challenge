@@ -71,6 +71,19 @@ the radiograph forming, the excess, the claim, the dig. Then it hands over with 
   level 1, plan T02 or T03; see T07). It does not yet check the tour: T09 should add one (start the tour
   from the title, wait for "1 of 11", press Escape, expect a clean level 1, no console message).
 
+- 2026-12-05 (visitor-QA fixes, edited by the T05 agent while T10's author was idle): a skipped tour now
+  returns the visitor to where it began (title, list of expeditions, the lab, or a fresh copy of the level they
+  were on) instead of always landing on level 1; only a finished tour ("Play level 1") opens level 1. The
+  controller records the origin when `start()` runs (`returnHome` in `controller.ts`). `Tour.tsx`: a calm
+  "Preparing the tour..." card while the level opens behind the curtain (the first ~1.2 s had nothing to read),
+  and a real focus trap on the card (`useFocusTrap` from `src/ui/focus.ts`; App returns focus on leaving).
+  `tour.css`: the preparing card. In `src/ui/App.tsx` the tour now asks first ("Leave this attempt for the
+  tour?") when it would clear counts on a level or lab the visitor is working on. Tests: `tests/tour/
+  controller.test.ts` starts from level 1 by default and gains "where a skip goes" (title, campaign, another
+  level, lab; finished still opens level 1; no camera flight when returning to a screen of its own);
+  `tests/tour/ui.test.tsx` expects a skip from the title to land on the title and gains the preparing card
+  and the confirmation (stay, go ahead and return, nothing to lose).
+
 ## Decision log
 - **The dig is shown, not submitted.** `store.actions.submit` records stars in the visitor's progress and
   in storage, and a wrong claim would cost a star ceiling, and the store has no way to take either back.

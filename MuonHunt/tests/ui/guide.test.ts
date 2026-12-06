@@ -3,7 +3,7 @@ import { nextStep, type GuideState } from '../../src/ui/guide';
 
 const state = (over: Partial<GuideState> = {}): GuideState => ({
   isLab: false, secrets: 0, placed: 0, maxDetectors: 1, running: false, muons: 0, claiming: false,
-  finished: false, choose: false, strongest: 0, compact: false, par: 0, spent: 0, weatherUncorrected: false, ...over,
+  finished: false, choose: false, strongest: 0, compact: false, par: 0, spent: 0, weatherUncorrected: false, canGrow: false, ...over,
 });
 
 describe('the next step', () => {
@@ -31,9 +31,34 @@ describe('the next step', () => {
     expect(nextStep(state({ placed: 1, par: 8, spent: 2 })).text).toContain('1 day first');
   });
 
-  it('counts down to par when nothing stands out, and says when par is spent', () => {
+  it('counts down to par when nothing stands out', () => {
     expect(nextStep(state({ placed: 1, muons: 9, par: 10, spent: 4 })).text).toContain('6 detector-days left to par');
-    expect(nextStep(state({ placed: 1, muons: 9, par: 10, spent: 12 })).text).toContain('past par');
+    expect(nextStep(state({ placed: 1, muons: 9, par: 10, spent: 9 })).text).toContain('1 detector-day left to par');
+  });
+
+  it('is not past par at exactly par, and still suggests another spot', () => {
+    const at = nextStep(state({ placed: 1, muons: 9, par: 10, spent: 10 })).text;
+    expect(at).toContain('at par now');
+    expect(at).not.toContain('used up');
+    expect(at).toContain('another spot');
+  });
+
+  it('past par it still suggests another spot, and says two stars are on offer', () => {
+    const past = nextStep(state({ placed: 1, muons: 9, par: 10, spent: 14 })).text;
+    expect(past).toContain('par is used up');
+    expect(past).toContain('Two stars are still possible');
+    expect(past).toContain('another spot');
+    expect(past).not.toContain('keep counting for up to');
+  });
+
+  it('after twice par leads with moving the telescope, and offers a bigger one when there is one', () => {
+    const stuck = nextStep(state({ placed: 1, muons: 9, par: 10, spent: 20 })).text;
+    expect(stuck).toContain('Still nothing after 20 detector-days');
+    expect(stuck).toContain('Some spots cannot see the target');
+    expect(stuck).toContain('another spot');
+    expect(stuck).not.toContain('bigger');
+    expect(nextStep(state({ placed: 1, muons: 9, par: 10, spent: 86, canGrow: true })).text).toContain('or a bigger telescope');
+    expect(nextStep(state({ placed: 1, muons: 9, par: 10, spent: 4, canGrow: true })).text).toContain('or a bigger telescope');
   });
 
   it('says when counting is going on', () => {

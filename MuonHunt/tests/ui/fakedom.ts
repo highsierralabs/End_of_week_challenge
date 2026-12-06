@@ -2,6 +2,55 @@
 // screen renders and its buttons work" without a browser. Not a browser: no layout, no canvas, no
 // real events. The Playwright smoke test (plan T09) covers those.
 
+import { options } from 'preact';
+
+interface Compound { tag: string | null; classes: string[]; id: string | null; attrs: [string, string | null][]; notAttrs: [string, string | null][] }
+
+const attrPattern = /\[([\w-]+)(?:=["']?([^\]"']*)["']?)?\]/g;
+
+function compound(text: string): Compound {
+  const notAttrs: [string, string | null][] = [];
+  const rest = text.replace(/:not\(([^)]*)\)/g, (_m, inner: string) => {
+    for (const m of inner.matchAll(attrPattern)) notAttrs.push([m[1]!.toLowerCase(), m[2] ?? null]);
+    return '';
+  });
+  return {
+    tag: /^[a-zA-Z][\w-]*/.exec(rest)?.[0]?.toLowerCase() ?? null,
+    classes: [...rest.matchAll(/\.([\w-]+)/g)].map((m) => m[1]!),
+    id: /#([\w-]+)/.exec(rest)?.[1] ?? null,
+    attrs: [...rest.matchAll(attrPattern)].map((m) => [m[1]!.toLowerCase(), m[2] ?? null] as [string, string | null]),
+    notAttrs,
+  };
+}
+
+function matchesCompound(el: FakeElement, c: Compound): boolean {
+  if (c.tag && el.localName !== c.tag) return false;
+  if (c.id && el.attributes.id !== c.id) return false;
+  const classes = el.className.split(/\s+/);
+  if (!c.classes.every((k) => classes.includes(k))) return false;
+  const has = (name: string, value: string | null): boolean =>
+    name in el.attributes && (value === null || el.attributes[name] === value);
+  return c.attrs.every(([n, v]) => has(n, v)) && !c.notAttrs.some(([n, v]) => has(n, v));
+}
+
+/** A selector of compounds (tag, .class, #id, [attr], [attr="v"], :not([attr])) joined by spaces and commas. */
+function matchesSelector(el: FakeElement, selector: string): boolean {
+  return selector.split(',').some((alt) => {
+    const parts = alt.trim().split(/\s+/).filter(Boolean).map(compound);
+    const last = parts.pop();
+    if (!last || !matchesCompound(el, last)) return false;
+    let node: FakeNode | null = el.parentNode;
+    while (parts.length) {
+      const want = parts[parts.length - 1]!;
+      while (node && !(node instanceof FakeElement && matchesCompound(node, want))) node = node.parentNode;
+      if (!node) return false;
+      parts.pop();
+      node = node.parentNode;
+    }
+    return true;
+  });
+}
+
 export class FakeNode {
   nodeType = 1;
   parentNode: FakeNode | null = null;
@@ -39,6 +88,15 @@ export class FakeNode {
 
   remove(): void {
     this.parentNode?.removeChild(this);
+  }
+
+  contains(other: FakeNode | null): boolean {
+    for (let node: FakeNode | null = other; node; node = node.parentNode) if (node === this) return true;
+    return false;
+  }
+
+  get isConnected(): boolean {
+    return true;
   }
 
   get textContent(): string {
@@ -95,11 +153,19 @@ export class FakeElement extends FakeNode {
   }
 
   setAttribute(name: string, value: unknown): void {
-    this.attributes[name] = String(value);
+    this.attributes[name.toLowerCase()] = String(value);
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attributes[name.toLowerCase()] ?? null;
+  }
+
+  hasAttribute(name: string): boolean {
+    return name.toLowerCase() in this.attributes;
   }
 
   removeAttribute(name: string): void {
-    delete this.attributes[name];
+    delete this.attributes[name.toLowerCase()];
   }
 
   addEventListener(type: string, handler: Handler): void {
@@ -130,19 +196,41 @@ export class FakeElement extends FakeNode {
     return null;
   }
 
+  matches(selector: string): boolean {
+    return matchesSelector(this, selector);
+  }
+
+  closest(selector: string): FakeElement | null {
+    if (this.matches(selector)) return this;
+    for (let node: FakeNode | null = this.parentNode; node; node = node.parentNode) {
+      if (node instanceof FakeElement && node.matches(selector)) return node;
+    }
+    return null;
+  }
+
+  querySelectorAll(selector: string): FakeElement[] {
+    return [...walk(this)].filter((n): n is FakeElement => n instanceof FakeElement && n !== this && n.matches(selector));
+  }
+
+  querySelector(selector: string): FakeElement | null {
+    return this.querySelectorAll(selector)[0] ?? null;
+  }
+
+  getClientRects(): unknown[] {
+    return [{}];
+  }
+
+  select(): void {}
+
   getBoundingClientRect(): { left: number; top: number; right: number; bottom: number; width: number; height: number } {
     return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
   }
 
-  focus(): void {}
-  scrollTo(): void {}
-  closest(): null {
-    return null;
+  focus(): void {
+    if (activeDocument) activeDocument.activeElement = this;
   }
 
-  querySelector(): null {
-    return null;
-  }
+  scrollTo(): void {}
 
   get className(): string {
     return this.attributes.class ?? '';
@@ -153,8 +241,27 @@ export interface FakeDocument {
   createElement: (tag: string) => FakeElement;
   createElementNS: (ns: string, tag: string) => FakeElement;
   createTextNode: (text: string) => FakeText;
-  activeElement: null;
+  activeElement: FakeElement | null;
+  title: string;
+  addEventListener: (type: string, handler: (event: Record<string, unknown>) => void, capture?: boolean) => void;
+  removeEventListener: (type: string, handler: (event: Record<string, unknown>) => void, capture?: boolean) => void;
 }
+
+let activeDocument: FakeDocument | null = null;
+const documentHandlers = new Map<string, Array<(event: Record<string, unknown>) => void>>();
+
+/** A key pressed on the page: the handlers registered on the document see it, as in a browser. */
+export function pressKey(key: string, init: Record<string, unknown> = {}): { defaultPrevented: boolean } {
+  const event: Record<string, unknown> & { defaultPrevented: boolean } = {
+    type: 'keydown', key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, defaultPrevented: false,
+    preventDefault() { event.defaultPrevented = true; }, stopPropagation() {}, ...init,
+  };
+  for (const handler of documentHandlers.get('keydown') ?? []) handler(event);
+  return event;
+}
+
+/** the focused element, if the page put focus on one */
+export const focused = (): FakeElement | null => activeDocument?.activeElement ?? null;
 
 export function install(): { document: FakeDocument; restore: () => void } {
   const g = globalThis as Record<string, unknown>;
@@ -168,7 +275,18 @@ export function install(): { document: FakeDocument; restore: () => void } {
     createElementNS: (ns: string, tag: string) => new FakeElement(tag, ns),
     createTextNode: (text: string) => new FakeText(text),
     activeElement: null,
+    title: '',
+    addEventListener(type, handler) {
+      documentHandlers.set(type, [...(documentHandlers.get(type) ?? []), handler]);
+    },
+    removeEventListener(type, handler) {
+      documentHandlers.set(type, (documentHandlers.get(type) ?? []).filter((h) => h !== handler));
+    },
   };
+  documentHandlers.clear();
+  activeDocument = document;
+  // effects run on the next tick, not after the 35 ms Preact waits for a frame to paint
+  options.requestAnimationFrame = (callback) => { setTimeout(callback, 0); };
   set('document', document);
   set('window', Object.assign(Object.create(null), {
     addEventListener() {}, removeEventListener() {}, innerWidth: 1366, innerHeight: 768,
@@ -178,6 +296,8 @@ export function install(): { document: FakeDocument; restore: () => void } {
   return {
     document,
     restore: () => {
+      activeDocument = null;
+      delete options.requestAnimationFrame;
       for (const [name, value] of Object.entries(before)) {
         if (value === undefined) delete g[name];
         else g[name] = value;

@@ -1,6 +1,6 @@
 // Counting: how long, how far along, what it has cost.
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useId, useState } from 'preact/hooks';
 import type { GameStore } from '../contracts';
 import { MAX_RUN_DAYS } from '../game/limits';
 import { count, int, signed } from './format';
@@ -8,11 +8,15 @@ import { Icon, Switch } from './widgets';
 
 const SPANS: [number, string][] = [[1, '1 day'], [7, '1 week'], [30, '1 month']];
 
+const RUN_NOTE = 'Run counts on, about 10 days a second, until you press Stop (or a year passes).';
+const dd = (n: number): string => `detector-day${n === 1 ? '' : 's'}`;
+
 export function CountDock({ store, onCount, compact = false }: {
   store: GameStore; onCount?: () => void; compact?: boolean;
 }): JSX.Element | null {
   const [asked, setAsked] = useState<{ days: number; from: number } | null>(null);
   const [help, setHelp] = useState(false);
+  const noteId = useId();
   const level = store.level.value;
   if (!level) return null;
   const isLab = store.screen.value === 'lab';
@@ -28,6 +32,7 @@ export function CountDock({ store, onCount, compact = false }: {
   const telescopes = store.placements.value.length;
 
   const run = (days: number): void => {
+    setHelp(false);
     setAsked({ days, from: exposure?.day ?? 0 });
     store.actions.expose(days);
     onCount?.();
@@ -43,7 +48,7 @@ export function CountDock({ store, onCount, compact = false }: {
       {!compact ? (
         <div class="dock-head">
           <h2>Count muons</h2>
-          <span class={`dock-stats${running ? ' is-running' : ''}`} aria-live="polite">
+          <span class={`dock-stats${running ? ' is-running' : ''}`}>
             {running ? <i class="pulse" aria-hidden="true" /> : null}
             {exposure && exposure.day > 0
               ? `Day ${int(exposure.day)} · ${count(exposure.muons)} muons`
@@ -62,48 +67,49 @@ export function CountDock({ store, onCount, compact = false }: {
         </p>
       ) : null}
       <div class="count-buttons">
-        {SPANS.map(([days, label]) => (
-          <button key={days} type="button" class={`btn count${running && asked?.days === days ? ' is-active' : ''}`}
-            disabled={!ready || running} onClick={() => run(days)}>
+        {SPANS.map(([n, label]) => (
+          <button key={n} type="button" class={`btn count${running && asked?.days === n ? ' is-active' : ''}`}
+            aria-disabled={!ready || running} onClick={() => { if (ready && !running) run(n); }}>
             {label}
           </button>
         ))}
-        {running ? (
-          <button type="button" class="btn count is-stop" onClick={() => store.actions.stop()}>
-            <Icon name="stop" size={14} /> Stop
-          </button>
-        ) : (
-          <button type="button" class="btn count" disabled={!ready}
-            title="Keep counting until you press Stop (up to a year)" onClick={() => run(MAX_RUN_DAYS)}>
-            <Icon name="play" size={12} /> Run
-          </button>
-        )}
+        {/* one button for Run and Stop, so focus stays on it when it changes */}
+        <button type="button" class={`btn count${running ? ' is-stop' : ''}`} aria-disabled={!ready && !running}
+          title={RUN_NOTE} aria-describedby={ready && !running ? noteId : undefined}
+          onClick={() => { if (running) store.actions.stop(); else if (ready) run(MAX_RUN_DAYS); }}>
+          {running ? <Icon name="stop" size={14} /> : <Icon name="play" size={12} />}
+          {running ? ' Stop' : ' Run'}
+        </button>
       </div>
       {running ? (
-        <div class="run-status" role="status">
+        <div class="run-status">
           <span>
             {forever
-              ? `Counting until you press Stop: day ${int(done)}`
+              ? `Runs on until you press Stop: day ${int(done)} of up to ${MAX_RUN_DAYS}`
               : `Counting ${asked ? asked.days : ''} ${asked?.days === 1 ? 'day' : 'days'}: day ${int(done)} of ${asked?.days ?? ''}`}
           </span>
           {!forever ? <span class="run-bar" aria-hidden="true"><i style={{ width: `${progress}%` }} /></span> : null}
         </div>
+      ) : ready ? (
+        // beside the button on a window with room; for a screen reader on a phone, where the
+        // running status says the same once it starts
+        <p class={compact ? 'sr-only' : 'run-note'} id={noteId}>{RUN_NOTE}</p>
       ) : null}
       {par > 0 ? (
         <div class={`budget${over ? ' is-over' : ''}`}
           title="A detector-day is one telescope counting for one day. Stay within par for the third star.">
           <span>
             {compact && exposure && exposure.day > 0 ? `Day ${int(exposure.day)} · ` : ''}
-            <b>{int(spent)}</b> detector-days used
+            <b>{int(spent)}</b> {dd(spent)} used
           </span>
-          <span class="budget-par">par <b>{int(par)}</b> detector-days</span>
+          <span class="budget-par">par <b>{int(par)}</b> {dd(par)}</span>
           <span class="budget-bar" aria-hidden="true">
             <i style={{ width: `${Math.min(100, (spent / par) * 100)}%` }} />
           </span>
         </div>
       ) : null}
       {compact && par <= 0 && exposure && exposure.day > 0 ? (
-        <p class="dock-line" aria-live="polite">Day {int(exposure.day)} · {count(exposure.muons)} muons</p>
+        <p class="dock-line">Day {int(exposure.day)} · {count(exposure.muons)} muons</p>
       ) : null}
       {level.barometer.toggle && (!isLab || weather) ? (
         <Switch label="Correct for air pressure" checked={barometer} disabled={locked}

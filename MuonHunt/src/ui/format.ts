@@ -18,6 +18,9 @@ export function meters(m: number): string {
   return `${m < 0 && text !== '0' ? MINUS : ''}${text} m`;
 }
 
+/** Meters to a tenth, for a marker the visitor is placing by hand (18.0 m, not 18 m). */
+export const metersFine = (m: number): string => `${Math.abs(m) < 99.95 ? m.toFixed(1).replace('-', '−') : int(m)} m`;
+
 export function signed(n: number, digits = 1): string {
   // past a hundred, the decimals are noise
   const text = Math.abs(n).toFixed(Math.abs(n) >= 100 ? 0 : digits);
@@ -52,6 +55,13 @@ export function edgeLabel(v: Vec3): string {
   return LETTERS[compassIndex(v[0], v[2])]!;
 }
 
+/** Where an edge of a picture looks, for a sentence: "toward south", "toward the sky overhead". */
+export function edgeWords(v: Vec3): string {
+  if (v[1] > 0.75) return 'toward the sky overhead';
+  if (v[1] < -0.75) return 'toward the ground';
+  return `toward ${compassWord(v[0], v[2])}`;
+}
+
 /** "toward northeast, 41 degrees above the horizon" for a unit direction. */
 export function directionWords(d: Vec3): string {
   const elevation = (Math.asin(Math.max(-1, Math.min(1, d[1]))) * 180) / Math.PI;
@@ -69,11 +79,11 @@ export function azimuthWords(azimuthDeg: number): string {
 
 // Positions are read the way the field book writes them: meters east and north of the middle of
 // the site, and height above ground. (East is +x, north is -z.)
-export const eastOf = (x: number): string => (Math.abs(x) < 0.05 ? '0 m (middle)' : `${meters(Math.abs(x))} ${x > 0 ? 'east' : 'west'}`);
+export const eastOf = (x: number): string => (Math.abs(x) < 0.05 ? '0 m (middle)' : `${metersFine(Math.abs(x))} ${x > 0 ? 'east' : 'west'}`);
 /** `north` is meters north of the middle, that is, -z. */
 export const northOf = (north: number): string =>
-  (Math.abs(north) < 0.05 ? '0 m (middle)' : `${meters(Math.abs(north))} ${north > 0 ? 'north' : 'south'}`);
-export const height = (y: number): string => (y < -0.05 ? `${meters(-y)} below ground` : `${meters(Math.max(0, y))} above ground`);
+  (Math.abs(north) < 0.05 ? '0 m (middle)' : `${metersFine(Math.abs(north))} ${north > 0 ? 'north' : 'south'}`);
+export const height = (y: number): string => (y < -0.05 ? `${metersFine(-y)} below ground` : `${metersFine(Math.max(0, y))} above ground`);
 
 export interface Confidence { word: string; strength: 'none' | 'weak' | 'hint' | 'strong' }
 

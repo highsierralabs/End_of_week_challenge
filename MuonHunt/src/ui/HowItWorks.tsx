@@ -1,6 +1,7 @@
 // "How it works": three pictures in words, with drawings made here (no assets).
 import type { JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useRef } from 'preact/hooks';
+import { useFocusTrap } from './focus';
 import { IconButton } from './widgets';
 
 const SKY = '#1b1d3a';
@@ -107,16 +108,16 @@ const STEPS: { title: string; text: string; art: () => JSX.Element }[] = [
 
 export function HowItWorks({ onClose, onTour }: { onClose: () => void; onTour?: () => void }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    box.current?.querySelector<HTMLElement>('.how-done')?.focus({ preventScroll: true });
-  }, []);
+  useFocusTrap(box, { initial: '.how-done' });
   return (
     <div class="modal-wrap" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div class="modal panel how" role="dialog" aria-modal="true" aria-labelledby="how-title" ref={box}>
+      <div class="modal panel how" role="dialog" aria-modal="true" aria-labelledby="how-title" ref={box}
+        tabIndex={-1}>
         <header class="modal-head">
           <h2 id="how-title">How it works</h2>
           <IconButton icon="close" label="Close" onClick={onClose} />
         </header>
+        <div class="how-body">
         <ol class="how-steps">
           {STEPS.map((step, i) => {
             const Art = step.art;
@@ -132,6 +133,7 @@ export function HowItWorks({ onClose, onTour }: { onClose: () => void; onTour?: 
         <div class="how-key">
           <span><i class="key key-void" aria-hidden="true" /> <b>Cyan, ring</b> more muons than expected: emptier</span>
           <span><i class="key key-dense" aria-hidden="true" /> <b>Magenta, slash</b> fewer: denser</span>
+        </div>
         </div>
         <footer class="how-foot">
           <p>
