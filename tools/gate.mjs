@@ -2,7 +2,7 @@
 //          "Gate command"): one PASS/FAIL verdict over its member checks.
 // USAGE:   node tools/gate.mjs [--range <rev-range>] [--allow-dirty] [--no-smoke]
 // OUTPUT:  one ASCII line per member and a final tuple line, e.g.
-//          gate: check=PASS build=PASS smoke=PASS site=PASS readme=PASS msgs=PASS public=PASS clean=PASS -> PASS
+//          gate: check=PASS build=PASS smoke=PASS site=PASS readme=PASS incidents=PASS msgs=PASS public=PASS clean=PASS -> PASS
 //          Exit 0 on PASS, 1 on FAIL.
 // VERSION HISTORY:
 //   1.0  2026-11-26  Initial release: check, build, commit-message audit, public-safety scan, clean tree.
@@ -13,6 +13,9 @@
 //                    (tools/build-readme.mjs --check).
 //   1.4  2026-11-29  Public member: the local account name is read from the system when the gate
 //                    runs instead of being written in this file, and this file is scanned too.
+//   1.5  2026-12-06  Incidents member: no row of docs/changes/INCIDENTS.md is open or malformed
+//                    (tools/incident.mjs --check), so what went wrong with a run cannot be left
+//                    out of its release.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -57,6 +60,8 @@ for (const c of challenges.filter((x) => x.npm)) {
 run('site', 'all', 'node', ['tools/build-site.mjs', '--skip-build'], root);
 // 2c: the root README's featured clip and gallery are what the manifest generates.
 run('readme', 'gallery', 'node', ['tools/build-readme.mjs', '--check'], root);
+// 2d: every incident of a run has been reported, fixed or dismissed.
+run('incidents', 'log', 'node', ['tools/incident.mjs', '--check'], root);
 
 // 3: every commit message in range follows the grammar.
 {

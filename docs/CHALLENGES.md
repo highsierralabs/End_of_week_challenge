@@ -83,7 +83,7 @@ gate before pushing:
 ```bash
 node tools/build-site.mjs      # build every challenge and assemble _site/
 node tools/build-readme.mjs    # rewrite the root README's featured clip and gallery from the manifest
-node tools/gate.mjs            # the closeout gate: checks, builds, smoke tests, site, readme, messages, scan, clean tree
+node tools/gate.mjs            # the closeout gate: checks, builds, smoke tests, site, readme, incidents, messages, scan, clean tree
 ```
 
 To look at the assembled site, serve `_site/` with any static file server. Serving it under a path prefix, as Pages
@@ -114,7 +114,10 @@ tool runs in, so a fork regenerates the README once to point it at itself.
 2. `THIRD-PARTY-NOTICES.md` lists any third-party code, data or assets the build ships.
 3. The manifest entry is added, with its card image, the README's lead clip and a `caption`, and
    `node tools/build-readme.mjs` is run to put it in the root README's gallery.
-4. The gate passes, and its tuple line goes into the body of the last commit before the push
+4. Every incident of the run in [changes/INCIDENTS.md](changes/INCIDENTS.md) is told in the build's README, in a
+   sentence or two under how it was built, and marked `reported` there (or `fixed`, or `dismissed` with the reason):
+   `node tools/incident.mjs list --open` shows what is left ([GOVERNANCE.md](GOVERNANCE.md), rule 12).
+5. The gate passes, and its tuple line goes into the body of the last commit before the push
    ([GOVERNANCE.md](GOVERNANCE.md), rule 9).
-5. The release is tagged `<slug>-vX.Y.Z` and pushed with `--follow-tags`.
-6. After the Pages run finishes, the index page and the new challenge are opened on the live site.
+6. The release is tagged `<slug>-vX.Y.Z` and pushed with `--follow-tags`.
+7. After the Pages run finishes, the index page and the new challenge are opened on the live site.

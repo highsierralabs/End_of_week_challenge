@@ -138,17 +138,23 @@ Before the first run, know that:
   Nothing carries over into the new week, and an unfinished build stays committed locally and unpushed. These are
   rules the skill follows from the usage figures it can read, not a spending cap that anything else enforces;
 - **Claude Code's commits carry Claude attribution trailers and Codex's carry none**, by rule 4 of
-  [docs/GOVERNANCE.md](docs/GOVERNANCE.md). Change that rule, and say so in your notes, if you want otherwise.
+  [docs/GOVERNANCE.md](docs/GOVERNANCE.md). Change that rule, and say so in your notes, if you want otherwise;
+- **the Claude Code skill brings three session hooks**, declared in its own file and active only in a session that ran
+  it. They run one script from the skill's folder, which reads the agent's notes and messages for signs of something
+  gone wrong with the run and points it at the incident log. It writes nothing but a small memory of what it has
+  already asked, in the system's temporary folder.
 
 ## How this repository is run
 
 Each build lives in its own folder and is listed in `challenges.json`. A push to `main` rebuilds all of them into one
 Pages site, and the gallery above is generated from the same manifest. Both link to whichever repository they are built
 in, so a fork points at itself. A gate (each build's checks, build and smoke test, the assembled site, this page's
-gallery, the commit-message audit, a public-safety scan, a clean tree) runs before every push.
+gallery, the incident log, the commit-message audit, a public-safety scan, a clean tree) runs before every push.
 
 See [docs/CHALLENGES.md](docs/CHALLENGES.md) for how a build is added, [docs/GOVERNANCE.md](docs/GOVERNANCE.md) for the
-rules (id-prefixed commit messages, one commit per unit of work, no automated commits, no rewriting of pushed history)
-and [docs/changes/LEDGER.md](docs/changes/LEDGER.md) for the change ledger.
+rules (id-prefixed commit messages, one commit per unit of work, no automated commits, no rewriting of pushed history),
+[docs/changes/LEDGER.md](docs/changes/LEDGER.md) for the change ledger and
+[docs/changes/INCIDENTS.md](docs/changes/INCIDENTS.md) for what went wrong with a run itself: an agent writes that down
+when it happens, and the gate fails until each entry has been reported, fixed or dismissed.
 
 MIT licence ([LICENSE](LICENSE)); third-party notices in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

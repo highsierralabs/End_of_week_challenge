@@ -44,7 +44,8 @@ tree under the baseline's rules for parallel work.
    `challenges.json`, its check (typecheck, lint, unit tests), its production build and its
    smoke test of the built site in GPU Chromium; the assembled Pages site
    (`tools/build-site.mjs`); the root README's generated gallery
-   (`tools/build-readme.mjs --check`); the commit-message audit; a
+   (`tools/build-readme.mjs --check`); the incident log, with no row open
+   (`tools/incident.mjs --check`, rule 12); the commit-message audit; a
    public-safety scan (no user-home paths, host names, device serials, MAC addresses or
    credentials in tracked files), and a clean working tree. The gate is run by hand; the
    `pre-push` hook (`tools/githooks/pre-push`, copied from the baseline's hook kit 1.0 with
@@ -59,3 +60,18 @@ tree under the baseline's rules for parallel work.
 11. **Challenges.** Each challenge is one top-level folder and one entry in `challenges.json`,
     under the contract in [CHALLENGES.md](CHALLENGES.md). A challenge does not change another
     challenge's folder. A push to `main` rebuilds and redeploys every listed challenge.
+12. **Incidents.** What goes wrong with a run itself, not with the build (a hook that misfired,
+    a second session that started, work that had to be stopped or redone, a tool or a gate
+    member that failed for no fault of the change, a process left running), is written in
+    `docs/changes/INCIDENTS.md` when it happens, with
+    `node tools/incident.mjs add --build <slug> "<what happened>"`: not in a scratchpad, and not
+    as a promise for the closeout. Before the push each row is `reported` (the last column says
+    where the operator can read it: the build's README, the closeout), `fixed` (it names the
+    change) or `dismissed` (it says why). The gate fails while a row is `open`. Like the
+    ledger, the log is written only by the session that commits; a subagent puts an incident in
+    its report. A defect in a build is not an incident: it goes to the plan that owns the code.
+    Added 2026-12-06, after the Ergosphere run's only record of a misfired hook was a line in a
+    temporary folder that its closeout never read (INC-20261205-001). In Claude Code the
+    skill's session hooks watch for such notes and promises and point at the log
+    (`.claude/skills/end-of-week-challenge/hooks/incident-hook.mjs`, tested by
+    `node tools/incident.test.mjs`); they are a net, and the gate is the rule.

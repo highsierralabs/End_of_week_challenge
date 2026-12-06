@@ -9,6 +9,22 @@ description: >-
 argument-hint: "[optional notes: an idea, constraints, a share of the week to spend]"
 user-invocable: true
 disable-model-invocation: true
+# The incident log's net (section 4): one script, three events, active only in a session that
+# ran this skill. Claude Code sets CLAUDE_PLUGIN_ROOT to this skill's folder for these commands.
+hooks:
+  PostToolUse:
+    - matcher: "Bash|PowerShell|Write|Edit"
+      hooks:
+        - type: command
+          command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/incident-hook.mjs"'
+  UserPromptSubmit:
+    - hooks:
+        - type: command
+          command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/incident-hook.mjs"'
+  Stop:
+    - hooks:
+        - type: command
+          command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/incident-hook.mjs"'
 ---
 
 # End of week challenge
@@ -143,7 +159,8 @@ answers opened up that you cannot settle from sensible defaults.
   `https://<owner>.github.io/<repository>/<slug>/` (read the owner and name from
   `git remote get-url origin`), as a static site that works from a subfolder.
 - Leave the other challenges' folders alone. The shared files you do touch are few:
-  `challenges.json`, `THIRD-PARTY-NOTICES.md`, the ledger, and the root `README.md` only through
+  `challenges.json`, `THIRD-PARTY-NOTICES.md`, the ledger, the incident log (through
+  `tools/incident.mjs`, section 4), and the root `README.md` only through
   `node tools/build-readme.mjs`, which rewrites its links line, featured clip and gallery from the manifest.
   Write nothing about your build into the root README by hand: what it is made of, what you
   verified and what it cost belong in your own README.
@@ -163,6 +180,34 @@ answers opened up that you cannot settle from sensible defaults.
 - Use the git identity already configured for the repository and do not change it. If none is
   set (`git config user.email` is empty), stop and say so.
 - Never amend, rebase or force-push a pushed commit.
+
+### When something goes wrong with the run
+
+Something that goes wrong with the run itself, not with the build, is an incident: a hook that
+misfired, a second session that started, work that had to be stopped or redone, a tool or a
+gate member that failed for no fault of your change, a process an agent left running. **Write
+it down when it happens**, from the repository root:
+
+```
+node tools/incident.mjs add --build <slug> "<what happened, when, what it cost>"
+```
+
+It goes in `docs/changes/INCIDENTS.md` (GOVERNANCE.md rule 12), and you commit that file with
+your next unit. A note in a scratchpad or a memory file, or "I will put this in the closeout",
+does not count: the run is long, the conversation is compacted, and the closeout is written
+from what is in front of you then. Ergosphere's misfired fallback was recorded only in a
+temporary folder, and its closeout left it out.
+
+- Only you write the log. A subagent puts an incident in its report, and every subagent brief
+  says so; you add it when the report arrives.
+- A defect in the build is not an incident: it goes to the plan that owns the code.
+- Before the release each row is told where the operator will read it (section 6) and marked:
+  `node tools/incident.mjs report <id> "<where>"`, or `fix <id> "<the change>"`, or
+  `dismiss <id> "<why>"`. **The gate fails while a row is open.**
+- This skill's hooks watch for the usual slips (a note about something to report, written to a
+  temporary folder; a message that reports a problem with the run; a reply that promises to
+  report something later) and point you here. They stop working after `/clear` or `/resume`,
+  and they catch wordings, not meaning: do not wait for them.
 
 ## 5. How you work
 
@@ -266,7 +311,9 @@ release reserve, or the reset is near, or you have stopped early for a reason yo
 the closeout (section 5, "Use the whole allowance").
 
 When it is finished, follow "Releasing" in `docs/CHALLENGES.md`: README ending with its build
-cost (below), third-party notices,
+cost (below) and telling each incident of the run in a sentence or two where it says how the
+build was made (then mark each one, section 4: `node tools/incident.mjs list --open` shows what
+is left), third-party notices,
 manifest entry with a card image, a one-sentence `caption` saying what a visitor can do,
 the README's lead GIF as its `clip` (a 16:9 crop of it if it is another shape; see the `clip`
 row in `docs/CHALLENGES.md`), and `madeBy`, the model that made the build:
@@ -316,11 +363,8 @@ Two cases where you hold the push and ask instead:
 End with a short report: what you built and why you chose it, the live URL, what you verified
 and how, what is unfinished or uncertain, the usage figures at start and finish, the allowance and
 how much of it the run used (and, if it stopped early, why), any model that reached its own
-limit and when, anything that went wrong with the run itself rather than the build (a hook
-that misfired, a second session that started, work that had to be stopped) and what it cost,
-and the build cost's headline figures. Write each such incident down when it happens where
-it will last to the closeout (a memory note for the run, or a plan's decision log), not only
-in a temporary scratchpad: that was the only record of Ergosphere's misfired fallback, and its
-closeout left it out. If the
+limit and when, every incident of the run from `docs/changes/INCIDENTS.md` (section 4: what
+went wrong with the run itself, what it cost, and whether it is fixed or still the operator's
+to look at), and the build cost's headline figures. If the
 operator keeps a memory note for this series, update it with the new build's name, tag and
 date.
