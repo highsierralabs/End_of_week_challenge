@@ -12,7 +12,7 @@ export type XY = readonly [number, number];
 export const INK = {
   text: '#f3e6cc',
   muted: 'rgba(243, 230, 204, 0.74)',
-  faint: 'rgba(243, 230, 204, 0.5)',
+  faint: 'rgba(243, 230, 204, 0.66)', // lettering too (the dome's scale, the second row of ticks): 4.5:1 on the panel
   grid: 'rgba(243, 230, 204, 0.09)',
   minor: 'rgba(243, 230, 204, 0.03)',
   axis: 'rgba(243, 230, 204, 0.32)',

@@ -9,7 +9,7 @@
   --glass: rgba(21, 16, 29, 0.84);
   --ivory: #f3e6cc;
   --muted: rgba(243, 230, 204, 0.74);
-  --faint: rgba(243, 230, 204, 0.5);
+  --faint: rgba(243, 230, 204, 0.64);
   --brass: #d9a45b;
   --line: rgba(217, 164, 91, 0.24);
   --line-strong: rgba(217, 164, 91, 0.55);
@@ -399,8 +399,9 @@ ul.history cite { display: block; margin-top: 4px; font-style: normal; font-size
 
 /* ---------- footer ---------- */
 
-footer.foot { width: min(1080px, calc(100% - 32px)); margin: 0 auto; padding: 8px 0 40px; font-size: 0.86rem; color: var(--muted); }
-footer.foot p { max-width: none; }
+/* on a panel of its own: at the foot of the window the page behind is the ember end of the dusk, too light for brass links (1.9:1) */
+footer.foot { width: min(1080px, calc(100% - 32px)); margin: 0 auto 40px; padding: 12px 18px; font-size: 0.86rem; color: var(--muted); background: var(--glass); border: 1px solid var(--line); border-radius: 12px; }
+footer.foot p { max-width: none; margin: 0; }
 
 noscript .panel { border-color: var(--warn); }
 

@@ -36,9 +36,9 @@ describe('the big panels', () => {
 describe('what QA3 asked the style sheet for', () => {
   const tour = readFileSync(new URL('../../src/tour/tour.css', import.meta.url), 'utf8');
 
-  it('gives the tour\'s dots a hit area of 24 px around the 8 px dot', () => {
-    expect(/\.tour-dots button, \.tour-dots i\s*\{[^}]*width:\s*8px;[^}]*height:\s*8px/.test(tour)).toBe(true);
-    expect(/\.tour-dots button::after\s*\{[^}]*inset:\s*-8px\s*;/.test(tour)).toBe(true);
+  it("gives the tour's stops a 24 px target (WCAG 2.2) with the 8 px dot drawn inside it", () => {
+    expect(/\.tour-dots button\s*\{[^}]*width:\s*24px;[^}]*height:\s*24px/.test(tour)).toBe(true);
+    expect(/\.tour-dots button::before\s*\{[^}]*width:\s*8px;[^}]*height:\s*8px/.test(tour)).toBe(true);
   });
 
   it('cues that the right panel scrolls: a glow at the foot that stays while there is more below', () => {

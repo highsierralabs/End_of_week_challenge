@@ -30,6 +30,9 @@
       #boot .bar::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: linear-gradient(90deg, transparent, #f0c27a, transparent); animation: boot-slide 1.5s ease-in-out infinite; }
       @keyframes boot-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
       @media (prefers-reduced-motion: reduce) { #boot { transition: none; } #boot .bar::after { animation: none; width: 100%; opacity: 0.45; } }
+      /* the plain page for a browser without WebGL 2 is built by src/app/fallback.ts; its small "details" line is a little under
+         4.5:1 on the dusk, so it is set a little stronger here (this rule is the more specific one) */
+      body .nogl .detail { color: rgba(243, 230, 204, 0.85); }
       .app-toast {
         position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 30; max-width: min(92vw, 440px);
         padding: 9px 16px; border: 1px solid rgba(217, 164, 91, 0.55); border-radius: 12px; cursor: pointer;
@@ -44,7 +47,8 @@
     </style>
   </head>
   <body>
-    <canvas id="stage" aria-label="3D view of the site"></canvas>
+    <!-- a landmark of its own, so that no page content stands outside one (the screens' own regions are in #ui) -->
+    <div role="region" aria-label="3D scene"><canvas id="stage" aria-label="3D view of the site"></canvas></div>
     <div id="ui"></div>
     <div id="boot" role="status" aria-busy="true">
       <span>A game of looking through stone</span>

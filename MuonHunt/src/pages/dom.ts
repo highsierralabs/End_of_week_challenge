@@ -162,6 +162,8 @@ export function figure(options: {
   data?: HTMLElement;
 }): HTMLElement {
   const caption = Array.isArray(options.caption) ? options.caption : [options.caption];
+  // each table's region is named for its chart: several regions called alike are no use to a screen reader's list
+  options.data?.querySelector('.scroll')?.setAttribute('aria-label', `The numbers behind: ${options.title}`);
   return h('figure', { class: 'chart', id: options.id },
     h('h3', { class: 'chart-title', id: `${options.id}-title` }, options.title),
     options.legend,

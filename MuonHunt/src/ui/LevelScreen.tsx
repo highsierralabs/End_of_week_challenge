@@ -7,6 +7,7 @@ import { isChallengeLevel } from '../challenge';
 import { ClaimBar } from './ClaimBar';
 import { CountDock } from './CountDock';
 import { Briefing, BriefingCard, Goal, Hints } from './FieldBook';
+import { focusables } from './focus';
 import { guideState, nextStep } from './guide';
 import { Picture3D, RadiographPanel } from './Instruments';
 import { LabEditor } from './LabEditor';
@@ -109,6 +110,22 @@ function Heading({ store, level, site }: { store: GameStore; level: LevelDef; si
   );
 }
 
+/** Two buttons that show only while they have the keyboard: before the field book's many controls, a way
+ *  to jump to the radiograph or to the answer. (Buttons, not links to #ids: the address belongs to the router.) */
+function SkipButtons(): JSX.Element {
+  const go = (selector: string) => (): void => {
+    const target = document.querySelector<HTMLElement>(selector);
+    const first = target ? focusables(target)[0] : undefined;
+    (first ?? target)?.focus?.({ preventScroll: true });
+  };
+  return (
+    <div class="skip-links">
+      <button type="button" class="btn" onClick={go('#instruments')}>Jump to the radiograph</button>
+      <button type="button" class="btn" onClick={go('#answer')}>Jump to your answer</button>
+    </div>
+  );
+}
+
 function Desktop({ store, onHow, onExpand }: ScreenProps): JSX.Element | null {
   const level = store.level.value;
   const site = store.site.value;
@@ -122,8 +139,9 @@ function Desktop({ store, onHow, onExpand }: ScreenProps): JSX.Element | null {
   }, [placed]);
   if (!level || !site) return null;
   return (
-    <div class="level-screen">
-      <aside class="panel side left" data-inset="left" aria-label="Field book">
+    <main class="level-screen">
+      <SkipButtons />
+      <section class="panel side left" data-inset="left" aria-label="Field book">
         <header class="panel-top">
           <BackButton store={store} />
           <span class="grow" />
@@ -149,27 +167,27 @@ function Desktop({ store, onHow, onExpand }: ScreenProps): JSX.Element | null {
           </>
         )}
         <CountDock key={level.id} store={store} />
-      </aside>
+      </section>
 
       <div class="top-center">
         <div class="guide-wrap" data-inset="top"><Guide store={store} compact={false} /></div>
       </div>
 
-      <aside class="panel side right" data-inset="right" aria-label="Instruments">
+      <section class="panel side right" data-inset="right" aria-label="Instruments" id="instruments">
         <div class="panel-scroll grow">
           <RadiographPanel store={store} onExpand={onExpand} />
         </div>
         <div class="panel-foot">
           <Section title="3D picture"><Picture3D store={store} /></Section>
         </div>
-      </aside>
+      </section>
 
-      <div class="bottom-center">
+      <div class="bottom-center" id="answer">
         <div class="bottom-card" data-inset="bottom">
           <Verdict store={store} />
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -202,7 +220,7 @@ function Phone({ store, onHow, onExpand, sideways }: ScreenProps & { sideways: b
   ];
   const pick = (next: Tab): void => setSheet({ ...current, tab: next, open: true });
   return (
-    <div class="level-screen">
+    <main class="level-screen">
       <header class="phone-top" data-inset="top">
         <div class="phone-bar">
           <IconButton icon="back" label={toTitle ? 'Title' : 'Expeditions'}
@@ -217,8 +235,8 @@ function Phone({ store, onHow, onExpand, sideways }: ScreenProps & { sideways: b
         <Guide store={store} compact />
       </header>
 
-      <div class={`sheet panel ${shown ? 'is-result' : open ? `is-open tab-${tab}` : 'is-closed'}`}
-        data-inset={sideways && open ? 'right' : 'bottom'}>
+      <section class={`sheet panel ${shown ? 'is-result' : open ? `is-open tab-${tab}` : 'is-closed'}`}
+        data-inset={sideways && open ? 'right' : 'bottom'} aria-label="Your tools">
         {shown ? (
           <div class="sheet-body">
             <ResultGate store={store} result={result ?? shown} instant={result === null} />
@@ -278,8 +296,8 @@ function Phone({ store, onHow, onExpand, sideways }: ScreenProps & { sideways: b
             )}
           </>
         )}
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
 

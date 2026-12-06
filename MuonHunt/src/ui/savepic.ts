@@ -170,6 +170,9 @@ export function renderPicture(ctx: Ctx, spec: PictureSpec): void {
   ctx.restore();
 }
 
+/** How long a saved picture's address stays valid (ms): iOS Safari can be slow to read it. */
+export const URL_LIFETIME_MS = 60_000;
+
 /** The parts of the page that saving needs; tests give their own. */
 export interface SaveEnv {
   createCanvas(width: number, height: number): HTMLCanvasElement;
@@ -193,8 +196,16 @@ export const pageEnv: SaveEnv = {
     document.body.appendChild(link);
     link.click();
     link.remove();
-    // the browser has the data once the click is handled
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    // The browser reads the data some time after the click. Desktop browsers are quick, but iOS Safari opens the
+    // picture in its own viewer or sheet and can take far longer than two seconds: the address is let go after a
+    // minute, or when the page is left, whichever comes first.
+    const release = (): void => {
+      clearTimeout(timer);
+      globalThis.removeEventListener?.('pagehide', release);
+      URL.revokeObjectURL(url);
+    };
+    const timer = setTimeout(release, URL_LIFETIME_MS);
+    globalThis.addEventListener?.('pagehide', release);
   },
 };
 

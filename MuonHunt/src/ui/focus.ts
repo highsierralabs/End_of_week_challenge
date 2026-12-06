@@ -1,6 +1,6 @@
 // Keyboard focus: a trap for dialogs, and a way to move focus to a screen's heading.
 import type { RefObject } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 
 const FOCUSABLE = [
   'a[href]', 'button:not([disabled])', 'input:not([disabled]):not([type="hidden"])', 'select:not([disabled])',
@@ -78,3 +78,36 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, options: TrapOp
 export function focusHeading(root: ParentNode | null): void {
   root?.querySelector<HTMLElement>('h1[tabindex="-1"]')?.focus?.({ preventScroll: true });
 }
+
+/** Select all the text of a field. `select()` alone does nothing on iOS Safari when the field is read-only;
+ *  a selection range does the job there, so both are asked for (and a browser that cannot select at all
+ *  leaves the text to be selected by hand). */
+export function selectText(input: HTMLInputElement | null | undefined): void {
+  if (!input) return;
+  try {
+    input.select();
+    input.setSelectionRange?.(0, input.value.length);
+  } catch {
+    // a field that cannot be selected: the visitor can still press and hold on the text
+  }
+}
+
+/** Does the box scroll (its content is taller than it is)? A box that scrolls and holds nothing a Tab can reach
+ *  must be a Tab stop itself, or a keyboard visitor cannot read what is below the fold. Kept up to date as the box
+ *  or its content changes size. */
+export function useScrolls(ref: RefObject<HTMLElement | null>): boolean {
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const measure = (): void => setScrolls(box.scrollHeight > box.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    if (box.firstElementChild) observer.observe(box.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
+  return scrolls;
+}
+

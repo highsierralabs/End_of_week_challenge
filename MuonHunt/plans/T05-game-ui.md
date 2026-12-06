@@ -252,3 +252,158 @@ regression test, checked in a real build copy at 1920 x 1080 and 390 x 844 (`sho
 - **Audio.** A wind that is stopped while the clock is not running (muted, or the browser kept the context asleep) is cut at once and
   its nodes let go (a fade would never end and the wind came back, audible, when it woke); a wind fading out when the sound is
   muted is cut then; dispose cuts at once. `settled()` says when a gesture has done its work.
+
+## Resume (2026-12-06): a run survives a reload, Back and Forward, a restored tab, the Android back button
+Files: `src/game/resume.ts` (new: the record, its checks, the one storage slot, the coalesced writer), edits in `src/game/store.ts`
+(`createStore(deps: StoreOptions)`, `MuonStore.fromAddress`), `tests/game/resume.test.ts` (93 tests). Outside this plan, logged in T07:
+`src/app/router.ts` (one wrapper) and `src/app/boot.ts` (one line). `src/game/save.ts` is untouched: the progress (stars) in
+`localStorage` is not changed in any way; the run is a separate thing, in `sessionStorage`.
+- **What is saved.** Only inputs, in one `sessionStorage` slot (`muon-hunt:run`), for the screen the visitor is on (a campaign level,
+  today's hunt, a challenge, or the lab; the slot's `key` is `level:<id>`, `daily:<id>`, `challenge:<id>` or `lab:<site>`, so one is never
+  taken for another): `{ v: 1, key, placements (id, padId, position, azimuthDeg, tiltDeg, size, since), days, barometer, hints, spent,
+  claim }`, and for the lab also `lab: { secrets, weather, revealed }` (the visitor's own hidden things are an input; a level's are
+  not saved, the level supplies them). No counts, no pictures, no peaks. About a kilobyte.
+- **`since` is an addition to the brief's list, and is needed.** The engine draws a telescope's muons from the RUN's day number
+  (`createRng(hashSeed(station.seed, day))`, and the weather record is indexed by it too), so counts depend on the day a telescope was
+  put down, not only on its place and the days counted. A telescope put down on day 3 and rebuilt from day 0 would count other
+  muons (`tests/game/resume.test.ts` shows the two differ). The store therefore tracks, for each telescope the engine holds, the day it
+  began counting (`startedAt`, by `placementKey`; every telescope is back to day 0 after Clear the counts), and the record carries it.
+- **Written** a moment after any change (at most one write per 300 ms, however often the counts report: `createCoalescer`, so a long
+  run is saved every 300 ms too), only when the engine is between changes, at once when the page is hidden or goes away (`pagehide`,
+  `visibilitychange`) and when the visitor leaves for the campaign or the title. Every storage call is in a `try`; a missing, null or
+  throwing storage leaves the game as it was.
+- **Rebuilt** (`replay` in the store) on a start that answers an ADDRESS: configure the engine as for any start, put down the
+  telescopes of day 0, `expose` in steps (every day a time-machine picture is kept for, `keepsDay`, and every day a telescope was put
+  down), recording each step in the timeline with the telescopes the engine counted with (as the live run does), so the time machine
+  has the days it would have had. No animation (no duration), nothing in `running`. Real engine, worker, level 3, two telescopes,
+  100 days: 121 ms, to the muon the same counts (`shots/rs/check.mjs`). The screen shows the run at once (telescopes, hints,
+  barometer, marker, detector-days); the counts arrive behind it, `busy` meanwhile; then the note "Picked up where you left off: 2
+  telescopes, 6 days." (the store's toast, non-blocking, five seconds). If the engine fails, or comes back on another day (it was
+  swapped for the same-thread one), the level starts again from nothing, with "Your earlier counts could not be rebuilt, so this hunt
+  starts again.", and the record is dropped.
+- **Honest accounting.** `spent` is the store's own tally and resumes from the saved value; a record that claims less than the
+  telescopes standing must have counted (`sum of days - since`) is raised to it. A reload gives no days back (removed telescopes and
+  cleared counts stay spent) and no days free (it does not recount anything as new). Nothing about stars or progress is saved here.
+- **Checked on read** (`parseRun`; anything wrong and the whole record is ignored, never mended): version, key equal to this screen's,
+  telescope count within the level's limit (and 8), letters A to H once each, pads that exist, are offered by the level and are used
+  once, a pad's own position, azimuth in 0..360 and tilt in 0..90, sizes the level allows, a free position only in the lab and inside
+  its bounds, `since` a whole day within the days, days a whole number 0..400, spent a whole number 0..100000, hints within the
+  level's, the barometer the level's own unless it can be switched, a marker inside the analysis box with a radius in the marker's
+  range (and none on a choose-one level), the lab's hidden things as the lab editor makes them (boxes and spheres of three numbers, at
+  most six). Text over 24 KB, not JSON, or not an object is ignored.
+- **Cleared** on a finished result (a level's record goes with the dig; the lab stays open for more tries, so its inputs stay and the
+  result is never saved), on Try again, when the visitor starts another screen, and when a run passes 400 days (too long to rebuild
+  in a moment; an older, cheaper record must not come back in its place). **Kept** when the visitor goes to the campaign or the title,
+  so Forward and a reload there bring it back.
+  **Clear the counts does not clear the record** (the brief says it should): it rewrites it with day 0 and the same spent, and the
+  telescopes in place. Clearing the whole record there would let a reload reset the detector-days spent after Clear the counts, which is
+  the one thing the brief says a reload must not do; the store itself does not reset them on Clear the counts either.
+- **Only an address resumes.** `startLevel`, `startDaily`, `openLab`, `openShareLink` and `openChallenge` resume a saved run only when
+  called inside `store.fromAddress(...)`, which the router wraps around what it does for an address (the page's own address on load, a
+  pop: Back, Forward, the Android back button, a restored tab). A click on a level in the campaign, Try again, Next and the guided
+  tour start fresh, as they always did. The brief put the resume in the start actions themselves; that was not done because the tour
+  calls `startLevel` and expects "a fresh level 1, with nothing placed, counted, marked or opened" when it ends (T10), and a resuming
+  `startLevel` would hand it the run it had itself just made. A visitor who clicks the same level in the campaign after Back therefore
+  starts it over, as before, and that start drops the saved run.
+- **The lab.** A saved lab run is taken over the page's own empty lab whole (secrets, weather, whether they are shown). Over a share
+  link with hidden things of its own it is taken only when they are the same (and then its telescopes win over the link's); otherwise
+  the link wins and the record is dropped.
+- **Known, not fixed.** (1) The guided tour's own telescopes and counts are saved like any run (the store cannot tell the tour from a
+  visitor), so a Forward to level 1 after skipping the tour brings back what the tour had counted; ending the tour starts level 1 fresh
+  and drops it. (2) After a barometer switch, the time machine of the rebuilt run holds pictures of the days before it, which the live run
+  had dropped (the rebuilt ones use the setting the run ends with). (3) A telescope the visitor has put down but the engine
+  has not yet acknowledged is saved with the day the store last knew (at most a few days early, in the middle of a stopped run).
+- **Tests.** Mutation-checked: no `since` (3 fail), spent not restored (13), resume on every start (3), record kept after the dig
+  (2), no day check on the rebuild (1), no flush on leaving (1), no "restoring" guard (1), `since` not zeroed by Clear the counts (1).
+  Browser, my own build copy (`shots/rs/check.mjs`, port 5308, GPU Chromium): level 3, two telescopes, six days, a hint; reload;
+  Back and Forward: the same telescopes, 889,727 muons and every count the same, 12 detector-days, one more day costs 2, the time
+  machine has days 1 to 6, the note is on the page; a click on the level starts fresh; a dig empties the slot; a second tab starts
+  fresh; no console messages.
+
+## Accessibility (2026-12-06)
+Requested by the orchestrator: audit every screen automatically, fix what is real, keep the check repeatable. Checked in a build copy
+(`npx vite build --outDir shots/ax/dist --emptyOutDir`), in GPU Chromium, at 1920 x 1080, 1366 x 768 and 390 x 844 by touch.
+
+**The check: `node scripts/axe.mjs`** (after `npm run build`; `--dir`, `--port`, `--only title,lab,...`, `--viewports`, `--no-contrast`, `--no-keys`,
+`--json`, `--shots`). It runs axe-core 4.14.1 (tags wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa, best-practice; the dev dependency, injected from
+`node_modules`, never shipped) on every state a visitor reaches: the title and its site list, How it works, the campaign (both chapters, then with
+stars), level 1 empty, with a hint, placed, aimed, counting, counted (radiograph and time machine), the readout, the overall note, the 3D picture
+and its controls, the marker, the "nothing there" question, a wrong dig (stone opening, card, stone open), the large radiographs, a right dig, a
+question level, two telescopes, a level with sizes, the barometer level and its live meter, the daily hunt, the tour (preparing, a card, the
+radiograph stop, the last stop), the lab (empty, hidden note, editor, share link, challenge maker, challenge link, telescopes), a friend's
+challenge (open, missed), the page with no WebGL 2, `validation.html` and `sky.html` (with every `details` table open). Then, because axe
+cannot see through the 3D canvas or read the canvases of the charts, it measures contrast itself: the page's text is made transparent, the page is
+screenshotted, and each line of text is compared with the worst pixel behind it (4.5:1, 3:1 for large text; text of disabled controls and of a
+screen under a dialog is exempt); the charts' lettering is measured by noting every fill style used for `fillText`. And the checks axe has no rule
+for: Tab through every screen (each control named, on the screen, no trap, a focus ring of 3:1 or more measured from pixels, with the ring off, on
+and on again), Escape on every dialog and on the marker, focus back to the opener, the page title per screen, `lang`, `prefers-reduced-motion`
+(nothing animating, the card at once, the tour manual), `prefers-contrast: more` (solid panels, 7:1 text) and forced colors (a chosen button looks
+chosen), and a window zoomed to 200% (1280 x 800 is 640 x 400 at twice the density: no sideways scroll, nothing cut off). It prints one line per run,
+each distinct violation once, the contrast numbers, and `axe: PASS` only when there is no serious or critical violation, every measured line of text
+is at its ratio and every other check is ok (moderate and minor ones are listed and fail nothing; there are none left).
+
+**Result, nodes in violation before then after (all three sizes added up):** 766 nodes in 157 runs (0 critical, 32 serious, 734 moderate), then 0 in 155 runs. By screen, the three sizes added up: title 3,
+site list 3, How it works 4 (1 serious), campaign 3 (both chapters, and with stars), level 1 empty or with a hint 12, placed 18 to 20, counting
+and counted 25, readout 23, 3D picture 26 to 28, claim 12, the marker 42, the wrong card 7, stone open 9, large radiographs 3, a right card
+7, question level 15, two telescopes 13 to 27, the barometer level 29 and its live meter 43, the daily hunt 12, the tour 3 for "preparing"
+and 13 on each of its three stops (10 serious each), the lab 12 to 30, a friend's challenge 11 and 7, the page with no WebGL 2 3, the
+validation page 0, the sky tables 3: each now 0.
+Before, by rule: `region` 691 places (moderate), `target-size` 30 (serious: the tour's dots at 1366 and 1920), `landmark-unique` 17 and
+`landmark-no-duplicate-banner` 14 (moderate), `heading-order` 12 (moderate), `scrollable-region-focusable` 1 (serious: How it works on a
+phone) and `color-contrast` 1 (serious: axe reading the author's colors under forced colors, which it does not model: forced colors are
+screenshotted and no longer run through axe). After: 0 critical, 0 serious, 0 moderate, 0 minor over 155 runs and 118 other checks.
+
+**What was wrong and what was done** (each fix measured by the check):
+- *Landmarks.* The 3D canvas, the guide, the claim bar and the sheet stood outside any landmark (`region`, 92 distinct places), the phone's header made
+  two banners, and the field book and instruments were `aside`s. A level and the lab are one `main` now holding two labelled `section`s (Field
+  book, Instruments; on a phone, Your tools); `index.html` wraps the canvas in a labelled region; the tables behind the charts are each named for
+  their chart (`pages/dom.ts`, `figure`).
+- *Contrast over the scene.* Panels, claim bar, result card and dialogs are 0.90 to 0.97 opaque: over a pure white scene behind them, ivory text
+  is 11.7 to 14.2:1, muted ivory 6.8 to 7.8:1 and brass 6.5 to 7.9:1 (the tour card, at 0.90, is the weakest), so no camera can cost them
+  4.5:1. What is not on a panel is the
+  title: the wordmark was 1.8:1 and the lede 4.3:1 at the brightest frames; the shade behind the column now holds 0.74 where the words end (it was 0.28; a little wider, so
+  it still fades out) and on a phone is 0.88 a quarter of the way down. Measured at three frames a size: body text 5.4:1 (was 2.7 to
+  5.1), the wordmark 5.3 to 6.8:1 (was 2.2 to 4.0; 1.8 in an earlier frame). The pages' footer, whose brass links sat on the
+  ember end of the dusk at 1.9:1, is on a panel. Smaller: `--faint` 0.5 to 0.64 (tour keys, the quiet chip, the pages' implementation tag,
+  the charts' scale lettering 4.2:1 to 6.3), the glow that says "more below" 0.45 to 0.26 (it cost the last line 3.7:1), the sleeping time machine
+  dims only its rail, placeholders 3.3:1 to 7.
+- *Target size (WCAG 2.2, 24 px).* The tour's 11 stop dots were 8 px buttons with a bigger pseudo-element hit area, which no tool counts: each is a
+  24 px button with its dot drawn inside (the row reaches 10 px into the card's padding on the narrowest card). `tests/ui/styles.test.ts`
+  follows.
+- *Keyboard.* The 3D view's inline `outline: none` left no focus ring: a ring of its own, inside a dark band (it was 1.2:1 on sand). The briefing's
+  scroll box lost its ring to the mask of its soft edge. The help dots' ring crossed the row's border. How it works scrolls on a phone and had
+  nothing a keyboard could reach inside it (`scrollable-region-focusable`, serious): the box is a Tab stop while it scrolls (`useScrolls`). Two "Jump
+  to" buttons, shown only while focused, before the field book's 25 or so controls: to the radiograph and to the answer (buttons, not `#` links:
+  the address belongs to the router).
+- *Headings and names.* "Challenge a friend" was an `h3` under the lab's `h1` (`heading-order`): `h2`.
+- *Layout found on the way.* At 1366 px the tour's last stop ran "Play level 1" off the card (296 px for three buttons): they wrap. On a phone the
+  marker's panel scrolled inside the sheet's scroll box and its dig bar never stuck to the foot (a nested scroll box is the nearest one): the sheet is
+  the one box, the bar sticks (`bottom: 0`, it hung 14 px out of sight), the Dig sheet may take 72% of the window so 844 px fits it, and a glow
+  at head and foot says there is more where it does not (360 x 640).
+- *Modes.* `prefers-contrast: more`: solid panels, full-strength text, plain 2 px brass edges, brighter brass and ember (7:1). Forced colors: edges on
+  the panels, chosen and selected buttons filled with Highlight, switches and bars drawn in system colors, the pictures' key swatches kept in color.
+  `prefers-reduced-motion` was already honored (checked). Zoom 200% passes at 1280 x 800.
+- *iOS (the cross-browser agent's notes).* The share and challenge links are selected with `select()` and `setSelectionRange(0, length)`
+  (`selectText`, `focus.ts`) in a read-only field with `spellcheck`, `autocomplete`, `autocapitalize` and `autocorrect` off; a saved picture's
+  address is let go after 60 s or when the page is left (`pagehide`), not after 2 s (`savepic.ts`).
+- *Fourth visitor-QA pass (same unit).* The result card no longer shows "counts say no" beside a right find: a negative score is not a score for a
+  slab or a box, so the card says "Your marker was a ball of radius R m. The real thing is not a ball of that size, so this score does not
+  describe your find." (a wrong find: "The counts fit that ball worse than they fit nothing there."), the number is a tooltip; the readout lists
+  every patch the picture labels; the live region is cleared when the card is gone (Try again); the phone's Dig sheet fits or scrolls (above).
+  `tests/ui/a11y3.test.tsx` (12 tests) covers these, the landmarks, the iOS selection, the picture's address and a plain read of the style sheets.
+
+**Not verified, and why.** No screen reader (NVDA, JAWS, VoiceOver, TalkBack) was run: names, roles, order and live regions are checked by axe and
+by reading the page, not by listening. Safari and Firefox were not used (Chromium only); the iOS fixes follow the known behavior and were not tried
+on a phone. Forced colors and more contrast are Chromium's emulation of them, not Windows' own. The scene is measured at the frames a run meets
+(the title three times a size, a level at its opening view), not at every camera: the bound for panels is arithmetic (above), the title's is
+measured. The numbers on the radiograph canvases (peak labels, degree rings) are drawn on a dark label or the picture itself and are not measured;
+the charts' marks are not part of what their lettering is measured against. 400% zoom, text spacing (1.4.12) and a pointer-gesture alternative
+for dragging the marker in the 3D view (the sliders are the alternative) were not tested.
+
+**Left to others.** `src/app/fallback.ts` sets its "details" line at 0.62 alpha (4.2:1): `index.html` carries a stronger rule for it, and the file
+itself is the app owner's. `package.json` has no `axe` script (not this plan's file): `node scripts/axe.mjs`.
+
+**Last full run (2026-12-06, a fresh build):** `axe: PASS (155 runs, 118 checks, 0 failed)`; 396 screens and 12,550 lines of text measured, worst body text
+4.55:1, worst large text 5.34:1; 0 critical, 0 serious, 0 moderate, 0 minor. (The first full run after the fixes found two false alarms in the
+script's own measuring, a line box one pixel taller than its control and a placeholder scrolled out of its box; both were corrected and the sessions
+they belonged to run again before this one.)

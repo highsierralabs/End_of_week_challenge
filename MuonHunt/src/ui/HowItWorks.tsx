@@ -1,7 +1,7 @@
 // "How it works": three pictures in words, with drawings made here (no assets).
 import type { JSX } from 'preact';
 import { useRef } from 'preact/hooks';
-import { useFocusTrap } from './focus';
+import { useFocusTrap, useScrolls } from './focus';
 import { IconButton } from './widgets';
 
 const SKY = '#1b1d3a';
@@ -108,7 +108,10 @@ const STEPS: { title: string; text: string; art: () => JSX.Element }[] = [
 
 export function HowItWorks({ onClose, onTour }: { onClose: () => void; onTour?: () => void }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   useFocusTrap(box, { initial: '.how-done' });
+  // on a phone the three steps do not fit: the box scrolls, and the keyboard needs a way to scroll it
+  const scrolls = useScrolls(body);
   return (
     <div class="modal-wrap" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div class="modal panel how" role="dialog" aria-modal="true" aria-labelledby="how-title" ref={box}
@@ -117,7 +120,8 @@ export function HowItWorks({ onClose, onTour }: { onClose: () => void; onTour?: 
           <h2 id="how-title">How it works</h2>
           <IconButton icon="close" label="Close" onClick={onClose} />
         </header>
-        <div class="how-body">
+        <div class="how-body" ref={body} tabIndex={scrolls ? 0 : undefined} role={scrolls ? 'region' : undefined}
+          aria-label={scrolls ? 'How it works: the three steps' : undefined}>
         <ol class="how-steps">
           {STEPS.map((step, i) => {
             const Art = step.art;

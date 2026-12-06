@@ -10,7 +10,7 @@
   --glass: rgba(21, 16, 29, 0.93);
   --ivory: #f3e6cc;
   --muted: rgba(243, 230, 204, 0.72);
-  --faint: rgba(243, 230, 204, 0.5);
+  --faint: rgba(243, 230, 204, 0.64);
   --brass: #d9a45b;
   --line: rgba(217, 164, 91, 0.24);
   --line-strong: rgba(217, 164, 91, 0.55);
@@ -784,12 +784,13 @@ html, body {
 .side.right > .panel-scroll {
   padding: 7px 14px 10px;
   /* a glow at the foot when there is more below (and at the head when there is more above): the
-     first two layers cover it where the content has ended */
+     first two layers cover it where the content has ended. Faint enough that a line of text passing
+     through it keeps 4.5:1 (measured: 0.45 cost the last line of the readout its contrast) */
   background:
     linear-gradient(#17111f 30%, rgba(23, 17, 31, 0)) 0 0 / 100% 26px no-repeat local,
     linear-gradient(rgba(23, 17, 31, 0), #17111f 70%) 0 100% / 100% 26px no-repeat local,
-    radial-gradient(farthest-side at 50% 0, rgba(243, 230, 204, 0.45), rgba(243, 230, 204, 0)) 0 0 / 100% 16px no-repeat scroll,
-    radial-gradient(farthest-side at 50% 100%, rgba(243, 230, 204, 0.45), rgba(243, 230, 204, 0)) 0 100% / 100% 16px no-repeat scroll;
+    radial-gradient(farthest-side at 50% 0, rgba(243, 230, 204, 0.26), rgba(243, 230, 204, 0)) 0 0 / 100% 16px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgba(243, 230, 204, 0.26), rgba(243, 230, 204, 0)) 0 100% / 100% 16px no-repeat scroll;
 }
 
 .panel-foot {
@@ -1196,6 +1197,7 @@ html, body {
 .result.is-wrong .result-head h2 { color: #f3d3bd; }
 .result-message { margin-top: 4px !important; font-size: 1.05em; }
 .result-next { margin-top: 6px !important; font-size: 0.92em; color: var(--muted); }
+.result-evidence { margin-top: 8px !important; font-size: 0.9em; color: var(--muted); }
 
 /* the card waits for the stone to open: a small bar with a line that fills as the wait runs out */
 .claim.revealing { position: relative; overflow: hidden; }
@@ -1324,7 +1326,8 @@ html, body {
 .is-compact .time-slider { height: 40px; }
 .is-compact .time-rail { top: 18px; }
 .is-compact .time-thumb { top: 8px; width: 24px; height: 24px; margin-left: -12px; }
-.timemachine.is-busy { opacity: 0.55; }
+/* while counting the slider sleeps: its rail dims, its words stay as readable as ever (4.5:1) */
+.timemachine.is-busy .time-slider, .timemachine.is-busy .slider-value { opacity: 0.55; }
 .timemachine.is-busy .time-slider { cursor: default; }
 .timemachine .slider-name b { color: var(--ivory); }
 .timemachine.is-replay .slider-name b { color: var(--brass); }
@@ -1345,7 +1348,7 @@ html, body {
   border-top: 1px solid var(--line);
 }
 
-.challenge-maker h3 { margin: 0; font-size: 1.02em; }
+.challenge-maker h2 { margin: 0; font-size: 1.1em; }
 
 .text-field { display: flex; flex-direction: column; gap: 4px; }
 
@@ -1383,8 +1386,10 @@ html, body {
   content: '';
   position: absolute;
   inset: 0 auto 0 0;
-  width: min(860px, 62vw);
-  background: linear-gradient(90deg, rgba(14, 10, 22, 0.9) 0%, rgba(18, 12, 28, 0.76) 52%, rgba(18, 12, 28, 0) 100%);
+  width: min(1100px, 76vw);
+  /* the words reach two thirds of the way across at 1920 px: they stand on at least 0.74 of the shade, or the bright sky and
+     the sand behind them cost the lede and the links their 4.5:1 (measured in scripts/axe.mjs against the scene's worst frames) */
+  background: linear-gradient(90deg, rgba(14, 10, 22, 0.92) 0%, rgba(18, 12, 28, 0.86) 40%, rgba(18, 12, 28, 0.74) 67%, rgba(18, 12, 28, 0) 100%);
 }
 
 .title-col {
@@ -1714,7 +1719,7 @@ html, body {
 
 .sheet.is-open { height: 52%; }
 .sheet.is-open.tab-picture { height: 76%; }
-.sheet.is-open.tab-dig { height: auto; max-height: 66%; }
+.sheet.is-open.tab-dig { height: auto; max-height: 72%; }
 .sheet.is-result { max-height: 80%; }
 
 .sheet-tabs {
@@ -1788,6 +1793,10 @@ html, body {
   -webkit-backdrop-filter: none;
 }
 
+/* the sheet is the one box that scrolls: a second scroll box inside it (the marker, the card) would be what the dig bar
+   sticks to, and it would never stick to the foot of the sheet */
+.is-compact .result, .is-compact .claim.marking, .is-compact .claim.choose { max-height: none; overflow: visible; }
+
 .is-compact .claim.idle { align-items: stretch; flex-direction: column; text-align: center; }
 .is-compact .claim-lead { margin: 0; }
 .is-compact .claim-head { flex-wrap: wrap; }
@@ -1798,7 +1807,8 @@ html, body {
 /* the evidence and the dig button stay in reach while the sliders scroll */
 .is-compact .claim-foot {
   position: sticky;
-  bottom: -14px;
+  /* flush with the foot of the box: a negative offset would hang its last 14 px (the dig button's edge) out of sight */
+  bottom: 0;
   z-index: 2;
   gap: 8px;
   margin: 0 -12px -14px;
@@ -1823,7 +1833,8 @@ html, body {
 .is-compact .title-screen::before {
   inset: 0;
   width: auto;
-  background: linear-gradient(180deg, rgba(14, 10, 22, 0.1) 0%, rgba(16, 11, 26, 0.55) 30%, rgba(16, 11, 26, 0.94) 62%);
+  /* the words start as high as a quarter of the way down (the list of sites is tall): the shade is nearly full by there */
+  background: linear-gradient(180deg, rgba(14, 10, 22, 0.15) 0%, rgba(16, 11, 26, 0.88) 24%, rgba(16, 11, 26, 0.95) 50%);
 }
 
 .is-compact .title-col {
@@ -2094,3 +2105,125 @@ html, body {
 
 /* a long press on the 3D view must not select anything or raise iOS's callout */
 #stage { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+
+/* ======================================================================================
+   Accessibility pass (plan T05, section "Accessibility": scripts/axe.mjs measures all of this)
+   ====================================================================================== */
+
+/* the hint inside an empty field reads as well as the words around it (4.5:1) */
+.app input::placeholder { color: rgba(243, 230, 204, 0.66); opacity: 1; }
+
+/* skip buttons: out of sight until the keyboard is on them, then a button under the guide */
+.skip-links { position: absolute; left: 50%; top: 60px; z-index: 6; display: flex; gap: 8px; transform: translateX(-50%); }
+
+.skip-links button:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-links button:focus { background: #2a1f35; border-color: var(--brass); color: #fff6e4; pointer-events: auto; }
+
+/* the sheet scrolls inside itself when its content is taller than the box: a glow at the head or foot says there is more
+   (the first two layers cover it where the content has ended) */
+.is-compact .sheet-body {
+  background:
+    linear-gradient(#1b1320 30%, rgba(27, 19, 32, 0)) 0 0 / 100% 22px no-repeat local,
+    linear-gradient(rgba(27, 19, 32, 0), #1b1320 70%) 0 100% / 100% 22px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(243, 230, 204, 0.26), rgba(243, 230, 204, 0)) 0 0 / 100% 12px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgba(243, 230, 204, 0.26), rgba(243, 230, 204, 0)) 0 100% / 100% 12px no-repeat scroll;
+}
+
+/* the 3D view is a Tab stop in play mode; the scene gives it an inline "outline: none", so the ring is asked for here */
+#stage:focus-visible {
+  outline: 3px solid #fff3d6 !important;
+  outline-offset: -5px !important;
+  /* the scene behind can be light sand: the ring runs inside a dark band, so it stands out from what is next to it */
+  box-shadow: inset 0 0 0 8px rgba(18, 12, 28, 0.88);
+}
+
+/* a scroll box that takes focus by keyboard: the ring goes inside, where the soft lower edge (a mask) does not clip it */
+.briefing-scroll:focus-visible, .hints ol:focus-visible { outline-offset: -3px; }
+/* the soft lower edge is a mask, which would fade the ring there: while the box has the keyboard it is all there */
+.briefing-scroll:focus-visible { -webkit-mask-image: none; mask-image: none; }
+/* a small round button inside a bordered row: the ring sits close, clear of the row's own border */
+.help-dot:focus-visible { outline-offset: 1px; }
+
+/* ---------- more contrast (prefers-contrast: more): solid panels, full-strength text, plain borders ---------- */
+
+@media (prefers-contrast: more) {
+  :root {
+    --glass: #15101d;
+    --muted: #f3e6cc;
+    --faint: #f3e6cc;
+    --line: rgba(217, 164, 91, 0.85);
+    --line-strong: #d9a45b;
+    --brass: #f3c983;
+    --ember: #f6a878;
+    --well: #0a0710;
+    --raise: rgba(243, 230, 204, 0.1);
+  }
+
+  .panel, .sheet.panel, .claim, .result, .guide, .menu-card, .toast, .modal, .tour-card, .tour-preparing, .tour-radio { background-color: #15101d; }
+  .modal, .sheet.panel, .toast { background-image: none; }
+  .modal-wrap { background: rgba(10, 7, 16, 0.92); }
+  .panel, .claim, .result, .guide, .menu-card, .toast, .modal, .tour-card { border-width: 2px; }
+  .title-screen::before { background: linear-gradient(90deg, rgba(14, 10, 22, 0.97) 0%, rgba(14, 10, 22, 0.95) 70%, rgba(14, 10, 22, 0) 100%); }
+  .is-compact .title-screen::before { background: linear-gradient(180deg, rgba(14, 10, 22, 0.55) 0%, rgba(14, 10, 22, 0.96) 34%, rgba(14, 10, 22, 0.98) 100%); }
+  .btn, .icon-btn:hover, .chip, .choice, .scope-card, .expedition, .segmented, .overall, .text-field input, .share-row input, .select select {
+    border-color: var(--brass);
+  }
+  .app :focus-visible, #stage:focus-visible { outline-width: 3px; }
+  .btn:disabled, .btn[aria-disabled='true'] { opacity: 0.6; }
+}
+
+/* ---------- forced colors (Windows high contrast): the fills are the system's, so what the fills said is said by edges ---------- */
+
+@media (forced-colors: active) {
+  .panel, .claim, .result, .guide, .menu-card, .menu-primary, .toast, .modal, .tour-card, .tour-preparing, .tour-radio, .sheet {
+    border: 1px solid CanvasText;
+  }
+
+  /* chosen, pressed and selected: a filled block in the system's highlight, not a shade of brass */
+  .segmented button[aria-pressed='true'], .scope-tabs button[aria-pressed='true'], .choice[aria-pressed='true'],
+  .tab-row button[aria-selected='true'], .btn.count.is-active, .scope-card.is-selected > .scope-head, .expedition.is-next {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+
+  .app .btn.primary, .app .menu-primary { forced-color-adjust: none; background: ButtonFace; color: ButtonText; border: 2px solid ButtonText; text-shadow: none; }
+
+  /* a switch: the knob and the track are drawn with the system's colors */
+  .switch-track { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
+  .switch-track::after { background: CanvasText; }
+  .switch input:checked + .switch-track { background: Highlight; border-color: Highlight; }
+  .switch input:checked + .switch-track::after { background: HighlightText; }
+
+  /* bars, rails and thumbs */
+  .run-bar i, .budget-bar i, .gauge-bar i, .tour-bar i, .reveal-bar { forced-color-adjust: none; background: Highlight; }
+  .run-bar, .budget-bar, .gauge-bar, .tour-bar, .time-rail { forced-color-adjust: none; background: GrayText; }
+  .time-thumb { forced-color-adjust: none; background: Canvas; border-color: CanvasText; }
+  .guide-dots i.on, .tour-dots .on { forced-color-adjust: none; background: Highlight; }
+  .guide-dots i.done, .tour-dots .done, .tour-dots button, .tour-dots i, .guide-dots i { forced-color-adjust: none; background: GrayText; }
+  .tour-dots .on { background: Highlight; }
+
+  /* what the colors of the pictures mean stays in color, with its ring or slash beside it */
+  .key, .legend-bar, .stars svg, .badge, .medal { forced-color-adjust: none; }
+  .badge { background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; }
+  .medal { border: 1px solid CanvasText; color: CanvasText; background: Canvas; }
+  .star.on { fill: Highlight; stroke: Highlight; filter: none; }
+  .star { stroke: CanvasText; }
+
+  .app :focus-visible:not([tabindex='-1']), #stage:focus-visible { outline: 3px solid Highlight !important; outline-offset: 2px; }
+  .skip-links button:focus { background: ButtonFace; color: ButtonText; border-color: ButtonText; }
+}
+

@@ -266,7 +266,7 @@ export function Readout({ image, placement, cursor, peaks, density, rock, live =
       <div class="readout" aria-live={mode}>
         {peaks.length ? (
           <ul class="peaks">
-            {peaks.slice(0, 2).map((p, i) => (
+            {peaks.map((p, i) => (
               <li key={i} class={p.sign > 0 ? 'is-void' : 'is-dense'}>
                 <i class={`key ${p.sign > 0 ? 'key-void' : 'key-dense'}`} aria-hidden="true" />
                 <span>

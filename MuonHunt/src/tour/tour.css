@@ -154,31 +154,55 @@
   transform: scaleX(0);
 }
 
-.tour-dots { display: flex; align-items: center; justify-content: space-between; list-style: none; gap: 2px; }
+.tour-dots { display: flex; align-items: center; justify-content: space-between; list-style: none; gap: 0; }
 .tour-dots li { display: flex; }
 
-.tour-dots button, .tour-dots i {
+/* the stops: each button is a 24 px square (the smallest target WCAG 2.2 allows), with its 8 px dot drawn inside; on the
+   narrowest card the eleven of them take 264 px, so the row reaches 10 px into the card's padding on each side */
+.tour-dots:not(.is-static) { margin-inline: -10px; }
+
+.tour-dots button {
   display: block;
   position: relative;
-  width: 8px;
-  height: 8px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  background: rgba(243, 230, 204, 0.24);
-  transition: width 0.25s ease, background 0.25s ease;
+  border-radius: 6px;
+  background: none;
 }
 
-/* a bigger target than the dot itself: 24 px square around an 8 px dot */
-.tour-dots button::after { content: ''; position: absolute; inset: -8px; }
-.tour-dots .done { background: rgba(217, 164, 91, 0.62); }
-.tour-dots .on { width: 20px; border-radius: 4px; background: #f3c983; }
-.tour-dots button:hover:not(.on) { background: rgba(243, 230, 204, 0.55); }
+.tour-dots button::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(243, 230, 204, 0.24);
+  transition: width 0.25s ease, left 0.25s ease, background 0.25s ease;
+}
+
+.tour-dots button.done::before { background: rgba(217, 164, 91, 0.62); }
+.tour-dots button.on::before { left: 2px; width: 20px; border-radius: 4px; background: #f3c983; }
+.tour-dots button:hover:not(.on)::before { background: rgba(243, 230, 204, 0.55); }
+
+/* a phone shows the same row as a picture, not as controls */
 .tour-dots.is-static { gap: 6px; justify-content: center; }
+.tour-dots.is-static i { display: block; width: 8px; height: 8px; border-radius: 50%; background: rgba(243, 230, 204, 0.24); transition: width 0.25s ease, background 0.25s ease; }
+.tour-dots.is-static .done { background: rgba(217, 164, 91, 0.62); }
+.tour-dots.is-static .on { width: 20px; border-radius: 4px; background: #f3c983; }
 
 .tour-actions { display: flex; gap: 8px; }
 .tour-actions .btn { flex: 1 1 0; padding-left: 8px; padding-right: 8px; }
 .tour-actions .btn.primary { flex: 1.35 1 0; }
+
+/* the last stop has three buttons. Side by side they need 330 px; the card is 296 px wide on a 1366 px window and "Play level 1" ran
+   off its edge. They may wrap now: the one that leaves takes a row of its own when the others do not leave it room */
+.tour-card.is-last .tour-actions { flex-wrap: wrap; }
+.tour-card.is-last .tour-actions .btn { flex: 1 1 auto; }
+.tour-card.is-last .tour-actions .btn.primary { flex: 1.35 1 auto; }
 .tour-keys { font-size: 0.78em; color: var(--faint); text-align: center; }
 
 .tour-card.is-last { border-color: var(--line-strong); }

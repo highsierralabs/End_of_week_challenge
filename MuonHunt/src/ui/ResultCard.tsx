@@ -69,6 +69,7 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
   // a friend's challenge is played for the answer: no stars, nothing saved
   const challenge = isChallengeLevel(level);
   const sigma = result.claimSigma;
+  const radius = store.claim.value?.radiusM;
   return (
     <div class={`result ${result.correct ? 'is-right' : 'is-wrong'}`} role="group" aria-label="Result">
       <header class="result-head">
@@ -94,10 +95,20 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
             {result.parDetectorDays > 0 ? <small> / par {int(result.parDetectorDays)}</small> : null}
           </dd>
         </div>
-        {sigma !== null ? (
+        {sigma !== null && sigma >= 0 ? (
           <div><dt>Your evidence</dt><dd>{signed(sigma)}{'σ'}<small> {confidence(sigma).word}</small></dd></div>
         ) : null}
       </dl>
+      {sigma !== null && sigma < 0 ? (
+        // the score is for the exact ball that was marked; what is hidden is often a slab or a box, which a
+        // ball of that size fits worse than an empty spot. "Counts say no" beside a right answer would be false.
+        <p class="result-evidence" title={`The score of the exact ball you marked: ${signed(sigma)}σ`}>
+          Your marker was a ball{radius !== undefined ? ` of radius ${meters(radius)}` : ''}.{' '}
+          {result.correct
+            ? 'The real thing is not a ball of that size, so this score does not describe your find.'
+            : 'The counts fit that ball worse than they fit nothing there.'}
+        </p>
+      ) : null}
       {!isLab && level.lesson ? (
         <div class="lesson">
           <span class="goal-tag">What this shows</span>

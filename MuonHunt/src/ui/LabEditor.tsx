@@ -6,6 +6,7 @@ import type { Body, GameStore, SiteDef, Vec3 } from '../contracts';
 import { denseMaterial, halfSizeRange, LAB_MAX_SECRETS } from '../game/lab';
 import type { MuonStore } from '../game/store';
 import { eastOf, height, meters, northOf, plural } from './format';
+import { selectText } from './focus';
 import { bodyName } from './names';
 import { Icon, Segmented, Slider, Switch } from './widgets';
 
@@ -101,11 +102,11 @@ function LinkBox({ link, label, note }: { link: string; label: string; note: str
   // the link appears selected, ready to copy
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
-    input.current?.select();
+    selectText(input.current);
   }, [link]);
 
   const copyLink = (): void => {
-    input.current?.select();
+    selectText(input.current);
     const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
     if (!clipboard?.writeText) {
       setCopy('manual');
@@ -117,7 +118,9 @@ function LinkBox({ link, label, note }: { link: string; label: string; note: str
   return (
     <>
       <div class="share-row">
-        <input type="text" readOnly value={link} aria-label={label} ref={input} onFocus={(e) => e.currentTarget.select()} />
+        {/* read-only and selectable: no keyboard comes up on a phone, and iOS needs a range (selectText), not select() alone */}
+        <input type="text" readOnly value={link} aria-label={label} ref={input} spellcheck={false} autoComplete="off"
+          autoCapitalize="off" autocorrect="off" onFocus={(e) => selectText(e.currentTarget)} />
         <button type="button" class="btn small" onClick={copyLink}>
           {copy === 'copied' ? 'Copied' : 'Copy'}
         </button>
@@ -172,7 +175,7 @@ function ChallengeMaker({ store, site }: { store: GameStore; site: SiteDef }): J
 
   return (
     <section class="challenge-maker" aria-labelledby={headingId}>
-      <h3 id={headingId}>Challenge a friend</h3>
+      <h2 id={headingId}>Challenge a friend</h2>
       <p class="note">
         Name the puzzle and send the link. Your friend plays it on this site with up to {MAX_CHALLENGE_BODIES + 1} telescopes, and
         finds the first thing you hid.

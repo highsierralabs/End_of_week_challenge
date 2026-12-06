@@ -75,6 +75,8 @@ export function Announcer({ store }: { store: GameStore }): JSX.Element {
         memory.resultSaid = result;
         say = `Result: ${result.correct ? 'right' : 'not this time'}. ${result.message}`;
       } else if (!result) {
+        // the card is gone (Try again, or put away): its sentence must not stay in the page
+        if (memory.resultSaid !== null) setText('');
         memory.resultSaid = null;
       }
 
