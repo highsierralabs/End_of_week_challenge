@@ -1,4 +1,4 @@
-// The test block: a made-up limestone block to practise on, with a trench under it.
+// The test block: a made-up limestone block to practice on, with a trench under it.
 // 40 m wide (east to west), 30 m high, 40 m deep (north to south).
 import type { SiteDef } from '../contracts';
 import { box } from './shapes';
@@ -6,7 +6,7 @@ import { box } from './shapes';
 export const BLOCK: SiteDef = {
   id: 'block',
   name: 'The test block',
-  blurb: 'A solid limestone block, 40 m wide and 30 m high, built to practise on. A trench runs under it.',
+  blurb: 'A solid limestone block, 40 m wide and 30 m high, built to practice on. A trench runs under it.',
   // the elevation of the Nevada station whose pressure record the game replays
   altitudeM: 1539,
   known: [

@@ -160,7 +160,7 @@ const rumor: LevelDef = {
   briefing: [
     'An old mine in the hills of northern Nevada, 1700 m above sea level. A prospector swears there is a second chamber hidden in the rock above the tunnel, a little way in from the portal.',
     'He may be right and he may be wrong. "Nothing there" is a real result, and a survey has to be able to give it.',
-    'Air has weight, and muons have to cross it. When the air pressure is high, a few fewer muons arrive; when it is low, a few more. This level replays a real record of daily pressure from a station in Nevada. Near the portal there is little rock, so the effect is easy to see.',
+    'Air has weight, and muons have to cross it. When the air pressure is high, a few fewer muons arrive; when it is low, a few more. This level replays a real record of daily air pressure from the RHACO citizen observatory in northern Nevada. Near the portal there is little rock, so the effect is easy to see.',
     'The barometer correction, which allows for the pressure in what is expected, starts switched off. Watch what happens when you switch it on.',
   ],
   goal: 'Is there a hidden chamber? Say so, either way.',
