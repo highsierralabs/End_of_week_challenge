@@ -6,10 +6,41 @@
     <meta name="theme-color" content="#171a36" />
     <title>Muon Hunt</title>
     <meta name="description" content="Find hidden chambers with cosmic-ray muons: a muography game and laboratory in your browser." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171a36'/%3E%3Cpath d='M5 27V19a11 11 0 0122 0v8z' fill='none' stroke='%23d9a45b' stroke-width='2.4'/%3E%3Cpath d='M22 3L12 25' stroke='%2359e0ff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <style>
+      /* First paint, before any script runs: the dusk the scene opens on, and the name. */
+      html, body { margin: 0; height: 100%; background: #171a36; }
+      #boot {
+        position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; gap: 10px; text-align: center;
+        background: radial-gradient(120% 80% at 18% 100%, #e0814a 0%, rgba(224, 129, 74, 0) 55%), linear-gradient(180deg, #171a36 0%, #3b2b55 62%, #4a2b52 100%);
+        color: #f3e6cc; font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        transition: opacity 0.8s ease; pointer-events: none;
+      }
+      #boot.gone { opacity: 0; }
+      /* the name goes first, quickly, so it never shows twice while the real title comes up under it */
+      #boot b, #boot span, #boot small { transition: opacity 0.18s ease; }
+      #boot.gone b, #boot.gone span, #boot.gone small { opacity: 0 !important; animation: none; }
+      #boot b { font: 600 clamp(40px, 9vw, 76px)/1.05 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif; letter-spacing: 0.01em; }
+      #boot span { font-size: 12px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: #d9a45b; }
+      #boot small { opacity: 0; font-size: 14px; color: rgba(243, 230, 204, 0.75); animation: boot-late 0.6s ease 12s forwards; }
+      @keyframes boot-late { to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { #boot { transition: none; } }
+      .app-notice {
+        position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 30; max-width: min(92vw, 520px);
+        padding: 10px 16px; border: 1px solid #e0814a; border-radius: 10px; cursor: pointer;
+        background: rgba(70, 32, 28, 0.97); color: #f3e6cc; font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+      }
+    </style>
   </head>
   <body>
     <canvas id="stage" aria-label="3D view of the site"></canvas>
     <div id="ui"></div>
+    <div id="boot" role="status">
+      <span>A game of looking through stone</span>
+      <b>Muon Hunt</b>
+      <small>This is taking a while. If nothing appears, reload the page.</small>
+      <noscript><small style="opacity:1;animation:none">Muon Hunt needs JavaScript. Turn it on for this page, then reload.</small></noscript>
+    </div>
     <script type="module" src="./src/app/main.ts"></script>
   </body>
 </html>

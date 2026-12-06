@@ -1,0 +1,313 @@
+// The wiring between the store, the scene and the audio.
+//
+// The store is the one truth. Effects copy what it holds into the scene and the sound, and the
+// scene's events go back as store actions. Nothing here keeps game state of its own beyond what
+// the scene was last told (so it knows when a site really has to be rebuilt).
+//
+// Order matters in one place: `setSite` empties the scene (telescopes, sight lines, 3D picture,
+// marker, opened stone), so every time it runs the rest is sent again, in `pushAll`.
+import { effect, signal, untracked, type ReadonlySignal } from '@preact/signals';
+import type { AudioApi, Body, GameStore, Peak, SceneApi, SceneEvent, SiteDef, Sound } from '../contracts';
+
+export interface WireOptions {
+  store: GameStore;
+  scene: SceneApi;
+  audio: AudioApi;
+  /** the site drawn behind the title and the campaign list */
+  titleSite: SiteDef;
+  /** true while the page is hidden: the sound goes quiet (default: never) */
+  hidden?: ReadonlySignal<boolean>;
+  /** run `fn` after `ms`; returns a cancel function (default: setTimeout) */
+  later?: (fn: () => void, ms: number) => () => void;
+}
+
+export interface WireStats {
+  /** how many times the scene was told to build a site */
+  siteBuilds: number;
+  /** reveals started, and how many of them have finished */
+  reveals: number;
+  revealsDone: number;
+  /** muon-hit events turned into ticks */
+  ticks: number;
+  /** every sound asked for with `play`, in order (the last 60) */
+  sounds: Sound[];
+  /** exceptions caught in a wiring effect or handler */
+  errors: number;
+  lastError: string | null;
+}
+
+export interface Wiring {
+  stats(): WireStats;
+  dispose(): void;
+}
+
+/** When, after the stone starts to open, the chime and the stars sound (ms). The sweep takes
+ *  about 1.8 s and the room is open by about 2.1 s (plan T04). */
+export const CHIME_AFTER_MS = 1500;
+export const STARS_AFTER_MS = 2400;
+/** In the lab, how long the hidden bodies must stay unchanged before the scene shows them (ms). */
+export const REVEAL_SETTLE_MS = 350;
+
+const defaultLater = (fn: () => void, ms: number): (() => void) => {
+  const id = setTimeout(fn, ms);
+  return () => clearTimeout(id);
+};
+
+const peakKey = (peaks: Peak[]): string =>
+  peaks.map((p) => `${p.detectorId}:${p.sign}:${p.sigma.toFixed(1)}:${p.u.toFixed(3)}:${p.v.toFixed(3)}`).join('|');
+
+export function wire(options: WireOptions): Wiring {
+  const { store, scene, audio, titleSite } = options;
+  const hidden = options.hidden ?? signal(false);
+  const later = options.later ?? defaultLater;
+
+  const stats: WireStats = { siteBuilds: 0, reveals: 0, revealsDone: 0, ticks: 0, sounds: [], errors: 0, lastError: null };
+  const stops: Array<() => void> = [];
+  const cancels = new Set<() => void>();
+  let disposed = false;
+
+  const fail = (where: string, error: unknown): void => {
+    stats.errors++;
+    stats.lastError = `${where}: ${error instanceof Error ? error.message : String(error)}`;
+    console.error(`muonhunt wiring: ${stats.lastError}`, error);
+  };
+  /** an effect whose exceptions are caught and counted, so one bad frame never stops the others */
+  const watch = (name: string, run: () => void): void => {
+    stops.push(
+      effect(() => {
+        try {
+          run();
+        } catch (error) {
+          fail(name, error);
+        }
+      }),
+    );
+  };
+
+  const play = (sound: Sound): void => {
+    stats.sounds.push(sound);
+    if (stats.sounds.length > 60) stats.sounds.shift();
+    audio.play(sound);
+  };
+
+  // ---- store -> scene -------------------------------------------------------------------------
+
+  let sceneSite: SiteDef | null = null;
+  let scenePads = '';
+  let sceneMode: 'title' | 'play' | null = null;
+  let sentPeaks: string | null = null;
+
+  const syncDetectors = (): void => scene.setDetectors(store.placements.value, store.selected.value);
+  const syncExposing = (): void => scene.setExposing(store.running.value);
+  const syncPeaks = (force: boolean): void => {
+    const peaks = store.exposure.value?.peaks ?? [];
+    const show = store.view.value.showBeams;
+    const key = `${show ? 1 : 0}#${peakKey(peaks)}`;
+    if (!force && key === sentPeaks) return;
+    sentPeaks = key;
+    scene.setPeaks(peaks, show);
+  };
+  const syncRecon = (): void => {
+    const picture = store.recon.value;
+    const view = store.view.value;
+    scene.setRecon(picture, { visible: view.showRecon && picture !== null, threshold: view.reconThreshold, slice: view.reconSlice });
+  };
+  const syncClaim = (): void => {
+    const claim = store.claim.value;
+    // the marker can be dragged until the answer is in, and not after
+    const open = store.result.value === null && store.revealed.value === null;
+    scene.setClaim(claim ? { center: [...claim.center], radiusM: claim.radiusM, sign: claim.sign } : null, open);
+  };
+  // The stone opens on `revealed`. After a dig that happens at once. In the lab the bodies change
+  // with every edit and every slider tick, and each reveal replays the opening sweep (and nudges
+  // the camera: see the report on plan T04), so edits are settled first: only the last one in a
+  // burst is shown, and the same bodies are never shown twice.
+  let sentReveal: string | null = null;
+  let cancelReveal: (() => void) | null = null;
+  const showReveal = (bodies: Body[]): void => {
+    stats.reveals++;
+    scene.reveal([...bodies]).then(
+      () => {
+        stats.revealsDone++;
+      },
+      (error: unknown) => fail('reveal', error),
+    );
+  };
+  const syncReveal = (force = false): void => {
+    const bodies = store.revealed.value;
+    const editing = store.screen.value === 'lab' && store.result.value === null;
+    cancelReveal?.();
+    cancelReveal = null;
+    if (bodies === null) {
+      sentReveal = null;
+      void scene.reveal(null);
+      return;
+    }
+    const key = JSON.stringify(bodies);
+    if (!force && key === sentReveal) return;
+    if (!editing) {
+      sentReveal = key;
+      showReveal(bodies);
+      return;
+    }
+    const cancel = later(() => {
+      cancels.delete(cancel);
+      cancelReveal = null;
+      sentReveal = key;
+      showReveal(bodies);
+    }, REVEAL_SETTLE_MS);
+    cancelReveal = () => {
+      cancel();
+      cancels.delete(cancel);
+    };
+    cancels.add(cancel);
+  };
+
+  /** everything the scene forgets when a site is built */
+  const pushAll = (): void => {
+    syncDetectors();
+    syncExposing();
+    syncPeaks(true);
+    syncRecon();
+    syncClaim();
+    syncReveal(true);
+  };
+
+  // The site and the mode. On the title and campaign screens there is no site: the title site
+  // stands behind the menus, in title mode. In a level or the lab, the level's own site, with
+  // only the level's pads open, in play mode.
+  //
+  // The order of the two calls decides how the camera moves. Into play: setSite first (it starts
+  // from the title view of the new site), then setMode, which glides to the play view while the
+  // stone turns from solid to glass. Into title: setMode first, so setSite starts at the title
+  // view at once instead of swinging round from the play view. The first boot is "into title".
+  watch('site', () => {
+    const site = store.site.value;
+    const pads = site ? (store.level.value?.pads ?? []) : [];
+    untracked(() => {
+      const target = site ?? titleSite;
+      const mode = site ? 'play' : 'title';
+      const key = mode === 'play' ? pads.join(',') : '';
+      const rebuild = target !== sceneSite || (mode === 'play' && key !== scenePads);
+      if (mode === 'title' && sceneMode !== 'title') {
+        scene.setMode('title');
+        sceneMode = 'title';
+      }
+      if (rebuild) {
+        scene.setSite(target, mode === 'play' ? [...pads] : []);
+        stats.siteBuilds++;
+        sceneSite = target;
+        scenePads = key;
+      }
+      if (mode === 'play' && sceneMode !== 'play') {
+        scene.setMode('play');
+        sceneMode = 'play';
+      }
+      if (rebuild) pushAll();
+    });
+  });
+
+  watch('detectors', syncDetectors);
+  watch('exposing', syncExposing);
+  watch('peaks', () => syncPeaks(false));
+  watch('recon', syncRecon);
+  watch('claim', syncClaim);
+  watch('reveal', syncReveal);
+
+  // ---- scene -> store, audio ------------------------------------------------------------------
+
+  const off = scene.on((event: SceneEvent) => {
+    try {
+      switch (event.type) {
+        case 'pad':
+          store.actions.addDetector(event.padId);
+          break;
+        case 'detector':
+          store.actions.select(event.id);
+          break;
+        case 'claim-move':
+          store.actions.updateClaim({ center: event.center });
+          break;
+        case 'muon-hit':
+          stats.ticks++;
+          audio.tick();
+          break;
+      }
+    } catch (error) {
+      fail(`scene event ${event.type}`, error);
+    }
+  });
+
+  // ---- store -> sound -------------------------------------------------------------------------
+
+  watch('mute', () => audio.setMuted(store.view.value.muted || hidden.value));
+  watch('ambience', () => {
+    const screen = store.screen.value;
+    audio.ambience(screen === 'level' || screen === 'lab');
+  });
+
+  let placed = store.placements.peek().length;
+  watch('place', () => {
+    const count = store.placements.value.length;
+    untracked(() => {
+      if (count > placed) play('place');
+      placed = count;
+    });
+  });
+
+  let where = `${store.screen.peek()}:${store.level.peek()?.id ?? ''}`;
+  watch('page', () => {
+    const here = `${store.screen.value}:${store.level.value?.id ?? ''}`;
+    untracked(() => {
+      if (here !== where) play('page');
+      where = here;
+    });
+  });
+
+  let counting = false;
+  watch('count', () => {
+    const now = store.running.value;
+    untracked(() => {
+      if (now && !counting) play('click');
+      counting = now;
+    });
+  });
+
+  // The dig: a thud as the stone opens, then the chime or the low double thud, then the stars.
+  let cancelResult: (() => void) | null = null;
+  const forget = (cancel: () => void): void => {
+    cancels.add(cancel);
+  };
+  watch('result', () => {
+    const result = store.result.value;
+    untracked(() => {
+      cancelResult?.();
+      cancelResult = null;
+      if (!result) return;
+      play('dig');
+      const timers = [
+        later(() => play(result.correct ? 'find' : 'miss'), CHIME_AFTER_MS),
+        ...(result.correct && result.stars > 0 ? [later(() => play('star'), STARS_AFTER_MS)] : []),
+      ];
+      cancelResult = () => {
+        for (const cancel of timers) {
+          cancel();
+          cancels.delete(cancel);
+        }
+      };
+      for (const cancel of timers) forget(cancel);
+    });
+  });
+
+  return {
+    stats: () => ({ ...stats, sounds: [...stats.sounds] }),
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const stop of stops) stop();
+      off();
+      for (const cancel of cancels) cancel();
+      cancels.clear();
+    },
+  };
+}

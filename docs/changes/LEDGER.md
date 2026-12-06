@@ -448,3 +448,4 @@
 | EOWC-CHG-20261205-258 | Muon Hunt scene in three.js (dusk sky, dunes, structures from site bodies, pads, telescopes, muon rain, sight lines, 3D picture volume, claim marker, reveal, bloom, touch) with a dev page, and Web Audio synthesized sound. |
 | EOWC-CHG-20261205-259 | Muon Hunt five sites, eight campaign levels and the seeded daily hunt, tuned by simulation: a scripted analyst solves each within par on several seeds, and the rumor level shows nothing with the barometer correction (94 tests). |
 | EOWC-CHG-20261205-260 | Muon Hunt validation page (20 live comparisons with published values, void recovery and null tests, what is not modelled) and Sky page (spectrum, zenith, rock, altitude charts and the observatory pressure record with its fit). |
+| EOWC-CHG-20261205-261 | Muon Hunt app shell: boot, worker engine with local fallback, store/scene/audio/UI wiring, share links, no-WebGL2 page, quality choice, test hook (50 tests). |

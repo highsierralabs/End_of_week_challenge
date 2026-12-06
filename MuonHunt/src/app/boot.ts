@@ -1,0 +1,200 @@
+// Start the app: the engine, the store, the scene, the sound and the interface, wired together.
+//
+// Failures are kept small. No WebGL 2: a plain page that says what to do (showNoWebGL). A worker
+// that will not start: the same-thread engine, silently (createResilientEngine). An exception in
+// the engine: the store turns it into a toast. An exception anywhere else: a small notice, and
+// the page stays up.
+import { signal } from '@preact/signals';
+import { h, render } from 'preact';
+import { createAudio } from '../audio/audio';
+import type { AudioApi, SceneApi } from '../contracts';
+import { createStore, type MuonStore } from '../game/store';
+import { createScene, type DevSceneApi } from '../render/scene';
+import { dailyLevel, LEVELS, SITES } from '../sites';
+import { App } from '../ui/App';
+import { createResilientEngine, type ResilientEngine } from './engine';
+import { hasWebGL2, openStorage, plainText, readQuality, todayUtc, type Quality } from './env';
+import { showNoWebGL } from './fallback';
+import { wire, type WireStats, type Wiring } from './wire';
+
+/** What `window.__muonhunt` holds: the smoke test's way in. Harmless to a visitor. */
+export interface MuonHuntHook {
+  /** null when the 3D view could not start (then `failed` says why) */
+  store: MuonStore | null;
+  scene: SceneApi | null;
+  engine: ResilientEngine | null;
+  audio: AudioApi | null;
+  /** the WebGL renderer string, e.g. which GPU */
+  renderer: string | null;
+  quality: Quality | null;
+  /** resolves once the interface is up and the scene has drawn a frame (or after a few seconds) */
+  ready: Promise<void>;
+  failed: string | null;
+  wiring(): WireStats | null;
+  dispose(): void;
+}
+
+const NOTICE_TEXT = 'Something went wrong. If the picture looks wrong or stops, reload the page.';
+
+/** One small notice, once, for an exception nobody handled. */
+function installNotice(doc: Document, win: Window): () => void {
+  let shown = false;
+  const say = (): void => {
+    if (shown) return;
+    shown = true;
+    const note = doc.createElement('div');
+    note.className = 'app-notice';
+    note.setAttribute('role', 'alert');
+    note.textContent = `${NOTICE_TEXT} (click to dismiss)`;
+    note.addEventListener('click', () => note.remove());
+    doc.body.appendChild(note);
+  };
+  const onError = (event: ErrorEvent): void => {
+    // the browser's own harmless note about resize callbacks
+    if (/^ResizeObserver loop/.test(event.message)) return;
+    say();
+  };
+  const onRejection = (): void => say();
+  win.addEventListener('error', onError);
+  win.addEventListener('unhandledrejection', onRejection);
+  return () => {
+    win.removeEventListener('error', onError);
+    win.removeEventListener('unhandledrejection', onRejection);
+  };
+}
+
+/** Sound may only start inside a user gesture: unlock on the first of them. */
+function unlockOnGesture(audio: AudioApi, win: Window): () => void {
+  const types = ['pointerdown', 'pointerup', 'keydown', 'touchend'] as const;
+  const stop = (): void => {
+    for (const type of types) win.removeEventListener(type, onGesture, true);
+  };
+  function onGesture(event: Event): void {
+    audio.unlock();
+    // a mouse press counts at pointerdown; a touch only at its end, so wait for that one
+    if (event.type !== 'pointerdown') stop();
+  }
+  for (const type of types) win.addEventListener(type, onGesture, true);
+  return stop;
+}
+
+export function boot(doc: Document = document, win: Window = window): MuonHuntHook {
+  const failedHook = (reason: string): MuonHuntHook => ({
+    store: null, scene: null, engine: null, audio: null, renderer: null, quality: null,
+    ready: Promise.resolve(), failed: reason, wiring: () => null, dispose() {},
+  });
+
+  const canvas = doc.getElementById('stage') as HTMLCanvasElement | null;
+  const ui = doc.getElementById('ui');
+  if (!canvas || !ui) return failedHook('the page has no stage');
+
+  if (!hasWebGL2(() => doc.createElement('canvas'))) {
+    showNoWebGL(doc, { detail: 'no WebGL 2 context' });
+    return failedHook('no WebGL 2');
+  }
+
+  const quality = readQuality(win);
+  const cleanups: Array<() => void> = [];
+  let engine: ResilientEngine | null = null;
+  let store: MuonStore | null = null;
+  let scene: SceneApi | null = null;
+  let audio: AudioApi | null = null;
+  let wiring: Wiring | null = null;
+
+  const undo = (): void => {
+    for (const cleanup of cleanups.splice(0).reverse()) {
+      try {
+        cleanup();
+      } catch {
+        // tearing down: nothing more to do about it
+      }
+    }
+  };
+
+  try {
+    // the scene first: it is what can fail on a machine that only pretends to have WebGL 2
+    scene = createScene(canvas, { quality });
+    cleanups.push(() => scene?.dispose());
+    audio = createAudio();
+    cleanups.push(() => audio?.dispose());
+    engine = createResilientEngine();
+    cleanups.push(() => engine?.dispose());
+    store = createStore({
+      engine,
+      levels: LEVELS,
+      sites: SITES,
+      daily: dailyLevel,
+      storage: openStorage(win),
+      today: () => todayUtc(),
+    });
+    cleanups.push(() => store?.dispose());
+  } catch (error) {
+    undo();
+    const detail = plainText(error);
+    showNoWebGL(doc, { detail });
+    return failedHook(detail);
+  }
+
+  const theScene = scene;
+  const theStore = store;
+  const theAudio = audio;
+  const theEngine = engine;
+
+  const hidden = signal(doc.hidden);
+  const onVisibility = (): void => {
+    hidden.value = doc.hidden;
+  };
+  doc.addEventListener('visibilitychange', onVisibility);
+  cleanups.push(() => doc.removeEventListener('visibilitychange', onVisibility));
+
+  wiring = wire({ store: theStore, scene: theScene, audio: theAudio, titleSite: SITES.pyramid, hidden });
+  cleanups.push(() => wiring?.dispose());
+
+  cleanups.push(unlockOnGesture(theAudio, win));
+  cleanups.push(installNotice(doc, win));
+
+  // share links: a #lab=... hash opens that lab, now and whenever the hash changes
+  const openHash = (): void => {
+    if (win.location.hash.length > 1) theStore.openShareLink(win.location.hash);
+  };
+  win.addEventListener('hashchange', openHash);
+  cleanups.push(() => win.removeEventListener('hashchange', openHash));
+  openHash();
+
+  const onResize = (): void => theScene.resize();
+  win.addEventListener('resize', onResize);
+  cleanups.push(() => win.removeEventListener('resize', onResize));
+
+  render(h(App, { store: theStore, onInsets: (insets) => theScene.setInsets(insets) }), ui);
+  cleanups.push(() => render(null, ui));
+
+  // the first-paint splash in index.html steps aside once there is a picture to show
+  const ready = new Promise<void>((resolve) => {
+    const started = Date.now();
+    const timer = win.setInterval(() => {
+      if (theScene.stats().frames > 0 || Date.now() - started > 8000) {
+        win.clearInterval(timer);
+        const splash = doc.getElementById('boot');
+        if (splash) {
+          splash.classList.add('gone');
+          win.setTimeout(() => splash.remove(), 900);
+        }
+        resolve();
+      }
+    }, 30);
+    cleanups.push(() => win.clearInterval(timer));
+  });
+
+  return {
+    store: theStore,
+    scene: theScene,
+    engine: theEngine,
+    audio: theAudio,
+    renderer: (theScene as Partial<DevSceneApi>).dev?.renderer ?? null,
+    quality,
+    ready,
+    failed: null,
+    wiring: () => wiring?.stats() ?? null,
+    dispose: undo,
+  };
+}
