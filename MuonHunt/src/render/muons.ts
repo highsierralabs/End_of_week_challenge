@@ -144,6 +144,8 @@ export interface Muons {
   update(dt: number, targets: Target[], onHit: (id: string, x: number, y: number) => void): void;
   /** true while any streak is still in the air */
   alive(): boolean;
+  /** what share of the streaks to draw, 0..1: fewer fall, and a smaller pool is drawn */
+  setBudget(share: number): void;
   dispose(): void;
 }
 
@@ -158,6 +160,8 @@ export function createMuons(quality: 'high' | 'low'): Muons {
   aimed.add(aimedPool.mesh);
 
   let now = 0;
+  let share = 1;
+  const skyMax = skyPool.size;
   let bodies: Body[] = [];
   let scale = 50;
   let reach = 60;
@@ -254,8 +258,19 @@ export function createMuons(quality: 'high' | 'low'): Muons {
       }
     },
     setRates(a, b) {
-      skyRate = a;
+      skyRate = a * share;
       aimedRate = b;
+    },
+    setBudget(next) {
+      share = Math.min(1, Math.max(0.05, next));
+      // a smaller pool is drawn, and what was in the part left out is gone
+      const size = Math.max(8, Math.round(skyMax * share));
+      const run = skyPool.run.array as Float32Array;
+      run.fill(0, size * 4, skyMax * 4);
+      skyPool.run.needsUpdate = true;
+      skyPool.size = size;
+      skyPool.next %= size;
+      (skyPool.mesh.geometry as InstancedBufferGeometry).instanceCount = size;
     },
     prefill() {
       const lifetime = (scale * 2.3) / speed();

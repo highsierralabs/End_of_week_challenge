@@ -46,6 +46,10 @@ export interface Rig {
   setWorld(scale: number, heightAt: (x: number, z: number) => number, foot: Vector3[], outline: Vector3[]): void;
   /** the pose the site is meant to be seen from: the standing-back distance is measured from it */
   setHome(pose: Pose): void;
+  /** the pose the camera is at, or flying to, or settling on: where it should be put back to after a rebuild */
+  goalPose(): Pose;
+  /** the pose set with setHome (null before one is set) */
+  homePose(): Pose | null;
   /** the insets now asked for */
   insetsGoal(): Insets;
   /** the insets in use this frame (they glide to the goal) */
@@ -244,6 +248,8 @@ export function createRig(): Rig {
       Object.assign(insetGoal, next);
       refit(false);
     },
+    goalPose: () => clonePose(tween ? tween.to : goal),
+    homePose: () => (home ? clonePose(home) : null),
     insetsGoal: () => ({ ...insetGoal }),
     insetsNow: () => ({ ...insets }),
     homeReach: () => (home ?? pose).distance * fit,

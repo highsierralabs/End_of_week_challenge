@@ -29,6 +29,44 @@ export function readQuality(win: Pick<Window, 'matchMedia' | 'innerWidth'> = win
   return pickQuality({ coarsePointer: coarse, innerWidth: win.innerWidth });
 }
 
+/** What `?quality=` says: a fixed best (`high`), a fixed cheapest (`low`), or let the scene watch
+ *  its frame times and decide (`auto`, also what no query and any other word mean). */
+export type QualitySetting = 'auto' | 'high' | 'low';
+
+export function parseQualitySetting(search: string): QualitySetting {
+  try {
+    const value = new URLSearchParams(search).get('quality')?.trim().toLowerCase();
+    return value === 'high' || value === 'low' ? value : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+/** What the page tells the scene (createScene's options) about how to keep its picture affordable. */
+export interface SceneQuality {
+  /** the build: high (a desktop) or low (a phone: lighter geometry and shaders) */
+  quality: Quality;
+  /** 'auto' lets the scene's frame-time governor choose; 'top' and 'floor' fix the best and the cheapest level */
+  adapt: 'auto' | 'top' | 'floor';
+  /** a phone-class device: auto starts one level down */
+  phone: boolean;
+  setting: QualitySetting;
+}
+
+/**
+ * `?quality=high` is the full picture and stays there; `?quality=low` is the cheapest and stays
+ * there; otherwise (the default) the build is picked from the device as before, and the governor
+ * steps the picture down when frames are slow and up again when they are not, a phone beginning one
+ * step down.
+ */
+export function readSceneQuality(win: Pick<Window, 'matchMedia' | 'innerWidth' | 'location'> = window): SceneQuality {
+  const setting = parseQualitySetting(win.location?.search ?? '');
+  if (setting === 'high') return { quality: 'high', adapt: 'top', phone: false, setting };
+  if (setting === 'low') return { quality: 'low', adapt: 'floor', phone: false, setting };
+  const quality = readQuality(win);
+  return { quality, adapt: 'auto', phone: quality === 'low', setting };
+}
+
 /** Today's date as YYYY-MM-DD on the visitor's own calendar (their time zone): the daily hunt
  *  changes at their midnight, and the date on screen is the one on their wall. */
 export function todayLocal(now: Date = new Date()): string {

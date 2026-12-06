@@ -86,7 +86,7 @@ float edgeLine(float coord, float widthIn) {
   float f = fract(coord);
   float d = min(f, 1.0 - f);
   float w = fwidth(coord);
-  return (1.0 - smoothstep(widthIn, widthIn + w * 1.4, d)) * (1.0 - smoothstep(0.22, 0.55, w));
+  return (1.0 - smoothstep(widthIn, widthIn + max(w * 1.4, 1e-4), d)) * (1.0 - smoothstep(0.22, 0.55, w));
 }
 
 void main() {

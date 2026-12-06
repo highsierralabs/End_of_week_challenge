@@ -1,19 +1,22 @@
 // The three.js scene (plan T04): an implementation of SceneApi from src/contracts/scene.ts.
 // Desert expedition at dusk. Everything of a site is drawn from its SiteDef; the sky, dunes and
 // camp are scenery. Colour has one meaning: cyan emptier, magenta denser.
-import { type Group, HalfFloatType, NoToneMapping, Scene, SRGBColorSpace, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { type Group, HalfFloatType, type Material, type Mesh, NoToneMapping, type Object3D, Scene, SRGBColorSpace, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { Body, ClaimMarker, Peak, Placement, ReconResult, ReconView, SceneApi, SceneEvent, SceneStats, SiteDef } from '../contracts';
 import { createBeams } from './beams';
 import { createCamp } from './camp';
 import { createRig, FOV, type Pose } from './camera';
 import { createClaim } from './claim';
 import { aimSun, createEnvironment } from './environment';
+import { createGovernor, type Governor, type GovernorStats } from './governor';
+import { canRender, chooseFilm, type ProbeGL } from './film';
 import { createGround } from './ground';
-import { createInstruments } from './instruments';
+import { createInstruments, type Instruments } from './instruments';
 import { layoutSite, type SiteLayout } from './layout';
 import { createLineKit } from './lines';
 import { createMuons } from './muons';
 import { createPost } from './post';
+import { LEVEL_COST, LEVEL_COUNT, LEVELS, PHONE_START, type LevelParams } from './quality';
 import { createRecon } from './recon';
 import { shapeBounds } from './shapes';
 import { createSky } from './sky';
@@ -21,7 +24,35 @@ import { createStructure } from './structure';
 import { WARM_CLAIM, WARM_PEAK, WARM_PLACEMENT, WARM_RECON, WARM_SECRET, WARM_SITE } from './warmup';
 
 export interface SceneOptions {
+  /** the build: high (a desktop) or low (a phone: lighter geometry and shaders); default high */
   quality?: 'high' | 'low';
+  /**
+   * How the picture is kept affordable. 'top' (the default): always the full picture of the build.
+   * 'auto': a governor watches frame times and steps through the quality ladder (src/render/
+   * quality.ts) down when frames are slow and back up, carefully, when they are not. 'floor':
+   * always the cheapest level.
+   */
+  adapt?: 'auto' | 'top' | 'floor';
+  /** a phone-class device: 'auto' begins one level down, where a phone is likely to end up */
+  phone?: boolean;
+  /** for tests and measuring: use this film instead of the one the device probe finds (see film.ts) */
+  film?: { type: 'half' | 'byte'; samples: number };
+}
+
+/** What the scene says about its own quality, for the app (and anyone measuring). */
+export interface QualityState {
+  /** the level drawn at: 0 is the full picture, higher is cheaper */
+  level: number;
+  levels: number;
+  /** a word for the level */
+  name: string;
+  adapt: 'auto' | 'top' | 'floor';
+  /** what the device could draw the picture into: half floats or 8 bits a channel, and the samples (see film.ts) */
+  film: { type: 'half' | 'byte'; samples: number };
+  /** the canvas pixels per CSS pixel now (the device's ratio times the level's scale) */
+  pixelRatio: number;
+  /** the governor's own counters (smoothed frame time, level changes, step ups taken back); null when it is not running */
+  governor: GovernorStats | null;
 }
 
 /**
@@ -40,6 +71,10 @@ export class SceneInitError extends Error {
 
 /** What createScene returns beyond the contract: the app uses the first two, the dev page the rest. */
 export interface DevSceneApi extends SceneApi {
+  /** the contract's counters and the quality level the picture is drawn at (0 is the full picture) */
+  stats(): SceneStats & { level: number };
+  /** how the picture is being kept affordable: the level, its name and the governor's counters */
+  quality(): QualityState;
   /**
    * Whether the 3D view may take keyboard focus. The canvas is a Tab stop only in play mode and
    * only while this is on: switch it off while a dialog is open.
@@ -72,6 +107,10 @@ export interface DevSceneApi extends SceneApi {
     show(part: string, on: boolean): void;
     /** show or hide the structure's pieces drawn at one render order (10 stone back, 16 stone front ...) */
     showOrder(order: number, on: boolean): void;
+    /** where the pad rings and name tags are drawn now, CSS px: for scripted clicks and tests */
+    pads(): ReturnType<Instruments['layout']>;
+    /** measuring: set the level by hand and stop the governor (a number), change single settings of it (an object), or hand control back (null) */
+    tune(change: number | Partial<LevelParams> | null): QualityState;
   };
 }
 
@@ -96,6 +135,7 @@ interface Reveal {
 
 export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {}): DevSceneApi {
   const quality = options.quality ?? 'high';
+  const adapt = options.adapt ?? 'top';
   let renderer: WebGLRenderer;
   try {
     renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
@@ -103,7 +143,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
     throw new SceneInitError('The 3D view needs WebGL 2, and this browser could not start it.', String(error instanceof Error ? error.message : error), { cause: error });
   }
   try {
-    return assemble(canvas, quality, renderer);
+    return assemble(canvas, quality, renderer, adapt, !!options.phone, options.film);
   } catch (error) {
     renderer.dispose();
     if (error instanceof SceneInitError) throw error;
@@ -111,7 +151,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
   }
 }
 
-function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: WebGLRenderer): DevSceneApi {
+function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: WebGLRenderer, adapt: 'auto' | 'top' | 'floor', phone: boolean, forced?: SceneOptions['film']): DevSceneApi {
   let shaderFault: string | null = null;
   // three only logs a shader that fails to link; keep the first such report to refuse to start
   renderer.debug.onShaderError = (gl, program, glVertexShader, glFragmentShader) => {
@@ -123,13 +163,24 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
   renderer.toneMapping = NoToneMapping;
   const gl = renderer.getContext();
 
+  // What the device can really draw into, found out before anything is built on it: a context that
+  // passes the start-up check can still have no complete half-float or multisampled framebuffer,
+  // and then the window would be empty. See film.ts.
+  const probe = gl as unknown as ProbeGL;
+  const film = forced ? { ...forced, tried: [] } : chooseFilm(probe, quality === 'high' ? 4 : 0);
+  const caps = { float: canRender(probe, 'RGBA32F', 0), half: canRender(probe, 'RGBA16F', 0) };
+  // the probe bound objects behind three's back
+  renderer.resetState();
+  if (!film) throw new SceneInitError('The 3D view could not start: this device cannot draw into an off-screen picture.', 'no complete framebuffer in RGBA16F or RGBA8');
+  if (film.tried.length) console.warn(`Muon Hunt: the picture is drawn with ${film.type === 'half' ? 'half floats' : '8 bits a channel'} and ${film.samples} samples; this device could not do ${film.tried.join(', ')}.`);
+
   const scene = new Scene();
   const overlay = new Scene();
   const env = createEnvironment();
   const rig = createRig();
   const kit = createLineKit();
   const sky = createSky(env);
-  const ground = createGround(env, quality, renderer);
+  const ground = createGround(env, quality, renderer, caps);
   const camp = createCamp(env);
   const structure = createStructure(env, kit);
   const recon = createRecon(kit, quality);
@@ -137,7 +188,7 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
   const instruments = createInstruments(kit);
   const claim = createClaim(kit);
   const muons = createMuons(quality);
-  const post = createPost(renderer, scene, overlay, rig.camera, quality);
+  const post = createPost(renderer, scene, overlay, rig.camera, quality, film);
 
   scene.add(sky.group, ground.group, camp.group, structure.group, structure.secrets, recon.group, muons.sky);
   overlay.add(beams.group, instruments.group, muons.aimed, claim.group);
@@ -167,9 +218,14 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
   let height = 1;
   let pixelRatio = 1;
   let sized = { w: 0, h: 0 };
-  let resolutionScale = 1;
-  let slowFor = 0;
+  let nativeRatio = 1;
   let dirty = true;
+  // quality: the ladder level drawn at (src/render/quality.ts), changed by the governor when adapt is 'auto'
+  let level = adapt === 'floor' ? LEVEL_COUNT - 1 : adapt === 'auto' && phone ? PHONE_START : 0;
+  let params: LevelParams = LEVELS[level]!;
+  let governor: Governor | null = null;
+  /** the last animation frame drew: the next one's gap is what that draw cost */
+  let drewLast = false;
   let raf = 0;
   let last = 0;
   let lastDraw = 0;
@@ -204,13 +260,19 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     reconView: ReconView;
     claim: ClaimMarker | null;
     draggable: boolean;
-  } = { selected: null, peaks: [], peaksVisible: false, recon: null, reconView: { visible: false, threshold: 0.5, slice: null }, claim: null, draggable: false };
+    /** the hidden bodies last opened with reveal(), null when they are not */
+    secrets: Body[] | null;
+  } = { selected: null, peaks: [], peaksVisible: false, recon: null, reconView: { visible: false, threshold: 0.5, slice: null }, claim: null, draggable: false, secrets: null };
 
   const touchScene = () => {
     dirty = true;
     const slept = idle > SLEEP_AFTER_S;
     idle = 0;
-    if (slept) rates();
+    if (slept) {
+      // a machine that has been resting is slow for the first frames: not a verdict on the picture
+      governor?.hold();
+      rates();
+    }
   };
 
   const sitePose = (s: SiteDef): Pose => ({
@@ -287,6 +349,29 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     muons.setRates(falling, aimed);
   }
 
+  /** what the current level asks of each part of the scene */
+  function applyParams(): void {
+    post.configure({ msaa: params.msaa, bloom: params.bloom, cheap: params.cheapFilm });
+    recon.setStepScale(params.steps);
+    muons.setBudget(params.muons);
+    ground.setDetail(params.shadowTaps, params.sandDetail);
+    rates();
+    // the pixel ratio is part of it; resize() draws the canvas again only if that changed
+    resize();
+    dirty = true;
+  }
+
+  /** move to a ladder level (the governor's verdict, or the page's wish) */
+  function setLevel(next: number): void {
+    if (next === level) return;
+    level = next;
+    params = LEVELS[level]!;
+    applyParams();
+    // The change has cost a frame or two; draw now, in this callback, so that a canvas the browser
+    // has just rebuilt is never shown empty.
+    if (site && !disposed && !gl.isContextLost()) draw();
+  }
+
   function applyMode(): void {
     rig.setHorizon(mode === 'title' ? 0.64 : 0.2);
     instruments.group.visible = mode === 'play';
@@ -299,13 +384,18 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     width = Math.max(1, canvas.clientWidth || window.innerWidth);
     height = Math.max(1, canvas.clientHeight || window.innerHeight);
     const native = Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.5);
-    const ratio = Math.max(Math.min(1, native), native * resolutionScale);
+    // the level's share of it, but never fewer than half a pixel per CSS pixel
+    const ratio = Math.max(Math.min(0.5, native), native * params.ratio);
     // setting a canvas size, even to what it was, makes the browser rebuild its buffer: do it only on a change
     if (ratio === pixelRatio && width === sized.w && height === sized.h) {
       rig.setViewport(width, height);
       dirty = true;
       return;
     }
+    // a different window or screen is a different job: what the governor learned about it is stale
+    if (sized.w && (width !== sized.w || height !== sized.h || native !== nativeRatio)) governor?.forget();
+    else governor?.hold();
+    nativeRatio = native;
     sized = { w: width, h: height };
     pixelRatio = ratio;
     renderer.setPixelRatio(pixelRatio);
@@ -405,6 +495,10 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     const gap = last ? now - last : 16.7;
     last = now;
     stats.frameMs += (Math.min(gap, 250) - stats.frameMs) * 0.05;
+    // What the last draw cost is the gap that followed it. A gap after no draw (the idle sleep, a
+    // frame skipped to keep the rate down) is the display's, not ours, and is not given to the governor.
+    if (governor && drewLast) setLevel(governor.frame(gap));
+    drewLast = false;
     if (!site) return;
     const urgency = step(Math.min(0.1, gap / 1000));
     if (!urgency) return;
@@ -412,25 +506,26 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     if (now - lastDraw < wait) return;
     lastDraw = now;
     draw();
-
-    // if the machine cannot keep up, give away resolution (never below one pixel per CSS pixel)
-    slowFor = gap > 27 && gap < 250 && urgency >= 2 ? slowFor + gap : Math.max(0, slowFor - gap);
-    if (slowFor > 4000 && pixelRatio > 1) {
-      slowFor = 0;
-      resolutionScale *= 0.82;
-      resize();
-    }
+    drewLast = true;
   }
 
+  // Animation runs only while someone can see it AND the graphics context exists: a tab that comes
+  // back while the context is still lost, or a context that comes back while the tab is hidden,
+  // starts nothing until the other is true too.
+  const canRun = () => !disposed && !document.hidden && !gl.isContextLost();
   const start = () => {
-    if (!raf && !disposed) {
+    if (!raf && canRun()) {
       last = 0;
+      drewLast = false;
+      governor?.hold();
       raf = requestAnimationFrame(frame);
     }
   };
   const stop = () => {
     cancelAnimationFrame(raf);
     raf = 0;
+    drewLast = false;
+    governor?.hold();
   };
   const onVisibility = () => {
     if (document.hidden) {
@@ -572,19 +667,41 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
   };
 
   const onContext = (e: Event) => e.preventDefault();
+  // What the scene is showing, kept from the moment the context is lost: setSite builds it all again
+  // (a context's objects are gone), which also puts the camera at the opening view and closes the
+  // stone, so the camera and the opened bodies are put back afterwards. The app does not know any of
+  // this happened and would not send them again.
+  let lost: { pose: Pose; home: Pose | null; nudge: Pose | null; shown: boolean } | null = null;
   const onLost = (e: Event) => {
     e.preventDefault();
     stop();
+    // finish what a caller may be waiting for, as when the tab is hidden: the end states are what is kept
+    rig.finish();
+    endReveal();
+    lost = { pose: rig.goalPose(), home: rig.homePose(), nudge: nudgeFrom, shown };
   };
   const onRestored = () => {
     if (site) {
       const keep = { ...asked, placements };
+      const saved = lost;
       api.setSite(site, allowedPads);
       api.setDetectors(keep.placements, keep.selected);
       api.setPeaks(keep.peaks, keep.peaksVisible);
       api.setRecon(keep.recon, keep.reconView);
       api.setClaim(keep.claim, keep.draggable);
+      if (saved) {
+        if (saved.home) rig.setHome(saved.home);
+        rig.set(saved.pose);
+        nudgeFrom = saved.nudge;
+        // the stone was open: open it again at once, with no sweep and no camera move
+        if (saved.shown && keep.secrets) {
+          shown = true;
+          void api.reveal(keep.secrets);
+        }
+      }
     }
+    lost = null;
+    touchScene();
     start();
   };
 
@@ -653,6 +770,17 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
 
   // ---- the contract ---------------------------------------------------------------------------
 
+  const makeGovernor = (from: number): Governor => createGovernor({ levels: LEVEL_COUNT, start: from, cost: [...LEVEL_COST] });
+  const qualityState = (): QualityState => ({
+    level,
+    levels: LEVEL_COUNT,
+    name: params.name,
+    adapt: governor ? 'auto' : adapt === 'auto' ? 'top' : adapt,
+    film: { type: film.type, samples: film.samples },
+    pixelRatio,
+    governor: governor?.stats() ?? null,
+  });
+
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   let warming = false;
   const api: DevSceneApi = {
@@ -672,6 +800,7 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
       const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
       const primeTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
       const holder = new Scene();
+      const prepared: Group[] = [];
       const PIECES = 8;
       const prime = async (group: Group) => {
         const pieces = [...group.children];
@@ -700,6 +829,7 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
           try {
             const l = layoutSite(s);
             const group = structure.prebuild(s.known, l.scale, s.view.azimuthDeg * DEG);
+            prepared.push(group);
             await pause(5);
             await prime(group);
           } catch {
@@ -708,7 +838,7 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
           await pause(30);
         }
         primeTarget.dispose();
-        pinPrograms();
+        for (const g of prepared) if (!disposed) retain(g);
       })();
     },
     resetView(ms = 900) {
@@ -790,6 +920,24 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
         for (const child of structure.group.children) if (child.renderOrder === order) child.visible = on;
         dirty = true;
       },
+      pads: () => instruments.layout(),
+      tune(change) {
+        if (change === null) {
+          const home = adapt === 'floor' ? LEVEL_COUNT - 1 : adapt === 'auto' && phone ? PHONE_START : 0;
+          governor = adapt === 'auto' ? makeGovernor(home) : null;
+          setLevel(home);
+        } else if (typeof change === 'number') {
+          governor = null;
+          level = -1;
+          setLevel(Math.max(0, Math.min(LEVEL_COUNT - 1, Math.round(change))));
+        } else {
+          governor = null;
+          level = -1;
+          params = { ...params, ...change };
+          applyParams();
+        }
+        return qualityState();
+      },
       project(point) {
         const p = new Vector3(...point).project(rig.camera);
         return { x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height };
@@ -806,6 +954,8 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
       endReveal();
       shown = false;
       nudgeFrom = null;
+      // a new site is a new job, and the screen that opens it is busy: not the picture's frame times
+      governor?.hold(2000);
       site = next;
       allowedPads = [...allowed];
       layout = layoutSite(next);
@@ -838,6 +988,7 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
       asked.peaksVisible = false;
       asked.recon = null;
       asked.claim = null;
+      asked.secrets = null;
       lap('rest');
       instruments.setPads(next, allowed, s);
       lap('pads');
@@ -889,6 +1040,7 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     setMode(next) {
       if (next === mode) return;
       mode = next;
+      governor?.hold(2000);
       nudgeFrom = null;
       gesture = null;
       pointers.clear();
@@ -963,6 +1115,7 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     reveal(secrets: Body[] | null) {
       endReveal();
       touchScene();
+      asked.secrets = secrets && secrets.length ? secrets : null;
       if (!layout || !secrets || !secrets.length) {
         const wasShown = shown;
         shown = false;
@@ -1033,7 +1186,8 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
         listeners.delete(handler);
       };
     },
-    stats: () => ({ ...stats }),
+    stats: () => ({ ...stats, level }),
+    quality: () => qualityState(),
     resize,
     dispose() {
       if (disposed) return;
@@ -1056,23 +1210,39 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
       ground.dispose();
       sky.dispose();
       post.dispose();
+      letGo();
       renderer.dispose();
     },
   };
-  resize();
+  applyParams();
 
   // Three deletes a program when the last material that uses it is disposed, and links it again the
-  // next time one is needed: the pad rings of a site left, the lines of a pit filled in. One extra
-  // hold on each program that exists when this runs keeps it for the life of the renderer. (A shader
-  // material's program can still be rebuilt under a new key; the telescope's two are therefore pooled
-  // in instruments.ts.)
-  const pinned = new WeakSet<object>();
-  function pinPrograms(): void {
-    for (const program of renderer.info.programs ?? []) {
-      if (pinned.has(program)) continue;
-      pinned.add(program);
-      program.usedTimes++;
+  // next time one is needed: the pad rings of a site left, the lines of a pit filled in, the hidden
+  // bodies when they are put away. For a shader material it is worse: its vertex and fragment stages
+  // are forgotten with its last holder, a material made later gets new stage ids and so a new program
+  // key, and the program that was kept is no use to it. So what keeps a program is a material that
+  // has been drawn and is never disposed: the materials of the warm-up and of the sites built ahead
+  // are kept for the life of the scene (their dispose does nothing until the scene's own dispose
+  // lets go of them, normally), and any material made later with the same shader finds its program.
+  const retained = new Set<Material>();
+  function retain(root: Object3D): void {
+    root.traverse((o) => {
+      const held = (o as Mesh).material as Material | Material[] | undefined;
+      if (!held) return;
+      for (const m of Array.isArray(held) ? held : [held]) {
+        if (retained.has(m)) continue;
+        retained.add(m);
+        m.dispose = () => {};
+      }
+    });
+  }
+  function letGo(): void {
+    for (const m of retained) {
+      // the instance's own do-nothing goes, and the class's dispose is the one called
+      delete (m as { dispose?: () => void }).dispose;
+      m.dispose();
     }
+    retained.clear();
   }
 
   // Draw every kind of thing once, in a made-up site, before any real one: a shader that does not
@@ -1097,7 +1267,9 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     const pixel = new Uint8Array(4);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
     if (gl.isContextLost()) shaderFault ??= 'the graphics context was lost';
-    pinPrograms();
+    // the warm-up has drawn one of everything: those materials are the ones kept (see retain)
+    retain(scene);
+    retain(overlay);
   } catch (error) {
     api.dispose();
     throw new SceneInitError('The 3D view could not start on this device.', String(error instanceof Error ? error.message : error), { cause: error });
@@ -1130,6 +1302,11 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
   idle = 0;
   lastDraw = 0;
   updateFocusable();
+  if (adapt === 'auto') {
+    governor = makeGovernor(level);
+    // the page is still starting up: its first seconds say nothing about the picture
+    governor.hold(2500);
+  }
   start();
   return api;
 }

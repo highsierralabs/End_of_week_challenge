@@ -32,7 +32,12 @@ import { v3 } from './shapes';
 export interface Picked {
   type: 'detector' | 'pad';
   id: string;
+  /** set when a pad was picked by its name tag and not by its ring */
+  via?: 'label';
 }
+
+/** Pads closer than this to another open pad are drawn with smaller rings and their tags on opposite sides. */
+export const CROWDED_M = 3;
 
 /** Where a telescope is drawn: for the muons that are shown reaching it. */
 export interface Target {
@@ -196,6 +201,8 @@ export interface Instruments {
    */
   update(dt: number, camera: PerspectiveCamera, view: { width: number; height: number; insets: { left: number; right: number; top: number; bottom: number }; reach: number }, quiet: boolean): boolean;
   pick(x: number, y: number, camera: PerspectiveCamera, width: number, height: number, touch: boolean): Picked | null;
+  /** where the pad rings and name tags were drawn at the last update, in CSS pixels (for tests and measuring) */
+  layout(): { rings: { id: string; radiusPx: number; crowded: boolean }[]; labels: { id: string; x0: number; y0: number; x1: number; y1: number; left: boolean }[] };
   dispose(): void;
 }
 
@@ -232,6 +239,9 @@ export function createInstruments(kit: LineKit): Instruments {
   // a quiet name beside every open pad ring, so two rings are never confused
   const padLabels = new Map<string, { sprite: Sprite; width: number; height: number }>();
   let pulse = 0;
+  /** the tags drawn at the last update: what a click on a tag hits */
+  const labelRects = new Map<string, { x0: number; y0: number; x1: number; y1: number; left: boolean }>();
+  const ringPx = new Map<string, { radiusPx: number; crowded: boolean; restPx: number }>();
 
   function dropPadLabels(): void {
     for (const l of padLabels.values()) {
@@ -433,7 +443,8 @@ export function createInstruments(kit: LineKit): Instruments {
     let anchor: Vector3 | null = null;
     if (hover?.type === 'pad') {
       const pad = padsById.get(hover.id);
-      if (pad) {
+      // a pad picked by its tag keeps that tag lit where it stands and needs no second name above it
+      if (pad && hover.via !== 'label') {
         key = pad.label;
         anchor = v3(pad.position);
       }
@@ -531,11 +542,41 @@ export function createInstruments(kit: LineKit): Instruments {
       const perPx = (p: Vector3) => (2 * camera.position.distanceTo(p) * tan) / viewHeight;
       let busy = false;
       if (!quiet) pulse += dt;
+      const open = pads.filter((p) => !occupied(p.pad.id));
+      /** the distance to the nearest other open pad, m */
+      const nearest = (m: PadMark) => {
+        let d = Infinity;
+        for (const o of open) if (o !== m) d = Math.min(d, o.group.position.distanceTo(m.group.position));
+        return d;
+      };
+      ringPx.clear();
       for (const m of pads) {
         const px = perPx(m.group.position);
         const hot = hover?.type === 'pad' && hover.id === m.pad.id;
         const used = occupied(m.pad.id);
-        const r = Math.max(0.75, px * (hot ? 15 : 11.5));
+        // Two pads a few metres apart would be rings on top of each other at the opening view: such
+        // a pair is drawn with smaller rings (about as wide as half the gap between them, 4 to 8.5 px)
+        // so that they read as two, and the one the pointer will pick is drawn larger and above.
+        const gapM = used ? Infinity : nearest(m);
+        const crowded = gapM < CROWDED_M;
+        let radiusPx = 11.5;
+        if (crowded) {
+          // about as wide as half the distance on the screen to the nearest of the pads it is crowded with
+          const here = toScreen(m.group.position, camera, view.width, view.height);
+          let gapPx = Infinity;
+          for (const o of open) {
+            if (o === m || o.group.position.distanceTo(m.group.position) >= CROWDED_M) continue;
+            const q = toScreen(o.group.position, camera, view.width, view.height);
+            gapPx = Math.min(gapPx, Math.hypot(q.x - here.x, q.y - here.y));
+          }
+          radiusPx = Math.min(8.5, Math.max(4, gapPx * 0.45));
+        }
+        const floorM = crowded ? Math.min(0.75, gapM * 0.22) : 0.75;
+        const r = Math.max(floorM, px * (hot ? radiusPx * (crowded ? 1.5 : 15 / 11.5) : radiusPx));
+        // the tag stands off the ring as it is at rest, so lighting the ring does not move the tag
+        ringPx.set(m.pad.id, { radiusPx: r / px, crowded, restPx: Math.max(floorM, px * radiusPx) / px });
+        m.ring.renderOrder = hot ? 6 : 3;
+        m.disc.renderOrder = hot ? 5 : 3;
         m.ring.scale.setScalar(r);
         m.disc.scale.setScalar(r);
         (m.ring.material as MeshBasicMaterial).opacity = used ? 0.25 : hot ? 1 : 0.88;
@@ -578,37 +619,65 @@ export function createInstruments(kit: LineKit): Instruments {
         .map((m) => ({ m, d: camera.position.distanceTo(m.group.position) }))
         .sort((a, b) => a.d - b.d);
       for (const l of padLabels.values()) l.sprite.visible = false;
-      if (!hover) {
+      labelRects.clear();
+      // A pad picked by its tag (the pointer is over it) keeps that tag, lit, where it is: the others
+      // are laid out as before, so that tag does not move from under the pointer, and are not drawn.
+      const only = hover?.type === 'pad' && hover.via === 'label' ? hover.id : null;
+      if (!hover || only) {
         for (const { m, d } of order) {
           const fade = Math.min(0.95, 1.4 - 0.45 * (d / Math.max(view.reach, 1)));
           if (fade < 0.12) continue;
           const s = toScreen(m.group.position, camera, view.width, view.height);
           if (!s.ok) continue;
           const l = padLabel(m.pad);
-          const gap = m.ring.scale.x / perPx(m.group.position) + 8;
-          let x0 = s.x + gap;
+          const gap = (ringPx.get(m.pad.id)?.restPx ?? 11.5) + 8;
           const y0 = s.y - l.height / 2 - 7;
-          let rect = { x0, y0, x1: x0 + l.width, y1: y0 + l.height };
-          let left = false;
-          const fits = (r: typeof rect) => r.x0 >= clear.l && r.x1 <= clear.r && r.y0 >= clear.t && r.y1 <= clear.b && !hits(r);
+          const fits = (r: { x0: number; y0: number; x1: number; y1: number }) => r.x0 >= clear.l && r.x1 <= clear.r && r.y0 >= clear.t && r.y1 <= clear.b && !hits(r);
+          const onRight = { x0: s.x + gap, y0, x1: s.x + gap + l.width, y1: y0 + l.height };
+          const onLeft = { x0: s.x - gap - l.width, y0, x1: s.x - gap, y1: y0 + l.height };
+          // Right of the ring first, as ever; but beside a pad within CROWDED_M the tags go to opposite
+          // sides: the one on the left of the pair puts its tag on the left, the other on the right.
+          let towardsLeft = false;
+          let sum = 0;
+          let n = 0;
+          let tie = false;
+          for (const o of open) {
+            if (o === m || o.group.position.distanceTo(m.group.position) >= CROWDED_M) continue;
+            const q = toScreen(o.group.position, camera, view.width, view.height);
+            if (!q.ok) continue;
+            sum += q.x;
+            n++;
+            if (Math.abs(q.x - s.x) < 3 && o.pad.id < m.pad.id) tie = true;
+          }
+          if (n) towardsLeft = Math.abs(sum / n - s.x) < 3 ? tie : sum / n > s.x;
+          let left = towardsLeft;
+          let rect = left ? onLeft : onRight;
           if (!fits(rect)) {
-            x0 = s.x - gap - l.width;
-            rect = { x0, y0, x1: x0 + l.width, y1: y0 + l.height };
-            left = true;
+            left = !left;
+            rect = left ? onLeft : onRight;
             if (!fits(rect)) continue;
           }
           placed.push(rect);
+          if (only && m.pad.id !== only) continue;
           const px = perPx(m.group.position);
           l.sprite.visible = true;
           l.sprite.position.copy(m.group.position);
           l.sprite.center.set(left ? 1 + gap / l.width : -gap / l.width, 0.5 - 7 / l.height);
           l.sprite.scale.set(l.width * px, l.height * px, 1);
-          l.sprite.material.opacity = fade;
+          l.sprite.material.opacity = only ? 1 : fade;
+          l.sprite.material.color.setScalar(only ? 1.35 : 1);
+          labelRects.set(m.pad.id, { ...rect, left });
         }
       }
       return busy;
     },
     pick(x, y, camera, width, height, touch) {
+      // A name tag is a target of its own, but only the ground it covers: anywhere else the rings and
+      // telescopes are picked as before. (Tags drawn are the ones in labelRects.)
+      const slack = touch ? 6 : 2;
+      for (const [id, r] of labelRects) {
+        if (x >= r.x0 - slack && x <= r.x1 + slack && y >= r.y0 - slack && y <= r.y1 + slack && !occupied(id)) return { type: 'pad', id, via: 'label' };
+      }
       let best: Picked | null = null;
       let bestScore = 1;
       const reach = touch ? 34 : 24;
@@ -636,6 +705,12 @@ export function createInstruments(kit: LineKit): Instruments {
         }
       }
       return best;
+    },
+    layout() {
+      return {
+        rings: [...ringPx].map(([id, v]) => ({ id, radiusPx: v.radiusPx, crowded: v.crowded })),
+        labels: [...labelRects].map(([id, r]) => ({ id, ...r })),
+      };
     },
     dispose() {
       clearPads();

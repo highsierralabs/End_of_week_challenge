@@ -1,6 +1,7 @@
 // Dev page for the scene (T04) and the sound (T06): a button for every API call.
 // URL switches, for screenshots: site, mode, det (pad ids), select, exposing, peaks, recon, slice,
-// threshold, claim (void|dense), reveal, insets (l,r,t,b), quality, ui=0, az/el/dist (camera).
+// threshold, claim (void|dense), reveal, insets (l,r,t,b), quality (high|low), adapt (auto|floor: the
+// frame-time governor, or the cheapest level; the default is the full picture), ui=0, az/el/dist (camera).
 import { createAudio } from '../src/audio/audio';
 import type { Body, ClaimMarker, Placement, SiteDef, Sound, Vec3 } from '../src/contracts';
 import { shapeCentre } from '../src/geometry';
@@ -14,9 +15,10 @@ const panel = document.getElementById('panel')!;
 if (params.get('ui') === '0') panel.style.display = 'none';
 
 const quality = params.get('quality') === 'low' ? 'low' : 'high';
+const adapt = params.get('adapt') === 'auto' ? 'auto' : params.get('adapt') === 'floor' ? 'floor' : 'top';
 let made: DevSceneApi;
 try {
-  made = createScene(canvas, { quality });
+  made = createScene(canvas, { quality, adapt });
 } catch (error) {
   // what the app does with a scene that cannot start: say so in plain words
   const e = error as Error & { detail?: string };

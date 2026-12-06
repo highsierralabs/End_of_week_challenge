@@ -44,6 +44,10 @@ void main() {
 
 export type Grab = 'level' | 'height';
 
+/** a ray flatter than this does not meet the marker's plane well enough to drag by it; to go back to it the ray must be a little steeper (so a drag at the edge does not flip) */
+const PLANE_STAY = 0.12;
+const PLANE_ENTER = 0.16;
+
 export interface Claim {
   group: Group;
   setWorld(site: SiteDef, scale: number): void;
@@ -109,8 +113,20 @@ export function createClaim(kit: LineKit): Claim {
   let box: FatLine | null = null;
   const position = new Vector3();
   let handleLength = 1;
-  let dragging: { kind: Grab; offset: Vector3; x: number; y: number; from: Vector3 } | null = null;
+  // A drag on the level moves the marker by the ray from the pointer to the plane it sits in (the
+  // 'plane' method, anchored by the grab offset), or, when that plane is seen nearly edge on, with
+  // the pointer across the screen (the 'screen' method). The method is chosen when the pointer goes
+  // down and changes mid-drag only when the other becomes the only one that works; each change
+  // starts again from the marker where it is and the pointer where it is, so the marker never jumps.
+  let dragging: { kind: Grab; method: 'plane' | 'screen'; offset: Vector3; x: number; y: number; from: Vector3 } | null = null;
   const raycaster = new Raycaster();
+  /** the pointer's ray meets the horizontal plane at height `y`, or null when that plane is seen too edge on (a ray flatter than `minSlope`) or lies behind */
+  function planeHit(x: number, y: number, camera: PerspectiveCamera, width: number, height: number, planeY: number, minSlope: number): Vector3 | null {
+    raycaster.setFromCamera(new Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
+    const { origin, direction } = raycaster.ray;
+    const t = (planeY - origin.y) / direction.y;
+    return Math.abs(direction.y) > minSlope && t > 0 ? origin.clone().addScaledVector(direction, t) : null;
+  }
 
   function circle(plane: 'xy' | 'xz' | 'yz', radius: number, y = 0): number[] {
     const out: number[] = [];
@@ -151,6 +167,8 @@ export function createClaim(kit: LineKit): Claim {
     drop.material.dashed = true;
     drop.material.dashSize = 0.04;
     drop.material.gapSize = 0.025;
+    // The distances along the line are in the geometry's own unit length, so scaling the mesh to the
+    // marker's height does not change them: worked out once here, not (allocating) at every layout.
     drop.mesh.computeLineDistances();
     lines.push(addLine(group, circle('xz', 1), colour, 1.0, 1.2, 0.55));
     solid.color.set(colour).multiplyScalar(1.5);
@@ -168,7 +186,6 @@ export function createClaim(kit: LineKit): Claim {
     const floor = Math.min(0, min.y);
     drop!.mesh.position.copy(position);
     drop!.mesh.scale.set(1, Math.max(0.001, position.y - floor), 1);
-    drop!.mesh.computeLineDistances();
     const ring = lines[lines.length - 1]!;
     ring.mesh.position.set(position.x, floor + scale * 0.002, position.z);
     ring.mesh.scale.set(r, 1, r);
@@ -242,13 +259,15 @@ export function createClaim(kit: LineKit): Claim {
     },
     startDrag(kind, x, y, camera, width, height) {
       const offset = new Vector3();
+      let method: 'plane' | 'screen' = 'screen';
       if (kind === 'level') {
-        raycaster.setFromCamera(new Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
-        const { origin, direction } = raycaster.ray;
-        const t = (position.y - origin.y) / direction.y;
-        if (Math.abs(direction.y) > 0.12 && t > 0) offset.copy(position).sub(origin.clone().addScaledVector(direction, t));
+        const hit = planeHit(x, y, camera, width, height, position.y, PLANE_ENTER);
+        if (hit) {
+          method = 'plane';
+          offset.copy(position).sub(hit);
+        }
       }
-      dragging = { kind, offset, x, y, from: position.clone() };
+      dragging = { kind, method, offset, x, y, from: position.clone() };
     },
     drag(x, y, camera, width, height) {
       if (!dragging || !marker) return null;
@@ -260,11 +279,15 @@ export function createClaim(kit: LineKit): Claim {
         const level = Math.hypot(forward.x, forward.z);
         next.y = dragging.from.y - ((y - dragging.y) * perPx) / Math.max(0.35, level);
       } else {
-        raycaster.setFromCamera(new Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
-        const { origin, direction } = raycaster.ray;
-        const t = (dragging.from.y - origin.y) / direction.y;
-        if (Math.abs(direction.y) > 0.12 && t > 0) {
-          next.copy(origin).addScaledVector(direction, t).add(dragging.offset);
+        // the method in use keeps its ground until it fails; the other is taken up only when it must be
+        const hit = planeHit(x, y, camera, width, height, dragging.from.y, dragging.method === 'plane' ? PLANE_STAY : PLANE_ENTER);
+        if (dragging.method === 'plane' && !hit) {
+          dragging = { ...dragging, method: 'screen', offset: new Vector3(), from: position.clone(), x, y };
+        } else if (dragging.method === 'screen' && hit) {
+          dragging = { ...dragging, method: 'plane', offset: position.clone().sub(hit), from: position.clone(), x, y };
+        }
+        if (dragging.method === 'plane' && hit) {
+          next.copy(hit).add(dragging.offset);
         } else {
           // seen nearly edge on: move with the screen instead
           const ahead = new Vector3(forward.x, 0, forward.z).normalize();

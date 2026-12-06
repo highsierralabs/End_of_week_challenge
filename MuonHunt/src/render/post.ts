@@ -1,10 +1,11 @@
 // The film: scene, then instruments drawn over it, then bloom on the glows, then a filmic curve,
 // a vignette and a little dither against banding in the sky.
-import { HalfFloatType, Mesh, PlaneGeometry, Scene as ThreeScene, ShaderMaterial, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three';
+import { HalfFloatType, Mesh, PlaneGeometry, Scene as ThreeScene, ShaderMaterial, UnsignedByteType, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import type { Film } from './film';
 
 const finalShader = {
   uniforms: {
@@ -80,12 +81,25 @@ export interface Post {
    */
   precompile(scenes: Scene[]): void;
   setSize(width: number, height: number, pixelRatio: number): void;
+  /**
+   * What the film costs, changeable while it runs: whether the scene is drawn with multisampling
+   * (as many samples as the device gave, see film.ts), the size of the bloom relative to the build's
+   * own (1, 0.5, 0.25), whether there is bloom at all (0), and whether the buffers are 8 bits a
+   * channel (`cheap`: half the memory, but the sun and glows clip at white; moot when the device
+   * could only give those).
+   */
+  configure(options: { msaa: boolean; bloom: number; cheap: boolean }): void;
   dispose(): void;
 }
 
-export function createPost(renderer: WebGLRenderer, scene: Scene, overlay: Scene, camera: Camera, quality: 'high' | 'low'): Post {
-  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: quality === 'high' ? 4 : 0 });
+export function createPost(renderer: WebGLRenderer, scene: Scene, overlay: Scene, camera: Camera, quality: 'high' | 'low', film: Film): Post {
+  const samples = film.samples;
+  const target = new WebGLRenderTarget(1, 1, { type: film.type === 'half' ? HalfFloatType : UnsignedByteType, samples });
   const composer = new EffectComposer(renderer, target);
+  // Only the second buffer takes the scene (RenderPass draws into the read buffer, which is it at
+  // the start of every frame). The first only holds the result of full-screen passes, where every
+  // sample is alike, so multisampling it costs memory traffic and changes no pixel.
+  composer.renderTarget1.samples = 0;
   const main = new RenderPass(scene, camera);
   const over = new RenderPass(overlay, camera);
   over.clear = false;
@@ -98,6 +112,29 @@ export function createPost(renderer: WebGLRenderer, scene: Scene, overlay: Scene
   composer.addPass(guard);
   composer.addPass(bloom);
   composer.addPass(out);
+
+  // every buffer of the film, to be given another type together
+  const buffers = (): WebGLRenderTarget[] => [composer.renderTarget1, composer.renderTarget2, bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical];
+  let bytes = film.type === 'byte';
+  const setBytes = (on: boolean) => {
+    if (on === bytes) return;
+    bytes = on;
+    for (const b of buffers()) {
+      b.texture.type = on ? UnsignedByteType : HalfFloatType;
+      // three builds a target's framebuffers and texture again at its next use
+      b.dispose();
+    }
+  };
+  // a device that could give only 8 bits has them everywhere from the start (bloom builds half-float ones)
+  if (bytes) for (const b of buffers()) b.texture.type = UnsignedByteType;
+
+  let size = { width: 1, height: 1, pixelRatio: 1 };
+  let bloomScale = 1;
+  const fitBloom = () => {
+    // bloom needs no more than half resolution; on phones a quarter
+    const k = (quality === 'high' ? 1 : 0.5) * bloomScale;
+    bloom.setSize(Math.max(8, size.width * size.pixelRatio * k), Math.max(8, size.height * size.pixelRatio * k));
+  };
 
   return {
     render: () => composer.render(),
@@ -119,11 +156,24 @@ export function createPost(renderer: WebGLRenderer, scene: Scene, overlay: Scene
       plane.dispose();
     },
     setSize(width, height, pixelRatio) {
+      size = { width, height, pixelRatio };
       composer.setPixelRatio(pixelRatio);
       composer.setSize(width, height);
-      // bloom needs no more than half resolution; on phones a quarter
-      const k = quality === 'high' ? 1 : 0.5;
-      bloom.setSize(width * pixelRatio * k, height * pixelRatio * k);
+      fitBloom();
+    },
+    configure(options) {
+      const want = options.msaa ? samples : 0;
+      if (composer.renderTarget2.samples !== want) {
+        composer.renderTarget2.samples = want;
+        // three builds a target's framebuffers again at its next use
+        composer.renderTarget2.dispose();
+      }
+      if (film.type === 'half') setBytes(options.cheap);
+      bloom.enabled = options.bloom > 0;
+      if (options.bloom > 0 && options.bloom !== bloomScale) {
+        bloomScale = options.bloom;
+        fitBloom();
+      }
     },
     dispose() {
       composer.dispose();

@@ -17,7 +17,7 @@ import { dailyLevel, LEVELS, SITES } from '../sites';
 import { App } from '../ui/App';
 import { REVEAL_MS } from '../ui/ResultCard';
 import { createResilientEngine, type ResilientEngine } from './engine';
-import { hasWebGL2, openStorage, plainDay, plainText, readQuality, todayLocal, type Quality } from './env';
+import { hasWebGL2, openStorage, plainDay, plainText, readSceneQuality, todayLocal, type Quality, type QualitySetting } from './env';
 import { showNoWebGL } from './fallback';
 import { trackModal } from './modal';
 import { createRouter, type Router, type RouterWindow } from './router';
@@ -41,6 +41,8 @@ export interface MuonHuntHook {
   /** the WebGL renderer string, e.g. which GPU */
   renderer: string | null;
   quality: Quality | null;
+  /** what `?quality=` asked for: auto (the default), high or low; the scene's own level is `scene.quality()` */
+  qualitySetting: QualitySetting | null;
   /** resolves once the interface is up and the scene has drawn a frame (or after a few seconds) */
   ready: Promise<void>;
   failed: string | null;
@@ -79,16 +81,25 @@ function installNotice(doc: Document, win: Window): () => void {
   };
 }
 
-/** Sound may only start inside a user gesture: unlock on the first of them. */
-function unlockOnGesture(audio: AudioApi, win: Window): () => void {
+/**
+ * Sound may only start inside a user gesture: unlock on the first of them. A key the browser does not
+ * count as a gesture (Escape, say) must not use the chance up, so an event before any real activation is
+ * let go (`navigator.userActivation`, where there is one); and the listeners stay until the audio says it
+ * is settled (awake, or meant to sleep), so a gesture whose wake-up did not take is tried again by the next.
+ * Exported for its test.
+ */
+export function unlockOnGesture(audio: AudioApi, win: Window): () => void {
   const types = ['pointerdown', 'pointerup', 'keydown', 'touchend'] as const;
   const stop = (): void => {
     for (const type of types) win.removeEventListener(type, onGesture, true);
   };
   function onGesture(event: Event): void {
+    const activation = (win.navigator as { userActivation?: { isActive: boolean; hasBeenActive: boolean } } | undefined)?.userActivation;
+    if (activation && !activation.isActive && !activation.hasBeenActive) return;
     audio.unlock();
-    // a mouse press counts at pointerdown; a touch only at its end, so wait for that one
-    if (event.type !== 'pointerdown') stop();
+    const settled = (audio as { settled?: () => boolean }).settled;
+    // an audio that cannot say: a mouse press counts at pointerdown, a touch only at its end, so wait for that one
+    if (settled ? settled.call(audio) : event.type !== 'pointerdown') stop();
   }
   for (const type of types) win.addEventListener(type, onGesture, true);
   return stop;
@@ -127,7 +138,7 @@ function readTimings(): StartTimings {
 export function boot(doc: Document = document, win: Window = window): MuonHuntHook {
   mark('boot');
   const failedHook = (reason: string): MuonHuntHook => ({
-    store: null, scene: null, engine: null, audio: null, renderer: null, quality: null,
+    store: null, scene: null, engine: null, audio: null, renderer: null, quality: null, qualitySetting: null,
     ready: Promise.resolve(), failed: reason, wiring: () => null, router: () => null, timings: readTimings, dispose() {},
   });
 
@@ -141,7 +152,8 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
   }
   mark('probe');
 
-  const quality = readQuality(win);
+  const sceneQuality = readSceneQuality(win);
+  const quality = sceneQuality.quality;
   const cleanups: Array<() => void> = [];
   let engine: ResilientEngine | null = null;
   let store: MuonStore | null = null;
@@ -163,7 +175,7 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
   try {
     // the scene first: it is what can fail on a machine that only pretends to have WebGL 2
     mark('before-scene');
-    scene = createScene(canvas, { quality });
+    scene = createScene(canvas, { quality, adapt: sceneQuality.adapt, phone: sceneQuality.phone });
     mark('scene');
     cleanups.push(() => scene?.dispose());
     audio = createAudio();
@@ -263,6 +275,7 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
     audio: theAudio,
     renderer: theScene.dev.renderer,
     quality,
+    qualitySetting: sceneQuality.setting,
     ready,
     failed: null,
     wiring: () => wiring?.stats() ?? null,

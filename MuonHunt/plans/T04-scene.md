@@ -5,6 +5,7 @@ status: done
 owns:
   - src/render/
   - dev/
+  - tests/render/
 depends: [T00]
 ---
 ## Goal
@@ -214,6 +215,113 @@ marker, the reveal.
 - `dev.info()` also returns `programNames` (name, id and the start of each program's key), to see
   which program a step adds.
 
+## Follow-up 5 (2026-12-06, weaker machines)
+Measured in headless Chromium on the RTX 4070 SUPER box: the GPU as it is, the GPU with the page's CPU
+throttled 4 and 6 times (CDP `Emulation.setCPUThrottlingRate`), and a software renderer
+(`--use-gl=angle --use-angle=swiftshader`), at 1920x1080, 1366x768 and a phone (390x844, device pixel ratio
+3). Scripts and raw numbers: `shots/aq/` (`measure.mjs`, `levers.mjs`, `govrun.mjs`, `swplay.mjs`, `cold.mjs`,
+`abbench.mjs`, `pixeldiff.mjs`, results in `shots/aq/results/`). The level is level 1 with a telescope, 21 days
+counted and the 3D picture shown. Frame cost is `dev.benchmark` (GPU waited on after each frame).
+- **Before, what is slow.** GPU: 3.2 ms (A/B, 4 alternating launches, 1080p, picture shown); frame gaps stay at
+  the display's 6.1 ms with the CPU throttled 4 or 6 times (benchmark 6 to 15 ms, still far under a frame at
+  60 Hz). Software, 1080p: **1339 ms a frame on the title, 1373 with the picture (0.7 to 0.9 frames a second)**,
+  1366x768 756 to 816 ms, the phone's low build (585x1266 pixels) 91 to 101 ms. Opening level 1 held the page
+  2.0 s (1.2 s at 768) and a week of counting took 10 s (the page is busy drawing). A click on a pad ring in
+  the 3D view was missed (the camera had not moved yet). What costs, one thing at a time (software, 1080p,
+  picture shown, ms a frame; base 1042 to 1062): **4-sample multisampling 527 without it (half the frame)**;
+  with it off and the buffers 8 bits a channel 396; bloom at half size 952, quarter 933, none 914; the
+  picture's march at half the steps 1001; sand without ripples 927; 3 shadow taps 1012; muon streaks at a third
+  1053 (nothing); render scale .85 798, .7 633, .55 440. Taking each part of the scene out in turn, only the sand
+  (about 400 ms) moved the frame: the rest (about 900 ms) is the film (buffers, multisampling, bloom, final
+  pass), which is why scale and multisampling lead the ladder.
+- **Adaptive quality.** `src/render/governor.ts` (pure, an injectable clock), `src/render/quality.ts` (the
+  ladder), applied by `scene.ts`. `createScene(canvas, { quality, adapt, phone })`: `adapt` is `'top'` (the
+  default: the picture as it was, no governor), `'auto'` (the governor) or `'floor'` (the cheapest level, fixed);
+  `phone` starts `'auto'` one level down. The page's `?quality=high|low|auto` maps to them
+  (`src/app/env.ts`, `readSceneQuality`): high = the high build at level 0 fixed; low = the low build at the last
+  level fixed; auto (the default) = the build from the device as before, governor on. The level is
+  `scene.stats().level` and `scene.quality()` (`DevSceneApi` only; the frozen contract is untouched): level,
+  its name, adapt mode, film, pixel ratio, the governor's smoothed ms, change and failure counts.
+  - **What is fed to it.** The time a draw cost, taken as the gap between the animation frame that drew and the
+    next one (JavaScript, driver, a slow GPU's back-pressure; never under one refresh). A gap after no draw (idle
+    sleep, a frame skipped to hold the rate down) is not given. Not counted: a hidden tab, the wake from the idle
+    sleep, a resize or a new pixel ratio (`hold()`, the next 4 frames or 600 ms), a new site or a mode change (2 s),
+    the first 2.5 s after start, a frame over 6 s (a stall). A resize or a new screen also makes the governor
+    forget which levels failed.
+  - **Thresholds.** A verdict is the mean of the last 1.5 s of frames with the worst tenth left out (the median
+    under 6 frames); it needs 3 frames over 1.35 s or 2 frames each over 104 ms. Smoothed over **26 ms** (under
+    about 38 frames a second) is slow; at or under **19 ms** is healthy. A slow verdict steps down after **two in
+    a row** (a screen opening is a second of slow frames), or at once when it is over 208 ms (a software
+    renderer); one level when under 52 ms, else as many as the cost table says bring it under 21 ms (cost per
+    level, software 1080p: 1, .91, .44, .28, .16, .11). Two steps down in a row that each bought under 8 percent
+    are taken back and no more are taken until the frames get a quarter slower (a display held at 30 Hz, a busy
+    machine). Healthy for **10 s** at a level: try one up; its first window is a probation: slow again and it goes
+    back, and that level waits twice as long (10, 20, 40 ... up to 240 s); a level that turns slow later counts
+    the same. So changes get rarer and never cycle; 26 unit tests (`tests/render/governor.test.ts`), among them a borderline machine for ten
+    minutes (at most two changes), a failing level (waits double), a 30 Hz display, hidden and idle.
+  - **The ladder** (level: what changes; each also on the low build, whose own saving stays underneath):
+    0 full, as it was; 1 bloom at half size, half the steps in the 3D picture; 2 no multisampling (the biggest
+    saving; edges lose smoothing, lines are unchanged); 3 render scale .85, sand without ripples and grain,
+    8 shadow taps; 4 scale .7, bloom a quarter, 8-bit buffers (sun and glows clip at white), 6 taps; 5 scale .55,
+    half the muon streaks, 3 taps. The scale is a share of the device ratio and never below half a pixel per CSS
+    pixel; the canvas is drawn again at once after a change so it is never shown empty. Software 1080p, ms a
+    frame by level: 1028, 937, 455, 285, 168, 117. Looked at (`shots/aq/img/lvl*`): desktop 0, 2 and 5
+    (title and picture) and phone 3 and 5; the desktop levels 1, 3 and 4 were shot but not each read. Level 2 is the
+    same picture to the eye; 5 is soft, the sand plain and the lines stair-step at the edges, and the **pad name tags
+    (drawn in the canvas) are blurred**, still readable; the phone at 3 is already a little coarse.
+  - **Top level unchanged.** Same frame, the level with the 3D picture, before against after: 118 of 2.07 million
+    pixels differ by more than 2/255 (largest 23); the same build twice 0.7 s apart differs in 430 to 580 (largest
+    145: twinkling stars and the pulse). Frame cost 3.16 ms before, 2.61 after (median of 4 alternating launches):
+    the first of the two film buffers is no longer multisampled (it only holds full-screen passes, so it changes
+    no pixel).
+- **After.** GPU, all nine GPU configurations: frame gaps and frames a second as before (title 55, idle play 45,
+  counting 140 to 155, picture 27); level 0 held throughout (the phone starts at 1 and is back at 0 within
+  about 20 s); the CPU throttled 6 times: the governor stays at 0 (frames stay at 6.1 ms) and, earlier in
+  development, a 1.5 s stretch of 74-ms frames while a level opened sent it from 0 to 5: hence the two-window rule
+  and the holds. Software: the governor goes 0 to 5 about 9 s after load at 1080p (2.5 s start hold, a 2 s hold
+  at the first site, two 1.3 s frames) and stays: **1080p 96 to 116 ms a frame (8 to 10 a second), 1366x768 63 to
+  89 ms (10 to 14), the phone 33 to 43 ms (22 to 27)**; with real clicks (`shots/aq/swplay.mjs`, 1080p): Campaign
+  opens in 245 ms, level 1 in 264 ms (was 2.2 s and 4.0 s), a click on the pad ring places the telescope, a week
+  counts in 2.1 s (10.2 s), the 3D picture builds in 0.7 s, no console error. Hidden tab and idle sleep:
+  nothing drawn, the governor did not move (`shots/aq/idlehidden.mjs`). Cold start (5 fresh profiles each):
+  median ready 959 ms before and after, `createScene` 734 and 737 ms. `npm run smoke` on this copy
+  (`MUONHUNT_DIST=shots/aq/dist`): PASS, 94 s.
+- **A device with no half-float framebuffer** (review item): `src/render/film.ts` builds a framebuffer of the real
+  format and sample count and asks it (`checkFramebufferStatus` and `getError`) before anything is built:
+  half floats with 4, 2, 0 samples, then 8 bits a channel with 4, 2, 0, then `SceneInitError` (the plain page).
+  The sand bake uses the same probe for float and half targets (CPU bake otherwise). The cheap film is also the
+  ladder's lever at levels 4 and 5. Tried in Chromium by making the browser report the buffers incomplete
+  (`shots/aq/filmfault.mjs`): no multisampled half floats gave half/0 samples, no half floats gave 8 bits with 4
+  samples (the picture draws, the sun clips), nothing gave the plain page. Not seen on a real device that lacks it.
+- **Context restore** (review item): the camera pose (goal and home), the return pose and the opened bodies are
+  kept at loss and put back after the rebuild, with no sweep and no camera move; animation starts only when the
+  tab is visible and the context exists. Checked with `WEBGL_lose_context` (`shots/aq/ctxloss.mjs`): the room
+  stayed open and its screen position moved 0.06 px.
+- **Claim drag** (review item): the method (plane or screen) is chosen at pointer-down, changes only when the other
+  is the only one that works (with hysteresis, 0.12 to stay and 0.16 to return) and re-anchors on the marker and
+  the pointer as it goes, so it never jumps (`tests/render/claim.test.ts`, including the reported 800x600 case).
+  The dashed drop line's distances are made once (they are in the geometry's units, so scaling does not change them).
+- **Programs** (review item): the `usedTimes` pin is gone. The materials of the warm-up and of the sites built by
+  `prepare` are kept undisposed for the life of the scene and let go by `dispose`, so a shader material made later
+  finds its program. Programs after a whole level (open, telescope, count, 3D picture, marker, dig, reveal): 47 at
+  the start and 47 at the end (it was 47 to 50, three linked again); worst frame gaps 212 to 224 ms in both (the
+  interface, as in follow-up 4).
+- **`smoothstep` domains** (review item): `sky.ts` uses `1.0 - smoothstep(-0.15, 0.0, d.y)`; the slice contour in
+  `recon.ts`, the pit edge in `ground.ts` and `edgeLine` in `structure.ts` have a transition of at least 1e-4.
+- **Pads close together** (QA item): pads within 3 m (queen and queen-north, 1.9 m) are drawn with rings about as
+  wide as half the screen gap to the nearest of them (4 to 8.5 px, instead of 11.5), the ring the pointer will pick
+  is drawn larger and on top, and the tags go to opposite sides (the pad on the left of the pair puts its tag on
+  the left). A tag is a hit target of its own, only where it is drawn: a click on it picks its pad
+  (`Picked.via = 'label'`), pointing at it lights it and hides the others so it does not move from under the
+  pointer; elsewhere the rings are picked by nearest centre as before. Clicking each tag in the real app placed the
+  right telescope (`shots/aq/padclick.mjs`); `tests/render/pads.test.ts`. At the default view the two rings are 8
+  px apart on the screen: the tags, not the rings, are the way to tell them apart.
+- **Not done / weak.** No real integrated GPU, phone or tablet was tried: the software renderer is a CPU-bound
+  stand-in, and the cost table is its. The pad tags blur at the lowest scales. FXAA in place of multisampling was
+  not tried. The governor reads the display's frame gaps, so a main thread busy with something else looks like a
+  slow picture (the two-window rule and the holds are the defence); a tab throttled to 30 Hz is handled by the
+  unhelpful-step rule, not by detecting the rate.
+
 ## Decision log
 - **Sun.** Low (5.6 degrees) and western: its azimuth is held between 150 and 212 degrees (from +x
   towards +z; roughly the sunset range at about 40 degrees north), and inside that range it sits
@@ -240,7 +348,8 @@ marker, the reveal.
 - **Idle.** Play mode with nothing happening draws a light drizzle at about 30 frames a second;
   after 45 s untouched it stops and draws nothing until touched. Title mode and exposing draw
   about 60 a second; camera movement, flights and the reveal draw every frame. A hidden tab draws
-  nothing. If frames take over 27 ms for four seconds the pixel ratio is lowered, never below 1.
+  nothing. (The old rule, "over 27 ms for four seconds lowers the pixel ratio, never below 1", is replaced by
+  the governor of follow-up 5.)
 - **Reduced motion** (the media query): no title orbit, no falling streaks except a few while
   exposing or in title mode, flights and the reveal finish at once.
 - **Stand-back distance.** `SiteDef.view.distance` is taken as the design for a wide window; the

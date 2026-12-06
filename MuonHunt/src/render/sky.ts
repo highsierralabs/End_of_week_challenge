@@ -93,7 +93,8 @@ void main() {
     col = mix(col, cloud, cover * 0.88 * (1.0 - disc * 0.6));
   }
 
-  col = mix(col, col * 0.55, smoothstep(0.0, -0.15, d.y));
+  // below the horizon, darker (smoothstep wants its edges in order)
+  col = mix(col, col * 0.55, 1.0 - smoothstep(-0.15, 0.0, d.y));
   gl_FragColor = vec4(col, 1.0);
 }
 `;

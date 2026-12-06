@@ -135,7 +135,8 @@ void main() {
   float a = 0.44 + 0.5 * s;
   // contour lines every quarter of the strongest difference
   float c = strength * seen * 4.0;
-  float line = (1.0 - smoothstep(0.0, fwidth(c) * 1.4, abs(fract(c + 0.5) - 0.5))) * step(0.6, c);
+  // the transition is never zero wide: where c is locally constant fwidth is 0, and smoothstep with equal edges is undefined
+  float line = (1.0 - smoothstep(0.0, max(fwidth(c) * 1.4, 1e-4), abs(fract(c + 0.5) - 0.5))) * step(0.6, c);
   col += colour * line * 0.7;
   // voxel grid
   vec2 g = (p.xz - uMin.xz) / uSize.xz * uDims.xz;
@@ -165,6 +166,8 @@ export interface Recon {
   update(dt: number, camera: PerspectiveCamera, viewHeight: number, quiet: boolean): boolean;
   /** where the strongest parts are, empty when nothing is shown */
   markers(): ReconMarker[];
+  /** how coarse the march is: 1 as built, 2 takes half the steps (the picture keeps its brightness) */
+  setStepScale(scale: number): void;
   dispose(): void;
 }
 
@@ -215,6 +218,8 @@ export function createRecon(kit: LineKit, quality: 'high' | 'low'): Recon {
   let hull: FatLine | null = null;
   let found: ReconMarker[] = [];
   let showing = false;
+  let stepScale = 1;
+  let voxelM = 1;
   let cutY: number | null = null;
   /** seconds since a picture appeared; the pulse runs for PULSE_S */
   let pulse = Infinity;
@@ -339,7 +344,8 @@ export function createRecon(kit: LineKit, quality: 'high' | 'low'): Recon {
     uniforms.uMin.value.set(...recon.min);
     uniforms.uDims.value.set(nx, ny, nz);
     uniforms.uSize.value.set(nx, ny, nz).multiplyScalar(recon.voxelM);
-    uniforms.uStep.value = recon.voxelM * (quality === 'high' ? 0.45 : 0.9);
+    voxelM = recon.voxelM;
+    uniforms.uStep.value = voxelM * (quality === 'high' ? 0.45 : 0.9) * stepScale;
     volume.position.set(...recon.min);
     volume.scale.copy(uniforms.uSize.value);
 
@@ -447,6 +453,10 @@ export function createRecon(kit: LineKit, quality: 'high' | 'low'): Recon {
       return pulse < PULSE_S + 0.2;
     },
     markers: () => (showing ? found : []),
+    setStepScale(scale) {
+      stepScale = Math.max(1, scale);
+      uniforms.uStep.value = voxelM * (quality === 'high' ? 0.45 : 0.9) * stepScale;
+    },
     dispose() {
       for (const sp of sprites) for (const k of ['core', 'halo', 'ring', 'wave'] as const) sp[k].material.dispose();
       glow.dispose();

@@ -200,3 +200,18 @@ The production build plays level 1 start to result in a browser; `npm run check:
     one cached `Intl.NumberFormat` or a regex grouping, not `toLocaleString` per call. For the audio agent:
     build the context at idle after the first frame (it starts suspended) instead of inside the first click.
     For the scene agent: compile the play-mode materials of the new site during `prepare`.
+- **Co-edit for plan T04 follow-up 5 (2026-12-06, adaptive quality).** The scene now keeps its own frame
+  time affordable (a governor in `src/render/`), and the page chooses how. `src/app/env.ts` gained
+  `parseQualitySetting(search)` and `readSceneQuality(win)` (`readQuality` and `pickQuality` are unchanged):
+  `?quality=high` is the full picture and stays there, `?quality=low` the cheapest and stays there, and
+  `auto` (no query, or any other word) lets the governor choose, a phone (coarse pointer or a narrow window)
+  beginning one level down. `src/app/boot.ts` passes `createScene(canvas, { quality, adapt, phone })` (the
+  build is still `high` or `low` from the device) and `window.__muonhunt` gained `qualitySetting`
+  (`auto | high | low`); `quality` is still the build (`high | low`). The level in use is
+  `scene.stats().level` (0 is the full picture) and `scene.quality()` has its name, the pixel ratio and the
+  governor's counters. `wire.ts` is not touched. The tests for it are in `tests/render/quality.test.ts`
+  (plan T04's), not in `tests/app/`.
+- **Edit by the T05 owner (2026-12-06, plan T05 revision 4).** `src/app/boot.ts`: `unlockOnGesture` (now exported for its test)
+  lets go of an event before any activation the browser counts (`navigator.userActivation`: Escape pressed first no longer uses up
+  the one-shot listener while `resume()` stays pending) and keeps listening until the audio says it is `settled()` (awake, or
+  meant to sleep), so a gesture whose wake-up did not take is tried again by the next. Test: `tests/app/unlock.test.ts`.

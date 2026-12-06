@@ -282,6 +282,10 @@ uniform float uShadowTexel;
 uniform float uShadowOn;
 uniform float uFootprint;
 uniform float uShadowStrength;
+// how many taps of the structure's shadow are read (12 as built) and whether the sand has its
+// ripples and fine grain (1) or is smooth (0): both are given up when the frame is too slow
+uniform int uShadowTaps;
+uniform float uDetail;
 uniform vec4 uLamp;
 uniform vec4 uPlan;
 uniform float uPlanRound;
@@ -299,13 +303,15 @@ float structureLight(vec3 p) {
   float spread = uShadowTexel * (1.4 + 2.2 * length(p.xz) / uScale);
   float lit = 0.0;
   float a = hash12(gl_FragCoord.xy) * 6.2831;
+  float taps = float(uShadowTaps);
   for (int i = 0; i < 12; i++) {
-    float r = sqrt((float(i) + 0.5) / 12.0) * spread;
+    if (i >= uShadowTaps) break;
+    float r = sqrt((float(i) + 0.5) / taps) * spread;
     float t = a + float(i) * 2.39996;
     float depth = textureLod(uShadowMap, c.xy + vec2(cos(t), sin(t)) * r, 0.0).r;
     lit += step(c.z - 0.0006, depth);
   }
-  return lit / 12.0;
+  return lit / taps;
 }
 
 void main() {
@@ -319,17 +325,21 @@ void main() {
   float broad = fbm(q * 1.7 + 4.0);
   float streak = fbm(vec2(dot(q, wind) * 1.3, dot(q, cross_) * 7.0));
   vec3 albedo = mix(uSandDark, uSand, smoothstep(0.22, 0.72, broad * 0.65 + streak * 0.45));
-  albedo *= 0.9 + 0.22 * fbm(q * 23.0);
-
-  // wind ripples, fading out before they alias
-  float len = s * 0.0135;
-  float warp = fbm(p / (len * 4.5)) * 9.0 + fbm(p / (len * 1.7)) * 2.2;
-  float phase = dot(p, wind) / len * 6.2831 + warp;
-  float fade = 1.0 - smoothstep(0.6, 2.4, fwidth(phase));
-  fade *= smoothstep(0.2, 0.7, fbm(q * 4.3 + 11.0));
   vec3 n = normalize(vNormal);
-  float slope = cos(phase) + 0.45 * cos(phase * 2.0 + 0.8);
-  n = normalize(n + vec3(wind.x, 0.0, wind.y) * slope * 0.17 * fade);
+  if (uDetail > 0.5) {
+    albedo *= 0.9 + 0.22 * fbm(q * 23.0);
+
+    // wind ripples, fading out before they alias
+    float len = s * 0.0135;
+    float warp = fbm(p / (len * 4.5)) * 9.0 + fbm(p / (len * 1.7)) * 2.2;
+    float phase = dot(p, wind) / len * 6.2831 + warp;
+    float fade = 1.0 - smoothstep(0.6, 2.4, fwidth(phase));
+    fade *= smoothstep(0.2, 0.7, fbm(q * 4.3 + 11.0));
+    float slope = cos(phase) + 0.45 * cos(phase * 2.0 + 0.8);
+    n = normalize(n + vec3(wind.x, 0.0, wind.y) * slope * 0.17 * fade);
+  } else {
+    albedo *= 1.01;
+  }
 
   vec3 v = normalize(cameraPosition - vWorld);
   float ndl = dot(n, uSunDir);
@@ -380,7 +390,7 @@ void main() {
   if (vNormal.y > 0.5) {
     col = vec3(0.035, 0.019, 0.016) * (0.8 + 0.4 * fbm(vWorld.xz * 2.0));
     float g = max(abs(fract(vWorld.x / 5.0) - 0.5), abs(fract(vWorld.z / 5.0) - 0.5));
-    col += vec3(0.05, 0.03, 0.012) * smoothstep(0.5 - fwidth(vWorld.x / 5.0) * 1.5, 0.5, g);
+    col += vec3(0.05, 0.03, 0.012) * smoothstep(0.5 - max(fwidth(vWorld.x / 5.0) * 1.5, 1e-4), 0.5, g);
   }
   // lamplight on the lip
   col += vec3(0.55, 0.24, 0.07) * exp(-abs(vWorld.y) / (max(-uBottom, 1.0) * 0.018)) * 0.6;
@@ -407,6 +417,8 @@ export interface Ground {
   setPlan(x: number, z: number, halfX: number, halfZ: number, round: boolean): void;
   /** 0 the structure is solid, 1 glass */
   setGlass(value: number): void;
+  /** what the sand costs: taps of the structure's shadow (12 as built) and its ripples and grain */
+  setDetail(shadowTaps: number, ripples: boolean): void;
   /** rebuild for a site */
   build(scale: number, flats: FlatSpot[], footprint: number, pit: Pit | null): void;
   heightAt(x: number, z: number): number;
@@ -419,7 +431,13 @@ export interface Ground {
   dispose(): void;
 }
 
-export function createGround(env: Environment, quality: 'high' | 'low', renderer: WebGLRenderer): Ground {
+/** Which off-screen formats the device really draws to (see film.ts): the sand's bake wants 32-bit floats, or else half floats. */
+export interface BakeCaps {
+  float: boolean;
+  half: boolean;
+}
+
+export function createGround(env: Environment, quality: 'high' | 'low', renderer: WebGLRenderer, caps: BakeCaps): Ground {
   const group = new Group();
   const rings = quality === 'high' ? 250 : 150;
   const segments = quality === 'high' ? 512 : 256;
@@ -435,8 +453,8 @@ export function createGround(env: Environment, quality: 'high' | 'low', renderer
 
   // Per-grid-point height, slope and dune shade are baked on the GPU into a float texture when it
   // can be drawn to; otherwise the same table is worked out on the CPU (slower, at a site change).
-  const floatOk = renderer.extensions.has('EXT_color_buffer_float');
-  const gpuBake = floatOk || renderer.extensions.has('EXT_color_buffer_half_float');
+  const floatOk = caps.float;
+  const gpuBake = floatOk || caps.half;
   const bakeTarget = gpuBake
     ? new WebGLRenderTarget(cols, rings, {
         type: floatOk ? FloatType : HalfFloatType,
@@ -483,6 +501,8 @@ export function createGround(env: Environment, quality: 'high' | 'low', renderer
     uShadowTexel: { value: 1 / shadowSize },
     uShadowOn: { value: 0 },
     uShadowStrength: { value: 0.92 },
+    uShadowTaps: { value: 12 },
+    uDetail: { value: 1 },
     uFootprint: { value: 50 },
     uLamp: { value: new Vector4(0, 0, 1, 0) },
     uPlan: { value: new Vector4(0, 0, 0, 0) },
@@ -719,6 +739,10 @@ export function createGround(env: Environment, quality: 'high' | 'low', renderer
     },
     setGlass(value) {
       uniforms.uGlass.value = value;
+    },
+    setDetail(shadowTaps, ripples) {
+      uniforms.uShadowTaps.value = Math.max(1, Math.min(12, Math.round(shadowTaps)));
+      uniforms.uDetail.value = ripples ? 1 : 0;
     },
     build(nextScale, nextFlats, footprint, pit) {
       scale = nextScale;
