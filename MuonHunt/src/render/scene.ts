@@ -666,6 +666,22 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     move();
   };
 
+  // Safari on a Mac reports a trackpad pinch as gesture events (not as wheel events with the control key,
+  // as Chromium and Firefox do), and zooms the whole page unless they are cancelled. They zoom the view
+  // instead. On a touch screen a pinch is also reported as gesture events, but there the two fingers are
+  // already tracked as pointers above, so only the cancelling is left to do.
+  let gestureScale = 1;
+  const onGesture = (e: Event) => {
+    e.preventDefault();
+    if (e.type === 'gesturestart') gestureScale = 1;
+    if (e.type !== 'gesturechange' || mode !== 'play' || !site || pointers.size > 0) return;
+    const scale = (e as Event & { scale?: number }).scale;
+    if (!(typeof scale === 'number' && scale > 0.05 && scale < 20)) return;
+    touchScene();
+    steer.zoom(gestureScale / scale);
+    gestureScale = scale;
+  };
+
   const onContext = (e: Event) => e.preventDefault();
   // What the scene is showing, kept from the moment the context is lost: setSite builds it all again
   // (a context's objects are gone), which also puts the camera at the opening view and closes the
@@ -756,6 +772,9 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     ['pointercancel', onUp as EventListener],
     ['pointerleave', onLeave],
     ['wheel', onWheel as EventListener, { passive: false }],
+    ['gesturestart', onGesture, { passive: false }],
+    ['gesturechange', onGesture, { passive: false }],
+    ['gestureend', onGesture, { passive: false }],
     ['keydown', onKey as EventListener],
     ['focus', focusRing],
     ['blur', unfocusRing],
@@ -781,7 +800,11 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     governor: governor?.stats() ?? null,
   });
 
-  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  // The GPU's name. Chromium and Safari answer "WebKit WebGL" to RENDERER and give the real one through
+  // this extension; Firefox gives the real one at once, and logs a warning that the extension is
+  // deprecated, so it is only asked for when RENDERER says nothing.
+  const plainRenderer = String(gl.getParameter(gl.RENDERER));
+  const info = /^(webkit )?webgl$/i.test(plainRenderer.trim()) ? gl.getExtension('WEBGL_debug_renderer_info') : null;
   let warming = false;
   const api: DevSceneApi = {
     setInteractive(on) {
@@ -848,7 +871,7 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
       return rig.fly(mode === 'title' ? titlePose() : sitePose(site), calm() || document.hidden ? 0 : ms);
     },
     dev: {
-      renderer: String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
+      renderer: info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : plainRenderer,
       benchmark(frames) {
         const pixel = new Uint8Array(4);
         let total = 0;

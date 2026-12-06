@@ -8,6 +8,7 @@ owns:
   - scripts/shot.mjs
   - scripts/clip.mjs
   - scripts/drive.mjs
+  - scripts/xbrowser.mjs
 depends: [T07]
 ---
 ## Goal
@@ -132,4 +133,97 @@ other builds (`--use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist`, headless 
   sources started before the first click (none may be). Headless Chromium lets that context be `running` before a
   gesture (its autoplay policy), so the state is not part of the check; the unlock flag in `createAudio` is what keeps
   it silent. The challenge section (T11) and `MUONHUNT_DIST` are unchanged.
+
+## Cross-browser
+Added 2026-12-06 by the cross-browser pass (visitors use Firefox and Safari; everything before was
+Chromium on one GPU). Command: `npx vite build --outDir shots/xb/dist --emptyOutDir`, then
+`node scripts/xbrowser.mjs --dist=shots/xb/dist [--only=chromium,firefox,webkit] [--quality=webkit:high]`.
+It serves the build the way `smoke.mjs` does (`serve.mjs`, `/muon-hunt/`), and for each engine records the
+renderer string, what WebGL 2 offers, console messages, page errors, failed requests and the time to
+ready; plays level 1 (campaign, a telescope by clicking its ring and by its chip, a week, the radiograph
+read through `window.__muonhunt`, Save picture as a real download, the 3D picture, mark and dig, result);
+the camera (wheel, drag, edge of the window, Shift+Tab to the 3D view, arrow keys, the focus ring, Safari's
+gesture events); sound; the tour's first stops; the lab, a share link opened in a fresh context, a changed
+address hash, the Copy button with no clipboard and with one that refuses; routes (Back, Forward, reload,
+bookmark); the daily hunt in another time zone; validation.html and sky.html; the plain page without WebGL 2,
+a scene that will not start, a blocked worker, a browser with no module workers, a lost and restored
+context; a phone-sized window by touch. It keeps PNGs in `shots/xb/<browser>-<name>.png` and compares each
+with Chromium's as a 32 x 18 block average (a number for colour, bloom and layout differences; the eyes
+decide the rest). It does not replace `smoke.mjs`, which stays Chromium-only and the gate.
+
+### Environment (observed 2026-12-06)
+Playwright 1.64.1 with Chromium 156 (GPU, RTX 4070 SUPER through ANGLE/D3D11), Firefox 157.0 (Windows, ANGLE
+on D3D11; it reports its GPU as a GTX 980 "or similar", which this machine does not have; why was not looked into) and WebKit 27.2 (Playwright's build for Windows). All three were already installed.
+All three hand out WebGL 2, and EXT_color_buffer_float is there in all three, so the scene is drawn with half
+floats and 4 samples in each (Firefox has no EXT_color_buffer_half_float; it does not need it).
+
+### Results
+- `xbrowser.mjs` PASS in all three: Chromium 90 checks, Firefox 90, WebKit 88 (+1 warning: no Web Audio).
+  `MUONHUNT_DIST=shots/xb/dist npm run smoke` PASS (94 s) with the changes below; `tsc`, `eslint .` and
+  `vitest run` (1185 tests) clean.
+- The pictures agree: the mean block difference from Chromium is 0.4 to 1.4 (of 255) for every screenshot of
+  Firefox and 0.4 to 2.8 for WebKit; the layout is the same to a few pixels (system font metrics move a line
+  of text by 2 to 4 px); the 3D scene (colour, bloom, glow, depth, the 3D picture's ray march) looks the same.
+- Slower in Firefox: the scene is made in 1.6 s there against 0.7 s in Chromium (no
+  KHR_parallel_shader_compile); ready in 2.2 s against 1.2 s, inside the smoke test's 3 s cold-start limit.
+
+### Changes
+- `src/render/scene.ts`: the renderer name is read from `RENDERER` first and the `WEBGL_debug_renderer_info`
+  extension is asked for only when `RENDERER` says "WebKit WebGL" (Chromium, Safari), because Firefox logs a
+  deprecation warning for the extension and gives the real name without it. Chromium's string is unchanged.
+- `src/render/scene.ts`: `gesturestart` / `gesturechange` / `gestureend` on the canvas are cancelled, and
+  `gesturechange` zooms the camera when no pointer is down. Safari on a Mac reports a trackpad pinch as these
+  events (Chromium and Firefox send a wheel event with the control key, which the wheel handler already takes)
+  and zooms the whole page unless they are cancelled. On iOS a pinch also fires them, but its two fingers are
+  already tracked as pointers, so only the cancelling applies there. Tested with events of the same names
+  (all three engines); a real trackpad is not available here.
+- `src/ui/styles.css`, one block appended at the end ("cross-browser", each rule says who it is for):
+  (1) `@supports not (height: 1dvh)`: the three `100dvh` max-heights again in `vh`; (2) `@supports
+  (-webkit-touch-callout: none)` (iOS and iPadOS only): text inputs and selects 16 px, because iOS zooms the
+  page when a field under 16 px takes focus and the share link is focused as it appears; (3) `touch-action:
+  manipulation` on buttons, selects, summaries, labels, links, tabs and switches, so two quick taps are not a
+  double-tap zoom on iOS (sliders keep `pan-y`); (4) `#stage` takes no text selection and no iOS callout on a
+  long press. None of these changes a pixel in Chromium or Firefox (the block differences above were taken with
+  them in) and by construction none does in desktop Safari. (2) to (4) cannot be seen here (no iOS); they are the
+  usual remedies for known iOS behaviour (from memory, not verified) and are marked untested below.
+- `scripts/xbrowser.mjs` (new), added to `owns`.
+
+### What the proxy showed, and what it cannot
+- **Playwright's WebKit for Windows shows a WebGL canvas blank after its drawing buffer changes size** (any
+  window resize, and every step of the frame-time governor, which resizes). Reproduced with a 20-line page of
+  its own (`gl.clear` in `requestAnimationFrame`, then `canvas.width = ...`: the screenshot is the page's
+  background colour afterwards, whatever the context attributes, WebGL 1 or 2; only a CSS-only resize
+  survives). The page's own `readPixels` and frame counter are fine; so it is the compositing or the
+  screenshot path of that build, not this game, and says nothing about Safari. `xbrowser.mjs` holds WebKit at
+  `?quality=high` (`--quality=webkit:high`) so that nothing resizes during its run; without it, WebKit's
+  screenshots go blank as soon as the governor steps.
+- That build also paces the full scene at a median of 25 to 29 ms between animation frames (a bare page: 16 ms;
+  a clear-only WebGL page: 9 ms) although a frame costs 3 to 6 ms (the `benchmark` figure), so the governor
+  steps down there (to level 4 within 6 s of a count starting in one run, and back at level 0 by the 10 s mark). In Chromium and
+  Firefox it stayed at level 0 at 1600 x 900 in every run here.
+- That build has **no Web Audio at all** (`AudioContext` and `webkitAudioContext` are undefined), and no
+  `requestIdleCallback` or `OffscreenCanvas`. The game goes on silently (the Sound button still toggles,
+  nothing is logged); the sound check records a warning and cannot test sound there. Safari's audio rules
+  (resume inside a gesture, the `interrupted` state) are not covered. The 40 ms timer after the first gesture
+  in `audio.ts` relies, as far as I remember, on WebKit carrying a gesture over to short timers; not verified.
+- Not covered: real Safari on macOS or iOS (Metal, not ANGLE/D3D11; its WebGL extension set; its memory
+  limits; Low Power Mode's 30 Hz timers; the toolbars that change the viewport; touch and `touch-action`
+  details; double-tap zoom; the long-press callout; input zoom), Firefox on another GPU or OS, Firefox's
+  strict tracking protection, an iPad. A drag let go outside the window cannot be driven (Playwright's
+  Firefox sends nothing for a position outside the page), so it is tried to the window's edge only.
+- The built bundle holds six class static blocks (three.js's maths classes; counted in `index-*.js`), so the
+  oldest browsers that run it are, from memory, Safari 16.4, Firefox 93 and Chrome 94; an older Safari would
+  get a syntax error and keep the loading splash,
+  whose small print says to reload after 12 s. `index.html` is not this plan's file; recorded for the orchestrator.
+
+### Decision log (cross-browser)
+- A browser build that cannot do something the game needs is left alone where the game already copes
+  (no Web Audio, no module workers, a blocked worker, no WebGL 2, a lost context all have their paths and
+  `xbrowser.mjs` proves each in all three engines); nothing was added only to please one test.
+- No `loseContext()` change: Firefox logs "WebGL context was lost." (a warning) for the start-up probe's
+  deliberate release; harmless, kept, because the probe's context should not wait for garbage collection.
+- Found, not mine, left for the owners: `src/ui/LabEditor.tsx` selects the share link with `select()`, which does
+  not select on iOS (from memory; `setSelectionRange(0, value.length)` is the usual remedy); `src/ui/savepic.ts`
+  revokes its blob address after 2 s, which a slow iOS Safari download may not survive (a longer delay is commonly
+  advised); both are untested here, and the download itself works in all three engines here.
 

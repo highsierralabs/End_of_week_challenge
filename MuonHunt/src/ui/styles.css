@@ -2071,3 +2071,26 @@ html, body {
 .is-compact.is-side .how-key { margin-top: 8px; padding: 6px 10px; }
 .is-compact.is-side .how-steps svg { max-height: 120px; }
 .is-compact.is-side .how-steps h3 { margin: 8px 0 4px; }
+
+/* ---------- cross-browser (plan T09, section "Cross-browser"; each rule says which browser it is for) ---------- */
+
+/* Safari before 15.4 and any browser without dvh drop the 100dvh heights above: the same heights in vh */
+@supports not (height: 1dvh) {
+  .result, .claim.marking, .claim.choose { max-height: calc(100vh - 84px); }
+  .modal.how { max-height: calc(100vh - 32px); }
+  .is-compact .modal.how { max-height: calc(100vh - 16px); }
+}
+
+/* iOS Safari zooms the whole page when a field with type under 16 px takes focus (the share link is
+   selected for the visitor as it appears), and does not come back by itself. -webkit-touch-callout is
+   known to iOS and iPadOS only, so desktop browsers keep the sizes above. */
+@supports (-webkit-touch-callout: none) {
+  .app input:not([type='range']):not([type='checkbox']):not([type='radio']), .app select, .app textarea { font-size: 16px; }
+}
+
+/* iOS Safari reads two quick taps on a button as a double-tap zoom, which a stepper button gets all the
+   time; manipulation keeps scrolling and pinching and drops only that. Sliders keep their own pan-y above. */
+.app :is(button, select, summary, label, a, [role='tab'], [role='switch']) { touch-action: manipulation; }
+
+/* a long press on the 3D view must not select anything or raise iOS's callout */
+#stage { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
