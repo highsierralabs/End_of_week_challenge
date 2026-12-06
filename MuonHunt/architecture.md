@@ -108,10 +108,14 @@ expectation either applies the same correction (barometer on) or none (off).
 
 - **Excess map**: the signed square root of the Poisson deviance of each bin's counts `N` against
   the reference expectation `mu` (the *known* structure only). It equals `(N - mu) / sqrt(mu)` when
-  counts are large and stays honest when they are small (it cannot invent a 10-sigma bin from
-  three counts). A smoothed version pools neighbouring bins with the variance propagated
+  counts are large and behaves better than it for small counts. It is a likelihood score, not a
+  calibrated significance: for tiny expected means it can still give a large number from a few
+  counts, and a number taken at the best place found after a search is flattered by the search.
+  The thresholds the game uses (4 for a blip, 5 for a 3D spot) are decision rules whose
+  false-alarm rates are measured by the validation page's null experiment, not Gaussian tail
+  probabilities. A smoothed version pools neighbouring bins with the variance propagated
   correctly. (Changed from the plain `(N - mu) / sqrt(mu)` this document first named, by plan
-  T02: the two differ by tens of percent only for impossible inputs such as zero counts where
+  T02; the two differ by tens of percent only for impossible inputs such as zero counts where
   thousands are expected.)
 - **Peaks**: the strongest connected excess and deficit regions of each image, as a sight line
   (origin, direction) with its significance. Lines from several detectors drawn in 3D cross at the
