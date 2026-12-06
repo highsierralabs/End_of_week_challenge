@@ -450,3 +450,4 @@
 | EOWC-CHG-20261205-260 | Muon Hunt validation page (20 live comparisons with published values, void recovery and null tests, what is not modelled) and Sky page (spectrum, zenith, rock, altitude charts and the observatory pressure record with its fit). |
 | EOWC-CHG-20261205-261 | Muon Hunt app shell: boot, worker engine with local fallback, store/scene/audio/UI wiring, share links, no-WebGL2 page, quality choice, test hook (50 tests). |
 | EOWC-FIX-20261205-262 | Muon Hunt interface polish: result card waits for the reveal with a skip, first-minute guide follows par, counting progress, clearer empty states, tooltips and units, opaque phone sheet, miss card compacted (192 tests). |
+| EOWC-FIX-20261205-263 | Muon Hunt scene: dune surface baked once on the GPU (site change 200 ms to 1 ms), reveal camera nudge no longer compounds, hills and cones drawn as solid rock with strata and a ragged cutaway; architecture text for the excess statistic corrected. |

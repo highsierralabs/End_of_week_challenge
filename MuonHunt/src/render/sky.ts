@@ -100,14 +100,17 @@ void main() {
 
 const rangeVertex = /* glsl */ `
 attribute float aTop;
+uniform float uScale;
 varying vec3 vWorld;
 varying float vHeight;
 varying float vTop;
 void main() {
-  vWorld = position;
-  vHeight = position.y;
-  vTop = aTop;
-  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  // built once in site scales; the mesh is scaled to the site
+  vec3 w = (modelMatrix * vec4(position, 1.0)).xyz;
+  vWorld = w;
+  vHeight = w.y;
+  vTop = aTop * uScale;
+  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }
 `;
 
@@ -216,42 +219,41 @@ export function createSky(env: Environment): Sky {
   dome.renderOrder = -20;
   group.add(dome);
 
-  let ranges: Mesh[] = [];
-  const clearRanges = () => {
-    for (const m of ranges) {
-      group.remove(m);
-      m.geometry.dispose();
-      (m.material as ShaderMaterial).dispose();
-    }
-    ranges = [];
-  };
+  // The ranges are the same for every site (they lie in site scales), so they are built once and
+  // only scaled when the site changes.
+  const scale = { value: 1 };
+  const ranges: Mesh[] = [];
+  const layers: [number, number, number, number][] = [
+    // radius, height, haze, seed (in units of S)
+    [25, 1.3, 0.34, 3],
+    [31, 2.2, 0.55, 11],
+    [38, 3.3, 0.73, 29],
+  ];
+  layers.forEach(([r, h, fade, seed], i) => {
+    const mat = new ShaderMaterial({
+      vertexShader: rangeVertex,
+      fragmentShader: rangeFragment,
+      uniforms: { uSunDir: env.uSunDir, uFade: { value: fade }, uScale: scale },
+      side: DoubleSide,
+    });
+    const m = new Mesh(rangeGeometry(r, h, 1, seed), mat);
+    m.frustumCulled = false;
+    m.renderOrder = -12 + i * -1;
+    ranges.push(m);
+    group.add(m);
+  });
 
   return {
     group,
-    setScale(scale) {
-      clearRanges();
-      const layers: [number, number, number, number][] = [
-        // radius, height, haze, seed (in units of S)
-        [25, 1.3, 0.34, 3],
-        [31, 2.2, 0.55, 11],
-        [38, 3.3, 0.73, 29],
-      ];
-      layers.forEach(([r, h, fade, seed], i) => {
-        const mat = new ShaderMaterial({
-          vertexShader: rangeVertex,
-          fragmentShader: rangeFragment,
-          uniforms: { uSunDir: env.uSunDir, uFade: { value: fade }, uScale: { value: scale } },
-          side: DoubleSide,
-        });
-        const m = new Mesh(rangeGeometry(r * scale, h * scale, scale, seed), mat);
-        m.frustumCulled = false;
-        m.renderOrder = -12 + i * -1;
-        ranges.push(m);
-        group.add(m);
-      });
+    setScale(next) {
+      scale.value = next;
+      for (const m of ranges) m.scale.setScalar(next);
     },
     dispose() {
-      clearRanges();
+      for (const m of ranges) {
+        m.geometry.dispose();
+        (m.material as ShaderMaterial).dispose();
+      }
       domeGeo.dispose();
       domeMat.dispose();
     },

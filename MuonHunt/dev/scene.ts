@@ -252,4 +252,4 @@ if (params.has('az') || params.has('el') || params.has('dist') || params.has('ty
 if (params.has('reveal')) void reveal();
 
 // for scripted checks
-Object.assign(window, { __dev: { scene, audio, reveal, load, sync, events: allEvents } });
+Object.assign(window, { __dev: { scene, audio, reveal, load, sync, events: allEvents, sites } });

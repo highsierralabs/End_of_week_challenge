@@ -34,6 +34,10 @@ export interface DevSceneApi extends SceneApi {
     project(point: [number, number, number]): { x: number; y: number };
     /** what the renderer holds and drew last: leaks show as growth across site changes */
     info(): { geometries: number; textures: number; programs: number; calls: number; triangles: number };
+    /** debug: how far the baked sand height is from the CPU height the camera uses, in site scales */
+    groundError(): number | null;
+    /** milliseconds spent in each part of the last setSite, and the first frame after it */
+    timeSetSite(next: SiteDef, allowed: string[]): { total: number; firstFrame: number; secondFrame: number; bake: number; parts: Record<string, number> };
     /** show or hide one part of the scene, to find which draws wrongly */
     show(part: string, on: boolean): void;
     /** show or hide the structure's pieces drawn at one render order (10 stone back, 16 stone front ...) */
@@ -73,7 +77,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
   const rig = createRig();
   const kit = createLineKit();
   const sky = createSky(env);
-  const ground = createGround(env, quality);
+  const ground = createGround(env, quality, renderer);
   const camp = createCamp(env);
   const structure = createStructure(env, kit);
   const recon = createRecon(kit, quality);
@@ -107,6 +111,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
   let width = 1;
   let height = 1;
   let pixelRatio = 1;
+  let sized = { w: 0, h: 0 };
   let resolutionScale = 1;
   let slowFor = 0;
   let dirty = true;
@@ -115,6 +120,26 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
   let lastDraw = 0;
   let disposed = false;
   let revealing: Reveal | null = null;
+  let lastSetSite: Record<string, number> = {};
+  // The hidden bodies are open (shown) or not. The camera nudges towards them only the first time
+  // they open, and goes back only if the visitor has not moved it since: showing a changed set
+  // again never moves the camera.
+  let shown = false;
+  let nudgeFrom: Pose | null = null;
+  const steer = {
+    rotate(a: number, e: number) {
+      nudgeFrom = null;
+      rig.rotate(a, e);
+    },
+    zoom(f: number) {
+      nudgeFrom = null;
+      rig.zoom(f);
+    },
+    pan(x: number, y: number) {
+      nudgeFrom = null;
+      rig.pan(x, y);
+    },
+  };
   // what the caller last asked for, replayed if the GPU context is lost and comes back
   const asked: {
     selected: string | null;
@@ -219,7 +244,15 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
     width = Math.max(1, canvas.clientWidth || window.innerWidth);
     height = Math.max(1, canvas.clientHeight || window.innerHeight);
     const native = Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.5);
-    pixelRatio = Math.max(Math.min(1, native), native * resolutionScale);
+    const ratio = Math.max(Math.min(1, native), native * resolutionScale);
+    // setting a canvas size, even to what it was, makes the browser rebuild its buffer: do it only on a change
+    if (ratio === pixelRatio && width === sized.w && height === sized.h) {
+      rig.setViewport(width, height);
+      dirty = true;
+      return;
+    }
+    sized = { w: width, h: height };
+    pixelRatio = ratio;
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
     post.setSize(width, height, pixelRatio);
@@ -414,8 +447,8 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
       if (other) {
         const was = Math.hypot(before.x - other.x, before.y - other.y);
         const is = Math.hypot(p.x - other.x, p.y - other.y);
-        if (was > 4 && is > 4) rig.zoom(was / is);
-        rig.pan((p.x - before.x) / 2, (p.y - before.y) / 2);
+        if (was > 4 && is > 4) steer.zoom(was / is);
+        steer.pan((p.x - before.x) / 2, (p.y - before.y) / 2);
       }
       return;
     }
@@ -430,8 +463,8 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
       canvas.style.cursor = 'grabbing';
       instruments.setHover(null);
     }
-    if (gesture.kind === 'orbit') rig.rotate((p.x - before.x) * 0.0052, (p.y - before.y) * 0.0042);
-    else if (gesture.kind === 'pan') rig.pan(p.x - before.x, p.y - before.y);
+    if (gesture.kind === 'orbit') steer.rotate((p.x - before.x) * 0.0052, (p.y - before.y) * 0.0042);
+    else if (gesture.kind === 'pan') steer.pan(p.x - before.x, p.y - before.y);
   };
 
   const onUp = (e: PointerEvent) => {
@@ -459,20 +492,20 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
     e.preventDefault();
     touchScene();
     const unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1;
-    rig.zoom(Math.exp(Math.max(-300, Math.min(300, e.deltaY * unit)) * 0.0012));
+    steer.zoom(Math.exp(Math.max(-300, Math.min(300, e.deltaY * unit)) * 0.0012));
   };
 
   // orbit and zoom from the keyboard while the canvas has focus
   const onKey = (e: KeyboardEvent) => {
     if (mode !== 'play' || !site || e.ctrlKey || e.metaKey || e.altKey) return;
     const moves: Record<string, () => void> = {
-      ArrowLeft: () => rig.rotate(0.12, 0),
-      ArrowRight: () => rig.rotate(-0.12, 0),
-      ArrowUp: () => rig.rotate(0, 0.08),
-      ArrowDown: () => rig.rotate(0, -0.08),
-      '+': () => rig.zoom(0.88),
-      '=': () => rig.zoom(0.88),
-      '-': () => rig.zoom(1.14),
+      ArrowLeft: () => steer.rotate(0.12, 0),
+      ArrowRight: () => steer.rotate(-0.12, 0),
+      ArrowUp: () => steer.rotate(0, 0.08),
+      ArrowDown: () => steer.rotate(0, -0.08),
+      '+': () => steer.zoom(0.88),
+      '=': () => steer.zoom(0.88),
+      '-': () => steer.zoom(1.14),
     };
     const move = moves[e.key];
     if (!move) return;
@@ -542,6 +575,25 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
         }
         return { meanMs: total / frames, maxMs: worst, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
       },
+      groundError: () => ground.heightError(),
+      timeSetSite(next, allowed) {
+        const t0 = performance.now();
+        api.setSite(next, allowed);
+        const total = performance.now() - t0;
+        const pixel = new Uint8Array(4);
+        // the bake and the sun's depth map are queued on the GPU: wait for them alone, then for frames
+        const tb = performance.now();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        const bake = performance.now() - tb;
+        const t1 = performance.now();
+        draw();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        const firstFrame = performance.now() - t1;
+        const t2 = performance.now();
+        draw();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return { total, firstFrame, secondFrame: performance.now() - t2, bake, parts: { ...lastSetSite } };
+      },
       info() {
         const i = renderer.info;
         return { geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0, calls: i.render.calls, triangles: i.render.triangles };
@@ -574,22 +626,36 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
       },
     },
     setSite(next, allowed) {
+      const marks: Record<string, number> = {};
+      let lapStart = performance.now();
+      const lap = (name: string) => {
+        const now = performance.now();
+        marks[name] = (marks[name] ?? 0) + now - lapStart;
+        lapStart = now;
+      };
       endReveal();
+      shown = false;
+      nudgeFrom = null;
       site = next;
       allowedPads = [...allowed];
       layout = layoutSite(next);
       const s = layout.scale;
       sunAzimuth = aimSun(env, next.view.azimuthDeg);
       env.uHaze.value = 0.047 / s;
+      lap('layout');
       sky.setScale(s);
+      lap('sky');
       ground.build(s, layout.flats, layout.footprint, layout.pit);
-      structure.build(next.known, s);
+      lap('ground');
+      structure.build(next.known, s, next.view.azimuthDeg * DEG);
+      lap('structure');
       structure.setPit(layout.pit);
       structure.setSecrets(null, s);
       structure.setSweep(-1e9);
       structure.setOpen(new Vector3(), 0);
       const centre = layout.host.min.clone().add(layout.host.max).multiplyScalar(0.5);
       ground.bakeShadow(renderer, structure.casters, centre, layout.host.min.distanceTo(layout.host.max) * 0.55);
+      lap('shadow');
       camp.place(next, layout, ground.heightAt);
       ground.setLamp(camp.lamp);
       muons.setWorld(next.known, s, layout.footprint);
@@ -602,7 +668,9 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
       asked.peaksVisible = false;
       asked.recon = null;
       asked.claim = null;
+      lap('rest');
       instruments.setPads(next, allowed, s);
+      lap('pads');
       const { min, max } = layout.host;
       const foot = Math.max(0, min.y);
       const base = [
@@ -644,10 +712,13 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
       resize();
       rates();
       muons.prefill();
+      lap('camera');
+      lastSetSite = marks;
     },
     setMode(next) {
       if (next === mode) return;
       mode = next;
+      nudgeFrom = null;
       gesture = null;
       pointers.clear();
       instruments.setHover(null);
@@ -698,9 +769,14 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
       endReveal();
       touchScene();
       if (!layout || !secrets || !secrets.length) {
+        const wasShown = shown;
+        shown = false;
         structure.setSecrets(null, layout?.scale ?? 1);
         structure.setSweep(-1e9);
         structure.setOpen(new Vector3(), 0);
+        // put the camera back where the nudge found it, unless the visitor has moved it since
+        if (wasShown && nudgeFrom && mode === 'play') void rig.fly(nudgeFrom, calm() || document.hidden ? 0 : 900);
+        nudgeFrom = null;
         return Promise.resolve();
       }
       const s = layout.scale;
@@ -716,15 +792,19 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
       const radius = Math.max(s * 0.07, (min.distanceTo(max) / 2) * 1.25);
       const from = Math.min(0, min.y) - s * 0.03;
       const to = Math.max(layout.host.max.y, max.y) + s * 0.06;
-      if (calm() || document.hidden) {
+      // already open (a changed set, as in the lab): show it at once, with no sweep and no camera move
+      if (shown || calm() || document.hidden) {
+        shown = true;
         structure.setSecretHeight(1e9);
         structure.setOpen(centre, radius);
         return Promise.resolve();
       }
+      shown = true;
       structure.setSecretHeight(from);
       if (mode === 'play') {
-        // a nudge towards what was hidden
+        // one nudge towards what was hidden, from the pose it can go back to
         const here = rig.pose;
+        nudgeFrom = { target: here.target.clone(), distance: here.distance, azimuth: here.azimuth, elevation: here.elevation };
         void rig.fly(
           {
             target: here.target.clone().lerp(centre, 0.6),
@@ -741,6 +821,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
     },
     flyTo(pose, ms) {
       touchScene();
+      nudgeFrom = null;
       return rig.fly(
         { target: new Vector3(...pose.target), distance: pose.distance, azimuth: pose.azimuthDeg * DEG, elevation: pose.elevationDeg * DEG },
         calm() || document.hidden ? 0 : ms,

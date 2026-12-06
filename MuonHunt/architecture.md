@@ -106,8 +106,13 @@ expectation either applies the same correction (barometer on) or none (off).
 
 `src/analysis/`, pure, tested by injecting a known void and recovering it.
 
-- **Excess map**: `z = (N - mu) / sqrt(mu)` per bin against the reference (the *known* structure
-  only), and a smoothed version with the variance propagated correctly.
+- **Excess map**: the signed square root of the Poisson deviance of each bin's counts `N` against
+  the reference expectation `mu` (the *known* structure only). It equals `(N - mu) / sqrt(mu)` when
+  counts are large and stays honest when they are small (it cannot invent a 10-sigma bin from
+  three counts). A smoothed version pools neighbouring bins with the variance propagated
+  correctly. (Changed from the plain `(N - mu) / sqrt(mu)` this document first named, by plan
+  T02: the two differ by tens of percent only for impossible inputs such as zero counts where
+  thousands are expected.)
 - **Peaks**: the strongest connected excess and deficit regions of each image, as a sight line
   (origin, direction) with its significance. Lines from several detectors drawn in 3D cross at the
   object: triangulation.

@@ -200,9 +200,11 @@ function roughen(g: BufferGeometry, height: number, radius: number, depth: numbe
     const cz = Math.sin(ang) * 3;
     const yn = p.y / height;
     // gullies run down the slope, with smaller lumps on top
+    // gullies run down the slope but fade out towards the top, where they would all converge
     const gully = Math.abs(noise3(cx * 1.9, yn * 1.3, cz * 1.9) * 2 - 1);
-    const lump = noise3((p.x / radius) * 7, yn * 6, (p.z / radius) * 7);
-    const amount = depth * (0.34 * (1 - gully) + 0.66 * lump) * Math.min(1, yn * 5);
+    const lump = noise3((p.x / radius) * 4.5, yn * 4, (p.z / radius) * 4.5);
+    const crag = noise3((p.x / radius) * 10 + 3, yn * 9, (p.z / radius) * 10);
+    const amount = depth * (0.34 * (1 - gully) * (1 - smoothStep(0.55, 0.95, yn)) + 0.5 * lump + 0.34 * crag) * Math.min(1, yn * 5);
     const k = Math.max(0, hr - radius * amount) / hr;
     pos.setXYZ(i, p.x * k, p.y - height * amount * 0.35 * yn, p.z * k);
   }
@@ -213,6 +215,11 @@ function roughen(g: BufferGeometry, height: number, radius: number, depth: numbe
     if (Math.hypot(nor.getX(i), nor.getY(i), nor.getZ(i)) < 0.5) nor.setXYZ(i, 0, 1, 0);
   }
 }
+
+const smoothStep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 function merge(parts: BufferGeometry[]): BufferGeometry {
   let total = 0;
@@ -249,7 +256,7 @@ export function shapeGeometry(s: Shape, rough = false): BufferGeometry {
     case 'frustum': {
       const side = new CylinderGeometry(Math.max(s.radiusTop, 0), s.radiusBottom, s.height, rough ? 160 : 64, rough ? 40 : 1, true);
       side.translate(0, s.height / 2, 0);
-      if (rough) roughen(side, s.height, s.radiusBottom, 0.07);
+      if (rough) roughen(side, s.height, s.radiusBottom, 0.11);
       const parts = [side];
       const bottom = new CircleGeometry(s.radiusBottom, 64);
       bottom.rotateX(Math.PI / 2);
@@ -274,7 +281,7 @@ export function shapeGeometry(s: Shape, rough = false): BufferGeometry {
     case 'dome': {
       const side = new SphereGeometry(1, rough ? 192 : 64, rough ? 64 : 24, 0, Math.PI * 2, 0, Math.PI / 2);
       side.scale(s.radii[0], s.radii[1], s.radii[2]);
-      if (rough) roughen(side, s.radii[1], Math.max(s.radii[0], s.radii[2]), 0.085);
+      if (rough) roughen(side, s.radii[1], Math.max(s.radii[0], s.radii[2]), 0.1);
       const bottom = new CircleGeometry(1, 96);
       bottom.rotateX(Math.PI / 2);
       bottom.scale(s.radii[0], 1, s.radii[2]);

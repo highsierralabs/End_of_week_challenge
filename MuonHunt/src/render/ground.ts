@@ -5,8 +5,11 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  DataTexture,
   DepthTexture,
+  FloatType,
   Group,
+  HalfFloatType,
   LineBasicMaterial,
   LineSegments,
   Matrix4,
@@ -15,7 +18,8 @@ import {
   NearestFilter,
   OrthographicCamera,
   PlaneGeometry,
-  type Scene,
+  RGBAFormat,
+  Scene,
   ShaderMaterial,
   UnsignedIntType,
   Vector3,
@@ -46,8 +50,9 @@ const WIND = { x: Math.cos(0.62), z: Math.sin(0.62) };
 /** ground radius in site scales; the mountain ranges start beyond it */
 const RADIUS = 27;
 
+/** Integer lattice hash. The GPU copy in GROUND_GLSL does the same arithmetic on uint. */
 function lattice(ix: number, iz: number): number {
-  let h = (Math.imul(ix, 374761393) + Math.imul(iz, 668265263)) | 0;
+  let h = (Math.imul(ix + 1048576, 374761393) + Math.imul(iz + 1048576, 668265263)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
@@ -103,16 +108,125 @@ export function groundHeightAt(x: number, z: number, scale: number, flats: FlatS
   return dunes(x / scale, z / scale) * far * mask * scale;
 }
 
+const GROUND_GLSL = /* glsl */ `
+uniform float uScale;
+uniform vec4 uFlats[48];
+uniform int uFlatCount;
+
+// the same dunes as dunes() in ground.ts, so the camera's idea of the sand matches what is drawn
+float lattice(int ix, int iz) {
+  uint h = uint(ix + 1048576) * 374761393u + uint(iz + 1048576) * 668265263u;
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  h = h ^ (h >> 16u);
+  return float(h) / 4294967296.0;
+}
+float gnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  int ix = int(i.x);
+  int iz = int(i.y);
+  float a = lattice(ix, iz);
+  float b = lattice(ix + 1, iz);
+  float c = lattice(ix, iz + 1);
+  float d = lattice(ix + 1, iz + 1);
+  return a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y;
+}
+float duneUnit(vec2 q) {
+  const vec2 wind = vec2(${WIND.x.toFixed(8)}, ${WIND.z.toFixed(8)});
+  float along = dot(q, wind);
+  float across = -q.x * wind.y + q.y * wind.x;
+  float warp = gnoise(vec2(across * 0.85, along * 0.35)) * 1.25 + gnoise(vec2(across * 2.3 + 17.0, along * 0.9)) * 0.28;
+  float phase = along / 1.35 + warp;
+  float k = floor(phase);
+  float f = phase - k;
+  const float crest = 0.72;
+  float profile = f < crest ? pow(f / crest, 1.7) : pow(max(1.0 - (f - crest) / (1.0 - crest), 0.0), 1.15);
+  float size = smoothstep(0.2, 0.85, gnoise(vec2(across * 0.75 + k * 7.31, k * 3.17)));
+  float h = profile * (0.025 + 0.11 * size);
+  h += (gnoise(q * 0.3 + vec2(5.0, 9.0)) - 0.45) * 0.09;
+  h += (gnoise(q * 2.1) - 0.5) * 0.012;
+  return h;
+}
+float groundH(vec2 p) {
+  float mask = 1.0;
+  for (int i = 0; i < 48; i++) {
+    if (i >= uFlatCount) break;
+    mask = min(mask, smoothstep(uFlats[i].z, uFlats[i].z + 1.5 * uScale, distance(p, uFlats[i].xy)));
+  }
+  if (mask <= 0.0) return 0.0;
+  float r = length(p) / uScale;
+  float far = (1.0 + 0.9 * smoothstep(3.0, 7.0, r)) * (1.0 - smoothstep(9.0, 15.0, r));
+  return duneUnit(p / uScale) * far * mask * uScale;
+}
+`;
+
+// The grid is the same for every site (it is laid out in site scales), so its geometry is built
+// once. What changes with a site is a small texture of height, slope and dune shade per grid
+// point, which the sand's vertex shader reads.
 const vertex = /* glsl */ `
-attribute float aShade;
+attribute vec2 aIndex;
+uniform sampler2D uBake;
+uniform float uScale;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vShade;
 void main() {
-  vWorld = position;
-  vNormal = normal;
-  vShade = aShade;
-  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  vec4 t = texelFetch(uBake, ivec2(aIndex), 0);
+  vWorld = vec3(position.x * uScale, t.x, position.z * uScale);
+  vNormal = vec3(t.y, sqrt(max(1.0 - t.y * t.y - t.z * t.z, 0.0)), t.z);
+  vShade = t.w;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+}
+`;
+
+const bakeVertex = /* glsl */ `
+void main() {
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
+
+// one texel per grid point: height, the slope's x and z, and the dune's own shadow
+const bakeFragment = /* glsl */ `
+${GROUND_GLSL}
+uniform float uRings;
+uniform float uSegments;
+uniform vec3 uSun;
+vec2 gridXZ(int i, int j) {
+  int seg = int(uSegments);
+  float ru = i == 0 ? 0.0 : 0.025 * pow(${(RADIUS / 0.025).toFixed(1)}, float(i - 1) / (uRings - 2.0));
+  float a = float(((j % seg) + seg) % seg) / uSegments * 6.28318530718;
+  return uScale * ru * vec2(cos(a), sin(a));
+}
+vec3 gridP(int i, int j) {
+  vec2 xz = gridXZ(i, j);
+  return vec3(xz.x, groundH(xz), xz.y);
+}
+void main() {
+  int j = int(gl_FragCoord.x);
+  int i = int(gl_FragCoord.y);
+  int seg = int(uSegments);
+  int last = int(uRings) - 1;
+  vec3 here = gridP(i, j);
+  vec3 n = vec3(0.0, 1.0, 0.0);
+  if (i > 0) {
+    vec3 a = gridP(min(last, i + 1), j) - gridP(i - 1, j);
+    vec3 b = gridP(i, j + 1) - gridP(i, j - 1 + seg);
+    n = normalize(cross(b, a));
+    if (n.y < 0.0) n = -n;
+  }
+  // dune self-shadow: walk towards the sun
+  float flatSun = length(uSun.xz);
+  vec2 toward = uSun.xz / flatSun;
+  float rise = uSun.y / flatSun;
+  float lit = 1.0;
+  float d = uScale * 0.035;
+  for (int s = 0; s < 16; s++) {
+    float over = here.y + d * rise + uScale * 0.002 - groundH(here.xz + toward * d);
+    lit = min(lit, clamp(0.5 + over / (d * 0.035), 0.0, 1.0));
+    d *= 1.3;
+  }
+  gl_FragColor = vec4(here.y, n.x, n.z, lit);
 }
 `;
 
@@ -262,20 +376,48 @@ export interface Ground {
   /** rebuild for a site */
   build(scale: number, flats: FlatSpot[], footprint: number, pit: Pit | null): void;
   heightAt(x: number, z: number): number;
+  /** debug: the largest gap, in site scales, between the baked and the CPU height; null when not baked in float */
+  heightError(): number | null;
   /** take the structure's shadow from the sun's side */
   bakeShadow(renderer: WebGLRenderer, casters: Scene, centre: Vector3, radius: number): void;
   dispose(): void;
 }
 
-export function createGround(env: Environment, quality: 'high' | 'low'): Ground {
+export function createGround(env: Environment, quality: 'high' | 'low', renderer: WebGLRenderer): Ground {
   const group = new Group();
   const rings = quality === 'high' ? 250 : 150;
   const segments = quality === 'high' ? 512 : 256;
+  const cols = segments + 1;
   const shadowSize = quality === 'high' ? 2048 : 1024;
 
   const target = new WebGLRenderTarget(shadowSize, shadowSize, { depthTexture: new DepthTexture(shadowSize, shadowSize, UnsignedIntType) });
   target.depthTexture!.minFilter = NearestFilter;
   target.depthTexture!.magFilter = NearestFilter;
+
+  // Where the grid's rings lie, in site scales: the same for every site.
+  const ringU = (i: number) => (i === 0 ? 0 : 0.025 * Math.pow(RADIUS / 0.025, (i - 1) / (rings - 2)));
+
+  // Per-grid-point height, slope and dune shade are baked on the GPU into a float texture when it
+  // can be drawn to; otherwise the same table is worked out on the CPU (slower, at a site change).
+  const floatOk = renderer.extensions.has('EXT_color_buffer_float');
+  const gpuBake = floatOk || renderer.extensions.has('EXT_color_buffer_half_float');
+  const bakeTarget = gpuBake
+    ? new WebGLRenderTarget(cols, rings, {
+        type: floatOk ? FloatType : HalfFloatType,
+        format: RGBAFormat,
+        minFilter: NearestFilter,
+        magFilter: NearestFilter,
+        depthBuffer: false,
+        generateMipmaps: false,
+      })
+    : null;
+  const cpuTable = bakeTarget ? null : new Float32Array(cols * rings * 4);
+  const cpuTexture = cpuTable ? new DataTexture(cpuTable, cols, rings, RGBAFormat, FloatType) : null;
+  if (cpuTexture) {
+    cpuTexture.minFilter = NearestFilter;
+    cpuTexture.magFilter = NearestFilter;
+    cpuTexture.generateMipmaps = false;
+  }
 
   const uniforms = {
     uSunDir: env.uSunDir,
@@ -286,6 +428,7 @@ export function createGround(env: Environment, quality: 'high' | 'low'): Ground 
     uSand: { value: new Color('#c8985f') },
     uSandDark: { value: new Color('#8c5c45') },
     uScale: { value: 50 },
+    uBake: { value: (bakeTarget ? bakeTarget.texture : cpuTexture)! },
     uCut: { value: new Vector4() },
     uCutOn: { value: 0 },
     uShadowMap: { value: target.depthTexture },
@@ -301,7 +444,64 @@ export function createGround(env: Environment, quality: 'high' | 'low'): Ground 
   };
   const material = new ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, uniforms });
 
-  let mesh: Mesh | null = null;
+  const flatUniforms = Array.from({ length: 48 }, () => new Vector4());
+  const bakeUniforms = {
+    uScale: uniforms.uScale,
+    uFlats: { value: flatUniforms },
+    uFlatCount: { value: 0 },
+    uRings: { value: rings },
+    uSegments: { value: segments },
+    uSun: env.uSunDir,
+  };
+  const bakeMaterial = new ShaderMaterial({ vertexShader: bakeVertex, fragmentShader: bakeFragment, uniforms: bakeUniforms, depthTest: false, depthWrite: false });
+  const bakeScene = new Scene();
+  const bakeQuad = new Mesh(new PlaneGeometry(2, 2), bakeMaterial);
+  bakeQuad.frustumCulled = false;
+  bakeScene.add(bakeQuad);
+  const bakeCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+  // the grid itself, built once: unit positions and the texel each vertex reads
+  const mesh = (() => {
+    const count = rings * cols;
+    const pos = new Float32Array(count * 3);
+    const index2 = new Float32Array(count * 2);
+    const cos = new Float32Array(cols);
+    const sin = new Float32Array(cols);
+    for (let j = 0; j < cols; j++) {
+      const a = ((j % segments) / segments) * Math.PI * 2;
+      cos[j] = Math.cos(a);
+      sin[j] = Math.sin(a);
+    }
+    for (let i = 0; i < rings; i++) {
+      const u = ringU(i);
+      for (let j = 0; j < cols; j++) {
+        const k = i * cols + j;
+        pos[k * 3] = u * cos[j]!;
+        pos[k * 3 + 2] = u * sin[j]!;
+        index2[k * 2] = j;
+        index2[k * 2 + 1] = i;
+      }
+    }
+    const idx = new Uint32Array((rings - 1) * segments * 6);
+    let at = 0;
+    for (let i = 0; i + 1 < rings; i++) {
+      for (let j = 0; j < segments; j++) {
+        const k = i * cols + j;
+        idx.set([k, k + 1, k + cols, k + 1, k + cols + 1, k + cols], at);
+        at += 6;
+      }
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(pos, 3));
+    g.setAttribute('aIndex', new BufferAttribute(index2, 2));
+    g.setIndex(new BufferAttribute(idx, 1));
+    const m = new Mesh(g, material);
+    m.frustumCulled = false;
+    m.renderOrder = -5;
+    return m;
+  })();
+  group.add(mesh);
+
   let pitParts: (Mesh | LineSegments)[] = [];
   let scale = 50;
   let flats: FlatSpot[] = [];
@@ -315,27 +515,20 @@ export function createGround(env: Environment, quality: 'high' | 'low'): Ground 
     pitParts = [];
   };
 
-  function geometry(): BufferGeometry {
-    const r0 = scale * 0.025;
-    const rMax = scale * RADIUS;
-    const radius: number[] = [0];
-    for (let i = 1; i < rings; i++) radius.push(r0 * Math.pow(rMax / r0, (i - 1) / (rings - 2)));
-    const cols = segments + 1;
+  /** the table the CPU would have to make where the GPU cannot: the old way, a grid walk */
+  function bakeOnCpu(): void {
+    const table = cpuTable!;
     const count = rings * cols;
+    const rMax = scale * RADIUS;
+    const r0 = scale * 0.025;
     const pos = new Float32Array(count * 3);
     const height = new Float32Array(count);
-    const cos = new Float32Array(cols);
-    const sin = new Float32Array(cols);
-    for (let j = 0; j < cols; j++) {
-      const a = ((j % segments) / segments) * Math.PI * 2;
-      cos[j] = Math.cos(a);
-      sin[j] = Math.sin(a);
-    }
     for (let i = 0; i < rings; i++) {
       for (let j = 0; j < cols; j++) {
         const k = i * cols + j;
-        const x = radius[i]! * cos[j]!;
-        const z = radius[i]! * sin[j]!;
+        const a = ((j % segments) / segments) * Math.PI * 2;
+        const x = ringU(i) * scale * Math.cos(a);
+        const z = ringU(i) * scale * Math.sin(a);
         const y = j === segments ? height[i * cols]! : groundHeightAt(x, z, scale, flats);
         height[k] = y;
         pos[k * 3] = x;
@@ -343,35 +536,14 @@ export function createGround(env: Environment, quality: 'high' | 'low'): Ground 
         pos[k * 3 + 2] = z;
       }
     }
-    // normals from neighbours
-    const nor = new Float32Array(count * 3);
     const a = new Vector3();
     const b = new Vector3();
+    const t0 = new Vector3();
+    const t1 = new Vector3();
     const at = (i: number, j: number, out: Vector3) => {
       const k = i * cols + j;
       return out.set(pos[k * 3]!, pos[k * 3 + 1]!, pos[k * 3 + 2]!);
     };
-    const t0 = new Vector3();
-    const t1 = new Vector3();
-    for (let i = 0; i < rings; i++) {
-      for (let j = 0; j < cols; j++) {
-        const k = i * cols + j;
-        if (i === 0) {
-          nor[k * 3 + 1] = 1;
-          continue;
-        }
-        const jj = j % segments;
-        at(Math.min(rings - 1, i + 1), jj, a).sub(at(i - 1, jj, t0));
-        at(i, (jj + 1) % segments, b).sub(at(i, (jj + segments - 1) % segments, t1));
-        const n = b.cross(a).normalize();
-        if (n.y < 0) n.negate();
-        nor[k * 3] = n.x;
-        nor[k * 3 + 1] = n.y;
-        nor[k * 3 + 2] = n.z;
-      }
-    }
-    // dune self-shadow: walk towards the sun across the grid
-    const shade = new Float32Array(count);
     const sun = env.uSunDir.value;
     const flatSun = Math.hypot(sun.x, sun.z);
     const dx = sun.x / flatSun;
@@ -393,32 +565,49 @@ export function createGround(env: Environment, quality: 'high' | 'low'): Ground 
       const h11 = height[(i + 1) * cols + j + 1]!;
       return (h00 + (h01 - h00) * v) * (1 - u) + (h10 + (h11 - h10) * v) * u;
     };
-    for (let k = 0; k < count; k++) {
-      const x = pos[k * 3]!;
-      const y = pos[k * 3 + 1]!;
-      const z = pos[k * 3 + 2]!;
-      let lit = 1;
-      let d = scale * 0.035;
-      for (let s = 0; s < 16 && lit > 0; s++) {
-        const over = y + d * rise + scale * 0.002 - lookup(x + dx * d, z + dz * d);
-        lit = Math.min(lit, Math.max(0, 0.5 + over / (d * 0.035)));
-        d *= 1.3;
-      }
-      shade[k] = lit;
-    }
-    const idx: number[] = [];
-    for (let i = 0; i + 1 < rings; i++) {
-      for (let j = 0; j < segments; j++) {
+    for (let i = 0; i < rings; i++) {
+      for (let j = 0; j < cols; j++) {
         const k = i * cols + j;
-        idx.push(k, k + 1, k + cols, k + 1, k + cols + 1, k + cols);
+        let nx = 0;
+        let nz = 0;
+        if (i > 0) {
+          const jj = j % segments;
+          at(Math.min(rings - 1, i + 1), jj, a).sub(at(i - 1, jj, t0));
+          at(i, (jj + 1) % segments, b).sub(at(i, (jj + segments - 1) % segments, t1));
+          const n = b.cross(a).normalize();
+          if (n.y < 0) n.negate();
+          nx = n.x;
+          nz = n.z;
+        }
+        const x = pos[k * 3]!;
+        const y = pos[k * 3 + 1]!;
+        const z = pos[k * 3 + 2]!;
+        let lit = 1;
+        let d = scale * 0.035;
+        for (let step = 0; step < 16 && lit > 0; step++) {
+          const over = y + d * rise + scale * 0.002 - lookup(x + dx * d, z + dz * d);
+          lit = Math.min(lit, Math.max(0, 0.5 + over / (d * 0.035)));
+          d *= 1.3;
+        }
+        table.set([y, nx, nz, lit], k * 4);
       }
     }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(pos, 3));
-    g.setAttribute('normal', new BufferAttribute(nor, 3));
-    g.setAttribute('aShade', new BufferAttribute(shade, 1));
-    g.setIndex(idx);
-    return g;
+    cpuTexture!.needsUpdate = true;
+  }
+
+  function bake(): void {
+    if (!bakeTarget) {
+      bakeOnCpu();
+      return;
+    }
+    // the flat spots, largest first, as many as the shader has room for
+    const spots = [...flats].sort((p, q) => q.r - p.r).slice(0, flatUniforms.length);
+    spots.forEach((f, i) => flatUniforms[i]!.set(f.x, f.z, f.r, 0));
+    bakeUniforms.uFlatCount.value = spots.length;
+    const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(bakeTarget);
+    renderer.render(bakeScene, bakeCamera);
+    renderer.setRenderTarget(previous);
   }
 
   function buildPit(pit: Pit): void {
@@ -473,10 +662,6 @@ export function createGround(env: Environment, quality: 'high' | 'low'): Ground 
     build(nextScale, nextFlats, footprint, pit) {
       scale = nextScale;
       flats = nextFlats;
-      if (mesh) {
-        group.remove(mesh);
-        mesh.geometry.dispose();
-      }
       clearPit();
       uniforms.uScale.value = scale;
       uniforms.uFootprint.value = footprint;
@@ -485,10 +670,7 @@ export function createGround(env: Environment, quality: 'high' | 'low'): Ground 
         uniforms.uCut.value.set(pit.minX, pit.minZ, pit.maxX, pit.maxZ);
         buildPit(pit);
       }
-      mesh = new Mesh(geometry(), material);
-      mesh.frustumCulled = false;
-      mesh.renderOrder = -5;
-      group.add(mesh);
+      bake();
     },
     heightAt: (x, z) => groundHeightAt(x, z, scale, flats),
     bakeShadow(renderer, casters, centre, radius) {
@@ -505,10 +687,28 @@ export function createGround(env: Environment, quality: 'high' | 'low'): Ground 
       renderer.render(casters, cam);
       renderer.setRenderTarget(previous);
     },
+    heightError() {
+      if (!bakeTarget || !floatOk) return null;
+      const px = new Float32Array(4);
+      let worst = 0;
+      for (let n = 0; n < 400; n++) {
+        const i = 1 + Math.floor(((n * 7919) % 997) / 997 * (rings - 2));
+        const j = Math.floor(((n * 104729) % 1013) / 1013 * segments);
+        renderer.readRenderTargetPixels(bakeTarget, j, i, 1, 1, px);
+        const a = (j / segments) * Math.PI * 2;
+        const cpu = groundHeightAt(ringU(i) * scale * Math.cos(a), ringU(i) * scale * Math.sin(a), scale, flats);
+        worst = Math.max(worst, Math.abs(px[0]! - cpu) / scale);
+      }
+      return worst;
+    },
     dispose() {
       clearPit();
-      mesh?.geometry.dispose();
+      mesh.geometry.dispose();
       material.dispose();
+      bakeMaterial.dispose();
+      bakeQuad.geometry.dispose();
+      bakeTarget?.dispose();
+      cpuTexture?.dispose();
       target.dispose();
       target.depthTexture?.dispose();
     },

@@ -90,6 +90,38 @@ marker, the reveal.
   claim (the browser logs a few "object does not belong to this context" warnings while the old
   objects are dropped).
 
+## Follow-up (2026-12-05, from integration)
+- **Reveal no longer compounds.** The camera nudges towards the hidden bodies only when they first
+  open, from a recorded pose; showing a changed set again (the lab) updates the bodies at once,
+  with no sweep and no camera move, and resolves immediately. `reveal(null)` flies back to the
+  recorded pose unless the visitor, `flyTo`, `setMode` or `setSite` moved the camera since
+  (`shots/scene/reveal.mjs`: five more reveals left the pyramid exactly where the first put it,
+  hiding restored the start pose to the pixel, and a hide after a drag by hand left the camera where
+  the visitor put it).
+- **A site change is cheap.** Before: `setSite` held the main thread 183 to 238 ms (190 to 220 ms of
+  it the dune grid: heights, normals and dune shade for 128 thousand vertices on the CPU), then
+  the first frame cost 41 to 46 ms. Now: the grid is built once (it lies in site scales, so it is the
+  same for every site) and the heights, slopes and dune shade are baked on the GPU into a float
+  texture in about 2 ms (the CPU path stays for a browser that cannot draw to float targets: it was
+  tested by hiding the extension and still takes the old 230 to 250 ms); the far ranges are built
+  once and scaled; a built structure is kept for the last six sites; the canvas is no longer
+  rebuilt when its size did not change. Measured at 1920x1080 (`shots/scene/timing.mjs`): first
+  visit of a site `setSite` 1 ms (block, pyramid, vault) to 22 to 25 ms (cone and mine, whose rock
+  surface is generated), first frame 8 to 9 ms; a return visit `setSite` 1 ms, first frame 8 ms.
+  The baked height matches the CPU height the camera uses to 1.4e-6 of the site scale. Steady
+  frame cost is unchanged (3.5 ms at 1080p, 4.7 ms at 1440p, same scene as above).
+- **Hills and cones are rock with a cutaway.** A hill or cone (dome or frustum of rock, cinder,
+  basalt, sand) is drawn as solid rock in strata and cinder, more heavily roughened, and cut open
+  on the side the opening view looks from, with a ragged edge (noise in angle and height, a thin
+  light line at the edge) that opens as the stone turns to glass; the inside is a dim rock wall,
+  so the rooms and a revealed throat stand out. Masonry and concrete keep the glass look.
+  Screenshots at 1920x1080 under `shots/scene/` (`t-*.png`, `s-*.png`): all five sites, title and
+  play, the new 40 x 30 x 40 block, the 30 m cone with its crater, the mine with its drift, raise,
+  stope and `mouth` pad, a revealed cone throat (`t-cone-play.png`).
+- **Not done: hiding the 3D picture behind nearer rock.** It is raymarched without a depth test
+  against the sand; doing it right needs the scene depth in the picture's shader, and I judged it
+  not cheap.
+
 ## Decision log
 - **Sun.** Low (5.6 degrees) and western: its azimuth is held between 150 and 212 degrees (from +x
   towards +z; roughly the sunset range at about 40 degrees north), and inside that range it sits

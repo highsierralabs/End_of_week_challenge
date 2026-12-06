@@ -76,6 +76,8 @@ uniform float uHeight;
 uniform float uSweepY;
 uniform vec4 uOpen;
 uniform vec4 uPit;
+uniform vec4 uWin;
+uniform float uWinOn;
 varying vec3 vWorld;
 varying vec3 vNormal;
 
@@ -89,6 +91,23 @@ float edgeLine(float coord, float widthIn) {
 void main() {
   // where the sand is opened for what lies below, the floor of the structure opens too
   if (vNormal.y < -0.9 && vWorld.x > uPit.x && vWorld.z > uPit.y && vWorld.x < uPit.z && vWorld.z < uPit.w) discard;
+  // A hill or a cone is cut open on the side the camera first looks from, with a ragged edge, so
+  // what is inside it can be seen. The cut grows as the stone turns to glass.
+  float winEdge = -1.0;
+  float winPx = 0.0;
+  if (uWinOn > 0.5 && uWin.w > 0.0 && vNormal.y > -0.9) {
+    vec2 rel = vWorld.xz - uWin.xy;
+    float th = atan(rel.y, rel.x) - uWin.z;
+    th = atan(sin(th), cos(th));
+    float hh = clamp((vWorld.y - uBaseY) / uHeight, 0.0, 1.0);
+    float width = uWin.w * (1.0 - 0.42 * smoothstep(0.45, 1.0, hh));
+    // bays and headlands along the edge, from noise laid out in angle and height
+    float jag = (vnoise3(vec3(th * 2.2, hh * 2.6, 3.1)) - 0.5) * 0.6 + (vnoise3(vec3(th * 7.0, hh * 8.0, 9.0)) - 0.5) * 0.12;
+    float roof = 0.82 + (vnoise3(vec3(th * 3.0, 7.0, 3.0)) - 0.5) * 0.22;
+    winEdge = min(width + jag - abs(th), (roof - hh) * 1.2);
+    winPx = fwidth(winEdge);
+    if (winEdge > 0.0) discard;
+  }
   // a normal can arrive as zero where a mesh pinches to a point: never normalize that
   vec3 n = length(vNormal) > 1e-4 ? normalize(vNormal) : vec3(0.0, 1.0, 0.0);
   if (!gl_FrontFacing) n = -n;
@@ -118,12 +137,15 @@ void main() {
     joint = edgeLine(bu, 0.012) * 0.65;
   } else if (uStyle < 1.5) {
     // folded strata
-    float fold = fbm(vWorld.xz / (uCourse * 9.0)) * 3.5 + vnoise3(nz * 0.45) * 0.8;
+    float fold = fbm(vWorld.xz / (uCourse * 12.0)) * 1.3 + vnoise3(nz * 0.45) * 0.5;
     float s = c * 0.5 + fold;
-    float band = hash12(vec2(floor(s), 5.0));
-    albedo = mix(albedo * vec3(0.72, 0.66, 0.68), albedo * vec3(1.22, 1.08, 0.94), band);
-    albedo *= 0.82 + 0.36 * vnoise3(nz * 1.6);
-    line = edgeLine(s, 0.03) * 0.8;
+    float bi = hash12(vec2(floor(s), 5.0));
+    vec3 ochre = vec3(1.28, 1.04, 0.74);
+    vec3 grey = vec3(0.62, 0.58, 0.62);
+    vec3 rust = vec3(1.18, 0.74, 0.58);
+    albedo *= bi < 0.34 ? ochre : (bi < 0.68 ? grey : rust);
+    albedo *= 0.74 + 0.52 * vnoise3(nz * 1.8) + 0.18 * (vnoise3(nz * 7.0) - 0.5);
+    line = edgeLine(s, 0.03) * 0.28;
   } else if (uStyle < 2.5) {
     // poured concrete: pour lifts, panel joints, tie holes
     float pu = u / (uCourse * 3.0);
@@ -137,9 +159,9 @@ void main() {
   } else {
     // loose cinder with dipping beds
     float s = c * 0.4 + length(vWorld.xz) / (uCourse * 2.6) + fbm(vWorld.xz / (uCourse * 5.0)) * 2.5;
-    albedo = mix(albedo * vec3(0.66, 0.58, 0.62), albedo * vec3(1.2, 0.98, 0.86), hash12(vec2(floor(s), 9.0)));
-    albedo *= 0.6 + 0.8 * vnoise3(nz * 2.4);
-    line = edgeLine(s, 0.025) * 0.55;
+    albedo = mix(albedo * vec3(0.58, 0.46, 0.5), albedo * vec3(1.3, 1.0, 0.82), hash12(vec2(floor(s), 9.0)));
+    albedo *= 0.5 + 1.0 * vnoise3(nz * 2.4) + 0.5 * (vnoise3(nz * 9.0) - 0.5);
+    line = edgeLine(s, 0.03) * 0.2;
   }
   albedo *= 0.86 + 0.28 * vnoise3(vWorld / (uCourse * 5.5));
 
@@ -156,10 +178,12 @@ void main() {
   float h = clamp((vWorld.y - uBaseY) / uHeight, 0.0, 1.0);
 
   // solid: warm face, cool shade, a rim where the sun is behind
+  bool rocky = uStyle > 0.5 && uStyle < 1.5 || uStyle > 2.5;
   float back = pow(max(dot(-v, uSunDir), 0.0), 3.0);
   // sand throws warm light back up the foot of a wall; a thread of sun runs round the far edge
   vec3 solid = lit * (0.84 + 0.2 * smoothstep(0.0, 0.25, h)) + albedo * uBounce * 3.4 * (1.0 - smoothstep(0.0, 0.4, h)) * (0.4 + 0.6 * (1.0 - abs(nb.y)));
-  solid += uSunColor * (fres * 0.55 + 0.05) * back * 0.5;
+  solid += uSunColor * (fres * 0.55 + (rocky ? 0.0 : 0.05)) * back * 0.5;
+  if (rocky) solid *= 0.78;
   solid = applyHaze(solid, vWorld);
 
   // ghost: nearly clear head on, bright at grazing angles and along the joints
@@ -169,8 +193,14 @@ void main() {
   vec3 glass;
   float alpha;
   if (uBack > 0.5) {
-    glass = lit * 0.34 + vec3(0.022, 0.012, 0.030) + glow * line * 0.025;
-    alpha = 0.52 + line * 0.14 + fres * 0.1;
+    glass = lit * (rocky ? 0.62 : 0.34) + vec3(0.03, 0.02, 0.04) + glow * line * 0.025;
+    // the inside of a hill is dim and cool, so the lit rooms stand out
+    if (rocky) {
+      glass = mix(glass, vec3(dot(glass, vec3(0.3, 0.55, 0.15))), uStyle > 2.5 ? 0.4 : 0.18);
+      // the lower inside of a hollow hill gets little light
+      glass *= 0.45 + 0.7 * smoothstep(0.0, 0.8, h);
+    }
+    alpha = (rocky ? 0.9 : 0.52) + line * 0.1 + fres * 0.1;
     if (vNormal.y < -0.9) {
       // the floor of the structure: a dim plan with a survey grid
       vec2 g = vWorld.xz / (uCourse * 8.0);
@@ -179,10 +209,10 @@ void main() {
       alpha = 0.8 + grid * 0.1;
     }
   } else {
-    glass = lit * 0.72 + glow * (line * 0.17 + fres * 0.34);
-    // hills and cones are drawn denser than cut stone, so they still read as mountains
-    float body = uStyle > 0.5 && uStyle < 1.5 ? 0.17 : (uStyle > 2.5 ? 0.19 : (uStyle > 1.5 ? 0.07 : 0.05));
-    alpha = body + fres * 0.30 + line * 0.095 + wrap * 0.07;
+    glass = lit * (rocky ? 1.05 : 0.72) + glow * (line * 0.17 + fres * (rocky ? 0.07 : 0.34));
+    // hills and cones are drawn as rock you can still see into, not as glass
+    float body = rocky ? 0.97 : (uStyle > 1.5 ? 0.07 : 0.05);
+    alpha = body + fres * 0.3 + line * (rocky ? 0.1 : 0.095) + wrap * (rocky ? 0.1 : 0.07);
   }
   alpha = max(alpha, plinth * 0.74 * step(-0.9, vNormal.y));
   glass = mix(glass, lit * 0.85, plinth * step(-0.9, vNormal.y));
@@ -192,6 +222,14 @@ void main() {
 
   vec3 col = mix(solid, glass, uGhost);
   float a = mix(1.0, clamp(alpha, 0.0, 0.92), uGhost);
+
+  // the cut edge catches the light, so the thickness of the rock shows
+  if (uWinOn > 0.5 && winEdge > -1.0 && vNormal.y > -0.9) {
+    // a line about three pixels wide, however far away
+    float rimBand = 1.0 - smoothstep(0.0, winPx * 3.0 + 1e-4, -winEdge);
+    col = mix(col, vec3(1.3, 0.8, 0.38) * (0.75 + 0.5 * wrap), rimBand * uGhost);
+    a = max(a, rimBand * 0.95 * uGhost);
+  }
 
   // the reveal: a sheet of light climbs the stone
   float fromSweep = clamp((vWorld.y - uSweepY) / max(uHeight * 0.012, 0.05), -50.0, 50.0);
@@ -338,7 +376,8 @@ export interface Structure {
   /** hidden bodies being revealed */
   secrets: Group;
   classified: Classified;
-  build(bodies: Body[], scale: number): void;
+  /** `viewAzimuth` (radians) is the side a hill or cone is opened on: the one the camera first looks from */
+  build(bodies: Body[], scale: number, viewAzimuth: number): void;
   /** 0 solid stone, 1 glass ghost */
   setGhost(value: number): void;
   /** the opening cut in the sand, so the structure's floor can open over it too; null for none */
@@ -356,20 +395,34 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
   const group = new Group();
   const secrets = new Group();
   const casters = new Scene();
-  const owned = emptyOwned();
   const ownedSecrets = emptyOwned();
   const shared = {
     uLift: { value: 0.01 },
+    uWin: { value: new Vector4() },
     uGhost: { value: 1 },
     uSweepY: { value: -1e9 },
     uOpen: { value: new Vector4() },
     uPit: { value: new Vector4(1, 1, -1, -1) },
   };
   const secretSweep = { value: -1e9 };
-  let hostEdges: FatLine[] = [];
-  let softEdges: FatLine[] = [];
-  let frontMaterials: ShaderMaterial[] = [];
   let ghost = 1;
+
+  /** a built site: kept for a while, so going back to it costs nothing */
+  interface Entry {
+    key: string;
+    group: Group;
+    casters: Group;
+    owned: Owned;
+    hostEdges: FatLine[];
+    softEdges: FatLine[];
+    frontMaterials: ShaderMaterial[];
+    classified: Classified;
+    /** where the cut in a hill or cone faces, and how wide it opens at most (radians); 0 for none */
+    window: { x: number; z: number; azimuth: number; width: number };
+  }
+  const cache = new Map<string, Entry>();
+  const KEEP = 6;
+  let active: Entry | null = null;
 
   const light = () => ({
     uSunDir: env.uSunDir,
@@ -398,12 +451,130 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
 
   function applyGhost(): void {
     shared.uGhost.value = ghost;
-    for (const m of frontMaterials) m.depthWrite = ghost < 0.5;
-    for (const l of hostEdges) l.material.opacity = 0.1 + 0.62 * ghost;
-    for (const l of softEdges) {
+    if (!active) return;
+    for (const m of active.frontMaterials) m.depthWrite = ghost < 0.5;
+    for (const l of active.hostEdges) l.material.opacity = 0.1 + 0.62 * ghost;
+    for (const l of active.softEdges) {
       l.material.opacity = (l.mesh.userData.opacity as number) * ghost;
       l.mesh.visible = ghost > 0.02;
     }
+    const w = active.window;
+    shared.uWin.value.set(w.x, w.z, w.azimuth, w.width * ghost);
+  }
+
+  function dropEntry(e: Entry): void {
+    for (const l of e.owned.lines) l.dispose();
+    for (const g of e.owned.geometries) g.dispose();
+    for (const m of e.owned.materials) m.dispose();
+    e.group.clear();
+    e.casters.clear();
+  }
+
+  function makeEntry(key: string, bodies: Body[], scale: number, viewAzimuth: number): Entry {
+    const owned = emptyOwned();
+    const entryGroup = new Group();
+    const entryCasters = new Group();
+    const hostEdges: FatLine[] = [];
+    const softEdges: FatLine[] = [];
+    const frontMaterials: ShaderMaterial[] = [];
+    const lift = { value: Math.max(0.004, scale * 0.0012) };
+    const parts = classify(bodies);
+    const course = Math.min(2.1, Math.max(0.45, scale / 62));
+    let window = { x: 0, z: 0, azimuth: viewAzimuth, width: 0 };
+
+    for (const body of parts.hosts) {
+      const natural = body.shape.kind === 'dome' || body.shape.kind === 'frustum';
+      const rocky = natural && NATURAL.has(body.material);
+      const geometry = shapeGeometry(body.shape, rocky);
+      owned.geometries.push(geometry);
+      const bounds = shapeBounds(body.shape);
+      if (rocky && window.width === 0) {
+        window = { x: (bounds.min.x + bounds.max.x) / 2, z: (bounds.min.z + bounds.max.z) / 2, azimuth: viewAzimuth, width: 1.15 };
+      }
+      const material = (side: Side, back: number) =>
+        new ShaderMaterial({
+          vertexShader: vertex,
+          fragmentShader: stoneFragment,
+          uniforms: {
+            ...light(),
+            uColor: { value: new Color(TINT[body.material]) },
+            uStyle: { value: styleOf(body) },
+            uCourse: { value: course },
+            uBack: { value: back },
+            uBaseY: { value: Math.max(0, bounds.min.y) },
+            uHeight: { value: Math.max(1, bounds.max.y - Math.max(0, bounds.min.y)) },
+            uGhost: shared.uGhost,
+            uSweepY: shared.uSweepY,
+            uOpen: shared.uOpen,
+            uPit: shared.uPit,
+            uWin: shared.uWin,
+            uWinOn: { value: rocky ? 1 : 0 },
+            uLift: lift,
+          },
+          side,
+          transparent: true,
+          depthWrite: false,
+        });
+      add(entryGroup, owned, geometry, material(BackSide, 1), 10);
+      const front = material(FrontSide, 0);
+      frontMaterials.push(front);
+      add(entryGroup, owned, geometry, front, 16);
+      entryCasters.add(new Mesh(geometry, shadowCasterMaterial));
+      const outline = shapeOutline(body.shape, rocky);
+      hostEdges.push(addLine(entryGroup, owned, outline, '#ffcf8f', 1.05, 1.5, 0.7, 17));
+    }
+
+    for (const body of parts.features) {
+      const geometry = shapeGeometry(body.shape);
+      owned.geometries.push(geometry);
+      const material = new ShaderMaterial({
+        vertexShader: vertex,
+        fragmentShader: solidFragment,
+        uniforms: {
+          ...light(),
+          uColor: { value: new Color(TINT[body.material]) },
+          uGrain: { value: course * 0.7 },
+          uGhost: shared.uGhost,
+          uLift: lift,
+        },
+        transparent: true,
+      });
+      add(entryGroup, owned, geometry, material, 11);
+      const line = addLine(entryGroup, owned, shapeOutline(body.shape), TINT[body.material], 2.0, 1.4, 0.9, 19);
+      line.mesh.userData.opacity = 0.9;
+      softEdges.push(line);
+    }
+
+    for (const body of parts.voids) {
+      const geometry = shapeGeometry(body.shape);
+      owned.geometries.push(geometry);
+      const bounds = shapeBounds(body.shape);
+      const underground = bounds.max.y <= 0.05;
+      const material = (side: Side, back: number) =>
+        new ShaderMaterial({
+          vertexShader: vertex,
+          fragmentShader: roomFragment,
+          uniforms: {
+            uColor: { value: new Color(TINT.air) },
+            uMinY: { value: bounds.min.y },
+            uMaxY: { value: bounds.max.y },
+            uBack: { value: back },
+            uGhost: shared.uGhost,
+            uFade: { value: underground ? 0.85 : 1 },
+            uLift: lift,
+          },
+          side,
+          transparent: true,
+          depthWrite: false,
+        });
+      // below ground, seen through the opening in the sand and through the glass
+      add(entryGroup, owned, geometry, material(BackSide, 1), 12);
+      add(entryGroup, owned, geometry, material(FrontSide, 0), 13);
+      const line = addLine(entryGroup, owned, shapeOutline(body.shape), '#ffa24d', 1.35, 1.5, 0.95, 18);
+      line.mesh.userData.opacity = underground ? 0.8 : 0.95;
+      softEdges.push(line);
+    }
+    return { key, group: entryGroup, casters: entryCasters, owned, hostEdges, softEdges, frontMaterials, classified: parts, window };
   }
 
   const api: Structure = {
@@ -412,103 +583,25 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
     secrets,
     classified: { hosts: [], voids: [], features: [] },
 
-    build(bodies, scale) {
+    build(bodies, scale, viewAzimuth) {
       shared.uLift.value = Math.max(0.004, scale * 0.0012);
-      release(owned, group);
+      const key = `${scale}|${viewAzimuth.toFixed(3)}|${JSON.stringify(bodies)}`;
+      let entry = cache.get(key);
+      if (entry) cache.delete(key);
+      else entry = makeEntry(key, bodies, scale, viewAzimuth);
+      cache.set(key, entry);
+      for (const [k, e] of cache) {
+        if (cache.size <= KEEP) break;
+        if (e === entry) continue;
+        cache.delete(k);
+        dropEntry(e);
+      }
+      if (active && active !== entry) group.remove(active.group);
+      group.add(entry.group);
       casters.clear();
-      hostEdges = [];
-      softEdges = [];
-      frontMaterials = [];
-      const parts = classify(bodies);
-      api.classified = parts;
-      const course = Math.min(2.1, Math.max(0.45, scale / 62));
-
-      for (const body of parts.hosts) {
-        const natural = body.shape.kind === 'dome' || body.shape.kind === 'frustum';
-        const geometry = shapeGeometry(body.shape, natural && NATURAL.has(body.material));
-        owned.geometries.push(geometry);
-        const bounds = shapeBounds(body.shape);
-        const material = (side: Side, back: number) =>
-          new ShaderMaterial({
-            vertexShader: vertex,
-            fragmentShader: stoneFragment,
-            uniforms: {
-              ...light(),
-              uColor: { value: new Color(TINT[body.material]) },
-              uStyle: { value: styleOf(body) },
-              uCourse: { value: course },
-              uBack: { value: back },
-              uBaseY: { value: Math.max(0, bounds.min.y) },
-              uHeight: { value: Math.max(1, bounds.max.y - Math.max(0, bounds.min.y)) },
-              uGhost: shared.uGhost,
-              uSweepY: shared.uSweepY,
-              uOpen: shared.uOpen,
-              uPit: shared.uPit,
-              uLift: shared.uLift,
-            },
-            side,
-            transparent: true,
-            depthWrite: false,
-          });
-        add(group, owned, geometry, material(BackSide, 1), 10);
-        const front = material(FrontSide, 0);
-        frontMaterials.push(front);
-        add(group, owned, geometry, front, 16);
-        casters.add(new Mesh(geometry, shadowCasterMaterial));
-        const outline = shapeOutline(body.shape, natural && NATURAL.has(body.material));
-        hostEdges.push(addLine(group, owned, outline, '#ffcf8f', 1.05, 1.5, 0.7, 17));
-      }
-
-      for (const body of parts.features) {
-        const geometry = shapeGeometry(body.shape);
-        owned.geometries.push(geometry);
-        const material = new ShaderMaterial({
-          vertexShader: vertex,
-          fragmentShader: solidFragment,
-          uniforms: {
-            ...light(),
-            uColor: { value: new Color(TINT[body.material]) },
-            uGrain: { value: course * 0.7 },
-            uGhost: shared.uGhost,
-            uLift: shared.uLift,
-          },
-          transparent: true,
-        });
-        add(group, owned, geometry, material, 11);
-        const line = addLine(group, owned, shapeOutline(body.shape), TINT[body.material], 2.0, 1.4, 0.9, 19);
-        line.mesh.userData.opacity = 0.9;
-        softEdges.push(line);
-      }
-
-      for (const body of parts.voids) {
-        const geometry = shapeGeometry(body.shape);
-        owned.geometries.push(geometry);
-        const bounds = shapeBounds(body.shape);
-        const underground = bounds.max.y <= 0.05;
-        const material = (side: Side, back: number) =>
-          new ShaderMaterial({
-            vertexShader: vertex,
-            fragmentShader: roomFragment,
-            uniforms: {
-              uColor: { value: new Color(TINT.air) },
-              uMinY: { value: bounds.min.y },
-              uMaxY: { value: bounds.max.y },
-              uBack: { value: back },
-              uGhost: shared.uGhost,
-              uFade: { value: underground ? 0.85 : 1 },
-              uLift: shared.uLift,
-            },
-            side,
-            transparent: true,
-            depthWrite: false,
-          });
-        // below ground, seen through the opening in the sand and through the glass
-        add(group, owned, geometry, material(BackSide, 1), 12);
-        add(group, owned, geometry, material(FrontSide, 0), 13);
-        const line = addLine(group, owned, shapeOutline(body.shape), '#ffa24d', 1.35, 1.5, 0.95, 18);
-        line.mesh.userData.opacity = underground ? 0.8 : 0.95;
-        softEdges.push(line);
-      }
+      casters.add(entry.casters);
+      active = entry;
+      api.classified = entry.classified;
       applyGhost();
     },
 
@@ -566,7 +659,10 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
     },
 
     dispose() {
-      release(owned, group);
+      for (const e of cache.values()) dropEntry(e);
+      cache.clear();
+      active = null;
+      group.clear();
       release(ownedSecrets, secrets);
       casters.clear();
     },
