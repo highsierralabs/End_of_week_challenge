@@ -140,14 +140,22 @@ class FakeContext {
   }
 }
 
+/** unlock() builds the context a moment after the click: let that moment pass (timers are faked) */
+const unlockNow = (audio: { unlock(): void }): void => {
+  audio.unlock();
+  vi.advanceTimersByTime(100);
+};
+
 const started = (c: FakeContext) => c.sources.filter((s) => s.started.length > 0).length;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   contexts = [];
   vi.stubGlobal('AudioContext', FakeContext);
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -170,7 +178,7 @@ describe('createAudio before unlock', () => {
     vi.stubGlobal('AudioContext', undefined);
     const audio = createAudio();
     expect(() => {
-      audio.unlock();
+      unlockNow(audio);
       audio.tick();
       audio.play('dig');
       audio.ambience(true);
@@ -190,7 +198,7 @@ describe('createAudio before unlock', () => {
     );
     const audio = createAudio();
     expect(() => {
-      audio.unlock();
+      unlockNow(audio);
       audio.play('star');
       audio.tick();
     }).not.toThrow();
@@ -207,8 +215,8 @@ describe('createAudio before unlock', () => {
 describe('unlock', () => {
   it('builds one context and wakes it; a second unlock builds no more', () => {
     const audio = createAudio();
-    audio.unlock();
-    audio.unlock();
+    unlockNow(audio);
+    unlockNow(audio);
     expect(contexts).toHaveLength(1);
     expect(contexts[0]!.state).toBe('running');
   });
@@ -217,7 +225,7 @@ describe('unlock', () => {
     const audio = createAudio();
     audio.ambience(true);
     expect(contexts).toHaveLength(0);
-    audio.unlock();
+    unlockNow(audio);
     const c = contexts[0]!;
     // two noise layers and four slow swells
     expect(started(c)).toBe(6);
@@ -225,10 +233,49 @@ describe('unlock', () => {
   });
 });
 
+describe('the context is made just after the first gesture', () => {
+  it('makes nothing before the gesture, however long the page waits', () => {
+    createAudio();
+    vi.advanceTimersByTime(60_000);
+    expect(contexts).toHaveLength(0);
+  });
+
+  it('does not build inside the click itself, but a moment after it', () => {
+    const audio = createAudio();
+    audio.unlock();
+    expect(contexts).toHaveLength(0);
+    vi.advanceTimersByTime(100);
+    expect(contexts).toHaveLength(1);
+  });
+
+  it('builds one context however often the gesture comes, and none after dispose', () => {
+    const audio = createAudio();
+    audio.unlock();
+    audio.unlock();
+    audio.unlock();
+    vi.advanceTimersByTime(100);
+    audio.unlock();
+    expect(contexts).toHaveLength(1);
+    const other = createAudio();
+    other.unlock();
+    other.dispose();
+    vi.advanceTimersByTime(100);
+    expect(contexts).toHaveLength(1);
+  });
+
+  it('starts the wind that was asked for before the gesture once the context exists', () => {
+    const audio = createAudio();
+    audio.ambience(true);
+    unlockNow(audio);
+    expect(contexts).toHaveLength(1);
+    expect(started(contexts[0]!)).toBeGreaterThan(0);
+  });
+});
+
 describe('sounds', () => {
   it.each(SOUNDS)('%s makes sound that is gentle and well formed', (sound) => {
     const audio = createAudio();
-    audio.unlock();
+    unlockNow(audio);
     const c = contexts[0]!;
     const before = { gains: c.gains.length, sources: c.sources.length };
     audio.play(sound);
@@ -257,7 +304,7 @@ describe('sounds', () => {
   it('all sounds use only the seeded generator', () => {
     const random = vi.spyOn(Math, 'random');
     const audio = createAudio();
-    audio.unlock();
+    unlockNow(audio);
     for (const s of SOUNDS) audio.play(s);
     audio.tick();
     audio.ambience(true);
@@ -268,7 +315,7 @@ describe('sounds', () => {
 describe('tick', () => {
   it('is limited to about fifteen a second however often it is called', () => {
     const audio = createAudio();
-    audio.unlock();
+    unlockNow(audio);
     const c = contexts[0]!;
     const base = started(c);
     for (let ms = 0; ms < 1000; ms++) {
@@ -283,7 +330,7 @@ describe('tick', () => {
 
   it('varies from tick to tick', () => {
     const audio = createAudio();
-    audio.unlock();
+    unlockNow(audio);
     const c = contexts[0]!;
     const base = c.sources.length;
     for (let i = 0; i < 6; i++) {
@@ -301,7 +348,7 @@ describe('tick', () => {
 describe('mute', () => {
   it('suspends when muted, wakes when not, and makes no sound while muted', () => {
     const audio = createAudio();
-    audio.unlock();
+    unlockNow(audio);
     const c = contexts[0]!;
     audio.setMuted(true);
     expect(c.state).toBe('suspended');
@@ -318,7 +365,7 @@ describe('mute', () => {
   it('stays asleep when unlocked while muted', () => {
     const audio = createAudio();
     audio.setMuted(true);
-    audio.unlock();
+    unlockNow(audio);
     const c = contexts[0]!;
     expect(c.state).toBe('suspended');
     audio.play('place');
@@ -329,7 +376,7 @@ describe('mute', () => {
 describe('ambience', () => {
   it('starts once, however often it is asked, and stops after a fade', () => {
     const audio = createAudio();
-    audio.unlock();
+    unlockNow(audio);
     const c = contexts[0]!;
     audio.ambience(true);
     audio.ambience(true);
@@ -344,7 +391,7 @@ describe('ambience', () => {
 
   it('keeps the wind layers quiet under the master', () => {
     const audio = createAudio();
-    audio.unlock();
+    unlockNow(audio);
     audio.ambience(true);
     const c = contexts[0]!;
     const master = c.gains[0]!;
@@ -360,7 +407,7 @@ describe('ambience', () => {
 describe('dispose', () => {
   it('closes the context and makes later calls harmless', () => {
     const audio = createAudio();
-    audio.unlock();
+    unlockNow(audio);
     audio.ambience(true);
     const c = contexts[0]!;
     audio.dispose();
@@ -369,7 +416,7 @@ describe('dispose', () => {
     const sources = c.sources.length;
     audio.play('find');
     audio.tick();
-    audio.unlock();
+    unlockNow(audio);
     audio.ambience(true);
     expect(c.sources.length).toBe(sources);
     expect(contexts).toHaveLength(1);

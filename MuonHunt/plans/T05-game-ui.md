@@ -164,3 +164,48 @@ including the radiograph canvases.
 - **Chapters (2026-12-05).** `src/ui/chapters.ts` splits the campaign by order (1 to 8, then 9 on), the list shows
   a heading and stars for each chapter, the title says "11 expeditions in two chapters", the totals are out of
   three stars a level. The marker has a line that ties its kind to the colors of the pictures.
+
+## Revision 3 (2026-12-05): first-use stalls, and three insight features
+Requested by the orchestrator after the app agent measured a cold real session (Playwright tracing and the CDP
+profiler; scripts in `shots/app/`, mine in `shots/t12/gaps.mjs`: frame gaps over 40 ms in the first minute, four cold
+browsers each).
+- **First-use stalls.** (1) `audio.unlock()` built the AudioContext in the first click (41 to 67 ms): `createAudio`
+  now makes it when the page has had its first frame and is idle (`requestAnimationFrame`, then `requestIdleCallback`
+  with a 2.5 s timeout, a timer where there is none), asleep; `unlock()` only wakes it, and nothing is heard before
+  it (a `unlocked` flag gates `play`, `tick`, `setMuted`, the wind). A click that comes first builds it as before.
+  (src/audio is the T06 author's, who is idle: logged in plan T06.) (2) The big panels (`.panel`, `.claim`,
+  `.result`) had a 16 px `backdrop-filter` and a 60 px `box-shadow`: both go. The glass is more opaque (0.84 to
+  0.93), and the top highlight, an inset shadow, is a 1 px background line. Measured with the panel's shadow
+  swapped for a 6 px blur, a 1 px ring, then nothing: the gap stays until **no** `box-shadow` is left on the panel,
+  so panels have none. The guide pill, the title's menu cards, the phone bar and the dialog scrim lose their blurs
+  too (the scrim is a little darker). Before and after screenshots at 1920 x 1080 differ by nothing a visitor would
+  name. (3) `int()` built an `Intl.NumberFormat` on every call (`toLocaleString`): one formatter, made at load.
+  **Gaps, worst of four cold runs, before then after:** first click (audio and the campaign panel) 61 to 73 and
+  73 ms, then 41 to 43 ms (nothing over the 40 ms line but the frame itself); opening level 1 49 to 55 ms, then 42
+  to 43 ms (its main task 33 ms, then 26 ms, 16.7 of it layout); placing the first telescope 140 ms, then 115 ms
+  (what is left is 56 ms of GPU raster in the panel that appears and 22 ms in the worker: not shadows, not mine
+  to chase further here). Guarded by `tests/ui/styles.test.ts` (no blur and no shadow on the big panels).
+- **Time machine** (`src/game/timeline.ts`, `TimeMachine` in `src/ui/Instruments.tsx`). The store keeps the
+  radiographs of the days the engine reports (every day to 14, then every 2nd, 4th, 8th ...; held to about a
+  megabyte by dropping the picture whose neighbors are nearest on a log scale; the rock above each telescope is
+  one shared array) and drops them with the counts: a reset, a retry, a telescope added, moved or removed, the
+  barometer, a lab edit. A slider under the radiograph, "Show day N of M", replays every telescope's picture, in
+  any mode, with that day's patches; the header says "Replay · day N of M"; the far end, a button and Escape go
+  back to live; counting again goes live; it is not shown while counting or before a second day.
+- **Where it really was.** After the dig (a level stays open on its answer; the lab needs a result) each radiograph
+  gets a dashed outline of every hidden body as that telescope sees it, a label ("where it really was" for the
+  thing to find, "also hidden" for the rest), a cross for the visitor's marker, and a key under the picture; it
+  fades in with the reveal. `src/ui/truth.ts` projects the body's span points through the telescope's own frame
+  (`detectorFrame`, `uvFor`) and takes the convex hull (every contract solid is convex). Nothing, not a word, is
+  in the page before the dig.
+- **Save picture.** A button in the radiograph panel header (off until something is counted) makes a 1104 x
+  1424 PNG in an unseen canvas (blocks, outlines, patches and the edge letters as on the page; a header with
+  the game, the level or lab, the telescope, days and muons counted and the mode; the legend; the address
+  `highsierralabs.github.io/End_of_week_challenge/muon-hunt` in the footer) and hands it to the browser as a
+  download named like `muon-hunt-test-block-day7.png`: no dialog, no clipboard. The picture shows what the page
+  shows: a replayed day, the mode, the outlines after a dig.
+- **Chapter 2, looked at in the real build (1920 x 1080, 1366 x 768, 390 x 844).** Level 10's three answers
+  wrapped two and one (the card was narrow): they sit in one row now. Level 9's marker, level 11's 96
+  detector-day par bar and the two-telescope tray read well. On a short window the Run explanation takes no room
+  (still read out).
+

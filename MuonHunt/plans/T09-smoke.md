@@ -126,3 +126,10 @@ other builds (`--use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist`, headless 
 - The GPU flags are `--use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist`; the autoplay override
   the dev pages use is not set, so the sound check sees the browser's real rule.
 - `--keep` leaves the clip's frames in `shots/clip/frames/`.
+- **Edit by the T05 owner (2026-12-05, plan T05 revision 3).** The `sound` section's first check said "no audio context
+  exists before the first gesture". The context is now made when the page is idle, asleep, so the check reads
+  "at most one context, and nothing started in it": a hook on `AudioScheduledSourceNode.prototype.start` counts the
+  sources started before the first click (none may be). Headless Chromium lets that context be `running` before a
+  gesture (its autoplay policy), so the state is not part of the check; the unlock flag in `createAudio` is what keeps
+  it silent. The challenge section (T11) and `MUONHUNT_DIST` are unchanged.
+

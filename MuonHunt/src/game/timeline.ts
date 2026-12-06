@@ -1,0 +1,131 @@
+// The time machine's memory: the radiographs as they looked after earlier days of counting, so the
+// visitor can slide back and watch the picture sharpen (the story of the par, and of level 11).
+//
+// While counting, the store hands every state the engine reports to `record`. A picture is kept for
+// every day up to 14, then every 2nd, 4th, 8th ... day (`keepsDay`), and the whole memory is held to
+// about a megabyte by dropping the pictures whose neighbors are nearest in days. It is dropped
+// whenever the counts are: a reset, a retry, a telescope that is added, moved or taken away, the
+// barometer. Pure apart from its signals: no DOM, no clocks.
+import { batch, signal, type ReadonlySignal } from '@preact/signals';
+import type { DetectorImage, ExposureState, Peak } from '../contracts';
+
+/** about this many bytes of arrays are kept */
+export const TIMELINE_BYTES = 1_000_000;
+
+/** A picture is kept for day 1 to 14, then for every 2nd day to 31, every 4th to 63, and so on. */
+export function keepsDay(day: number): boolean {
+  if (!Number.isInteger(day) || day < 1) return false;
+  const step = Math.max(1, 2 ** Math.floor(Math.log2(day / 8)));
+  return day % step === 0;
+}
+
+export interface TimelineRecord {
+  /** days since the engine's counts began (`ExposureState.day`) */
+  day: number;
+  /** one picture per telescope, in placement order */
+  images: DetectorImage[];
+  peaks: Peak[];
+}
+
+export interface Timeline {
+  /** the days with a stored picture, ascending */
+  readonly days: ReadonlySignal<number[]>;
+  /** the day being replayed, or null: the picture is live */
+  readonly replay: ReadonlySignal<number | null>;
+  /** keep this state if its day is one to keep */
+  record(state: ExposureState): void;
+  /** the stored pictures of a day, if there are any */
+  at(day: number): TimelineRecord | null;
+  /** replay a stored day (any other value goes back to live) */
+  show(day: number | null): void;
+  /** forget everything */
+  clear(): void;
+  /** bytes of arrays held (tests) */
+  bytes(): number;
+}
+
+const sizeOf = (image: DetectorImage): number =>
+  image.counts.byteLength + image.expected.byteLength + image.sigma.byteLength + image.impliedOpacity.byteLength;
+
+export function createTimeline(limit = TIMELINE_BYTES): Timeline {
+  let records: TimelineRecord[] = [];
+  // the rock above each telescope does not change with the days: one array for all its pictures
+  let rock = new Map<string, Float32Array>();
+  let held = 0;
+  const days = signal<number[]>([]);
+  const replay = signal<number | null>(null);
+
+  const weigh = (record: TimelineRecord): number => record.images.reduce((sum, image) => sum + sizeOf(image), 0);
+
+  function publish(): void {
+    batch(() => {
+      days.value = records.map((r) => r.day);
+      if (replay.peek() !== null && !records.some((r) => r.day === replay.peek())) replay.value = null;
+    });
+  }
+
+  /** Drop pictures until the memory fits. Always the one whose neighbors are nearest, counted on a
+   *  log scale: early days, where the picture changes fastest, keep their detail longest. The first
+   *  and the last are never dropped. */
+  function thin(): void {
+    while (held > limit && records.length > 2) {
+      let drop = 1;
+      let best = Infinity;
+      for (let i = 1; i < records.length - 1; i++) {
+        const gap = Math.log(records[i + 1]!.day) - Math.log(records[i - 1]!.day);
+        if (gap < best) {
+          best = gap;
+          drop = i;
+        }
+      }
+      held -= weigh(records[drop]!);
+      records.splice(drop, 1);
+    }
+  }
+
+  return {
+    days,
+    replay,
+    record(state) {
+      const day = state.day;
+      if (!keepsDay(day) || state.images.length === 0) return;
+      if (records.length > 0 && records[records.length - 1]!.day > day) {
+        // the day counter went down (the engine counted again from nothing): what came before is another run
+        records = [];
+        rock = new Map();
+        held = 0;
+      }
+      const images = state.images.map((image): DetectorImage => {
+        if (!rock.has(image.detectorId)) rock.set(image.detectorId, image.opacity);
+        return { ...image, opacity: rock.get(image.detectorId)! };
+      });
+      const record: TimelineRecord = { day, images, peaks: [...state.peaks] };
+      const last = records.at(-1);
+      if (last && last.day === day) {
+        // the same day reported again (the run's last report): the later one is the truer
+        held -= weigh(last);
+        records[records.length - 1] = record;
+      } else {
+        records.push(record);
+      }
+      held += weigh(record);
+      thin();
+      publish();
+    },
+    at(day) {
+      return records.find((r) => r.day === day) ?? null;
+    },
+    show(day) {
+      replay.value = day !== null && records.some((r) => r.day === day) ? day : null;
+    },
+    clear() {
+      if (records.length === 0 && replay.peek() === null) return;
+      records = [];
+      rock = new Map();
+      held = 0;
+      publish();
+      replay.value = null;
+    },
+    bytes: () => held,
+  };
+}

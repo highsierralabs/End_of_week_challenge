@@ -3,7 +3,11 @@ import type { Vec3 } from '../contracts';
 
 const MINUS = '−';
 
-export const int = (n: number): string => Math.round(n).toLocaleString('en-US');
+// One formatter, made when the page loads: `toLocaleString('en-US')` builds a new one on every call,
+// and the first of them costs about 16 ms (the ICU data), which landed in the first level's first frame.
+const WHOLE = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+
+export const int = (n: number): string => WHOLE.format(Math.round(n));
 
 /** Muon counts run into the millions: say them the way a person would. */
 export function count(n: number): string {

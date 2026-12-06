@@ -18,6 +18,7 @@ import {
   claimRadiusRange, clamp, clampToAnalysis, labToleranceM, MAX_RUN_DAYS, positionBounds, SIZE_ORDER,
 } from './limits';
 import { loadSave, mergeSaves, readSave, SAVE_KEY, writeSave, type SaveData } from './save';
+import { createTimeline, type Timeline } from './timeline';
 import { decodeShare, encodeShare } from './share';
 
 export interface Toast { id: number; kind: 'info' | 'error'; text: string }
@@ -36,6 +37,8 @@ export interface MuonStore extends GameStore {
   openChallenge(hash: string): boolean;
   /** the link to a challenge made of what the lab holds, with this title; '' when there is nothing to hide */
   challengeLink(title: string): string;
+  /** the radiographs as they looked after earlier days of counting: the time machine's memory */
+  timeline: Timeline;
   /** the date of today's daily hunt, YYYY-MM-DD */
   today(): string;
   /** resolves when every queued engine call has finished (tests, smoke checks) */
@@ -90,6 +93,7 @@ export function createStore(deps: StoreDeps): MuonStore {
   const progress = signal<Progress>({ stars: { ...save.stars } });
   const lab = signal<LabState>({ secrets: [], revealed: true, weather: false });
   const toast = signal<Toast | null>(null);
+  const timeline = createTimeline();
 
   let disposed = false;
   let epoch = 0;
@@ -154,6 +158,7 @@ export function createStore(deps: StoreDeps): MuonStore {
     engineDay = 0;
     dataVersion++;
     claimVersion++;
+    timeline.clear();
     finished = false;
     submitting = false;
     batch(() => {
@@ -251,6 +256,7 @@ export function createStore(deps: StoreDeps): MuonStore {
   /** the counts behind any picture or confidence are about to change */
   function invalidate(): void {
     dataVersion++;
+    timeline.clear();
     batch(() => {
       recon.value = null;
       hypothesis.value = null;
@@ -539,6 +545,8 @@ export function createStore(deps: StoreDeps): MuonStore {
       const mine = { cancelled: false };
       run = mine;
       running.value = true;
+      // a new count: the picture is live again
+      timeline.show(null);
       enqueue(async (alive) => {
         try {
           if (mine.cancelled) return;
@@ -555,6 +563,7 @@ export function createStore(deps: StoreDeps): MuonStore {
             spent += added * telescopes;
             lastDay = state.day;
             setExposure(state);
+            timeline.record(state);
           };
           const state = await engine.expose(wanted, {
             durationMs: durationFor(wanted),
@@ -845,6 +854,7 @@ export function createStore(deps: StoreDeps): MuonStore {
 
     openChallenge,
     challengeLink,
+    timeline,
 
     today,
 

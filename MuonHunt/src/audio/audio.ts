@@ -1,6 +1,8 @@
 // Sound (plan T06): everything is synthesized with Web Audio, nothing is loaded. The sounds are
 // decoration, not data: a tick says a muon reached a detector, not how many were counted.
-// Nothing is created before unlock(), and every call is safe without Web Audio at all.
+// Nothing is created before unlock() (the first gesture), and every call is safe without Web Audio at
+// all. unlock() builds the context a moment after the click's own frame, because opening the sound
+// device and filling the noise takes tens of milliseconds that must not land inside the first click.
 import type { AudioApi, Sound } from '../contracts';
 
 /** At most this many muon ticks a second, however often tick() is called. */
@@ -45,6 +47,8 @@ export function createAudio(): AudioApi {
   let wantWind = false;
   let muted = false;
   let disposed = false;
+  // set by unlock(): until then the context, if it is already made, stays asleep and silent
+  let unlocked = false;
   let lastTick = -1;
 
   const swallow = (p: Promise<unknown> | undefined) => void p?.catch?.(() => {});
@@ -182,7 +186,7 @@ export function createAudio(): AudioApi {
   };
 
   function startWind(): void {
-    if (!graph || wind) return;
+    if (!graph || !unlocked || wind) return;
     const g = graph;
     const { ctx } = g;
     const gain = ctx.createGain();
@@ -246,21 +250,38 @@ export function createAudio(): AudioApi {
     if (first) first.onended = () => old.nodes.forEach((n) => n.disconnect());
   }
 
-  const live = (): Graph | null => (!disposed && !muted && graph ? graph : null);
+  let waking = false;
+  function wake(): void {
+    waking = false;
+    if (disposed) return;
+    graph ??= build();
+    if (!graph) return;
+    if (muted) swallow(graph.ctx.suspend());
+    else swallow(graph.ctx.resume());
+    if (wantWind) startWind();
+  }
+
+  const live = (): Graph | null => (!disposed && !muted && unlocked && graph ? graph : null);
 
   return {
     unlock() {
       if (disposed) return;
-      graph ??= build();
-      if (!graph) return;
-      if (muted) swallow(graph.ctx.suspend());
-      else swallow(graph.ctx.resume());
-      if (wantWind) startWind();
+      unlocked = true;
+      if (graph) {
+        wake();
+        return;
+      }
+      if (waking) return;
+      waking = true;
+      // Opening the sound device and filling the noise takes tens of milliseconds. Do it just after the
+      // click's own frame, still inside the browser's user-activation window (so no autoplay warning),
+      // and never before a gesture (so the console stays clean in real Chrome).
+      setTimeout(wake, 40);
     },
     setMuted(next) {
       if (disposed) return;
       muted = next;
-      if (!graph) return;
+      if (!graph || !unlocked) return;
       if (muted) swallow(graph.ctx.suspend());
       else swallow(graph.ctx.resume());
     },

@@ -100,7 +100,8 @@ function Choose({ store, level, data }: { store: GameStore; level: LevelDef; dat
   return (
     <div class="claim choose">
       <h2>{level.answer.question}</h2>
-      <div class="choices" role="group" aria-label={level.answer.question}>
+      <div class="choices" role="group" aria-label={level.answer.question}
+        style={{ '--cols': Math.min(3, level.answer.options.length) } as Record<string, string | number>}>
         {level.answer.options.map((o) => (
           <button key={o.id} type="button" class="choice" aria-pressed={picked === o.id} onClick={() => setPicked(o.id)}>
             {o.label}

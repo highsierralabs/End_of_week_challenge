@@ -1,6 +1,7 @@
 // Radiograph values, colors and drawing. Array layout as src/contracts/detector.ts states:
 // bins*bins long, index iy*bins + ix, ix = 0 left (u = -uMax), iy = 0 bottom (v = -uMax).
 import { COLORS, MATERIALS, SIGNAL_SIGMA, type DetectorImage, type ImageMode, type Peak, type SiteDef } from '../contracts';
+import { int, meters } from './format';
 
 export type Rgb = [number, number, number];
 
@@ -42,15 +43,15 @@ export const duskColor = (t: number): Rgb => mix(DUSK_STOPS, t);
 
 export const rgb = (c: Rgb): string => `rgb(${c[0]},${c[1]},${c[2]})`;
 
-export const gradientCss = (mode: ImageMode): string => {
-  const steps = Array.from({ length: 13 }, (_, i) => i / 12);
-  const colors = steps.map((t) => {
-    if (mode === 'sigma') return rgb(sigmaColor((t * 2 - 1) * SIGMA_FULL));
+/** The colors of a mode's legend bar, left to right. */
+export const gradientStops = (mode: ImageMode): Rgb[] =>
+  Array.from({ length: 13 }, (_, i) => i / 12).map((t) => {
+    if (mode === 'sigma') return sigmaColor((t * 2 - 1) * SIGMA_FULL);
     // for thickness, little rock is bright: more muons get through
-    return rgb(duskColor(mode === 'thickness' ? 1 - t : t));
+    return duskColor(mode === 'thickness' ? 1 - t : t);
   });
-  return `linear-gradient(90deg, ${colors.join(', ')})`;
-};
+
+export const gradientCss = (mode: ImageMode): string => `linear-gradient(90deg, ${gradientStops(mode).map(rgb).join(', ')})`;
 
 /** The rock a thickness is quoted in: the first solid body of the site's known structure. */
 export function hostRock(site: SiteDef): { name: string; density: number } {
@@ -98,6 +99,16 @@ export function scaleFor(image: DetectorImage, mode: ImageMode, density: number)
     max = Math.max(max, image.counts[i]!, image.expected[i]!);
   }
   return { min: 0, max };
+}
+
+/** The three words under a legend bar: its low end, its meaning and its high end. */
+export function legendLabels(image: DetectorImage | null, mode: ImageMode, density: number, rock: string): [string, string, string] {
+  const scale = image ? scaleFor(image, mode, density) : { min: 0, max: 0 };
+  return mode === 'sigma'
+    ? [`−${SIGMA_FULL}σ denser`, 'as expected', `emptier +${SIGMA_FULL}σ`]
+    : mode === 'thickness'
+      ? ['0 m', `meters of ${rock}`, image ? meters(scale.max) : '']
+      : ['0', 'muons per square', image && image.days > 0 ? int(scale.max) : ''];
 }
 
 export function colorOf(value: number, mode: ImageMode, scale: Scale): Rgb {

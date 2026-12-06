@@ -62,3 +62,10 @@ suspended. Levels gentle: nothing harsh at full volume.
   them higher or lower.
 - Muted means suspended, as the plan says, rather than a gain of zero: a muted page costs no audio
   thread time.
+- **Edit by the T05 owner, with the author idle (2026-12-05, plan T05 revision 3).** `createAudio` makes its
+  AudioContext after the first frame, when the page is idle (a timer where there is no `requestIdleCallback`),
+  instead of inside the first click: the app agent measured 41 to 67 ms there. The context starts asleep and
+  nothing sounds before `unlock()`: `unlocked` gates `play`, `tick`, `setMuted` and the wind, so no sound is queued
+  to burst out at the first gesture. `unlock()` wakes it (it builds one itself if the click came first). The
+  contract is unchanged. Tests: `tests/audio/audio.test.ts` ("the context is made when the page is idle").
+

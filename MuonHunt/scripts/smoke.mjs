@@ -885,6 +885,13 @@ async function sound(base, browser) {
     viewport: { width: 1280, height: 800 },
     init: () => {
       window.__contexts = [];
+      // every sound source that is started, so "nothing sounds before a gesture" can be read off
+      window.__starts = 0;
+      const start = AudioScheduledSourceNode.prototype.start;
+      AudioScheduledSourceNode.prototype.start = function (...args) {
+        window.__starts++;
+        return start.apply(this, args);
+      };
       const Original = window.AudioContext;
       window.AudioContext = class extends Original {
         constructor(...args) {
@@ -898,7 +905,11 @@ async function sound(base, browser) {
   try {
     await boot(page, base);
     await page.waitForTimeout(600);
-    check((await states()).length === 0, 'sound: no audio context exists before the first gesture');
+    // a context is made a moment AFTER the first gesture, never before it (a real Chrome logs an autoplay
+    // warning for one made earlier), and nothing may be started in it before then
+    const before = await states();
+    const early = await page.evaluate(() => window.__starts);
+    check(before.length === 0 && early === 0, `sound: before the first gesture there is no audio context and nothing has been started (${before.join(', ') || 'no context yet'}, ${early} sources)`);
     await page.getByRole('button', { name: 'Campaign' }).first().click();
     const running = await page.waitForFunction(() => window.__contexts.length === 1 && window.__contexts[0].state === 'running', null, { timeout: 4000 }).then(() => true, () => false);
     check(running, `sound: the first click starts one audio context and it runs (${(await states()).join(', ')})`);

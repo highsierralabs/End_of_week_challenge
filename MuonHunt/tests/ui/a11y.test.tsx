@@ -40,7 +40,9 @@ const press = async (m: Mounted, label: string | RegExp): Promise<void> => {
   b!.fire('click');
   await later();
 };
-const ranges = (m: Mounted): FakeElement[] => elements(m.root).filter((e) => e.localName === 'input' && e.attributes.type === 'range');
+// the marker's sliders: the time machine's slider under the radiograph is another control (see timemachine.test.tsx)
+const ranges = (m: Mounted): FakeElement[] =>
+  elements(m.root).filter((e) => e.localName === 'input' && e.attributes.type === 'range' && !hasClass(e, 'time-slider'));
 
 async function marking(m: Mounted): Promise<void> {
   m.store.actions.startLevel('one');

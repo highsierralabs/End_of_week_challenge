@@ -5,9 +5,10 @@ import type { DetectorImage, ImageMode, Peak, Placement } from '../contracts';
 import { detectorFrame, directionFor } from '../geometry';
 import { chancePercent, confidence, directionWords, edgeLabel, int, meters, signed } from './format';
 import {
-  binValues, cellAt, cellUv, drawRadiograph, gradientCss, offAxisDeg, rockMeters, scaleFor, SIGMA_FULL, totals,
+  binValues, cellAt, cellUv, drawRadiograph, gradientCss, legendLabels, offAxisDeg, rockMeters, totals,
   type Cell,
 } from './pixels';
+import { drawTruth, type Truth } from './truth';
 
 interface CanvasProps {
   image: DetectorImage | null;
@@ -20,11 +21,9 @@ interface CanvasProps {
   peaks?: Peak[];
 }
 
-/** A square canvas that redraws itself at the screen's own resolution. */
-export function PixelCanvas({ image, mode, density, version, detail = true, cursor, peaks }: CanvasProps): JSX.Element {
-  const ref = useRef<HTMLCanvasElement>(null);
+/** The width of a square canvas in device pixels, kept up to date as the page is resized. */
+function useCanvasSize(ref: { current: HTMLCanvasElement | null }): number {
   const [size, setSize] = useState(0);
-
   useLayoutEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
@@ -35,6 +34,13 @@ export function PixelCanvas({ image, mode, density, version, detail = true, curs
     observer.observe(canvas);
     return () => observer.disconnect();
   }, []);
+  return size;
+}
+
+/** A square canvas that redraws itself at the screen's own resolution. */
+export function PixelCanvas({ image, mode, density, version, detail = true, cursor, peaks }: CanvasProps): JSX.Element {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const size = useCanvasSize(ref);
 
   useLayoutEffect(() => {
     const canvas = ref.current;
@@ -55,6 +61,24 @@ export function PixelCanvas({ image, mode, density, version, detail = true, curs
   return <canvas ref={ref} class="pixels" aria-hidden="true" />;
 }
 
+/** Where the hidden things really were, drawn over a radiograph after the dig. It fades in with the
+ *  reveal (a style rule; no motion is asked for when the visitor prefers none). */
+export function TruthCanvas({ truth, uMax }: { truth: Truth; uMax: number }): JSX.Element {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const size = useCanvasSize(ref);
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    if (!canvas || size <= 0) return;
+    if (canvas.width !== size) canvas.width = size;
+    if (canvas.height !== size) canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, size, size);
+    drawTruth(ctx, size, uMax, truth, globalThis.devicePixelRatio || 1);
+  }, [truth, uMax, size]);
+  return <canvas ref={ref} class="truth" aria-hidden="true" />;
+}
+
 interface RadiographProps {
   image: DetectorImage | null;
   placement: Placement;
@@ -68,6 +92,8 @@ interface RadiographProps {
   waiting: string;
   /** true while the arrow keys, not the pointer, are moving the cursor */
   onKeyboard?: (byKey: boolean) => void;
+  /** after the dig: where the hidden things really were, and the visitor's marker */
+  truth?: Truth | null;
 }
 
 /** The interactive radiograph: point, tap or use the arrow keys to read a bin. */
@@ -130,6 +156,7 @@ export function Radiograph(props: RadiographProps): JSX.Element {
       }}>
       <PixelCanvas image={empty ? null : image} mode={props.mode} density={props.density} version={props.version}
         cursor={cursor} peaks={props.peaks} />
+      {props.truth && image && !empty ? <TruthCanvas truth={props.truth} uMax={image.uMax} /> : null}
       <span class="edge edge-top" title="what the top edge looks toward">{edgeLabel(frame.w)}</span>
       <span class="edge edge-bottom">{edgeLabel(frame.w.map((n) => -n) as [number, number, number])}</span>
       <span class="edge edge-left">{edgeLabel(frame.r.map((n) => -n) as [number, number, number])}</span>
@@ -142,12 +169,7 @@ export function Radiograph(props: RadiographProps): JSX.Element {
 export function Legend({ image, mode, density, rock }: {
   image: DetectorImage | null; mode: ImageMode; density: number; rock: string;
 }): JSX.Element {
-  const scale = image ? scaleFor(image, mode, density) : { min: 0, max: 0 };
-  const labels: [string, string, string] = mode === 'sigma'
-    ? [`−${SIGMA_FULL}σ denser`, 'as expected', `emptier +${SIGMA_FULL}σ`]
-    : mode === 'thickness'
-      ? ['0 m', `meters of ${rock}`, image ? meters(scale.max) : '']
-      : ['0', 'muons per square', image && image.days > 0 ? int(scale.max) : ''];
+  const labels = legendLabels(image, mode, density, rock);
   return (
     <div class="legend">
       <div class="legend-bar" style={{ background: gradientCss(mode) }} />

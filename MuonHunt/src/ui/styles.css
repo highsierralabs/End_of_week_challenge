@@ -3,7 +3,11 @@
 
 :root {
   --ink: #120f18;
-  --glass: rgba(21, 16, 29, 0.84);
+  /* opaque enough to stand without a blur behind it. A backdrop filter on a large panel cost 90 ms of
+     raster the first time it appeared, and a box-shadow of any kind under it (even a 1 px ring) another
+     50: panels have no shadow and take their top highlight from a 1 px background line instead
+     (measured, plan T05 revision 3) */
+  --glass: rgba(21, 16, 29, 0.93);
   --ivory: #f3e6cc;
   --muted: rgba(243, 230, 204, 0.72);
   --faint: rgba(243, 230, 204, 0.5);
@@ -97,13 +101,11 @@ html, body {
 .panel {
   pointer-events: auto;
   background:
+    linear-gradient(rgba(255, 236, 200, 0.07), rgba(255, 236, 200, 0.07)) top / 100% 1px no-repeat,
     linear-gradient(180deg, rgba(74, 43, 82, 0.2), rgba(74, 43, 82, 0) 40%),
     var(--glass);
   border: 1px solid var(--line);
   border-radius: 14px;
-  box-shadow: 0 24px 60px rgba(5, 3, 10, 0.5), inset 0 1px 0 rgba(255, 236, 200, 0.07);
-  backdrop-filter: blur(16px) saturate(1.15);
-  -webkit-backdrop-filter: blur(16px) saturate(1.15);
 }
 
 .panel-scroll {
@@ -859,7 +861,7 @@ html, body {
   aspect-ratio: 1;
   border-radius: 4px;
   background: #0d0b12;
-  box-shadow: 0 0 0 1px var(--line-strong), 0 0 0 4px rgba(7, 5, 12, 0.7), 0 0 0 5px var(--line), 0 10px 30px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 1px var(--line-strong), 0 0 0 4px rgba(7, 5, 12, 0.7), 0 0 0 5px var(--line);
   margin: 4px 0;
   cursor: crosshair;
   touch-action: pan-y;
@@ -1018,9 +1020,6 @@ html, body {
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 10px 30px rgba(5, 3, 10, 0.35);
   pointer-events: auto;
 }
 
@@ -1058,13 +1057,11 @@ html, body {
 .claim, .result {
   pointer-events: auto;
   background:
+    linear-gradient(rgba(255, 236, 200, 0.07), rgba(255, 236, 200, 0.07)) top / 100% 1px no-repeat,
     linear-gradient(180deg, rgba(74, 43, 82, 0.24), rgba(74, 43, 82, 0) 60%),
     var(--glass);
   border: 1px solid var(--line);
   border-radius: 14px;
-  box-shadow: 0 24px 60px rgba(5, 3, 10, 0.5), inset 0 1px 0 rgba(255, 236, 200, 0.07);
-  backdrop-filter: blur(16px) saturate(1.15);
-  -webkit-backdrop-filter: blur(16px) saturate(1.15);
 }
 
 .claim h2 { font-size: 1.15em; color: #fff2d8; }
@@ -1147,12 +1144,13 @@ html, body {
 .btn.dig span { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
 .app .btn.dig small { font-size: 0.74em; font-weight: 600; color: rgba(34, 19, 15, 0.72); }
 
-.claim.choose { width: 100%; padding: 12px 16px 14px; }
+.claim.choose { width: 100%; min-width: min(540px, 100%); padding: 12px 16px 14px; }
 .claim.choose h2 { margin-bottom: 8px; }
 
 .choices {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* up to three answers sit in one row (--cols is the number of answers) */
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
   gap: 7px;
 }
 
@@ -1245,7 +1243,6 @@ html, body {
   border: 1px solid var(--line-strong);
   border-radius: 12px;
   background: rgba(36, 25, 44, 0.96);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
   pointer-events: auto;
 }
 
@@ -1280,6 +1277,34 @@ html, body {
   background: var(--well);
   font-size: 0.85em;
 }
+
+/* after the dig: where the hidden things really were, over the radiograph */
+.truth {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  animation: truth-in 1.1s ease 0.7s both;
+}
+
+@keyframes truth-in { from { opacity: 0; } to { opacity: 1; } }
+
+.truth-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: 0.85em; color: var(--muted); }
+.truth-key span { display: inline-flex; align-items: center; gap: 6px; }
+.key-dash { width: 18px; height: 0; border-top: 2px dashed rgba(255, 240, 190, 1); }
+.key-cross { position: relative; width: 11px; height: 11px; }
+.key-cross::before, .key-cross::after { content: ''; position: absolute; left: 5px; top: -1px; width: 2px; height: 13px; background: #fff; }
+.key-cross::before { transform: rotate(45deg); }
+.key-cross::after { transform: rotate(-45deg); }
+
+/* the time machine: a slider under the radiograph */
+.timemachine { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 2px; }
+.timemachine .slider-top { align-items: baseline; }
+.timemachine .slider-name b { color: var(--ivory); }
+.timemachine.is-replay .slider-name b { color: var(--brass); }
+.timemachine .link { padding: 0; font-size: 0.95em; }
+.timemachine .note { margin: 0; font-size: 0.83em; }
 
 /* one line that ties the marker's kind to the colors of the pictures */
 .kind-note { margin: 0; font-size: 0.85em; color: var(--muted); }
@@ -1415,8 +1440,6 @@ html, body {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--glass);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   text-align: left;
   line-height: 1.3;
   transition: border-color 0.12s, background 0.12s, transform 0.12s;
@@ -1531,9 +1554,7 @@ html, body {
   display: flex;
   padding: 16px;
   overflow: auto;
-  background: rgba(10, 7, 16, 0.66);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(10, 7, 16, 0.78);
   pointer-events: auto;
 }
 
@@ -1636,8 +1657,6 @@ html, body {
   padding: max(6px, env(safe-area-inset-top)) 6px 6px;
   background: var(--glass);
   border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   pointer-events: auto;
 }
 
@@ -1849,7 +1868,7 @@ html, body {
    Reworked for small windows, keyboards and touch (the visitor-QA fixes)
    ====================================================================================== */
 
-.sr-only {
+.sr-only, .save-status {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1917,6 +1936,8 @@ html, body {
   .briefing-card:not(.is-open) .briefing-scroll { flex: 0 1 auto; max-height: 16em; }
   .briefing-more { display: inline-flex; }
   .panel-foot { max-height: 36%; }
+  /* the Run explanation is still read out (the button points at it), but takes no room on a short window */
+  .run-note { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .picture3d-controls { display: none; }
   .picture3d-controls.is-open { display: flex; }
   .adjust-toggle { display: inline-flex; }

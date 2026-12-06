@@ -165,8 +165,11 @@ export class FakeEngine implements Engine {
           resolve(this.state());
         };
         if (!this.manual) {
-          options?.onProgress?.({ ...this.state(), day: this.day + Math.ceil(days / 2) });
-          finish(days);
+          // halfway the counters stand at half the days, as the real engine's do
+          const half = Math.ceil(days / 2);
+          this.day += half;
+          options?.onProgress?.(this.state());
+          finish(days - half);
           return;
         }
         this.open = { days, options, finish };

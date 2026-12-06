@@ -27,6 +27,7 @@ const PATHS: Record<string, string> = {
   scope: 'M4 8h16M4 16h16M7 8l2 8M17 8l-2 8M12 3v3M12 18v3',
   book: 'M12 6c-2-1.500-5-1.800-8-1v13c3-.8 6-.5 8 1 2-1.500 5-1.800 8-1V5c-3-.8-6-.5-8 1zM12 6v13',
   image: 'M4 5h16v14H4zM4 15l4.500-4.500 4 4 3-3L20 16',
+  download: 'M12 4v11M7.500 10.500L12 15l4.500-4.500M5 20h14',
 };
 
 export function Icon({ name, size = 18 }: { name: string; size?: number }): JSX.Element {
@@ -41,11 +42,11 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }): JSX.
 }
 
 export function IconButton(props: {
-  icon: string; label: string; onClick: () => void; pressed?: boolean; class?: string; title?: string;
+  icon: string; label: string; onClick: () => void; pressed?: boolean; class?: string; title?: string; disabled?: boolean;
 }): JSX.Element {
   return (
     <button type="button" class={`icon-btn ${props.class ?? ''}`} aria-label={props.label} title={props.title ?? props.label}
-      aria-pressed={props.pressed} onClick={props.onClick}>
+      aria-pressed={props.pressed} disabled={props.disabled} onClick={props.onClick}>
       <Icon name={props.icon} />
     </button>
   );
