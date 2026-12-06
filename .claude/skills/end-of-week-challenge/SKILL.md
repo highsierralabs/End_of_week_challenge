@@ -85,6 +85,18 @@ run stops until the operator comes back, with the allowance unspent. So:
   later task to that model as well, and do not try the limited model again before its reset.
   Neither the limit nor the switch is a reason to stop: the run still ends at the allowance or
   the reset, whichever comes first.
+- **A subagent's limit is the orchestrator's to handle, and nobody else's.** While the main
+  session runs on the model that lasts, it stays the only orchestrator through the limit: no
+  forked or headless session, no second orchestrator, no handover. Two orchestrators in one
+  tree launch duplicate builders and collide on change ids and commits. A fallback that starts
+  a new session (the local notes say whether this machine has one) is only for a main session
+  that itself stopped on the limit. A subagent's limit error carries the main session's id, so
+  such a fallback can mistake one for the other: on Ergosphere it did.
+- **If you were started as a fallback for a stopped run**, check before you start any subagent
+  or change any file that the session you continue really stopped: its transcript ends on the
+  limit error, and the tree, the plans and `git log` have stopped changing for a few minutes.
+  If it is still working, it is still the orchestrator: start nothing, tell it with SendMessage
+  that you started and are ending, and end.
 
 ## 2. The seven questions
 
@@ -304,6 +316,11 @@ Two cases where you hold the push and ask instead:
 End with a short report: what you built and why you chose it, the live URL, what you verified
 and how, what is unfinished or uncertain, the usage figures at start and finish, the allowance and
 how much of it the run used (and, if it stopped early, why), any model that reached its own
-limit and when, and the build cost's headline figures. If the
+limit and when, anything that went wrong with the run itself rather than the build (a hook
+that misfired, a second session that started, work that had to be stopped) and what it cost,
+and the build cost's headline figures. Write each such incident down when it happens where
+it will last to the closeout (a memory note for the run, or a plan's decision log), not only
+in a temporary scratchpad: that was the only record of Ergosphere's misfired fallback, and its
+closeout left it out. If the
 operator keeps a memory note for this series, update it with the new build's name, tag and
 date.
