@@ -63,6 +63,6 @@ export function dailyLevel(isoDate: string): LevelDef {
     weather: false,
     barometer: { toggle: false, offByDefault: false },
     meter: 'after',
-    answer: { kind: 'locate', targetId: 'daily-chamber', sign: 'void', toleranceM: 4, preciseM: 4 },
+    answer: { kind: 'locate', targetId: 'daily-chamber', sign: 'void', toleranceM: 4, preciseM: 5 },
   };
 }

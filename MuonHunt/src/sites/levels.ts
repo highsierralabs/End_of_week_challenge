@@ -66,7 +66,7 @@ const bigVoid: LevelDef = {
   ],
   goal: 'Which way from your telescope is the hidden space?',
   hints: [
-    'One day is too noisy here. Count for a week or more.',
+    'One day is too noisy here. Count for a few days: the streak is clear by about day 4 to 6.',
     'Each time you double the days, the picture gets clearer. Look again when it stops changing.',
     'Look at the "excess" picture. Its top is north and its right side is west.',
     'The cyan streak lies above the center of the picture: that is toward the north.',
@@ -138,7 +138,7 @@ const narrowPassage: LevelDef = {
     'Use both spots in the descending passage.',
     'Look for a small cyan stripe running from top to bottom of the picture, that is, north to south.',
     'Two spots in nearly one line cannot fix depth. The 3D spot can sit a few meters above or beside the corridor, so trust where the sight lines point more than how high the spot is.',
-    'The corridor is level, in line with the passages, about 23 m up and just inside the north face.',
+    'The corridor is level, in line with the passages: about 7 m east and 88 m north of the middle of the pyramid, and 23 m up, just inside the north face.',
   ],
   lesson: 'A small hole is a small patch of sky. It takes enough muons in that patch to see it, and viewpoints that are not in one line to place it: two spots in nearly one line leave the depth a few meters uncertain.',
   secrets: [box('north-corridor', [7, 23, -88.5], [2, 2, 9], 'air', 'hidden corridor')],

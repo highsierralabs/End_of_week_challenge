@@ -132,12 +132,13 @@ describe('text against the level data', () => {
 });
 
 describe('chapter 2 text against the level data', () => {
-  it('level 9: the door is 16 m north and 39 m up, the marker kinds are named as the game names them', () => {
+  it('level 9: the door is 7 m east, 16 m north and 39 m up, the marker kinds are named as the game names them', () => {
     const l = level('sealed-door');
-    const [, y, z] = centre(secret(l, 'granite-door'));
+    const [x, y, z] = centre(secret(l, 'granite-door'));
+    expect(Math.round(x)).toBe(7);
     expect(Math.round(-z)).toBe(16);
     expect(Math.round(y)).toBe(39);
-    expect(l.hints.join(' ')).toContain('16 m north of the middle of the pyramid and 39 m up');
+    expect(l.hints.join(' ')).toContain('7 m east and 16 m north of the middle of the pyramid, and 39 m up');
     expect(l.briefing.join(' ')).toContain('"Something dense"');
     expect(l.briefing.join(' ')).toContain('"Empty space"');
     expect((l.answer as { sign: string }).sign).toBe('dense');

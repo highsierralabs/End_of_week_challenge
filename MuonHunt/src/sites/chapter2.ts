@@ -31,7 +31,7 @@ const sealedDoor: LevelDef = {
     'The door is across the Grand Gallery. Find where along the gallery the magenta patch lies.',
     "The passage to the Queen's Chamber is too far from the door: in two weeks it shows nothing above the speckle. The Queen's Chamber spot that looks straight up has the door at the edge of its view and is slower than the other two.",
     "The spot in the Grand Gallery is the closest, but it looks along the gallery, so it says less sharply where along it the door is. The Queen's Chamber spot aimed north looks across the gallery and places the door more sharply.",
-    'The door is about 16 m north of the middle of the pyramid and 39 m up. The cyan patch is the air pocket, not the door. Remember to switch the marker to "Something dense".',
+    'The door is about 7 m east and 16 m north of the middle of the pyramid, and 39 m up. The cyan patch is the air pocket, not the door. Remember to switch the marker to "Something dense".',
   ],
   lesson: "Colors mean something: cyan is emptier than expected, magenta is denser, and a marker must say which. A passage on the drawings is a line you can lean on: one telescope's line of sight meets it at one point, so depth is no longer a guess, provided the telescope looks across the passage and not along it.",
   secrets: [GRANITE_DOOR, box('air-pocket', [-4, 44, -22], [5, 4, 5], 'air', 'air pocket')],
@@ -59,7 +59,7 @@ const howManyRooms: LevelDef = {
   hints: [
     'Use two telescopes, one in the middle of the trench and one in the yard, south of the block. One telescope can only give a minimum.',
     'Look at the sight lines in the 3D view. Count the places where a line from one telescope crosses a line from the other.',
-    'A patch that only one telescope shows, or that fades as you count, is chance. Count for about a week before you count rooms.',
+    'A patch that only one telescope shows, or that fades as you count, is chance. Count for about five days before you count rooms.',
     'The telescope in the middle of the trench marks fewer patches than the one in the yard, because two of the rooms lie one behind the other as it sees them.',
   ],
   lesson: 'A real room grows as you count and shows in both telescopes, where their sight lines cross; a chance patch is weak, comes and goes, and shows in one only. And a patch is a direction, not a room: two rooms in a row make one patch, so the count from one telescope is the least there can be.',

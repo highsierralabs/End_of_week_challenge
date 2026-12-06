@@ -137,12 +137,14 @@ const claims: Claim[] = [
     },
   },
   {
-    name: 'level 4: in line with the passages, 23 m up, just inside the north face',
-    match: /in line with the passages, about 23 m up and just inside the north face/,
+    name: 'level 4: in line with the passages, 7 m east and 88 m north of the middle, 23 m up, just inside the north face',
+    match: /in line with the passages: about 7 m east and 88 m north of the middle of the pyramid, and 23 m up, just inside the north face/,
     check: () => {
       const [x, y, z] = centre(secret(level('narrow-passage'), 'north-corridor'));
       expect(x).toBe(centre(known('pyramid', 'gallery'))[0]);
+      expect(Math.round(x)).toBe(7);
       expect(y).toBe(23);
+      expect(Math.abs(-z - 88)).toBeLessThanOrEqual(1);
       expect(z).toBeLessThan(-80);
     },
   },
@@ -178,10 +180,11 @@ const claims: Claim[] = [
     },
   },
   {
-    name: 'level 9: the door is 16 m north of the middle of the pyramid',
-    match: /about 16 m north of the middle of the pyramid and 39 m up/,
+    name: 'level 9: the door is 7 m east and 16 m north of the middle of the pyramid',
+    match: /about 7 m east and 16 m north of the middle of the pyramid, and 39 m up/,
     check: () => {
-      const [, y, z] = centre(secret(level('sealed-door'), 'granite-door'));
+      const [x, y, z] = centre(secret(level('sealed-door'), 'granite-door'));
+      expect(Math.round(x)).toBe(7);
       expect(Math.round(-z)).toBe(16);
       expect(Math.round(y)).toBe(39);
     },
