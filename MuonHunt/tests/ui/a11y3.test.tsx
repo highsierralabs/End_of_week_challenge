@@ -67,7 +67,7 @@ describe('"Your evidence" on the result card', () => {
     expect(text).not.toContain('counts say no');
     expect(text).not.toContain('Your evidence');
     expect(text).toContain('Your marker was a ball of radius 2.5 m');
-    expect(text).toContain('does not describe your find');
+    expect(text).toContain('the counts judge a ball, not your find');
     // the number is kept, as the secondary tooltip
     const note = find(m.root, (e) => hasClass(e, 'result-evidence'))!;
     expect(note.attributes.title).toContain('12.9');

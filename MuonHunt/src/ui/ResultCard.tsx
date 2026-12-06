@@ -105,7 +105,7 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
         <p class="result-evidence" title={`The score of the exact ball you marked: ${signed(sigma)}σ`}>
           Your marker was a ball{radius !== undefined ? ` of radius ${meters(radius)}` : ''}.{' '}
           {result.correct
-            ? 'The real thing is not a ball of that size, so this score does not describe your find.'
+            ? 'The real thing is not a ball of that size: the counts judge a ball, not your find.'
             : 'The counts fit that ball worse than they fit nothing there.'}
         </p>
       ) : null}
