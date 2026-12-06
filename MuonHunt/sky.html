@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#171a36" />
+    <title>The muon sky | Muon Hunt</title>
+    <meta name="description" content="The muon sky behind Muon Hunt, drawn live: how many muons at each momentum and angle, how much rock stops, how altitude changes the count, and 190 days of a real observatory's pressure and counts." />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./src/pages/pages.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the charts</a>
+    <header class="top">
+      <a class="brand" href="./">Muon Hunt</a>
+      <nav aria-label="Pages">
+        <a class="pill primary" href="./">Back to the game</a>
+        <a class="pill" href="./sky.html" aria-current="page">Sky</a>
+        <a class="pill" href="./validation.html">Validation</a>
+      </nav>
+    </header>
+
+    <main id="main" class="page">
+      <section class="panel" aria-labelledby="title">
+        <p class="eyebrow">Muon Hunt &middot; Sky</p>
+        <h1 id="title">The muon sky</h1>
+        <p class="lede">
+          Cosmic rays hit the top of the air and make muons, which fall on everything, about one per square centimeter
+          per minute at sea level. This page draws that sky as the game models it, how rock thins it, and what a real
+          counter in Nevada recorded over 190 days.
+        </p>
+        <p>
+          Every chart is drawn in your browser from the same code the game uses, and has a table of its numbers under
+          it. Where a formula is used outside the range it was made for, the line is dashed and the text says so.
+        </p>
+        <ul class="toc" aria-label="On this page">
+          <li><a href="#spectrum">What falls on you</a></li>
+          <li><a href="#zenith">Angle</a></li>
+          <li><a href="#rock">Rock</a></li>
+          <li><a href="#altitude">Altitude</a></li>
+          <li><a href="#observatory">The observatory record</a></li>
+        </ul>
+      </section>
+
+      <noscript>
+        <section class="panel">
+          <p>The charts on this page are drawn by JavaScript in your browser.</p>
+        </section>
+      </noscript>
+
+      <section id="spectrum" class="panel" aria-labelledby="spectrum-h">
+        <h2 id="spectrum-h">What falls on you</h2>
+        <p>
+          A muon is a heavy cousin of the electron. The ones that reach the ground were made high in the air, mostly by
+          the decay of pions, and they arrive with a wide range of momenta. Many more are slow than fast, and the
+          drop is steep: the spectrum below is on logarithmic axes in both directions.
+        </p>
+        <div id="spectrum-fig"></div>
+      </section>
+
+      <section id="zenith" class="panel" aria-labelledby="zenith-h">
+        <h2 id="zenith-h">Angle</h2>
+        <p>
+          The muons do not come equally from every direction. How the count changes with the angle from straight up
+          depends on the momentum, and that is why a telescope looking sideways sees a different sky from one looking up.
+        </p>
+        <div id="zenith-fig"></div>
+      </section>
+
+      <section id="rock" class="panel" aria-labelledby="rock-h">
+        <h2 id="rock-h">What rock lets through</h2>
+        <p>
+          A muon loses energy as it crosses matter, at a rate that depends on the mass in its way and hardly on what
+          the mass is made of. The mass in the way is the opacity: density times length, in g/cm&sup2;. A muon crosses
+          the rock if it started with enough energy, so thicker rock lets only the faster, rarer muons through. That
+          loss of muons is what a muon telescope turns into a picture: the fewer that arrive from a direction, the more
+          rock is there. The game reads the least energy for a given opacity from the PDG range table.
+        </p>
+        <div id="rock-fig"></div>
+      </section>
+
+      <section id="altitude" class="panel" aria-labelledby="altitude-h">
+        <h2 id="altitude-h">Altitude</h2>
+        <p>
+          Muons are made high in the air and lose a few of their number on the way down. A site higher up has less air
+          overhead and sees more of them. The same is true when the weather changes: a falling barometer is a little
+          like moving up.
+        </p>
+        <div id="altitude-fig"></div>
+      </section>
+
+      <section id="observatory" class="panel" aria-labelledby="observatory-h">
+        <h2 id="observatory-h">The observatory record</h2>
+        <p>
+          The game's weather is real. It replays the daily station pressure of the <strong>RHACO citizen
+          observatory</strong>, a hand-built detector in northern Nevada at 1539 m above sea level. The charts below show
+          the pressure and the detector's count rate day by day, and what the two have to do with each other.
+        </p>
+        <div class="callout">
+          <p>
+            <strong>The observatory's counter is not a muon telescope.</strong> It is a 1 cm&sup3; crystal that counts
+            any deposit above about 2.78 MeV, so its rate is not a muon count. The game uses only the pressure record,
+            as its weather, and not the counts.
+          </p>
+        </div>
+        <div id="record-fig"></div>
+        <div id="scatter-fig"></div>
+        <h3>What the fit says</h3>
+        <div id="fit-stats"></div>
+        <div id="fit-text"></div>
+        <p class="note">
+          Credit: <strong>RHACO citizen observatory</strong>. <span id="observatory-source"></span>
+          The fit follows the observatory's own method (a weighted least-squares line of the daily rate against the daily
+          mean pressure, weights from counting statistics), but it is not the observatory's analysis and has not been
+          reviewed by it.
+        </p>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>Muon Hunt. <a href="./">Back to the game</a> &middot; <a href="./validation.html">How the physics compares with published numbers</a></p>
+    </footer>
+
+    <script type="module" src="./src/pages/sky.ts"></script>
+  </body>
+</html>
