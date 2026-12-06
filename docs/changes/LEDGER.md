@@ -459,3 +459,4 @@
 | EOWC-FIX-20261205-269 | Muon Hunt levels after QA: live confidence meter kept only where a hill climb on it ends at the target (level 5), level 4 and 6 hints and pad order made true, texts checked against pads, sizes and numbers by test (123 tests). |
 | EOWC-FIX-20261205-270 | Muon Hunt interface after two QA passes: laptop and narrow-window layouts, named sliders, focus traps, clearer wrong-claim and guide messages, Run limit, calmer live regions, share-link validation, tour returns to where it began (222 tests). |
 | EOWC-FIX-20261205-271 | Muon Hunt app shell after QA: browser Back and deep links (campaign, level, daily, lab), invalid-link notice, local-date daily hunt, camera reset on retry, scene failure page, lazy same-thread engine, cold start measured and guarded; smoke now 115 checks. |
+| EOWC-FIX-20261205-272 | Muon Hunt daily hunt text now says everyone who plays on the same date gets the same chamber. |

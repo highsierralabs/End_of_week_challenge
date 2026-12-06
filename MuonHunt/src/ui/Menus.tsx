@@ -154,7 +154,7 @@ export function Campaign({ store, compact, onHow, today }: MenuProps & { today: 
               <span class="medal"><Icon name="dice" size={16} /></span>
               <span class="expedition-text">
                 <b>Daily hunt</b>
-                <small>A new hidden chamber each day, the same for everyone</small>
+                <small>A new hidden chamber each date, the same for everyone</small>
               </span>
               <Stars count={daily} />
             </button>

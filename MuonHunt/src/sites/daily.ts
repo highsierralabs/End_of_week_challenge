@@ -44,7 +44,7 @@ export function dailyLevel(isoDate: string): LevelDef {
     title: `Daily hunt: ${isoDate}`,
     siteId: 'pyramid',
     briefing: [
-      "Today's chamber is hidden somewhere high in the middle of the pyramid. It is the same for everyone today and different tomorrow.",
+      "Today's chamber is hidden somewhere high in the middle of the pyramid. Everyone who plays on the same date gets the same chamber, and tomorrow's is different.",
       'It is invented for the game: it is not a real discovery.',
       'You have up to three telescopes. Find the chamber in as few detector-days as you can.',
     ],
