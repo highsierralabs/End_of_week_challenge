@@ -210,7 +210,7 @@ export function createSky(env: Environment): Sky {
   const domeMat = new ShaderMaterial({
     vertexShader: skyVertex,
     fragmentShader: skyFragment,
-    uniforms: { uSunDir: env.uSunDir, uTime: env.uTime, uStars: { value: 1 } },
+    uniforms: { uSunDir: env.uSunDir, uTime: env.uTime, uStars: { value: 1 }, uNoise: env.uNoise },
     side: BackSide,
     depthWrite: false,
   });
@@ -233,7 +233,7 @@ export function createSky(env: Environment): Sky {
     const mat = new ShaderMaterial({
       vertexShader: rangeVertex,
       fragmentShader: rangeFragment,
-      uniforms: { uSunDir: env.uSunDir, uFade: { value: fade }, uScale: scale },
+      uniforms: { uSunDir: env.uSunDir, uFade: { value: fade }, uScale: scale, uNoise: env.uNoise },
       side: DoubleSide,
     });
     const m = new Mesh(rangeGeometry(r, h, 1, seed), mat);

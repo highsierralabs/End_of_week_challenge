@@ -491,8 +491,10 @@ export function createInstruments(kit: LineKit): Instruments {
           old.placement = p;
           continue;
         }
+        // built before the old one is dropped, so the shader programs stay held
+        const fresh = buildTelescope(p);
         if (old) dropTelescope(p.id);
-        telescopes.set(p.id, buildTelescope(p));
+        telescopes.set(p.id, fresh);
       }
       styleSelection();
       styleLabel();

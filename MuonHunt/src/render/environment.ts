@@ -1,6 +1,7 @@
 // The light and air every material shares: the low western sun, the dusk sky gradient and the haze.
 // Materials hold references to these uniform objects, so one change reaches all of them.
-import { Color, Vector3 } from 'three';
+import { Color, Vector3, type Texture } from 'three';
+import { createNoiseTexture } from './glsl';
 
 export const SUN_ELEVATION_DEG = 5.6;
 
@@ -12,6 +13,8 @@ export interface Environment {
   uBounce: { value: Color };
   /** haze per metre */
   uHaze: { value: number };
+  /** the noise the shaders read */
+  uNoise: { value: Texture };
 }
 
 export function createEnvironment(): Environment {
@@ -22,6 +25,7 @@ export function createEnvironment(): Environment {
     uSkyAmbient: { value: new Color('#505ab0').multiplyScalar(0.64) },
     uBounce: { value: new Color('#8a4c3c').multiplyScalar(0.34) },
     uHaze: { value: 0.0004 },
+    uNoise: { value: createNoiseTexture() },
   };
 }
 

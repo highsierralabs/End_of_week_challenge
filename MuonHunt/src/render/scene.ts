@@ -45,6 +45,12 @@ export interface DevSceneApi extends SceneApi {
    * only while this is on: switch it off while a dialog is open.
    */
   setInteractive(on: boolean): void;
+  /**
+   * Get these sites ready in the background, one small piece of work at a time, so entering one
+   * later costs almost nothing (the rock of a hill or cone takes the longest to make). Call it once
+   * after the first frame with every site; it does nothing for a site already built.
+   */
+  prepare(sites: SiteDef[]): void;
   /** fly to the opening view (SiteDef.view in play mode, the title view in title mode); for Try again and a new level */
   resetView(ms?: number): Promise<void>;
   dev: {
@@ -54,6 +60,8 @@ export interface DevSceneApi extends SceneApi {
     benchmark(frames: number): { meanMs: number; maxMs: number; width: number; height: number };
     /** where a world point is on the canvas, CSS px */
     project(point: [number, number, number]): { x: number; y: number };
+    /** draw one frame now, wait for the GPU, and say how long that took (ms): a first-use cost shows here */
+    probe(): number;
     /** what the renderer holds and drew last: leaks show as growth across site changes */
     info(): { geometries: number; textures: number; programs: number; calls: number; triangles: number };
     /** debug: how far the baked sand height is from the CPU height the camera uses, in site scales */
@@ -133,6 +141,9 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
 
   scene.add(sky.group, ground.group, camp.group, structure.group, structure.secrets, recon.group, muons.sky);
   overlay.add(beams.group, instruments.group, muons.aimed, claim.group);
+  // the slow shaders (sky, sand, its bake) start building now, side by side, while the rest is made
+  ground.precompile(structure.casters, rig.camera);
+  post.precompile([scene, overlay]);
 
   const listeners = new Set<(event: SceneEvent) => void>();
   const emit = (event: SceneEvent) => {
@@ -653,6 +664,23 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
       }
       updateFocusable();
     },
+    prepare(sites) {
+      const queue = [...sites];
+      const next = () => {
+        const s = queue.shift();
+        if (!s || disposed) return;
+        if (!document.hidden) {
+          try {
+            const l = layoutSite(s);
+            structure.prebuild(s.known, l.scale, s.view.azimuthDeg * DEG);
+          } catch {
+            // a site that cannot be prepared is built when it is entered, as before
+          }
+        }
+        setTimeout(next, 30);
+      };
+      setTimeout(next, 200);
+    },
     resetView(ms = 900) {
       if (!site) return Promise.resolve();
       nudgeFrom = null;
@@ -696,6 +724,14 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
         draw();
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
         return { total, firstFrame, secondFrame: performance.now() - t2, bake, parts: { ...lastSetSite } };
+      },
+      probe() {
+        const pixel = new Uint8Array(4);
+        const t0 = performance.now();
+        step(1 / 60);
+        draw();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return performance.now() - t0;
       },
       info() {
         const i = renderer.info;
@@ -1008,6 +1044,9 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     muons.setRates(200, 20);
     muons.prefill();
     muons.update(0.3, instruments.targets(), () => {});
+    // the structure, pads, telescope, lines and marker exist now: build their programs together too
+    post.precompile([scene, overlay]);
+    ground.precompile(structure.casters, rig.camera);
     step(1 / 60);
     draw();
     const pixel = new Uint8Array(4);

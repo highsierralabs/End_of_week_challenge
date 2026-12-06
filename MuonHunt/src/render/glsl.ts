@@ -1,13 +1,18 @@
 // GLSL shared by the scene's materials. All colour here is linear light; the final pass tone maps
 // and converts to sRGB.
-import { Color } from 'three';
+import { Color, DataTexture, LinearFilter, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three';
 
 const lin = (hex: string): string => {
   const c = new Color(hex);
   return `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)})`;
 };
 
+// Value noise read from a small tiling texture instead of hashed in the shader: the same look at a
+// fraction of the shader size, which is what a cold start (an empty shader cache) pays for. The
+// texture holds random bytes in R and the same bytes shifted by (37, 17) texels in G, so a 3D lookup
+// is one fetch (the next layer in z is the same field shifted).
 export const NOISE = /* glsl */ `
+uniform sampler2D uNoise;
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
@@ -19,24 +24,55 @@ float hash13(vec3 p3) {
   return fract((p3.x + p3.y) * p3.z);
 }
 float vnoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  return textureLod(uNoise, (i + f + 0.5) / 256.0, 0.0).r;
 }
 float vnoise3(vec3 p) {
-  vec3 i = floor(p), f = fract(p);
-  vec3 u = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(mix(hash13(i), hash13(i + vec3(1, 0, 0)), u.x), mix(hash13(i + vec3(0, 1, 0)), hash13(i + vec3(1, 1, 0)), u.x), u.y),
-    mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), u.x), mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), u.x), u.y),
-    u.z);
+  vec3 i = floor(p);
+  vec3 f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  vec2 t = textureLod(uNoise, (i.xy + i.z * vec2(37.0, 17.0) + f.xy + 0.5) / 256.0, 0.0).rg;
+  return mix(t.r, t.g, f.z);
 }
 float fbm(vec2 p) {
   float a = 0.5, s = 0.0;
-  for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; }
+  for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; }
   return s;
 }
 `;
+
+/** The 256 x 256 noise the shaders read: random bytes, from a fixed seed so every visit looks the same. */
+export function createNoiseTexture(): DataTexture {
+  const n = 256;
+  const bytes = new Uint8Array(n * n);
+  let a = 0x6d756f6e;
+  for (let i = 0; i < bytes.length; i++) {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t = (t + Math.imul(t ^ (t >>> 7), t | 61)) ^ t;
+    bytes[i] = ((t ^ (t >>> 14)) >>> 0) & 255;
+  }
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const k = (y * n + x) * 4;
+      data[k] = bytes[y * n + x]!;
+      data[k + 1] = bytes[((y + 17) % n) * n + ((x + 37) % n)]!;
+      data[k + 2] = 0;
+      data[k + 3] = 255;
+    }
+  }
+  const t = new DataTexture(data, n, n, RGBAFormat, UnsignedByteType);
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
+  t.minFilter = LinearFilter;
+  t.magFilter = LinearFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
 
 /** The sky's colour in a direction: indigo overhead, plum, rose and ember towards the sun. */
 export const SKY = /* glsl */ `

@@ -1,6 +1,6 @@
 // The film: scene, then instruments drawn over it, then bloom on the glows, then a filmic curve,
 // a vignette and a little dither against banding in the sky.
-import { HalfFloatType, ShaderMaterial, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three';
+import { HalfFloatType, Mesh, PlaneGeometry, Scene as ThreeScene, ShaderMaterial, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
@@ -72,6 +72,13 @@ void main() {
 
 export interface Post {
   render(): void;
+  /**
+   * Start building the shader programs of these scenes and of the post passes now, all together,
+   * so the graphics driver can compile them side by side instead of one after another as each is
+   * first drawn. They are built for the render target they will be drawn into (a program is keyed
+   * by its output colour space), so the first real frame finds them ready.
+   */
+  precompile(scenes: Scene[]): void;
   setSize(width: number, height: number, pixelRatio: number): void;
   dispose(): void;
 }
@@ -94,6 +101,23 @@ export function createPost(renderer: WebGLRenderer, scene: Scene, overlay: Scene
 
   return {
     render: () => composer.render(),
+    precompile(scenes) {
+      const plane = new PlaneGeometry(2, 2);
+      const into = (materials: ShaderMaterial[]) => {
+        const quads = new ThreeScene();
+        for (const m of materials) quads.add(new Mesh(plane, m));
+        return quads;
+      };
+      const previous = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      for (const s of scenes) renderer.compile(s, camera);
+      renderer.compile(into([guard.material as ShaderMaterial, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial]), camera);
+      // the last pass draws to the window itself
+      renderer.setRenderTarget(null);
+      renderer.compile(into([out.material as ShaderMaterial]), camera);
+      renderer.setRenderTarget(previous);
+      plane.dispose();
+    },
     setSize(width, height, pixelRatio) {
       composer.setPixelRatio(pixelRatio);
       composer.setSize(width, height);

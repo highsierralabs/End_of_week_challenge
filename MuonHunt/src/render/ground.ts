@@ -13,6 +13,7 @@ import {
   LineBasicMaterial,
   LineSegments,
   Matrix4,
+  type Camera,
   Mesh,
   MeshBasicMaterial,
   NearestFilter,
@@ -186,21 +187,54 @@ void main() {
 }
 `;
 
-// one texel per grid point: height, the slope's x and z, and the dune's own shadow
-const bakeFragment = /* glsl */ `
-${GROUND_GLSL}
+// The bake is two passes, so neither shader has to hold the dune function more than once (a shader
+// that did cost seconds to build on a cold start): first one height per grid point, then, from
+// those heights, the slope's x and z and the dune's own shadow.
+const GRID_GLSL = /* glsl */ `
 uniform float uRings;
 uniform float uSegments;
-uniform vec3 uSun;
-vec2 gridXZ(int i, int j) {
+vec2 gridXZ(int i, int j, float scale) {
   int seg = int(uSegments);
   float ru = i == 0 ? 0.0 : 0.025 * pow(${(RADIUS / 0.025).toFixed(1)}, float(i - 1) / (uRings - 2.0));
   float a = float(((j % seg) + seg) % seg) / uSegments * 6.28318530718;
-  return uScale * ru * vec2(cos(a), sin(a));
+  return scale * ru * vec2(cos(a), sin(a));
+}
+`;
+
+const heightFragment = /* glsl */ `
+${GROUND_GLSL}
+${GRID_GLSL}
+void main() {
+  gl_FragColor = vec4(groundH(gridXZ(int(gl_FragCoord.y), int(gl_FragCoord.x), uScale)), 0.0, 0.0, 1.0);
+}
+`;
+
+// one texel per grid point: height, the slope's x and z, and the dune's own shadow
+const slopeFragment = /* glsl */ `
+${GRID_GLSL}
+uniform sampler2D uHeights;
+uniform float uScale;
+uniform vec3 uSun;
+float hAt(int i, int j) {
+  int seg = int(uSegments);
+  return texelFetch(uHeights, ivec2(((j % seg) + seg) % seg, clamp(i, 0, int(uRings) - 1)), 0).r;
 }
 vec3 gridP(int i, int j) {
-  vec2 xz = gridXZ(i, j);
-  return vec3(xz.x, groundH(xz), xz.y);
+  vec2 xz = gridXZ(i, j, uScale);
+  return vec3(xz.x, hAt(i, j), xz.y);
+}
+// the height under a world position, read between the four grid points round it
+float hWorld(vec2 p) {
+  float r = length(p) / uScale;
+  float fi = r < 0.025 ? r / 0.025 : 1.0 + log(r / 0.025) / (log(${(RADIUS / 0.025).toFixed(1)}) / (uRings - 2.0));
+  fi = clamp(fi, 0.0, uRings - 1.001);
+  float t = atan(p.y, p.x) / 6.28318530718 * uSegments;
+  if (t < 0.0) t += uSegments;
+  int i = int(fi);
+  int j = int(t);
+  float u = fi - float(i);
+  float v = t - float(j);
+  return mix(mix(hAt(i, j), hAt(i, j + 1), v), mix(hAt(i + 1, j), hAt(i + 1, j + 1), v), u);
 }
 void main() {
   int j = int(gl_FragCoord.x);
@@ -222,7 +256,7 @@ void main() {
   float lit = 1.0;
   float d = uScale * 0.035;
   for (int s = 0; s < 16; s++) {
-    float over = here.y + d * rise + uScale * 0.002 - groundH(here.xz + toward * d);
+    float over = here.y + d * rise + uScale * 0.002 - hWorld(here.xz + toward * d);
     lit = min(lit, clamp(0.5 + over / (d * 0.035), 0.0, 1.0));
     d *= 1.3;
   }
@@ -378,6 +412,8 @@ export interface Ground {
   heightAt(x: number, z: number): number;
   /** debug: the largest gap, in site scales, between the baked and the CPU height; null when not baked in float */
   heightError(): number | null;
+  /** start building the programs of the bake and of the sun's depth pass, to be found ready */
+  precompile(casters: Scene, camera: Camera): void;
   /** take the structure's shadow from the sun's side */
   bakeShadow(renderer: WebGLRenderer, casters: Scene, centre: Vector3, radius: number): void;
   dispose(): void;
@@ -411,6 +447,16 @@ export function createGround(env: Environment, quality: 'high' | 'low', renderer
         generateMipmaps: false,
       })
     : null;
+  const heightTarget = gpuBake
+    ? new WebGLRenderTarget(cols, rings, {
+        type: floatOk ? FloatType : HalfFloatType,
+        format: RGBAFormat,
+        minFilter: NearestFilter,
+        magFilter: NearestFilter,
+        depthBuffer: false,
+        generateMipmaps: false,
+      })
+    : null;
   const cpuTable = bakeTarget ? null : new Float32Array(cols * rings * 4);
   const cpuTexture = cpuTable ? new DataTexture(cpuTable, cols, rings, RGBAFormat, FloatType) : null;
   if (cpuTexture) {
@@ -425,6 +471,7 @@ export function createGround(env: Environment, quality: 'high' | 'low', renderer
     uSkyAmbient: env.uSkyAmbient,
     uBounce: env.uBounce,
     uHaze: env.uHaze,
+    uNoise: env.uNoise,
     uSand: { value: new Color('#c8985f') },
     uSandDark: { value: new Color('#8c5c45') },
     uScale: { value: 50 },
@@ -445,17 +492,29 @@ export function createGround(env: Environment, quality: 'high' | 'low', renderer
   const material = new ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, uniforms });
 
   const flatUniforms = Array.from({ length: 48 }, () => new Vector4());
-  const bakeUniforms = {
+  const heightUniforms = {
     uScale: uniforms.uScale,
     uFlats: { value: flatUniforms },
     uFlatCount: { value: 0 },
     uRings: { value: rings },
     uSegments: { value: segments },
-    uSun: env.uSunDir,
   };
-  const bakeMaterial = new ShaderMaterial({ vertexShader: bakeVertex, fragmentShader: bakeFragment, uniforms: bakeUniforms, depthTest: false, depthWrite: false });
+  const slopeUniforms = {
+    uScale: uniforms.uScale,
+    uRings: { value: rings },
+    uSegments: { value: segments },
+    uSun: env.uSunDir,
+    uHeights: { value: heightTarget ? heightTarget.texture : null },
+  };
+  const heightMaterial = new ShaderMaterial({ vertexShader: bakeVertex, fragmentShader: heightFragment, uniforms: heightUniforms, depthTest: false, depthWrite: false });
+  const bakeMaterial = new ShaderMaterial({ vertexShader: bakeVertex, fragmentShader: slopeFragment, uniforms: slopeUniforms, depthTest: false, depthWrite: false });
+  const plane = new PlaneGeometry(2, 2);
+  const heightScene = new Scene();
+  const heightQuad = new Mesh(plane, heightMaterial);
+  heightQuad.frustumCulled = false;
+  heightScene.add(heightQuad);
   const bakeScene = new Scene();
-  const bakeQuad = new Mesh(new PlaneGeometry(2, 2), bakeMaterial);
+  const bakeQuad = new Mesh(plane, bakeMaterial);
   bakeQuad.frustumCulled = false;
   bakeScene.add(bakeQuad);
   const bakeCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -603,8 +662,10 @@ export function createGround(env: Environment, quality: 'high' | 'low', renderer
     // the flat spots, largest first, as many as the shader has room for
     const spots = [...flats].sort((p, q) => q.r - p.r).slice(0, flatUniforms.length);
     spots.forEach((f, i) => flatUniforms[i]!.set(f.x, f.z, f.r, 0));
-    bakeUniforms.uFlatCount.value = spots.length;
+    heightUniforms.uFlatCount.value = spots.length;
     const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(heightTarget);
+    renderer.render(heightScene, bakeCamera);
     renderer.setRenderTarget(bakeTarget);
     renderer.render(bakeScene, bakeCamera);
     renderer.setRenderTarget(previous);
@@ -619,7 +680,7 @@ export function createGround(env: Environment, quality: 'high' | 'low', renderer
     const make = (width: number, heightPx: number, position: [number, number, number], rotation: [number, number, number]) => {
       const m = new Mesh(
         new PlaneGeometry(width, heightPx),
-        new ShaderMaterial({ vertexShader: pitVertex, fragmentShader: pitFragment, uniforms: { uBottom: { value: pit.bottom } } }),
+        new ShaderMaterial({ vertexShader: pitVertex, fragmentShader: pitFragment, uniforms: { uBottom: { value: pit.bottom }, uNoise: env.uNoise } }),
       );
       m.position.set(...position);
       m.rotation.set(...rotation);
@@ -687,6 +748,18 @@ export function createGround(env: Environment, quality: 'high' | 'low', renderer
       renderer.render(casters, cam);
       renderer.setRenderTarget(previous);
     },
+    precompile(casters, camera) {
+      const previous = renderer.getRenderTarget();
+      if (bakeTarget && heightTarget) {
+        renderer.setRenderTarget(heightTarget);
+        renderer.compile(heightScene, bakeCamera);
+        renderer.setRenderTarget(bakeTarget);
+        renderer.compile(bakeScene, bakeCamera);
+      }
+      renderer.setRenderTarget(target);
+      renderer.compile(casters, camera);
+      renderer.setRenderTarget(previous);
+    },
     heightError() {
       if (!bakeTarget || !floatOk) return null;
       const px = new Float32Array(4);
@@ -706,8 +779,10 @@ export function createGround(env: Environment, quality: 'high' | 'low', renderer
       mesh.geometry.dispose();
       material.dispose();
       bakeMaterial.dispose();
-      bakeQuad.geometry.dispose();
+      heightMaterial.dispose();
+      plane.dispose();
       bakeTarget?.dispose();
+      heightTarget?.dispose();
       cpuTexture?.dispose();
       target.dispose();
       target.depthTexture?.dispose();

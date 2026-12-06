@@ -105,8 +105,20 @@ export function createBeams(): Beams {
       clear();
     },
     setPeaks(peaks, visible) {
-      clear();
-      if (!visible) return;
+      // the new lines are made before the old are dropped: a shader program nobody holds is deleted,
+      // and would be built again
+      const old = [...group.children] as Mesh[];
+      group.clear();
+      const drop = () => {
+        for (const child of old) {
+          child.geometry.dispose();
+          (child.material as ShaderMaterial).dispose();
+        }
+      };
+      if (!visible) {
+        drop();
+        return;
+      }
       for (const peak of peaks) {
         const from = v3(peak.origin);
         const dir = v3(peak.direction).normalize();
@@ -147,6 +159,7 @@ export function createBeams(): Beams {
         mesh.renderOrder = 0;
         group.add(mesh);
       }
+      drop();
     },
     setResolution(w, h, r) {
       ratio = r;

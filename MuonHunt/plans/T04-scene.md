@@ -148,6 +148,35 @@ marker, the reveal.
   always sets the opening view at once. Checked: after zooming, `resetView` and `setSite` both
   return the corner of the pyramid to the same pixel.
 
+## Follow-up 3 (2026-12-05, cold start)
+- **Cold start** (fresh Chromium profile and so an empty shader cache, headless GPU flags, 5 launches,
+  the median of `ready`, `shots/scene/cold.mjs` on `npm run build`): before 3668 ms ready, of which
+  `createScene` 3448 ms (37 programs built one after another, each at its first draw: sand 392, sky
+  353, its bake 618, the stone 700 twice); after 939 ms ready (range 904 to 971), `createScene` 722 ms.
+  Warm it was about 150 ms. Steady frame cost did not rise (3.6 ms at 1080p, 4.1 at 1440p, 2.7 low).
+- **What did it.** (1) All programs are asked for together (`renderer.compile`, for the render
+  target they will draw into, since a program is keyed by its output colour space) before the first
+  draw, so the driver builds them side by side: 3668 to 1950 ms. (2) Noise is read from a 256 x 256
+  tiling texture instead of hashed in each shader (sand, sky, stone, rooms), which cut those shaders
+  a lot: to 1452 ms. (3) The sand bake is two small passes (heights, then slope and shade from those
+  heights) instead of one shader holding the dune function 21 times (618 to 69 ms), and the stone's
+  two layers share one program (double sided, each keeps its own faces; `forceSinglePass`): to 939 ms.
+  The look changed a little where the noise is used (the clouds are broader and smoother).
+- **Late programs.** None needs deferring, so the `SceneInitError` check stays whole and synchronous:
+  everything the scene can draw is built and drawn once in `createScene`, and a failing program is
+  still thrown from there (a forced link failure was caught again). A list of programs first used
+  after the first frame in the real app shows only ones already built (each released and rebuilt
+  because its last holder was disposed first: beams, secrets and telescopes now build their
+  replacements before dropping the old, so they stay held).
+- **First use.** No later-compiled feature remains, so first use costs only its own objects: in a cold
+  scene alone the call and first frame were: telescope 11 ms, exposing 6, sight lines 6, 3D picture 8,
+  slice 10, claim 5, reveal 9, title and play 4 to 5, a new site 16 to 23 ms after `prepare` (it was 42
+  to 55 for the cone and mine, whose rock is generated). `prepare(sites)` (on the object createScene
+  returns) builds every site's structure in small background slices; the app should call it once after
+  the first frame. In the real app cold, opening a level and placing the first telescope showed frame
+  gaps of 103 and 139 ms with each scene call under 2 ms and about 30 ms of JavaScript: that is the
+  interface (panels and canvases), not the scene.
+
 ## Decision log
 - **Sun.** Low (5.6 degrees) and western: its azimuth is held between 150 and 212 degrees (from +x
   towards +z; roughly the sunset range at about 40 degrees north), and inside that range it sits

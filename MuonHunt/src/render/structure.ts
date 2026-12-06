@@ -4,6 +4,7 @@
 import {
   BackSide,
   Color,
+  DoubleSide,
   FrontSide,
   Group,
   Mesh,
@@ -89,6 +90,9 @@ float edgeLine(float coord, float widthIn) {
 }
 
 void main() {
+  // Both stone materials are double sided, so they share one compiled program (building it is the
+  // slowest thing a cold start does); each draws only its own faces.
+  if ((uBack > 0.5) == gl_FrontFacing) discard;
   // where the sand is opened for what lies below, the floor of the structure opens too
   if (vNormal.y < -0.9 && vWorld.x > uPit.x && vWorld.z > uPit.y && vWorld.x < uPit.z && vWorld.z < uPit.w) discard;
   // A hill or a cone is cut open on the side the camera first looks from, with a ragged edge, so
@@ -112,7 +116,7 @@ void main() {
   }
   // a normal can arrive as zero where a mesh pinches to a point: never normalize that
   vec3 n = length(vNormal) > 1e-4 ? normalize(vNormal) : vec3(0.0, 1.0, 0.0);
-  if (!gl_FrontFacing) n = -n;
+  // n stays the outward normal on both layers (the far layer is lit by it as it always was)
   vec3 v = normalize(cameraPosition - vWorld);
   float facing = clamp(abs(dot(n, v)), 0.0, 1.0);
   float fres = pow(1.0 - facing, 2.4);
@@ -380,6 +384,8 @@ export interface Structure {
   classified: Classified;
   /** `viewAzimuth` (radians) is the side a hill or cone is opened on: the one the camera first looks from */
   build(bodies: Body[], scale: number, viewAzimuth: number): void;
+  /** make a site's structure ahead of time (kept for a later `build`), without showing it */
+  prebuild(bodies: Body[], scale: number, viewAzimuth: number): void;
   /** 0 solid stone, 1 glass ghost */
   setGhost(value: number): void;
   /** the opening cut in the sand, so the structure's floor can open over it too; null for none */
@@ -423,7 +429,7 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
     window: { x: number; z: number; azimuth: number; width: number };
   }
   const cache = new Map<string, Entry>();
-  const KEEP = 6;
+  const KEEP = 8;
   let active: Entry | null = null;
 
   const light = () => ({
@@ -432,6 +438,7 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
     uSkyAmbient: env.uSkyAmbient,
     uBounce: env.uBounce,
     uHaze: env.uHaze,
+    uNoise: env.uNoise,
   });
 
   function add(target: Group, store: Owned, geometry: BufferGeometry, material: ShaderMaterial, order: number): Mesh {
@@ -493,7 +500,7 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
       if (rocky && window.width === 0) {
         window = { x: (bounds.min.x + bounds.max.x) / 2, z: (bounds.min.z + bounds.max.z) / 2, azimuth: viewAzimuth, width: 1.15 };
       }
-      const material = (side: Side, back: number) =>
+      const material = (_side: Side, back: number) =>
         new ShaderMaterial({
           vertexShader: vertex,
           fragmentShader: stoneFragment,
@@ -513,7 +520,10 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
             uWinOn: { value: rocky ? 1 : 0 },
             uLift: lift,
           },
-          side,
+          side: DoubleSide,
+          // one pass: three would otherwise split a double-sided transparent material into a back
+          // and a front pass by switching its side, and so into two programs
+          forceSinglePass: true,
           transparent: true,
           depthWrite: false,
         });
@@ -557,6 +567,7 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
           vertexShader: vertex,
           fragmentShader: roomFragment,
           uniforms: {
+            uNoise: env.uNoise,
             uColor: { value: new Color(TINT.air) },
             uMinY: { value: bounds.min.y },
             uMaxY: { value: bounds.max.y },
@@ -585,6 +596,17 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
     secrets,
     classified: { hosts: [], voids: [], features: [] },
 
+    prebuild(bodies, scale, viewAzimuth) {
+      const key = `${scale}|${viewAzimuth.toFixed(3)}|${JSON.stringify(bodies)}`;
+      if (cache.has(key)) return;
+      cache.set(key, makeEntry(key, bodies, scale, viewAzimuth));
+      for (const [k, e] of cache) {
+        if (cache.size <= KEEP) break;
+        if (e === active) continue;
+        cache.delete(k);
+        dropEntry(e);
+      }
+    },
     build(bodies, scale, viewAzimuth) {
       shared.uLift.value = Math.max(0.004, scale * 0.0012);
       const key = `${scale}|${viewAzimuth.toFixed(3)}|${JSON.stringify(bodies)}`;
@@ -623,8 +645,21 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
     },
 
     setSecrets(bodies, scale) {
-      release(ownedSecrets, secrets);
-      if (!bodies) return;
+      // new ones are made before the old are dropped, so the shader program is never released
+      const old: Owned = { geometries: [...ownedSecrets.geometries], materials: [...ownedSecrets.materials], lines: [...ownedSecrets.lines] };
+      ownedSecrets.geometries.length = 0;
+      ownedSecrets.materials.length = 0;
+      ownedSecrets.lines.length = 0;
+      secrets.clear();
+      const dropOld = () => {
+        for (const l of old.lines) l.dispose();
+        for (const g of old.geometries) g.dispose();
+        for (const m of old.materials) m.dispose();
+      };
+      if (!bodies) {
+        dropOld();
+        return;
+      }
       secretSweep.value = -1e9;
       for (const body of bodies) {
         const dense = body.material !== 'air';
@@ -636,6 +671,7 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
             vertexShader: vertex,
             fragmentShader: secretFragment,
             uniforms: {
+              uNoise: env.uNoise,
               uColor: { value: color },
               uSweepY: secretSweep,
               uBack: { value: back },
@@ -654,6 +690,7 @@ export function createStructure(env: Environment, kit: LineKit): Structure {
         line.material.depthTest = false;
         line.mesh.userData.top = shapeBounds(body.shape).min.y;
       }
+      dropOld();
     },
     setSecretHeight(y) {
       secretSweep.value = y;
