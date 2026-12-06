@@ -460,3 +460,4 @@
 | EOWC-FIX-20261205-270 | Muon Hunt interface after two QA passes: laptop and narrow-window layouts, named sliders, focus traps, clearer wrong-claim and guide messages, Run limit, calmer live regions, share-link validation, tour returns to where it began (222 tests). |
 | EOWC-FIX-20261205-271 | Muon Hunt app shell after QA: browser Back and deep links (campaign, level, daily, lab), invalid-link notice, local-date daily hunt, camera reset on retry, scene failure page, lazy same-thread engine, cold start measured and guarded; smoke now 115 checks. |
 | EOWC-FIX-20261205-272 | Muon Hunt daily hunt text now says everyone who plays on the same date gets the same chamber. |
+| EOWC-DOC-20261205-273 | Muon Hunt plans T11 (challenge a friend) and the chapter 2 revision of T03 (levels 9 to 11). |

@@ -142,3 +142,16 @@ by simulation so each is solvable, fair and teaches its one idea.
   7 large, 6 small, daily standard).
 - 2026-12-05 Positions inside the pyramid are from memory of published plans, rounded; not checked
   against a source in this build.
+
+## Revision 2 (2026-12-05): chapter 2, levels 9 to 11
+Three more campaign levels using what chapter 1 taught in new ways, tuned by simulation exactly as
+chapter 1 was (analyst solvability across at least four seeds, texts-versus-data test, honest par,
+hints that never mislead, the real discovery any of them echoes cited as chapter 1 does):
+- 9 "The sealed door": the pyramid, the hidden thing is DENSE (a granite plug in a passage): the
+  opposite sign; lesson: the colours mean denser or emptier and the claim's sign matters.
+- 10 "How many rooms?": a `choose` answer (one, two or three chambers): tell separate patches from
+  one smeared patch and from chance blips; lesson about resolution.
+- 11 "Thick rock, patient count": a small void under a lot of rock where flux is low and the visitor
+  must choose large telescopes and days; lesson: the count rate sets the time.
+Their data may live in a new file under src/sites/ (for example chapter2.ts) appended to `LEVELS`.
+Done when: `npm run check:task -- T03` passes and the campaign list shows them.
