@@ -166,7 +166,7 @@ describe('store to scene', () => {
     expect(sc.calls.at(-1)).toBe('setClaim void,false');
     s.result.value = null;
     s.revealed.value = [body('room')];
-    expect(sc.calls.at(-1)).toContain('setClaim void,false');
+    expect(lastOf(sc.calls, 'setClaim')).toBe('setClaim void,false');
     s.claim.value = null;
     expect(sc.calls.at(-1)).toBe('setClaim none,false');
   });
@@ -495,5 +495,38 @@ describe('the camera, with a scene that can reset its own view', () => {
     expect(sc.spies.resetView).toHaveBeenCalledTimes(1);
     s.level.value = levelOf('three', 'block', ['elsewhere']);
     expect(sc.spies.resetView).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the marker in the lab and after a finished expedition', () => {
+  it('is free in the lab while the hidden things are shown, and locked once an answer is in', () => {
+    const { s, sc } = setup();
+    batch(() => {
+      s.level.value = levelOf('lab', 'block');
+      s.site.value = BLOCK;
+      s.screen.value = 'lab';
+    });
+    s.claim.value = claimOf();
+    s.revealed.value = [body('room')];
+    expect(lastOf(sc.calls, 'setClaim')).toBe('setClaim void,true');
+    s.result.value = resultOf();
+    expect(lastOf(sc.calls, 'setClaim')).toBe('setClaim void,false');
+    // the result put away, the hidden things still shown: free again, as the lab stays open for more tries
+    s.result.value = null;
+    expect(lastOf(sc.calls, 'setClaim')).toBe('setClaim void,true');
+  });
+
+  it('stays locked on a level once the stone is open, even after the result card is put away', () => {
+    const { s, sc } = setup();
+    enterLevel(s);
+    s.claim.value = claimOf();
+    expect(lastOf(sc.calls, 'setClaim')).toBe('setClaim void,true');
+    batch(() => {
+      s.result.value = resultOf();
+      s.revealed.value = [body('room')];
+    });
+    expect(lastOf(sc.calls, 'setClaim')).toBe('setClaim void,false');
+    s.result.value = null;
+    expect(lastOf(sc.calls, 'setClaim')).toBe('setClaim void,false');
   });
 });

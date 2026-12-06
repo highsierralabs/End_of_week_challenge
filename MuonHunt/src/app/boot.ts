@@ -238,6 +238,13 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
       if (theScene.stats().frames > 0 || Date.now() - started > 8000) {
         win.clearInterval(timer);
         mark('frame');
+        // With the first picture up, the scene builds every other site in the background, a slice at a
+        // time, so that entering the cone or the mine later takes a few milliseconds, not fifty.
+        try {
+          theScene.prepare(Object.values(theStore.sites));
+        } catch (error) {
+          console.error('Muon Hunt: the sites could not be prepared ahead; they will be built when entered.', error);
+        }
         const splash = doc.getElementById('boot');
         if (splash) {
           splash.classList.add('gone');

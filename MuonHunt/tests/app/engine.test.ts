@@ -11,6 +11,8 @@ const dead = () => new Error('engine worker failed: could not start');
 
 function fakeEngine(name: string, failWith: Error | null = null) {
   const calls: string[] = [];
+  /** the number of days each expose asked for */
+  const exposed: number[] = [];
   const run = <T>(label: string, value: T): Promise<T> => {
     calls.push(label);
     return failWith ? Promise.reject(failWith) : Promise.resolve(value);
@@ -18,7 +20,10 @@ function fakeEngine(name: string, failWith: Error | null = null) {
   const engine: Engine = {
     configure: vi.fn(() => run(`${name}.configure`, undefined)),
     setPlacements: vi.fn(() => run(`${name}.setPlacements`, state(0))),
-    expose: vi.fn((days: number) => run(`${name}.expose`, state(days))),
+    expose: vi.fn((days: number) => {
+      exposed.push(days);
+      return run(`${name}.expose`, state(days));
+    }),
     stop: vi.fn(() => {
       calls.push(`${name}.stop`);
     }),
@@ -30,7 +35,7 @@ function fakeEngine(name: string, failWith: Error | null = null) {
       calls.push(`${name}.dispose`);
     }),
   };
-  return { engine, calls };
+  return { engine, calls, exposed };
 }
 
 function setup(workerFails: Error | null = null, constructorThrows = false) {
@@ -138,7 +143,7 @@ describe('the resilient engine', () => {
     const w = fakeEngine('w', dead());
     const e = createResilientEngine({ worker: () => w.engine, local: make });
     e.dispose();
-    await expect(e.configure(config)).rejects.toThrow('engine worker failed');
+    await expect(e.configure(config)).rejects.toThrow('engine disposed');
     expect(make).not.toHaveBeenCalled();
   });
 });
@@ -181,5 +186,199 @@ describe('the spare engine is loaded only when it is needed', () => {
   it('stop and dispose are safe before anything has loaded', () => {
     const e = createResilientEngine({ worker: () => { throw new Error('no worker'); }, local: async () => fakeEngine('l').engine });
     expect(() => { e.stop(); e.dispose(); }).not.toThrow();
+  });
+});
+
+/** a worker that works until told otherwise, then fails every call the way the client does */
+function dyingWorker() {
+  const w = fakeEngine('worker');
+  let alive = true;
+  const guard = <A extends unknown[], R>(fn: (...args: A) => Promise<R>) => (...args: A): Promise<R> =>
+    (alive ? fn(...args) : Promise.reject(dead()));
+  const engine: Engine = {
+    ...w.engine,
+    configure: guard(w.engine.configure),
+    setPlacements: guard(w.engine.setPlacements),
+    expose: guard(w.engine.expose),
+    setBarometer: guard(w.engine.setBarometer),
+    hypothesis: guard(w.engine.hypothesis),
+    reconstruct: guard(w.engine.reconstruct),
+    reset: guard(w.engine.reset),
+  };
+  return { engine, calls: w.calls, kill: () => { alive = false; } };
+}
+
+/** a local engine that arrives when the test lets it */
+function slowLocal() {
+  const l = fakeEngine('local');
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => { release = r; });
+  let asked = 0;
+  return { l, release, factory: async () => { asked++; await gate; return l.engine; }, asked: () => asked };
+}
+
+describe('the move from the worker to the same-thread engine', () => {
+  it('runs a count that was not stopped once, in full, on the new engine', async () => {
+    const w = dyingWorker();
+    const s = slowLocal();
+    const e = createResilientEngine({ worker: () => w.engine, local: s.factory });
+    await e.configure(config);
+    await e.setPlacements([pl('A')]);
+    w.kill();
+    const counted = e.expose(30);
+    expect(e.phase).toBe('worker');
+    await Promise.resolve();
+    s.release();
+    expect(await counted).toEqual(state(30));
+    expect(s.l.exposed).toEqual([30]);
+    expect(e.phase).toBe('local');
+    expect(e.kind).toBe('local');
+  });
+
+  it('does not run a count that was stopped while the new engine was still loading', async () => {
+    const w = dyingWorker();
+    const s = slowLocal();
+    const e = createResilientEngine({ worker: () => w.engine, local: s.factory });
+    await e.configure(config);
+    await e.setPlacements([pl('A'), pl('B')]);
+    w.kill();
+    const counted = e.expose(100);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(e.phase).toBe('swapping');
+    e.stop();
+    s.release();
+    const final = await counted;
+    // nothing was counted on the new engine, and it says so: its own state, day 0
+    expect(s.l.exposed).toEqual([0]);
+    expect(final).toEqual(state(0));
+    expect(e.phase).toBe('local');
+    // the new engine was told what the old one stood on, and nothing more
+    expect(s.l.calls).toEqual(['local.configure', 'local.setPlacements', 'local.expose']);
+  });
+
+  it('does not run a count that was stopped just before the failure was seen', async () => {
+    const w = dyingWorker();
+    const s = slowLocal();
+    s.release();
+    const e = createResilientEngine({ worker: () => w.engine, local: s.factory });
+    await e.configure(config);
+    w.kill();
+    const counted = e.expose(50);
+    e.stop();
+    expect(await counted).toEqual(state(0));
+    expect(s.l.exposed).toEqual([0]);
+  });
+
+  it('a stop pressed after the move reaches the new engine, and a later count runs normally', async () => {
+    const w = dyingWorker();
+    const s = slowLocal();
+    s.release();
+    const e = createResilientEngine({ worker: () => w.engine, local: s.factory });
+    await e.configure(config);
+    w.kill();
+    await e.setPlacements([pl('A')]);
+    e.stop();
+    expect(s.l.engine.stop).toHaveBeenCalledTimes(1);
+    expect(await e.expose(5)).toEqual(state(5));
+    expect(s.l.exposed).toEqual([5]);
+  });
+
+  it('a call that arrives during the move waits for it and runs once, on the new engine', async () => {
+    const w = dyingWorker();
+    const s = slowLocal();
+    const e = createResilientEngine({ worker: () => w.engine, local: s.factory });
+    await e.configure(config);
+    await e.setPlacements([pl('A')]);
+    w.kill();
+    const first = e.expose(3);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(e.phase).toBe('swapping');
+    const second = e.expose(4);
+    s.release();
+    await Promise.all([first, second]);
+    expect(s.l.exposed).toEqual([3, 4]);
+    expect(s.asked()).toBe(1);
+  });
+
+  it('keeps asking the worker no more once it has moved', async () => {
+    const w = dyingWorker();
+    const s = slowLocal();
+    s.release();
+    const e = createResilientEngine({ worker: () => w.engine, local: s.factory });
+    await e.configure(config);
+    w.kill();
+    await e.expose(1);
+    const before = w.calls.length;
+    await e.expose(2);
+    await e.hypothesis({ center: [0, 0, 0], radiusM: 1, sign: 'void' });
+    expect(w.calls.length).toBe(before);
+  });
+
+  it('a spare that cannot be loaded leaves the error to the caller, and the next call may try again', async () => {
+    const w = dyingWorker();
+    const l = fakeEngine('local');
+    let tries = 0;
+    const e = createResilientEngine({
+      worker: () => w.engine,
+      local: async () => {
+        tries++;
+        if (tries === 1) throw new Error('chunk failed to load');
+        return l.engine;
+      },
+    });
+    await e.configure(config);
+    w.kill();
+    await expect(e.expose(2)).rejects.toThrow('chunk failed to load');
+    expect(e.phase).toBe('worker');
+    expect(await e.expose(2)).toEqual(state(2));
+    expect(tries).toBe(2);
+  });
+});
+
+describe('closing the engine while it moves or loads', () => {
+  it('disposes a replacement that arrives after dispose, and never tells it anything', async () => {
+    const w = dyingWorker();
+    const s = slowLocal();
+    const e = createResilientEngine({ worker: () => w.engine, local: s.factory });
+    await e.configure(config);
+    await e.setPlacements([pl('A')]);
+    w.kill();
+    const counted = e.expose(10);
+    await new Promise((r) => setTimeout(r, 0));
+    e.dispose();
+    s.release();
+    await expect(counted).rejects.toThrow('engine disposed');
+    expect(s.l.calls).toEqual(['local.dispose']);
+    expect(e.phase).toBe('disposed');
+  });
+
+  it('refuses every call after dispose, on either engine', async () => {
+    const { engine, local } = setup();
+    engine.dispose();
+    await expect(engine.configure(config)).rejects.toThrow('engine disposed');
+    await expect(engine.expose(1)).rejects.toThrow('engine disposed');
+    expect(local.calls).toEqual([]);
+  });
+
+  it('with no worker at all: a spare that arrives after dispose is disposed and configure never runs on it', async () => {
+    const s = slowLocal();
+    const e = createResilientEngine({ worker: () => { throw new Error('no worker'); }, local: s.factory });
+    const pending = e.configure(config);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(s.asked()).toBe(1);
+    e.dispose();
+    s.release();
+    await expect(pending).rejects.toThrow('engine disposed');
+    expect(s.l.calls).toEqual(['local.dispose']);
+  });
+
+  it('with no worker at all: a count stopped before the spare has loaded counts nothing', async () => {
+    const s = slowLocal();
+    const e = createResilientEngine({ worker: () => { throw new Error('no worker'); }, local: s.factory });
+    const counted = e.expose(20);
+    e.stop();
+    s.release();
+    expect(await counted).toEqual(state(0));
+    expect(s.l.exposed).toEqual([0]);
   });
 });

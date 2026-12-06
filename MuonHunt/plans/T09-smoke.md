@@ -55,6 +55,12 @@ other builds (`--use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist`, headless 
   button still opens level 1), the Sound button is one "Sound" with a pressed state, level 1's confidence
   meter is 'after' (the check follows the level's own `meter`). The camera check was mutation-checked:
   with the camera reset disabled it fails at 143.8 px. `--only=name,name` runs just those sections.
+- 2026-12-05 (review-fix round) **PASS**, 146 checks, about 92 s. Added: bare `#lab=` and `#challenge=` links
+  get the "could not be opened" line and a clean address; **site changes** (after the scene has prepared the
+  other sites, entering each of the five sites holds the main thread under 300 ms; observed 1 to 3 ms); the
+  cold-start guard tightened to ready within 3 s (observed 0.9 s) and the loading screen gone 1.5 s later,
+  with the marks printed. A typed deep address followed by a reload now has the campaign below the level
+  (the **deep links** section covers it).
 - Checks (desktop 1920 x 1080): boot with no page error, console error, failed request or request
   outside the folder; the renderer string (observed: ANGLE, NVIDIA GeForce RTX 4070 SUPER,
   Direct3D11) is not a software one; the worker engine; the title (wordmark, menu, not a blank

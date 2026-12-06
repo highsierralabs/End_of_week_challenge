@@ -468,3 +468,4 @@
 | EOWC-FIX-20261205-278 | Muon Hunt scene dev page follows the scene API changes. |
 | EOWC-FIX-20261205-279 | Muon Hunt level 5 names the RHACO citizen observatory as the source of the pressure record; American spelling in the test block blurb. |
 | EOWC-DOC-20261205-280 | Muon Hunt README draft: what it is, how the physics works with sources, the weather and observatory record, how it was checked, limits, running it, code layout, credits; the lead clip and build cost come at release. |
+| EOWC-FIX-20261205-281 | Muon Hunt app shell after the second Codex review: engine fallback as an explicit state machine (stop carried through, late engine disposed), history entries that carry their own path, bare share links toast, marker free until a result, scene.prepare after the first frame; smoke now 150 checks. |

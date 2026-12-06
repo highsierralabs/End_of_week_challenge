@@ -28,8 +28,8 @@ The production build plays level 1 start to result in a browser; `npm run check:
   (campaign, a click on a pad ring in the 3D view, a week of counting, the Excess picture, the
   marker, Dig: right, 2 stars, 0.0 m, the stone opens). All eight levels, the daily hunt, the tour
   and the five lab sites start and count with no console message of any kind. `npm run smoke`
-  (plan T09) covers it and passes (about 76 s, 115 checks, also the tour, the two-view 3D picture,
-  the history, the daily date, the camera and the scene start failure).
+  (plan T09) covers it and passes (about 92 s, 146 checks, also the tour, the two-view 3D picture,
+  the history, the daily date, the camera, the scene start failure and site entry times).
 - Files, all under `src/app/`: `main.ts` (entry; sets `window.__muonhunt`), `boot.ts` (builds and
   connects everything, the failure paths, the splash), `wire.ts` (store to scene and sound, scene
   events to actions), `engine.ts` (worker engine with the same-thread engine behind it), `env.ts`
@@ -156,3 +156,47 @@ The production build plays level 1 start to result in a browser; `npm run check:
   as a bad share link; a challenge already on screen is not started again. `RouterStore` gained
   `openChallenge`. `tests/app/router.test.ts` gained the cases. `scripts/smoke.mjs` gained the `challenge`
   section and `MUONHUNT_DIST`. Nothing else in `src/app` changed.
+
+- **Review-fix round (independent review findings 4, 6, 13, 14, 15, and the scene's `prepare`).**
+  - **Engine as a state machine** (`src/app/engine.ts`): worker, swapping, local, disposed. While swapping,
+    other calls wait for the move and then run once on the new engine. Stop is carried through the move
+    (every `stop()` bumps a counter; a count that was stopped before the failure was seen, or while the
+    replacement was still loading, is not run again: its call ends with the new engine's own state, day 0,
+    which is honest, because it has counted nothing; the store keeps its own tally). Dispose during the
+    move disposes a replacement that arrives late and never tells it anything; the deferred engine used
+    when a worker cannot be built does the same, and a stop before it has loaded counts nothing. A spare that
+    cannot be loaded leaves the error to the caller and the next call tries again. 24 tests, 10 of them
+    failing against the old engine.
+  - **Router** (`src/app/router.ts`): every history entry carries the path it belongs to
+    (`{ muonhunt, trail }`). A pop is resolved from the address: the entry's own path is taken up only when
+    its place in it holds that address; an entry that does not hold together stands alone. A reload of an
+    entry of its own keeps the recorded path (the old code indexed an older entry's number into the new
+    path: after a block lab, `#campaign`, `#level=test-block`, a reload and Back x3, the address said
+    `#campaign` and the test block was on screen). An address typed into an open page gets its ancestors
+    made (the campaign above a level), the first in place of the typed entry. A bare `#lab=` or
+    `#challenge=` goes through the store like any link and gets the "could not be opened" line. 41 tests.
+  - **Marker** (`wire.ts`): free while no result has been submitted, including in a lab with its hidden
+    things shown; locked by a result, and on a level or challenge once the stone is open.
+  - **`scene.prepare(every site)`** is called once after the first frame. Entering a site now holds the
+    page 1 to 3 ms (smoke, wide limit 300 ms). Cold start is 0.9 s (ready at 914 to 954 ms: script 110,
+    probe 135, `createScene` done 860, interface 871, first frame 914); the smoke guard is ready within 3 s
+    and the loading screen gone 1.5 s after.
+  - **Frame gaps in a real cold session** (open a level, place the first telescope; unminified build,
+    Playwright tracing and the CDP sampling profiler; scratch scripts `shots/app/longtasks.mjs`,
+    `trace.mjs`). It is not the interface's JavaScript. The gaps and what is in them: (1) the first click,
+    61 ms: `audio.unlock()` building the AudioContext, 41 to 67 ms of one task (src/audio; plus 12 ms
+    layout); (2) the campaign panel appearing, 139 to 146 ms: no long main-thread task at all, 89 to 91 ms of
+    GPU raster (`RasterDecoderImpl::DoEndRaster`) and 40 ms presenting it, from `.panel`'s
+    `backdrop-filter: blur(16px) saturate(1.15)` and its large `box-shadow`: with the backdrop filter
+    off the raster is 58 ms and the gap 73 ms, with the shadow off too 21 ms and no gap; (3) opening level 1,
+    73 ms: a 33 ms main task (16 ms layout of the new screen; Preact diff about 24 ms, of which
+    `CountDock` 16 ms, all of it `int()`, whose `toLocaleString('en-US')` builds an Intl object on its first
+    call) plus 27 ms of GPU raster for the panels, and, on the scene side, the first draw of the new site
+    building materials (`getProgram`/`getParameters`, about 84 ms over the window); (4) placing the first
+    telescope: no main-thread task over 25 ms, 21 ms of raster, a 23 ms `setPlacements` in the engine worker
+    (off the main thread), the scene's first use of the telescope's programs (about 10 ms). One-line fixes,
+    for the interface agent: `.panel` and `.toast` in `styles.css`: drop `backdrop-filter` on the big
+    panels (a more opaque glass background instead) and shrink the 60 px shadow; `format.ts`: `int()` should use
+    one cached `Intl.NumberFormat` or a regex grouping, not `toLocaleString` per call. For the audio agent:
+    build the context at idle after the first frame (it starts suspended) instead of inside the first click.
+    For the scene agent: compile the play-mode materials of the new site during `prepare`.

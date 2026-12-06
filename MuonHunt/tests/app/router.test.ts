@@ -187,7 +187,10 @@ describe('addresses', () => {
     expect(parseRoute('#lab/pyramid')).toEqual({ kind: 'lab', site: 'pyramid' });
     expect(parseRoute('#lab=abc_-')).toEqual({ kind: 'share', hash: '#lab=abc_-' });
     expect(parseRoute('#challenge=abc_-')).toEqual({ kind: 'challenge', hash: '#challenge=abc_-' });
-    for (const bad of ['#nonsense', '#level=', '#level=a b', '#level=../x', '#lab/', '#lab/Block', '#lab=', '#challenge=', '#challenge', '#campaign/x']) {
+    // a bare link prefix still names a link: the store is the one to say it is no good
+    expect(parseRoute('#lab=')).toEqual({ kind: 'share', hash: '#lab=' });
+    expect(parseRoute('#challenge=')).toEqual({ kind: 'challenge', hash: '#challenge=' });
+    for (const bad of ['#nonsense', '#level=', '#level=a b', '#level=../x', '#lab/', '#lab/Block', '#challenge', '#campaign/x']) {
       expect(parseRoute(bad), bad).toBeNull();
     }
   });
@@ -212,7 +215,7 @@ describe('opening the page', () => {
     expect(screen.value).toBe('title');
     expect(b.urls).toEqual(['']);
     expect(b.pushes).toBe(0);
-    expect(b.entries[0]!.state).toEqual({ muonhunt: 0 });
+    expect(b.entries[0]!.state).toEqual({ muonhunt: 0, trail: [''] });
   });
 
   it('at a level: the level is shown, with the campaign and the title below it', () => {
@@ -483,7 +486,7 @@ describe('addresses typed by hand', () => {
     const s = open('');
     s.b.type('#campaign');
     expect(s.screen.value).toBe('campaign');
-    expect(s.b.entries[s.b.index]!.state).toEqual({ muonhunt: 1 });
+    expect(s.b.entries[s.b.index]!.state).toEqual({ muonhunt: 1, trail: ['', '#campaign'] });
     s.b.type('#level=big-void');
     expect(where(s)).toBe('level:big-void');
   });
@@ -558,5 +561,136 @@ describe('no loops', () => {
     const pushes = s.b.pushes;
     s.actions.openCampaign();
     expect(s.b.pushes).toBe(pushes);
+  });
+});
+
+// ---- Back keeps the address and the screen together ---------------------------------------------
+
+describe('Back after a reload', () => {
+  it('shows what the address names at every step (title, lab, two typed addresses, reload, Back x3)', () => {
+    const first = open('');
+    first.actions.openLab('block');
+    first.b.type('#campaign');
+    first.b.type('#level=test-block');
+    expect(where(first)).toBe('level:test-block');
+    const b = first.b;
+    router?.dispose();
+    // a reload: a new page on the same history, with a fresh store, opening at the address it has
+    const again = fakeStore();
+    router = createRouter({ store: again.store, win: b, notify: vi.fn() });
+    router.start();
+    expect(where(again)).toBe('level:test-block');
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      b.back();
+      // whatever the entry, the screen is the one its address names
+      seen.push(`${b.location.hash || '(title)'} -> ${where(again)}`);
+    }
+    expect(seen).toEqual([
+      '#campaign -> campaign',
+      '#lab/block -> lab:lab:block',
+      '(title) -> title',
+    ]);
+  });
+
+  it('shows what the address names even when the entry has an out of date path of its own', () => {
+    const s = open('');
+    s.actions.openCampaign();
+    s.actions.startLevel('test-block');
+    // an entry whose recorded place holds some other address (an older load of the page): not believed
+    s.b.entries[1]!.state = { muonhunt: 2, trail: ['', '#campaign', '#level=test-block'] };
+    s.b.back();
+    expect(s.b.location.hash).toBe('#campaign');
+    expect(s.screen.value).toBe('campaign');
+    // the entry stands alone: the way up is built on it again, not guessed from the old path
+    expect(router?.path()).toEqual({ trail: ['#campaign'], at: 0 });
+    s.actions.startLevel('big-void');
+    expect(where(s)).toBe('level:big-void');
+    s.b.back();
+    expect(s.b.location.hash).toBe('#campaign');
+    expect(s.screen.value).toBe('campaign');
+  });
+
+  it('every address, wherever it came from, matches the screen after any run of Back and Forward', () => {
+    const s = open('');
+    s.actions.openCampaign();
+    s.actions.startLevel('test-block');
+    s.b.type('#lab/cone');
+    s.actions.openCampaign();
+    const b = s.b;
+    router?.dispose();
+    const again = fakeStore();
+    router = createRouter({ store: again.store, win: b, notify: vi.fn() });
+    router.start();
+    const names: Record<string, string> = { '': 'title', '#campaign': 'campaign' };
+    for (const step of [-1, -1, 1, -1, -1, -1, 1, 1, 1, -1, 1]) {
+      b.history.go(step);
+      const hash = b.location.hash;
+      const route = names[hash] ?? (hash.startsWith('#level=') ? `level:${hash.slice(7)}` : hash.startsWith('#lab/') ? `lab:lab:${hash.slice(5)}` : hash);
+      expect(where(again), `after go(${step}) at ${hash || '(title)'}`).toBe(route);
+    }
+  });
+});
+
+// ---- links that are bare ------------------------------------------------------------------------
+
+describe('bare links', () => {
+  it('a bare #lab= at startup is a bad link: the title, a clean address, and the line of words', () => {
+    const s = open('#lab=');
+    expect(s.calls).toContain('openShareLink #lab=');
+    expect(s.notify).toHaveBeenCalledWith(BAD_LINK_TEXT);
+    expect(s.screen.value).toBe('title');
+    expect(s.b.urls).toEqual(['']);
+  });
+
+  it('a bare #challenge= at startup is a bad link too', () => {
+    const s = open('#challenge=');
+    expect(s.calls).toContain('openChallenge #challenge=');
+    expect(s.notify).toHaveBeenCalledWith(BAD_LINK_TEXT);
+    expect(s.screen.value).toBe('title');
+    expect(s.b.urls).toEqual(['']);
+  });
+
+  it('typed in while the app is open, they say so as well and change nothing on screen', () => {
+    const s = open('#campaign');
+    s.b.type('#lab=');
+    expect(s.notify).toHaveBeenCalledTimes(1);
+    s.b.type('#challenge=');
+    expect(s.notify).toHaveBeenCalledTimes(2);
+    expect(s.screen.value).toBe('campaign');
+    expect(s.b.location.hash).toBe('#campaign');
+  });
+});
+
+describe('a deep address typed into a page that is already open', () => {
+  it('a level typed in from the title has the campaign below it, as if it had been clicked to', () => {
+    const s = open('');
+    s.b.type('#level=test-block');
+    expect(where(s)).toBe('level:test-block');
+    expect(s.b.urls).toEqual(['', '#campaign', '#level=test-block']);
+    s.b.back();
+    expect(s.screen.value).toBe('campaign');
+    s.b.back();
+    expect(s.screen.value).toBe('title');
+  });
+
+  it('after another screen: the campaign is made between them, and Back walks through it', () => {
+    const s = open('');
+    s.actions.openLab('block');
+    s.b.type('#daily');
+    expect(s.b.urls).toEqual(['', '#lab/block', '#campaign', '#daily']);
+    s.b.back();
+    expect(s.screen.value).toBe('campaign');
+    s.b.back();
+    expect(where(s)).toBe('lab:lab:block');
+    s.b.back();
+    expect(s.screen.value).toBe('title');
+  });
+
+  it('a campaign typed in while the campaign is open adds one entry and nothing more', () => {
+    const s = open('#campaign');
+    s.b.type('#campaign');
+    expect(s.b.urls).toEqual(['', '#campaign', '#campaign']);
+    expect(s.screen.value).toBe('campaign');
   });
 });

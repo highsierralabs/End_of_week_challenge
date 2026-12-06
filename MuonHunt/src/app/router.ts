@@ -10,14 +10,17 @@
 //   #challenge=<data>  a challenge: a friend's hidden things to find (see src/challenge/payload.ts)
 //
 // The history always holds a path from the title down: title, then the campaign, then the level;
-// the lab, a share link and a challenge hang straight off the title. So the entries below any screen are known,
-// and the router keeps its own copy of the path, with each entry's place in it in `history.state`.
+// the lab, a share link and a challenge hang straight off the title. So the entries below any screen are known.
+// Every entry carries, in `history.state`, the path it belongs to and its place in it (`{ muonhunt, trail }`).
+// A pop is resolved from the ADDRESS: the entry's recorded path is taken up only when its place in it holds
+// that very address; otherwise (an entry from an older load of the page whose path has since changed, or one
+// made by hand) the address alone decides what is shown, and the entry is adopted as a path of its own.
 //
 //   store changes    deeper: push the missing entries. Up to an entry already in the path: `go`
 //                    back to it, so the visitor's own "Expeditions" button and the browser's Back
 //                    button end in the same place. Sideways (level to the next level, one lab site
 //                    to another): replace the current entry.
-//   popstate         read the address and call the store's own actions to show it. The store's
+//   popstate         read the address, adopt the entry's own path, and call the store's own actions to show it. The store's
 //                    reply is then compared with the address; if the store could not show it (an
 //                    unknown level), the entry is rewritten to what is on screen.
 //
@@ -48,8 +51,9 @@ export function parseRoute(hash: string): Route | null {
   if (level) return { kind: 'level', id: level[1]! };
   const lab = LAB.exec(hash);
   if (lab) return { kind: 'lab', site: lab[1]! };
-  if (hash.startsWith(SHARE_HASH) && hash.length > SHARE_HASH.length) return { kind: 'share', hash };
-  if (hash.startsWith(CHALLENGE_HASH) && hash.length > CHALLENGE_HASH.length) return { kind: 'challenge', hash };
+  // every link prefix goes to the store to be checked, even a bare one, so a bad link says so
+  if (hash.startsWith(SHARE_HASH)) return { kind: 'share', hash };
+  if (hash.startsWith(CHALLENGE_HASH)) return { kind: 'challenge', hash };
   return null;
 }
 
@@ -104,11 +108,18 @@ export interface Router {
 
 export const BAD_LINK_TEXT = 'That link could not be opened';
 
-interface Mark { muonhunt: number }
-const markOf = (state: unknown): number | null => {
-  const k = (state as Partial<Mark> | null)?.muonhunt;
-  return typeof k === 'number' && Number.isInteger(k) && k >= 0 ? k : null;
-};
+/** what each history entry carries: where it is, and the path it belongs to */
+interface Mark { muonhunt: number; trail: string[] }
+
+/** the mark of a history state, if it is one of ours and holds together */
+function markOf(state: unknown): Mark | null {
+  const m = state as Partial<Mark> | null;
+  if (!m || typeof m !== 'object') return null;
+  const { muonhunt: k, trail } = m;
+  if (typeof k !== 'number' || !Number.isInteger(k) || k < 0 || !Array.isArray(trail)) return null;
+  if (k >= trail.length || !trail.every((h) => typeof h === 'string')) return null;
+  return { muonhunt: k, trail: [...trail] };
+}
 
 export function createRouter(options: RouterOptions): Router {
   const { store, win, notify } = options;
@@ -122,7 +133,8 @@ export function createRouter(options: RouterOptions): Router {
   let sharedSite: string | null = null;
 
   const urlOf = (hash: string): string => win.location.pathname + win.location.search + hash;
-  const mark = (k: number): Mark => ({ muonhunt: k });
+  /** the mark for the current entry: the path as it stands, and where this entry is in it */
+  const mark = (k: number): Mark => ({ muonhunt: k, trail: [...trail] });
 
   /** the address of what the store shows now */
   function shown(): string {
@@ -224,20 +236,49 @@ export function createRouter(options: RouterOptions): Router {
     }
   }
 
+  /** an address on its own: what it names, or what is on screen if it names nothing */
+  const settle = (hash: string): string => (parseRoute(hash) ? hash : untracked(shown));
+
   function onPop(event: { state: unknown }): void {
-    const k = markOf(event.state);
-    if (k !== null && k < trail.length) {
-      at = k;
-      run(trail[k]!);
+    // the address is the truth; an entry's recorded place is believed only when it holds that address
+    const hash = win.location.hash;
+    const m = markOf(event.state);
+    if (m && m.trail[m.muonhunt] === hash) {
+      trail = m.trail;
+      at = m.muonhunt;
+      run(hash);
       return;
     }
-    // an address typed in by hand, or followed from another page: it is a new entry on this one
-    let hash = win.location.hash;
-    if (!parseRoute(hash)) hash = untracked(shown);
-    trail = [...trail.slice(0, at + 1), hash];
-    at = trail.length - 1;
-    win.history.replaceState(mark(at), '', urlOf(hash));
-    run(hash);
+    if (event.state === null || event.state === undefined || !m) {
+      // An address typed in by hand, or followed from another page: the browser has made a new entry on top
+      // of this one. It takes its place in a path like any other screen: the entries between the one
+      // below and the address (the campaign above a level) are made too, the first of them in place of the
+      // typed entry and the rest pushed, so that Back from a level is the campaign even then.
+      const here = settle(hash);
+      const base = trail.slice(0, at + 1);
+      const target = pathTo(here);
+      // where the entry below sits in the address's own path; the title (the root of every path) if nowhere
+      const known = Math.max(0, target.lastIndexOf(base[base.length - 1]!));
+      const tail = target.slice(known + 1);
+      if (!tail.length) tail.push(here);
+      trail = [...base, tail[0]!];
+      at = trail.length - 1;
+      win.history.replaceState(mark(at), '', urlOf(tail[0]!));
+      for (let k = 1; k < tail.length; k++) {
+        trail.push(tail[k]!);
+        at = trail.length - 1;
+        win.history.pushState(mark(at), '', urlOf(tail[k]!));
+      }
+      run(trail[at]!);
+      return;
+    } else {
+      // an entry whose path no longer says what its address says (from an older load of the page):
+      // the entries around it cannot be trusted, so it stands alone
+      trail = [settle(hash)];
+      at = 0;
+    }
+    win.history.replaceState(mark(at), '', urlOf(trail[at]!));
+    run(trail[at]!);
   }
 
   return {
@@ -245,7 +286,7 @@ export function createRouter(options: RouterOptions): Router {
       if (started) return;
       started = true;
       const requested = win.location.hash;
-      const here = markOf(win.history.state);
+      const kept = markOf(win.history.state);
       applying = true;
       try {
         show(requested);
@@ -253,12 +294,13 @@ export function createRouter(options: RouterOptions): Router {
         applying = false;
       }
       const actual = untracked(shown);
-      trail = pathTo(actual);
-      if (here !== null && here === trail.length - 1) {
-        // a reload of one of our own entries: the entries below it are still there
-        at = here;
+      if (kept && kept.trail[kept.muonhunt] === actual) {
+        // a reload of one of our own entries: the path it recorded, and the entries below it, are still there
+        trail = kept.trail;
+        at = kept.muonhunt;
         win.history.replaceState(mark(at), '', urlOf(actual));
       } else {
+        trail = pathTo(actual);
         // a fresh page: its one entry becomes the title, and the path down to the screen is built on it
         win.history.replaceState(mark(0), '', urlOf(trail[0]!));
         for (let k = 1; k < trail.length; k++) win.history.pushState(mark(k), '', urlOf(trail[k]!));

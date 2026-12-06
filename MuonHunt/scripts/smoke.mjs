@@ -41,7 +41,7 @@ const check = (ok, msg) => {
 const note = (msg) => console.log(`     ${ascii(msg)}`);
 
 /** the limits: wide on purpose, so a busy machine does not fail the run */
-const LIMITS = { totalSeconds: 180, minFps: 15, benchmarkMs: 60, coldStartMs: 8000, overlayAfterReadyMs: 3000, offAxisDeg: 8, streakM: 3, spotM: 4, visibleVoxels: 10, minStars: 2 };
+const LIMITS = { totalSeconds: 180, minFps: 15, benchmarkMs: 60, coldStartMs: 3000, overlayAfterReadyMs: 1500, siteEntryMs: 300, offAxisDeg: 8, streakM: 3, spotM: 4, visibleVoxels: 10, minStars: 2 };
 
 const SOFTWARE = /swiftshader|llvmpipe|software|basic render|microsoft basic|softpipe/i;
 
@@ -719,7 +719,7 @@ async function labAddresses(base, browser) {
       noProblems('lab addresses', [...a.problems, ...b.problems]);
 
       // links that will not open: the title, a line of words, a clean address
-      for (const [what, hash] of [['a made-up link', '#lab=garbage'], ['a truncated link', link.slice(link.indexOf('#'), -14)]]) {
+      for (const [what, hash] of [['a made-up link', '#lab=garbage'], ['a truncated link', link.slice(link.indexOf('#'), -14)], ['a bare #lab=', '#lab='], ['a bare #challenge=', '#challenge=']]) {
         const c = await openApp(browser, base, { viewport: { width: 1600, height: 900 } });
         try {
           await c.page.goto(`${base}${hash}`, { waitUntil: 'load' });
@@ -847,6 +847,33 @@ async function sceneFails(base, browser) {
     // the browser's own note about the context it was refused is expected; nothing else is
     const stray = problems.filter((p) => !/WebGL|webgl|context/i.test(p));
     check(stray.length === 0, `scene fails: no other error${stray.length ? ` (${stray.slice(0, 2).join(' | ')})` : ''}`);
+  } finally {
+    await context.close();
+  }
+}
+
+async function siteChanges(base, browser) {
+  const { context, page, problems } = await openApp(browser, base, { viewport: { width: 1600, height: 900 } });
+  try {
+    await boot(page, base);
+    // the scene prepares the other sites in the background once the first picture is up
+    await page.waitForTimeout(3000);
+    const times = await page.evaluate(async () => {
+      const st = window.__muonhunt.store;
+      const out = [];
+      for (const id of ['block', 'pyramid', 'cone', 'mine', 'vault']) {
+        const level = st.levels.find((l) => l.siteId === id);
+        const t0 = performance.now();
+        if (level) st.actions.startLevel(level.id);
+        out.push({ site: id, level: level?.id ?? null, ms: performance.now() - t0 });
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      }
+      return out;
+    });
+    const slow = times.filter((t) => t.level && t.ms > LIMITS.siteEntryMs);
+    note(`entering a level, main thread, ms: ${times.map((t) => `${t.site} ${t.ms.toFixed(0)}`).join(', ')}`);
+    check(times.every((t) => t.level) && slow.length === 0, `sites: entering each of the five sites holds the page under ${LIMITS.siteEntryMs} ms${slow.length ? ` (slow: ${slow.map((t) => `${t.site} ${t.ms.toFixed(0)}`).join(', ')})` : ''}`);
+    noProblems('sites', problems);
   } finally {
     await context.close();
   }
@@ -1047,6 +1074,7 @@ try {
   await run('lab addresses', () => labAddresses(base, browser));
   await run('daily', () => dailyDate(base, browser));
   await run('camera and focus', () => cameraAndFocus(base, browser));
+  await run('site changes', () => siteChanges(base, browser));
   await run('lab', () => lab(base, browser));
   await run('challenge', () => challenge(base, browser));
   await run('sound', () => sound(base, browser));

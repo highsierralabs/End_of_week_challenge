@@ -127,8 +127,12 @@ export function wire(options: WireOptions): Wiring {
   };
   const syncClaim = (): void => {
     const claim = store.claim.value;
-    // the marker can be dragged until the answer is in, and not after
-    const open = store.result.value === null && store.revealed.value === null;
+    // The marker can be dragged until the answer is in, and not after: a submitted result locks it. A
+    // finished expedition or challenge also stays locked after its result is put away (the stone is
+    // open: `revealed`). In the lab `revealed` only means the hidden things are shown, and the marker is
+    // free until an answer is submitted.
+    const finished = store.screen.value !== 'lab' && store.revealed.value !== null;
+    const open = store.result.value === null && !finished;
     scene.setClaim(claim ? { center: [...claim.center], radiusM: claim.radiusM, sign: claim.sign } : null, open);
   };
   // The stone opens on `revealed`. After a dig that happens at once. In the lab the bodies change
