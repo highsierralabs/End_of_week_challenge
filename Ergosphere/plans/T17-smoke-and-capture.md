@@ -13,7 +13,7 @@ owns:
   - scripts/perf.mjs
   - docs/performance.md
 depends: [T00, T14]
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # T17 Smoke test and capture scripts
@@ -180,6 +180,18 @@ run 61 to 81 s (84 checks pass, the fluid's skipped).
   the warp asked, while laptop (8,192) keeps up; GW150914's lens 6.5 to 9.8 ms median at full size;
   CPU 0.5 to 1.6 ms and worker 0.1 to 0.5 ms a frame everywhere. `npm run check:task -- T17`: PASS.
 
+## Rev 5 (2026-12-06): the throw check waits for its tool (after release)
+
+- `scripts/smoke/checks/92-throw.mjs` (1.1) waits until the Throw button stays down before it
+  presses on the picture. Since T14 Rev 5 a tool's code loads on its first use, and the check
+  began its drag at once: when the code had not arrived, the drag threw nothing and the check
+  failed with "1 then 1". It failed the repository gate on 2026-12-06 (incident
+  INC-20261206-001): it failed both full smoke runs, and 5 of 10 runs alone. With the
+  wait it passed 12 runs of 12 alone.
+- The site is unchanged: only the check. A visitor who presses Throw and drags within the moment
+  the code takes to arrive also throws nothing; that is the app's (T14, T20), noted here and not
+  changed.
+
 ## Decision log
 
 - 2026-12-04. The smoke test measures physics in the picture (the shadow's size, the bright
@@ -229,3 +241,4 @@ run 61 to 81 s (84 checks pass, the fluid's skipped).
 - 2026-12-05 (Rev 4). The probes are read in the same page task as the instruments start and stop: a first version read them in separate calls and a 3.3 s freeze fell between them, counted in the wall time but in no frame interval. The intervals are also watched while a scene opens, so such a freeze is reported, apart from the measurement.
 - 2026-12-05 (Rev 4). The GPU could not be had idle (other programs, 59 to 100 percent); three runs were made and the doc gives the median of the runs' medians with their range, rather than one run's numbers.
 - 2026-12-05 (Rev 3). `96-capture` opens its own window with downloads allowed and reads the files the browser saved, so it tests what a visitor gets; its PNG reader is written in the check, not imported from src/, as image.mjs does.
+- 2026-12-06 (Rev 5). The throw check waits on the Throw button's `aria-pressed`, the same sign a visitor has that the tool is in hand, rather than on a fixed pause or a hook into the registry: it is what the toolbar shows, and it cannot pass early.

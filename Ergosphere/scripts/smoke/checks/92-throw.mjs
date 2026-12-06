@@ -7,11 +7,12 @@
 // OUTPUT:  the bodies before and after, and how far the thrown body moved.
 // VERSION HISTORY:
 //   1.0  2026-12-04  Initial release.
+//   1.1  2026-12-06  Waits until the tool is in hand before the drag (T17 Rev 5).
 //
 // The one thing to know before changing anything: the press is made beside the hole, not on it
 // (a press on a body may pick it), and the drag is about 120 CSS pixels, the length plan T20 maps
 // to the local circular speed, so the throw gives an orbit rather than a plunge or an escape.
-import { clearPicture, setRunning, sleep } from '../harness.mjs';
+import { ACTION_TIMEOUT_MS, clearPicture, setRunning, sleep } from '../harness.mjs';
 
 export const check = {
   id: 'throw',
@@ -27,6 +28,13 @@ export const check = {
     const orbit = page.getByRole('button', { name: 'Orbit', exact: true }).first();
     if (await orbit.count() && (await orbit.isEnabled())) await orbit.click();
     await page.getByRole('button', { name: 'Throw', exact: true }).first().click();
+    // The tool's code loads on its first use (T14 Rev 5) and is in hand only once its button
+    // stays down. A drag begun before that throws nothing, which failed this check about every
+    // other run.
+    await page.waitForFunction(
+      () => [...document.querySelectorAll('button[aria-pressed="true"]')].some((b) => b.textContent.trim() === 'Throw'),
+      null, { timeout: ACTION_TIMEOUT_MS },
+    );
     const box = await page.evaluate(() => {
       const c = [...document.querySelectorAll('canvas')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
       const r = c.getBoundingClientRect();
