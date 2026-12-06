@@ -72,8 +72,8 @@ against the model. Skipping it at any stop saves nothing and returns you to wher
 
 **The radiograph.** Each telescope has a square picture of the sky above it: the top is north and the right side is
 west, as if you lay on your back with your head to the north. Four views of it: *Counted* (muons per direction),
-*Expected* (what the known structure should give), *Excess* (counted against expected, in sigma, the size of ordinary
-chance) and *Rock depth* (the thickness the counts imply). Cyan is more muons than expected, so something emptier;
+*Expected* (what the known structure should give), *Excess* (counted against expected, as a score in the units called
+sigma, which is the size of ordinary chance for large counts) and *Rock depth* (the thickness the counts imply). Cyan is more muons than expected, so something emptier;
 magenta is fewer, so something denser. Colors are never the only cue: more muons is also marked with a ring, fewer with a
 slash. Pointing at a square reads out its angle off the axis, counts, expected, sigma and rock thickness, with units.
 
@@ -90,9 +90,10 @@ spot. Section "How it works" says exactly when.
 - What the two colors mean, and that a marker has to say which kind of thing it marks.
 - Small things take many muons, and the picture sharpens only as the square root of the days: four times as long, twice
   as clear. A bigger telescope costs the same per day and counts more.
-- Chance is real. A radiograph has a thousand-odd bins and is looked at everywhere, so a 4 sigma blip turns up by chance
-  in a fifth or so of empty runs (the validation page measures it). "After you have searched for the best place, this
-  number flatters you" is said on screen.
+- Chance is real. A radiograph has a thousand-odd bins and is looked at everywhere, so a blip with a score of 4 turns up by
+  chance in a fifth or so of empty runs (14 of 60 on the validation page, counting a region of either sign in any of the
+  three radiographs once per run). "After you have searched for the best place, this number flatters you" is said on
+  screen. The scores are called sigma in the game; what that means is under "Scores called sigma" below.
 - Air pressure moves the count, so a whole picture can lean cyan or magenta without any room in it.
 - A patch is a direction, not a room: two rooms in a row make one patch.
 
@@ -107,7 +108,7 @@ All of this is plain TypeScript with no DOM, in `src/physics/`, `src/geometry/` 
 so counting and the 3D picture stay off the page's thread. Units are meters, g/cm^3, g/cm^2, GeV, hPa and days.
 
 **1. The sky.** How many muons come from each direction, and with what momentum. The game uses D. Reyna's
-parameterization of surface muon data at all zenith angles (hep-ph/0604145), which says that for zenith angle theta:
+parameterization of surface muon data (hep-ph/0604145), which says that for zenith angle theta:
 
 ```
 I(p, theta) = cos^3(theta) * Iv(p cos(theta))
@@ -115,9 +116,12 @@ Iv(z) = c1 * z^-(c2 + c3 L + c4 L^2 + c5 L^3),   L = log10(z)
 c1..c5 = 0.00253, 0.2455, 1.288, -0.2555, 0.0209     (c1 per cm^2 s sr GeV/c)
 ```
 
-Reyna states it for momentum p above 1 GeV/c, and the telescope counts only muons above 1 GeV/c, "the bottom of the
-spectrum fit". Where p cos(theta) falls below 1 GeV/c (shallow directions) the formula is used outside the range it was
-fitted to, and nothing is counted at or below cos(theta) = 0.02, about 1 degree above the horizon.
+Reyna states it for momentum p from 1 GeV/c up to 2000/cos(theta) GeV/c (2000 straight up, 2828 at 45 degrees, 4000 at 60),
+and the telescope counts only muons above 1 GeV/c, "the bottom of the spectrum fit". The surface data behind the fit are
+at 0, 30, 60, 75, 80 and 89 degrees only (his table 1: 75 degree data from 1 GeV/c, 80 degree data from 3 GeV/c, 89 degree
+data from 100 GeV/c), so other angles rest on his cos^3(theta) scaling and the data are sparse at steep angles. The game
+integrates to the horizon (nothing is counted at or below cos(theta) = 0.02, about 1 degree above it), and its sums run
+above his upper limit, where the intensity is negligible (2.1e-6 of the straight-up total lies above 2000 GeV/c).
 
 **2. Altitude.** Higher sites have less air overhead and see more muons. The game uses the altitude law of T. Hebbeker
 and C. Timmermans (hep-ph/0102042):
@@ -126,8 +130,9 @@ and C. Timmermans (hep-ph/0102042):
 I(h) = I(0) * exp(h / L(p)),    L(p) = 4900 m + 750 m * p / (GeV/c)
 ```
 
-They state it for p above 10 GeV/c and heights below 1000 m. Most counted muons are below 10 GeV/c and some sites are
-higher than 1000 m, so the game uses it as an extrapolation, and says so on the validation page. Each site has an
+They give it for the vertical flux of muons above about 10 GeV/c and below about 1000 m (with a stated parameterization
+error of 0.003). The game applies it at every zenith angle, to all muons above 1 GeV/c, and at sites higher than 1000 m, so
+it is an extrapolation for most of what is counted, and the validation page says so. Each site has an
 altitude: the pyramid 60 m, the test block 1539 m (the observatory's), the cone 1600 m, the mine 1700 m, the vault 300 m.
 
 **3. Rock.** A material is one number, its density. Along a path its *opacity* is density times length, in g/cm^2,
@@ -178,10 +183,18 @@ is the signed square root of the Poisson deviance:
 z = sign(n - m) * sqrt( 2 [ n ln(n/m) - (n - m) ] )
 ```
 
-For large counts this is (sum k (N - mu)) / sqrt(sum k^2 mu), the usual number of sigma. For small counts it stays honest
-where the plain rule does not: one stray muon where 0.01 were expected is not called a 10 sigma event. (The design first
-named the plain (N - mu)/sqrt(mu); the deviance replaced it during the build.) A *peak* is the strongest connected region
-beyond 4 sigma of each sign, at most three per telescope, drawn as a sight line.
+For large counts this is (sum k (N - mu)) / sqrt(sum k^2 mu), the usual number of sigma. For small counts the plain rule
+calls one stray muon where 0.01 were expected a 9.9 sigma event and the deviance scores it 2.7; but a deviance can still be
+large for very small expected counts (3 counts where 1e-8 were expected score 10.5). (The design first named the plain
+(N - mu)/sqrt(mu); the deviance replaced it during the build.) A *peak* is the strongest connected region beyond a score of
+4 of each sign, at most three per telescope, drawn as a sight line.
+
+**Scores called sigma.** The game's "sigma" is a likelihood (deviance) score: for a fixed candidate it is
+sign(LLR) * sqrt(2 |LLR|). For large counts it equals the usual Gaussian number of sigma. It is not a calibrated
+significance. For one bin with a null mean of 1, a candidate mean of 2 and 4 counts it is 1.883, where the exact tail of the
+null gives about 2.07 sigma; and after searching for the best candidate the number flatters the data. The thresholds of 4
+and 5 are decision rules, chosen and checked with the nothing-hidden experiment on the validation page, not significance
+levels.
 
 **9. Does a marker fit?** For a candidate ball (air if the marker says empty, ore if it says dense) the game compares two
 hypotheses over all bins of all telescopes, each counted day with its own pressure shift:
@@ -190,8 +203,9 @@ hypotheses over all bins of all telescopes, each counted day with its own pressu
 ln L = sum over bins of [ N ln(mu1 / mu0) - (mu1 - mu0) ],     reported as sign * sqrt(2 |ln L|)
 ```
 
-`mu0` is the expectation with only the known structure, `mu1` with the ball added. For a ball fixed beforehand this is the
-usual number of sigma. For a ball moved about until the number is largest it overstates the case, and the game says so
+`mu0` is the expectation with only the known structure, `mu1` with the ball added. For a ball fixed beforehand and large
+counts this equals the usual number of sigma; for small counts it is a likelihood score (see "Scores called sigma"). For a
+ball moved about until the number is largest it overstates the case, and the game says so
 on screen. That is why the live number is kept for the result on every level except level 5, where nothing is hidden and
 a hill-climb on it never reaches a number worth reading; a test climbs it the way a visitor would.
 
@@ -222,18 +236,25 @@ validation experiment) instead of pretending otherwise.
 ## The weather and the observatory
 
 The game's weather is real. It replays the daily mean station pressure of the RHACO citizen observatory, a hand-built
-detector in northern Nevada at 1539 m above sea level, over the 190 days from 2026-05-20 to 2026-11-26 (pressure from
-834.95 to 859.32 hPa, mean 848.78, standard deviation 3.63 hPa), as anomalies about their mean. Day `d` of an exposure
-uses entry `(offset + d) mod 190`, with the offset taken from the level's seed. Every site replays the same record,
+detector in northern Nevada at 1539 m above sea level, over the 190 daily records from 2026-05-20 to 2026-11-26 (pressure
+from 834.95 to 859.32 hPa, mean 848.78, standard deviation 3.63 hPa), as anomalies about their mean. The records cover 191
+UTC dates: 2026-08-24 has no record in either series. Day `d` of an exposure uses entry `(offset + d) mod 190`, with the
+offset taken from the level's seed; it indexes the records, so the replay steps from 23 to 25 August with no day for 24
+August. Every site replays the same record,
 scaled by its own typical pressure, so the pyramid's weather is a Nevada record and not Giza's.
 
 **What is used, and what is not.** The *game* uses only the pressure column. The *Sky page* also shows the observatory's
-daily counter rate with its error and coverage, because the record ships with them, and fits the rate against the
-pressure. The file is a subset (date, mean pressure, rate with its error, coverage) of the daily aggregates the
+daily counter rate with its error and its coverage (the counter's accumulation time per UTC day as a share of the day, not a
+calibrated live fraction: 79 of the 190 values exceed 1, up to 1.003), because the record ships with them, and fits the
+rate against the pressure. The file is a subset (date, mean pressure, rate with its error, coverage) of the daily aggregates the
 observatory has already published with the Cascade build in this repository, included at its operator's request.
 
-**The counter is not a muon telescope.** It is a 1 cm^3 CsI(Tl) crystal in a lead castle whose overflow channel counts any
-deposit above about 2.78 MeV. That is not a muon count: it takes muons and other particles alike. The observatory's own
+**The counter is not a muon telescope.** The observatory documents it as a 1 cm^3 CsI(Tl) crystal in a lead castle whose
+overflow channel counts any deposit above about 2.78 MeV. That is not a muon count: it takes muons and other particles
+alike. **The crystal's size is unresolved.** The observatory's published notes, and Cascade, say 1 cm^3, and that is the
+size used below; secondary sources suggest the manufacturer's crystal may be larger (a 14 x 14 x 14 mm cube is 2.74 cm^3),
+which could not be confirmed. The installed crystal's size must be checked against the observatory's installation record,
+and the conclusion below depends on it. The observatory's own
 notes (`../Cascade/docs/rhaco_findings.md`) infer, by two independent routes that disagree with each other, that a
 substantial share of that channel is not muons (at least a third, possibly two thirds); this README does not verify that.
 What the Sky page does is put numbers beside it:
@@ -241,32 +262,45 @@ What the Sky page does is put numbers beside it:
 | Quantity | Value |
 |---|---|
 | Measured overflow rate, 180 days after the first settling week | 0.0698 +- 0.0001 counts/s |
-| Muons alone through a 1 cm cube of CsI, the game's sky, a 2.78 MeV threshold (seeded Monte Carlo, 120,000 tracks) | 0.0178 counts/s (0.0148 to 0.0206 across the variations tried) |
-| Ratio | 0.26 (0.21 to 0.30) |
-| The observatory's own independent muon estimate | 0.0245 +- 0.0007 counts/s (the game's estimate is 73 % of it) |
+| Muons alone through the documented 1 cm cube of CsI, the game's sky, a 2.78 MeV threshold (seeded Monte Carlo, 120,000 tracks) | 0.0178 counts/s (0.0148 to 0.0206 across the one-at-a-time variations tried) |
+| Ratio, predicted over measured | 0.26 (0.21 to 0.30 over the variations); the measured rate is 3.9 times the prediction |
+| Sensitivity row: a 14 mm cube (2.74 cm^3), size unresolved | 0.0407 counts/s, ratio 0.58 |
+| The observatory's own independent muon estimate, 1 cm^3 | 0.0245 +- 0.0007 counts/s: 35 % of the measured rate; 2.85 times lower than measured |
 
-So muons alone fall short of the measured rate by a factor of about four, by two separate models. The variations are
-orientation of the cube (0.0 and 0.1 %), the energy loss per centimeter (minus 14 % and plus 9 % for minus and plus 20 %),
-sea level instead of the site's altitude (minus 17 %) and muons down to 0.3 GeV/c (plus 16 %); the energy-loss change is a
-sensitivity and not an uncertainty. The lead walls (30 mm; lid 40 mm) cost about 38 MeV of a 1 GeV/c muon's 900 MeV, so they
-stop none of the muons counted.
+At the documented 1 cm^3 muons alone fall short of the measured rate by a factor of 3.9 (this page) or 2.85 (Cascade), by
+two separate models; with a 14 mm cube the shortfall would be 1.7. Cascade's 0.0245 lies outside the span of the page's
+one-at-a-time variations, and the page's number is 73 % of it. The variations are orientation of the cube (0.0 and 0.1 %),
+the energy loss per centimeter (minus 14 % and plus 9 % for minus and plus 20 %), sea level instead of the site's altitude
+(minus 17 %) and muons down to 0.3 GeV/c (plus 16 %, with Reyna's fit stretched below its range); the energy-loss change is
+a sensitivity and not an uncertainty, and the total uncertainty is not quantified. The lead walls (30 mm; lid 40 mm) cost
+about 38 MeV (wall) or 51 MeV (lid) of a 1 GeV/c muon's 900 MeV for a normal crossing, and at most about 88 MeV along the body diagonal of a
+cubic castle with 4 cm walls (an upper bound, the castle's shape being unknown), so they are taken to stop none of the
+muons counted. This README does not say how much of the channel is muons: that depends on the crystal's size.
 
 **How the measured barometric slope compares.** The Sky page fits the daily rate against the daily pressure the way the
 observatory does (weights from counting statistics, days after settling with at least 90 % coverage):
 
 | Estimate of the change per hPa of station pressure | % per hPa |
 |---|---|
-| The counter's rate, this fit (179 days, chi^2 per degree of freedom 1.26, error scaled by its square root) | -0.360 +- 0.031 |
+| The counter's rate, this page's reproduction (179 days, chi^2 per degree of freedom 1.26; formal error 0.028, scaled by its square root 0.031) | -0.360 +- 0.031 |
+| The same selection with five days of fewer than 1200 pressure samples left out (2026-07-31, 08-27, 08-28, 08-29, 08-31; 174 days) | -0.3634 +- 0.0315 |
 | The counter's rate, the observatory's published fit (174 days) | -0.363 +- 0.032 |
-| Muons above 1 GeV/c from the whole sky at 1539 m, the game's model | -0.122 |
-| The observatory's own muon-only simulation (an estimate, not a measurement) | -0.188 +- 0.006 |
+| The game's model: the incident muon intensity above 1 GeV/c from the whole upper sky at 1539 m (no error attached) | -0.122 |
+| The observatory's own muon-only simulation: the rate of the shielded crystal (an estimate, not a measurement; the error is its Monte Carlo error) | -0.188 +- 0.006 |
 
-The counter's slope is about three times the game's muon model, and 5.4 combined errors steeper than the observatory's muon
-simulation. That is consistent with a channel that also counts things that are not muons. It is not a measurement of
-the muon barometric coefficient, and the page says so. The game's slope and the observatory's simulation differ by a factor
-of 1.5 (ratio 0.65); the validation page lists that as a difference and does not say which is nearer the truth.
-Hebbeker and Timmermans expect no significant correlation between ground pressure and the flux of muons above 10 GeV/c.
-The fit is not the observatory's analysis and has not been reviewed by it.
+The two model slopes are different observables: the game's is the integrated incident intensity, the observatory's is a
+shielded crystal's rate with its directional area, a chord threshold and a lead cut. The counter's slope is steeper than
+both (by 0.24 and 0.17 % per hPa); no significance is attached to those differences. That is consistent with a channel that
+also counts things that are not muons. It is not a measurement of the muon barometric coefficient, and the page says so.
+The game's slope and the observatory's simulation differ by a factor of 1.5 (ratio 0.65); the validation page lists that as a
+difference, says they are not like for like, and does not say which is nearer the truth. Hebbeker and Timmermans expect no
+significant correlation between ground pressure and the flux of muons above 10 GeV/c. The errors of the fit are the counting
+error and that error scaled by the square root of chi^2 per degree of freedom; both treat the days as independent, and the
+standardized residuals of consecutive days correlate by +0.36 (177 pairs), which generally makes the true error larger.
+The fit is a reproduction of the observatory's with a different selection: the settling flag covers 20 to 29 May inclusive
+(including days before the 22 May accumulator reset), and this page takes the rate at the mean pressure, in the slope's
+denominator, as fixed where the published fit propagates its uncertainty and covariance and floors its error multiplier at
+one. It is not the observatory's analysis and has not been reviewed by it.
 
 In the game the weather matters most where there is little rock. Level 5 sits at the mine's drift with the barometer
 correction off: on the level's own seed the pressure alone makes the picture lean by about 0.5 % over the first six days
@@ -288,60 +322,75 @@ precision, with a fake browser for the interface and fake engines where a test n
 | pages, audio | 71 | the validation checks and the crystal estimate, the sound graph against a fake audio context |
 
 Physics tests assert a number from the literature and say where it is from: the vertical intensity above 1 GeV/c within
-2 % of 70.2 m^-2 s^-1 sr^-1 (the model gives 70.16), the Reyna spectrum within 30 % of the Hebbeker and Timmermans values
+2 % of 70.2 m^-2 s^-1 sr^-1, which is the rounded value of the design calculation and not a literature figure (the PDG review
+gives about 70 and notes that newer measurements favor a normalization lower by 10 to 15 %; the model gives 70.16), the Reyna spectrum within 30 % of the Hebbeker and Timmermans values
 at 10, 100 and 1000 GeV/c, the range table exact at its nodes, the flux through a horizontal square meter between 100 and
 200 m^-2 s^-1 (118.2), and the 2017 pyramid count to within a factor of 2. Several of the interface tests were checked by
 mutation: breaking detector-day accounting, cancel handling, the stale-answer guard or the wrong-claim cap each fails a
 test.
 
-**The validation page** computes 20 comparisons live in your browser, with the same code the game runs, and gives each a
-band written in advance. On the build machine 13 agree, 5 differ and 2 have no published value to compare with. The main
-rows:
+**The validation page** computes 21 rows live in your browser, with the same code the game runs, and gives each a band (a
+descriptive threshold used by the page, not a statistical test). On the build machine, 14 rows compare with published values,
+benchmarks or an independent estimate: 7 agree, 5 come out at the same order of magnitude (a comparison that can only claim
+a factor of 2), and 2 differ. Five are implementation checks (four lookups of values in the PDG range table the model was
+built from, and one recomputation of Hebbeker and Timmermans' own altitude formula): they pass, which shows the code does
+what it says and is not evidence about the muons. Two are reference-free (the rock a 1 GeV/c muon crosses, and the altitude
+factor for all muons above 1 GeV/c). The main rows:
 
 | Row | Published | Ours | Verdict |
 |---|---|---|---|
-| Vertical intensity above 1 GeV/c, sea level (m^-2 s^-1 sr^-1) | about 70 | 70.16 | agrees (5 % band) |
-| Flux through a horizontal square meter (m^-2 s^-1) | 110, from pi/2 x 70 | 118.2 | agrees (ratio 1.07, 10 % band) |
-| The same against the round figure, 10,000 per m^2 per minute | about 167 | 118.2 | **differs** (0.71): the round figure has no 1 GeV/c cut |
-| Spectrum at 10 GeV/c, 100, 1000 (m^-2 sr^-1 s^-1 (GeV/c)^-1) | 1.19 +- 0.08; 2.59e-3 +- 0.19e-3; 1.52e-6 +- 0.26e-6 | 1.27; 2.95e-3; 1.91e-6 | agrees within 2 sigma (+1.0, +1.9, +1.5); all three lie above the compilation |
+| Vertical intensity above 1 GeV/c, sea level (m^-2 s^-1 sr^-1) | about 70 (PDG 2016; recent measurements favor 10 to 15 % lower) | 70.16 | agrees (5 % band) |
+| Flux through a horizontal square meter (m^-2 s^-1) | 110, a derived benchmark: pi/2 x 70 | 118.2 | agrees (ratio 1.07, 10 % band) |
+| The same against the rule of thumb of 1 per cm^2 per minute (no momentum cut given) | about 167 | 118.2 | **differs** (0.71): the rule has no stated 1 GeV/c cut |
+| Spectrum at 10 GeV/c, 100, 1000 (m^-2 sr^-1 s^-1 (GeV/c)^-1) | 1.19 +- 0.08; 2.59e-3 +- 0.19e-3; 1.52e-6 +- 0.26e-6 | 1.27; 2.95e-3; 1.91e-6 | agrees within 2 of their quoted errors (+1.0, +1.9, +1.5); all three lie above the compilation |
 | Angular exponent n in cos^n at 3 GeV/c | 2 | 1.91 | agrees |
-| Altitude factor at 1000 m for 10 GeV/c | 1.08 | 1.084 | agrees, but it only shows the formula was coded as written |
-| The same factor for every muon above 1 GeV/c | not published | 1.139 | no reference (an extrapolation) |
-| Range at 1, 10, 100, 1000 GeV (g/cm^2) | 553.4; 4920; 40840; 245300 | identical | agrees (a transcription check; between nodes the worst leave-one-out error is 0.42 % at 0.2 GeV) |
-| Barometric coefficient, muons only, at 1539 m (% per hPa) | -0.188 +- 0.006 (observatory simulation) | -0.122 | **differs** (0.65) |
-| 2017 pyramid, plain model, acceptance 1.3 | 4.4 million tracks | 6.23 million | **differs** (1.41) |
-| the same with acceptance 1.0 | 4.4 million | 5.03 million | **differs** (1.14) |
-| the game's own pyramid with its rooms, film at the Queen's Chamber pad | 4.4 million | 7.25 million | **differs** (1.65) |
-| Fraction of muons reaching the film | about 1 % | 1.56 % | agrees (within a factor of 2) |
+| Altitude factor at 1000 m for 10 GeV/c, straight up | 1.08 | 1.084 | implementation check: the formula was coded as written |
+| The same factor for every muon above 1 GeV/c, straight up | not published | 1.139 | reference-free (an extrapolation) |
+| Range at 1, 10, 100, 1000 GeV (g/cm^2) | 553.4; 4920; 40840; 245300 | identical | implementation checks (lookups in the table the model was built from) |
+| Omitted nodes of the range table predicted from their neighbors | the PDG node itself | worst -0.42 % at 0.2 GeV | agrees; it measures omitted nodes and is not a bound between supplied nodes |
+| Barometric slope at 1539 m (% per hPa): the game's incident muon intensity against the observatory's shielded-crystal simulation | -0.188 +- 0.006 (Monte Carlo error) | -0.122 | **differs** (0.65); different observables |
+| 2017 pyramid, plain model, cone of tan 1.3 from the film's normal (the scan's acceptance read literally) | 4.4 million selected coincident tracks | 5.81 million | same order of magnitude (1.32) |
+| sensitivity cases: a square cut of 1.3 (corners reach tan 1.84); a cone of 1.0, the histogram cut; the game's pyramid with its rooms | 4.4 million | 6.23; 4.54; 6.79 million | same order of magnitude (1.41; 1.03; 1.54) |
+| Share of muons reaching the film | about 1 % (no film-specific denominator) | 1.51 % | same order of magnitude (1.5) |
 
 **The 2017 pyramid.** Morishima et al. (arXiv:1711.01576) recorded 4.4 million muon tracks in 98 days on nuclear emulsion
-films of 0.45 m^2 effective area at a niche beside the Queen's Chamber. The test asks only for agreement within a factor
-of 2. Four variants of the model land between 1.14 and 1.65 times 4.4 million (a cone of tan 1.3 instead of a square gives
-5.81 million, ratio 1.32): all inside the factor of 2, all above the 10 % the page allows, so the page marks the three
-rows that carry a 10 % band as differing, and all of them are high. The page lists why a count need not match: the paper
-used "a subset of the full data set ... to avoid decreasing the resolution because of imaging parallax", so 4.4 million
-is not everything the films recorded, and how the subset was chosen is unknown to us; the model has no detection
-efficiency, so every muon crossing the film counts; the geometry is a plain 230 m by 139 m pyramid of 2.2 g/cm^3 limestone
-with the film on the middle line 21 m up, which is not the real niche; the model's spectrum is 14 % above the Hebbeker and
-Timmermans fit at 100 GeV/c and 25 % at 1 TeV/c, and the muons that cross about 100 m of limestone are tens to hundreds
-of GeV/c; the acceptance is stated as 1.0 for the histograms and 1.3 for the scan, and the paper does not say which the
-4.4 million refers to; and multiple scattering, straggling, decay and background are absent. This is a test of order of
-magnitude and not a calibration, so the 14 to 65 % is not a measure of the model's error.
+films of 0.45 m^2 effective area at a niche beside the Queen's Chamber. The paper measures theta from the film's
+perpendicular and gives the scan acceptance as about |tan theta| <= 1.3, which is a cone; that is the page's primary row,
+and the square cut of the page's first reading (whose corners reach tan 1.84) is a sensitivity case. The 4.4 million are the
+"selected coincident tracks" from "a subset of the full data set"; the tighter histogram cut of 1.0 is applied after that
+count, and the count inside it is not given (if the 4.4 million did lie inside it the ratio would be 1.03). All variants
+land between 1.03 and 1.54 times 4.4 million, so the page says "same order of magnitude" and nothing more. The page lists
+why a count need not match: the paper used "a subset of the full data set ... to avoid decreasing the resolution because of
+imaging parallax", so 4.4 million is not everything the films recorded, and how the subset was chosen is unknown to us; the
+model has no detection efficiency, so every muon crossing the film counts; the geometry is a plain 230 m by 139 m pyramid of
+2.2 g/cm^3 limestone with the film on the middle line 21 m up, which is not the real niche (moving the film to the game's
+Queen's Chamber pad changes the plain count by about 1 %, and the modeled rooms and passages, collectively, add about 15 %
+more; the King's Chamber and its relieving chambers do not lie on the vertical above the pad); the model's spectrum is 14 %
+above the Hebbeker and Timmermans fit at 100 GeV/c and 25 % at 1 TeV/c, and the muons that cross about 100 m of limestone
+are tens to hundreds of GeV/c; and multiple scattering, straggling, decay and background are absent. This is a test of order
+of magnitude and not a calibration, so the 3 to 54 % is not a measure of the model's error. The paper's "about 1 %" of muons
+reaching the detectors has no film-specific denominator; the page's share is the count with the pyramid over the count the
+same film would make in the same cone, area and days with none.
 
 **Two live experiments** on the validation page, run through the engine in background workers (about 20 s for both on the
 build machine; buttons run more seeds). They are seeded, so the figures repeat:
 
-| Hidden ball of air, radius 5 m, in a limestone pyramid with two known rooms; 2 m telescopes looking up, 60 days each | Spot offered | Median distance from the true center | Worst |
+| Hidden ball of air, radius 5 m, in a limestone pyramid with two known rooms; 2 m telescopes looking up, 60 days each | Emptier spot offered | Median distance from the true center (spot runs only) | Worst |
 |---|---|---|---|
-| 1 viewpoint | 0 of 10 runs (a streak about 61 m long, its strongest voxel 1.8 m off the line of sight) | none | none |
-| 2 viewpoints (sight lines cross a median 0.8 m from the center) | 10 of 10 | 2.3 m | 2.7 m |
+| 1 viewpoint | 0 of 10 runs: no spot; the bright voxels (above half the strongest) project over about 61 m of the line of sight to the ball (a projected extent that counts every bright voxel, connected or not), the strongest 1.8 m off the line | none | none |
+| 2 viewpoints (sight lines' crossing point a median 0.8 m from the center) | 10 of 10 | 2.3 m | 2.7 m |
 | 3 viewpoints | 10 of 10 | 1.9 m | 2.3 m |
 
-Nothing hidden, 3 telescopes, 60 days, 60 seeds: a radiograph blip of 4 sigma or more in 14 runs (23 %, 95 % interval 14
-to 35 %), a 3D spot in none (95 % upper bound 6.0 %), and the largest smoothed sigma in any bin 4.70. Chance blips
-at 4 sigma are therefore normal, and the 3D rule is built not to call them rooms. A bound of 6 % is the most 60 seeds
-can say; the page's buttons narrow it. This is a big void (10 m across) in a model whose rock is known exactly, so
-it shows the method can work and not how well a real survey would.
+The distances are over the runs that offered an emptier spot; dense spots and empty reconstructions are counted separately
+on the page. Ten recoveries out of ten have a nominal 95 % Wilson lower bound of about 72 % on the share of recoveries.
+
+Nothing hidden, 3 telescopes, 60 days, 60 seeds: a radiograph blip (a region of either sign with a score of 4 or more, in any
+of the three 1,600-bin radiographs, once per run) in 14 runs (23 %; Wilson interval 14 to 35 %, nominal, for a number of
+runs fixed in advance), a 3D spot in none (exact one-sided 95 % upper bound 1 - 0.05^(1/60) = 4.87 %; adding seeds again
+and again has no such guarantee), and the largest smoothed score in any bin 4.70. Chance blips at a score of 4 are
+therefore normal, and the 3D rule is built not to call them rooms. A bound of 4.87 % is the most 60 seeds can say; the
+page's buttons narrow it. This is a big void (10 m across) in a model whose rock is known exactly, so it shows the method
+can work and not how well a real survey would.
 
 **Solvability.** Every level and the daily hunt is solved by a scripted analyst (`tests/sites/analyst.ts`) that uses only
 what the game shows (images, sight lines, the test number, the 3D spot), looks after 1, 2, 4, 8 days and acts when its
@@ -428,11 +477,13 @@ Muon Hunt is a teaching model of muography and not a survey tool.
   secondaries or electromagnetic background (every count in the model is a muon), no detector efficiency, dead time,
   noise, alignment error or angular resolution beyond the bin size.
 - **A fixed sky.** No geomagnetic or solar effects, no latitude, no atmospheric temperature effect, a flat ground, and
-  pressure treated as an altitude change with one scale height. Reyna's fit and the altitude law are used outside their
-  stated ranges, as above.
+  pressure treated as an altitude change with one assumed scale height. Reyna's fit is stated for 1 GeV/c up to
+  2000/cos(theta) GeV/c, with sparse data at steep angles, and the altitude law, given for the vertical flux above about
+  10 GeV/c and below about 1000 m, is applied at every angle and outside that range, as above.
 - **One composition.** The standard-rock range table is used for every material from limestone to lead.
-- **The 3D picture is blurred** and its densities are smaller than the truth; its 5 sigma is reached after a search, so it
-  flatters the data (the nothing-hidden test says how often chance gets there: none in 60 runs).
+- **The 3D picture is blurred** and its densities are smaller than the truth; its score of 5 is a likelihood score reached
+  after a search, not a calibrated significance, so it flatters the data (the nothing-hidden test says how often chance gets
+  there: none in 60 runs, an exact 95 % upper bound of 4.87 %).
 - **Illustrations.** The falling muon streaks are drawn to be seen and are not the counts. Telescopes are drawn larger
   than their true size when the camera is far. The camp beside the site is scenery for scale. The 3D picture does not hide
   behind a nearer dune.
@@ -504,7 +555,8 @@ numbers, which are not covered by the MIT license; see the repository's [THIRD-P
 - **The station pressure and counter record** (`src/data/weather.json`) is a subset of the daily aggregates of the **RHACO
   citizen observatory**, northern Nevada, published with the Cascade build in this repository
   ([`../Cascade/docs/rhaco_snapshot.md`](../Cascade/docs/rhaco_snapshot.md)) and included at its operator's request. Credit:
-  RHACO citizen observatory. The counter is a 1 cm^3 crystal and its rate is not a muon count.
+  RHACO citizen observatory. The counter is documented as a 1 cm^3 crystal (its size is unresolved) and its rate is not a
+  muon count.
 
 Sources of the physics:
 
@@ -521,8 +573,10 @@ Sources of the physics:
 - S. Procureur et al., "Precise characterization of a corridor-shaped structure in Khufu's Pyramid by observation of
   cosmic-ray muons", Nature Communications 14, 1144 (2023), doi:10.1038/s41467-023-36351-0. Level 4 echoes its corridor,
   about 9 m long and 2 m by 2 m.
-- Particle Data Group, Review of Particle Physics, the cosmic-ray muon figures, as quoted in the papers above (the PDG
-  review itself could not be opened for the validation page).
+- Particle Data Group, Review of Particle Physics, Chin. Phys. C 40, 100001 (2016), section 29.3.1 (cosmic rays at the
+  surface, muons): about 70 m^-2 s^-1 sr^-1 above 1 GeV/c, with recent measurements favoring a normalization lower by 10 to
+  15 %; one per cm^2 per minute for horizontal detectors, with no momentum cut given; cos^2(theta) as characteristic of
+  muons near 3 GeV. Read for the validation page.
 - The Particle Data Group's Atomic and Nuclear Properties of Materials pages (2024), for the minimum-ionization losses of CsI
   (1.243 MeV cm^2/g, 4.510 g/cm^3), lead and standard rock used in the Sky page's crystal estimate.
 

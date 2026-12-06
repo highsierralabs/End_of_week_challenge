@@ -79,6 +79,7 @@ export function scrollRegion(label: string, table: HTMLElement): HTMLElement {
 const VERDICT_TEXT: Record<Verdict, { icon: string; label: string }> = {
   ok: { icon: '✓', label: 'agrees' },
   differs: { icon: '≠', label: 'differs' },
+  order: { icon: '\u2248', label: 'same order of magnitude' },
   info: { icon: '·', label: 'no reference' },
 };
 
@@ -106,7 +107,8 @@ export function checksTable(caption: string, rows: readonly CheckRow[]): HTMLEle
       h('td', { role: 'cell', class: 'published', 'data-label': 'Published' }, r.published),
       h('td', { role: 'cell', class: 'ours', 'data-label': 'Ours' }, r.ours),
       h('td', { role: 'cell', class: 'compare', 'data-label': 'Compare' }, r.compare),
-      h('td', { role: 'cell', class: 'verdict-cell' }, verdictBadge(r.verdict), h('span', { class: 'band' }, r.band)),
+      h('td', { role: 'cell', class: 'verdict-cell' }, verdictBadge(r.verdict), h('span', { class: 'band' }, r.band),
+        r.kind === 'implementation' ? h('span', { class: 'kindtag' }, 'implementation check: the code reproduces what it was built from') : null),
     ),
     h('tr', { role: 'row', class: 'why-row' },
       h('td', { role: 'cell', colspan: 5 }, r.why.length === 1

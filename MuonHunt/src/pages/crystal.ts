@@ -30,8 +30,14 @@ export const STANDARD_ROCK_MIN_IONIZATION = 1.688;
 export const THRESHOLD_MEV = 2.78;
 /** The lead castle: 30 mm walls and a 40 mm lid (the observatory's notes, published with the Cascade build). */
 export const CASTLE_CM = { wall: 3, lid: 4 } as const;
-/** The crystal is a cube of this side, cm. */
+/** The crystal is a cube of this side, cm: 1 cm^3, the size the observatory's published notes document. */
 export const CRYSTAL_SIDE_CM = 1;
+/**
+ * A larger cube, cm (14 mm, 2.744 cm^3), for a sensitivity row only. Secondary sources suggest the
+ * manufacturer's crystal may be this big; that could not be confirmed, and the size of the installed
+ * crystal is unresolved. It must be confirmed against the observatory's installation record.
+ */
+export const ALTERNATIVE_SIDE_CM = 1.4;
 /** The observatory's altitude, m (src/data/weather.json). */
 export const OBSERVATORY_ALTITUDE_M = 1539;
 
@@ -54,9 +60,9 @@ function frame(orientation: Orientation): readonly [Vec3, Vec3, Vec3] {
   return [p, n, q];
 }
 
-const BOX: BoxShape = { kind: 'box', center: [0, 0, 0], size: [CRYSTAL_SIDE_CM, CRYSTAL_SIDE_CM, CRYSTAL_SIDE_CM] };
-/** Radius of a sphere that holds the cube: every shadow of it fits in a disc this big, cm. */
-const DISC_RADIUS_CM = (Math.sqrt(3) * CRYSTAL_SIDE_CM) / 2;
+const boxOf = (side: number): BoxShape => ({ kind: 'box', center: [0, 0, 0], size: [side, side, side] });
+/** Radius of a sphere that holds a cube of this side: every shadow of it fits in a disc this big, cm. */
+const discRadius = (side: number): number => (Math.sqrt(3) * side) / 2;
 
 export interface AngularTable {
   /** cosines of the zenith angle, increasing */
@@ -129,6 +135,8 @@ export interface CrystalOptions {
   mevPerCm: number;
   thresholdMeV: number;
   orientation: Orientation;
+  /** side of the cube, cm (default: the documented 1 cm) */
+  sideCm?: number;
   /** a table made earlier for the same altitude, to save the work */
   table?: AngularTable;
 }
@@ -147,11 +155,16 @@ export interface CrystalResult {
   /** muons above 1 GeV/c through the whole upper sky, m^-2 s^-1 */
   omniIntensity: number;
   samples: number;
+  /** the side of the cube that was used, cm */
+  sideCm: number;
 }
 
 /** One Monte Carlo run: the rate of tracks through the crystal with a long enough chord. */
 export function crystalRate(options: CrystalOptions): CrystalResult {
   const { seed, samples, altitudeM, mevPerCm, thresholdMeV, orientation } = options;
+  const side = options.sideCm ?? CRYSTAL_SIDE_CM;
+  const box = boxOf(side);
+  const radius = discRadius(side);
   const table = options.table ?? angularTable(altitudeM);
   const rng = createRng(seed);
   const m = frame(orientation);
@@ -178,14 +191,14 @@ export function crystalRate(options: CrystalOptions): CrystalResult {
     const e2x = dy * e1z - dz * e1y;
     const e2y = dz * e1x - dx * e1z;
     const e2z = dx * e1y - dy * e1x;
-    const r = DISC_RADIUS_CM * Math.sqrt(rng());
+    const r = radius * Math.sqrt(rng());
     const a = 2 * Math.PI * rng();
     const u = r * Math.cos(a);
     const v = r * Math.sin(a);
     // start two radii upstream of the centre of the cube
-    const ox = u * e1x + v * e2x - 2 * DISC_RADIUS_CM * dx;
-    const oy = u * e1y + v * e2y - 2 * DISC_RADIUS_CM * dy;
-    const oz = u * e1z + v * e2z - 2 * DISC_RADIUS_CM * dz;
+    const ox = u * e1x + v * e2x - 2 * radius * dx;
+    const oy = u * e1y + v * e2y - 2 * radius * dy;
+    const oz = u * e1z + v * e2z - 2 * radius * dz;
     // into the crystal's own frame
     const origin: Vec3 = [
       m[0][0] * ox + m[1][0] * oy + m[2][0] * oz,
@@ -197,11 +210,11 @@ export function crystalRate(options: CrystalOptions): CrystalResult {
       m[0][1] * dx + m[1][1] * dy + m[2][1] * dz,
       m[0][2] * dx + m[1][2] * dy + m[2][2] * dz,
     ];
-    const chord = rayIntervals(origin, dir, BOX).reduce((sum, [t0, t1]) => sum + (t1 - t0), 0);
+    const chord = rayIntervals(origin, dir, box).reduce((sum, [t0, t1]) => sum + (t1 - t0), 0);
     if (chord > 0) hits++;
     if (chord >= chordMin) passes++;
   }
-  const discM2 = (Math.PI * DISC_RADIUS_CM ** 2) * 1e-4;
+  const discM2 = (Math.PI * radius ** 2) * 1e-4;
   const scale = table.total * discM2;
   const p = passes / samples;
   return {
@@ -212,11 +225,18 @@ export function crystalRate(options: CrystalOptions): CrystalResult {
     chordMinCm: chordMin,
     omniIntensity: table.total,
     samples,
+    sideCm: side,
   };
 }
 
-/** The area of the cube's shadow along a direction, cm^2, by the same sampling (a test of the orientations). */
+/**
+ * The area of the cube's shadow looking straight down or straight up, cm^2, by sampling a disc in
+ * the horizontal plane (a test of the orientations). Other directions are refused: the disc here is
+ * horizontal, not across the direction as in `crystalRate`, so they would be measured wrongly.
+ */
 export function shadowAreaCm2(orientation: Orientation, direction: Vec3, samples = 40000, seed = 1): number {
+  if (Math.abs(Math.abs(direction[1]) - 1) > 1e-9) throw new Error('shadowAreaCm2 takes a vertical direction');
+  const radius = discRadius(CRYSTAL_SIDE_CM);
   const rng = createRng(seed);
   const m = frame(orientation);
   const d: Vec3 = direction;
@@ -225,20 +245,19 @@ export function shadowAreaCm2(orientation: Orientation, direction: Vec3, samples
     m[0][1] * d[0] + m[1][1] * d[1] + m[2][1] * d[2],
     m[0][2] * d[0] + m[1][2] * d[1] + m[2][2] * d[2],
   ];
-  // a disc across the world direction (taken as vertical here): points in the world x-z plane
   let hits = 0;
   for (let i = 0; i < samples; i++) {
-    const r = DISC_RADIUS_CM * Math.sqrt(rng());
+    const r = radius * Math.sqrt(rng());
     const a = 2 * Math.PI * rng();
-    const w: Vec3 = [r * Math.cos(a), -2 * DISC_RADIUS_CM * d[1], r * Math.sin(a)];
+    const w: Vec3 = [r * Math.cos(a), -2 * radius * d[1], r * Math.sin(a)];
     const origin: Vec3 = [
       m[0][0] * w[0] + m[1][0] * w[1] + m[2][0] * w[2],
       m[0][1] * w[0] + m[1][1] * w[1] + m[2][1] * w[2],
       m[0][2] * w[0] + m[1][2] * w[1] + m[2][2] * w[2],
     ];
-    if (rayIntervals(origin, dir, BOX).length) hits++;
+    if (rayIntervals(origin, dir, boxOf(CRYSTAL_SIDE_CM)).length) hits++;
   }
-  return (hits / samples) * Math.PI * DISC_RADIUS_CM ** 2;
+  return (hits / samples) * Math.PI * radius ** 2;
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -259,6 +278,13 @@ export interface LeadCheck {
   lidLossMeV: number;
   /** the kinetic energy left after the wall, taking the lead for standard rock in the range table, MeV */
   leftAfterWallMeV: number;
+  /**
+   * An upper bound for a slanting path: a body diagonal through a cubic castle with walls as thick
+   * as the lid (4 cm x sqrt 3), g/cm^2; its minimum-ionization loss, MeV. The castle's real shape is
+   * not known here (the notes call it graded-Z, lead walls and lid), so this is a bound and not a measurement.
+   */
+  longestPathGcm2: number;
+  longestLossMeV: number;
 }
 
 export function leadCheck(): LeadCheck {
@@ -275,6 +301,8 @@ export function leadCheck(): LeadCheck {
     wallLossMeV: wall * LEAD.minIonizationMeVCm2PerG,
     lidLossMeV: lid * LEAD.minIonizationMeVCm2PerG,
     leftAfterWallMeV: kineticForRange(MIN_DETECTABLE_OPACITY - wall) * 1000,
+    longestPathGcm2: CASTLE_CM.lid * Math.sqrt(3) * LEAD.densityGcm3,
+    longestLossMeV: CASTLE_CM.lid * Math.sqrt(3) * LEAD.densityGcm3 * LEAD.minIonizationMeVCm2PerG,
   };
 }
 
@@ -288,6 +316,8 @@ export interface CrystalVariant {
   result: CrystalResult;
   /** relative to the baseline */
   change: number;
+  /** 'physics': a choice or assumption of the model; 'size': the unresolved size of the crystal */
+  group: 'physics' | 'size';
 }
 
 export interface CrystalReport {
@@ -296,7 +326,7 @@ export interface CrystalReport {
   lead: LeadCheck;
   seed: number;
   samples: number;
-  /** the lowest and highest rate among the variants and the baseline */
+  /** the lowest and highest rate among the baseline and the 'physics' variants (the documented 1 cm^3 crystal) */
   low: number;
   high: number;
 }
@@ -305,18 +335,18 @@ export interface CrystalReport {
 export function crystalReport(seed = 2026, samples = 120_000): CrystalReport {
   const base: Omit<CrystalOptions, 'orientation' | 'mevPerCm' | 'altitudeM'> = { seed, samples, thresholdMeV: THRESHOLD_MEV };
   const tables = new Map<string, AngularTable>();
-  const run = (altitudeM: number, mevPerCm: number, orientation: Orientation, minMomentum: number = MIN_MOMENTUM_GEV): CrystalResult => {
+  const run = (altitudeM: number, mevPerCm: number, orientation: Orientation, minMomentum: number = MIN_MOMENTUM_GEV, sideCm: number = CRYSTAL_SIDE_CM): CrystalResult => {
     const key = `${altitudeM}|${minMomentum}`;
     let table = tables.get(key);
     if (!table) {
       table = angularTable(altitudeM, 120, minMomentum);
       tables.set(key, table);
     }
-    return crystalRate({ ...base, altitudeM, mevPerCm, orientation, table });
+    return crystalRate({ ...base, altitudeM, mevPerCm, orientation, sideCm, table });
   };
   const baseline = run(OBSERVATORY_ALTITUDE_M, CSI.mevPerCm, 'face');
-  const make = (id: string, label: string, result: CrystalResult): CrystalVariant => ({
-    id, label, result, change: result.ratePerS / baseline.ratePerS - 1,
+  const make = (id: string, label: string, result: CrystalResult, group: 'physics' | 'size' = 'physics'): CrystalVariant => ({
+    id, label, result, change: result.ratePerS / baseline.ratePerS - 1, group,
   });
   const variants = [
     make('edge', 'cube turned an edge up', run(OBSERVATORY_ALTITUDE_M, CSI.mevPerCm, 'edge')),
@@ -325,7 +355,10 @@ export function crystalReport(seed = 2026, samples = 120_000): CrystalReport {
     make('dedx-high', 'energy loss 20 % higher (6.73 MeV/cm)', run(OBSERVATORY_ALTITUDE_M, CSI.mevPerCm * 1.2, 'face')),
     make('sea', 'no altitude factor (sea level)', run(0, CSI.mevPerCm, 'face')),
     make('low', `muons down to ${LOW_MOMENTUM_GEV} GeV/c (the fit extrapolated below 1 GeV/c)`, run(OBSERVATORY_ALTITUDE_M, CSI.mevPerCm, 'face', LOW_MOMENTUM_GEV)),
+    make('cube14', `a ${ALTERNATIVE_SIDE_CM * 10} mm cube, ${sigText(ALTERNATIVE_SIDE_CM ** 3)} cm\u00b3 (the crystal's size is unresolved)`, run(OBSERVATORY_ALTITUDE_M, CSI.mevPerCm, 'face', MIN_MOMENTUM_GEV, ALTERNATIVE_SIDE_CM), 'size'),
   ];
-  const rates = [baseline.ratePerS, ...variants.map((v) => v.result.ratePerS)];
+  const rates = [baseline.ratePerS, ...variants.filter((v) => v.group === 'physics').map((v) => v.result.ratePerS)];
   return { baseline, variants, lead: leadCheck(), seed, samples, low: Math.min(...rates), high: Math.max(...rates) };
 }
+
+const sigText = (x: number): string => x.toFixed(2);

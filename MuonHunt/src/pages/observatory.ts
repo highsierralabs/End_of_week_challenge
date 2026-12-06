@@ -1,11 +1,17 @@
 // The observatory record on the Sky page (plan T08): the daily overflow rate against the station
 // pressure, and a weighted least-squares fit of one against the other.
 //
-// The same method as the observatory's published fit (Cascade snapshot, "barometric_regression"):
-// weights 1 / sigma_Poisson^2, post-settling days only, daily overflow coverage of at least 0.90,
-// and the coefficient is 100 x slope / (rate at mean pressure) in percent per hPa. The published
-// fit also requires at least 1200 pressure samples in the day, a count this file does not carry,
-// so it uses 174 days where this selection finds a few more.
+// A reproduction of the observatory's published fit (Cascade snapshot, "barometric_regression"),
+// with a different selection: weights 1 / sigma_Poisson^2, post-settling days (the settling flag
+// excludes 20 to 29 May inclusive, which includes days before the 22 May accumulator reset), daily
+// overflow accumulation coverage of at least 0.90, and the coefficient is 100 x slope / (rate at
+// mean pressure) in percent per hPa. The published fit also requires at least 1200 pressure samples
+// in the day, a count this file does not carry: this selection keeps 179 days, the published one 174.
+// Removing the five days that the snapshot file gives with fewer than 1200 samples (CASCADE_EXCLUDED)
+// reproduces the published -0.3634 +- 0.0315 (see `fitObservatory`). The published error is a delta
+// method propagation of the slope and the rate at mean pressure, with their covariance, and a
+// multiplier floored at one; here the rate at mean pressure is taken as fixed (its relative error is
+// about 0.1 %, and the 174-day formal error agrees with the published one to the digits given).
 import weather from '../data/weather.json';
 import { lineAt, weightedLineFit, type LineFit } from './stats';
 
@@ -17,6 +23,8 @@ export const PUBLISHED_FIT = {
   /** pressure-only weighted fit, percent per hPa, with the error scaled by sqrt(chi2/dof) */
   coefficient: -0.363,
   error: 0.032,
+  /** the formal error (counting statistics alone) of the same fit, percent per hPa, before scaling by sqrt(chi2/dof) */
+  errorFormal: 0.0279,
   days: 174,
   /** the observatory's earlier documented coefficient, percent per hPa */
   documented: -0.25,
@@ -28,6 +36,13 @@ export const PUBLISHED_FIT = {
 export const OBSERVATORY_MUON_SIMULATION = { coefficient: -0.188, error: 0.006 } as const;
 
 export const MIN_COVERAGE = 0.9;
+
+/**
+ * The five days with 90 % coverage that the observatory's snapshot (published with the Cascade
+ * build, pressure_daily.n_samples) gives with fewer than 1200 pressure samples: 685, 1009, 1079,
+ * 1198 and 1066. Leaving them out of this selection gives the published 174 days.
+ */
+export const CASCADE_EXCLUDED = ['2026-07-31', '2026-08-27', '2026-08-28', '2026-08-29', '2026-08-31'] as const;
 
 export interface ObservatoryDay {
   date: string;
@@ -70,17 +85,22 @@ export interface ObservatoryFit {
   /** formal error times sqrt(chi2 / dof), percent per hPa */
   errorScaled: number;
   chi2PerDof: number;
-  /** the difference from the observatory's published fit, in the larger of the two errors */
-  sigmaFromPublished: number;
-  /** the difference from the earlier documented -0.25, in our scaled error */
-  sigmaFromDocumented: number;
-  /** the difference from the observatory's muon-only simulation (-0.188 +- 0.006), in the combined error */
-  sigmaFromSimulation: number;
+  /** the difference from the observatory's published fit, percent per hPa (no significance is attached) */
+  differenceFromPublished: number;
+  /** the difference from the earlier documented -0.25, percent per hPa */
+  differenceFromDocumented: number;
+  /**
+   * The correlation of the standardized residuals of one day with the next, over the pairs of
+   * consecutive calendar days. The quoted error treats the days as independent; a value well away
+   * from zero says they are not.
+   */
+  residualLagOne: number;
+  residualPairs: number;
   pressureRangeHpa: [number, number];
 }
 
-export function fitObservatory(days: readonly ObservatoryDay[] = observatoryDays()): ObservatoryFit {
-  const used = days.filter((d) => d.used);
+export function fitObservatory(days: readonly ObservatoryDay[] = observatoryDays(), exclude: readonly string[] = []): ObservatoryFit {
+  const used = days.filter((d) => d.used && !exclude.includes(d.date));
   const fit = weightedLineFit(used.map((d) => ({ x: d.pressureHpa, y: d.rateCps, sigma: d.errCps })));
   const meanPressureHpa = used.reduce((s, d) => s + d.pressureHpa, 0) / used.length;
   const rateAtMeanCps = lineAt(fit, meanPressureHpa).y;
@@ -99,9 +119,9 @@ export function fitObservatory(days: readonly ObservatoryDay[] = observatoryDays
     errorFormal,
     errorScaled,
     chi2PerDof,
-    sigmaFromPublished: (coefficient - PUBLISHED_FIT.coefficient) / Math.hypot(errorScaled, PUBLISHED_FIT.error),
-    sigmaFromDocumented: (coefficient - PUBLISHED_FIT.documented) / errorScaled,
-    sigmaFromSimulation: (coefficient - OBSERVATORY_MUON_SIMULATION.coefficient) / Math.hypot(errorScaled, OBSERVATORY_MUON_SIMULATION.error),
+    differenceFromPublished: coefficient - PUBLISHED_FIT.coefficient,
+    differenceFromDocumented: coefficient - PUBLISHED_FIT.documented,
+    ...lagOne(used, fit),
     pressureRangeHpa: [Math.min(...pressures), Math.max(...pressures)],
   };
 }
@@ -155,4 +175,43 @@ export function measuredOverflowRate(days: readonly ObservatoryDay[] = observato
     simpleMeanCps: simple,
     simpleStandardError: Math.sqrt(variance / set.length),
   };
+}
+
+/** Correlation of the standardized residuals of consecutive calendar days. */
+function lagOne(used: readonly ObservatoryDay[], fit: LineFit): { residualLagOne: number; residualPairs: number } {
+  const residual = new Map<number, number>();
+  for (const d of used) residual.set(d.day, (d.rateCps - (fit.intercept + fit.slope * d.pressureHpa)) / d.errCps);
+  const a: number[] = [];
+  const b: number[] = [];
+  for (const [day, value] of residual) {
+    const next = residual.get(day + 1);
+    if (next !== undefined) {
+      a.push(value);
+      b.push(next);
+    }
+  }
+  if (a.length < 3) return { residualLagOne: NaN, residualPairs: a.length };
+  const mean = (v: number[]): number => v.reduce((s, x) => s + x, 0) / v.length;
+  const ma = mean(a);
+  const mb = mean(b);
+  let sab = 0;
+  let saa = 0;
+  let sbb = 0;
+  for (let i = 0; i < a.length; i++) {
+    sab += (a[i]! - ma) * (b[i]! - mb);
+    saa += (a[i]! - ma) ** 2;
+    sbb += (b[i]! - mb) ** 2;
+  }
+  return { residualLagOne: sab / Math.sqrt(saa * sbb), residualPairs: a.length };
+}
+
+/** The UTC dates between the first and last day of the record that have no record. */
+export function missingDates(days: readonly ObservatoryDay[] = observatoryDays()): string[] {
+  const have = new Set(days.map((d) => d.day));
+  const first = Date.parse(`${days[0]!.date}T00:00:00Z`);
+  const out: string[] = [];
+  for (let day = 0; day <= days[days.length - 1]!.day; day++) {
+    if (!have.has(day)) out.push(new Date(first + day * DAY_MS).toISOString().slice(0, 10));
+  }
+  return out;
 }

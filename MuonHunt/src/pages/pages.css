@@ -270,7 +270,10 @@ table.checks ul.why li { margin-bottom: 3px; }
 .verdict-ok .verdict-icon { color: #3fd157; }
 .verdict-differs { border-color: var(--warn); background: rgba(251, 179, 21, 0.12); }
 .verdict-differs .verdict-icon { color: var(--warn); }
+.verdict-order { border-color: var(--brass); background: rgba(217, 164, 91, 0.12); }
+.verdict-order .verdict-icon { color: var(--brass); }
 .verdict-info { border-color: var(--faint); background: var(--raise); }
+table.checks .kindtag { display: block; margin-top: 4px; font-size: 0.72rem; font-style: italic; line-height: 1.35; color: var(--faint); }
 
 /* a narrow screen turns each row of the checks table into a card; the roles stay explicit in the markup */
 @media (max-width: 720px) {

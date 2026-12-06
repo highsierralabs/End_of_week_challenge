@@ -31,8 +31,20 @@
         <p>
           Each row gives a published value and where it comes from, our number, how the two compare, and a verdict.
           <strong>Agrees</strong> means ours fell inside the band written under the verdict.
-          <strong>Differs</strong> means it did not, and the row says why. Where nothing
-          published exists to compare with, the row says so and is not counted.
+          <strong>Differs</strong> means it did not, and the row says why. Where a comparison can only claim the same order
+          of magnitude (within a factor of 2), the verdict says exactly that. The bands are descriptive thresholds used
+          by this page, not statistical tests. Rows that only check that the code reproduces the table or formula it was
+          built from are labeled as implementation checks, and rows with nothing published to compare with are
+          reference-free.
+        </p>
+        <p>
+          <strong>About the word sigma.</strong> The game&rsquo;s &ldquo;sigma&rdquo; is a likelihood (deviance)
+          score: for a fixed candidate it is sign(LLR) &times; &radic;(2|LLR|). For large counts it equals the usual
+          Gaussian number of sigma. It is not a calibrated significance. For one bin with a null mean of 1, a candidate
+          mean of 2 and 4 counts it is 1.883, where the exact tail of the null gives about 2.07 sigma; for very small
+          expected counts a deviance can still be large (3 counts where 10<sup>&minus;8</sup> were expected score
+          10.5); and after searching for the best place the number flatters the data. Thresholds such as 4 and 5 are
+          decision rules, and the nothing-hidden experiment below is how their false-alarm rates were looked at.
         </p>
         <p id="tally" class="tally" role="status">Computing the rows&hellip;</p>
         <ul class="toc" aria-label="On this page">
@@ -56,9 +68,10 @@
       <section id="sky" class="panel" aria-labelledby="sky-h">
         <h2 id="sky-h">The sky</h2>
         <p>
-          The game's sky is D. Reyna's fit to surface muon data at all zenith angles (hep-ph/0604145), with the altitude
-          law of Hebbeker and Timmermans (hep-ph/0102042). The telescope counts muons above 1 GeV/c only, so the
-          totals below are for that cut.
+          The game's sky is D. Reyna's fit to surface muon data (hep-ph/0604145), stated for momenta from 1 GeV/c up to
+          2000/cos&theta; GeV/c at zenith angles from 0&deg; to the horizon, with the altitude law of Hebbeker and
+          Timmermans (hep-ph/0102042), which they give for the vertical flux. The telescope counts muons above 1 GeV/c
+          only, so the totals below are for that cut.
         </p>
         <div id="sky-table"></div>
       </section>
@@ -79,7 +92,8 @@
           pressure means more air overhead and fewer muons. The model turns a pressure change into an equivalent change
           of altitude, with an 8400 m scale height, and applies the altitude law above. No published muon
           coefficient is compared here: the one comparison is with the observatory&rsquo;s own muon-only simulation, an
-          independent estimate and not a measurement.
+          independent estimate and not a measurement, and the two slopes are different observables (the incident muon
+          intensity and the rate of a shielded crystal).
         </p>
         <div id="weather-table"></div>
         <div id="weather-grid"></div>
@@ -91,8 +105,11 @@
           In 2017 nuclear-emulsion films in a niche beside the Queen's Chamber of Khufu's Pyramid recorded 4.4 million
           muon tracks in 98 days on an effective area of 0.45 m&sup2;, which showed a large void above the Grand Gallery
           (arXiv:1711.01576). We put a perfect film of that size at about that place in a limestone pyramid and count
-          what the model says should arrive. This is a test of order of magnitude, and it is not a calibration: the
-          project asked only for agreement within a factor of 2.
+          what the model says should arrive within the scan&rsquo;s angular cut. The 4.4 million are the paper&rsquo;s
+          selected coincident tracks from a subset of its data, and the paper gives no film-specific denominator for
+          its &ldquo;about 1 %&rdquo; either, so these rows compare order of magnitude only. They are not a
+          calibration, and the verdict says &ldquo;same order of magnitude&rdquo; when the number lies within a factor
+          of 2.
         </p>
         <div id="pyramid-table"></div>
         <h3>Why the count need not equal the published one</h3>
@@ -133,8 +150,9 @@
           <li><strong>Geomagnetic and solar effects.</strong> The sea-level spectrum is fixed. Hebbeker and Timmermans note that both matter below about 10 GeV/c, where most counted muons lie. There is no latitude or solar-cycle dependence, and no effect of atmospheric temperature.</li>
           <li><strong>Composition.</strong> The standard-rock range table is used for every material, from limestone to lead. Real materials differ in how much energy a muon loses per g/cm&sup2;.</li>
           <li><strong>Real site geometry.</strong> The pyramid is a simplified model: a plain 230 m by 139 m pyramid with its known chambers and passages placed to within a few meters. It is not a survey. The other sites are invented, and so is every hidden room unless a level says what real discovery inspired it.</li>
-          <li><strong>The atmosphere.</strong> The ground is flat, and a pressure change is treated as a change of altitude with a fixed scale height. Hebbeker and Timmermans state the altitude law only for momenta above 10 GeV/c and heights below 1000 m. The game uses it below and above, so it is an extrapolation. Reyna's fit is likewise used where p cos&theta; is below 1 GeV/c, in shallow directions.</li>
-          <li><strong>The 3D picture.</strong> It is blurred, and its densities come out smaller than the true difference. One viewpoint gives a direction and no depth, so the game offers a streak along the line of sight and no spot. A spot&rsquo;s 5 sigma is reached after searching for the best candidate, so it flatters the data; the test above says how often chance gets there.</li>
+          <li><strong>The atmosphere.</strong> The ground is flat, and a pressure change is treated as a change of altitude with a fixed scale height of 8400 m, an assumption of the game. Hebbeker and Timmermans give the altitude law for the vertical flux of muons above about 10 GeV/c and below about 1000 m; the game applies it at every zenith angle, to all muons above 1 GeV/c, and above 1000 m, so it is an extrapolation. Reyna states his fit for 1 GeV/c up to 2000/cos&theta; GeV/c, and the data behind it are sparse at steep angles (his table has 75&deg; data from 1 GeV/c, 80&deg; data from 3 GeV/c and 89&deg; data from 100 GeV/c); the game integrates to the horizon, and the sums run above his upper limit, where the intensity is negligible.</li>
+          <li><strong>The 3D picture.</strong> It is blurred, and its densities come out smaller than the true difference. One viewpoint gives a direction and no depth, so the game offers a streak along the line of sight and no spot. A spot&rsquo;s score of 5 is reached after searching for the best candidate and is not a calibrated significance, so it flatters the data; the experiments above say how often chance gets there.</li>
+          <li><strong>The scores called sigma.</strong> They are likelihood (deviance) scores, equal to Gaussian sigma for large counts only (see the top of this page). The game&rsquo;s thresholds of 4 and 5 are decision rules, not significance levels.</li>
         </ul>
       </section>
 
@@ -146,7 +164,7 @@
           <li>L. N. Bogdanova, M. G. Gavrilov, V. N. Kornoukhov and A. S. Starostin, <em>Cosmic muon flux at shallow depths underground</em>, arXiv:<a href="https://arxiv.org/abs/nucl-ex/0601019">nucl-ex/0601019</a>. The vertical intensity of about 70 m<sup>&minus;2</sup> s<sup>&minus;1</sup> sr<sup>&minus;1</sup> above 1 GeV and the cos&sup2;&theta; law.</li>
           <li>K. Morishima et al., <em>Discovery of a big void in Khufu's Pyramid by observation of cosmic-ray muons</em>, Nature (2017), doi:10.1038/nature24647, arXiv:<a href="https://arxiv.org/abs/1711.01576">1711.01576</a>. The 4.4 million tracks, the 98 days, the acceptance and the 1 % that reach the detector.</li>
           <li>D. E. Groom, N. V. Mokhov and S. I. Striganov, <em>Muon stopping power and range tables</em>, Atomic Data and Nuclear Data Tables 78 (2001) 183; the PDG table for standard rock, <a href="https://pdg.lbl.gov/AtomicNuclearProperties/">pdg.lbl.gov/AtomicNuclearProperties</a>.</li>
-          <li>Particle Data Group, <em>Review of Particle Physics</em>, the cosmic-ray muon figures, as quoted in sources 1, 3 and 4.</li>
+          <li>Particle Data Group, <em>Review of Particle Physics</em>, Chin. Phys. C 40, 100001 (2016), section 29.3.1 (cosmic rays at the surface, muons): the vertical intensity of about 70 m<sup>&minus;2</sup> s<sup>&minus;1</sup> sr<sup>&minus;1</sup> above 1 GeV/c, with recent measurements favoring a normalization lower by 10 to 15 %; the rule of thumb of 1 cm<sup>&minus;2</sup> min<sup>&minus;1</sup> for horizontal detectors, given without a momentum cut; and cos<sup>2</sup>&theta; as characteristic of muons near 3 GeV.</li>
           <li>Daily station pressure and overflow rate of the RHACO citizen observatory, northern Nevada, and its notes published with the Cascade build of the same repository: its own weighted fit of the rate against pressure and its muon-only simulation (see the Sky page).</li>
         </ol>
       </section>

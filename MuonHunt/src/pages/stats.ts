@@ -31,6 +31,9 @@ export interface LineFit {
 export function weightedLineFit(points: readonly FitPoint[]): LineFit {
   const n = points.length;
   if (n < 3) throw new Error('a line fit needs at least three points');
+  if (points.some((p) => !(p.sigma > 0) || !Number.isFinite(p.x) || !Number.isFinite(p.y))) {
+    throw new Error('every point needs finite values and a positive error');
+  }
   let sw = 0;
   let swx = 0;
   let swy = 0;
@@ -51,6 +54,8 @@ export function weightedLineFit(points: readonly FitPoint[]): LineFit {
     sxy += w * (x - meanX) * (y - meanY);
     syy += w * (y - meanY) ** 2;
   }
+  // all the points at one x (or weights so uneven that one point decides): there is no line to fit
+  if (!(sxx > 0) || !Number.isFinite(sxx)) throw new Error('the points have no spread in x: a slope cannot be fitted');
   const slope = sxy / sxx;
   const intercept = meanY - slope * meanX;
   let chi2 = 0;
@@ -77,7 +82,7 @@ export function lineAt(fit: LineFit, x: number): { y: number; error: number } {
   };
 }
 
-/** Wilson score interval for k successes in n trials (z = 1.96: about 95 %). */
+/** Wilson score interval for k successes in n trials (z = 1.96: nominally 95 %, for a number of trials fixed in advance). */
 export function wilson(k: number, n: number, z = 1.96): { low: number; high: number } {
   if (n <= 0) return { low: 0, high: 1 };
   const p = k / n;
@@ -93,4 +98,14 @@ export function median(values: readonly number[]): number {
   if (!v.length) return NaN;
   const mid = v.length >> 1;
   return v.length % 2 ? v[mid]! : (v[mid - 1]! + v[mid]!) / 2;
+}
+
+/**
+ * The exact one-sided upper confidence bound on a rate when no event was seen in n independent
+ * trials: 1 - (1 - confidence)^(1/n). For 0 of 60 at 95 % it is 4.87 %. It holds for a number of
+ * trials fixed in advance; adding trials until the answer looks good has no such guarantee.
+ */
+export function upperBoundNoEvents(n: number, confidence = 0.95): number {
+  if (!(n > 0)) return 1;
+  return 1 - (1 - confidence) ** (1 / n);
 }

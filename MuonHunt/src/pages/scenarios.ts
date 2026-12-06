@@ -11,7 +11,7 @@
 import { triangulate, voxelCentre } from '../analysis';
 import { type Body, type Engine, type Placement, type ReconResult, type SiteDef, type Vec3 } from '../contracts';
 import { detectorOrigin, distance, dot, normalize, sub } from '../geometry';
-import { median, wilson } from './stats';
+import { median, upperBoundNoEvents, wilson } from './stats';
 
 export const DAYS = 60;
 
@@ -60,21 +60,29 @@ export interface RunResult {
   maxSigma: number;
   /** a 3D spot of either sign was offered: the analysis wants the counts to prefer it by 5 sigma and at least two telescopes, 8 degrees apart, to see it */
   spot: boolean;
-  /** distance of the emptier spot from the center of the hidden ball, m; null if none */
+  /** the offered spot is of the emptier (void) kind, and the dense kind */
+  voidSpot: boolean;
+  denseSpot: boolean;
+  /** distance of the emptier spot from the center of the hidden ball, m; null if there is none */
   spotM: number | null;
-  /** where the strongest sight lines cross, distance from the center of the ball, m; null if they do not */
+  /** where the strongest sight lines cross: distance of the fitted crossing point from the center of the ball, m; null if they do not cross */
   crossingM: number | null;
-  /** how far the bright voxels (above half the strongest) run along the line of sight to the ball from the first telescope, m; null with no bright voxel */
-  streakLengthM: number | null;
+  /** the root mean square distance of those sight lines from the crossing point (their closest approach), m */
+  crossingRmsM: number | null;
+  /** how far all the voxels above half the strongest, projected on the line of sight to the ball from the first telescope, extend, m; null with no bright voxel */
+  extentM: number | null;
   /** distance of the strongest voxel of the picture from that line of sight, m; null with no bright voxel */
-  streakOffsetM: number | null;
+  offsetM: number | null;
+  /** how many voxels are above half the strongest */
+  brightVoxels: number;
 }
 
 /**
- * What a picture with no spot shows: the voxels brighter than half the strongest, along the line of
- * sight from the first telescope to the center of the ball, and how far the strongest voxel is off it.
+ * What a picture shows besides a spot: the voxels brighter than half the strongest, projected on
+ * the line of sight from the first telescope to the center of the ball (their extent along it, which
+ * counts every such voxel, connected or not), and how far the strongest voxel is off that line.
  */
-export function streakOf(recon: ReconResult): { lengthM: number; offsetM: number } | null {
+export function streakOf(recon: ReconResult): { extentM: number; offsetM: number; voxels: number } | null {
   let top = -1;
   let max = 0;
   for (let j = 0; j < recon.delta.length; j++) {
@@ -94,13 +102,15 @@ export function streakOf(recon: ReconResult): { lengthM: number; offsetM: number
   };
   let near = Infinity;
   let far = -Infinity;
+  let voxels = 0;
   for (let j = 0; j < recon.delta.length; j++) {
     if (recon.delta[j]! < 0.5 * max) continue;
+    voxels++;
     const t = dot(sub(voxelCentre(grid, j), origin), dir);
     near = Math.min(near, t);
     far = Math.max(far, t);
   }
-  return { lengthM: far - near, offsetM: off(voxelCentre(grid, top)) };
+  return { extentM: far - near, offsetM: off(voxelCentre(grid, top)), voxels };
 }
 
 /**
@@ -136,46 +146,67 @@ export async function runOnce(
     blips: state.peaks.length,
     maxSigma,
     spot: recon.voidPeak !== null || recon.densePeak !== null,
+    voidSpot: recon.voidPeak !== null,
+    denseSpot: recon.densePeak !== null,
     spotM: recon.voidPeak ? distance(recon.voidPeak.center, VOID_CENTER) : null,
     crossingM: crossing ? distance(crossing.point, VOID_CENTER) : null,
-    streakLengthM: streak ? streak.lengthM : null,
-    streakOffsetM: streak ? streak.offsetM : null,
+    crossingRmsM: crossing ? crossing.rmsM : null,
+    extentM: streak ? streak.extentM : null,
+    offsetM: streak ? streak.offsetM : null,
+    brightVoxels: streak ? streak.voxels : 0,
   };
 }
 
 export interface RecoverySummary {
   viewpoints: number;
   runs: number;
-  /** runs with a 3D spot of the emptier kind */
+  /** runs in which an emptier (void) spot was offered: the medians below are over these runs only */
   withSpot: number;
-  /** runs with the spot within the ball's radius of its center */
+  /** runs in which a dense spot was offered (there is no dense body to find) */
+  denseSpots: number;
+  /** runs with no spot of either kind, and of those, with bright voxels (a streak) and without (an empty reconstruction) */
+  noSpot: number;
+  streakRuns: number;
+  emptyRuns: number;
+  /** runs with the void spot within the ball's radius of its center, and the nominal 95 % lower bound on that share of runs */
   inside: number;
+  insideLowerBound: number;
   medianM: number;
   worstM: number;
-  /** runs whose sight lines crossed */
+  /** runs whose strongest sight lines crossed; the median distance of the crossing point from the center; the median closest-approach residual */
   withCrossing: number;
   crossingMedianM: number;
+  crossingRmsMedianM: number;
   spotsM: number[];
-  /** the median, over runs, of the streak's length and of the strongest voxel's offset from the line of sight, m */
-  streakLengthMedianM: number;
-  streakOffsetMedianM: number;
+  /** over the runs with no spot and bright voxels: the median projected extent along the line of sight and offset of the strongest voxel, m */
+  extentMedianM: number;
+  offsetMedianM: number;
 }
 
 export function summarizeRecovery(results: readonly RunResult[]): RecoverySummary {
   const spots = results.filter((r) => r.spotM !== null).map((r) => r.spotM!);
-  const crossings = results.filter((r) => r.crossingM !== null).map((r) => r.crossingM!);
+  const crossings = results.filter((r) => r.crossingM !== null);
+  const none = results.filter((r) => !r.spot);
+  const streaks = none.filter((r) => r.extentM !== null && r.offsetM !== null);
+  const inside = spots.filter((m) => m <= VOID_RADIUS_M).length;
   return {
     viewpoints: results[0]?.viewpoints ?? 0,
     runs: results.length,
     withSpot: spots.length,
-    inside: spots.filter((m) => m <= VOID_RADIUS_M).length,
+    denseSpots: results.filter((r) => r.denseSpot).length,
+    noSpot: none.length,
+    streakRuns: streaks.length,
+    emptyRuns: none.length - streaks.length,
+    inside,
+    insideLowerBound: results.length ? wilson(inside, results.length).low : 0,
     medianM: median(spots),
     worstM: spots.length ? Math.max(...spots) : NaN,
     withCrossing: crossings.length,
-    crossingMedianM: median(crossings),
+    crossingMedianM: median(crossings.map((r) => r.crossingM!)),
+    crossingRmsMedianM: median(crossings.map((r) => r.crossingRmsM!)),
     spotsM: spots,
-    streakLengthMedianM: median(results.filter((r) => r.streakLengthM !== null).map((r) => r.streakLengthM!)),
-    streakOffsetMedianM: median(results.filter((r) => r.streakOffsetM !== null).map((r) => r.streakOffsetM!)),
+    extentMedianM: median(streaks.map((r) => r.extentM!)),
+    offsetMedianM: median(streaks.map((r) => r.offsetM!)),
   };
 }
 
@@ -184,8 +215,11 @@ export interface NullSummary {
   withBlip: number;
   withSpot: number;
   worstSigma: number;
+  /** Wilson score intervals, nominal 95 %, for a number of runs fixed in advance */
   blipRate: { low: number; high: number };
   spotRate: { low: number; high: number };
+  /** with no spot in any run: the exact one-sided 95 % upper bound on the rate of a spot, 1 - 0.05^(1/n); else null */
+  spotZeroBound: number | null;
 }
 
 export function summarizeNull(results: readonly RunResult[]): NullSummary {
@@ -198,5 +232,6 @@ export function summarizeNull(results: readonly RunResult[]): NullSummary {
     worstSigma: results.reduce((m, r) => Math.max(m, r.maxSigma), 0),
     blipRate: wilson(withBlip, results.length),
     spotRate: wilson(withSpot, results.length),
+    spotZeroBound: withSpot === 0 && results.length > 0 ? upperBoundNoEvents(results.length) : null,
   };
 }

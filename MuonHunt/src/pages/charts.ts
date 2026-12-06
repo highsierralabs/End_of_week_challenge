@@ -47,6 +47,8 @@ export interface LineSeries {
   dash?: readonly number[];
   /** parts of the line where this returns true are drawn dashed: values outside the range a formula was stated for */
   extrapolated?: (x: number) => boolean;
+  /** the line is broken, not joined, where two points are further apart in x than this (a missing record) */
+  breakGap?: number;
   /** a short name written beside the last point (or the first, with labelAt: 'start') */
   label?: string;
   labelAt?: 'start' | 'end';
@@ -503,7 +505,11 @@ export class Chart {
     };
     for (let i = 0; i < pts.length; i++) {
       const dashed = s.extrapolated ? s.extrapolated(pts[i]![0]) : false;
-      if (dashed !== runDashed) {
+      if (s.breakGap !== undefined && i > 0 && pts[i]![0] - pts[i - 1]![0] > s.breakGap) {
+        flush(); // a missing record: the line stops here and starts again
+        run = [pts[i]!];
+        runDashed = dashed;
+      } else if (dashed !== runDashed) {
         run.push(pts[i]!); // share the joint
         flush();
         run = [pts[i]!];
@@ -622,21 +628,6 @@ export class Chart {
     return x.log ? 10 ** (Math.log10(x.min) + t * (Math.log10(x.max) - Math.log10(x.min))) : x.min + t * (x.max - x.min);
   }
 
-  private nearestIndex(points: readonly XY[], x: number): number {
-    const { spec } = this;
-    const key = (v: number): number => (spec.x.log ? Math.log10(v) : v);
-    let best = 0;
-    let bestD = Infinity;
-    points.forEach(([px], i) => {
-      const d = Math.abs(key(px) - key(x));
-      if (d < bestD) {
-        bestD = d;
-        best = i;
-      }
-    });
-    return best;
-  }
-
   private showTip(px: number, py: number): void {
     const { spec } = this;
     const fx = spec.readoutX ?? spec.x.format ?? formatNumber;
@@ -652,16 +643,32 @@ export class Chart {
     }
     if (this.hoverX === null) return this.tip.hide();
     const rows: { text: string; color?: string; strong?: boolean }[] = [];
-    let x0: number | null = null;
+    let any = false;
     for (const s of spec.series) {
       if (s.type !== 'line') continue;
-      const i = this.nearestIndex(s.points, this.hoverX);
-      const [x, y] = s.points[i]!;
-      if (x0 === null) x0 = x;
-      rows.push({ text: `${fy(y)}  ${s.name}`, color: s.color });
+      // every series is read at the same x: the one under the pointer, not each series' nearest sample
+      const y = this.valueAt(s, this.hoverX);
+      any = true;
+      rows.push({ text: y === null ? `no record  ${s.name}` : `${fy(y)}  ${s.name}`, color: s.color });
     }
-    if (x0 === null) return this.tip.hide();
-    this.tip.show([{ text: fx(x0), strong: true }, ...rows], px, py, bounds);
+    if (!any) return this.tip.hide();
+    this.tip.show([{ text: fx(this.hoverX), strong: true }, ...rows], px, py, bounds);
+  }
+
+  /** A line's value at x, by linear interpolation between its neighbors; null outside it or across a break. */
+  private valueAt(s: LineSeries, x: number): number | null {
+    const pts = s.points;
+    if (!pts.length || x < pts[0]![0] || x > pts[pts.length - 1]![0]) return null;
+    const key = (v: number): number => (this.spec.x.log ? Math.log10(v) : v);
+    for (let i = 1; i < pts.length; i++) {
+      const [x1, y1] = pts[i]!;
+      if (x > x1) continue;
+      const [x0, y0] = pts[i - 1]!;
+      if (s.breakGap !== undefined && x1 - x0 > s.breakGap) return null;
+      const f = (key(x) - key(x0)) / (key(x1) - key(x0) || 1);
+      return this.spec.y.log && y0 > 0 && y1 > 0 ? Math.exp(Math.log(y0) + f * (Math.log(y1) - Math.log(y0))) : y0 + f * (y1 - y0);
+    }
+    return pts[pts.length - 1]![1];
   }
 
   private drawOverlay(ctx: CanvasRenderingContext2D, plot: Plot): void {
@@ -677,14 +684,12 @@ export class Chart {
       return;
     }
     if (this.hoverX === null) return;
-    let snapped: number | null = null;
     for (const s of spec.series) {
       if (s.type !== 'line') continue;
-      const [x, y] = s.points[this.nearestIndex(s.points, this.hoverX)]!;
-      snapped ??= x;
-      this.dot(ctx, plot.x(x), plot.y(y), 4, s.color, false);
+      const y = this.valueAt(s, this.hoverX);
+      if (y !== null) this.dot(ctx, plot.x(this.hoverX), plot.y(y), 4, s.color, false);
     }
-    if (snapped !== null) this.line(ctx, plot.x(snapped), plot.t, plot.x(snapped), plot.t + plot.h, INK.axis);
+    this.line(ctx, plot.x(this.hoverX), plot.t, plot.x(this.hoverX), plot.t + plot.h, INK.axis);
   }
 }
 
@@ -709,6 +714,9 @@ export interface DomeSeries {
   extrapolatedFrom?: number;
   label?: string;
 }
+
+/** The last angle the dome's curves are drawn to, degrees: the sky between this and the horizon is not drawn. */
+export const DOME_LIMIT_DEG = 85;
 
 export interface DomeSpec {
   series: readonly DomeSeries[];
@@ -894,7 +902,14 @@ export class DomeChart {
       this.draw();
       return;
     }
-    const deg = Math.min(85, (Math.atan2(Math.abs(dx), dy) * 180) / Math.PI);
+    const deg = (Math.atan2(Math.abs(dx), dy) * 180) / Math.PI;
+    if (deg > DOME_LIMIT_DEG) {
+      // the curves end at 85 degrees: past it there is nothing to report
+      this.hoverDeg = null;
+      this.tip.hide();
+      this.draw();
+      return;
+    }
     this.hoverDeg = Math.sign(dx || 1) * deg;
     this.draw();
     this.tip.show([

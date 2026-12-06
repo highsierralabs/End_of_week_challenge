@@ -99,5 +99,7 @@ export function hypothesisTest(
       llr += poissonLogRatio(counts[bin]!, mu0, mu1);
     }
   }
+  // `sigma` is a likelihood score, sign(LLR) * sqrt(2|LLR|): it equals a Gaussian sigma for large counts but is
+  // not a calibrated significance (and is flattered when the candidate was chosen by searching).
   return { logLikelihoodRatio: llr, sigma: llr === 0 ? 0 : Math.sign(llr) * Math.sqrt(2 * Math.abs(llr)) };
 }

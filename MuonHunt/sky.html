@@ -100,8 +100,9 @@
         </p>
         <div class="callout">
           <p>
-            <strong>The observatory's counter is not a muon telescope.</strong> It is a 1 cm&sup3; crystal that counts
-            any deposit above about 2.78 MeV, so its rate is not a muon count. The game uses only the pressure record,
+            <strong>The observatory's counter is not a muon telescope.</strong> The observatory documents it as a 1 cm&sup3;
+            crystal (that size matters for the muon-only comparison below), and its overflow channel counts any deposit
+            above about 2.78 MeV, so its rate is not a muon count. The game uses only the pressure record,
             as its weather, and not the counts.
           </p>
         </div>
@@ -113,16 +114,17 @@
         <p class="note">
           Credit: <strong>RHACO citizen observatory</strong>. <span id="observatory-source"></span>
           The fit follows the observatory's own method (a weighted least-squares line of the daily rate against the daily
-          mean pressure, weights from counting statistics), but it is not the observatory's analysis and has not been
-          reviewed by it.
+          mean pressure, weights from counting statistics) with a different selection of days, which the text above
+          spells out. It is a reproduction, not the observatory's analysis, and has not been reviewed by it.
         </p>
       </section>
 
       <section id="crystal" class="panel" aria-labelledby="crystal-h">
         <h2 id="crystal-h">What would muons alone give the observatory&rsquo;s crystal?</h2>
         <p>
-          The game&rsquo;s sky can answer a question about the counter above: if only muons reached the 1 cm&sup3;
-          crystal, how often would one leave more than about 2.78 MeV in it? Below, a seeded Monte Carlo sends the
+          The game&rsquo;s sky can answer a question about the counter above: if only muons reached a crystal of the size
+          the observatory documents (1 cm&sup3;), how often would one leave more than about 2.78 MeV in it? The size is
+          unresolved, and a second size is shown as a sensitivity. Below, a seeded Monte Carlo sends the
           game&rsquo;s muons through a cube of the same size and counts the tracks whose path through it is long enough. The result is set beside
           the measured overflow rate, with what it assumes and what it leaves out.
         </p>
@@ -173,7 +175,7 @@
           </li>
           <li>
             <span class="when">2026</span>
-            <span>Bajou et al. imaged a 205-liter mock nuclear-waste barrel, concrete with lead, steel, graphite, PVC, water and air inside, with a 1 m&sup2; Micromegas tracker. They used how much the muons are deflected on the way through (multiple Coulomb scattering). The spatial resolution was 10 mm, and lead and steel inclusions were identified within a few days of data taken in 2024.
+            <span>Bajou et al. imaged a 205-liter mock nuclear-waste barrel, concrete with lead, steel, graphite, PVC, water and air inside, with a 1 m&sup2; Micromegas tracker. They used how much the muons are deflected on the way through (multiple Coulomb scattering). The spatial resolution was 10 mm. Their few-day figures (2.1 days for a 50 mm lead bar, 4.8 days for a 50 mm steel bar) come from simulated subsets of events converted to equivalent exposure; the real data were taken over nearly 52 days in 2024, and the first 10<sup>5</sup> events of them, about six hours&rsquo; worth, were enough to make the 50 mm lead bar stand out.
               <cite>Bajou et al., arXiv:<a href="https://arxiv.org/abs/2606.02557">2606.02557</a> (2026).</cite></span>
           </li>
         </ul>

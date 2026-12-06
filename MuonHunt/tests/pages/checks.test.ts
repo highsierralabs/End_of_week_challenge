@@ -10,7 +10,7 @@ import { OBSERVATORY_MUON_SIMULATION } from '../../src/pages/observatory';
 import { PYRAMID_2017 } from '../../src/pages/pyramid';
 import {
   HEBBEKER_TIMMERMANS, altitudeFactorAll, altitudeFactorAllAt, angularShape, angularShapeAll, cosineExponent, linSpace,
-  logSpace, limestoneMetres, opacityOfLimestone, spectrumAt, survivalAt, survivalCurve,
+  REYNA_DATA_ANGLES_DEG, REYNA_RANGE, logSpace, limestoneMetres, opacityOfLimestone, reynaLimitGeV, spectrumAt, survivalAt, survivalCurve,
 } from '../../src/pages/skydata';
 import { MIN_DETECTABLE_OPACITY } from '../../src/physics';
 
@@ -28,7 +28,9 @@ function wellFormed(rows: readonly CheckRow[]): void {
     for (const text of [r.what, r.short, r.published, r.source, r.ours, r.compare, r.band]) expect(text.length).toBeGreaterThan(0);
     expect(r.why.length).toBeGreaterThan(0);
     // a verdict is a decision with a reason; only rows without a reference are 'info'
-    expect(['ok', 'differs', 'info']).toContain(r.verdict);
+    expect(['ok', 'differs', 'order', 'info']).toContain(r.verdict);
+    expect(['external', 'implementation', 'reference-free']).toContain(r.kind);
+    if (r.kind === 'reference-free') expect(r.verdict).toBe('info');
     if (r.verdict === 'info') expect(Number.isNaN(r.ratio)).toBe(true);
     // a row that compares with a range has no ratio, and does not claim one
     else if (Number.isNaN(r.ratio)) expect(r.compare).not.toContain('ratio');
@@ -89,7 +91,13 @@ describe('the rock rows', () => {
 
   it('are well formed and agree at the PDG nodes', () => {
     wellFormed(rows);
-    for (const e of [1, 10, 100, 1000]) expect(byId(rows, `range-${e}`).verdict).toBe('ok');
+    for (const e of [1, 10, 100, 1000]) {
+      expect(byId(rows, `range-${e}`).verdict).toBe('ok');
+      expect(byId(rows, `range-${e}`).kind).toBe('implementation');
+    }
+    // a 1 GeV/c muon has 0.8999 GeV of kinetic energy
+    expect(byId(rows, 'range-threshold').source).toContain('0.8999');
+    expect(byId(rows, 'range-threshold').kind).toBe('reference-free');
   });
 
   it('interpolate between nodes to within 1 %', () => {
@@ -97,6 +105,11 @@ describe('the rock rows', () => {
     expect(loo.nodes).toBeGreaterThan(50);
     expect(Math.abs(loo.worst)).toBeLessThan(0.01);
     expect(byId(rows, 'range-interpolation').verdict).toBe('ok');
+    // what the test measures is said, and no bound on the supplied nodes is claimed
+    const why = byId(rows, 'range-interpolation').why.join(' ');
+    expect(why).toContain('omitted nodes');
+    expect(why).toContain('not a bound');
+    expect(why).not.toContain('the real interpolation error is smaller');
   });
 });
 
@@ -119,6 +132,8 @@ describe('the weather rows', () => {
     const why = row.why.join(' ');
     expect(why).toContain('8400'); // the assumed scale height is stated
     expect(why).toContain('not measurements');
+    expect(why).toContain('different observables');
+    expect(why).toContain('Monte Carlo error');
     // no untraceable range is quoted anywhere in the row
     expect(JSON.stringify(row)).not.toMatch(/muon theory|rule-of-thumb|0\.10/i);
   });
@@ -148,29 +163,52 @@ describe('the 2017 pyramid', () => {
 
   it('is well formed, and every variant lies within a factor of 2 of the 4.4 million tracks', () => {
     wellFormed(report.rows);
-    console.log(`2017 pyramid: |tan| <= 1.3 square ${(report.plain13 / 1e6).toFixed(2)} M, cone ${(report.cone13 / 1e6).toFixed(2)} M, |tan| <= 1.0 square ${(report.plain10 / 1e6).toFixed(2)} M, game model ${(report.model13 / 1e6).toFixed(2)} M (measured ${PYRAMID_2017.tracks / 1e6} M)`);
-    for (const m of [report.plain13, report.plain10, report.cone13, report.model13]) {
+    console.log(`2017 pyramid: cone tan <= 1.3 ${(report.cone13 / 1e6).toFixed(2)} M, square ${(report.square13 / 1e6).toFixed(2)} M, cone tan <= 1.0 ${(report.cone10 / 1e6).toFixed(2)} M, plain pyramid at the Queen's pad ${(report.plainAtPad / 1e6).toFixed(2)} M, game model ${(report.model13 / 1e6).toFixed(2)} M (published ${PYRAMID_2017.tracks / 1e6} M)`);
+    for (const m of [report.cone13, report.square13, report.cone10, report.plainAtPad, report.model13]) {
       expect(m).toBeGreaterThan(PYRAMID_2017.tracks / 2);
       expect(m).toBeLessThan(PYRAMID_2017.tracks * 2);
     }
   });
 
-  it('reproduces the number the physics test prints (6.23 million for the square, 5.81 for the cone)', () => {
-    expect(report.plain13 / 1e6).toBeGreaterThan(6.15);
-    expect(report.plain13 / 1e6).toBeLessThan(6.3);
+  it('takes the cone as the literal scan cut and the square as a sensitivity case (6.23 and 5.81 million, as the physics test prints)', () => {
     expect(report.cone13 / 1e6).toBeGreaterThan(5.7);
     expect(report.cone13 / 1e6).toBeLessThan(5.9);
+    expect(report.square13 / 1e6).toBeGreaterThan(6.15);
+    expect(report.square13 / 1e6).toBeLessThan(6.3);
+    // the square reaches tan(theta) = 1.3 x sqrt(2) = 1.84 at its corners, so it counts more
+    expect(report.square13).toBeGreaterThan(report.cone13);
+    expect(report.cone10).toBeLessThan(report.cone13);
+    expect(byId(report.rows, 'pyramid-cone13').what).toContain('cone');
+    expect(byId(report.rows, 'pyramid-square13').what).toContain('Sensitivity');
+    expect(byId(report.rows, 'pyramid-cone10').what).toContain('Sensitivity');
   });
 
-  it('counts fewer muons for a narrower acceptance, and reports a ratio and reasons, not a pass', () => {
-    expect(report.plain10).toBeLessThan(report.cone13);
+  it('says "same order of magnitude", not "agrees", for a count within a factor of 2', () => {
+    for (const id of ['pyramid-cone13', 'pyramid-square13', 'pyramid-cone10', 'pyramid-model', 'pyramid-fraction']) {
+      const row = byId(report.rows, id);
+      expect(row.verdict).toBe('order');
+      expect(row.band).toContain('factor of 2');
+    }
+    const plain = byId(report.rows, 'pyramid-cone13');
+    expect(plain.ratio).toBeCloseTo(report.cone13 / PYRAMID_2017.tracks, 6);
+    expect(plain.published).toContain('4.4 million');
+    expect(plain.source).toContain('selected coincident tracks');
     expect(report.reasons.length).toBeGreaterThanOrEqual(5);
-    const plain = byId(report.rows, 'pyramid-13');
-    expect(plain.ratio).toBeCloseTo(report.plain13 / PYRAMID_2017.tracks, 6);
-    expect(plain.verdict).toBe('differs');
     const fraction = byId(report.rows, 'pyramid-fraction');
     expect(fraction.ratio).toBeGreaterThan(0.5);
     expect(fraction.ratio).toBeLessThan(2);
+    expect(fraction.source).toContain('no film-specific denominator');
+  });
+
+  it('attributes the rise in the game\'s pyramid to the placement and the modeled rooms and passages together, not to the King\'s Chamber', () => {
+    // moving the film to the pad changes the plain count a little; the rooms and passages, collectively, more
+    expect(report.plainAtPad / report.cone13).toBeGreaterThan(0.98);
+    expect(report.plainAtPad / report.cone13).toBeLessThan(1.05);
+    expect(report.model13 / report.plainAtPad).toBeGreaterThan(1.08);
+    expect(report.model13 / report.plainAtPad).toBeLessThan(1.25);
+    const why = byId(report.rows, 'pyramid-model').why.join(' ');
+    expect(why).toContain('collectively');
+    expect(why).toContain('do not lie on the vertical above the pad');
   });
 
   it('puts the Queen\'s Chamber under about 23,000 g/cm^2 of rock', () => {
@@ -180,12 +218,18 @@ describe('the 2017 pyramid', () => {
 });
 
 describe('the tally', () => {
-  it('counts every verdict once', () => {
+  it('says what the rows are evidence of: published data, implementation checks, reference-free values', () => {
     const rows = [...skyRows(), ...rockRows(), ...weatherRows(), ...pyramidReport().rows];
     const t = tally(rows);
-    expect(t.ok + t.differs + t.info).toBe(rows.length);
-    expect(t.differs).toBeGreaterThan(0); // the page is not a list of passes
-    expect(t.ok).toBeGreaterThan(t.differs);
+    expect(t.rows).toBe(rows.length);
+    // four lookups of the PDG table and one recomputation of the altitude formula
+    expect(t.implementation).toEqual({ ok: 5, differs: 0 });
+    expect(rows.filter((r) => r.kind === 'implementation').map((r) => r.id).sort()).toEqual(['altitude-example', 'range-1', 'range-10', 'range-100', 'range-1000']);
+    expect(t.referenceFree).toBe(2);
+    const e = t.external;
+    expect(e.ok + e.differs + e.order).toBe(rows.length - 7);
+    expect(e.differs).toBeGreaterThan(0); // the page is not a list of passes
+    expect(e.order).toBeGreaterThan(0);
   });
 });
 
@@ -213,10 +257,25 @@ describe('the Sky page curves', () => {
     for (let i = 1; i < v.length; i++) expect(v[i]![1]).toBeLessThanOrEqual(v[i - 1]![1] + 1e-12);
     // slanting muons are more energetic, so more of them cross the same opacity
     expect(survivalAt(60, 22000)).toBeGreaterThan(survivalAt(0, 22000));
+    // at and below the horizon nothing is counted: zero, not 0/0
+    expect(survivalAt(89, 1000)).toBe(0);
+    expect(Number.isNaN(survivalAt(89.9, 1000))).toBe(false);
+    // the threshold opacity is one of the plotted samples, so the curve is exactly 1 there
+    const withThreshold = survivalCurve(0, 40, 0, 250).find(([x]) => x === MIN_DETECTABLE_OPACITY);
+    expect(withThreshold).toBeDefined();
+    expect(withThreshold![1]).toBeCloseTo(1, 12);
     // about 100 m of limestone: well under a few percent survive
     expect(survivalAt(0, opacityOfLimestone(100))).toBeLessThan(0.03);
     expect(survivalAt(0, opacityOfLimestone(100))).toBeGreaterThan(0.001);
     expect(limestoneMetres(opacityOfLimestone(37))).toBeCloseTo(37, 9);
+  });
+
+  it("state Reyna's range per curve: 1 GeV/c up to 2000/cos(zenith), with data at six angles only", () => {
+    expect(REYNA_RANGE).toEqual({ minGeV: 1, maxGeVTimesCos: 2000 });
+    expect(reynaLimitGeV(0)).toBeCloseTo(2000, 9);
+    expect(reynaLimitGeV(45)).toBeCloseTo(2828.4, 1);
+    expect(reynaLimitGeV(60)).toBeCloseTo(4000, 6);
+    expect([...REYNA_DATA_ANGLES_DEG]).toEqual([0, 30, 60, 75, 80, 89]);
   });
 
   it('draw more muons higher up, with the example factor of 1.08 at 10 GeV/c and 1000 m', () => {

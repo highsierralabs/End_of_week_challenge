@@ -102,8 +102,13 @@ function renderTally(rows: readonly CheckRow[]): void {
     if (i) links.push(', ');
     links.push(h('a', { href: `#row-${r.id}` }, r.short));
   });
+  const e = t.external;
+  const externalRows = e.ok + e.differs + e.order;
   mount('tally').replaceChildren(
-    h('span', null, h('strong', null, `${rows.length} comparisons: `), `${t.ok} agree, ${t.differs} differ, ${t.info} have no published value.`),
+    h('span', null, h('strong', null, `${rows.length} rows. `),
+      `${externalRows} compare with published values, benchmarks or an independent estimate: ${e.ok} agree, ${e.order} come out at the same order of magnitude, ${e.differs} differ. `,
+      `${t.implementation.ok + t.implementation.differs} are implementation checks (four lookups of values in the PDG range table the model was built from, and one recomputation of Hebbeker and Timmermans\u2019 own altitude formula): ${t.implementation.ok} pass, which shows that the code does what it says and is not evidence about the muons. `,
+      `${t.referenceFree} are reference-free: values this build derives, with nothing published to compare them with.`),
     differing.length ? h('span', { class: 'note' }, 'Differences: ', ...links, '.') : '',
   );
 }
@@ -135,21 +140,36 @@ function recoverySection(): void {
 
   function render(): void {
     const sums = ([1, 2, 3] as const).map((k) => summarizeRecovery(results[k]));
+    type Sum = ReturnType<typeof summarizeRecovery>;
+    const shows = (s: Sum): string => {
+      if (!s.runs) return '\u2026';
+      const parts: string[] = [];
+      if (s.withSpot) parts.push(`${s.withSpot} of ${s.runs} with an emptier spot`);
+      if (s.denseSpots) parts.push(`${s.denseSpots} with a dense spot (nothing dense is hidden)`);
+      if (s.streakRuns) {
+        parts.push(`${s.streakRuns} with no spot: bright voxels extending ${meters(s.extentMedianM)} along the line of sight (projected extent, median), the strongest ${meters(s.offsetMedianM)} off the line`);
+      }
+      if (s.emptyRuns) parts.push(`${s.emptyRuns} with no spot and no bright voxel (an empty reconstruction)`);
+      return parts.join('; ');
+    };
     const table = dataTable(
-      `What the 3D picture shows of a ball of air of radius ${VOID_RADIUS_M} m: a spot, and its distance from the true center, or no spot (${DAYS} days per telescope)`,
+      `What the 3D picture shows of a ball of air of radius ${VOID_RADIUS_M} m (${DAYS} days per telescope). The distances are over the runs that offered an emptier spot only`,
       [
-        { header: 'Viewpoints', cell: (s: ReturnType<typeof summarizeRecovery>) => `${s.viewpoints} viewpoint${s.viewpoints > 1 ? 's' : ''}` },
-        { header: 'Spot offered', numeric: true, cell: (s) => (s.runs ? `${s.withSpot} of ${s.runs}` : '…') },
+        { header: 'Viewpoints', cell: (s: Sum) => `${s.viewpoints} viewpoint${s.viewpoints > 1 ? 's' : ''}` },
+        { header: 'Runs', numeric: true, cell: (s) => `${s.runs}` },
+        { header: 'What the picture shows', cell: shows },
+        { header: 'Median distance of the spot (spot runs)', numeric: true, cell: (s) => (s.withSpot ? `${meters(s.medianM)} (n = ${s.withSpot})` : '\u2014') },
+        { header: 'Worst (spot runs)', numeric: true, cell: (s) => (s.withSpot ? meters(s.worstM) : '\u2014') },
         {
-          header: 'What the picture shows',
-          cell: (s) => (!s.runs ? '…' : s.withSpot === 0
-            ? `no spot offered: a streak along the line of sight, ${meters(s.streakLengthMedianM)} long, its strongest voxel ${meters(s.streakOffsetMedianM)} off the line (medians)`
-            : 'a spot'),
+          header: `Spot within ${VOID_RADIUS_M} m of the center, of all runs`,
+          numeric: true,
+          cell: (s) => (s.runs ? `${s.inside} of ${s.runs} (95 % lower bound ${pct(s.insideLowerBound)}, nominal)` : '\u2026'),
         },
-        { header: 'Median distance of the spot', numeric: true, cell: (s) => (s.withSpot ? meters(s.medianM) : '—') },
-        { header: 'Worst', numeric: true, cell: (s) => (s.withSpot ? meters(s.worstM) : '—') },
-        { header: `Within ${VOID_RADIUS_M} m (inside the ball)`, numeric: true, cell: (s) => (s.withSpot ? `${s.inside} of ${s.runs}` : '—') },
-        { header: 'Sight lines cross: median miss', numeric: true, cell: (s) => (s.viewpoints < 2 ? 'cannot cross' : s.withCrossing ? meters(s.crossingMedianM) : '…') },
+        {
+          header: 'Sight lines: crossing point from the center (median), and their closest-approach residual (rms, median)',
+          numeric: true,
+          cell: (s) => (s.viewpoints < 2 ? 'cannot cross' : s.withCrossing ? `${meters(s.crossingMedianM)}; ${meters(s.crossingRmsMedianM)}` : '\u2026'),
+        },
       ],
       sums.map((s, i) => ({ ...s, viewpoints: i + 1 })),
       0,
@@ -160,12 +180,13 @@ function recoverySection(): void {
     const rows = Array.from({ length: seeds }, (_, i) => i + 1);
     const cell = (k: 1 | 2 | 3, seed: number): string => {
       const r = results[k].find((x) => x.seed === seed);
-      if (!r) return '…';
+      if (!r) return '\u2026';
       if (r.spotM !== null) return meters(r.spotM);
-      return r.streakLengthM === null || r.streakOffsetM === null ? 'no spot' : `no spot (streak ${meters(r.streakLengthM)}, ${meters(r.streakOffsetM)} off)`;
+      if (r.denseSpot) return 'a dense spot';
+      return r.extentM === null || r.offsetM === null ? 'no spot, empty picture' : `no spot (extent ${meters(r.extentM)}, strongest ${meters(r.offsetM)} off)`;
     };
     detailHost.replaceChildren(dataDetails('Every seed', dataTable(
-      'Distance of the 3D spot from the true center, or what the picture shows instead, by seed',
+      'Distance of the emptier 3D spot from the true center, or what the picture shows instead, by seed',
       [
         { header: 'Seed', cell: (seed: number) => `${seed}` },
         { header: '1 viewpoint', numeric: true, cell: (seed) => cell(1, seed) },
@@ -175,16 +196,19 @@ function recoverySection(): void {
       rows,
     )));
 
-    const [one, two, three] = sums as [typeof sums[0], typeof sums[0], typeof sums[0]];
+    const [one, two, three] = sums as [Sum, Sum, Sum];
     if (one.runs > 0 && two.withSpot > 0 && three.withSpot > 0) {
+      const streakText = one.streakRuns === one.runs
+        ? `; each picture has bright voxels (those above half the strongest) that project over about ${meters(one.extentMedianM)} of the line of sight to the ball, and the strongest voxel lies ${meters(one.offsetMedianM)} from that line (medians). That extent counts every bright voxel, connected or not, so it is a rough measure of the streak. It shows the direction of the ball and not how far away it is. `
+        : '. ';
       const text = [
         one.withSpot === 0
-          ? `With one viewpoint no spot is offered in ${one.runs} runs. The picture is a streak along the line of sight to the ball, about ${meters(one.streakLengthMedianM)} long (the voxels above half the strongest, median over runs), and its strongest voxel is ${meters(one.streakOffsetMedianM)} from that line: it shows the direction of the ball and not how far away it is. `
-          : `With one viewpoint a spot was offered in ${one.withSpot} of ${one.runs} runs, at a median ${meters(one.medianM)} from the center. `,
-        `The spot is ${meters(two.medianM)} from the true center with two viewpoints and ${meters(three.medianM)} with three, medians (the ball's radius is ${VOID_RADIUS_M} m). `,
+          ? `With one viewpoint no emptier spot was offered in ${one.runs} runs${streakText}`
+          : `With one viewpoint an emptier spot was offered in ${one.withSpot} of ${one.runs} runs, at a median ${meters(one.medianM)} from the center. `,
+        `Over the runs that offered one, the spot is ${meters(two.medianM)} from the true center with two viewpoints (${two.withSpot} of ${two.runs} runs) and ${meters(three.medianM)} with three (${three.withSpot} of ${three.runs}), medians; the ball's radius is ${VOID_RADIUS_M} m. `,
         two.worstM <= VOID_RADIUS_M && three.worstM <= VOID_RADIUS_M
-          ? 'With two or three viewpoints every spot so far lands inside the ball. '
-          : 'With two or three viewpoints some spots land outside the ball. ',
+          ? `Every such spot so far lands inside the ball: ${two.inside} of ${two.runs} runs with two viewpoints and ${three.inside} of ${three.runs} with three. Those are small numbers of runs, and the nominal 95 % lower bounds on the share of recoveries are ${pct(two.insideLowerBound)} and ${pct(three.insideLowerBound)}. `
+          : 'Some spots land outside the ball. ',
         'This is a big void (10 m across) in a model whose rock is known exactly, so it shows the method can work, not how well a real survey would.',
       ].join('');
       summary.textContent = text;
@@ -204,14 +228,17 @@ function recoverySection(): void {
     progress.value = 0;
     try {
       for (let seed = first; seed < first + count; seed++) {
+        // a seed is committed only when all three runs of it have succeeded: a failure in the middle leaves no half seed
+        const got: Partial<Record<1 | 2 | 3, RunResult>> = {};
         for (const k of [1, 2, 3] as const) {
           status.textContent = `Seed ${seed}, ${k} viewpoint${k > 1 ? 's' : ''} (${done + 1} of ${total}) in ${runner.where === 'worker' ? 'a background worker' : 'the page'}…`;
-          results[k].push(await runner.run({ seed, viewpoints: k, hidden: true }));
+          got[k] = await runner.run({ seed, viewpoints: k, hidden: true });
           done++;
           progress.value = done;
-          seeds = seed;
-          render();
         }
+        for (const k of [1, 2, 3] as const) results[k].push(got[k]!);
+        seeds = seed;
+        render();
       }
       status.setAttribute('aria-live', 'polite'); // announce the end, not every seed
       status.textContent = `Done: ${seeds} seeds. ${runner.note}`.trim();
@@ -250,24 +277,29 @@ function nullSection(): void {
 
   function render(): void {
     const s = summarizeNull(results);
+    const interval = (r: { low: number; high: number }): string => `Wilson interval, nominal 95 % for a fixed number of runs: ${pct(r.low)} to ${pct(r.high)}`;
     tiles.replaceChildren(
-      stat('Seeds run', `${s.runs}`, `3 telescopes, ${DAYS} days each, nothing hidden`),
-      stat('Radiograph blip, 4 sigma or more', s.runs ? `${s.withBlip} of ${s.runs}` : '…',
-        s.runs ? `${pct(s.withBlip / s.runs)}; 95 % interval ${pct(s.blipRate.low)} to ${pct(s.blipRate.high)}` : undefined),
-      stat('3D spot offered', s.runs ? `${s.withSpot} of ${s.runs}` : '…',
-        s.runs ? `${pct(s.withSpot / s.runs)}; 95 % interval ${pct(s.spotRate.low)} to ${pct(s.spotRate.high)}` : undefined),
-      stat('Largest smoothed sigma in any bin', s.runs ? sig(s.worstSigma, 3) : '…', 'over all radiographs'),
+      stat('Runs', `${s.runs}`, `3 telescopes, ${DAYS} days each, nothing hidden; one run is one trial`),
+      stat('Chance blip: a region with a score of 4 or more', s.runs ? `${s.withBlip} of ${s.runs} runs` : '\u2026',
+        s.runs ? `${pct(s.withBlip / s.runs)}; ${interval(s.blipRate)}. A blip is a region of either sign in any of the three 1,600-bin radiographs, counted once per run` : undefined),
+      stat('3D spot offered', s.runs ? `${s.withSpot} of ${s.runs} runs` : '\u2026',
+        s.runs
+          ? (s.spotZeroBound !== null
+            ? `none seen: exact one-sided 95 % upper bound on the rate ${pct(s.spotZeroBound)} (1 \u2212 0.05^(1/${s.runs})); for comparison the ${interval(s.spotRate)}`
+            : `${pct(s.withSpot / s.runs)}; ${interval(s.spotRate)}`)
+          : undefined),
+      stat('Largest smoothed score in any bin', s.runs ? sig(s.worstSigma, 3) : '\u2026', 'over all radiographs, in the units called sigma on this page'),
     );
     if (!s.runs) return;
     text.replaceChildren(
       h('p', null,
-        `A chance blip of 4 sigma or more showed in ${pct(s.withBlip / s.runs)} of the runs: a radiograph has 1600 bins and the picture is looked at everywhere, so 4 sigma is a hint, not a find. `,
+        `A chance blip with a score of 4 or more showed in ${pct(s.withBlip / s.runs)} of the runs: a radiograph has 1600 bins and is looked at everywhere, so a score of 4 is a hint and not a find. `,
         s.withSpot === 0
-          ? `The 3D picture offered a spot in none of ${s.runs} runs, so the rate of a false spot is below ${pct(s.spotRate.high)} at 95 % confidence. More seeds narrow that bound.`
-          : `The 3D picture offered a false spot in ${s.withSpot} of ${s.runs} runs (${pct(s.withSpot / s.runs)}).`,
+          ? `The 3D picture offered a spot in none of ${s.runs} runs. For a number of runs fixed in advance, that bounds the rate of a false spot below ${pct(s.spotZeroBound ?? 0)} at 95 % (exact, one-sided). Adding seeds again and again until the bound looks small has no such guarantee.`
+          : `The 3D picture offered a false spot in ${s.withSpot} of ${s.runs} runs (${pct(s.withSpot / s.runs)}). The intervals are nominal and hold for a number of runs fixed in advance.`,
       ),
       h('p', { class: 'note' },
-        `The rule for offering a spot is the analysis code's: the counts must prefer it by ${SPOT_SIGMA} sigma, and at least two telescopes, ${MIN_PARALLAX_DEG} degrees or more apart, must each see it alone at ${SEEN_SIGMA} sigma. A single telescope never offers one. The 5 sigma is reached after searching for the best candidate, so this test is what says how often chance gets there; it can still happen now and then.`,
+        `The rule for offering a spot is the analysis code's: the counts must prefer it by a score of ${SPOT_SIGMA}, and at least two telescopes, ${MIN_PARALLAX_DEG} degrees or more apart, must each see it alone at a score of ${SEEN_SIGMA}. A single telescope never offers one. The score of ${SPOT_SIGMA} is reached after searching for the best candidate, so it is not a calibrated significance; the thresholds are decision rules, and this experiment is how their false-alarm rate was looked at. It can still happen now and then.`,
       ),
     );
   }

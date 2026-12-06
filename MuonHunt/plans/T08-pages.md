@@ -36,7 +36,8 @@ Both pages load without errors from the production build; tests for any new math
   no sideways overflow, a resize after load redraws every chart. The full `npm run build` could not
   be tried: `index.html` points at `src/app/main.ts`, which plan T07 has not written yet; the two
   pages were built with a copy of the project's Vite settings and only their own two inputs.
-- Validation page, computed live (20 comparisons: 14 agree, 4 differ, 2 have no published value):
+- Validation page, first version (20 comparisons: 14 agree, 4 differ, 2 have no published value; superseded in
+  part by the review round below, which changed the verdicts, the tally and the pyramid rows):
   vertical intensity above 1 GeV/c 70.16 against "about 70"; flux through a horizontal square meter
   118.2 against 110 (cos^2 law, agrees within 10 %) and against the round all-momenta figure of 167
   (differs: ratio 0.71, because of the 1 GeV/c cut); spectrum at 10, 100, 1000 GeV/c 1.07, 1.14, 1.25
@@ -66,10 +67,10 @@ Both pages load without errors from the production build; tests for any new math
   one time axis, the scatter with the weighted fit and a band between the two muon-only estimates, and a table
   of all 190 days. The fit uses 179 days (not settling, coverage at least 90 %) and gives -0.360 +-
   0.031 % per hPa (formal error 0.028 scaled by sqrt(chi2/dof) = 1.12; chi2/dof 1.26) against the
-  observatory's published -0.363 +- 0.032 (174 days); 3.5 sigma steeper than the earlier -0.25 and
-  5.4 combined errors steeper than the observatory's muon-only simulation (-0.188 +- 0.006). The page says that the counter is a 1 cm^3
+  observatory's published -0.363 +- 0.032 (174 days). The page says that the counter is documented as a 1 cm^3
   crystal counting any deposit above about 2.78 MeV, not a muon count, and that the game uses only
-  the pressure record.
+  the pressure record. (The first version also said "3.5 sigma steeper than -0.25" and "5.4 combined errors
+  steeper than the simulation"; both were removed in the review round.)
 
 - 2026-12-05 Addition (orchestrator): Sky page section "What would muons alone give the observatory's
   crystal?" (`src/pages/crystal.ts`, `crystalview.ts`) and "A short history of looking through stone
@@ -83,6 +84,59 @@ Both pages load without errors from the production build; tests for any new math
   (checked on `vite preview` at the root and under `/muon-hunt/`, at 1280 and 390 px, no console
   errors, no request outside the folder). 49 tests in `tests/pages`.
 
+- 2026-12-05 Review round (independent Codex review, orchestrator list 1 to 21 plus S1, S2), applied in
+  `src/pages/`, `validation.html`, `sky.html`, `tests/pages/` and the matching README lines.
+  HIGH: (1) "sigma" is a likelihood (deviance) score, not a calibrated significance, and the thresholds 4
+  and 5 are decision rules: said on the Validation page and in the README, with the worked example (1.883
+  against an exact tail of about 2.07; 3 counts where 1e-8 were expected score 10.5), tested in
+  `tests/pages/sigma.test.ts`. (2) 2017 pyramid: the cone |tan| <= 1.3 is the literal scan reading and the
+  primary row (5.81 million, 1.32); the square (6.23 million, 1.41), the cone of 1.0 (4.54 million, 1.03) and
+  the game's pyramid with rooms (6.79 million, 1.54) are sensitivity cases; verdict "same order of
+  magnitude" (a new verdict, `order`) for a count within a factor of 2; the 1 % figure (our 1.51 %, ratio
+  1.5) is order of magnitude with no film-specific denominator. (3) Pressure slope: the game's -0.1215 is
+  the incident intensity above 1 GeV/c, Cascade's -0.188 the shielded-crystal rate, the +- its Monte Carlo
+  error; different observables, ratio 0.65, no significance, "5.4 combined errors" removed. (4) Scatter:
+  the formal band is sampled across the pressure range, the error convention is in the legend, and the
+  ivory band is drawn through the common anchor at the mean pressure; plotted values are in the table.
+  MEDIUM: (5) null interval: unit, nominal Wilson for a fixed number of runs, exact 1 - 0.05^(1/N) for no
+  events (4.87 % for 0 of 60), no sequential guarantee. (6) Recovery: medians over void-spot runs only,
+  dense spots and empty reconstructions counted apart, "projected extent" and "closest approach", Wilson
+  lower bound (72 % for 10 of 10). (7) Fit: the five days with 685, 1009, 1079, 1198 and 1066 samples
+  (2026-07-31, 08-27, 08-28, 08-29, 08-31) reproduce -0.3634 +- 0.0315 on 174 days, so the page's own
+  -0.35955 +- 0.03115 on 179 days is labeled a reproduction with a different selection; denominator
+  treatment (fixed) against Cascade's (propagated, error multiplier floored at one) stated; formal against
+  scaled error; settling flag 20 to 29 May inclusive. (8) Record chart: 190 records over 191 UTC dates,
+  24 August missing, lines broken there and the date named in chart, table and text; "coverage" is the
+  accumulation time (79 values above 1, maximum 1.003). (9) Reyna's range is drawn per curve (1 to 2000 /
+  cos(zenith) GeV/c; data at 0, 30, 60, 75, 80, 89 degrees), the dash of the integrated curve at 60
+  degrees removed. (10) The altitude law is the vertical flux above about 10 GeV/c below about 1000 m;
+  stated wherever it is used, and the "all above 1 GeV/c" altitude chart is labeled straight up. (11)
+  Horizontal flux references: PDG 2016 about 70 with the 10 to 15 % lower caveat; 110 is derived; 167 is a
+  rule of thumb with no cut; README 70.2 is the rounded design figure. (12) Tally: five implementation
+  checks (four PDG-table lookups, one recomputation of the Hebbeker and Timmermans formula) apart from the
+  external ones; two reference-free rows; the interpolation "bound" claim removed. (13) Crystal
+  comparison: baseline 0.017813, span 0.014792 to 0.020628, Cascade's 0.0245 outside it and 35.1 % of the
+  measured rate, factors 3.92 and 2.85. (14) Lead: normal incidence 38 MeV (wall) and 51 MeV (lid), and a
+  directional bound along a body diagonal (4 x sqrt 3 cm, 78.6 g/cm^2, 88 MeV). (15) The spectrum toggle
+  updates axis text, units, canvas label, table and the reference series. (16) The angular chart is the
+  incident intensity (not telescope counts), with the 60.5 degree corner limit; it ends at 85 degrees and
+  the pointer beyond reports nothing. (17) Rock text: 1 GeV/c is 0.899908 GeV of kinetic energy; the
+  King's and relieving chambers are not above the pad, so the rise (plain pyramid +1.2 % for the pad, rooms
+  and passages collectively +15.4 %) is attributed to both. (18) The Bajou line separates the simulated
+  few-day figures from the real data. LOW: (19) survival curve has an exact sample at the threshold and a
+  common-x tooltip; (20) `weightedLineFit` throws on degenerate input, `survivalAt(89, 1000)` is 0, the
+  shadow helper refuses non-vertical directions; (21) a seed is committed only after all three
+  viewpoints succeed. S1: the crystal size is treated as unresolved: the documented 1 cm^3 is the
+  baseline, a 14 mm cube (2.744 cm^3; 0.0407 counts/s, ratio 0.58) is a labeled sensitivity row outside
+  the span, and the page says the installed size must be checked against the observatory's installation
+  record. S2: "bands fixed in advance" became "descriptive thresholds used by the page".
+  Tests: 64 in `tests/pages` (five files). Checked once more in Chromium on a `vite preview` of a real
+  build (no console error, no offsite request, no sideways overflow at 390 and 1280 px; figures, fixed
+  bands, the 24 August break and the spectrum toggle's text looked at). Not mine, reported: the comments
+  at `src/physics/flux.ts` ("all above 1 GeV/c" altitude line is vertical) and `src/analysis/hypothesis.ts`
+  (the deviance is a score, not a calibrated sigma), plan T01 line 39 ("fixed in advance"), and the weather
+  replay in `src/physics/weather.ts`, which steps over the 24 August gap.
+
 ## Decision log
 - The two experiments use the fixture of `tests/analysis/fixtures.ts` (a limestone pyramid with two
   rooms, three upward telescopes, a ball of radius 5 m at [6, 62, 4]), copied into
@@ -91,13 +145,16 @@ Both pages load without errors from the production build; tests for any new math
   in tests and as the fallback if a worker cannot start or dies. The fallback yields to the browser
   between engine steps; measured with `Worker` removed, a click during the runs is answered in
   about a second.
-- A verdict is `ok` when ours is inside the band written in the row, `differs` when it is not, and
-  `info` where nothing published exists to compare with; `info` rows are not counted. Bands: 5 % for
+- A verdict is `ok` when ours is inside the descriptive threshold used by the page (not a statistical
+  test), `differs` when it is not, `order` ("same order of magnitude") when the comparison can only claim
+  a factor of 2, and `info` where nothing published exists to compare with; `info` rows are not counted,
+  and five rows are implementation checks that say so (review round). Bands: 5 % for
   "about 70", 10 % for derived or round figures and for a precise count, 2 sigma of the published
-  error for the spectrum, a factor of 2 for the "about 1 %" figure. The 2017 count is judged against
-  10 % because the published number is a count; it differs, and the page lists the reasons (a subset
-  of the data, no efficiency in the model, simplified geometry, the spectrum 14 to 25 % high at the
-  momenta that cross the rock, the acceptance) instead of passing it.
+  error for the spectrum, a factor of 2 for the "about 1 %" figure. The 2017 count was first judged
+  against 10 % and differed; after the review it is an order-of-magnitude comparison (a factor of 2),
+  and the page lists the reasons (a subset of the data, no efficiency in the model, simplified
+  geometry, the spectrum 14 to 25 % high at the momenta that cross the rock, the acceptance) instead of
+  passing it.
 - The "muon theory, -0.10 to -0.15 % per hPa" range was the orchestrator's brief, not a source, and was
   removed from the pages and tests (2026-12-05). The barometric comparisons now use two sourced
   estimates only: the game's model, derived live (`skyBarometricCoefficient` in `crystal.ts`: the
@@ -105,8 +162,10 @@ Both pages load without errors from the production build; tests for any new math
   assumed scale height of 8400 m, for the muons above 1 GeV/c from the whole sky), and the
   observatory's own muon-only simulation (-0.188 +- 0.006, Cascade `docs/rhaco_findings.md`), shown as
   an independent estimate. The wedge on the scatter is the band between them. The validation row
-  compares the two, with the band "within 20 %" (neither has a stated systematic error), and it
-  differs (ratio 0.65); the row says only what can be checked: the model of each, not which is right.
+  compares the two, with the descriptive threshold "within 20 %" (neither has a stated systematic error),
+  and it differs (ratio 0.65); the row says only what can be checked: the model of each, not which is
+  right, and (review round) that they are different observables: the incident intensity and a shielded
+  crystal's rate.
 - Horizontal flux: the PDG round figure (10,000 per m^2 per minute, quoted in Morishima et al.) has no
   momentum cut and the model counts only above 1 GeV/c, so that row differs by design. A second row
   uses the cos^2 law with the vertical 70 (pi/2 x 70 = 110), which is at the same cut. No published
@@ -127,8 +186,8 @@ Both pages load without errors from the production build; tests for any new math
   Every chart has a text alternative (`role="img"` and `aria-label`), a table of its numbers, a
   legend, and a hover readout that only repeats what the table holds. Tables are real tables; the
   wide checks table turns into cards under 720 px with explicit ARIA roles.
-- Weak spots, not fixed: the validation page is long; the range rows at the PDG nodes are tautological
-  and say so; the angular check covers 3 GeV/c only (the approach to sec(theta) at high momentum is
+- Weak spots, not fixed: the validation page is long; the range rows at the PDG nodes are lookups of the
+  table the model was built from and are counted apart as implementation checks (review round); the angular check covers 3 GeV/c only (the approach to sec(theta) at high momentum is
   not tested); the null test needs hundreds of seeds to bound a 1 % false-spot rate, so its
   interval is wide at 60; the page cannot say how the 2017 subset was chosen; no browser other than
   Chromium was tried.
@@ -142,7 +201,8 @@ Both pages load without errors from the production build; tests for any new math
   the game's (Reyna above 1 GeV/c, altitude law at 1539 m, no tracks at cos(zenith) 0.02 or below).
   The cube orientations (face, edge, corner up) are done by turning the ray into the crystal's frame,
   because a box in the contract can only yaw and pitch; their shadows (1, sqrt 2, sqrt 3 cm^2) are
-  tested. The orientation changes the rate by 0.0 and 0.1 %: a broad sky equalizes it. The 0.3 GeV/c
+  tested. The orientation changes the rate by 0.0 and 0.1 %: a broad sky equalizes it. The cube is
+  1 cm^3 as documented; a 14 mm cube is a labeled sensitivity row and is not in the span (review round). The 0.3 GeV/c
   row uses Reyna's fit below its stated range and is labeled so. The "-20 % / +20 %" energy loss is a
   sensitivity, not an uncertainty. No interval on the page is called calibrated.
 - History lines are limited to what was read: Morishima et al. (Alvarez 1970, Tanaka 2007, Fujii

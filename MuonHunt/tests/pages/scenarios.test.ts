@@ -7,29 +7,43 @@ import {
 } from '../../src/pages/scenarios';
 
 const result = (patch: Partial<RunResult>): RunResult => ({
-  seed: 1, viewpoints: 3, hidden: true, blips: 0, maxSigma: 3.5, spot: false, spotM: null, crossingM: null,
-  streakLengthM: null, streakOffsetM: null, ...patch,
+  seed: 1, viewpoints: 3, hidden: true, blips: 0, maxSigma: 3.5, spot: false, voidSpot: false, denseSpot: false, spotM: null,
+  crossingM: null, crossingRmsM: null, extentM: null, offsetM: null, brightVoxels: 0, ...patch,
 });
 
 describe('summaries', () => {
-  it('summarize recovery: counts spots, those inside the ball, medians and the worst miss', () => {
+  it('summarize recovery over the runs with a void spot only, and count the others as what they are', () => {
     const s = summarizeRecovery([
-      result({ seed: 1, spotM: 1, crossingM: 0.5, streakLengthM: 30, streakOffsetM: 1 }),
-      result({ seed: 2, spotM: 3, crossingM: 0.9, streakLengthM: 50, streakOffsetM: 2 }),
-      result({ seed: 3, spotM: 9, streakLengthM: 40, streakOffsetM: 3 }),
-      result({ seed: 4, spotM: null }),
+      result({ seed: 1, spot: true, voidSpot: true, spotM: 1, crossingM: 0.5, crossingRmsM: 0.2 }),
+      result({ seed: 2, spot: true, voidSpot: true, spotM: 3, crossingM: 0.9, crossingRmsM: 0.4 }),
+      result({ seed: 3, spot: true, voidSpot: true, spotM: 9 }),
+      result({ seed: 4, spot: true, denseSpot: true }),
+      result({ seed: 5, extentM: 40, offsetM: 2, brightVoxels: 12 }),
+      result({ seed: 6 }),
     ]);
-    expect(s.streakLengthMedianM).toBe(40);
-    expect(s.streakOffsetMedianM).toBe(2);
-    expect(s.runs).toBe(4);
-    expect(s.withSpot).toBe(3);
+    expect(s.runs).toBe(6);
+    expect(s.withSpot).toBe(3); // void spots: the medians are over these
+    expect(s.denseSpots).toBe(1);
+    expect(s.noSpot).toBe(2);
+    expect(s.streakRuns).toBe(1); // no spot, with bright voxels
+    expect(s.emptyRuns).toBe(1); // no spot and no bright voxel: an empty reconstruction, not a streak
     expect(s.inside).toBe(2);
     expect(s.medianM).toBe(3);
     expect(s.worstM).toBe(9);
     expect(s.withCrossing).toBe(2);
     expect(s.crossingMedianM).toBeCloseTo(0.7, 12);
+    expect(s.crossingRmsMedianM).toBeCloseTo(0.3, 12);
     expect(s.spotsM).toEqual([1, 3, 9]);
+    expect(s.extentMedianM).toBe(40);
+    expect(s.offsetMedianM).toBe(2);
     expect(VOID_RADIUS_M).toBe(5);
+  });
+
+  it('give a lower bound for ten recoveries out of ten, nominal and about 72 %', () => {
+    const s = summarizeRecovery(Array.from({ length: 10 }, (_, i) => result({ seed: i, spot: true, voidSpot: true, spotM: 2 })));
+    expect(s.inside).toBe(10);
+    expect(s.insideLowerBound).toBeGreaterThan(0.71);
+    expect(s.insideLowerBound).toBeLessThan(0.73);
   });
 
   it('summarize nothing-hidden runs with intervals that cover the observed rate', () => {
@@ -47,6 +61,9 @@ describe('summaries', () => {
     expect(s.spotRate.low).toBe(0);
     expect(s.spotRate.high).toBeGreaterThan(0);
     expect(s.spotRate.high).toBeLessThan(0.15);
+    // with no spot in 30 runs the exact one-sided bound is 1 - 0.05^(1/30), about 9.5 %
+    expect(s.spotZeroBound).toBeCloseTo(1 - 0.05 ** (1 / 30), 12);
+    expect(summarizeNull([result({ hidden: false, spot: true })]).spotZeroBound).toBeNull();
   });
 });
 
@@ -57,14 +74,17 @@ describe('runs through the engine', () => {
     const two = await runOnce(engine, { seed: 1, viewpoints: 2, hidden: true });
     const three = await runOnce(engine, { seed: 1, viewpoints: 3, hidden: true });
     engine.dispose();
-    console.log(`seed 1: one viewpoint spot ${one.spot}, streak ${one.streakLengthM?.toFixed(0)} m long with its strongest voxel ${one.streakOffsetM?.toFixed(1)} m off the line of sight; two viewpoints spot ${two.spotM?.toFixed(1)} m (sight lines ${two.crossingM?.toFixed(1)} m); three ${three.spotM?.toFixed(1)} m`);
+    console.log(`seed 1: one viewpoint spot ${one.spot}, bright voxels project over ${one.extentM?.toFixed(0)} m of the line of sight with the strongest voxel ${one.offsetM?.toFixed(1)} m off it; two viewpoints spot ${two.spotM?.toFixed(1)} m (sight lines ${two.crossingM?.toFixed(1)} m); three ${three.spotM?.toFixed(1)} m`);
     // one telescope gives a direction, never a place
     expect(one.spot).toBe(false);
     expect(one.spotM).toBeNull();
     expect(one.crossingM).toBeNull();
-    expect(one.streakLengthM).not.toBeNull();
-    expect(one.streakLengthM!).toBeGreaterThan(4 * VOID_RADIUS_M); // a streak much longer than the ball is wide
-    expect(one.streakOffsetM!).toBeLessThan(VOID_RADIUS_M); // and it lies on the line of sight to the ball
+    expect(one.extentM).not.toBeNull();
+    expect(one.brightVoxels).toBeGreaterThan(0);
+    expect(one.extentM!).toBeGreaterThan(4 * VOID_RADIUS_M); // projected over much more than the ball is wide
+    expect(one.offsetM!).toBeLessThan(VOID_RADIUS_M); // and the strongest voxel lies on the line of sight to the ball
+    expect(one.voidSpot).toBe(false);
+    expect(one.denseSpot).toBe(false);
     expect(two.spotM).not.toBeNull();
     expect(three.spotM).not.toBeNull();
     expect(two.spotM!).toBeLessThan(VOID_RADIUS_M);

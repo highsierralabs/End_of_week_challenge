@@ -2,7 +2,7 @@
 // whose answers are known, the lead arithmetic, and the numbers the page states.
 import { describe, expect, it } from 'vitest';
 import {
-  CSI, LEAD, THRESHOLD_MEV, angularTable, crystalRate, crystalReport, leadCheck, shadowAreaCm2, type AngularTable,
+  ALTERNATIVE_SIDE_CM, CSI, LEAD, THRESHOLD_MEV, angularTable, crystalRate, crystalReport, leadCheck, shadowAreaCm2, type AngularTable,
 } from '../../src/pages/crystal';
 import { CASCADE_ESTIMATE } from '../../src/pages/crystalview';
 import { measuredOverflowRate } from '../../src/pages/observatory';
@@ -51,6 +51,46 @@ describe('the sky table', () => {
   });
 });
 
+describe('the shadow helper', () => {
+  it('measures vertical shadows only, and refuses a slanting direction (its disc is horizontal)', () => {
+    expect(() => shadowAreaCm2('face', [1, 0, 0])).toThrow(/vertical/);
+    expect(() => shadowAreaCm2('face', [0.6, -0.8, 0])).toThrow(/vertical/);
+    expect(shadowAreaCm2('face', [0, 1, 0])).toBeCloseTo(1, 1); // looking up works as well as down
+  });
+});
+
+describe('the size of the crystal', () => {
+  it('scales the prediction with it: a 14 mm cube is a labeled sensitivity row and is kept out of the variation span', () => {
+    const report = crystalReport(2026, 40_000);
+    const big = report.variants.find((v) => v.id === 'cube14')!;
+    expect(big.group).toBe('size');
+    expect(big.result.sideCm).toBe(ALTERNATIVE_SIDE_CM);
+    expect(report.baseline.sideCm).toBe(1);
+    expect(big.label).toContain('unresolved');
+    expect(big.label).toContain('14 mm');
+    // about 2.3 times the 1 cm rate: the area grows 1.96 times and the chords are longer
+    expect(big.result.ratePerS / report.baseline.ratePerS).toBeGreaterThan(2);
+    expect(big.result.ratePerS / report.baseline.ratePerS).toBeLessThan(2.6);
+    expect(big.result.ratePerS).toBeGreaterThan(0.035);
+    expect(big.result.ratePerS).toBeLessThan(0.047);
+    // the span used on the page covers the choices of the model, not the size
+    expect(report.high).toBeLessThan(big.result.ratePerS);
+    for (const v of report.variants.filter((x) => x.group === 'physics')) {
+      expect(v.result.ratePerS).toBeGreaterThanOrEqual(report.low);
+      expect(v.result.ratePerS).toBeLessThanOrEqual(report.high);
+    }
+  });
+
+  it("puts Cascade's 0.0245 outside the span of the one-at-a-time variations, and at 35 % of the measured rate", () => {
+    const report = crystalReport(2026, 120_000);
+    expect(CASCADE_ESTIMATE.rate).toBeGreaterThan(report.high);
+    const measured = measuredOverflowRate();
+    expect(CASCADE_ESTIMATE.rate / measured.meanCps).toBeCloseTo(0.351, 2);
+    expect(measured.meanCps / CASCADE_ESTIMATE.rate).toBeCloseTo(2.85, 1);
+    expect(measured.meanCps / report.baseline.ratePerS).toBeCloseTo(3.92, 1);
+  });
+});
+
 describe('the lead castle', () => {
   it('is 34 g/cm^2 in the walls and 45 in the lid, a small part of a 1 GeV/c muon\'s range and energy', () => {
     const lead = leadCheck();
@@ -59,12 +99,18 @@ describe('the lead castle', () => {
     expect(lead.thresholdRangeGcm2).toBe(MIN_DETECTABLE_OPACITY);
     expect(lead.wallShareOfRange).toBeCloseTo(0.068, 2);
     expect(lead.lidShareOfRange).toBeCloseTo(0.091, 2);
-    expect(lead.kineticMeV).toBeGreaterThan(890);
-    expect(lead.kineticMeV).toBeLessThan(910);
+    // a 1 GeV/c muon has 0.899908 GeV of kinetic energy
+    expect(lead.kineticMeV).toBeCloseTo(899.908, 2);
     expect(lead.wallLossMeV).toBeCloseTo(34.05 * 1.122, 6);
     expect(lead.wallLossMeV).toBeLessThan(0.05 * lead.kineticMeV);
     expect(lead.leftAfterWallMeV).toBeLessThan(lead.kineticMeV);
     expect(lead.leftAfterWallMeV).toBeGreaterThan(0.9 * lead.kineticMeV);
+    // the slanting-path bound: a body diagonal through a cubic castle with 4 cm walls, 4 x sqrt 3 cm, 78.6 g/cm^2
+    expect(lead.longestPathGcm2).toBeCloseTo(4 * Math.sqrt(3) * 11.35, 6);
+    expect(lead.longestPathGcm2).toBeCloseTo(78.6, 1);
+    expect(lead.longestLossMeV).toBeCloseTo(lead.longestPathGcm2 * 1.122, 6);
+    expect(lead.longestLossMeV).toBeGreaterThan(lead.lidLossMeV);
+    expect(lead.longestLossMeV).toBeLessThan(0.12 * lead.kineticMeV); // still about a tenth of the energy
   });
 });
 

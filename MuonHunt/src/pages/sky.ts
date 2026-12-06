@@ -6,18 +6,20 @@ import {
   MIN_DETECTABLE_OPACITY, equivalentAltitudeShiftM, integralIntensity, pressureAnomalies, verticalSpectrum,
 } from '../physics';
 import { queenOverhead } from './checks';
-import { ACCENT, Chart, DomeChart, RAMP, REFERENCE, withAlpha, type ChartSpec, type DomeSeries, type XY } from './charts';
+import { ACCENT, Chart, DOME_LIMIT_DEG, DomeChart, RAMP, REFERENCE, withAlpha, type ChartSpec, type DomeSeries, type XY } from './charts';
 import { MODEL_SCALE_HEIGHT_M, skyBarometricCoefficient } from './crystal';
 import { crystalSection } from './crystalview';
 import { canvas, dataDetails, dataTable, figure, h, legend, mount, stat } from './dom';
-import { minus, sci, sig, signed } from './format';
+import { minus, sci, sig, signed, superscript } from './format';
 import {
-  CREDIT, OBSERVATORY_MUON_SIMULATION, PUBLISHED_FIT, fitObservatory, observatoryDays, observatoryMeta, type ObservatoryDay,
+  CASCADE_EXCLUDED, CREDIT, OBSERVATORY_MUON_SIMULATION, PUBLISHED_FIT, fitObservatory, missingDates, observatoryDays, observatoryMeta,
+  type ObservatoryDay,
 } from './observatory';
 import { lineAt } from './stats';
 import {
   HEBBEKER_TIMMERMANS, altitudeFactorAll, altitudeFactorAllAt, altitudeFactorCurve, angularShape, angularShapeAll,
-  cosineExponent, limestoneMetres, opacityOfLimestone, spectrumAt, spectrumCurve, survivalAt, survivalCurve,
+  REYNA_RANGE, cosineExponent, limestoneMetres, linSpace, opacityOfLimestone, reynaLimitGeV, spectrumAt, spectrumCurve, survivalAt,
+  survivalCurve,
 } from './skydata';
 
 const rad = (deg: number): number => (deg * Math.PI) / 180;
@@ -56,13 +58,15 @@ function spectrumFigure(): void {
   const colors = [RAMP[0], RAMP[1], RAMP[2]];
   const curves = zeniths.map((z) => spectrumCurve(z, 1, 1e4, 120));
   const names = zeniths.map((z) => (z === 0 ? 'straight up' : `${z}° from vertical`));
+  const limits = zeniths.map((z) => reynaLimitGeV(z));
   const c = canvas();
+  const unit = `m${superscript(-2)} s${superscript(-1)} sr${superscript(-1)} (GeV/c)${superscript(-1)}`;
+  const flatUnit = `m${superscript(-2)} s${superscript(-1)} sr${superscript(-1)} (GeV/c)^1.7`;
 
   /** The chart as plain intensity, or with the fall flattened by multiplying by p^2.7. */
   const specFor = (flat: boolean): ChartSpec => {
     const w = (p: number): number => (flat ? p ** 2.7 : 1);
     const series: ChartSpec['series'] = [
-      { type: 'region', from: 2000, to: 1e4, label: 'beyond the fit' },
       ...zeniths.map((z, i) => ({
         type: 'line' as const,
         name: names[i]!,
@@ -70,6 +74,8 @@ function spectrumFigure(): void {
         points: curves[i]!.map(([p, v]) => [p, v * w(p)] as XY),
         label: flat ? undefined : z === 0 ? 'straight up' : `${z}°`,
         labelAt: 'start' as const,
+        // beyond Reyna's stated upper limit, 2000 GeV/c divided by cos(zenith), the curve is dashed
+        extrapolated: (p: number) => p > limits[i]!,
       })),
       {
         type: 'points',
@@ -81,7 +87,7 @@ function spectrumFigure(): void {
         errors: HEBBEKER_TIMMERMANS.map((d) => d.error * w(d.p)),
         describe: (i) => {
           const d = HEBBEKER_TIMMERMANS[i]!;
-          return [`${d.p} GeV/c, straight up`, `published ${sci(d.flux, 3)} ± ${sci(d.error, 2)}`];
+          return [`${d.p} GeV/c, straight up`, `published ${flat ? sig(d.flux * w(d.p), 3) : sci(d.flux, 3)} ± ${flat ? sig(d.error * w(d.p), 2) : sci(d.error, 2)} (1σ)`];
         },
       },
     ];
@@ -96,11 +102,35 @@ function spectrumFigure(): void {
       rightMargin: 14,
       hover: 'x',
       readoutX: (v) => `${sig(v, 3)} GeV/c`,
-      readoutY: (v) => sci(v, 3),
+      readoutY: (v) => (flat ? sig(v, 3) : sci(v, 3)),
     };
   };
 
+  const altFor = (flat: boolean): string => (flat
+    ? 'Chart of the sea-level muon intensity multiplied by momentum to the power 2.7, against momentum from 1 to 10,000 GeV/c on a logarithmic axis, with a linear vertical axis from 0 to 1200. For three angles from vertical the curves rise to a broad maximum between about 30 and 80 GeV/c and fall again, lower at slanting angles; each is dashed beyond Reyna\'s stated limit of 2000/cos(zenith) GeV/c. Three published points with error bars lie below the straight-up curve.'
+    : 'Log-log chart of the sea-level muon intensity against momentum from 1 to 10,000 GeV/c, for three angles from vertical. The curves fall steeply with momentum and lie lower for slanting directions at low momentum; each is dashed beyond Reyna\'s stated limit of 2000/cos(zenith) GeV/c. Three published points with 1 sigma error bars, too small to see on this scale, lie just below the straight-up curve: ours is 7 to 25 percent above them.');
+  c.setAttribute('aria-label', altFor(false));
+
   const sample = [1, 2, 3, 5, 10, 20, 30, 50, 100, 200, 300, 500, 1000, 2000];
+  /** The table of the active chart: the curves, then the published points with their errors, in the chart's units. */
+  const dataFor = (flat: boolean): HTMLElement => {
+    const w = (p: number): number => (flat ? p ** 2.7 : 1);
+    const fmt = (v: number): string => (flat ? sig(v, 3) : sci(v, 3));
+    const u = flat ? `intensity × p^2.7, ${flatUnit}` : `intensity, ${unit}`;
+    return h('div', null,
+      sampleTable(`Sea-level muon ${u}`, 'Momentum (GeV/c)', ['straight up', '45°', '60°'], sample.map((p) => [p, ...zeniths.map((z) => fmt(spectrumAt(p, z) * w(p)))])),
+      sampleTable(
+        `The published points (Hebbeker and Timmermans, vertical, 1σ errors) and ours straight up, in the same units`,
+        'Momentum (GeV/c)',
+        ['published ± error', 'ours', 'ours / published'],
+        HEBBEKER_TIMMERMANS.map((d) => [d.p, `${fmt(d.flux * w(d.p))} ± ${flat ? sig(d.error * w(d.p), 2) : sci(d.error, 2)}`, fmt(spectrumAt(d.p, 0) * w(d.p)), sig(spectrumAt(d.p, 0) / d.flux, 3)]),
+      ),
+      h('p', { class: 'note' }, `Reyna's stated upper limit is 2000/cosθ GeV/c: ${sig(limits[0]!, 4)} straight up, ${sig(limits[1]!, 4)} at 45° and ${sig(limits[2]!, 4)} at 60°. The curves are dashed beyond it.`),
+    );
+  };
+  const dataHost = h('div', { class: 'data-host' }, dataDetails('The numbers behind this chart', dataFor(false)));
+  const modeNote = h('p', { class: 'note' }, `Axes: logarithmic in both directions. Units: ${unit}.`);
+
   const buttons = [false, true].map((flat) => h('button', {
     type: 'button',
     class: 'seg-btn',
@@ -108,13 +138,18 @@ function spectrumFigure(): void {
     onclick: () => {
       for (const [i, b] of buttons.entries()) b.setAttribute('aria-pressed', String((i === 1) === flat));
       chart.update(specFor(flat));
+      c.setAttribute('aria-label', altFor(flat));
+      dataHost.replaceChildren(dataDetails('The numbers behind this chart', dataFor(flat)));
+      modeNote.textContent = flat
+        ? `Axes: logarithmic momentum, linear intensity × p^2.7. Units: ${flatUnit}.`
+        : `Axes: logarithmic in both directions. Units: ${unit}.`;
     },
-  }, flat ? 'Flattened: intensity × p^2.7' : 'Intensity'));
+  }, flat ? 'Flattened: intensity × p^2.7 (log momentum, linear scale)' : 'Intensity (log-log)'));
   const chart = (() => {
     const fig = figure({
       id: 'fig-spectrum',
       title: 'How many muons, at each momentum',
-      alt: 'Log-log chart of the sea-level muon intensity against momentum from 1 to 10,000 GeV/c, for three angles from vertical. The curves fall steeply with momentum and lie lower for slanting directions at low momentum. Three published points with error bars sit near the straight-up curve. A button flattens the fall by multiplying by momentum to the 2.7.',
+      alt: altFor(false),
       canvases: [c],
       legend: legend([
         { name: 'straight up', color: RAMP[0] },
@@ -124,17 +159,13 @@ function spectrumFigure(): void {
       ]),
       caption: [
         h('p', null,
-          `Sea-level muon intensity per unit momentum: D. Reyna's fit (hep-ph/0604145), the same function the game draws its muons from. Rings with bars are the vertical points of Hebbeker and Timmermans (hep-ph/0102042) at 10, 100 and 1000 GeV/c, with their 1σ errors; our curve passes 7 to 25 % above them (Validation page). `,
+          `Sea-level muon intensity per unit momentum: D. Reyna's fit (hep-ph/0604145), the same function the game draws its muons from, stated for momenta from ${REYNA_RANGE.minGeV} GeV/c up to ${REYNA_RANGE.maxGeVTimesCos}/cosθ GeV/c; each curve is dashed beyond its own limit (${sig(limits[0]!, 4)}, ${sig(limits[1]!, 4)} and ${sig(limits[2]!, 4)} GeV/c). Rings with bars are the vertical points of Hebbeker and Timmermans (hep-ph/0102042) at 10, 100 and 1000 GeV/c, with their 1σ errors; our curve passes 7 to 25 % above them (Validation page). `,
           `Between 10 and 1000 GeV/c the intensity falls by a factor of ${sci(verticalSpectrum(10) / verticalSpectrum(1000), 2)}. `,
-          `Integrated from ${MIN_MOMENTUM_GEV} GeV/c up, straight up, it is ${sig(integralIntensity(MIN_MOMENTUM_GEV, 1, 0, 600), 3)} muons per m² per second per steradian. The game counts only above ${MIN_MOMENTUM_GEV} GeV/c, the left edge of the chart. The shaded part is beyond the 2000 GeV/c that Reyna states his fit for. `,
-          'The fall is so steep that the curves lie on top of each other at high momentum; the flattened view multiplies by p^2.7 to show the differences and the published error bars.'),
+          `Integrated from ${MIN_MOMENTUM_GEV} GeV/c up, straight up, it is ${sig(integralIntensity(MIN_MOMENTUM_GEV, 1, 0, 600), 3)} muons per m² per second per steradian. The game counts only above ${MIN_MOMENTUM_GEV} GeV/c, the left edge of the chart. `,
+          'The fall is so steep that the curves lie on top of each other at high momentum, and the published error bars are too small to see on a log-log scale; the flattened view multiplies by p^2.7 (with a linear vertical axis) to show the differences and the bars.'),
+        modeNote,
       ],
-      data: dataDetails('The numbers behind this chart', sampleTable(
-        'Sea-level muon intensity, m⁻² s⁻¹ sr⁻¹ (GeV/c)⁻¹',
-        'Momentum (GeV/c)',
-        ['straight up', '45°', '60°'],
-        sample.map((p) => [p, ...zeniths.map((z) => sci(spectrumAt(p, z), 3))]),
-      )),
+      data: dataHost,
     });
     mount('spectrum-fig').replaceChildren(
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Vertical axis of the spectrum chart' }, ...buttons),
@@ -149,18 +180,19 @@ function spectrumFigure(): void {
 /* ------------------------------------------------------------------------------------------ */
 
 function zenithFigure(): void {
+  // drawn in this order: the thick curve of all the muons above 1 GeV/c underneath, the thin ones over it
   const series: DomeSeries[] = [
-    { name: '3 GeV/c', color: RAMP[0], points: angularShape(3), extrapolatedFrom: (Math.acos(1 / 3) * 180) / Math.PI },
-    { name: '10 GeV/c', color: RAMP[1], points: angularShape(10), extrapolatedFrom: (Math.acos(1 / 10) * 180) / Math.PI },
-    { name: '100 GeV/c', color: RAMP[2], points: angularShape(100) },
-    { name: 'all above 1 GeV/c', color: ACCENT, width: 3, points: angularShapeAll(), extrapolatedFrom: 60 },
+    { name: 'all above 1 GeV/c', color: ACCENT, width: 4, points: angularShapeAll() },
     {
       name: 'cos²θ',
       color: REFERENCE,
       width: 1.5,
-      dash: [3, 4],
+      dash: [2, 4],
       points: Array.from({ length: 86 }, (_, t) => [t, Math.cos(rad(t)) ** 2] as XY),
     },
+    { name: '3 GeV/c', color: RAMP[0], points: angularShape(3) },
+    { name: '10 GeV/c', color: RAMP[1], points: angularShape(10) },
+    { name: '100 GeV/c', color: RAMP[2], points: angularShape(100) },
   ];
   const c = canvas();
   const n3 = cosineExponent(3, 60);
@@ -168,27 +200,31 @@ function zenithFigure(): void {
   const n100 = cosineExponent(100, 60);
   const byName = (n: string): DomeSeries => series.find((s) => s.name === n)!;
   const rel60 = ['3 GeV/c', '10 GeV/c', '100 GeV/c', 'all above 1 GeV/c'].map((n) => at(byName(n).points, 60));
+  const aboveLimit = integralIntensity(REYNA_RANGE.maxGeVTimesCos, 1, 0, 300) / integralIntensity(MIN_MOMENTUM_GEV, 1, 0, 300);
+  const cornerDeg = (Math.atan(1.25 * Math.SQRT2) * 180) / Math.PI;
   const fig = figure({
     id: 'fig-zenith',
-    title: 'From overhead to the horizon',
-    alt: `Half-circle chart of muon intensity by angle from straight up, relative to straight up. Muons of 3 GeV/c fall to ${rel60[0]!.toFixed(2)} at 60 degrees, 10 GeV/c to ${rel60[1]!.toFixed(2)}, and 100 GeV/c stays near ${rel60[2]!.toFixed(2)}. All muons above 1 GeV/c fall to ${rel60[3]!.toFixed(2)}, close to the cosine-squared curve.`,
+    title: 'Incident muon intensity by angle from straight up',
+    alt: `Half-circle chart of the incident muon intensity by angle from straight up, relative to straight up, drawn to ${DOME_LIMIT_DEG} degrees. Muons of 3 GeV/c fall to ${rel60[0]!.toFixed(2)} at 60 degrees, 10 GeV/c to ${rel60[1]!.toFixed(2)}, and 100 GeV/c stays near ${rel60[2]!.toFixed(2)}. All muons above 1 GeV/c fall to ${rel60[3]!.toFixed(2)}, close to the cosine-squared curve. This is the intensity of the sky, not the counts of a telescope.`,
     canvases: [c],
     legend: legend([
       { name: '3 GeV/c', color: RAMP[0] },
       { name: '10 GeV/c', color: RAMP[1] },
       { name: '100 GeV/c', color: RAMP[2] },
-      { name: 'all above 1 GeV/c (what a telescope counts)', color: ACCENT },
+      { name: 'all above 1 GeV/c, incident', color: ACCENT },
       { name: 'cos²θ', color: REFERENCE, dash: true },
     ]),
     caption: [
       h('p', null,
-        'How many muons come from each angle, as a fraction of straight up (the radius). The telescope lies flat at the center of the half circle. ',
+        'The incident muon intensity per unit area across the direction and per unit solid angle, as a fraction of straight up (the radius). It is the sky, not the counts of a telescope: a telescope also weights each direction by the area it presents, and the game’s telescopes accept directions out to ',
+        `${sig(cornerDeg, 3)}° from their axis at the corners of the planes (arctan of 1.25 × √2). The center of the half circle is only where the curves meet. `,
         `Slow muons come mostly from overhead: near 3 GeV/c the intensity goes as cosⁿθ with n = ${sig(n3, 3)}, the textbook cos²θ. At 10 GeV/c n = ${sig(n10, 2)}, and at 100 GeV/c n = ${sig(n100, 1)}: those muons come almost as often from 60° as from overhead. `,
-        'A muon from a slanting direction has crossed more air, and in that air the slow ones decay or stop while the fast ones do not. ',
-        'Over every muon above 1 GeV/c, the mix is close to cos²θ. Dashed: where the fit is used outside the range it was made for (p cosθ below 1 GeV/c).'),
+        'A muon from a slanting direction has crossed more air, and in that air the slow ones decay or stop while the fast ones do not. Over every muon above 1 GeV/c, the mix is close to cos²θ.'),
+      h('p', { class: 'note' },
+        `Limits of the curves: they end at ${DOME_LIMIT_DEG}°, and the band from there to the 90° horizon is not drawn. Reyna’s fit is stated for momenta from 1 GeV/c up to 2000/cosθ GeV/c; the surface data behind it are at 0°, 30°, 60°, 75°, 80° and 89° only (his table 1), so the angles between are interpolated by his cos³θ scaling, and the data are sparse at steep angles. The all-muons curve sums to 10⁶ GeV/c, above his limit; the share of the straight-up intensity above 2000 GeV/c is ${sci(aboveLimit, 2)}.`),
     ],
     data: dataDetails('The numbers behind this chart', sampleTable(
-      'Intensity relative to straight up, by angle from vertical',
+      'Incident intensity relative to straight up, by angle from vertical',
       'Angle (degrees)',
       series.map((s) => s.name),
       [0, 15, 30, 45, 60, 75, 85].map((t) => [t, ...series.map((s) => at(s.points, t).toFixed(3))]),
@@ -278,7 +314,7 @@ function altitudeFigure(): void {
   const fig = figure({
     id: 'fig-altitude',
     title: 'Higher up, more muons',
-    alt: `Chart of the muon intensity relative to sea level against altitude from 0 to 3000 meters, for 3, 10 and 100 GeV/c muons and for all muons above 1 GeV/c. Slow muons gain most: at 1539 meters the factor is ${sig(altitudeFactorAllAt(1539), 3)} for all muons above 1 GeV/c, and ${sig(Math.exp(1539 / (4900 + 750 * 100)), 3)} for 100 GeV/c. Dashed parts are outside the range the formula was stated for.`,
+    alt: `Chart of the muon intensity relative to sea level against altitude from 0 to 3000 meters, for 3, 10 and 100 GeV/c muons and for all muons above 1 GeV/c, all of them straight up. Slow muons gain most: at 1539 meters the factor is ${sig(altitudeFactorAllAt(1539), 3)} for all muons above 1 GeV/c, and ${sig(Math.exp(1539 / (4900 + 750 * 100)), 3)} for 100 GeV/c. Dashed parts are outside the range the formula was stated for: Hebbeker and Timmermans give it for the vertical flux of muons above about 10 GeV/c and below about 1000 meters.`,
     canvases: [c],
     legend: legend([
       { name: '3 GeV/c', color: RAMP[0] },
@@ -289,7 +325,7 @@ function altitudeFigure(): void {
     caption: [
       h('p', null,
         'The intensity relative to sea level, e', h('sup', null, 'h/L'), ', with L = 4900 m + 750 m × p/GeV (Hebbeker and Timmermans, hep-ph/0102042). Less air overhead means more muons, and more so for slow ones. ',
-        'They state the law for p above 10 GeV/c and heights below 1000 m; dashed lines and the shaded band are where the game uses it beyond that, which is most of what a telescope counts. ',
+        'They give the law for the vertical flux of muons above about 10 GeV/c and below about 1000 m. The game applies it at every zenith angle; dashed lines and the shaded band are where these curves go beyond that range, which is most of what a telescope counts. All the curves here are straight up, including the one for all muons above 1 GeV/c. ',
         `The game also uses it for the weather: a pressure rise of 10 hPa at the observatory (1539 m) is treated as going down ${sig(shiftTenHpa, 3)} m, with the 8400 m scale height of the atmosphere.`),
     ],
     data: dataDetails('The numbers behind this chart', sampleTable(
@@ -330,12 +366,22 @@ function altitudeFigure(): void {
 /* 5. The observatory                                                                           */
 /* ------------------------------------------------------------------------------------------ */
 
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const longDate = (iso: string): string => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]!} ${d.getUTCFullYear()}`;
+};
+
+type TableDay = ObservatoryDay | { date: string; missing: true };
 
 function observatoryFigures(days: readonly ObservatoryDay[]): void {
   const meta = observatoryMeta();
   const first = Date.parse(`${meta.first}T00:00:00Z`);
   const lastDay = days[days.length - 1]!.day;
+  const gaps = missingDates(days);
+  const gapDays = gaps.map((g) => Math.round((Date.parse(`${g}T00:00:00Z`) - first) / 86_400_000));
   const monthStarts: { value: number; label: string }[] = [];
   for (let m = 5; m <= 10; m++) {
     const value = Math.round((Date.UTC(2026, m, 1) - first) / 86_400_000);
@@ -354,11 +400,25 @@ function observatoryFigures(days: readonly ObservatoryDay[]): void {
   const pressureCanvas = canvas();
   const fitted = fitObservatory(days);
   const dayLabel = (d: ObservatoryDay): string => (d.used ? '' : d.settling ? ' (settling week, not in the fit)' : ' (low coverage, not in the fit)');
+  const over = days.filter((d) => d.coverage > 1);
+  const maxCoverage = Math.max(...days.map((d) => d.coverage));
+  const gapNote = gaps.length
+    ? `${gaps.map(longDate).join(' and ')} ${gaps.length > 1 ? 'have' : 'has'} no record in either series: the lines are broken there. The game’s weather replay indexes the records, so it steps over the gap too.`
+    : '';
+  const gapRules = gaps.map((g, i) => ({ type: 'rule' as const, axis: 'x' as const, value: gapDays[i]!, label: `no record: ${longDate(g).slice(0, -5)}`, side: 'right' as const, at: 'top' as const }));
+
+  // the table: every record, with the missing dates in their places
+  const tableRows: TableDay[] = [...days];
+  for (const g of gaps) {
+    const at = tableRows.findIndex((d) => d.date > g);
+    tableRows.splice(at < 0 ? tableRows.length : at, 0, { date: g, missing: true });
+  }
+  const real = (d: TableDay): d is ObservatoryDay => !('missing' in d);
 
   const recordFig = figure({
     id: 'fig-record',
     title: 'Daily overflow rate and station pressure, 20 May to 26 November 2026',
-    alt: `Two stacked charts of the same ${days.length} days. Top: the daily rate of the observatory's overflow channel, about 0.07 counts per second, wandering by a few percent. Bottom: the daily mean station pressure, between ${sig(Math.min(...days.map((d) => d.pressureHpa)), 4)} and ${sig(Math.max(...days.map((d) => d.pressureHpa)), 4)} hectopascals. The rate tends to be low when the pressure is high.`,
+    alt: `Two stacked charts of the same ${days.length} daily records over ${days.length + gaps.length} UTC dates; ${gaps.map(longDate).join(' and ')} has no record, and the lines are broken there. Top: the daily rate of the observatory's overflow channel, about 0.07 counts per second, wandering by a few percent. Bottom: the daily mean station pressure, between ${sig(Math.min(...days.map((d) => d.pressureHpa)), 4)} and ${sig(Math.max(...days.map((d) => d.pressureHpa)), 4)} hectopascals. The rate tends to be low when the pressure is high.`,
     canvases: [rateCanvas, pressureCanvas],
     legend: legend([
       { name: 'overflow rate (counts per second, 1σ bars)', color: ACCENT, marker: 'dot' },
@@ -367,20 +427,21 @@ function observatoryFigures(days: readonly ObservatoryDay[]): void {
     ]),
     caption: [
       h('p', null,
-        `${days.length} days of daily aggregates from the ${CREDIT} (${meta.altitudeM} m above sea level, northern Nevada). Hollow rings mark ${days.length - used.length} days left out of the fit: the first week after a counter reset, and days where the counter ran for under 90 % of the day. `,
+        `${days.length} daily records, over ${days.length + gaps.length} UTC dates, from the ${CREDIT} (${meta.altitudeM} m above sea level, northern Nevada). ${gapNote} `,
+        `Hollow rings mark ${days.length - used.length} days left out of the fit: the settling flag (20 to 29 May inclusive, which includes days before the 22 May accumulator reset), and days where the counter’s accumulation time was under 90 % of the UTC day. `,
         'Two charts, one time axis: the rate dips when the pressure is high.'),
     ],
-    data: dataDetails('All the days, as a table', dataTable(
-      'Daily mean station pressure and overflow rate',
+    data: dataDetails('All the records, as a table', dataTable(
+      `Daily mean station pressure and overflow rate. Accumulation is the counter's accumulation time per UTC day as a share of the day, not a calibrated live fraction: ${over.length} of the ${days.length} values exceed 1, up to ${maxCoverage}.`,
       [
-        { header: 'Date (UTC)', cell: (d: ObservatoryDay) => d.date },
-        { header: 'Pressure (hPa)', numeric: true, cell: (d) => d.pressureHpa.toFixed(2) },
-        { header: 'Rate (counts/s)', numeric: true, cell: (d) => d.rateCps.toFixed(5) },
-        { header: '1σ (counts/s)', numeric: true, cell: (d) => d.errCps.toFixed(5) },
-        { header: 'Day covered', numeric: true, cell: (d) => `${(d.coverage * 100).toFixed(0)} %` },
-        { header: 'In the fit', cell: (d) => (d.used ? 'yes' : d.settling ? 'no, settling week' : 'no, low coverage') },
+        { header: 'Date (UTC)', cell: (d: TableDay) => d.date },
+        { header: 'Pressure (hPa)', numeric: true, cell: (d) => (real(d) ? d.pressureHpa.toFixed(2) : '—') },
+        { header: 'Rate (counts/s)', numeric: true, cell: (d) => (real(d) ? d.rateCps.toFixed(5) : '—') },
+        { header: '1σ (counts/s)', numeric: true, cell: (d) => (real(d) ? d.errCps.toFixed(5) : '—') },
+        { header: 'Accumulation (share of the UTC day)', numeric: true, cell: (d) => (real(d) ? `${(d.coverage * 100).toFixed(1)} %` : '—') },
+        { header: 'In the fit', cell: (d) => (!real(d) ? 'no record' : d.used ? 'yes' : d.settling ? 'no, settling flag' : 'no, accumulation under 90 %') },
       ],
-      days,
+      tableRows,
     )),
   });
   mount('record-fig').replaceChildren(recordFig);
@@ -391,7 +452,8 @@ function observatoryFigures(days: readonly ObservatoryDay[]): void {
     y: { min: yLo, max: yHi, title: 'Rate (counts/s)', format: (v) => v.toFixed(3) },
     hideXLabels: true,
     series: [
-      { type: 'line', name: 'rate (counts/s)', color: withAlpha(ACCENT, 0.7), width: 1.25, points: days.map((d) => [d.day, d.rateCps] as XY) },
+      ...gapRules,
+      { type: 'line', name: 'rate (counts/s)', color: withAlpha(ACCENT, 0.7), width: 1.25, breakGap: 1.5, points: days.map((d) => [d.day, d.rateCps] as XY) },
       {
         type: 'points', name: 'in the fit', color: ACCENT, radius: 2.5,
         points: days.filter((d) => d.used).map((d) => [d.day, d.rateCps] as XY),
@@ -408,7 +470,10 @@ function observatoryFigures(days: readonly ObservatoryDay[]): void {
   new Chart(pressureCanvas, {
     x: xAxis,
     y: { min: pLo, max: pHi, title: 'Pressure (hPa)', format: (v) => String(v) },
-    series: [{ type: 'line', name: 'pressure (hPa)', color: RAMP[2], width: 2, points: days.map((d) => [d.day, d.pressureHpa] as XY) }],
+    series: [
+      ...gapRules,
+      { type: 'line', name: 'pressure (hPa)', color: RAMP[2], width: 2, breakGap: 1.5, points: days.map((d) => [d.day, d.pressureHpa] as XY) },
+    ],
     aspect: 4.2,
     minHeight: 190,
     hover: 'x',
@@ -420,37 +485,51 @@ function observatoryFigures(days: readonly ObservatoryDay[]): void {
   const f = fitted.fit;
   const xMin = pLo;
   const xMax = pHi;
-  const bandPoints = [xMin, xMax].map((x) => {
+  const meanP = fitted.meanPressureHpa;
+  const anchor = lineAt(f, meanP).y;
+  // the orange band is the formal 1σ error of the fitted line (counting errors only, not scaled), sampled across the pressure range
+  const grid = linSpace(xMin, xMax, 41);
+  const bandPoints = grid.map((x) => {
     const { y, error } = lineAt(f, x);
     return [x, y - error, y + error] as const;
   });
-  const anchor = lineAt(f, fitted.meanPressureHpa).y;
-  // the band between the two muon-only estimates: the game's model and the observatory's simulation
+  // the ivory band lies between two muon-only estimates, drawn through the common anchor at the mean pressure
   const gameModel = skyBarometricCoefficient();
   const simulation = OBSERVATORY_MUON_SIMULATION.coefficient;
-  const wedge = [xMin, xMax].map((x) => {
-    const dx = x - fitted.meanPressureHpa;
-    const a = anchor * (1 + (gameModel / 100) * dx);
-    const b = anchor * (1 + (simulation / 100) * dx);
+  const slopeLine = (coefficient: number, x: number): number => anchor * (1 + (coefficient / 100) * (x - meanP));
+  const wedge = [xMin, meanP, xMax].map((x) => {
+    const a = slopeLine(gameModel, x);
+    const b = slopeLine(simulation, x);
     return [x, Math.min(a, b), Math.max(a, b)] as const;
   });
   const scatterCanvas = canvas();
+  const tablePressures = [835, 840, 845, meanP, 855, 860];
   const scatterFig = figure({
     id: 'fig-scatter',
     title: 'Rate against pressure, with the weighted fit',
-    alt: `Scatter of the daily overflow rate against the daily station pressure for ${days.length} days, with a straight line fitted to ${fitted.days} of them. The line slopes down by ${minus(fitted.coefficient, 3)} percent per hectopascal, steeper than both muon-only estimates, ${gameModel.toFixed(3)} for the game's model and ${simulation} for the observatory's own simulation, in percent per hectopascal.`,
+    alt: `Scatter of the daily overflow rate against the daily station pressure for ${days.length} days, with a straight line fitted to ${fitted.days} of them. The line slopes down by ${minus(fitted.coefficient, 3)} percent per hectopascal and passes through ${anchor.toFixed(5)} counts per second at the mean pressure of ${meanP.toFixed(1)} hectopascals, where its formal one-sigma error is ${lineAt(f, meanP).error.toFixed(5)}. A grey band lies between two muon-only estimates, ${gameModel.toFixed(3)} percent per hectopascal for the game's model and ${simulation} for the observatory's own simulation, drawn through the same point; they are different observables. The fitted line is steeper than both.`,
     canvases: [scatterCanvas],
     legend: legend([
       { name: 'days in the fit (1σ bars)', color: RAMP[1], marker: 'dot' },
       { name: 'days left out', color: RAMP[1], marker: 'ring' },
-      { name: 'weighted fit, ±1σ', color: ACCENT },
-      { name: `between two muon-only estimates: the game’s model ${minus(gameModel, 3)} and the observatory’s simulation ${minus(simulation, 3)} % per hPa`, color: REFERENCE, marker: 'area' },
+      { name: 'weighted fit, ±1σ formal (counting errors only)', color: ACCENT },
+      { name: `between two muon-only estimates (different observables): the game’s model ${minus(gameModel, 3)} and the observatory’s simulation ${minus(simulation, 3)} % per hPa`, color: REFERENCE, marker: 'area' },
     ]),
     caption: [
       h('p', null,
-        'Each dot is a day. The orange line is the weighted least-squares fit (weights 1/σ² from counting statistics) and the shaded orange band is its 1σ error. ',
-        'The ivory band lies between two muon-only estimates, drawn through the same rate at the mean pressure: the game’s model, which reads a pressure change as a change of altitude (an assumed scale height of 8400 m) and applies the altitude law, and the observatory’s own muon-only simulation. Both are estimates, not measurements.'),
+        'Each dot is a day. The orange line is the weighted least-squares fit (weights 1/σ² from counting statistics) and the shaded orange band is its formal 1σ error, from the counting errors alone and not scaled by √(χ²/dof); it is narrowest at the mean pressure, where the line is best known. ',
+        'The ivory band lies between two muon-only estimates, drawn through the same rate at the mean pressure, where the three lines meet: the game’s model of the incident muon intensity, which reads a pressure change as a change of altitude (an assumed scale height of 8400 m) and applies the altitude law, and the observatory’s own simulation of its shielded crystal’s rate. Both are estimates, not measurements.'),
     ],
+    data: dataDetails('The plotted lines, as a table', dataTable(
+      'The fitted line with its formal 1σ error, and the two muon-only estimates drawn through the common point, in counts per second',
+      [
+        { header: 'Pressure (hPa)', cell: (x: number) => (x === meanP ? `${x.toFixed(1)} (mean)` : x.toFixed(1)) },
+        { header: 'Fitted line ± formal 1σ', numeric: true, cell: (x) => `${lineAt(f, x).y.toFixed(5)} ± ${lineAt(f, x).error.toFixed(5)}` },
+        { header: `Game’s model (${minus(gameModel, 3)} %/hPa)`, numeric: true, cell: (x) => slopeLine(gameModel, x).toFixed(5) },
+        { header: `Observatory’s simulation (${minus(simulation, 3)} %/hPa)`, numeric: true, cell: (x) => slopeLine(simulation, x).toFixed(5) },
+      ],
+      tablePressures,
+    )),
   });
   mount('scatter-fig').replaceChildren(scatterFig);
   new Chart(scatterCanvas, {
@@ -485,33 +564,38 @@ function observatoryFigures(days: readonly ObservatoryDay[]): void {
 }
 
 function fitReport(): void {
-  const f = fitObservatory();
+  const days = observatoryDays();
+  const f = fitObservatory(days);
+  const repro = fitObservatory(days, CASCADE_EXCLUDED);
   const [pLow, pHigh] = f.pressureRangeHpa;
   const model = skyBarometricCoefficient(observatoryMeta().altitudeM);
+  const sim = OBSERVATORY_MUON_SIMULATION;
   const anomalies = pressureAnomalies();
   const sd = Math.sqrt(anomalies.reduce((s, a) => s + a * a, 0) / anomalies.length);
+  const settling = days.filter((d) => d.settling);
   const tiles = h('dl', { class: 'stats' },
-    stat('Slope of the rate against pressure', `${minus(f.coefficient, 3)} %/hPa`, `± ${sig(f.errorScaled, 2)} (formal ± ${sig(f.errorFormal, 2)}, scaled by √(χ²/dof) = ${sig(Math.sqrt(f.chi2PerDof), 3)})`),
-    stat('The observatory’s published fit', `${minus(PUBLISHED_FIT.coefficient, 3)} %/hPa`, `± ${PUBLISHED_FIT.error}, ${PUBLISHED_FIT.days} days; earlier documented value ${minus(PUBLISHED_FIT.documented, 2)}`),
-    stat('Muon-only estimates', `${minus(model, 3)} and ${minus(OBSERVATORY_MUON_SIMULATION.coefficient, 3)} %/hPa`, `the game’s model (the altitude law, with an assumed scale height of ${MODEL_SCALE_HEIGHT_M} m) and the observatory’s own muon-only simulation (± ${OBSERVATORY_MUON_SIMULATION.error}, in the Cascade notes)`),
-    stat('Days in the fit', `${f.days} of ${observatoryDays().length}`, `pressure ${sig(pLow, 4)} to ${sig(pHigh, 4)} hPa; χ²/dof ${sig(f.chi2PerDof, 3)}; weighted r = ${signed(f.fit.correlation, 2).replace('+', '')}`),
+    stat('Slope of the rate against pressure (this page)', `${minus(f.coefficient, 3)} %/hPa`, `± ${sig(f.errorScaled, 2)}: the counting error (formal ± ${sig(f.errorFormal, 2)}) times √(χ²/dof) = ${sig(Math.sqrt(f.chi2PerDof), 3)}; ${f.days} days; both errors treat the days as independent`),
+    stat('The observatory’s published fit', `${minus(PUBLISHED_FIT.coefficient, 3)} %/hPa`, `± ${PUBLISHED_FIT.error}, ${PUBLISHED_FIT.days} days; leaving five days out of this page’s selection gives ${minus(repro.coefficient, 4)} ± ${sig(repro.errorScaled, 3)} on ${repro.days} days`),
+    stat('Muon-only estimates (different observables)', `${minus(model, 3)} and ${minus(sim.coefficient, 3)} %/hPa`, `the game’s model of the incident muon intensity above 1 GeV/c (the altitude law, scale height ${MODEL_SCALE_HEIGHT_M} m assumed) and the observatory’s simulation of its shielded crystal’s rate (± ${sim.error}, its Monte Carlo error)`),
+    stat('Days in the fit', `${f.days} of ${days.length}`, `pressure ${sig(pLow, 4)} to ${sig(pHigh, 4)} hPa; χ²/dof ${sig(f.chi2PerDof, 3)}; weighted r = ${signed(f.fit.correlation, 2).replace('+', '')}`),
   );
   mount('fit-stats').replaceChildren(tiles);
 
-  const diff = f.coefficient - PUBLISHED_FIT.coefficient;
   const text = h('div', null,
     h('p', null,
-      h('strong', null, `Ours: ${minus(f.coefficient, 3)} ± ${sig(f.errorScaled, 2)} % per hPa.`),
-      ` The observatory's published fit of the same data is ${minus(PUBLISHED_FIT.coefficient, 3)} ± ${PUBLISHED_FIT.error}. They differ by ${signed(diff, 3)} % per hPa, about ${sig(Math.abs(diff) / PUBLISHED_FIT.error, 1)} of its error: the same method on nearly the same days gives the same answer. `,
-      `We use ${f.days} days where the published fit uses ${PUBLISHED_FIT.days}: it also requires 1200 pressure samples in the day, and the file the game ships has no sample counts, so this selection is the settling flag and a daily coverage of at least 90 %. `,
-      `The earlier documented value of ${minus(PUBLISHED_FIT.documented, 2)} is ${sig(Math.abs(f.sigmaFromDocumented), 2)} of our errors shallower than the fit.`),
+      h('strong', null, `Ours: ${minus(f.coefficient, 3)} ± ${sig(f.errorScaled, 2)} % per hPa, a reproduction of the observatory’s fit with a different selection.`),
+      ` The published fit of the same data is ${minus(PUBLISHED_FIT.coefficient, 3)} ± ${PUBLISHED_FIT.error} on ${PUBLISHED_FIT.days} days; the two differ by ${signed(f.differenceFromPublished, 3)} % per hPa. `,
+      `Selection here: the days after the settling flag (it marks ${longDate(settling[0]!.date).slice(0, -5)} to ${longDate(settling[settling.length - 1]!.date).slice(0, -5)} inclusive, which includes days before the 22 May accumulator reset) with an accumulation time of at least 90 % of the UTC day: ${f.days} days. `,
+      `The published fit also requires 1200 pressure samples in the day, and the file the game ships has no sample counts. The snapshot published with the Cascade build gives five of these days with fewer (${CASCADE_EXCLUDED.map(longDate).map((d) => d.slice(0, -5)).join(', ')}: 685, 1009, 1079, 1198 and 1066 samples); leaving them out gives ${minus(repro.coefficient, 4)} ± ${sig(repro.errorScaled, 3)} on ${repro.days} days, the published value. `,
+      `One difference of method: this page takes the fitted rate at the mean pressure, in the denominator of the percentage, as fixed, where the published fit propagates its uncertainty and covariance and floors its error multiplier at one. The formal errors agree to the digits given (${sig(repro.errorFormal, 3)} here, ${PUBLISHED_FIT.errorFormal} published).`),
     h('p', null,
-      `The scatter about the line is a little larger than counting statistics alone give (χ²/dof = ${sig(f.chi2PerDof, 3)}), so something else also moves the rate; the observatory's notes name atmospheric temperature and the solar cycle, and a record of 190 days cannot separate them from pressure.`),
+      `There are two kinds of error here. ± ${sig(f.errorFormal, 2)} is the counting error alone (Poisson, weights 1/σ²). ± ${sig(f.errorScaled, 2)} is that times √(χ²/dof) = ${sig(Math.sqrt(f.chi2PerDof), 3)}, because the days scatter about the line more than counting statistics say. Both treat the days as independent. They are not: the standardized residuals of one day and the next correlate by ${signed(f.residualLagOne, 2)} (over ${f.residualPairs} pairs of consecutive days), and a positive correlation between neighbors generally makes the true error larger than one that assumes independence. `,
+      `The observatory's notes name atmospheric temperature and the solar cycle as other things that move the rate, and a record of 190 days cannot separate them from pressure. The earlier documented value of ${minus(PUBLISHED_FIT.documented, 2)} differs from this slope by ${signed(f.differenceFromDocumented, 2)} % per hPa.`),
     h('div', { class: 'callout' },
       h('p', null, h('strong', null, 'This is not a muon barometric coefficient.')),
       h('p', null,
-        `The observatory's counter is a 1 cm\u00b3 CsI(Tl) crystal in a lead castle, and its overflow channel counts any deposit above about 2.78 MeV. That is not a muon count: it takes muons and other particles alike, and the observatory's own notes suggest a substantial part is not muons. `,
-        `The slope above, ${minus(f.coefficient, 2)} % per hPa, is steeper than both muon-only estimates: the game's model (${minus(model, 3)}) and the observatory's own simulation (${minus(OBSERVATORY_MUON_SIMULATION.coefficient, 3)} ± ${OBSERVATORY_MUON_SIMULATION.error}); it lies ${sig(Math.abs(f.sigmaFromSimulation), 2)} times the combined error beyond the steeper of the two. That is consistent with an overflow channel that also counts deposits that are not muons. It is not a measurement of the muon coefficient.`),
+        `The observatory's counter is documented by the observatory as a 1 cm³ CsI(Tl) crystal in a lead castle, and its overflow channel counts any deposit above about 2.78 MeV. That is not a muon count: it takes muons and other particles alike, and the observatory's own notes suggest a substantial part is not muons. `,
+        `The slope above, ${minus(f.coefficient, 2)} % per hPa, is steeper than both muon-only estimates, which are different observables: the game's ${minus(model, 3)} (the incident muon intensity above 1 GeV/c from the whole sky) and the observatory's ${minus(sim.coefficient, 3)} ± ${sim.error} (the rate of its shielded crystal; the ± is its Monte Carlo error). The slopes differ by ${signed(f.coefficient - model, 2)} and ${signed(f.coefficient - sim.coefficient, 2)} % per hPa, and no significance is attached to those differences. That is consistent with an overflow channel that also counts deposits that are not muons. It is not a measurement of the muon coefficient.`),
       h('p', null,
         h('strong', null, 'What the game uses: '),
         `only the pressure column of this record, as its weather, replayed as anomalies about the mean (one standard deviation ${sig(sd, 2)} hPa). It does not use the counts. In the game's model the muon rate at this altitude changes by ${minus(model, 2)} % per hPa, ${sig(model / f.coefficient, 2)} times what this counter shows.`),

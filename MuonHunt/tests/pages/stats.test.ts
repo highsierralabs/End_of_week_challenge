@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { niceTicks, formatLog, formatNumber, withAlpha } from '../../src/pages/charts';
 import { millions, minus, percentDifference, sci, sig, signed, superscript, withError } from '../../src/pages/format';
-import { MIN_COVERAGE, PUBLISHED_FIT, fitObservatory, observatoryDays } from '../../src/pages/observatory';
-import { lineAt, median, weightedLineFit, wilson } from '../../src/pages/stats';
+import { CASCADE_EXCLUDED, MIN_COVERAGE, PUBLISHED_FIT, fitObservatory, missingDates, observatoryDays } from '../../src/pages/observatory';
+import { lineAt, median, upperBoundNoEvents, weightedLineFit, wilson } from '../../src/pages/stats';
 
 describe('weightedLineFit', () => {
   it('recovers an exact line and its textbook error', () => {
@@ -87,18 +87,63 @@ describe('the observatory fit', () => {
     expect(fit.errorScaled).toBeCloseTo(0.027749 * Math.sqrt(1.26018), 5);
   });
 
-  it("lands near the observatory's published -0.363 +- 0.032, and steeper than its muon-only simulation", () => {
+  it("is a reproduction of the observatory's published -0.363 +- 0.032, and differs from the documented -0.25", () => {
     console.log(`observatory fit: ${fit.coefficient.toFixed(4)} +- ${fit.errorScaled.toFixed(4)} %/hPa from ${fit.days} days (published ${PUBLISHED_FIT.coefficient} +- ${PUBLISHED_FIT.error}, ${PUBLISHED_FIT.days} days)`);
     expect(Math.abs(fit.coefficient - PUBLISHED_FIT.coefficient)).toBeLessThan(0.5 * PUBLISHED_FIT.error);
     expect(fit.errorScaled).toBeGreaterThan(0.02);
     expect(fit.errorScaled).toBeLessThan(0.045);
-    // steeper than the earlier documented -0.25 by about 3.5 of our errors, and than the observatory's
-    // muon-only simulation (-0.188 +- 0.006) by more than 5 of the combined error
-    expect(fit.sigmaFromDocumented).toBeLessThan(-3);
-    expect(fit.sigmaFromSimulation).toBeLessThan(-5);
-    expect(fit.sigmaFromSimulation).toBeCloseTo((fit.coefficient + 0.188) / Math.hypot(fit.errorScaled, 0.006), 12);
+    expect(fit.differenceFromPublished).toBeCloseTo(fit.coefficient - PUBLISHED_FIT.coefficient, 12);
+    expect(fit.differenceFromDocumented).toBeCloseTo(fit.coefficient + 0.25, 12);
     expect(fit.pressureRangeHpa[0]).toBeGreaterThan(830);
     expect(fit.pressureRangeHpa[1]).toBeLessThan(860);
+    // no significance is attached to a difference of slopes: the fit no longer carries one
+    expect('sigmaFromSimulation' in fit).toBe(false);
+    expect('sigmaFromDocumented' in fit).toBe(false);
+  });
+
+  it('reproduces the published fit exactly when the five days with under 1200 pressure samples are left out', () => {
+    const repro = fitObservatory(days, CASCADE_EXCLUDED);
+    expect(CASCADE_EXCLUDED).toEqual(['2026-07-31', '2026-08-27', '2026-08-28', '2026-08-29', '2026-08-31']);
+    expect(repro.days).toBe(PUBLISHED_FIT.days);
+    // -0.3634 +- 0.0315 (scaled), formal 0.0279, chi2/dof 1.274: the numbers in the snapshot published with Cascade
+    expect(repro.coefficient).toBeCloseTo(-0.3634, 4);
+    expect(repro.errorScaled).toBeCloseTo(0.0315, 4);
+    expect(repro.errorFormal).toBeCloseTo(PUBLISHED_FIT.errorFormal, 4);
+    expect(repro.chi2PerDof).toBeCloseTo(1.274, 3);
+  });
+
+  it('finds the neighboring days correlated, so the quoted error (which assumes independence) is a lower estimate', () => {
+    // about +0.36 over 177 pairs of consecutive calendar days
+    expect(fit.residualPairs).toBe(177);
+    expect(fit.residualLagOne).toBeGreaterThan(0.3);
+    expect(fit.residualLagOne).toBeLessThan(0.4);
+  });
+
+  it('finds the one missing date, and the accumulation values above 1', () => {
+    expect(missingDates(days)).toEqual(['2026-08-24']);
+    const over = days.filter((d) => d.coverage > 1);
+    expect(over).toHaveLength(79);
+    expect(Math.max(...days.map((d) => d.coverage))).toBeCloseTo(1.003, 6);
+    // the settling flag covers 20 to 29 May inclusive
+    const settling = days.filter((d) => d.settling).map((d) => d.date);
+    expect(settling[0]).toBe('2026-05-20');
+    expect(settling[settling.length - 1]).toBe('2026-05-29');
+    expect(settling).toHaveLength(10);
+  });
+});
+
+describe('guards and exact bounds', () => {
+  it('refuses a line through points that share one x, and points without a positive error', () => {
+    expect(() => weightedLineFit([0, 1, 2].map((y) => ({ x: 5, y, sigma: 1 })))).toThrow(/no spread/);
+    expect(() => weightedLineFit([0, 1, 2].map((x) => ({ x, y: x, sigma: 0 })))).toThrow();
+    expect(() => weightedLineFit([0, 1, 2].map((x) => ({ x, y: NaN, sigma: 1 })))).toThrow();
+  });
+
+  it('gives the exact one-sided bound for no events: 4.87 % for 0 of 60', () => {
+    expect(upperBoundNoEvents(60)).toBeCloseTo(0.0487, 4);
+    expect(upperBoundNoEvents(60)).toBeCloseTo(1 - 0.05 ** (1 / 60), 12);
+    expect(upperBoundNoEvents(60)).toBeLessThan(wilson(0, 60).high); // the Wilson interval is two-sided and wider
+    expect(upperBoundNoEvents(0)).toBe(1);
   });
 });
 
