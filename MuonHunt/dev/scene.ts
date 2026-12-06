@@ -244,6 +244,8 @@ const insets = params.get('insets')?.split(',').map(Number);
 if (insets) scene.setInsets({ left: insets[0] ?? 0, right: insets[1] ?? 0, top: insets[2] ?? 0, bottom: insets[3] ?? 0 });
 if (params.get('mode') === 'title') scene.setMode('title');
 load(siteKey);
+// what the app does after its first frame: get every site ready in the background
+scene.prepare(Object.values(sites));
 for (const pad of params.get('det')?.split(',') ?? []) place(pad);
 if (params.has('select')) selected = params.get('select') || null;
 exposing = params.has('exposing');

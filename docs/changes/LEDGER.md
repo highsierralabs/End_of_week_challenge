@@ -465,3 +465,4 @@
 | EOWC-FIX-20261205-275 | Muon Hunt scene shader compile: programs compiled together, noise from a texture, two-pass sand bake, one shared stone program, background site preparation; steady frame cost unchanged (3.6 ms at 1080p). |
 | EOWC-CHG-20261205-276 | Muon Hunt chapter 2, tuned by simulation: the sealed door (a dense target, opposite sign), how many rooms (choose, two telescopes pull a patch into three) and thick rock with a patient count; analyst solvability on four seeds each (160 tests). |
 | EOWC-CHG-20261205-277 | Muon Hunt: challenge a friend (hidden rooms in a link, solved by someone else, nothing saved), two-chapter campaign list, and 12 fixes from the second Codex review (boundary claims, lab edit races, stale saves across tabs, accounting after engine swap, stale 3D picture, tour start) with regression tests (922 tests in all). |
+| EOWC-FIX-20261205-278 | Muon Hunt scene dev page follows the scene API changes. |
