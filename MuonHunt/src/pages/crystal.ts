@@ -1,6 +1,6 @@
 // What would muons alone give the observatory's crystal? (plan T08, Sky page)
 //
-// A seeded Monte Carlo of the game's own sky through a 1 cm cube of CsI: directions are drawn from
+// A seeded Monte Carlo of the game's own sky through a 14 mm cube of CsI: directions are drawn from
 // the sea-level angular distribution of the muons above 1 GeV/c, scaled to the observatory's
 // altitude with the altitude law; each track gets a random impact point on a disc around the cube;
 // the chord through the cube comes from the game's ray and box geometry; a track counts if the
@@ -30,14 +30,17 @@ export const STANDARD_ROCK_MIN_IONIZATION = 1.688;
 export const THRESHOLD_MEV = 2.78;
 /** The lead castle: 30 mm walls and a 40 mm lid (the observatory's notes, published with the Cascade build). */
 export const CASTLE_CM = { wall: 3, lid: 4 } as const;
-/** The crystal is a cube of this side, cm: 1 cm^3, the size the observatory's published notes document. */
-export const CRYSTAL_SIDE_CM = 1;
 /**
- * A larger cube, cm (14 mm, 2.744 cm^3), for a sensitivity row only. Secondary sources suggest the
- * manufacturer's crystal may be this big; that could not be confirmed, and the size of the installed
- * crystal is unresolved. It must be confirmed against the observatory's installation record.
+ * The crystal is a cube of this side, cm: 14 mm, 2.744 cm^3. The observatory's operator confirmed the
+ * size: the firmware names its dose-rate table `CsI_14x14x14` (the observatory's firmware record,
+ * RHACO-ANL-20260510-002 section 3.7).
  */
-export const ALTERNATIVE_SIDE_CM = 1.4;
+export const CRYSTAL_SIDE_CM = 1.4;
+/**
+ * The earlier 1 cm cube, cm (1 cm^3): what the observatory's earlier notes and the Cascade build
+ * assumed. Kept only as a plain row so the history is honest; it is not the crystal.
+ */
+export const EARLIER_SIDE_CM = 1;
 /** The observatory's altitude, m (src/data/weather.json). */
 export const OBSERVATORY_ALTITUDE_M = 1539;
 
@@ -135,7 +138,7 @@ export interface CrystalOptions {
   mevPerCm: number;
   thresholdMeV: number;
   orientation: Orientation;
-  /** side of the cube, cm (default: the documented 1 cm) */
+  /** side of the cube, cm (default: the confirmed 14 mm) */
   sideCm?: number;
   /** a table made earlier for the same altitude, to save the work */
   table?: AngularTable;
@@ -234,9 +237,9 @@ export function crystalRate(options: CrystalOptions): CrystalResult {
  * the horizontal plane (a test of the orientations). Other directions are refused: the disc here is
  * horizontal, not across the direction as in `crystalRate`, so they would be measured wrongly.
  */
-export function shadowAreaCm2(orientation: Orientation, direction: Vec3, samples = 40000, seed = 1): number {
+export function shadowAreaCm2(orientation: Orientation, direction: Vec3, samples = 40000, seed = 1, sideCm: number = CRYSTAL_SIDE_CM): number {
   if (Math.abs(Math.abs(direction[1]) - 1) > 1e-9) throw new Error('shadowAreaCm2 takes a vertical direction');
-  const radius = discRadius(CRYSTAL_SIDE_CM);
+  const radius = discRadius(sideCm);
   const rng = createRng(seed);
   const m = frame(orientation);
   const d: Vec3 = direction;
@@ -255,7 +258,7 @@ export function shadowAreaCm2(orientation: Orientation, direction: Vec3, samples
       m[0][1] * w[0] + m[1][1] * w[1] + m[2][1] * w[2],
       m[0][2] * w[0] + m[1][2] * w[1] + m[2][2] * w[2],
     ];
-    if (rayIntervals(origin, dir, boxOf(CRYSTAL_SIDE_CM)).length) hits++;
+    if (rayIntervals(origin, dir, boxOf(sideCm)).length) hits++;
   }
   return (hits / samples) * Math.PI * radius ** 2;
 }
@@ -316,8 +319,8 @@ export interface CrystalVariant {
   result: CrystalResult;
   /** relative to the baseline */
   change: number;
-  /** 'physics': a choice or assumption of the model; 'size': the unresolved size of the crystal */
-  group: 'physics' | 'size';
+  /** 'physics': a choice or assumption of the model; 'history': the earlier 1 cm assumption, not the crystal */
+  group: 'physics' | 'history';
 }
 
 export interface CrystalReport {
@@ -326,7 +329,7 @@ export interface CrystalReport {
   lead: LeadCheck;
   seed: number;
   samples: number;
-  /** the lowest and highest rate among the baseline and the 'physics' variants (the documented 1 cm^3 crystal) */
+  /** the lowest and highest rate among the baseline and the 'physics' variants (the confirmed 14 mm crystal) */
   low: number;
   high: number;
 }
@@ -345,7 +348,7 @@ export function crystalReport(seed = 2026, samples = 120_000): CrystalReport {
     return crystalRate({ ...base, altitudeM, mevPerCm, orientation, sideCm, table });
   };
   const baseline = run(OBSERVATORY_ALTITUDE_M, CSI.mevPerCm, 'face');
-  const make = (id: string, label: string, result: CrystalResult, group: 'physics' | 'size' = 'physics'): CrystalVariant => ({
+  const make = (id: string, label: string, result: CrystalResult, group: 'physics' | 'history' = 'physics'): CrystalVariant => ({
     id, label, result, change: result.ratePerS / baseline.ratePerS - 1, group,
   });
   const variants = [
@@ -355,7 +358,7 @@ export function crystalReport(seed = 2026, samples = 120_000): CrystalReport {
     make('dedx-high', 'energy loss 20 % higher (6.73 MeV/cm)', run(OBSERVATORY_ALTITUDE_M, CSI.mevPerCm * 1.2, 'face')),
     make('sea', 'no altitude factor (sea level)', run(0, CSI.mevPerCm, 'face')),
     make('low', `muons down to ${LOW_MOMENTUM_GEV} GeV/c (the fit extrapolated below 1 GeV/c)`, run(OBSERVATORY_ALTITUDE_M, CSI.mevPerCm, 'face', LOW_MOMENTUM_GEV)),
-    make('cube14', `a ${ALTERNATIVE_SIDE_CM * 10} mm cube, ${sigText(ALTERNATIVE_SIDE_CM ** 3)} cm\u00b3 (the crystal's size is unresolved)`, run(OBSERVATORY_ALTITUDE_M, CSI.mevPerCm, 'face', MIN_MOMENTUM_GEV, ALTERNATIVE_SIDE_CM), 'size'),
+    make('cube1', `the earlier ${EARLIER_SIDE_CM} cm cube, ${sigText(EARLIER_SIDE_CM ** 3)} cm\u00b3: what the observatory's earlier notes and the Cascade build assumed`, run(OBSERVATORY_ALTITUDE_M, CSI.mevPerCm, 'face', MIN_MOMENTUM_GEV, EARLIER_SIDE_CM), 'history'),
   ];
   const rates = [baseline.ratePerS, ...variants.filter((v) => v.group === 'physics').map((v) => v.result.ratePerS)];
   return { baseline, variants, lead: leadCheck(), seed, samples, low: Math.min(...rates), high: Math.max(...rates) };

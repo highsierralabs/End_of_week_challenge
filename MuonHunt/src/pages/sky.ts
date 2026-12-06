@@ -594,7 +594,7 @@ function fitReport(): void {
     h('div', { class: 'callout' },
       h('p', null, h('strong', null, 'This is not a muon barometric coefficient.')),
       h('p', null,
-        `The observatory's counter is documented by the observatory as a 1 cm³ CsI(Tl) crystal in a lead castle, and its overflow channel counts any deposit above about 2.78 MeV. That is not a muon count: it takes muons and other particles alike, and the observatory's own notes suggest a substantial part is not muons. `,
+        `The observatory's counter is a 14 mm cube (2.744 cm³) of CsI(Tl) in a lead castle, a size the observatory's operator confirmed, and its overflow channel counts any deposit above about 2.78 MeV. That is not a muon count: it takes muons and other particles alike, and the observatory's own notes suggest a substantial part is not muons. `,
         `The slope above, ${minus(f.coefficient, 2)} % per hPa, is steeper than both muon-only estimates, which are different observables: the game's ${minus(model, 3)} (the incident muon intensity above 1 GeV/c from the whole sky) and the observatory's ${minus(sim.coefficient, 3)} ± ${sim.error} (the rate of its shielded crystal; the ± is its Monte Carlo error). The slopes differ by ${signed(f.coefficient - model, 2)} and ${signed(f.coefficient - sim.coefficient, 2)} % per hPa, and no significance is attached to those differences. That is consistent with an overflow channel that also counts deposits that are not muons. It is not a measurement of the muon coefficient.`),
       h('p', null,
         h('strong', null, 'What the game uses: '),

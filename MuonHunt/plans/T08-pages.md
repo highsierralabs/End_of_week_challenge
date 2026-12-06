@@ -137,6 +137,30 @@ Both pages load without errors from the production build; tests for any new math
   (the deviance is a score, not a calibrated sigma), plan T01 line 39 ("fixed in advance"), and the weather
   replay in `src/physics/weather.ts`, which steps over the 24 August gap.
 
+- 2026-12-06 Correction (orchestrator; crystal size confirmed): the observatory's operator confirmed that the
+  crystal is a 14 mm cube (2.744 cm^3), not 1 cm^3: the firmware names its dose-rate table `CsI_14x14x14`
+  (section 3.7 of the observatory's firmware record, RHACO-ANL-20260510-002). Every Progress line above that
+  says the crystal is 1 cm^3, documented as 1 cm^3, or unresolved, and treats a 14 mm cube as a sensitivity
+  row, is superseded by this entry; they are kept as the record of what was believed then. Changed:
+  `CRYSTAL_SIDE_CM` is 1.4; the 1 cm cube is `EARLIER_SIDE_CM`, one plain 'history' row (variant `cube1`,
+  group `history`, replacing `cube14` / group `size`) labeled as what the observatory's earlier notes and
+  the Cascade build assumed. Same model, 120,000 tracks, seed 2026, threshold 2.78 MeV at 5.605 MeV/cm
+  (chord at least 0.496 cm): baseline 0.040716 +- 0.000128 counts/s against the measured 0.06975 +- 0.0001;
+  ratio 0.584, so the measured rate is 1.71 times the muon-only estimate. One-at-a-time variations around
+  the new baseline: turning the cube -0.1 % (edge and corner), energy loss -9.2 % / +6.1 % for -20 % / +20 %,
+  sea level -17.0 %, muons down to 0.3 GeV/c +15.6 %; span 0.033805 to 0.047050 counts/s, ratio 0.48 to
+  0.67, measured 1.48 times the highest. History row (1 cm): 0.017813, ratio 0.26 (3.92 times). The lead
+  arithmetic does not depend on the crystal: the code models walls by thickness and a body-diagonal bound,
+  not a cavity, so nothing there was rescaled, and the page says the cavity and graded-Z walls are not
+  modelled. Conclusion on the page and in the README now: muons alone are about 58 % at face value and
+  something else about 42 %, a substantial but smaller non-muon share than the 74 % the 1 cm assumption
+  implied; no total uncertainty is claimed; what is unmodelled (other cosmic-ray secondaries, local
+  radioactivity, pile-up, graded-Z walls, neutron capture, deposit fluctuations, slow muons, secondaries
+  from the lead) is listed. Cascade's 0.0245 assumed 1 cm and is not comparable with the 14 mm number; it is
+  compared only with the 1 cm history row (0.0178, 73 %). The Cascade folder was not edited. The request
+  that the operator confirm the crystal is closed. `weather.json` `detector`, the Sky page text,
+  `sky.html`, the README and `THIRD-PARTY-NOTICES.md` were updated. Tests: 65 in `tests/pages`.
+
 ## Decision log
 - The two experiments use the fixture of `tests/analysis/fixtures.ts` (a limestone pyramid with two
   rooms, three upward telescopes, a ball of radius 5 m at [6, 62, 4]), copied into
@@ -211,3 +235,7 @@ Both pages load without errors from the production build; tests for any new math
   Communications 14, 1144 (title, date, doi, and "about 9 m long, about 2.0 m by 2.0 m" read in the
   Europe PMC record; the alphaXiv index does not have the paper). Port 5291 was in use by another
   process, so the previews ran on 5292 and 5293.
+- 2026-12-06: the crystal baseline is the confirmed 14 mm cube; the 1 cm cube stays as one plain history row
+  outside the variation span, because it is what earlier notes and Cascade assumed and the comparison with
+  Cascade is only meaningful at the same size. The Cascade estimate was not recomputed (its folder is not
+  ours to edit).

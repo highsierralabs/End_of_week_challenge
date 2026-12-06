@@ -18,7 +18,7 @@ doing, done, dropped (with the reason).
   stone, a hidden room, the radiograph forming), skippable, with captions.
 - B2 The cone and the mine read less well in 3D than the pyramid (a smooth lump, a glass dome):
   give natural shapes visible rock, strata and a clear cut-away.
-- B3 Sky page: what the model sky predicts for the observatory's 1 cm^3 crystal against what its
+- B3 Sky page: what the model sky predicts for the observatory's 14 mm (2.74 cm^3) crystal against what its
   overflow channel counts, with every caveat; the page already shows the pressure fit.
 - B4 A short illustrated history of muography on the Sky page (Alvarez's 1960s Khafre search,
   volcano muography, the 2017 find, reactor and cask imaging), each line sourced.

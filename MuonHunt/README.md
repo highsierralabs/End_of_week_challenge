@@ -272,8 +272,10 @@ pressure, rate with its error, coverage) of the daily aggregates already publish
 repository, included at its operator's request. Because it ships the operator's data, the release was held for the
 operator's review of that data before anything was pushed (architecture 10).
 
-**The counter is not a muon telescope.** The observatory documents it as a 1 cm^3 CsI(Tl) crystal in a lead castle whose
-overflow channel counts any deposit above about 2.78 MeV: muons and other particles alike. The observatory's own notes
+**The counter is not a muon telescope.** It is a 14 mm cube of CsI(Tl) (2.744 cm^3) in a lead castle whose overflow
+channel counts any deposit above about 2.78 MeV: muons and other particles alike. The size is confirmed: the observatory's
+operator confirmed it from the firmware, which names its dose-rate table `CsI_14x14x14` (section 3.7 of the observatory's
+firmware record, RHACO-ANL-20260510-002). The observatory's own notes
 ([`../Cascade/docs/rhaco_findings.md`](../Cascade/docs/rhaco_findings.md)) infer, by two routes that disagree, that a
 substantial share is not muons (at least a third, possibly two thirds); this README does not verify that. The Sky page
 puts numbers beside it:
@@ -281,23 +283,33 @@ puts numbers beside it:
 | Quantity | Value |
 |---|---|
 | Measured overflow rate, 180 days after the first settling week | 0.0698 +- 0.0001 counts/s |
-| Muons alone through the documented 1 cm cube, the game's sky, a 2.78 MeV threshold (seeded Monte Carlo, 120,000 tracks) | 0.0178 counts/s (0.0148 to 0.0206 over the one-at-a-time variations tried) |
-| Ratio, predicted over measured | 0.26 (0.21 to 0.30); the measured rate is 3.9 times the prediction |
-| Sensitivity row: a 14 mm cube (2.74 cm^3) | 0.0407 counts/s, ratio 0.58 |
-| The observatory's own independent muon estimate, 1 cm^3 | 0.0245 +- 0.0007 counts/s: 35 % of the measured rate; 2.85 times lower than measured |
+| Muons alone through the 14 mm cube, the game's sky, a 2.78 MeV threshold (seeded Monte Carlo, 120,000 tracks) | 0.0407 +- 0.0001 counts/s (0.0338 to 0.0470 over the one-at-a-time variations tried) |
+| Ratio, predicted over measured | 0.58 (0.48 to 0.67); the measured rate is 1.7 times the prediction (1.5 times the highest variation) |
+| What the observatory's earlier notes and the Cascade build assumed: a 1 cm cube (1 cm^3), the same model | 0.0178 counts/s, ratio 0.26; not the crystal |
+| The Cascade build's own independent muon estimate, made for a 1 cm cube | 0.0245 +- 0.0007 counts/s: 35 % of the measured rate; not comparable with the 14 mm number |
 
-The variations are the cube's orientation (0.0 and 0.1 %), the energy loss per centimeter (minus 14 % and plus 9 % for
-minus and plus 20 %), sea level instead of the site's altitude (minus 17 %) and muons down to 0.3 GeV/c (plus 16 %); they
-are sensitivities and not an uncertainty, which is not quantified. Cascade's 0.0245 lies outside their span, and the
-page's number is 73 % of it: two separate models. The lead walls (30 mm; lid 40 mm) cost about 38 MeV (wall) or 51 MeV
-(lid) of a 1 GeV/c muon's 900 MeV at normal incidence, and at most about 88 MeV along the body diagonal of a cubic castle
-(an upper bound; the castle's shape is unknown), so they are taken to stop none of the muons counted.
+The variations are the cube's orientation (minus 0.1 % for either turn), the energy loss per centimeter (minus 9 % and
+plus 6 % for minus and plus 20 %), sea level instead of the site's altitude (minus 17 %) and muons down to 0.3 GeV/c (plus
+16 %); they span 0.0338 to 0.0470 counts/s, minus 17 % to plus 16 % of the baseline, and are sensitivities and not an
+uncertainty, which is not quantified. The lead walls (30 mm; lid 40 mm) cost about 38 MeV (wall) or 51 MeV (lid) of a
+1 GeV/c muon's 900 MeV at normal incidence, and at most about 88 MeV along the body diagonal of a cubic castle (an upper
+bound; the castle's shape is unknown), so they are taken to stop none of the muons counted. The lead is modelled by its
+thickness alone, so none of this depends on the crystal's size.
 
-**The crystal size is unresolved, and the operator should confirm the installed crystal.** The observatory's published
-notes and Cascade say 1 cm^3, the size used above. Secondary sources suggest the manufacturer's RC-110 crystal may be
-larger (a 14 x 14 x 14 mm cube is 2.74 cm^3), which could not be confirmed. At that size muons alone would give about 58 %
-of the measured rate instead of about 26 %, and the measured rate would be 1.7 times the muon-only prediction instead of
-3.9 times. Until the installation record settles it, this README does not say how much of the channel is muons.
+**What the new numbers support.** With the confirmed crystal, the measured rate is about 1.7 times the muon-only
+estimate: taken at face value, muons alone supply about 58 % of the counts and something else about 42 %, a substantial
+share but smaller than the 74 % that the earlier 1 cm assumption implied. That is conditional on this model, and no total
+uncertainty is claimed for it. What the estimate leaves out and does not model: other cosmic-ray secondaries (the
+observatory's notes list neutrons captured in the lead, which give gamma rays above the threshold), local radioactivity,
+pulses that pile up, the castle's graded-Z walls (only a thickness of lead is modelled), neutron capture, and, for the
+muons themselves, fluctuations of the deposit, slow muons and secondaries made in the lead. This README does not say how
+much of the channel each of these supplies.
+
+**The Cascade comparison.** The Cascade build's 0.0245 counts/s used a 1 cm cube, which the crystal is not, so it cannot
+be set against the 14 mm number. On the same 1 cm cube the two skies give 0.0245 (Cascade) and 0.0178 (this build's
+history row), 73 %: two separate models, partly different because the game's sky has no muons below 1 GeV/c. Cascade's
+estimate was not redone for the 14 mm crystal, and its folder was not edited. The crystal size was earlier treated as
+unresolved, with a request that the operator confirm it; that request is closed.
 
 **How the measured barometric slope compares.** The Sky page fits the daily rate against the daily pressure the way the
 observatory does (weights from counting statistics, days after settling with at least 90 % coverage):
@@ -324,7 +336,7 @@ correction off: on the level's own seed the pressure alone makes the picture lea
 ## How it was checked
 
 At the time of writing (the counts of tests, checks and runs below move as the build does), `npm run check` runs the
-typecheck, the lint, the plan-ownership check (12 plans) and then 1,429 tests in 72 files, in about two minutes. Tests
+typecheck, the lint, the plan-ownership check (12 plans) and then 1,430 tests in 72 files, in about two minutes. Tests
 run in Node, in double precision, with a fake browser for the interface and fake engines where a test needs to hold a
 call open or refuse it.
 
@@ -469,7 +481,7 @@ findings as counted by the reviews):
 |---|---|---|
 | Science core (physics, geometry, analysis, engine) | 20 numbered fixes | the 3D picture was rebuilt (rows weighted by how much a count can change, a whole-box ray walk, an evidence gate, a spot only when two telescopes agree); the weather in the likelihood, rays lying in a face of a solid, duplicate telescopes, Poisson tails |
 | Game, app and tour | 15 | a marker exactly on a limit counted as a miss by a rounding error; a lab edit during a dig made the old dig judge the new target; a second browser tab overwrote a better save; the engine fallback became a state machine; history entries carry their own path |
-| Evidence pages (validation and Sky) | 21, plus 2 suspected | "sigma" is a likelihood score and not a calibrated significance; the 2017 count is "same order of magnitude" with the cone as the literal acceptance; the pressure slopes are different observables; the crystal size is unresolved |
+| Evidence pages (validation and Sky) | 21, plus 2 suspected | "sigma" is a likelihood score and not a calibrated significance; the 2017 count is "same order of magnitude" with the cone as the literal acceptance; the pressure slopes are different observables; the crystal size was treated as unresolved until the operator confirmed it (14 mm) |
 | Scene, audio, challenge, interface | 13 | a device with no half-float framebuffer, graphics context restore, a claim drag that could jump; with the third QA pass, the time machine's memory kept per telescope, unsolvable and decoy challenges, a muted wind cleaned up |
 
 **Four visitor-QA passes** by agents playing as first-time visitors in the production build, at desktop and phone sizes
@@ -496,7 +508,7 @@ say no" beside a right find; and a run of laptop-width layout problems, unnamed 
 - The physics is checked against a few published numbers and its own invariants (an injected void is recovered, nothing
   hidden is not invented), not against a full muon simulation or data from a real survey. The positions of the pyramid's
   chambers and passages were written from memory of published plans, rounded, and not checked against a source in this
-  build. The observatory counter's crystal size is unresolved (above).
+  build. The observatory counter's crystal is a 14 mm cube, confirmed by its operator (above); the earlier Cascade estimate assumed 1 cm.
 
 ## Limits and what is not modelled
 
@@ -600,7 +612,7 @@ axe-core) are not shipped.
 - **The station pressure and counter record** (`src/data/weather.json`) is a subset of the daily aggregates of the **RHACO
   citizen observatory**, northern Nevada, published with the Cascade build in this repository
   ([`../Cascade/docs/rhaco_snapshot.md`](../Cascade/docs/rhaco_snapshot.md)) and included at its operator's request.
-  Credit: RHACO citizen observatory. The counter is documented as a 1 cm^3 crystal (its size is unresolved) and its rate
+  Credit: RHACO citizen observatory. The counter is a 14 mm cube (2.744 cm^3) of CsI(Tl), a size its operator confirmed, and its rate
   is not a muon count.
 
 Sources of the physics:
