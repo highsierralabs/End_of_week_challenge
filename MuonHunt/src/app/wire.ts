@@ -8,6 +8,7 @@
 // marker, opened stone), so every time it runs the rest is sent again, in `pushAll`.
 import { effect, signal, untracked, type ReadonlySignal } from '@preact/signals';
 import type { AudioApi, Body, GameStore, Peak, SceneApi, SceneEvent, SiteDef, Sound } from '../contracts';
+import { REVEAL_MS } from '../ui/ResultCard';
 
 export interface WireOptions {
   store: GameStore;
@@ -17,6 +18,10 @@ export interface WireOptions {
   titleSite: SiteDef;
   /** true while the page is hidden: the sound goes quiet (default: never) */
   hidden?: ReadonlySignal<boolean>;
+  /** How long the result card waits for the stone to open, ms: the chime and the stars sound when
+   *  the card appears. Default `REVEAL_MS`, the interface's own wait; pass 0 where it does not wait
+   *  (reduced motion). */
+  cardDelayMs?: number;
   /** run `fn` after `ms`; returns a cancel function (default: setTimeout) */
   later?: (fn: () => void, ms: number) => () => void;
 }
@@ -41,10 +46,10 @@ export interface Wiring {
   dispose(): void;
 }
 
-/** When, after the stone starts to open, the chime and the stars sound (ms). The sweep takes
- *  about 1.8 s and the room is open by about 2.1 s (plan T04). */
-export const CHIME_AFTER_MS = 1500;
-export const STARS_AFTER_MS = 2400;
+/** The stars sound this long after the chime (the card shows its stars as it appears). */
+export const STARS_AFTER_CHIME_MS = 700;
+/** Never sooner than this after the dig's thud, even when the card does not wait (reduced motion). */
+export const MIN_CHIME_MS = 400;
 /** In the lab, how long the hidden bodies must stay unchanged before the scene shows them (ms). */
 export const REVEAL_SETTLE_MS = 350;
 
@@ -60,6 +65,7 @@ export function wire(options: WireOptions): Wiring {
   const { store, scene, audio, titleSite } = options;
   const hidden = options.hidden ?? signal(false);
   const later = options.later ?? defaultLater;
+  const chimeAfterMs = Math.max(options.cardDelayMs ?? REVEAL_MS, MIN_CHIME_MS);
 
   const stats: WireStats = { siteBuilds: 0, reveals: 0, revealsDone: 0, ticks: 0, sounds: [], errors: 0, lastError: null };
   const stops: Array<() => void> = [];
@@ -273,7 +279,8 @@ export function wire(options: WireOptions): Wiring {
     });
   });
 
-  // The dig: a thud as the stone opens, then the chime or the low double thud, then the stars.
+  // The dig: a thud as the stone starts to open, then, when the result card appears, the chime or the
+  // low double thud, then the stars.
   let cancelResult: (() => void) | null = null;
   const forget = (cancel: () => void): void => {
     cancels.add(cancel);
@@ -286,8 +293,8 @@ export function wire(options: WireOptions): Wiring {
       if (!result) return;
       play('dig');
       const timers = [
-        later(() => play(result.correct ? 'find' : 'miss'), CHIME_AFTER_MS),
-        ...(result.correct && result.stars > 0 ? [later(() => play('star'), STARS_AFTER_MS)] : []),
+        later(() => play(result.correct ? 'find' : 'miss'), chimeAfterMs),
+        ...(result.correct && result.stars > 0 ? [later(() => play('star'), chimeAfterMs + STARS_AFTER_CHIME_MS)] : []),
       ];
       cancelResult = () => {
         for (const cancel of timers) {

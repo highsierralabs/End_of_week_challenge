@@ -28,13 +28,13 @@ The production build plays level 1 start to result in a browser; `npm run check:
   (campaign, a click on a pad ring in the 3D view, a week of counting, the Excess picture, the
   marker, Dig: right, 2 stars, 0.0 m, the stone opens). All eight levels, the daily hunt, the tour
   and the five lab sites start and count with no console message of any kind. `npm run smoke`
-  (plan T09) covers it; its one failing check is a defect in another module (see its Progress).
+  (plan T09) covers it and passes (about 64 s, 80 checks, also the tour and the two-view 3D picture).
 - Files, all under `src/app/`: `main.ts` (entry; sets `window.__muonhunt`), `boot.ts` (builds and
   connects everything, the failure paths, the splash), `wire.ts` (store to scene and sound, scene
   events to actions), `engine.ts` (worker engine with the same-thread engine behind it), `env.ts`
   (quality, UTC date, storage, a WebGL 2 probe), `fallback.ts` (the no-WebGL 2 page).
   `index.html` carries a first-paint splash (the dusk and the name) and an inline icon.
-- Tests: 50 in `tests/app/` (wiring order and content against stand-in scene, audio and store;
+- Tests: 51 in `tests/app/` (wiring order and content against stand-in scene, audio and store;
   the engine fallback; the page probes). The browser side is the smoke test's.
 - Timings, desktop 1920 x 1080: page load to `ready` (first frame drawn) 2.8 s in the smoke test
   (a fresh browser; the splash covers it); the scene draws 55 frames a second
@@ -64,9 +64,13 @@ The production build plays level 1 start to result in a browser; `npm run check:
   once per settled edit: reported, not fixed here.
 - **Sound.** Derived from signals only: muted (also while the page is hidden), the wind while a
   level or the lab is open, `place` when a telescope is added, `page` when the screen or level
-  changes, `click` when counting starts, and for a result `dig` at once, `find` or `miss` 1.5 s
-  later (the stone is open at about 2.1 s) and `star` at 2.4 s when the answer is right with
-  stars. The first pointerdown, pointerup, keydown or touchend calls `unlock()`; the listeners
+  changes, `click` when counting starts, and for a result `dig` at once (the stone starts to
+  open), then, when the result card appears, `find` or `miss`, and 0.7 s later `star` when the
+  answer is right with stars. The card waits `REVEAL_MS` (2.2 s, exported by `src/ui/ResultCard.tsx`
+  and imported by `wire.ts`, not copied; no edit to `src/ui` was needed) for the stone, so the
+  chime follows at that delay, or 0.4 s after the thud with reduced motion (`boot.ts` reads the
+  media query and passes `cardDelayMs: 0`, as the card does not wait then). A visitor who presses
+  "Show the result now" gets the card a little before the chime: the app cannot see the card. The first pointerdown, pointerup, keydown or touchend calls `unlock()`; the listeners
   go after the first one that browsers count as a gesture. The smoke test checks, with the
   browser's autoplay rule on, that no audio context exists before the first click, that it runs
   after it, that one click mutes it and that the mute survives a reload.
@@ -82,10 +86,11 @@ The production build plays level 1 start to result in a browser; `npm run check:
 - **Splash.** The name in `index.html` fades in 0.18 s, the backdrop in 0.8 s, so the real title
   never shows twice; it goes when the scene has drawn a frame (or after 8 s). A late line appears
   after 12 s if nothing has happened.
-- **Defects seen in other modules** (not fixed, reported in the final message): the 3D picture of
-  level 1 (plan T02 or T03); `reveal` nudging the camera on every lab edit (T04); the result card
-  appearing at the same instant as the stone starts to open (T05, taste); 0.2 to 0.25 s main-thread
-  hitch on each site change (T04).
+- **Defects seen in other modules.** Fixed since by their owners: the level 1 3D picture (T02: a
+  streak along the line of sight, a spot only from two telescopes at least 8 degrees apart), the
+  result card arriving with the stone (T05, `REVEAL_MS`). Still open: `reveal` nudging the camera
+  on every lab edit (T04, not re-checked after the scene rework); a 0.2 to 0.25 s main-thread hitch
+  on each site change (T04, before the scene speed-up; not re-measured).
 - **What is weak.** No phone or tablet was used; the phone is an emulation of 390 x 844 with touch
   events. Nothing was listened to by a person. The `muon-hit` ticks are tied to the scene's rate
   (at most about 12 a second), not to the real counts.

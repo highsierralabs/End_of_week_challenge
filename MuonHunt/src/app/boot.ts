@@ -12,6 +12,7 @@ import { createStore, type MuonStore } from '../game/store';
 import { createScene, type DevSceneApi } from '../render/scene';
 import { dailyLevel, LEVELS, SITES } from '../sites';
 import { App } from '../ui/App';
+import { REVEAL_MS } from '../ui/ResultCard';
 import { createResilientEngine, type ResilientEngine } from './engine';
 import { hasWebGL2, openStorage, plainText, readQuality, todayUtc, type Quality } from './env';
 import { showNoWebGL } from './fallback';
@@ -147,7 +148,11 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
   doc.addEventListener('visibilitychange', onVisibility);
   cleanups.push(() => doc.removeEventListener('visibilitychange', onVisibility));
 
-  wiring = wire({ store: theStore, scene: theScene, audio: theAudio, titleSite: SITES.pyramid, hidden });
+  // the result card waits for the stone to open, except with reduced motion: the chime follows it
+  const calm = !!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  wiring = wire({
+    store: theStore, scene: theScene, audio: theAudio, titleSite: SITES.pyramid, hidden, cardDelayMs: calm ? 0 : REVEAL_MS,
+  });
   cleanups.push(() => wiring?.dispose());
 
   cleanups.push(unlockOnGesture(theAudio, win));

@@ -2,7 +2,8 @@
 // events do. Everything here runs against stand-ins (tests/app/fakes.ts).
 import { batch, signal } from '@preact/signals';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CHIME_AFTER_MS, REVEAL_SETTLE_MS, STARS_AFTER_MS, wire, type Wiring } from '../../src/app/wire';
+import { MIN_CHIME_MS, REVEAL_SETTLE_MS, STARS_AFTER_CHIME_MS, wire, type Wiring } from '../../src/app/wire';
+import { REVEAL_MS } from '../../src/ui/ResultCard';
 import { body, exposureOf, fakeAudio, fakeLater, fakeScene, fakeStore, levelOf, peak, placement, resultOf, siteOf } from './fakes';
 
 const TITLE = siteOf('pyramid');
@@ -18,13 +19,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup() {
+function setup(cardDelayMs?: number) {
   const s = fakeStore();
   const sc = fakeScene();
   const au = fakeAudio();
   const clock = fakeLater();
   const hidden = signal(false);
-  wiring = wire({ store: s.store, scene: sc.scene, audio: au.audio, titleSite: TITLE, hidden, later: clock.later });
+  wiring = wire({ store: s.store, scene: sc.scene, audio: au.audio, titleSite: TITLE, hidden, later: clock.later, cardDelayMs });
   return { s, sc, au, clock, hidden, wiring };
 }
 
@@ -341,24 +342,38 @@ describe('sound', () => {
     const { s, au, clock } = setup();
     s.result.value = resultOf({ correct: true, stars: 2 });
     expect(au.played).toEqual(['dig']);
-    clock.advance(CHIME_AFTER_MS);
+    // nothing until the result card appears: the interface's own wait for the stone to open
+    clock.advance(REVEAL_MS - 1);
+    expect(au.played).toEqual(['dig']);
+    clock.advance(1);
     expect(au.played).toEqual(['dig', 'find']);
-    clock.advance(STARS_AFTER_MS - CHIME_AFTER_MS);
+    clock.advance(STARS_AFTER_CHIME_MS);
     expect(au.played).toEqual(['dig', 'find', 'star']);
   });
 
   it('digs and then misses for a wrong answer, with no stars', () => {
     const { s, au, clock } = setup();
     s.result.value = resultOf({ correct: false, stars: 0 });
-    clock.advance(STARS_AFTER_MS + 100);
+    clock.advance(REVEAL_MS + STARS_AFTER_CHIME_MS + 100);
     expect(au.played).toEqual(['dig', 'miss']);
+  });
+
+  it('chimes soon after the thud when the card does not wait (reduced motion)', () => {
+    const { s, au, clock } = setup(0);
+    s.result.value = resultOf({ correct: true, stars: 3 });
+    clock.advance(MIN_CHIME_MS - 1);
+    expect(au.played).toEqual(['dig']);
+    clock.advance(1);
+    expect(au.played).toEqual(['dig', 'find']);
+    clock.advance(STARS_AFTER_CHIME_MS);
+    expect(au.played).toEqual(['dig', 'find', 'star']);
   });
 
   it('drops the chime if the result is put away or the level changes first', () => {
     const { s, au, clock } = setup();
     s.result.value = resultOf();
     s.result.value = null;
-    clock.advance(STARS_AFTER_MS + 100);
+    clock.advance(REVEAL_MS + STARS_AFTER_CHIME_MS + 100);
     expect(au.played).toEqual(['dig']);
     expect(clock.count()).toBe(0);
   });
