@@ -15,6 +15,9 @@ export interface JudgeInput {
 
 const metres = (m: number): string => `${m < 10 ? m.toFixed(1) : Math.round(m).toString()} m`;
 
+/** "0.4 m from the middle", or "on the middle" when the marker could not be closer. */
+const fromMiddle = (m: number): string => (m < 0.05 ? 'right on the middle' : `${metres(m)} from the middle`);
+
 const signWords = (sign: ClaimSign): string => (sign === 'void' ? 'empty space' : 'something denser');
 
 /** One star for right, two for right and precise, three for right, precise and at or under par. */
@@ -73,8 +76,8 @@ function judgeAnswer(level: LevelDef, claim: Claim): Verdict {
     precise,
     distanceM,
     message: precise
-      ? `Found it, and precisely: your marker is ${metres(distanceM)} from the middle.`
-      : `Found it. Your marker is ${metres(distanceM)} from the middle; within ${metres(answer.preciseM)} counts as precise.`,
+      ? `Found it, and precisely: your marker is ${fromMiddle(distanceM)}.`
+      : `Found it. Your marker is ${fromMiddle(distanceM)}; within ${metres(answer.preciseM)} counts as precise.`,
   };
 }
 
@@ -139,7 +142,7 @@ export function judgeLab(
       correct: true,
       precise: hit.centre <= toleranceM,
       distanceM: hit.centre,
-      message: `Found it. Your marker is ${metres(hit.centre)} from the middle.`,
+      message: `Found it. Your marker is ${fromMiddle(hit.centre)}.`,
     };
   }
   const nearest = ranked[0]!;

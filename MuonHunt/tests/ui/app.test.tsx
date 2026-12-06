@@ -19,9 +19,9 @@ afterEach(() => env.restore());
 
 interface Mounted { root: FakeElement; store: MuonStore; rig: Rig; insets: unknown[] }
 
-async function mount(compact = false): Promise<Mounted> {
+async function mount(compact = false, reducedMotion = true): Promise<Mounted> {
   (globalThis as Record<string, unknown>).matchMedia = (query: string) => ({
-    matches: compact && query.startsWith('(max-width'),
+    matches: (compact && query.startsWith('(max-width')) || (reducedMotion && query.includes('prefers-reduced-motion')),
     addEventListener() {},
     removeEventListener() {},
   });
@@ -179,6 +179,112 @@ describe.each([['desktop', false], ['phone', true]])('%s layout', (_name, compac
     expect(words(m)).toContain('the counter broke');
     await press(m, 'Dismiss');
     expect(words(m)).not.toContain('the counter broke');
+  });
+});
+
+describe('the result after a dig', () => {
+  async function dug(reducedMotion: boolean, center: [number, number, number]): Promise<Mounted> {
+    const m = await mount(false, reducedMotion);
+    m.store.actions.startLevel('one');
+    await m.store.idle();
+    m.store.actions.addDetector('p1');
+    m.store.actions.expose(2);
+    await m.store.idle();
+    m.store.actions.submit({ kind: 'sphere', center, radiusM: 2, sign: 'void' });
+    await m.store.idle();
+    await later();
+    return m;
+  }
+
+  it('holds the card back while the stone opens, and shows it at once on request', async () => {
+    const m = await dug(false, [4, 9, -3]);
+    expect(m.store.result.value).not.toBeNull();
+    expect(words(m)).toContain('The stone is opening');
+    expect(words(m)).not.toContain('What this shows');
+    await press(m, 'Show the result now');
+    expect(words(m)).toContain('What this shows');
+    expect(words(m)).not.toContain('The stone is opening');
+  });
+
+  it('does not wait when motion is reduced', async () => {
+    const m = await dug(true, [4, 9, -3]);
+    expect(words(m)).toContain('What this shows');
+    expect(words(m)).not.toContain('The stone is opening');
+  });
+
+  it('offers the next expedition after a find and "Try again" after a miss', async () => {
+    const found = await dug(true, [4, 9, -3]);
+    expect(button(found.root, 'Next expedition')?.className).toContain('primary');
+    expect(button(found.root, 'Try again')?.className).not.toContain('primary');
+    const missed = await dug(true, [-8, 5, 8]);
+    expect(button(missed.root, 'Try again')?.className).toContain('primary');
+    expect(button(missed.root, 'Next expedition')?.className).not.toContain('primary');
+    expect(words(missed)).toContain('Look around to see where it was');
+    await press(missed, /Look around/);
+    expect(button(missed.root, 'Try again')?.className).toContain('primary');
+  });
+});
+
+describe('first minute', () => {
+  it('tells a first-time visitor each next move, tied to the level\'s par', async () => {
+    const m = await mount();
+    m.store.actions.startLevel('one');
+    await m.store.idle();
+    await later();
+    expect(words(m)).toContain('Place a telescope');
+    m.store.actions.addDetector('p1');
+    await m.store.idle();
+    await later();
+    // level "one" has par 10: a week (7 detector-days) fits
+    expect(words(m)).toContain('Count muons: try 1 week');
+    expect(words(m)).toContain('Par is 10 detector-days');
+    m.store.actions.expose(1);
+    await m.store.idle();
+    await later();
+    expect(words(m)).toMatch(/Nothing clear yet. Count more \(9 detector-days left to par\)/);
+  });
+
+  it('explains the empty states', async () => {
+    const m = await mount();
+    m.store.actions.startLevel('one');
+    await m.store.idle();
+    await later();
+    expect(words(m)).toContain('No telescope yet');
+    expect(words(m)).toContain('glowing ring');
+    m.store.actions.addDetector('p1');
+    await m.store.idle();
+    await later();
+    expect(words(m)).toContain('No muons counted yet');
+  });
+
+  it('shows how far a count has got, and what a detector-day is', async () => {
+    const m = await mount();
+    m.store.actions.startLevel('one');
+    await m.store.idle();
+    m.store.actions.addDetector('p1');
+    await m.store.idle();
+    await later();
+    expect(words(m)).toContain('par 10 detector-days');
+    await press(m, 'What is a detector-day?');
+    expect(words(m)).toContain('one telescope counting for one day');
+  });
+
+  it('explains counted vs expected on request, with its units', async () => {
+    const m = await mount();
+    m.store.actions.startLevel('one');
+    await m.store.idle();
+    m.store.actions.addDetector('p1');
+    m.store.actions.expose(2);
+    await m.store.idle();
+    await later();
+    expect(words(m)).toContain('counted vs expected');
+    expect(words(m)).not.toContain('is every muon that reached');
+    await press(m, 'What do counted and expected mean?');
+    expect(words(m)).toContain('is every muon that reached this telescope');
+    expect(words(m)).toMatch(/muons\)\. /);
+    expect(words(m)).toContain('usual size of chance');
+    // level "one" has no weather, so the note must not send the visitor to a barometer
+    expect(words(m)).not.toContain('barometer');
   });
 });
 

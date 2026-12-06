@@ -160,19 +160,41 @@ export function Legend({ image, mode, density, rock }: {
   );
 }
 
-/** Counted against expected over the whole picture. */
-export function Overall({ image }: { image: DetectorImage | null }): JSX.Element | null {
+/** Counted against expected over the whole picture, with what it means one tap away. */
+export function Overall({ image, barometer = false }: { image: DetectorImage | null; barometer?: boolean }): JSX.Element | null {
+  const [open, setOpen] = useState(false);
   const t = image ? totals(image) : null;
   if (!t) return null;
   const chance = chancePercent(t.uncertainty);
   // a total more than 3 standard deviations from expected is worth a second look
   const odd = Math.abs(t.percent) > 3 * t.uncertainty;
+  const size = Math.abs(t.percent) / t.uncertainty;
   return (
-    <p class={`overall${odd ? ' is-odd' : ''}`}
-      title={`${int(t.counted)} muons counted, ${int(t.expected)} expected. The figure after ± is the usual size of chance.`}>
-      <span>All directions: counted vs expected</span>
-      <b>{signed(t.percent, chance.digits)}% <small>± {chance.text}%</small></b>
-    </p>
+    <div class={`overall${odd ? ' is-odd' : ''}`}>
+      <div class="overall-row" title={`${int(t.counted)} muons counted, ${int(t.expected)} muons expected`}>
+        <span>All directions: counted vs expected</span>
+        <button type="button" class="help-dot" aria-expanded={open} aria-label="What do counted and expected mean?"
+          onClick={() => setOpen(!open)}>?</button>
+        <b>{signed(t.percent, chance.digits)}% <small>± {chance.text}%</small></b>
+      </div>
+      {open ? (
+        <div class="overall-note">
+          <p>
+            <b>Counted</b> is every muon that reached this telescope ({int(t.counted)} muons). <b>Expected</b> is what
+            the structure as drawn would let through in the same days ({int(t.expected)} muons).
+          </p>
+          <p>
+            The gap is {signed(t.percent, chance.digits)}%. The figure after ± is the usual size of chance, so this gap
+            is about {size < 1 ? 'less than one' : Math.round(size)} times chance.
+            {odd
+              ? barometer
+                ? ' That is more than luck: air pressure (try the barometer switch), or something big and hidden.'
+                : ' That is more than luck: something big is in the way, or missing.'
+              : ' That is within what luck gives.'}
+          </p>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -189,7 +211,7 @@ export function Readout({ image, placement, cursor, peaks, density, rock }: {
   if (!image || image.days <= 0) {
     return (
       <div class="readout" aria-live="polite">
-        <p class="readout-hint">Each square is one direction seen from the telescope. The middle is straight along its axis.</p>
+        <p class="readout-hint">Each square is one direction seen from the telescope. The middle is straight along its axis, and 20° and 40° rings show the angle off it.</p>
       </div>
     );
   }
@@ -239,8 +261,11 @@ export function Readout({ image, placement, cursor, peaks, density, rock }: {
     <div class="readout" aria-live="polite">
       {where}
       <dl class="readout-grid">
-        <div><dt>Counted</dt><dd>{int(image.counts[i]!)}</dd></div>
-        <div><dt>Expected</dt><dd>{image.expected[i]! < 10 ? image.expected[i]!.toFixed(1) : int(image.expected[i]!)}</dd></div>
+        <div title="Muons that came from this direction"><dt>Counted</dt><dd>{int(image.counts[i]!)} muons</dd></div>
+        <div title="What the known structure alone gives from this direction">
+          <dt>Expected</dt>
+          <dd>{image.expected[i]! < 10 ? image.expected[i]!.toFixed(1) : int(image.expected[i]!)} muons</dd>
+        </div>
         <div title={`Smoothed over neighboring squares: ${confidence(Math.abs(sigma)).word}`}>
           <dt>Excess</dt>
           <dd class={Math.abs(sigma) < 3 ? '' : sigma > 0 ? 'is-void' : 'is-dense'}>{signed(sigma)}{'σ'}</dd>

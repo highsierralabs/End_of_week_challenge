@@ -95,7 +95,7 @@ describe('positions', () => {
 
 describe('confidence', () => {
   it('turns sigma into words, with the 4 sigma line where the game puts it', () => {
-    expect(confidence(-2).word).toContain('worse than nothing');
+    expect(confidence(-2).word).toContain('say no');
     expect(confidence(1).strength).toBe('weak');
     expect(confidence(3.9).strength).toBe('hint');
     expect(confidence(4).strength).toBe('strong');

@@ -449,3 +449,4 @@
 | EOWC-CHG-20261205-259 | Muon Hunt five sites, eight campaign levels and the seeded daily hunt, tuned by simulation: a scripted analyst solves each within par on several seeds, and the rumor level shows nothing with the barometer correction (94 tests). |
 | EOWC-CHG-20261205-260 | Muon Hunt validation page (20 live comparisons with published values, void recovery and null tests, what is not modelled) and Sky page (spectrum, zenith, rock, altitude charts and the observatory pressure record with its fit). |
 | EOWC-CHG-20261205-261 | Muon Hunt app shell: boot, worker engine with local fallback, store/scene/audio/UI wiring, share links, no-WebGL2 page, quality choice, test hook (50 tests). |
+| EOWC-FIX-20261205-262 | Muon Hunt interface polish: result card waits for the reveal with a skip, first-minute guide follows par, counting progress, clearer empty states, tooltips and units, opaque phone sheet, miss card compacted (192 tests). |

@@ -60,6 +60,15 @@ including the radiograph canvases.
   overflow, the middle of the window is the canvas on every desktop screen, phone touch targets are
   at least 40 px, keyboard focus rings show, Escape closes the dialog, cancels the marker and puts
   the result away.
+- 2026-12-05 (integration pass, against the real scene; screenshots in `shots/ui/real/`, driver
+  `shots/ui/real.mjs`): the result card waits for the stone to open (a small "The stone is opening"
+  bar with "Show the result now", focused so Enter works; 2.2 s; none with reduced motion or when the
+  card is brought back); the first-minute guide is tied to par (says "1 day first" when a week would
+  blow par, counts down detector-days left, warns that air pressure can fake a signal while the
+  correction is off); count buttons show the run (active button, "day 3 of 7", bar); "?" explains
+  detector-days and counted vs expected, with units; readout numbers carry units; after a miss "Try
+  again" is the main button; peak labels keep clear of the N/S/E/W letters; the phone sheet is
+  near-opaque. 192 tests.
 - Not done here (other plans): the 3D scene's reaction to `onInsets`, sound, the app wiring and share
   hash handling (T07), and the browser smoke test (T09). The Sky and Validation links point at
   `./sky.html` and `./validation.html` (T08).

@@ -1,6 +1,6 @@
 // What the dig found.
 import type { JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { GameStore, LevelDef, LevelResult } from '../contracts';
 import { confidence, int, meters, signed } from './format';
 import { Icon, Stars } from './widgets';
@@ -14,6 +14,40 @@ function headline(level: LevelDef, result: LevelResult, isLab: boolean): string 
 
 export function nextLabel(level: LevelDef, total: number): string {
   return level.order > 0 && level.order < total ? 'Next expedition' : 'All expeditions';
+}
+
+/** How long the card waits for the stone to open in the 3D view (its sweep takes about 2.4 s). */
+export const REVEAL_MS = 2200;
+
+const reducedMotion = (): boolean => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+/** The result card, held back while the stone opens so the visitor sees it: a small bar with the
+ *  button that shows the card at once (it has focus, so Enter does it). No wait with reduced motion
+ *  or when the card is being brought back. */
+export function ResultGate({ store, result, instant }: {
+  store: GameStore; result: LevelResult; instant: boolean;
+}): JSX.Element {
+  const [waiting, setWaiting] = useState(() => !instant && !reducedMotion());
+  const skip = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!waiting) return;
+    skip.current?.focus({ preventScroll: true });
+    const timer = setTimeout(() => setWaiting(false), REVEAL_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  if (!waiting) return <ResultCard store={store} result={result} />;
+  return (
+    <div class="claim idle revealing" role="status">
+      <div class="claim-lead">
+        <h2>The stone is opening…</h2>
+        <small>Watch the 3D view: the hidden things light up.</small>
+      </div>
+      <button type="button" class="btn primary" ref={skip} onClick={() => setWaiting(false)}>
+        Show the result now
+      </button>
+      <span class="reveal-bar" aria-hidden="true" />
+    </div>
+  );
 }
 
 export function ResultCard({ store, result }: { store: GameStore; result: LevelResult }): JSX.Element | null {
@@ -32,6 +66,11 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
         <h2>{headline(level, result, isLab)}</h2>
       </header>
       <p class="result-message">{result.message}</p>
+      {!isLab && !result.correct ? (
+        <p class="result-next">
+          Look around to see where it was. Try again starts this expedition over, with the same sky and the same hidden room.
+        </p>
+      ) : null}
       <dl class="result-stats">
         {result.distanceM !== null ? (
           <div><dt>Marker to middle</dt><dd>{meters(result.distanceM)}</dd></div>
@@ -66,10 +105,13 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
             <button type="button" class="btn" onClick={() => store.actions.dismissResult()}>
               <Icon name="eye" size={16} /> Look around
             </button>
-            <button type="button" class="btn" onClick={() => store.actions.retry()}>
+            {/* after a miss the way on is to try again; after a find it is the next expedition */}
+            <button type="button" class={`btn${result.correct ? '' : ' primary'}`} ref={result.correct ? undefined : main}
+              onClick={() => store.actions.retry()}>
               <Icon name="reset" size={16} /> Try again
             </button>
-            <button type="button" class="btn primary" ref={main} onClick={() => store.actions.nextLevel()}>
+            <button type="button" class={`btn${result.correct ? ' primary' : ''}`} ref={result.correct ? main : undefined}
+              onClick={() => store.actions.nextLevel()}>
               {nextLabel(level, store.levels.length)} <Icon name="next" size={16} />
             </button>
           </>
@@ -80,7 +122,9 @@ export function ResultCard({ store, result }: { store: GameStore; result: LevelR
 }
 
 /** After the result is put away, so the dug site can be looked at. */
-export function AfterDig({ store, onShow }: { store: GameStore; onShow: (() => void) | null }): JSX.Element | null {
+export function AfterDig({ store, onShow, missed = false }: {
+  store: GameStore; onShow: (() => void) | null; missed?: boolean;
+}): JSX.Element | null {
   const level = store.level.value;
   if (!level) return null;
   return (
@@ -90,8 +134,8 @@ export function AfterDig({ store, onShow }: { store: GameStore; onShow: (() => v
         <small>Look around as long as you like.</small>
       </div>
       {onShow ? <button type="button" class="btn" onClick={onShow}>Result</button> : null}
-      <button type="button" class="btn" onClick={() => store.actions.retry()}>Try again</button>
-      <button type="button" class="btn primary" onClick={() => store.actions.nextLevel()}>
+      <button type="button" class={`btn${missed ? ' primary' : ''}`} onClick={() => store.actions.retry()}>Try again</button>
+      <button type="button" class={`btn${missed ? '' : ' primary'}`} onClick={() => store.actions.nextLevel()}>
         {nextLabel(level, store.levels.length)} <Icon name="next" size={16} />
       </button>
     </div>

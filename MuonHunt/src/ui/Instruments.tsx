@@ -78,13 +78,13 @@ function Picture({ store, site, placement }: { store: GameStore; site: SiteDef; 
   const mode = store.view.value.imageMode;
   const image = imageOf(store, placement.id);
   const peaks = peaksOf(store, placement.id);
-  const waiting = store.running.value ? 'Counting…' : 'No muons yet. Count for a day or longer.';
+  const waiting = store.running.value ? 'Counting…' : 'No muons counted yet. Press “1 day” to start.';
   return (
     <>
       <Radiograph image={image} placement={placement} mode={mode} density={rock.density} version={store.exposure.value}
         peaks={peaks} cursor={cursor} onCursor={setCursor} waiting={waiting} />
       <Legend image={image} mode={mode} density={rock.density} rock={rock.name} />
-      <Overall image={image} />
+      <Overall image={image} barometer={store.level.value?.barometer.toggle ?? false} />
       <Readout image={image} placement={placement} cursor={cursor} peaks={peaks} density={rock.density} rock={rock.name} />
     </>
   );
@@ -123,7 +123,7 @@ export function RadiographPanel({ store, onExpand }: { store: GameStore; onExpan
         <div class="instrument-empty">
           <div class="empty-art" aria-hidden="true"><Icon name="scope" size={56} /></div>
           <p><b>No telescope yet.</b></p>
-          <p>Place one, and its picture of the sky through the {rock.name} appears here.</p>
+          <p>Pick a spot on the left, or a glowing ring in the 3D view. Its picture of the sky through the {rock.name} appears here.</p>
         </div>
       )}
     </>

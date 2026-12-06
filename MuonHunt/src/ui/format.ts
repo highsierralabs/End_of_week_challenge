@@ -79,7 +79,7 @@ export interface Confidence { word: string; strength: 'none' | 'weak' | 'hint' |
 
 /** What a "sigma" is worth, in words. */
 export function confidence(sigma: number): Confidence {
-  if (sigma < 0) return { word: 'worse than nothing there', strength: 'none' };
+  if (sigma < 0) return { word: 'counts say no', strength: 'none' };
   if (sigma < 2) return { word: 'could easily be chance', strength: 'weak' };
   if (sigma < 4) return { word: 'a hint, not proof', strength: 'hint' };
   if (sigma < 7) return { word: 'strong evidence', strength: 'strong' };

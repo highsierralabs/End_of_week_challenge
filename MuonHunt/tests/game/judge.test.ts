@@ -34,6 +34,11 @@ describe('judge: locate', () => {
     expect(r).toMatchObject({ correct: true, precise: true, stars: 3, distanceM: 0, claimSigma: 6.2, detectorDays: 5, parDetectorDays: 10 });
   });
 
+  it('says "right on the middle" instead of a zero distance', () => {
+    expect(run(sphere([4, 9, -3])).message).toContain('right on the middle');
+    expect(run(sphere([4.4, 9, -3])).message).toContain('0.4 m from the middle');
+  });
+
   it('is right but not precise when near the surface but far from the middle', () => {
     // 3 m from the centre along x: 1 m outside the box face at x = 6
     const r = run(sphere([7, 9, -3]));

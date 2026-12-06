@@ -20,6 +20,11 @@ export interface GuideState {
   /** the strongest smoothed excess or deficit, sigma */
   strongest: number;
   compact: boolean;
+  /** the level's par and the detector-days spent so far (par 0: no par) */
+  par: number;
+  spent: number;
+  /** the sky's weather is replayed and the visitor has the pressure correction switched off */
+  weatherUncorrected: boolean;
 }
 
 export function nextStep(s: GuideState): Step {
@@ -37,16 +42,36 @@ export function nextStep(s: GuideState): Step {
     };
   }
   if (s.running) return { step: 2, text: 'Counting. Watch the picture sharpen out of the noise.' };
-  if (s.muons === 0) return { step: 2, text: 'Count muons: try 1 day or 1 week.' };
+  if (s.muons === 0) {
+    if (s.par <= 0) return { step: 2, text: 'Count muons: try 1 day or 1 week.' };
+    // a week costs seven detector-days per telescope: say which button fits the par
+    const week = s.par - s.spent >= 7 * s.placed;
+    return {
+      step: 2,
+      text: week
+        ? `Count muons: try 1 week. Par is ${s.par} detector-days (one per telescope per day).`
+        : `Count muons: try 1 day first. Par is ${s.par} detector-days (one per telescope per day).`,
+    };
+  }
   if (s.choose) {
     return { step: 3, text: 'Read the excess picture, then answer the question. Cyan: more muons than expected.' };
+  }
+  if (s.strongest >= SIGNAL_SIGMA && s.weatherUncorrected) {
+    return {
+      step: 3,
+      text: 'A signal, but air pressure can fake one. Switch on "Correct for air pressure" and look again.',
+    };
   }
   if (s.strongest >= SIGNAL_SIGMA) {
     return s.maxDetectors > 1 && s.placed < 2
       ? { step: 3, text: 'A signal. A second telescope elsewhere will tell you how far away it is.' }
       : { step: 3, text: 'A signal. Cyan is emptier, magenta denser. Mark where you think it is.' };
   }
-  return { step: 3, text: 'Nothing clear yet. Count longer, or try another spot.' };
+  if (s.par > 0 && s.spent >= s.par) {
+    return { step: 3, text: 'Nothing clear yet. You are past par, so keep counting for up to two stars.' };
+  }
+  const left = s.par > 0 ? ` (${Math.round(s.par - s.spent)} detector-days left to par)` : '';
+  return { step: 3, text: `Nothing clear yet. Count more${left}, or try another spot.` };
 }
 
 export function guideState(store: GameStore, compact: boolean): GuideState {
@@ -66,5 +91,8 @@ export function guideState(store: GameStore, compact: boolean): GuideState {
     choose: level?.answer.kind === 'choose',
     strongest: Math.max(0, ...(exposure?.peaks.map((p) => p.sigma) ?? [])),
     compact,
+    par: level?.parDetectorDays ?? 0,
+    spent: exposure?.detectorDays ?? 0,
+    weatherUncorrected: !!level && !isLab && level.weather && level.barometer.toggle && !store.view.value.barometer,
   };
 }

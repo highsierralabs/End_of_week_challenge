@@ -285,8 +285,24 @@ export function drawRadiograph(
       const y = ((image.uMax - peak.v) / (2 * image.uMax)) * size;
       const text = `${peak.sign > 0 ? '+' : '−'}${peak.sigma.toFixed(peak.sigma >= 100 ? 0 : 1)}σ`;
       const width = ctx.measureText(text).width + 10 * ratio;
-      const left = Math.min(size - width - 2 * ratio, Math.max(2 * ratio, x - width / 2));
-      const top = y > 34 * ratio ? y - 28 * ratio : y + 12 * ratio;
+      let left = Math.min(size - width - 2 * ratio, Math.max(2 * ratio, x - width / 2));
+      let top = y > 34 * ratio ? y - 28 * ratio : y + 12 * ratio;
+      // keep clear of the N, S, E, W letters the page draws in the middle of each edge
+      const boxH = 17 * ratio;
+      const letters = [
+        { x: size / 2 - 16 * ratio, y: 0, w: 32 * ratio, h: 24 * ratio, side: 'top' },
+        { x: size / 2 - 16 * ratio, y: size - 24 * ratio, w: 32 * ratio, h: 24 * ratio, side: 'bottom' },
+        { x: 0, y: size / 2 - 12 * ratio, w: 32 * ratio, h: 24 * ratio, side: 'left' },
+        { x: size - 32 * ratio, y: size / 2 - 12 * ratio, w: 32 * ratio, h: 24 * ratio, side: 'right' },
+      ];
+      for (const box of letters) {
+        const hit = left < box.x + box.w && left + width > box.x && top < box.y + box.h && top + boxH > box.y;
+        if (!hit) continue;
+        if (box.side === 'left') left = box.x + box.w + 2 * ratio;
+        else if (box.side === 'right') left = box.x - width - 2 * ratio;
+        else if (box.side === 'top') top = box.y + box.h + 2 * ratio;
+        else top = box.y - boxH - 2 * ratio;
+      }
       ctx.fillStyle = 'rgba(14,10,18,0.86)';
       ctx.fillRect(left, top, width, 17 * ratio);
       ctx.fillStyle = peak.sign > 0 ? COLORS.void : COLORS.dense;

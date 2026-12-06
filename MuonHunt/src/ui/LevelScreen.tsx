@@ -11,7 +11,7 @@ import { Picture3D, RadiographPanel } from './Instruments';
 import { LabEditor } from './LabEditor';
 import { SoundButton } from './Menus';
 import { levelEyebrow } from './names';
-import { AfterDig, ResultCard } from './ResultCard';
+import { AfterDig, ResultGate } from './ResultCard';
 import { Telescopes } from './Telescopes';
 import { Icon, IconButton, Section, Segmented } from './widgets';
 
@@ -24,7 +24,9 @@ interface ScreenProps {
 const SITE_ORDER: SiteId[] = ['block', 'pyramid', 'cone', 'mine', 'vault'];
 
 /** The result the visitor put away, so it can be brought back. */
-function useResult(store: GameStore): { result: LevelResult | null; reshow: (() => void) | null; shown: LevelResult | null } {
+function useResult(store: GameStore): {
+  result: LevelResult | null; reshow: (() => void) | null; shown: LevelResult | null; last: LevelResult | null;
+} {
   const result = store.result.value;
   const [again, setAgain] = useState(false);
   const kept = useRef<{ level: LevelDef | null; result: LevelResult } | null>(null);
@@ -36,6 +38,7 @@ function useResult(store: GameStore): { result: LevelResult | null; reshow: (() 
   const finished = store.screen.value === 'level' && store.revealed.value !== null;
   return {
     result,
+    last,
     shown: result ?? (finished && again ? last : null),
     reshow: finished && last && !again ? () => setAgain(true) : null,
   };
@@ -43,12 +46,13 @@ function useResult(store: GameStore): { result: LevelResult | null; reshow: (() 
 
 /** The claim bar, the result, or the bar that follows a put-away result. */
 function Verdict({ store }: { store: GameStore }): JSX.Element {
-  const { result, shown, reshow } = useResult(store);
+  const { result, shown, reshow, last } = useResult(store);
   const finished = store.screen.value === 'level' && store.revealed.value !== null;
   if (shown) {
-    return <ResultCard store={store} result={result ?? shown} />;
+    // a card brought back by the visitor does not wait for the stone again
+    return <ResultGate store={store} result={result ?? shown} instant={result === null} />;
   }
-  if (finished) return <AfterDig store={store} onShow={reshow} />;
+  if (finished) return <AfterDig store={store} onShow={reshow} missed={last ? !last.correct : false} />;
   return <ClaimBar store={store} />;
 }
 
@@ -177,7 +181,7 @@ function Phone({ store, onHow, onExpand, sideways }: ScreenProps & { sideways: b
   useEffect(() => {
     if (claiming) setSheet((s) => ({ ...s, tab: 'dig', open: true }));
   }, [claiming]);
-  const { result, shown, reshow } = useResult(store);
+  const { result, shown, reshow, last } = useResult(store);
   if (!level || !site) return null;
   const finished = !isLab && store.revealed.value !== null;
   const tabs: [Tab, string, string][] = [
@@ -207,7 +211,7 @@ function Phone({ store, onHow, onExpand, sideways }: ScreenProps & { sideways: b
         data-inset={sideways && open ? 'right' : 'bottom'}>
         {shown ? (
           <div class="sheet-body">
-            <ResultCard store={store} result={result ?? shown} />
+            <ResultGate store={store} result={result ?? shown} instant={result === null} />
           </div>
         ) : (
           <>
@@ -252,7 +256,9 @@ function Phone({ store, onHow, onExpand, sideways }: ScreenProps & { sideways: b
                     <Section title="3D picture"><Picture3D store={store} /></Section>
                   </>
                 ) : null}
-                {tab === 'dig' ? (finished ? <AfterDig store={store} onShow={reshow} /> : <ClaimBar store={store} />) : null}
+                {tab === 'dig' ? (finished
+                  ? <AfterDig store={store} onShow={reshow} missed={last ? !last.correct : false} />
+                  : <ClaimBar store={store} />) : null}
               </div>
             ) : null}
             {/* the marker's sliders and a question's answers need the room the count buttons take */}

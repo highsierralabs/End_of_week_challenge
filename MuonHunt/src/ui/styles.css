@@ -713,6 +713,40 @@ html, body {
 
 .btn.count { padding: 6px 4px; gap: 5px; }
 .btn.count.is-stop { border-color: var(--ember); background: rgba(224, 129, 74, 0.28); }
+.btn.count.is-active:disabled { opacity: 1; border-color: #f3c983; background: rgba(217, 164, 91, 0.3); color: #fff6e4; }
+
+.run-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.86em;
+  color: var(--ivory);
+}
+
+.run-bar { height: 4px; overflow: hidden; border-radius: 2px; background: rgba(243, 230, 204, 0.14); }
+.run-bar i { display: block; height: 100%; background: linear-gradient(90deg, #6fd8f0, #59e0ff); transition: width 0.2s linear; }
+
+.help-dot {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--raise);
+  color: var(--brass);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.help-dot:hover, .help-dot[aria-expanded='true'] { background: rgba(217, 164, 91, 0.3); color: #fff6e4; }
+.dock-help, .overall-note { font-size: 0.84em; line-height: 1.4; color: rgba(243, 230, 204, 0.88); }
+.dock-help { padding: 7px 10px; border-radius: 8px; background: var(--well); }
+.overall-note { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.overall-note b { color: var(--ivory); }
 
 .budget {
   display: grid;
@@ -902,18 +936,15 @@ html, body {
 .legend-keys span { display: inline-flex; align-items: center; gap: 5px; }
 
 .overall {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
   padding: 4px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
   font-size: 0.86em;
 }
 
-.overall span { color: var(--muted); }
-.overall b { white-space: nowrap; }
+.overall-row { display: flex; align-items: center; gap: 8px; }
+.overall-row span { flex: 1; color: var(--muted); }
+.overall-row b { white-space: nowrap; }
 .overall.is-odd { border-color: var(--line-strong); background: rgba(217, 164, 91, 0.12); }
 
 .readout {
@@ -929,9 +960,10 @@ html, body {
 .readout-strong { font-weight: 600; margin-bottom: 2px; }
 
 .readout-grid {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, auto));
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px 10px;
   margin: 6px 0 0;
 }
 
@@ -1153,6 +1185,23 @@ html, body {
 .result-head h2 { font-size: 2.1em; color: #fff2d8; }
 .result.is-wrong .result-head h2 { color: #f3d3bd; }
 .result-message { margin-top: 4px !important; font-size: 1.05em; }
+.result-next { margin-top: 6px !important; font-size: 0.92em; color: var(--muted); }
+
+/* the card waits for the stone to open: a small bar with a line that fills as the wait runs out */
+.claim.revealing { position: relative; overflow: hidden; }
+
+.reveal-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3px;
+  background: linear-gradient(90deg, #b9803f, #f3c983);
+  transform-origin: left;
+  animation: reveal-wait 2.2s linear forwards;
+}
+
+@keyframes reveal-wait { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 .result-stats {
   display: flex;
@@ -1476,6 +1525,10 @@ html, body {
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
 }
 
+.expanded-grid.count-1 { grid-template-columns: minmax(0, 1fr); }
+.expanded-grid.count-1 .radio-frame, .expanded-grid.count-1 .legend, .expanded-grid.count-1 .overall,
+.expanded-grid.count-1 .readout { max-width: max(300px, calc(100vh - 390px)); }
+
 .expanded-grid figure { display: flex; flex-direction: column; gap: 7px; margin: 0; min-width: 0; }
 .expanded-grid figcaption { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .expanded-grid .radio-frame { max-width: max(260px, calc(100vh - 390px)); }
@@ -1488,6 +1541,7 @@ html, body {
 .is-compact .btn, .is-compact .chip, .is-compact .choice, .is-compact .scope-head, .is-compact .link,
 .is-compact .back { min-height: 40px; }
 .is-compact .btn.small { min-height: 40px; }
+.is-compact .help-dot { width: 40px; height: 40px; border-radius: 10px; }
 .is-compact .link { min-width: 40px; justify-content: center; padding: 2px 8px; }
 .is-compact .icon-btn { width: 40px; height: 40px; }
 .is-compact .segmented button, .is-compact .segmented.mini button { min-height: 40px; }
@@ -1529,6 +1583,11 @@ html, body {
 
 .is-compact .guide { max-width: calc(100% - 16px); padding: 6px 12px; border-radius: 12px; font-size: 0.93em; }
 .is-compact .guide-dots { display: none; }
+
+.sheet.panel {
+  /* a phone has no room for the scene to show through the words */
+  background: linear-gradient(180deg, rgba(74, 43, 82, 0.2), rgba(74, 43, 82, 0) 40%), rgba(21, 16, 29, 0.96);
+}
 
 .sheet {
   position: absolute;
@@ -1604,7 +1663,7 @@ html, body {
   max-width: min(100%, 420px, max(200px, calc(76vh - 318px)));
 }
 .is-compact .mode-tabs button { padding: 2px 4px; font-size: 0.88em; }
-.is-compact .readout-grid { flex-wrap: wrap; justify-content: flex-start; gap: 6px 18px; }
+.is-compact .readout-grid { justify-content: start; gap: 6px 18px; }
 .is-compact .legend-keys { flex-wrap: wrap; }
 
 .is-compact .claim, .is-compact .result {
@@ -1717,6 +1776,13 @@ html, body {
 /* ---------- smaller desktop windows ---------- */
 
 @media (max-height: 820px) and (min-width: 760px) {
+  .result { padding: 11px 18px 12px; }
+  .result-head h2 { font-size: 1.75em; }
+  .result-head .stars svg { width: 28px; height: 28px; }
+  .result-stats { margin-top: 7px; }
+  .result-stats > div { padding: 3px 10px; }
+  .lesson { margin-top: 7px; }
+  .result-actions { margin-top: 8px; }
   .level-head { padding: 8px 16px 6px; }
   .level-head h1 { font-size: 1.5em; }
   .panel-top { min-height: 40px; padding-top: 3px; padding-bottom: 3px; }
@@ -1724,7 +1790,7 @@ html, body {
   .radio-panel { gap: 5px; }
   .side.right > .panel-scroll { padding-top: 4px; }
   .mode-note { min-height: 0; font-size: 0.8em; }
-  .readout { min-height: 70px; padding: 5px 9px; }
+  .readout { min-height: 64px; padding: 5px 9px; }
   .panel-foot { padding: 7px 14px 9px; }
   .picture3d > .note { display: none; }
   .panel-foot .section-head { margin-bottom: 4px; }
@@ -1738,4 +1804,5 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .app *, .app *::before, .app *::after { animation: none !important; transition: none !important; }
   .spinner { opacity: 1; }
+  .reveal-bar { display: none; }
 }

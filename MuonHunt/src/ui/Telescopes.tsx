@@ -91,7 +91,7 @@ export function Telescopes({ store, free = false }: { store: GameStore; free?: b
                   onClick={() => store.actions.select(p.id)}>
                   <b class="badge">{p.id}</b>
                   <span class="scope-where">{padLabel(site, p)}</span>
-                  <span class="scope-size">{sizeShort[p.size]}</span>
+                  <span class="scope-size" title="Width of the telescope's plates">{sizeShort[p.size]} wide</span>
                 </button>
                 {isSelected && !locked ? (
                   <div class="scope-body">
