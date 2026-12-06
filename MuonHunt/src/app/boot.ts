@@ -11,6 +11,7 @@ import { signal } from '@preact/signals';
 import { h, render } from 'preact';
 import { createAudio } from '../audio/audio';
 import type { AudioApi, Sound } from '../contracts';
+import { openSession } from '../game/resume';
 import { createStore, type MuonStore } from '../game/store';
 import { createScene, SceneInitError, type DevSceneApi } from '../render/scene';
 import { dailyLevel, LEVELS, SITES } from '../sites';
@@ -189,6 +190,8 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
       // the daily hunt is today on the visitor's own calendar, and says so plainly
       daily: (isoDate) => ({ ...dailyLevel(isoDate), title: `Daily hunt: ${plainDay(isoDate)}` }),
       storage: openStorage(win),
+      // a run survives a reload, Back and Forward in this tab (src/game/resume.ts)
+      session: openSession(win),
       today: () => todayLocal(),
     });
     cleanups.push(() => store?.dispose());

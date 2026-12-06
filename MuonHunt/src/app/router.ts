@@ -76,6 +76,9 @@ export interface RouterStore {
   openShareLink(hash: string): boolean;
   /** play a `#challenge=...` link; false, changing nothing, when it is not a valid one */
   openChallenge(hash: string): boolean;
+  /** Run a start as the answer to an ADDRESS (a reload, a restored tab, Back or Forward), so that a run saved in
+   *  this tab for the same screen is picked up (src/game/resume.ts). A store without it just starts. */
+  fromAddress?<T>(open: () => T): T;
 }
 
 /** The parts of `window` the router touches. */
@@ -153,8 +156,13 @@ export function createRouter(options: RouterOptions): Router {
     return `#lab/${site}`;
   }
 
-  /** put on screen what an address names */
+  /** put on screen what an address names; a run saved for it in this tab is picked up where it was left */
   function show(hash: string): void {
+    if (store.fromAddress) store.fromAddress(() => showRoute(hash));
+    else showRoute(hash);
+  }
+
+  function showRoute(hash: string): void {
     const route = parseRoute(hash);
     if (!route) return;
     const screen = store.screen.peek();

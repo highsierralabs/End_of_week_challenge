@@ -215,3 +215,13 @@ The production build plays level 1 start to result in a browser; `npm run check:
   lets go of an event before any activation the browser counts (`navigator.userActivation`: Escape pressed first no longer uses up
   the one-shot listener while `resume()` stays pending) and keeps listening until the audio says it is `settled()` (awake, or
   meant to sleep), so a gesture whose wake-up did not take is tried again by the next. Test: `tests/app/unlock.test.ts`.
+- **Co-edit for plan T05 "Resume" (2026-12-06): a run survives a reload, Back and Forward.** Two small edits, nothing else in `src/app`.
+  `src/app/router.ts`: `RouterStore` gained an optional `fromAddress<T>(open: () => T): T`, and `show(hash)` now runs what it does for
+  an address (`showRoute`, the old body, unchanged) inside it when the store has one. The page's own address on load and every pop
+  (Back, Forward, the Android back button, a restored tab) go through `show`, so those starts, and only those, may pick up a run
+  saved in this tab for the same screen; a click, Try again, Next and the tour call the store's actions directly and start fresh.
+  A store without `fromAddress` (every fake in `tests/app/`) behaves exactly as before. `src/app/boot.ts`: imports `openSession` from
+  `../game/resume` and passes `session: openSession(win)` to `createStore` (`sessionStorage` in a `try`, null where refused). Test:
+  the router case is in `tests/game/resume.test.ts` ("which starts are answers to an address"); the rest is the store's, in the
+  same file, and the browser check of plan T05's Resume section. `wire.ts` is not touched: a resumed run reaches the scene as an
+  ordinary level start with its telescopes already placed (`setSite`, then `pushAll`).
