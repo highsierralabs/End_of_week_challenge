@@ -1,6 +1,6 @@
 # Third-party notices
 
-The built site contains three.js (in Cascade, Wheelwork and Loom), in Wheelwork also fflate and earcut, in Endpaper earcut, and in Afterglow and Ergosphere Preact, @preact/signals and @preact/signals-core. Their licence texts are reproduced below as the libraries ship them. The builds' own licence is in [LICENSE](LICENSE).
+The built site contains three.js (in Cascade, Wheelwork, Loom and Muon Hunt), in Wheelwork also fflate and earcut, in Endpaper earcut, and in Afterglow, Ergosphere and Muon Hunt Preact, @preact/signals and @preact/signals-core. Their licence texts are reproduced below as the libraries ship them. The builds' own licence is in [LICENSE](LICENSE).
 
 Drumhead ships no third-party code, fonts or images. Its reference eigenvalues and the geometry of its isospectral drums are taken, as published facts with citation, from T. A. Driscoll, "Eigenmodes of isospectral drums", SIAM Review 39 (1997) 1-17 (Table 3.1 and Figure 1.1), and its free square plate reference values from R. Porter, "Eigenfrequencies and eigenmodes for a thin rectangular elastic plate with free edges", technical report, University of Bristol (2017), Table 1.
 
@@ -59,6 +59,13 @@ Ergosphere ships two libraries (Preact and @preact/signals, with @preact/signals
 - **Star catalogue** (`Ergosphere/public/data/stars.bin` and `Ergosphere/public/data/stars-faint.bin.gz`): adapted from the Hipparcos Catalogue (ESA 1997, ESA SP-1200; CDS I/239). **Credit: ESA.** Licensed CC BY-NC 3.0 IGO (https://creativecommons.org/licenses/by-nc/3.0/igo/). Changes: the 25,723 stars of V magnitude 7.5 or brighter only (8,874 to V 6.5 in the first file, 16,849 from V 6.5 to 7.5 in the second); positions moved from epoch J1991.25 to J2000.0; values rounded. `Ergosphere/data-src/stars/SOURCE.md` gives the address, checksum and terms. The Yale Bright Star Catalogue was not used, because its archives give no permission to redistribute it.
 
 Its other data are published values reproduced as cited facts, each with its source in `Ergosphere/data-src/SOURCES.md`: black-hole masses, spins and distances from their papers, planetary elements from JPL's "Approximate Positions of the Planets" (E. M. Standish) and reference vectors and moons from JPL Horizons (courtesy NASA/JPL-Caltech), and exoplanet systems from their discovery papers.
+
+Muon Hunt ships three libraries (three.js, Preact, @preact/signals with @preact/signals-core; licences below) and no fonts, images, samples or sound files: its pictures are drawn in shaders and on canvases and its sounds are synthesized. It ships two kinds of data, each as cited facts or published numbers:
+
+- **Muon range table** (`MuonHunt/src/data/range-table.ts`): kinetic energy and range of a muon in standard rock, taken unchanged from the Particle Data Group's table of muon stopping power and range (Groom, Mokhov and Striganov, Atomic Data and Nuclear Data Tables 78 (2001) 183), https://pdg.lbl.gov/AtomicNuclearProperties/ . It is reproduced as published values with citation.
+- **Station pressure and counter record** (`MuonHunt/src/data/weather.json`): daily aggregates from the RHACO citizen observatory, included at its operator's request: a subset (date, mean pressure, overflow rate with its error, coverage) of the aggregates already published with Cascade (`Cascade/src/data/rhaco_snapshot.json`, see `Cascade/docs/rhaco_snapshot.md`). The counter is a 1 cm^3 crystal and its rate is not a muon count.
+
+Its physics follows published parametrizations, reproduced only as formulas and constants with their sources named in `MuonHunt/README.md` and on the game's validation page: D. Reyna, "A Simple Parameterization of the Cosmic-Ray Muon Momentum Spectra at the Surface as a Function of Zenith Angle", hep-ph/0604145; T. Hebbeker and C. Timmermans, "A Compilation of High Energy Atmospheric Muon Data at Sea Level", Astropart. Phys. 18 (2002) 107. The sites are simplified invented models; where a level echoes a published discovery (the 2017 void and the 2023 North Face Corridor in Khufu's Pyramid) the level's text says so.
 
 ## three.js 0.187.0
 
@@ -187,7 +194,7 @@ POSSIBILITY OF SUCH DAMAGE.
 
 ## Preact 11.2.0
 
-https://github.com/preactjs/preact (in Afterglow, its views)
+https://github.com/preactjs/preact (in Afterglow and Muon Hunt, their views)
 
 ```
 The MIT License (MIT)
@@ -215,7 +222,7 @@ SOFTWARE.
 
 ## @preact/signals 2.11.4
 
-https://github.com/preactjs/signals (in Afterglow, binding the views to the song)
+https://github.com/preactjs/signals (in Afterglow and Muon Hunt, binding the views to the song and the game)
 
 ```
 The MIT License (MIT)
@@ -243,7 +250,7 @@ SOFTWARE.
 
 ## @preact/signals-core 1.14.5
 
-https://github.com/preactjs/signals (in Afterglow, used by @preact/signals)
+https://github.com/preactjs/signals (in Afterglow and Muon Hunt, used by @preact/signals)
 
 ```
 The MIT License (MIT)
