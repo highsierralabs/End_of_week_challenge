@@ -112,7 +112,7 @@ describe('sites', () => {
 
 describe('levels', () => {
   it('are the campaign in order, with unique ids', () => {
-    expect(LEVELS.map((l) => l.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(LEVELS.map((l) => l.order)).toEqual(LEVELS.map((_, i) => i + 1));
     expect(new Set(LEVELS.map((l) => l.id)).size).toBe(LEVELS.length);
   });
 
@@ -207,7 +207,7 @@ describe('levels', () => {
 });
 
 describe('hidden bodies', () => {
-  it('lie in rock, clear of known rooms, except in the vault whose casks stand in bays', () => {
+  it('lie in rock, clear of known rooms, except in the vault whose casks stand in bays and a dense plug that fills a known passage', () => {
     for (const level of LEVELS) {
       if (level.siteId === 'vault') continue;
       const site = SITES[level.siteId];
@@ -216,6 +216,9 @@ describe('hidden bodies', () => {
           // corners of the bounds of a round body can lie outside the body itself
           if (bodyAt(p, [secret]) === null) continue;
           const host = bodyAt(p, site.known);
+          // a dense secret may stand in a known room or passage (a plug or a door)
+          const plug = secret.material !== 'air' && host?.material === 'air';
+          if (plug) continue;
           expect(host?.id, `${level.id}/${secret.id} at ${p.map((x) => x.toFixed(1)).join(',')}`).toBe(site.known[0]!.id);
         }
       }

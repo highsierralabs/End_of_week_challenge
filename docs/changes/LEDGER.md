@@ -463,3 +463,4 @@
 | EOWC-DOC-20261205-273 | Muon Hunt plans T11 (challenge a friend) and the chapter 2 revision of T03 (levels 9 to 11). |
 | EOWC-DOC-20261205-274 | Muon Hunt third-party notices: three.js, Preact and signals now also used by Muon Hunt; the PDG muon range table and the RHACO pressure and counter subset declared with their sources. |
 | EOWC-FIX-20261205-275 | Muon Hunt scene shader compile: programs compiled together, noise from a texture, two-pass sand bake, one shared stone program, background site preparation; steady frame cost unchanged (3.6 ms at 1080p). |
+| EOWC-CHG-20261205-276 | Muon Hunt chapter 2, tuned by simulation: the sealed door (a dense target, opposite sign), how many rooms (choose, two telescopes pull a patch into three) and thick rock with a patient count; analyst solvability on four seeds each (160 tests). |

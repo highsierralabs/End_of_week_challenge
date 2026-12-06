@@ -444,3 +444,145 @@ export function distancesToTarget(level: LevelDef, centre: Vec3): { surface: num
   const target = level.secrets.find((b) => b.id === answer.targetId)!;
   return { surface: distanceToShape(centre, target.shape), middle: distance(centre, shapeCentre(target.shape)) };
 }
+
+export interface Axis { point: Vec3; dir: Vec3; from: number; to: number }
+
+/** The axis of a known pitched passage, from the site drawings (its body in `known`). */
+export function passageAxis(site: SiteDef, bodyId: string): Axis {
+  const body = site.known.find((b) => b.id === bodyId);
+  if (!body || body.shape.kind !== 'box') throw new Error(`no box ${bodyId}`);
+  const pitch = body.shape.pitch ?? 0;
+  const half = body.shape.size[2] / 2;
+  return { point: body.shape.center, dir: [0, Math.sin(pitch), Math.cos(pitch)], from: -half, to: half };
+}
+
+/** The point of a passage axis nearest to a sight line (one telescope plus a known passage fixes depth). */
+export function onAxis(peak: Pick<Peak, 'origin' | 'direction'>, axis: Axis): Vec3 {
+  const d = peak.direction;
+  const e = axis.dir;
+  const w = [0, 1, 2].map((k) => peak.origin[k]! - axis.point[k]!);
+  const b = d[0] * e[0] + d[1] * e[1] + d[2] * e[2];
+  const dw = d[0] * w[0]! + d[1] * w[1]! + d[2] * w[2]!;
+  const ew = e[0] * w[0]! + e[1] * w[1]! + e[2] * w[2]!;
+  // minimise |w + t d - s e|: s = (e.w - b d.w) / (1 - b^2)
+  const s = 1 - b * b < 1e-9 ? 0 : (ew - b * dw) / (1 - b * b);
+  const c = Math.min(axis.to, Math.max(axis.from, s));
+  return [axis.point[0] + c * e[0], axis.point[1] + c * e[1], axis.point[2] + c * e[2]];
+}
+
+/**
+ * One telescope and a passage on the drawings. Counts until the strongest peak of the sign sought
+ * is at least SPOT_SIGMA and has stopped moving, then claims the place on the passage nearest its
+ * line of sight.
+ */
+export async function locateOnPassage(level: LevelDef, setup: Setup, passage: string, options: SessionOptions & { stableUv?: number } = {}): Promise<Outcome> {
+  const answer = level.answer as Extract<Answer, { kind: 'locate' }>;
+  const sign: 1 | -1 = answer.sign === 'void' ? 1 : -1;
+  const stableUv = options.stableUv ?? 0.1;
+  const s = await Session.open(level, setup, options);
+  const axis = passageAxis(s.site, passage);
+  const log: string[] = [];
+  let previous: Peak | null = null;
+  try {
+    for (const d of SCHEDULE) {
+      const state = await s.runTo(d);
+      const strongest = [...bestPeaks(state, sign, SPOT_SIGMA).values()].sort((a, b) => b.sigma - a.sigma)[0];
+      if (!strongest) {
+        log.push(`day ${d}: no peak`);
+        continue;
+      }
+      const claim = onAxis(strongest, axis);
+      const same = previous && previous.detectorId === strongest.detectorId;
+      const moved = same ? Math.hypot(previous!.u - strongest.u, previous!.v - strongest.v) : Infinity;
+      log.push(`day ${d}: ${strongest.detectorId} peak ${strongest.sigma.toFixed(1)} sigma at u,v ${strongest.u.toFixed(2)},${strongest.v.toFixed(2)}, claim ${fmt(claim)}`);
+      if (moved <= stableUv) return { days: d, detectorDays: d * s.placements.length, claim, judgement: judgeLocate(level, claim), log };
+      previous = strongest;
+    }
+    return none(level, log);
+  } finally {
+    s.dispose();
+  }
+}
+
+/**
+ * Separate patches of one sign in one radiograph, as an eye reads them: blobs at or above `floor`
+ * sigma that are cut off from a stronger blob by a dip of at least `dip` of their own height.
+ * (Peaks are found from the highest bin down; when two meet, the lower one is a patch of its own
+ * only if the meeting level lies well below its top.) Speckle never rises far above the floor
+ * and so never stands clear of its surroundings by that much.
+ */
+export function countPatches(sigma: ArrayLike<number>, bins: number, sign: 1 | -1 = 1, dip = 0.3, floor: number = SPOT_SIGMA): number {
+  const n = bins * bins;
+  const order: number[] = [];
+  for (let i = 0; i < n; i++) if (sign * sigma[i]! >= floor) order.push(i);
+  order.sort((a, b) => sign * sigma[b]! - sign * sigma[a]!);
+  const parent = new Int32Array(n).fill(-1);
+  const peak = new Float64Array(n);
+  const find = (i: number): number => {
+    let r = i;
+    while (parent[r]! !== r) r = parent[r]!;
+    return r;
+  };
+  let patches = 0;
+  for (const i of order) {
+    const value = sign * sigma[i]!;
+    const ix = i % bins;
+    const iy = (i - ix) / bins;
+    const roots = new Set<number>();
+    for (let y = Math.max(0, iy - 1); y <= Math.min(bins - 1, iy + 1); y++) {
+      for (let x = Math.max(0, ix - 1); x <= Math.min(bins - 1, ix + 1); x++) {
+        const j = y * bins + x;
+        if (parent[j]! >= 0) roots.add(find(j));
+      }
+    }
+    if (roots.size === 0) {
+      parent[i] = i;
+      peak[i] = value;
+      continue;
+    }
+    const sorted = [...roots].sort((a, b) => peak[b]! - peak[a]!);
+    const top = sorted[0]!;
+    parent[i] = top;
+    for (const r of sorted.slice(1)) {
+      // r meets a stronger blob at this level: it counts as a patch of its own if it stood clear
+      if (peak[r]! - value >= dip * peak[r]!) patches++;
+      parent[r] = top;
+    }
+  }
+  // the blobs that never met a stronger one
+  for (const i of order) if (parent[i] === i) patches++;
+  return patches;
+}
+
+/**
+ * How many rooms (level 10). At each look the analyst counts the separate patches of excess in
+ * every telescope's picture and takes the largest count: a patch can hide two rooms in a row, so
+ * a count is a minimum. It answers when the same count has come at `looks` looks in a row.
+ */
+export async function chooseCount(level: LevelDef, setup: Setup, options: SessionOptions & { looks?: number } = {}): Promise<ChooseOutcome & { counts: number[] }> {
+  const answer = level.answer as Extract<Answer, { kind: 'choose' }>;
+  const looks = options.looks ?? 3;
+  const names = ['none', 'one', 'two', 'three'];
+  const s = await Session.open(level, setup, options);
+  const log: string[] = [];
+  const counts: number[] = [];
+  try {
+    for (const d of SCHEDULE) {
+      const state = await s.runTo(d);
+      const per = state.images.map((img) => countPatches(img.sigma, img.bins));
+      const count = Math.min(3, Math.max(0, ...per));
+      // a telescope that shows nothing yet has not been heard from: the count stands only when all have shown a patch
+      const heard = per.every((c) => c > 0);
+      counts.push(heard ? count : 0);
+      log.push(`day ${d}: patches per telescope ${per.join('/')} -> ${heard ? names[count] : 'not yet'}`);
+      const recent = counts.slice(-looks);
+      if (recent.length === looks && heard && count > 0 && recent.every((c) => c === count)) {
+        const choice = names[count]!;
+        return { days: d, detectorDays: d * s.placements.length, choice, correct: choice === answer.correct, log, counts };
+      }
+    }
+    return { days: null, detectorDays: null, choice: null, correct: false, log, counts };
+  } finally {
+    s.dispose();
+  }
+}

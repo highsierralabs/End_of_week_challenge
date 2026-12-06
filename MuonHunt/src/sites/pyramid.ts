@@ -38,6 +38,8 @@ export const PYRAMID: SiteDef = {
   known,
   pads: [
     { id: 'queen', label: "Queen's Chamber", position: [4.5, 21.4, 0], azimuthDeg: 90, tiltDeg: 0, kind: 'chamber' },
+    // the same chamber, at its north wall and aimed up and north, over the Grand Gallery
+    { id: 'queen-north', label: "Queen's Chamber, aimed north", position: [3, 21.4, -1.2], azimuthDeg: 285, tiltDeg: 38, kind: 'chamber' },
     { id: 'corridor', label: "Passage to the Queen's Chamber", position: [PASSAGE_X, 21.4, -30], azimuthDeg: 90, tiltDeg: 0, kind: 'passage' },
     { id: 'gallery', label: 'Grand Gallery, halfway', position: [PASSAGE_X, galleryFloorY(-20) + 0.3, -20], azimuthDeg: 90, tiltDeg: 0, kind: 'passage' },
     // looks up and north, over the Grand Gallery

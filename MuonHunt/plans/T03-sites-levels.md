@@ -155,3 +155,44 @@ hints that never mislead, the real discovery any of them echoes cited as chapter
   must choose large telescopes and days; lesson: the count rate sets the time.
 Their data may live in a new file under src/sites/ (for example chapter2.ts) appended to `LEVELS`.
 Done when: `npm run check:task -- T03` passes and the campaign list shows them.
+
+### Progress (revision 2)
+- 2026-12-05 Levels 9 to 11 are in `src/sites/chapter2.ts` and appended to `LEVELS` in `index.ts`
+  (`CHAPTER1` is `levels.ts`). New pad `queen-north` in the pyramid. Tests: `tests/sites/chapter2.test.ts`
+  (solvability on four seeds, honest par, the idea of each level), the chapter 2 block of
+  `tests/sites/texts.test.ts`; `geometry.test.ts` now takes any number of levels. `npm run check:task
+  -- T03` passes (160 tests) and so does `-- T05` (257).
+- Measured on each level's own seed (days; detector-days; error; par; four seeds all right):
+  9 sealed door 8; 8; 0.04 m; 12 (seeds 8, 8, 8, 8). 10 how many rooms 8; 16; "three"; 24 (8, 8, 8, 4
+  days). 11 thick rock 32; 64; 1.3 m; 96 (32, 32, 16, 16 days).
+
+### Decision log (revision 2)
+- 9: the granite plug in a passage is too faint: 3 m of granite in the ascending passage under 55 m of
+  rock is a 2 to 5 % change, nothing in 8 days; a door across the Grand Gallery (the whole 8.6 m
+  of its height replaced by granite) is a 25 % change. So level 9 is a door, 1.5 m thick, across the
+  gallery, seen from a new pad in the Queen's Chamber aimed up and north (`queen-north`, at the
+  north wall, aimed 15 degrees east of north so that the door is near the middle of its view).
+  Straight up the door lies at the edge of the view and takes 4 times as long. The idea is the sign
+  (dense, magenta; the marker starts on "Empty space" and the judge says "right place, wrong kind"),
+  plus a passage on the drawings fixing depth: one telescope's line meets the gallery at one place
+  (error 0.04 to 0.1 m). A 5 x 4 x 5 m air pocket is a cyan decoy as strong as the door. Nothing
+  here echoes a real discovery, and the text says the door is invented.
+- 10: back at the test block, so the geometry is clean: two 3 m rooms 12 m apart one above the other
+  over the middle of the trench (one patch from `trench-mid`) and a third to the east (a second
+  patch). The yard telescope, aimed up and north from the south, pulls the stack apart into two
+  patches: three in all. One telescope in the trench answers "two" on all seeds: that is the trap,
+  and "a count is a minimum" is the lesson. Large telescopes (the yard view is faint through
+  40 m of block; standard ones take 32 to 64 days). A patch is counted the way an eye reads it:
+  a blob at 5 sigma or more cut off from a stronger one by a dip of 30 % of its own height
+  (`countPatches`; counting regions at a fixed share of the maximum merged the three patches at long
+  exposures). The analyst answers when every telescope has shown a patch and the same count has come
+  at three looks in a row. One, two and three rooms in the data are answered "one", "two" and
+  "three"; with nothing hidden no count of 2 or more is seen at two looks in a row.
+- 11: a 4 m chamber 74 m up under more than 100 m of limestone; two large telescopes (queen and gallery).
+  3 m took 32 to 128 days, 4 m takes 16 to 32. Standard telescopes take four times as long (128 days),
+  small ones are out of reach: the point. The 3D spot appears earlier than the pictures agree (first
+  near the chamber at 4 to 8 days with large telescopes); the careful analyst waits until both pictures
+  show the patch at 4 sigma and the spot has stopped moving, and the hint says so ("a week gives a
+  first guess at best"). Par 96 is 1.5 times that, so a quick visitor who trusts the first spot is
+  far under par.
+- The meters of levels 9 to 11 are `after`. Nothing in them echoes a real discovery.

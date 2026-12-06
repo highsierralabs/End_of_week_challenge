@@ -2,7 +2,7 @@
 // sizes on offer, pad labels and their order, what is switched on by default, the heights and
 // distances the hints give. A hint that disagrees with the level is a defect (plan T03).
 import { describe, expect, it } from 'vitest';
-import type { Body, LevelDef, Vec3 } from '../../src/contracts';
+import { DETECTORS, type Body, type LevelDef, type Vec3 } from '../../src/contracts';
 import { LEVELS, SITES, dailyLevel } from '../../src/sites';
 
 const level = (id: string): LevelDef => LEVELS.find((l) => l.id === id)!;
@@ -128,5 +128,65 @@ describe('text against the level data', () => {
     expect(labels).toMatch(/north/);
     expect(labels).toMatch(/south/);
     expect(labels).toMatch(/west/);
+  });
+});
+
+describe('chapter 2 text against the level data', () => {
+  it('level 9: the door is 16 m north and 39 m up, the pocket to its left, the marker kinds are named as the game names them', () => {
+    const l = level('sealed-door');
+    const [x, y, z] = centre(secret(l, 'granite-door'));
+    expect(Math.round(-z)).toBe(16);
+    expect(Math.round(y)).toBe(39);
+    expect(l.hints.join(' ')).toContain('16 m north of the middle of the pyramid and 39 m up');
+    // seen from the telescope aimed north the right of the picture is east, so the pocket (west of the door) is to its left
+    expect(centre(secret(l, 'air-pocket'))[0]).toBeLessThan(x);
+    expect(l.hints.join(' ')).toContain('cyan patch to its left');
+    expect(l.briefing.join(' ')).toContain('"Something dense"');
+    expect(l.briefing.join(' ')).toContain('"Empty space"');
+    expect((l.answer as { sign: string }).sign).toBe('dense');
+  });
+  it('level 9: the two Queen\'s Chamber spots are on offer, one straight up and one aimed up and north', () => {
+    const l = level('sealed-door');
+    const pads = SITES.pyramid.pads;
+    const up = pads.find((p) => p.id === 'queen')!;
+    const north = pads.find((p) => p.id === 'queen-north')!;
+    expect(l.pads).toEqual(expect.arrayContaining(['queen', 'queen-north']));
+    expect(up.tiltDeg).toBe(0);
+    expect(north.tiltDeg).toBeGreaterThan(0);
+    expect(Math.abs(north.azimuthDeg - 270)).toBeLessThanOrEqual(20); // aimed north, a little east of it
+    expect(north.label).toMatch(/aimed north/);
+    expect(up.label).not.toBe(north.label);
+    expect(l.briefing.join(' ')).toMatch(/two spots, one looking straight up and one aimed up and north/);
+    expect(l.hints.join(' ')).toContain('Use the spot at the north wall');
+    expect(north.position[2]).toBeLessThan(up.position[2]); // the north wall side
+  });
+  it('level 10: three rooms in the data, the answer "three", and the two spots the hint names', () => {
+    const l = level('how-many-rooms');
+    expect(l.secrets).toHaveLength(3);
+    expect((l.answer as { correct: string }).correct).toBe('three');
+    expect((l.answer as { options: { id: string }[] }).options.map((o) => o.id)).toEqual(['one', 'two', 'three']);
+    const pads = SITES.block.pads;
+    expect(pads.find((p) => p.id === 'trench-mid')!.label).toMatch(/middle/);
+    const yard = pads.find((p) => p.id === 'yard')!;
+    expect(yard.label).toMatch(/south of the block/);
+    expect(yard.azimuthDeg).toBe(270); // looks north
+    expect(yard.tiltDeg).toBeGreaterThan(0);
+    expect(l.hints.join(' ')).toContain('middle of the trench');
+    // two of the rooms are one behind the other over the middle of the trench, 12 m apart
+    const [a, b] = ['room-a', 'room-b'].map((id) => centre(secret(l, id)));
+    expect(Math.hypot(a![0] - b![0], a![2] - b![2])).toBeLessThan(2);
+    expect(Math.round(Math.abs(a![1] - b![1]))).toBe(12);
+  });
+  it('level 11: the chamber is about 74 m up, west and north, under more than 100 m of limestone; a large telescope has four times the area', () => {
+    const l = level('thick-rock');
+    const [x, y, z] = centre(secret(l, 'summit-chamber'));
+    expect(y).toBe(74);
+    expect(x).toBeLessThan(7); // west of the passages
+    expect(z).toBeLessThan(0); // north of the middle
+    const queen = SITES.pyramid.pads.find((p) => p.id === 'queen')!;
+    expect(139 - queen.position[1]).toBeGreaterThan(100);
+    expect((DETECTORS.large.sizeM / DETECTORS.standard.sizeM) ** 2).toBe(4);
+    expect(l.sizes).toEqual(['small', 'standard', 'large']);
+    expect(l.briefing.join(' ')).toContain('four times the area');
   });
 });
