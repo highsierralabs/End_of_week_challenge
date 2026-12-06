@@ -1,7 +1,7 @@
 ---
 id: T01
 title: Physics and geometry
-status: todo
+status: done
 owns:
   - src/physics/
   - src/geometry/
@@ -51,5 +51,37 @@ Physics:
 - `npm run check:task -- T01` passes.
 
 ## Progress
+- 2026-12-05 Written: src/geometry, src/physics and their tests. `npm run check:task -- T01` passes
+  (44 tests). Every export the plan lists is there, with the signatures it gives; more are added
+  (`rayCrossing`, `raySegments`, `bodyAt`, `densityAt`, `boxAxes`, `detectorOrigin`,
+  `integralIntensity`, `horizontalFlux`, `hashSeed`, `normal`, the weather helpers).
+- Measured: vertical intensity above 1 GeV/c 70.16 m^-2 s^-1 sr^-1; flux through a horizontal
+  square metre at sea level 118.2 m^-2 s^-1; Reyna / Hebbeker-Timmermans 1.07, 1.14, 1.25 at 10,
+  100, 1000 GeV/c; 2017 pyramid expectation 6.23 million muons (5.81 million if the acceptance is a
+  cone of tan <= 1.3 rather than a square) against 4.4 million measured at position NE1 (checked
+  against the paper's text: 0.45 m^2, 98 days; ratio 1.4; the model has no detector inefficiency
+  and no rooms); flux table built in 9 ms; barometric coefficient (vertical, unshielded)
+  -0.107 % per hPa, about -0.083 % behind 6 m of limestone and -0.016 % behind the pyramid.
 
 ## Decision log
+- Box yaw is right handed about +y (positive yaw turns local +x towards -z); positive pitch raises
+  the local +z end. `boxAxes` gives the three world axes. In three.js: order 'YXZ',
+  rotation.y = yaw, rotation.x = -pitch.
+- `shapeCentre` is the centre of volume. `uvFor` returns `{u, v}` or null for a direction behind
+  the planes.
+- `detectorOrigin` is half way between the planes: the mean line of every accepted direction
+  passes through it.
+- The flux table has its nodes uniform in sqrt(cos zenith) and in ln(opacity) from the threshold
+  opacity (about 498 g/cm^2) to 6e5 g/cm^2, and interpolates ln F. Below the threshold opacity the
+  flux is constant; `opacityFor` therefore never returns less than `MIN_DETECTABLE_OPACITY`.
+- Momentum integrals stop at 1e6 GeV/c.
+- Poisson: sequential inversion below mean 10, Hormann's PTRS from 10 up. Generator sfc32.
+- Altitude L(p) extrapolated outside Hebbeker and Timmermans' stated range, and Reyna used below
+  p cos(theta) = 1 GeV/c in shallow directions: both are extrapolations for the validation page to
+  state.
+- The muon spectrum at 1 GeV/c cutoff means rock thinner than about 498 g/cm^2 (2 m of rock) does
+  not change the count at all: `MIN_DETECTABLE_OPACITY`. Contrast through thinner stone is zero by
+  the model, not by accident.
+- Not verified, assumed: the Reyna formula below p cos(theta) = 1 GeV/c (shallow directions) and
+  Hebbeker and Timmermans' altitude length above 1000 m or below 10 GeV/c are used as
+  extrapolations; nothing here tests them against data.
