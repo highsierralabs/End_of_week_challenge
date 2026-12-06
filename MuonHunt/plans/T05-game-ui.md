@@ -1,7 +1,7 @@
 ---
 id: T05
 title: Game state and user interface
-status: todo
+status: done
 owns:
   - src/game/
   - src/ui/
@@ -45,5 +45,58 @@ including the radiograph canvases.
 - A dev harness or tests show every screen renders; `npm run check:task -- T05` passes.
 
 ## Progress
+- 2026-12-05: done. `src/game`: `store.ts` (createStore, MuonStore), `judge.ts`, `lab.ts`, `limits.ts`,
+  `save.ts`, `share.ts`. `src/ui`: `App.tsx` plus the screens (`Menus`, `LevelScreen`, `FieldBook`,
+  `Telescopes`, `CountDock`, `Instruments`, `Radiograph`, `ClaimBar`, `ResultCard`, `LabEditor`,
+  `HowItWorks`), the pure parts (`pixels.ts`, `format.ts`, `guide.ts`, `names.ts`) and `styles.css`.
+- Tests: 181 in `tests/game` (judge, store flows with a fake engine including races, saving, share
+  links) and `tests/ui` (formatting, radiograph maths and drawing, next-step guide, and the whole App
+  rendered by Preact into a small fake DOM: every screen, desktop and phone layouts, buttons driven).
+  Checked by mutation: breaking detector-day accounting, cancel handling, the epoch guard and the
+  wrong-claim cap each fails a test.
+- Looked at in headless Chromium with the real store, real sites and the in-thread engine, with a
+  painted dusk standing in for the scene (harness in `shots/ui/`, not shipped, git-ignored):
+  1920x1080, 1366x768, 390x844, 360x640 and 844x390, every screen. No console messages, no sideways
+  overflow, the middle of the window is the canvas on every desktop screen, phone touch targets are
+  at least 40 px, keyboard focus rings show, Escape closes the dialog, cancels the marker and puts
+  the result away.
+- Not done here (other plans): the 3D scene's reaction to `onInsets`, sound, the app wiring and share
+  hash handling (T07), and the browser smoke test (T09). The Sky and Validation links point at
+  `./sky.html` and `./validation.html` (T08).
 
 ## Decision log
+- **Detector-days are spent, not present.** `exposure.detectorDays` in the store's signal is
+  detector-days spent in this attempt (telescopes placed at the time times days actually run). It
+  keeps the days of removed or moved telescopes and of cleared counts, so par cannot be beaten by
+  tidying up. The engine's own figure is replaced in that one field.
+- **Seeds.** Engine seed is FNV-1a (32 bit) of the level id; the lab uses `lab:<site id>`; retry reuses
+  the seed (operator note from the level designer).
+- **Claim rules.** A `locate` claim is right when the marker's distance to the target's surface is
+  within `toleranceM` and its sign matches; precise when its distance to the target's centre is within
+  `preciseM`. `nothing` and `choose` are precise when right. Stars: 1 right, 2 precise, 3 precise and
+  within par. A wrong claim caps that level at two stars from then on (saved, so it survives a
+  reload); the result says so. A dig needs some counts first.
+- **One answer, then the stone is open.** After a result is put away the level stays closed to counts,
+  telescope changes and claims until Retry; the lab reopens instead.
+- **Run** counts up to a year (365 days) until Stop. Changing a telescope, resetting counts or
+  switching the barometer stops a run first.
+- **Engine calls** go through one queue; the telescope list, the confidence and the 3D picture are
+  coalesced, so a slider drag sends one update. Work for an older level (epoch) is dropped. Engine
+  errors become a toast, never a blank page.
+- **Extras beyond the contract**, on `MuonStore` (assignable to `GameStore`): `toast`, `dismissToast`,
+  `openShareLink(hash)`, `today()`, `idle()`. `dispose()` stops the engine but does not dispose it.
+- **Share links** open with the hidden things hidden, so a friend can hunt them; a link is validated
+  (length, base64url, version, site, counts, finite numbers, pads) and ignored whole when bad.
+- **Positions** read as meters east and north of the middle and height above ground (north is -z),
+  the way the hints write them. The sigma picture is called "Excess" (operator note). Under each
+  radiograph: counted vs expected over all directions as a percentage with its chance, so a uniform
+  weather offset shows (operator note, level 5).
+- **Layout.** Desktop: field book left, instruments right, claim bar bottom centre, next-step guide
+  top centre; the panels mark themselves `data-inset` and `onInsets` reports what they cover (capped
+  at 75% of the window, so the scene is never given nowhere to draw). Compact (under 760 px wide or 500
+  px high): header plus one bottom sheet with tabs; on a phone on its side the sheet stands at the
+  right. `src/ui/styles.css` also sets the page, `#stage` and `#ui` basics.
+- **Interface only through contracts.** The UI imports geometry (frame helpers) and a few pure limits
+  from `src/game/limits.ts`; nothing from physics, analysis, engine, render, app or audio. The ESLint
+  boundary rule matches `./App` case-insensitively against `app`, so `src/ui` has no `index.ts`
+  re-exporting it; import `src/ui/App` directly.

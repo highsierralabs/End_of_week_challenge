@@ -1,0 +1,205 @@
+// The lab: what is hidden, the weather, and the link that hands it to a friend.
+import type { JSX } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import type { Body, GameStore, SiteDef, Vec3 } from '../contracts';
+import { denseMaterial, halfSizeRange, LAB_MAX_SECRETS } from '../game/lab';
+import { eastOf, height, meters, northOf, plural } from './format';
+import { bodyName } from './names';
+import { Icon, Segmented, Slider, Switch } from './widgets';
+
+type ShapeKind = 'ellipsoid' | 'box';
+
+const centreOf = (body: Body): Vec3 =>
+  body.shape.kind === 'box' || body.shape.kind === 'ellipsoid' ? body.shape.center : [0, 0, 0];
+
+function newBody(site: SiteDef, dense: boolean, index: number): Body {
+  const { min, max } = site.analysis;
+  const range = halfSizeRange(site);
+  const r = Math.round(Math.min(range.max, Math.max(range.min, range.max / 2)) * 10) / 10;
+  // step each new one aside so it does not hide inside the last
+  const offset = ((index % 3) - 1) * 2 * r;
+  const center: Vec3 = [(min[0] + max[0]) / 2 + offset, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  return {
+    id: `secret-${index + 1}`,
+    material: dense ? denseMaterial(site.id) : 'air',
+    shape: { kind: 'ellipsoid', center, radii: [r, r, r] },
+  };
+}
+
+function withShape(body: Body, kind: ShapeKind): Body {
+  const s = body.shape;
+  if (s.kind === 'ellipsoid' && kind === 'box') {
+    return { ...body, shape: { kind: 'box', center: s.center, size: [s.radii[0] * 2, s.radii[1] * 2, s.radii[2] * 2] } };
+  }
+  if (s.kind === 'box' && kind === 'ellipsoid') {
+    return { ...body, shape: { kind: 'ellipsoid', center: s.center, radii: [s.size[0] / 2, s.size[1] / 2, s.size[2] / 2] } };
+  }
+  return body;
+}
+
+function BodyEditor({ site, body, onChange }: { site: SiteDef; body: Body; onChange: (b: Body) => void }): JSX.Element | null {
+  const s = body.shape;
+  if (s.kind !== 'box' && s.kind !== 'ellipsoid') return null;
+  const { min, max, voxelM } = site.analysis;
+  const range = halfSizeRange(site);
+  const step = Math.max(0.1, Math.round(voxelM * 2.5) / 10);
+  const place = (axis: 0 | 1 | 2, value: number): void => {
+    const center: Vec3 = [...s.center];
+    center[axis] = value;
+    onChange({ ...body, shape: { ...s, center } });
+  };
+  const grow = (axis: 0 | 1 | 2, value: number): void => {
+    if (s.kind !== 'box') return;
+    const size: Vec3 = [...s.size];
+    size[axis] = value;
+    onChange({ ...body, shape: { ...s, size } });
+  };
+  return (
+    <div class="body-editor">
+      <Segmented label="What it is" value={body.material === 'air' ? 'room' : 'dense'}
+        options={[
+          { value: 'room', label: <><i class="key key-void" aria-hidden="true" /> Room</> },
+          { value: 'dense', label: <><i class="key key-dense" aria-hidden="true" /> Dense block</> },
+        ]}
+        onChange={(kind) => onChange({ ...body, material: kind === 'room' ? 'air' : denseMaterial(site.id) })} />
+      <Segmented label="Shape" value={s.kind}
+        options={[{ value: 'ellipsoid' as ShapeKind, label: 'Ball' }, { value: 'box' as ShapeKind, label: 'Box' }]}
+        onChange={(kind) => onChange(withShape(body, kind))} />
+      <Slider label="East" min={min[0]} max={max[0]} step={step} value={s.center[0]} format={eastOf}
+        onValue={(v) => place(0, v)} />
+      <Slider label="North" min={-max[2]} max={-min[2]} step={step} value={-s.center[2]} format={northOf}
+        onValue={(v) => place(2, -v)} />
+      <Slider label="Height" min={min[1]} max={max[1]} step={step} value={s.center[1]} format={height}
+        onValue={(v) => place(1, v)} />
+      {s.kind === 'ellipsoid' ? (
+        <Slider label="Radius" min={range.min} max={range.max} step={0.1} value={s.radii[0]} format={meters}
+          onValue={(r) => onChange({ ...body, shape: { ...s, radii: [r, r, r] } })} />
+      ) : (
+        <>
+          <Slider label="Width (east-west)" min={range.min * 2} max={range.max * 2} step={0.1} value={s.size[0]}
+            format={meters} onValue={(v) => grow(0, v)} />
+          <Slider label="Height of the box" min={range.min * 2} max={range.max * 2} step={0.1} value={s.size[1]}
+            format={meters} onValue={(v) => grow(1, v)} />
+          <Slider label="Length (north-south)" min={range.min * 2} max={range.max * 2} step={0.1} value={s.size[2]}
+            format={meters} onValue={(v) => grow(2, v)} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Share({ store }: { store: GameStore }): JSX.Element {
+  const [link, setLink] = useState('');
+  const [copied, setCopied] = useState(false);
+  const lab = store.lab.value;
+  const placements = store.placements.value;
+  // a link shown must match what is in the lab now
+  useEffect(() => {
+    setLink('');
+    setCopied(false);
+  }, [lab.secrets, lab.weather, placements]);
+
+  const copy = (input: HTMLInputElement | null): void => {
+    input?.select();
+    void navigator.clipboard?.writeText(link).then(() => setCopied(true), () => setCopied(false));
+  };
+
+  return (
+    <div class="share">
+      {link ? (
+        <>
+          <div class="share-row">
+            <input type="text" readOnly value={link} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
+            <button type="button" class="btn small"
+              onClick={(e) => copy(e.currentTarget.parentElement?.querySelector('input') ?? null)}>
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          <p class="note">It opens with your things hidden, so a friend can hunt them.</p>
+        </>
+      ) : (
+        <button type="button" class="btn" onClick={() => setLink(store.actions.shareLink())}>
+          <Icon name="link" size={16} /> Make a share link
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function LabEditor({ store }: { store: GameStore }): JSX.Element | null {
+  const site = store.site.value;
+  const lab = store.lab.value;
+  const [open, setOpen] = useState<number | null>(null);
+  useEffect(() => setOpen(null), [site?.id]);
+  if (!site) return null;
+  const { secrets, revealed, weather } = lab;
+  const set = store.actions.labSet;
+  const change = (index: number, body: Body): void => set({ secrets: secrets.map((b, i) => (i === index ? body : b)) });
+  const add = (dense: boolean): void => {
+    set({ secrets: [...secrets, newBody(site, dense, secrets.length)], revealed: true });
+    setOpen(secrets.length);
+  };
+  const hidden = !revealed && secrets.length > 0;
+
+  return (
+    <div class="lab-editor">
+      <div class="surprise">
+        <button type="button" class="btn primary" onClick={() => store.actions.labSurprise()}>
+          <Icon name="dice" size={18} /> Surprise me
+        </button>
+        <p class="note">Hides one room somewhere you cannot see. Then find it.</p>
+      </div>
+      {hidden ? (
+        <div class="hidden-note">
+          <p><b>{plural(secrets.length, 'hidden thing')}.</b> Hunt with your telescopes, mark it, and dig.</p>
+          <div class="row">
+            <button type="button" class="btn small" onClick={() => set({ revealed: true })}>
+              <Icon name="eye" size={15} /> Give up and reveal
+            </button>
+            <button type="button" class="link" onClick={() => set({ secrets: [], revealed: true })}>Clear</button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {secrets.length ? (
+            <ul class="body-list">
+              {secrets.map((body, i) => (
+                <li key={i} class={`scope-card${open === i ? ' is-selected' : ''}`}>
+                  <div class="body-head">
+                    <button type="button" class="scope-head" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>
+                      <i class={`key ${body.material === 'air' ? 'key-void' : 'key-dense'}`} aria-hidden="true" />
+                      <span class="scope-where">{bodyName(body)}</span>
+                      <span class="scope-size">{height(centreOf(body)[1])}</span>
+                    </button>
+                    <button type="button" class="icon-btn" aria-label={`Remove ${bodyName(body)}`} title="Remove"
+                      onClick={() => {
+                        set({ secrets: secrets.filter((_, j) => j !== i) });
+                        setOpen(null);
+                      }}>
+                      <Icon name="trash" size={16} />
+                    </button>
+                  </div>
+                  {open === i ? <BodyEditor site={site} body={body} onChange={(b) => change(i, b)} /> : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p class="note">Nothing hidden yet. Add something yourself:</p>
+          )}
+          {secrets.length < LAB_MAX_SECRETS ? (
+            <div class="row">
+              <button type="button" class="btn small" onClick={() => add(false)}><Icon name="plus" size={14} /> Room</button>
+              <button type="button" class="btn small" onClick={() => add(true)}><Icon name="plus" size={14} /> Dense block</button>
+            </div>
+          ) : null}
+        </>
+      )}
+      {secrets.length ? (
+        <Switch label="Show hidden things in the 3D view" checked={revealed} onChange={(on) => set({ revealed: on })} />
+      ) : null}
+      <Switch label="Real weather" checked={weather} onChange={(on) => set({ weather: on })}
+        hint="Replays a station's daily air pressure. Changing it clears the counts." />
+      <Share store={store} />
+    </div>
+  );
+}
