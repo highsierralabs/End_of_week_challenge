@@ -122,6 +122,32 @@ marker, the reveal.
   against the sand; doing it right needs the scene depth in the picture's shader, and I judged it
   not cheap.
 
+## Follow-up 2 (2026-12-05, from visitor QA)
+- **Pad names.** A quiet dark-glass tag with the pad's label sits beside every open pad ring (right
+  of the ring, or left if that does not fit). Placed nearest first, never on another tag, only in
+  the clear part of the window (so never over a panel), faded with distance from the opening view,
+  and all hidden while a pad or telescope is hovered (its own name shows then). Tags are not
+  pickable. `shots/scene/labels-*.png`.
+- **The 3D picture at the opening view.** The raymarch thickens and brightens voxels that would
+  be under seven pixels (up to five times) and has a glow of its own; the strongest spot gets a
+  marker (a bright core of at least 24 pixels, a ring, dashed for denser) from the reconstruction's
+  `voidPeak`/`densePeak` or else its brightest voxel; a picture appearing gets one pulse (a wave
+  and a brightening, 1.6 s). The first picture after the button (not a rebuild: the scene had none
+  before) moves the camera gently towards it when it would be under 42 pixels across.
+- **The dark notch at the foot of the dome and cone** was a standing island of the shell left by
+  the noisy side edge of the cutaway; the edge is now one unbroken span of angles at every height.
+- **Keyboard.** The canvas is a Tab stop only in play mode, with a site, and while the app has not
+  called `setInteractive(false)` (dialogs). Role `application`, label "3D view. Arrow keys orbit,
+  plus and minus zoom."; a ring (ivory and brass) round the clear part of the window shows focus
+  (`:focus-visible` only). Home resets the view.
+- **`SceneInitError`.** createScene draws a made-up site once (every kind of thing it draws) before
+  returning, and throws `SceneInitError` (`name`, a plain `message`, technical `detail`) if WebGL 2
+  or a shader fails; a forced link failure was caught (`shots/scene/keys.mjs`). It costs about 120
+  ms at start and leaves the window indigo until the app sets a site.
+- **Opening view.** `resetView(ms?)` flies to `SiteDef.view` (title view in title mode); `setSite`
+  always sets the opening view at once. Checked: after zooming, `resetView` and `setSite` both
+  return the corner of the pyramid to the same pixel.
+
 ## Decision log
 - **Sun.** Low (5.6 degrees) and western: its azimuth is held between 150 and 212 degrees (from +x
   towards +z; roughly the sunset range at about 40 degrees north), and inside that range it sits

@@ -48,6 +48,10 @@ export interface Rig {
   setHome(pose: Pose): void;
   /** the insets now asked for */
   insetsGoal(): Insets;
+  /** the insets in use this frame (they glide to the goal) */
+  insetsNow(): Insets;
+  /** how far the camera stands at the opening view, after standing back to fit the window */
+  homeReach(): number;
   /** where the horizon sits, as a fraction of the clear height from its top */
   setHorizon(fraction: number): void;
   /** advance; true while something is still moving */
@@ -241,6 +245,8 @@ export function createRig(): Rig {
       refit(false);
     },
     insetsGoal: () => ({ ...insetGoal }),
+    insetsNow: () => ({ ...insets }),
+    homeReach: () => (home ?? pose).distance * fit,
     setWorld(s, ground, foot, shape) {
       scale = s;
       heightAt = ground;

@@ -103,18 +103,19 @@ void main() {
 }
 `;
 
-function textTexture(text: string): { texture: CanvasTexture; width: number; height: number } {
+/** a small dark-glass tag with brass edge; `small` is the quieter size beside each pad */
+function textTexture(text: string, small = false): { texture: CanvasTexture; width: number; height: number } {
   const scale = 2;
   const canvas = document.createElement('canvas');
   const g = canvas.getContext('2d')!;
-  const font = `${14 * scale}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  const font = `${(small ? 12.5 : 14) * scale}px system-ui, -apple-system, "Segoe UI", sans-serif`;
   g.font = font;
-  const width = Math.ceil(g.measureText(text).width) + 22 * scale;
-  const height = 28 * scale;
+  const width = Math.ceil(g.measureText(text).width) + (small ? 16 : 22) * scale;
+  const height = (small ? 22 : 28) * scale;
   canvas.width = width;
   canvas.height = height;
   g.font = font;
-  g.fillStyle = 'rgba(18, 15, 24, 0.86)';
+  g.fillStyle = small ? 'rgba(18, 15, 24, 0.8)' : 'rgba(18, 15, 24, 0.86)';
   g.beginPath();
   g.roundRect(1, 1, width - 2, height - 2, 7 * scale);
   g.fill();
@@ -189,8 +190,11 @@ export interface Instruments {
   setHover(hover: Picked | null): void;
   targets(): Target[];
   flash(id: string, hitX: number, hitY: number): void;
-  /** keep sizes right for the camera; true while a flash or pulse is fading */
-  update(dt: number, camera: PerspectiveCamera, viewHeight: number, quiet: boolean): boolean;
+  /**
+   * keep sizes right for the camera and place the pad labels in the part of the window the side
+   * panels leave clear; true while a flash or pulse is fading
+   */
+  update(dt: number, camera: PerspectiveCamera, view: { width: number; height: number; insets: { left: number; right: number; top: number; bottom: number }; reach: number }, quiet: boolean): boolean;
   pick(x: number, y: number, camera: PerspectiveCamera, width: number, height: number, touch: boolean): Picked | null;
   dispose(): void;
 }
@@ -220,9 +224,34 @@ export function createInstruments(kit: LineKit): Instruments {
   let siteScale = 50;
   let padsById = new Map<string, Pad>();
   let label: { sprite: Sprite; key: string; width: number; height: number } | null = null;
+  // a quiet name beside every open pad ring, so two rings are never confused
+  const padLabels = new Map<string, { sprite: Sprite; width: number; height: number }>();
   let pulse = 0;
 
+  function dropPadLabels(): void {
+    for (const l of padLabels.values()) {
+      labelGroup.remove(l.sprite);
+      l.sprite.material.map?.dispose();
+      l.sprite.material.dispose();
+    }
+    padLabels.clear();
+  }
+
+  function padLabel(pad: Pad): { sprite: Sprite; width: number; height: number } {
+    let l = padLabels.get(pad.id);
+    if (!l) {
+      const { texture, width, height } = textTexture(pad.label, true);
+      const sprite = new Sprite(new SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+      sprite.renderOrder = 19;
+      labelGroup.add(sprite);
+      l = { sprite, width, height };
+      padLabels.set(pad.id, l);
+    }
+    return l;
+  }
+
   function clearPads(): void {
+    dropPadLabels();
     for (const p of pads) {
       (p.ring.material as MeshBasicMaterial).dispose();
       (p.disc.material as MeshBasicMaterial).dispose();
@@ -480,7 +509,8 @@ export function createInstruments(kit: LineKit): Instruments {
       t.flash = 1;
       for (const m of t.planes) m.uniforms.uHit!.value = { x: hitX, y: hitY };
     },
-    update(dt, camera, viewHeight, quiet) {
+    update(dt, camera, view, quiet) {
+      const viewHeight = view.height;
       const tan = Math.tan((camera.fov * Math.PI) / 360);
       const perPx = (p: Vector3) => (2 * camera.position.distanceTo(p) * tan) / viewHeight;
       let busy = false;
@@ -519,6 +549,46 @@ export function createInstruments(kit: LineKit): Instruments {
         // constant size on screen
         const px = perPx(label.sprite.position);
         label.sprite.scale.set(label.width * px, label.height * px, 1);
+      }
+
+      // The tags beside the pads: nearest first, each placed to the right of its ring (or the left),
+      // kept inside the clear part of the window, never on top of another tag, faded with distance,
+      // and all of them gone while something is hovered (its own name is shown then).
+      const clear = { l: view.insets.left + 8, r: view.width - view.insets.right - 8, t: view.insets.top + 8, b: view.height - view.insets.bottom - 8 };
+      const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
+      const hits = (a: { x0: number; y0: number; x1: number; y1: number }) => placed.some((q) => a.x0 < q.x1 + 4 && a.x1 > q.x0 - 4 && a.y0 < q.y1 + 4 && a.y1 > q.y0 - 4);
+      const order = pads
+        .filter((m) => !occupied(m.pad.id))
+        .map((m) => ({ m, d: camera.position.distanceTo(m.group.position) }))
+        .sort((a, b) => a.d - b.d);
+      for (const l of padLabels.values()) l.sprite.visible = false;
+      if (!hover) {
+        for (const { m, d } of order) {
+          const fade = Math.min(0.95, 1.4 - 0.45 * (d / Math.max(view.reach, 1)));
+          if (fade < 0.12) continue;
+          const s = toScreen(m.group.position, camera, view.width, view.height);
+          if (!s.ok) continue;
+          const l = padLabel(m.pad);
+          const gap = m.ring.scale.x / perPx(m.group.position) + 8;
+          let x0 = s.x + gap;
+          const y0 = s.y - l.height / 2 - 7;
+          let rect = { x0, y0, x1: x0 + l.width, y1: y0 + l.height };
+          let left = false;
+          const fits = (r: typeof rect) => r.x0 >= clear.l && r.x1 <= clear.r && r.y0 >= clear.t && r.y1 <= clear.b && !hits(r);
+          if (!fits(rect)) {
+            x0 = s.x - gap - l.width;
+            rect = { x0, y0, x1: x0 + l.width, y1: y0 + l.height };
+            left = true;
+            if (!fits(rect)) continue;
+          }
+          placed.push(rect);
+          const px = perPx(m.group.position);
+          l.sprite.visible = true;
+          l.sprite.position.copy(m.group.position);
+          l.sprite.center.set(left ? 1 + gap / l.width : -gap / l.width, 0.5 - 7 / l.height);
+          l.sprite.scale.set(l.width * px, l.height * px, 1);
+          l.sprite.material.opacity = fade;
+        }
       }
       return busy;
     },

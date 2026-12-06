@@ -14,7 +14,17 @@ const panel = document.getElementById('panel')!;
 if (params.get('ui') === '0') panel.style.display = 'none';
 
 const quality = params.get('quality') === 'low' ? 'low' : 'high';
-const scene = createScene(canvas, { quality }) as DevSceneApi;
+let made: DevSceneApi;
+try {
+  made = createScene(canvas, { quality });
+} catch (error) {
+  // what the app does with a scene that cannot start: say so in plain words
+  const e = error as Error & { detail?: string };
+  document.body.insertAdjacentHTML('beforeend', `<p style="position:fixed;inset:40% 10% auto;text-align:center;font:16px system-ui">${e.name}: ${e.message}<br><small>${e.detail ?? ''}</small></p>`);
+  (window as unknown as { __initError: unknown }).__initError = { name: e.name, message: e.message, detail: e.detail ?? '' };
+  throw error;
+}
+const scene = made;
 const audio = createAudio();
 
 const sites: Record<string, SiteDef> = { ...SITES, shapes: SHAPES_SITE, pit: PIT_SITE };
@@ -152,6 +162,12 @@ button(modeDiv, 'flyTo home', () => void scene.flyTo(site.view, 1500));
 button(modeDiv, 'insets on', () => scene.setInsets({ left: 340, right: 360, top: 0, bottom: 90 }));
 button(modeDiv, 'insets off', () => scene.setInsets({ left: 0, right: 0, top: 0, bottom: 0 }));
 button(modeDiv, 'resize', () => scene.resize());
+button(modeDiv, 'reset view', () => void scene.resetView());
+let interactive = true;
+button(modeDiv, 'focusable on/off', () => {
+  interactive = !interactive;
+  scene.setInteractive(interactive);
+});
 const detDiv = section('Detectors');
 button(detDiv, 'add next', () => {
   const pad = site.pads.find((p) => !placements.some((q) => q.padId === p.id));

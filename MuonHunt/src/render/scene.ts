@@ -18,13 +18,35 @@ import { createRecon } from './recon';
 import { shapeBounds } from './shapes';
 import { createSky } from './sky';
 import { createStructure } from './structure';
+import { WARM_CLAIM, WARM_PEAK, WARM_PLACEMENT, WARM_RECON, WARM_SECRET, WARM_SITE } from './warmup';
 
 export interface SceneOptions {
   quality?: 'high' | 'low';
 }
 
-/** What createScene returns beyond the contract: only the dev page and measurements use it. */
+/**
+ * Thrown by createScene when the 3D view cannot start on this device: no WebGL 2, or a shader that
+ * does not compile. `name` is 'SceneInitError'; `message` is plain words fit for a page, and the
+ * technical detail follows it in `detail`.
+ */
+export class SceneInitError extends Error {
+  override name = 'SceneInitError';
+  detail: string;
+  constructor(message: string, detail = '', options?: { cause?: unknown }) {
+    super(message, options);
+    this.detail = detail;
+  }
+}
+
+/** What createScene returns beyond the contract: the app uses the first two, the dev page the rest. */
 export interface DevSceneApi extends SceneApi {
+  /**
+   * Whether the 3D view may take keyboard focus. The canvas is a Tab stop only in play mode and
+   * only while this is on: switch it off while a dialog is open.
+   */
+  setInteractive(on: boolean): void;
+  /** fly to the opening view (SiteDef.view in play mode, the title view in title mode); for Try again and a new level */
+  resetView(ms?: number): Promise<void>;
   dev: {
     /** the WebGL renderer string */
     renderer: string;
@@ -64,9 +86,31 @@ interface Reveal {
   done: () => void;
 }
 
-export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {}): SceneApi {
+export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {}): DevSceneApi {
   const quality = options.quality ?? 'high';
-  const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+  let renderer: WebGLRenderer;
+  try {
+    renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+  } catch (error) {
+    throw new SceneInitError('The 3D view needs WebGL 2, and this browser could not start it.', String(error instanceof Error ? error.message : error), { cause: error });
+  }
+  try {
+    return assemble(canvas, quality, renderer);
+  } catch (error) {
+    renderer.dispose();
+    if (error instanceof SceneInitError) throw error;
+    throw new SceneInitError('The 3D view could not start on this device.', String(error instanceof Error ? error.message : error), { cause: error });
+  }
+}
+
+function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: WebGLRenderer): DevSceneApi {
+  let shaderFault: string | null = null;
+  // three only logs a shader that fails to link; keep the first such report to refuse to start
+  renderer.debug.onShaderError = (gl, program, glVertexShader, glFragmentShader) => {
+    const log = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(glVertexShader), gl.getShaderInfoLog(glFragmentShader)].filter(Boolean).join(' | ');
+    shaderFault ??= log.trim().slice(0, 400) || 'a shader program did not link';
+    console.error('Muon Hunt: a shader failed to compile.', log);
+  };
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = NoToneMapping;
   const gl = renderer.getContext();
@@ -332,7 +376,8 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
     });
     if (muons.alive()) raise(calm() ? 1 : exposing || mode === 'title' ? 2 : 1);
 
-    if (instruments.update(dt, rig.camera, height, calm() || (idle > SLEEP_AFTER_S && !exposing))) raise(3);
+    if (instruments.update(dt, rig.camera, { width, height, insets: rig.insetsNow(), reach: rig.homeReach() }, calm() || (idle > SLEEP_AFTER_S && !exposing))) raise(3);
+    if (recon.update(dt, rig.camera, height, calm())) raise(3);
     claim.update(rig.camera, height);
     return urgency;
   }
@@ -497,7 +542,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
 
   // orbit and zoom from the keyboard while the canvas has focus
   const onKey = (e: KeyboardEvent) => {
-    if (mode !== 'play' || !site || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!interactive || mode !== 'play' || !site || e.ctrlKey || e.metaKey || e.altKey) return;
     const moves: Record<string, () => void> = {
       ArrowLeft: () => steer.rotate(0.12, 0),
       ArrowRight: () => steer.rotate(-0.12, 0),
@@ -506,6 +551,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
       '+': () => steer.zoom(0.88),
       '=': () => steer.zoom(0.88),
       '-': () => steer.zoom(1.14),
+      Home: () => void api.resetView(),
     };
     const move = moves[e.key];
     if (!move) return;
@@ -533,8 +579,48 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
 
   canvas.style.touchAction = 'none';
   canvas.style.cursor = 'grab';
-  if (!canvas.hasAttribute('tabindex')) canvas.tabIndex = 0;
   canvas.style.outline = 'none';
+
+  // Keyboard: the canvas is a Tab stop only in play mode, with a site, and while the app allows it
+  // (not under a dialog). A ring drawn round the clear part of the window shows where focus is.
+  let interactive = true;
+  const ring = document.createElement('div');
+  ring.setAttribute('aria-hidden', 'true');
+  ring.style.cssText =
+    'position:fixed;display:none;pointer-events:none;box-sizing:border-box;border:3px solid #f3e6cc;border-radius:12px;box-shadow:0 0 0 2px #120f18,0 0 0 5px #d9a45b,inset 0 0 0 2px #120f18;';
+  canvas.parentElement?.insertBefore(ring, canvas.nextSibling);
+  const placeRing = () => {
+    const i = rig.insetsGoal();
+    const m = 8;
+    ring.style.left = `${i.left + m}px`;
+    ring.style.right = `${i.right + m}px`;
+    ring.style.top = `${i.top + m}px`;
+    ring.style.bottom = `${i.bottom + m}px`;
+  };
+  const focusRing = () => {
+    let visible = true;
+    try {
+      visible = canvas.matches(':focus-visible');
+    } catch {
+      // an old browser: show it
+    }
+    placeRing();
+    ring.style.display = visible ? 'block' : 'none';
+  };
+  const unfocusRing = () => {
+    ring.style.display = 'none';
+  };
+  const updateFocusable = () => {
+    const focusable = interactive && mode === 'play' && !!site;
+    canvas.tabIndex = focusable ? 0 : -1;
+    canvas.setAttribute('role', focusable ? 'application' : 'img');
+    canvas.setAttribute('aria-label', focusable ? '3D view. Arrow keys orbit, plus and minus zoom.' : '3D view of the site');
+    if (!focusable) {
+      unfocusRing();
+      if (document.activeElement === canvas) canvas.blur();
+    }
+  };
+  updateFocusable();
   const bindings: [string, EventListener, AddEventListenerOptions?][] = [
     ['pointerdown', onDown as EventListener],
     ['pointermove', onMove as EventListener],
@@ -543,6 +629,8 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
     ['pointerleave', onLeave],
     ['wheel', onWheel as EventListener, { passive: false }],
     ['keydown', onKey as EventListener],
+    ['focus', focusRing],
+    ['blur', unfocusRing],
     ['contextmenu', onContext],
     ['webglcontextlost', onLost],
     ['webglcontextrestored', onRestored],
@@ -555,7 +643,22 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
   // ---- the contract ---------------------------------------------------------------------------
 
   const info = gl.getExtension('WEBGL_debug_renderer_info');
+  let warming = false;
   const api: DevSceneApi = {
+    setInteractive(on) {
+      interactive = on;
+      if (!on) {
+        gesture = null;
+        pointers.clear();
+      }
+      updateFocusable();
+    },
+    resetView(ms = 900) {
+      if (!site) return Promise.resolve();
+      nudgeFrom = null;
+      touchScene();
+      return rig.fly(mode === 'title' ? titlePose() : sitePose(site), calm() || document.hidden ? 0 : ms);
+    },
     dev: {
       renderer: String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
       benchmark(frames) {
@@ -704,6 +807,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
         );
       }
       applyMode();
+      updateFocusable();
       titleClock = 100;
       const first = mode === 'title' ? titlePose() : sitePose(next);
       rig.setHome(first);
@@ -723,6 +827,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
       pointers.clear();
       instruments.setHover(null);
       canvas.style.cursor = next === 'play' ? 'grab' : 'default';
+      updateFocusable();
       touchScene();
       if (!site) return;
       titleClock = 0;
@@ -753,10 +858,33 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
       touchScene();
     },
     setRecon(result, view) {
+      const first = !!result && view.visible && !asked.recon;
       asked.recon = result;
       asked.reconView = view;
       recon.set(result, view);
       touchScene();
+      // The first picture after the button is pressed (not a rebuild of one already shown): if it
+      // would be a few pixels at this distance, move gently towards it.
+      if (first && mode === 'play' && !warming && !calm() && !document.hidden) {
+        const m = recon.markers()[0];
+        if (m) {
+          const here = rig.pose;
+          const perPx = (2 * rig.camera.position.distanceTo(m.pos) * Math.tan((FOV * DEG) / 2)) / height;
+          const px = m.radius / perPx;
+          if (px < 42) {
+            nudgeFrom = null;
+            void rig.fly(
+              {
+                target: here.target.clone().lerp(m.pos, 0.5),
+                distance: here.distance * Math.max(0.6, px / 42),
+                azimuth: here.azimuth,
+                elevation: here.elevation,
+              },
+              1400,
+            );
+          }
+        }
+      }
     },
     setClaim(marker: ClaimMarker | null, draggable) {
       asked.claim = marker;
@@ -829,6 +957,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
     },
     setInsets(insets) {
       rig.setInsets(insets);
+      if (ring.style.display === 'block') placeRing();
       touchScene();
     },
     on(handler) {
@@ -848,6 +977,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
       observer?.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
       for (const [type, handler, opts] of bindings) canvas.removeEventListener(type, handler, opts);
+      ring.remove();
       listeners.clear();
       muons.dispose();
       claim.dispose();
@@ -863,6 +993,58 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions = {
     },
   };
   resize();
+
+  // Draw every kind of thing once, in a made-up site, before any real one: a shader that does not
+  // compile on this device is found here and refused, not met later as a black window.
+  warming = true;
+  try {
+    api.setSite(WARM_SITE, []);
+    api.setDetectors([WARM_PLACEMENT], WARM_PLACEMENT.id);
+    api.setPeaks([WARM_PEAK], true);
+    api.setRecon(WARM_RECON, { visible: true, threshold: 0.3, slice: null });
+    api.setClaim(WARM_CLAIM, true);
+    structure.setSecrets([WARM_SECRET], layout!.scale);
+    structure.setSecretHeight(1e9);
+    muons.setRates(200, 20);
+    muons.prefill();
+    muons.update(0.3, instruments.targets(), () => {});
+    step(1 / 60);
+    draw();
+    const pixel = new Uint8Array(4);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    if (gl.isContextLost()) shaderFault ??= 'the graphics context was lost';
+  } catch (error) {
+    api.dispose();
+    throw new SceneInitError('The 3D view could not start on this device.', String(error instanceof Error ? error.message : error), { cause: error });
+  }
+  if (shaderFault) {
+    const detail = shaderFault;
+    api.dispose();
+    throw new SceneInitError('The 3D view could not start: this device\'s graphics could not build one of its effects.', detail);
+  }
+  // back to nothing shown, as before: the app sets the real site. The window shows the dusk indigo
+  // meanwhile, not the made-up site.
+  renderer.setRenderTarget(null);
+  renderer.setClearColor(0x171a36, 1);
+  renderer.clear();
+  api.setDetectors([], null);
+  api.setPeaks([], false);
+  api.setRecon(null, { visible: false, threshold: 0.5, slice: null });
+  api.setClaim(null, false);
+  structure.setSecrets(null, 1);
+  structure.setSecretHeight(-1e9);
+  structure.setSweep(-1e9);
+  rig.finish();
+  muons.setRates(0, 0);
+  site = null;
+  layout = null;
+  shown = false;
+  asked.recon = null;
+  asked.claim = null;
+  warming = false;
+  idle = 0;
+  lastDraw = 0;
+  updateFocusable();
   start();
   return api;
 }

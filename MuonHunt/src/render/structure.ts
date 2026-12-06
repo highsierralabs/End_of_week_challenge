@@ -101,8 +101,10 @@ void main() {
     th = atan(sin(th), cos(th));
     float hh = clamp((vWorld.y - uBaseY) / uHeight, 0.0, 1.0);
     float width = uWin.w * (1.0 - 0.42 * smoothstep(0.45, 1.0, hh));
-    // bays and headlands along the edge, from noise laid out in angle and height
-    float jag = (vnoise3(vec3(th * 2.2, hh * 2.6, 3.1)) - 0.5) * 0.6 + (vnoise3(vec3(th * 7.0, hh * 8.0, 9.0)) - 0.5) * 0.12;
+    // Bays and headlands along each side edge, from noise in height alone: at every height the cut
+    // is one unbroken span of angles, so no island of rock is left standing at the foot.
+    float side = th < 0.0 ? 1.0 : 5.0;
+    float jag = (vnoise3(vec3(hh * 4.0, side, 3.1)) - 0.5) * 0.62 + (vnoise3(vec3(hh * 15.0, side, 9.0)) - 0.5) * 0.12;
     float roof = 0.82 + (vnoise3(vec3(th * 3.0, 7.0, 3.0)) - 0.5) * 0.22;
     winEdge = min(width + jag - abs(th), (roof - hh) * 1.2);
     winPx = fwidth(winEdge);

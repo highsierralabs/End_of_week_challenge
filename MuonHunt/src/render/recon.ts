@@ -2,8 +2,10 @@
 // with an optional horizontal cut. Cyan is emptier than the drawings, magenta denser (and
 // hatched). Voxels the detectors hardly saw fade out.
 import {
+  AdditiveBlending,
   BackSide,
   BoxGeometry,
+  CanvasTexture,
   Color,
   CustomBlending,
   Data3DTexture,
@@ -16,8 +18,12 @@ import {
   PlaneGeometry,
   RGFormat,
   ShaderMaterial,
+  Sprite,
+  SpriteMaterial,
+  SRGBColorSpace,
   UnsignedByteType,
   Vector3,
+  type PerspectiveCamera,
 } from 'three';
 import { COLORS, type ReconResult, type ReconView } from '../contracts';
 import type { FatLine, LineKit } from './lines';
@@ -51,6 +57,8 @@ const volumeFragment = /* glsl */ `
 ${common}
 uniform float uTop;
 uniform float uStep;
+uniform float uPerPx;
+uniform float uBoost;
 void main() {
   vec3 ro = cameraPosition;
   vec3 rd = normalize(vWorld - ro);
@@ -72,8 +80,13 @@ void main() {
   float before = 0.0;
   for (int i = 0; i < STEPS; i++) {
     if (i >= steps || acc.a > 0.96) break;
-    vec3 p = ro + rd * (t0 + (float(i) + jitter) * dt);
+    float along = t0 + (float(i) + jitter) * dt;
+    vec3 p = ro + rd * along;
     vec2 v = voxel(p);
+    // seen from far away a voxel is a few pixels: thicken and brighten the strong parts so the
+    // picture stays readable at the opening view (never more than five times)
+    float pxPerCell = cell / max(along * uPerPx, 1e-4);
+    float lift = clamp(7.0 / pxPerCell, 1.0, 5.0);
     float strength = abs(v.x);
     float seen = smoothstep(0.03, 0.28, v.y);
     float here = strength * seen;
@@ -82,8 +95,10 @@ void main() {
       vec3 colour = v.x > 0.0 ? uVoid : uDense;
       // screen hatching marks the denser side
       float hatch = v.x > 0.0 ? 1.0 : 0.35 + 0.95 * step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 8.0));
-      float alpha = (1.0 - exp(-(0.03 + 0.42 * s * s) * seen * dt / (cell * 2.2))) * hatch;
-      vec3 light = colour * (0.3 + 0.7 * s);
+      float alpha = (1.0 - exp(-(0.03 + 0.42 * s * s) * lift * seen * dt / (cell * 2.2))) * hatch;
+      vec3 light = colour * (0.55 + 1.35 * s) * uBoost;
+      // a glow of its own, strongest where the difference is strongest
+      acc.rgb += (1.0 - acc.a) * colour * (s * s * 0.5 * lift * seen * dt / (cell * 2.0)) * hatch * uBoost;
       if (here >= shell && before < shell) {
         // a lit skin on the strongest part gives the shape a form
         float e = cell * 0.9;
@@ -94,7 +109,7 @@ void main() {
         vec3 n = -g / max(length(g), 1e-4);
         float key = max(dot(n, normalize(vec3(-0.5, 0.75, 0.4))), 0.0);
         float rim = pow(clamp(1.0 - abs(dot(n, rd)), 0.0, 1.0), 2.0);
-        light = colour * (0.12 + 0.75 * key + 1.25 * rim) + vec3(pow(key, 14.0) * 0.45);
+        light = (colour * (0.12 + 0.75 * key + 1.25 * rim) + vec3(pow(key, 14.0) * 0.45)) * uBoost;
         alpha = max(alpha, (0.24 + 0.4 * rim) * hatch);
       }
       acc.rgb += (1.0 - acc.a) * alpha * light;
@@ -134,10 +149,55 @@ void main() {
 }
 `;
 
+/** the spot the picture is strongest at, for a marker that stays visible when the cloud is small */
+export interface ReconMarker {
+  pos: Vector3;
+  /** +1 emptier, -1 denser */
+  sign: 1 | -1;
+  /** about how far the strong part reaches, m */
+  radius: number;
+}
+
 export interface Recon {
   group: Group;
   set(recon: ReconResult | null, view: ReconView): void;
+  /** keep the marker a readable size and run the pulse when a picture appears; true while it runs */
+  update(dt: number, camera: PerspectiveCamera, viewHeight: number, quiet: boolean): boolean;
+  /** where the strongest parts are, empty when nothing is shown */
+  markers(): ReconMarker[];
   dispose(): void;
+}
+
+function glowTexture(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.18, 'rgba(255,255,255,0.85)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0.22)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+/** a thin ring; the dense (magenta) one is dashed, so colour is not the only sign */
+function ringTexture(dashed: boolean): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.strokeStyle = '#fff';
+  g.lineWidth = 5;
+  if (dashed) g.setLineDash([9, 7]);
+  g.beginPath();
+  g.arc(64, 64, 56, 0, Math.PI * 2);
+  g.stroke();
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
 }
 
 export function createRecon(kit: LineKit, quality: 'high' | 'low'): Recon {
@@ -153,8 +213,22 @@ export function createRecon(kit: LineKit, quality: 'high' | 'low'): Recon {
   let frame: FatLine | null = null;
   let cutEdge: FatLine | null = null;
   let hull: FatLine | null = null;
+  let found: ReconMarker[] = [];
+  let showing = false;
+  let cutY: number | null = null;
+  /** seconds since a picture appeared; the pulse runs for PULSE_S */
+  let pulse = Infinity;
+  const PULSE_S = 1.6;
+  const glow = glowTexture();
+  const ringSolid = ringTexture(false);
+  const ringDashed = ringTexture(true);
+  const sprites: { core: Sprite; halo: Sprite; ring: Sprite; wave: Sprite }[] = [];
+  const spriteMaterial = (map: CanvasTexture) =>
+    new SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, blending: AdditiveBlending, toneMapped: false });
 
   const uniforms = {
+    uPerPx: { value: 0.001 },
+    uBoost: { value: 1 },
     uVolume: { value: null as Data3DTexture | null },
     uMin: { value: new Vector3() },
     uSize: { value: new Vector3(1, 1, 1) },
@@ -205,6 +279,53 @@ export function createRecon(kit: LineKit, quality: 'high' | 'low'): Recon {
       const v = Math.max(-1, Math.min(1, recon.delta[i]! / norm));
       data[i * 2] = Math.round(128 + v * 127);
       data[i * 2 + 1] = Math.round(Math.max(0, Math.min(1, recon.coverage[i]!)) * 255);
+    }
+    // where it is strongest, for the marker; its size from how much is near the top strength
+    found = [];
+    {
+      let at = -1;
+      let top = 0;
+      let strong = 0;
+      for (let i = 0; i < n; i++) {
+        const cov = recon.coverage[i]!;
+        if (cov < 0.25) continue;
+        const a = Math.abs(recon.delta[i]!);
+        if (a > top) {
+          top = a;
+          at = i;
+        }
+        if (a >= 0.6 * norm) strong++;
+      }
+      const radius = Math.max(recon.voxelM * 1.5, Math.cbrt((3 * strong) / (4 * Math.PI)) * recon.voxelM);
+      const at3 = (i: number) => {
+        const ix = i % nx;
+        const iy = Math.floor(i / nx) % ny;
+        const iz = Math.floor(i / (nx * ny));
+        return new Vector3(recon.min[0] + (ix + 0.5) * recon.voxelM, recon.min[1] + (iy + 0.5) * recon.voxelM, recon.min[2] + (iz + 0.5) * recon.voxelM);
+      };
+      if (recon.voidPeak) found.push({ pos: new Vector3(...recon.voidPeak.center), sign: 1, radius });
+      if (recon.densePeak) found.push({ pos: new Vector3(...recon.densePeak.center), sign: -1, radius });
+      if (!found.length && at >= 0 && top > 0.05) found.push({ pos: at3(at), sign: recon.delta[at]! >= 0 ? 1 : -1, radius });
+    }
+    for (const sp of sprites) {
+      for (const k of ['core', 'halo', 'ring', 'wave'] as const) {
+        group.remove(sp[k]);
+        sp[k].material.dispose();
+      }
+    }
+    sprites.length = 0;
+    for (const m of found) {
+      const color = new Color(m.sign > 0 ? COLORS.void : COLORS.dense);
+      const make = (map: CanvasTexture, order: number, gain: number) => {
+        const sprite = new Sprite(spriteMaterial(map));
+        sprite.material.color.copy(color).multiplyScalar(gain);
+        sprite.position.copy(m.pos);
+        sprite.renderOrder = order;
+        group.add(sprite);
+        return sprite;
+      };
+      const ringMap = m.sign > 0 ? ringSolid : ringDashed;
+      sprites.push({ core: make(glow, 26, 2.2), halo: make(glow, 25, 0.5), ring: make(ringMap, 25, 1.3), wave: make(ringMap, 25, 1.6) });
     }
     texture?.dispose();
     texture = new Data3DTexture(data, nx, ny, nz);
@@ -260,9 +381,14 @@ export function createRecon(kit: LineKit, quality: 'high' | 'low'): Recon {
     set(recon, view) {
       if (!recon || !view.visible) {
         group.visible = false;
+        showing = false;
         return;
       }
-      if (recon !== source) upload(recon);
+      const isNew = recon !== source;
+      if (isNew) upload(recon);
+      // a picture appearing, new or shown again, gets one small pulse
+      if (isNew || !showing) pulse = 0;
+      showing = true;
       group.visible = true;
       uniforms.uThreshold.value = Math.max(0.02, Math.min(0.97, view.threshold));
       const min = uniforms.uMin.value;
@@ -271,9 +397,11 @@ export function createRecon(kit: LineKit, quality: 'high' | 'low'): Recon {
       cutEdge = null;
       if (view.slice === null) {
         slice.visible = false;
+        cutY = null;
         uniforms.uTop.value = min.y + size.y;
       } else {
         const y = min.y + Math.max(0.001, Math.min(1, view.slice)) * size.y;
+        cutY = y;
         uniforms.uTop.value = y;
         slice.visible = true;
         slice.position.set(min.x, y, min.z);
@@ -292,7 +420,38 @@ export function createRecon(kit: LineKit, quality: 'high' | 'low'): Recon {
         group.add(cutEdge.mesh);
       }
     },
+    update(dt, camera, viewHeight, quiet) {
+      if (!showing) return false;
+      if (pulse < PULSE_S + 0.2) pulse += quiet ? PULSE_S : dt;
+      const t = Math.min(1, pulse / PULSE_S);
+      // brightens and settles once
+      uniforms.uBoost.value = 1 + 0.75 * Math.sin(Math.PI * Math.min(1, t * 1.25)) ** 2;
+      const tan = Math.tan((camera.fov * Math.PI) / 360);
+      uniforms.uPerPx.value = (2 * tan) / viewHeight;
+      found.forEach((m, i) => {
+        const sp = sprites[i]!;
+        const perPx = (2 * camera.position.distanceTo(m.pos) * tan) / viewHeight;
+        // at least a 24 pixel orb however far away, and as big as the strong part really is
+        const radiusPx = Math.max(12, (m.radius * 0.7) / perPx);
+        const hidden = cutY !== null && m.pos.y > cutY;
+        for (const k of ['core', 'halo', 'ring', 'wave'] as const) sp[k].visible = !hidden;
+        sp.core.scale.setScalar(radiusPx * 1.1 * perPx);
+        sp.halo.scale.setScalar(radiusPx * 3.4 * perPx);
+        sp.ring.scale.setScalar(radiusPx * 2.2 * perPx);
+        sp.ring.material.opacity = 0.55;
+        // the wave leaves the marker and fades
+        const wave = pulse < PULSE_S ? t : 1;
+        sp.wave.scale.setScalar(radiusPx * (2.2 + 5.5 * wave) * perPx);
+        sp.wave.material.opacity = pulse < PULSE_S ? 0.9 * (1 - wave) : 0;
+      });
+      return pulse < PULSE_S + 0.2;
+    },
+    markers: () => (showing ? found : []),
     dispose() {
+      for (const sp of sprites) for (const k of ['core', 'halo', 'ring', 'wave'] as const) sp[k].material.dispose();
+      glow.dispose();
+      ringSolid.dispose();
+      ringDashed.dispose();
       frame?.dispose();
       cutEdge?.dispose();
       hull?.dispose();
