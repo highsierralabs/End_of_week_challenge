@@ -1,0 +1,304 @@
+// Every level is solved by a scripted analyst (tests/sites/analyst.ts) that uses only what the game
+// shows, within the level's par, and the answers a hasty visitor would give are checked to differ
+// where a level promises they do. Seeds: the level's own (FNV-1a of its id, which is what the game
+// uses) and three more, so a lucky draw cannot carry a level.
+import { describe, expect, it } from 'vitest';
+import { SIGNAL_SIGMA, type Body, type DetectorSize, type LevelDef } from '../../src/contracts';
+import { SPOT_SIGMA } from '../../src/analysis';
+import { LEVELS, dailyLevel } from '../../src/sites';
+import { box } from '../../src/sites/shapes';
+import {
+  Session, bestPeaks, chooseDirection, choosePipe, compass, levelSeed, locateAtHeight, locateWithViews, surveyReport,
+  type LocateRules, type Setup,
+} from './analyst';
+
+const level = (id: string): LevelDef => LEVELS.find((l) => l.id === id)!;
+const seedsOf = (id: string): number[] => [levelSeed(id), ...[1, 2, 3].map((k) => levelSeed(`${id}:${k}`))];
+const pair = (a: string, b: string, size: DetectorSize): Setup => [[a, size], [b, size]];
+
+interface Run { days: number | null; detectorDays: number | null; correct: boolean; note: string }
+
+/** The real seed must be right and within par; of all four seeds every one right, at least two within par. */
+function expectSolved(l: LevelDef, runs: Run[]): void {
+  const lines = runs.map((r, i) => `${l.id} seed ${i === 0 ? 'real' : i}: ${r.days ?? '-'} days, ${r.detectorDays ?? '-'} detector-days (par ${l.parDetectorDays}), ${r.correct ? 'right' : 'WRONG'} ${r.note}`);
+  console.log(lines.join('\n'));
+  expect(runs[0]!.correct, lines.join('\n')).toBe(true);
+  expect(runs[0]!.detectorDays!, lines.join('\n')).toBeLessThanOrEqual(l.parDetectorDays);
+  for (const r of runs) expect(r.correct, lines.join('\n')).toBe(true);
+  expect(runs.filter((r) => r.detectorDays !== null && r.detectorDays <= l.parDetectorDays).length, lines.join('\n')).toBeGreaterThanOrEqual(2);
+}
+
+/** What a careful analyst needs is about par / 1.5: par must be neither slack nor tight. */
+function expectHonestPar(l: LevelDef, real: Run): void {
+  const ratio = l.parDetectorDays / real.detectorDays!;
+  expect(ratio, `${l.id}: par ${l.parDetectorDays} over need ${real.detectorDays}`).toBeGreaterThanOrEqual(1.3);
+  expect(ratio, `${l.id}: par ${l.parDetectorDays} over need ${real.detectorDays}`).toBeLessThanOrEqual(2);
+}
+
+const locateRun = async (l: LevelDef, setup: Setup, rules: LocateRules, seed: number): Promise<Run> => {
+  const o = await locateWithViews(l, setup, rules, { seed });
+  return { days: o.days, detectorDays: o.detectorDays, correct: o.judgement.correct, note: `error ${o.judgement.distanceM?.toFixed(1)} m${o.judgement.precise ? ', precise' : ''}` };
+};
+
+describe('1 The test block (one telescope and the height from the drawings)', () => {
+  const l = level('test-block');
+  // the goal says: middle 18 m above the ground
+  const run = async (seed: number): Promise<Run> => {
+    const o = await locateAtHeight(l, [['trench-mid', 'standard']], 18, { seed });
+    return { days: o.days, detectorDays: o.detectorDays, correct: o.judgement.correct && o.judgement.precise, note: `error ${o.judgement.distanceM?.toFixed(2)} m` };
+  };
+  it('is found and placed precisely', async () => {
+    const runs = [];
+    for (const seed of seedsOf(l.id)) runs.push(await run(seed));
+    expectSolved(l, runs);
+    expectHonestPar(l, runs[0]!);
+  });
+  it('shows a patch after one day and a clearly stronger one after a week', async () => {
+    const s = await Session.open(l, [['trench-mid', 'standard']]);
+    const one = bestPeaks(await s.runTo(1), 1, 0).get('d1')!.sigma;
+    const week = bestPeaks(await s.runTo(7), 1, 0).get('d1')!.sigma;
+    console.log(`test block: ${one.toFixed(0)} sigma after 1 day, ${week.toFixed(0)} after 7`);
+    expect(one).toBeGreaterThan(SIGNAL_SIGMA);
+    expect(one).toBeLessThan(25);
+    expect(week).toBeGreaterThan(2 * one);
+    s.dispose();
+  });
+});
+
+describe('2 The big void (direction from one telescope)', () => {
+  const l = level('big-void');
+  it('is answered "north", and the answer is decidable', async () => {
+    const runs: Run[] = [];
+    for (const seed of seedsOf(l.id)) {
+      const o = await chooseDirection(l, [['queen', 'standard']], { seed });
+      runs.push({ days: o.days, detectorDays: o.detectorDays, correct: o.correct, note: String(o.choice) });
+    }
+    expectSolved(l, runs);
+    expectHonestPar(l, runs[0]!);
+  });
+  it('puts the streak well clear of the other answers, and nothing opposite', async () => {
+    const s = await Session.open(l, [['queen', 'standard']]);
+    const state = await s.runTo(16);
+    const peak = bestPeaks(state, 1, SPOT_SIGMA).get('d1')!;
+    console.log(`big void after 16 days: ${peak.sigma.toFixed(1)} sigma at u ${peak.u.toFixed(2)}, v ${peak.v.toFixed(2)}`);
+    expect(compass(peak.u, peak.v)).toBe('north');
+    expect(peak.v).toBeGreaterThan(0.3);
+    expect(Math.abs(peak.u)).toBeLessThan(0.5 * peak.v);
+    s.dispose();
+  });
+  it('shows nothing yet after one day, so the first look is not the answer', async () => {
+    const s = await Session.open(l, [['queen', 'standard']]);
+    expect(bestPeaks(await s.runTo(1), 1, SPOT_SIGMA).size).toBe(0);
+    s.dispose();
+  });
+});
+
+describe('3 How far up? (two viewpoints)', () => {
+  const l = level('how-far-up');
+  it('is placed by two telescopes', async () => {
+    const runs: Run[] = [];
+    for (const seed of seedsOf(l.id)) runs.push(await locateRun(l, pair('queen', 'gallery', 'standard'), { views: 2, agreeM: 4, stableM: 3 }, seed));
+    expectSolved(l, runs);
+    expectHonestPar(l, runs[0]!);
+  });
+  it('needs two: after a week one telescope offers no spot in the 3D picture, two offer one close to the chamber', async () => {
+    const chamber = (l.secrets[0]!.shape as { center: [number, number, number] }).center;
+    const lines: string[] = [];
+    for (const seed of seedsOf(l.id)) {
+      const spots: (number | null)[] = [];
+      for (const setup of [[['queen', 'standard']], pair('queen', 'gallery', 'standard')] as Setup[]) {
+        const s = await Session.open(l, setup, { seed });
+        await s.runTo(8);
+        const spot = (await s.reconstruct()).voidPeak;
+        spots.push(spot ? Math.hypot(...spot.center.map((x, k) => x - chamber[k]!)) : null);
+        s.dispose();
+      }
+      const show = (d: number | null | undefined): string => (d === null || d === undefined ? 'no spot' : `${d.toFixed(1)} m`);
+      lines.push(`seed ${seed}: one telescope ${show(spots[0])}, two telescopes ${show(spots[1])}`);
+      expect(spots[0], lines.join(' / ')).toBeNull();
+      expect(spots[1], lines.join(' / ')).not.toBeNull();
+      expect(spots[1]!, lines.join(' / ')).toBeLessThan(3.5);
+    }
+    console.log(`how far up, after 8 days: ${lines.join(' / ')}`);
+  });
+});
+
+describe('4 The narrow passage (a small target, the confidence number)', () => {
+  const l = level('narrow-passage');
+  it('is found with the marker dragged to the best confidence number', async () => {
+    const runs: Run[] = [];
+    for (const seed of seedsOf(l.id)) runs.push(await locateRun(l, pair('desc-high', 'desc-low', 'small'), { views: 2, agreeM: 4, stableM: 3, refineRadiusM: 1.5 }, seed));
+    expectSolved(l, runs);
+    expectHonestPar(l, runs[0]!);
+  });
+  it('is not placed well by the crossing of sight lines alone', async () => {
+    const o = await locateWithViews(l, pair('desc-high', 'desc-low', 'standard'), { views: 2, agreeM: 4, stableM: 3 }, { seed: levelSeed(l.id) });
+    console.log(`narrow passage without the confidence number: error ${o.judgement.distanceM?.toFixed(1)} m, right ${o.judgement.correct}`);
+    expect(o.judgement.correct).toBe(false);
+  });
+  it('shows a stripe after one day and a clearly stronger one after a week', async () => {
+    const s = await Session.open(l, pair('desc-high', 'desc-low', 'small'));
+    const one = Math.max(...[...bestPeaks(await s.runTo(1), 1, 0).values()].map((p) => p.sigma));
+    const week = Math.max(...[...bestPeaks(await s.runTo(7), 1, 0).values()].map((p) => p.sigma));
+    console.log(`narrow passage: ${one.toFixed(0)} sigma after 1 day, ${week.toFixed(0)} after 7`);
+    expect(week).toBeGreaterThan(2 * one);
+    s.dispose();
+  });
+});
+
+describe('5 The rumor (nothing there; the weather)', () => {
+  const l = level('rumor');
+  const setup = pair('adit', 'mouth', 'large');
+  /** days of the survey: par is in detector-days, two telescopes */
+  const days = l.parDetectorDays / 2;
+  /** the rumored chamber, as the prospector says: above the tunnel a little way in from the portal */
+  const rumored: Body[] = [
+    box('rumored-a', [60, 10, 5], [4, 3, 4], 'air'),
+    box('rumored-b', [62, 9, -6], [4, 3, 4], 'air'),
+  ];
+  const baited = (body: Body): LevelDef => ({ ...l, secrets: [body], answer: { kind: 'locate', targetId: body.id, sign: 'void', toleranceM: 3, preciseM: 3 } });
+
+  it('with the barometer on shows nothing at the same place from two viewpoints, and no 3D spot, for four seeds', async () => {
+    for (const seed of seedsOf(l.id)) {
+      const r = await surveyReport(l, setup, days, { seed, barometer: true });
+      console.log(`rumor, barometer on, ${days} days, seed ${seed}: sigma at most ${r.maxSigma.toFixed(1)}, ${r.peaks} peaks, spot ${r.spot}, crossing ${r.crossing}, overall ${r.overall.map((o) => `${o.id} ${(100 * o.excess).toFixed(3)}%`).join(' ')}`);
+      expect(r.spot).toBe(false);
+      expect(r.crossing).toBe(false);
+      for (const o of r.overall) expect(Math.abs(o.z)).toBeLessThan(4);
+    }
+  });
+
+  it('with the barometer off, the real pressure record tips the picture where there is little rock', async () => {
+    const off = await surveyReport(l, setup, days, { barometer: false });
+    const on = await surveyReport(l, setup, days, { barometer: true });
+    console.log(`rumor, ${days} days: barometer off ${off.overall.map((o) => `${o.id} ${(100 * o.excess).toFixed(2)}% (z ${o.z.toFixed(0)})`).join(' ')}, sigma at most ${off.maxSigma.toFixed(1)}; on: sigma at most ${on.maxSigma.toFixed(1)}`);
+    // the thin telescope (adit, 10 m of rock) leans a long way, the other less
+    expect(off.overall[0]!.z).toBeGreaterThan(15);
+    expect(off.overall[0]!.excess).toBeGreaterThan(0.002);
+    expect(off.maxSigma).toBeGreaterThan(SIGNAL_SIGMA + 2);
+    expect(on.maxSigma).toBeLessThan(SIGNAL_SIGMA + 1);
+    // the leaning is a blip in each picture, not a body at one place in both
+    expect(off.spot).toBe(false);
+  });
+
+  it('would have found the rumored chamber in the same survey, so "nothing" means something', async () => {
+    for (const body of rumored) {
+      const level = baited(body);
+      const o = await locateWithViews(level, setup, { views: 2, agreeM: 4, stableM: 3 }, { seed: levelSeed(l.id), barometer: true });
+      console.log(`rumor, a chamber at ${JSON.stringify((body.shape as { center: number[] }).center)} would be found after ${o.days} days, error ${o.judgement.distanceM?.toFixed(1)} m`);
+      expect(o.judgement.correct).toBe(true);
+      expect(o.days!).toBeLessThanOrEqual(days / 2);
+    }
+  });
+
+});
+
+describe('6 The lost stope (a cavity beside a body of ore)', () => {
+  const l = level('lost-stope');
+  it('is found by two small telescopes', async () => {
+    const runs: Run[] = [];
+    for (const seed of seedsOf(l.id)) runs.push(await locateRun(l, pair('junction', 'crosscut', 'small'), { views: 2, agreeM: 4, stableM: 3 }, seed));
+    expectSolved(l, runs);
+    expectHonestPar(l, runs[0]!);
+  });
+  it('shows the ore as a deficit near the lens, so the sign separates the two', async () => {
+    const s = await Session.open(l, pair('junction', 'crosscut', 'small'));
+    await s.runTo(16);
+    const recon = await s.reconstruct();
+    const lens = l.secrets.find((b) => b.id === 'ore-lens')!;
+    const c = (lens.shape as { center: [number, number, number] }).center;
+    console.log(`lost stope: dense spot ${recon.densePeak?.center.map((x) => x.toFixed(1))}, lens at ${c}`);
+    expect(recon.densePeak).not.toBeNull();
+    expect(recon.densePeak!.value).toBeLessThan(0);
+    expect(Math.hypot(...recon.densePeak!.center.map((x, k) => x - c[k]!))).toBeLessThan(6);
+    expect(recon.voidPeak!.value).toBeGreaterThan(0);
+    s.dispose();
+  });
+});
+
+describe('7 Is the pipe open? (sideways, the weak plug)', () => {
+  const l = level('open-pipe');
+  it('is answered "open at the top and plugged lower down" by the large telescopes', async () => {
+    const runs: Run[] = [];
+    for (const seed of seedsOf(l.id)) {
+      const o = await choosePipe(l, pair('east', 'south', 'large'), { seed });
+      runs.push({ days: o.days, detectorDays: o.detectorDays, correct: o.correct, note: String(o.choice) });
+    }
+    expectSolved(l, runs);
+    expectHonestPar(l, runs[0]!);
+  });
+  it('is not given away by the first days: the open top is far stronger than the plug', async () => {
+    const s = await Session.open(l, pair('east', 'south', 'standard'));
+    const row: string[] = [];
+    for (const d of [1, 8]) {
+      await s.runTo(d);
+      // the test value of a ball of the true size at the true place of each part
+      const open = (await s.engine.hypothesis({ center: [0, 14, 0], radiusM: 4, sign: 'void' })).sigma;
+      const plug = (await s.engine.hypothesis({ center: [0, 5, 0], radiusM: 4, sign: 'dense' })).sigma;
+      row.push(`day ${d}: open ${open.toFixed(0)}, plug ${plug.toFixed(0)}`);
+      expect(open).toBeGreaterThan(4 * plug);
+    }
+    console.log(`pipe, standard telescopes: ${row.join('; ')}`);
+    // a visitor who stops at the first picture sees only the open top
+    s.dispose();
+    const hasty = await choosePipe(l, pair('east', 'south', 'standard'), { looks: 1 });
+    console.log(`pipe, hasty visitor with standard telescopes: "${hasty.choice}" after ${hasty.days} days`);
+    expect(hasty.correct).toBe(false);
+  });
+});
+
+describe('8 The sealed vault (the cask and its decoy)', () => {
+  const l = level('sealed-vault');
+  it('is found by two small telescopes placed to cover all four bays, with the height the hint gives', async () => {
+    const runs: Run[] = [];
+    for (const seed of seedsOf(l.id)) {
+      const o = await locateAtHeight(l, pair('duct-2', 'duct-4', 'small'), 4.5, { seed });
+      runs.push({ days: o.days, detectorDays: o.detectorDays, correct: o.judgement.correct && o.judgement.precise, note: `error ${o.judgement.distanceM?.toFixed(2)} m` });
+    }
+    expectSolved(l, runs);
+    expectHonestPar(l, runs[0]!);
+  });
+  it('is also what the 3D picture offers, from every pair of telescopes that sees both bays', async () => {
+    for (const [a, b] of [['duct-3', 'duct-4'], ['duct-2', 'duct-4'], ['duct-2', 'duct-3']] as const) {
+      const o = await locateWithViews(l, pair(a, b, 'small'), { views: 1, agreeM: 4, stableM: 3 }, { seed: levelSeed(l.id) });
+      console.log(`vault ${a}+${b}: ${o.days} days, error ${o.judgement.distanceM?.toFixed(2)} m`);
+      expect(o.judgement.correct).toBe(true);
+      expect(o.judgement.precise).toBe(true);
+    }
+  });
+  it('leaves the stack of concrete a fair decoy: seen, and clearly weaker than the cask', async () => {
+    const s = await Session.open(l, pair('duct-2', 'duct-4', 'small'));
+    const state = await s.runTo(4);
+    const peaks = [...bestPeaks(state, -1, 0).values()].sort((a, b) => b.sigma - a.sigma);
+    console.log(`vault after 4 days: dense peaks ${peaks.map((p) => `${p.detectorId} ${p.sigma.toFixed(0)}`).join(', ')}`);
+    expect(peaks).toHaveLength(2);
+    expect(peaks[1]!.sigma).toBeGreaterThan(SIGNAL_SIGMA);
+    expect(peaks[0]!.sigma).toBeGreaterThan(3 * peaks[1]!.sigma);
+    s.dispose();
+  });
+  it('shows the cask after one day and a clearly stronger one after a week', async () => {
+    const s = await Session.open(l, pair('duct-2', 'duct-4', 'small'));
+    const one = Math.max(...[...bestPeaks(await s.runTo(1), -1, 0).values()].map((p) => p.sigma));
+    const week = Math.max(...[...bestPeaks(await s.runTo(7), -1, 0).values()].map((p) => p.sigma));
+    console.log(`vault: ${one.toFixed(0)} sigma after 1 day, ${week.toFixed(0)} after 7`);
+    expect(week).toBeGreaterThan(2 * one);
+    s.dispose();
+  });
+});
+
+describe('daily hunt', () => {
+  const dates = Array.from({ length: 10 }, (_, i) => new Date(Date.UTC(2026, 11, 5 + 7 * i)).toISOString().slice(0, 10));
+  it('is solved by the analyst on ten different dates, most within par', async () => {
+    let within = 0;
+    const lines: string[] = [];
+    for (const date of dates) {
+      const l = dailyLevel(date);
+      const o = await locateWithViews(l, pair('queen', 'gallery', 'standard'), { views: 2, agreeM: 4, stableM: 3 }, { seed: levelSeed(l.id) });
+      lines.push(`${date}: ${o.days} days, ${o.detectorDays} detector-days (par ${l.parDetectorDays}), error ${o.judgement.distanceM?.toFixed(1)} m ${o.judgement.correct ? 'right' : 'WRONG'}`);
+      expect(o.judgement.correct, lines.join('\n')).toBe(true);
+      if (o.detectorDays! <= l.parDetectorDays) within++;
+    }
+    console.log(lines.join('\n'));
+    expect(within, lines.join('\n')).toBeGreaterThanOrEqual(6);
+  });
+});

@@ -1,0 +1,379 @@
+// The scripted analyst of plan T03: a stand-in for a careful visitor. It sees only what the game
+// shows (images, sight lines, the test value and the 3D spot) and counts for as long as it takes
+// those to agree. It never reads a level's secrets; the secrets are used afterwards, to score.
+//
+// Looks come at doubling intervals (1, 2, 4, 8 ... days) and an answer is accepted only when it
+// has not changed between looks, so "it stopped changing when I doubled the time" is what the
+// analyst acts on. Par values in src/sites/levels.ts come from the days this takes.
+import {
+  SIGNAL_SIGMA,
+  type Answer, type Body, type DetectorSize, type Engine, type ExposureState, type LevelDef, type Peak, type Placement, type ReconResult, type SiteDef, type Vec3,
+} from '../../src/contracts';
+import { SPOT_SIGMA, distanceToSightLine, triangulate } from '../../src/analysis';
+import { createLocalEngine } from '../../src/engine/local';
+import { distance, distanceToShape, shapeCentre } from '../../src/geometry';
+import { SITES } from '../../src/sites';
+
+/** The engine seed of a level: FNV-1a (32 bit, unsigned) of its id, as the game store computes it. */
+export function levelSeed(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** Cumulative days at which the analyst looks. */
+export const SCHEDULE = [1, 2, 4, 8, 16, 32, 64, 128, 256];
+
+export type Setup = ReadonlyArray<readonly [padId: string, size: DetectorSize]>;
+
+export interface SessionOptions {
+  seed?: number;
+  /** override the level's starting barometer setting */
+  barometer?: boolean;
+  /** hidden bodies to use instead of the level's */
+  secrets?: Body[];
+}
+
+export class Session {
+  days = 0;
+  state!: ExposureState;
+  private recon: ReconResult | null = null;
+
+  private constructor(readonly level: LevelDef, readonly site: SiteDef, readonly engine: Engine, readonly placements: Placement[]) {}
+
+  static async open(level: LevelDef, setup: Setup, options: SessionOptions = {}): Promise<Session> {
+    const site = SITES[level.siteId];
+    const engine = createLocalEngine();
+    await engine.configure({
+      site,
+      secrets: options.secrets ?? level.secrets,
+      seed: options.seed ?? levelSeed(level.id),
+      weather: level.weather,
+      barometer: options.barometer ?? !level.barometer.offByDefault,
+    });
+    if (setup.length > level.maxDetectors) throw new Error(`${level.id}: ${setup.length} detectors, the level allows ${level.maxDetectors}`);
+    const placements: Placement[] = setup.map(([padId, size], i) => {
+      const pad = site.pads.find((p) => p.id === padId);
+      if (!pad) throw new Error(`no pad ${padId}`);
+      if (level.pads.length && !level.pads.includes(padId)) throw new Error(`${level.id}: pad ${padId} is not allowed`);
+      if (!level.sizes.includes(size)) throw new Error(`${level.id}: size ${size} is not allowed`);
+      return { id: `d${i + 1}`, padId, position: pad.position, azimuthDeg: pad.azimuthDeg, tiltDeg: pad.tiltDeg, size };
+    });
+    const session = new Session(level, site, engine, placements);
+    session.state = await engine.setPlacements(placements);
+    return session;
+  }
+
+  get detectorDays(): number {
+    return this.days * this.placements.length;
+  }
+
+  /** Count until `day` days in all. */
+  async runTo(day: number): Promise<ExposureState> {
+    if (day > this.days) {
+      this.state = await this.engine.expose(day - this.days);
+      this.days = day;
+      this.recon = null;
+    }
+    return this.state;
+  }
+
+  async reconstruct(): Promise<ReconResult> {
+    this.recon ??= await this.engine.reconstruct();
+    return this.recon;
+  }
+
+  dispose(): void {
+    this.engine.dispose();
+  }
+}
+
+/** The strongest peak of one sign on each detector that has one at `threshold` sigma or more. */
+export function bestPeaks(state: ExposureState, sign: 1 | -1, threshold: number = SIGNAL_SIGMA): Map<string, Peak> {
+  const out = new Map<string, Peak>();
+  for (const peak of state.peaks) {
+    if (peak.sign !== sign || peak.sigma < threshold) continue;
+    const old = out.get(peak.detectorId);
+    if (!old || peak.sigma > old.sigma) out.set(peak.detectorId, peak);
+  }
+  return out;
+}
+
+export interface Judgement { correct: boolean; precise: boolean; distanceM: number | null }
+
+/** Scores a claimed centre against a locate answer: the rule of src/contracts/level.ts. */
+export function judgeLocate(level: LevelDef, centre: Vec3 | null): Judgement {
+  const answer = level.answer;
+  if (answer.kind !== 'locate') throw new Error('not a locate level');
+  const target = level.secrets.find((b) => b.id === answer.targetId)!;
+  if (!centre) return { correct: false, precise: false, distanceM: null };
+  const toCentre = distance(centre, shapeCentre(target.shape));
+  return {
+    correct: distanceToShape(centre, target.shape) <= answer.toleranceM,
+    precise: toCentre <= answer.preciseM,
+    distanceM: toCentre,
+  };
+}
+
+export interface Outcome {
+  /** days of counting when the analyst stopped; null if it never did */
+  days: number | null;
+  detectorDays: number | null;
+  claim: Vec3 | null;
+  judgement: Judgement;
+  /** one line per look, for the log */
+  log: string[];
+}
+
+const fmt = (v: Vec3): string => v.map((x) => x.toFixed(1)).join(',');
+const none = (level: LevelDef, log: string[]): Outcome => ({ days: null, detectorDays: null, claim: null, judgement: judgeLocate(level, null), log });
+
+/**
+ * What a visitor does with the live confidence meter: drag the marker about until the number is as
+ * large as it will go. Steps of 2, 1 and 0.5 m along each axis, kept inside the analysis box.
+ */
+export async function refineByTest(engine: Engine, site: SiteDef, start: Vec3, sign: 1 | -1, radiusM: number): Promise<{ center: Vec3; sigma: number }> {
+  const { min, max } = site.analysis;
+  const clamp = (c: Vec3): Vec3 => [0, 1, 2].map((k) => Math.min(max[k]!, Math.max(min[k]!, c[k]!))) as Vec3;
+  const score = async (c: Vec3): Promise<number> => (await engine.hypothesis({ center: c, radiusM, sign: sign > 0 ? 'void' : 'dense' })).sigma;
+  let best = clamp(start);
+  let bestValue = await score(best);
+  for (const step of [2, 1, 0.5]) {
+    for (let guard = 0, improved = true; improved && guard < 60; guard++) {
+      improved = false;
+      for (const axis of [0, 1, 2] as const) {
+        for (const dir of [-1, 1]) {
+          const c: Vec3 = [best[0], best[1], best[2]];
+          c[axis] += dir * step;
+          const clamped = clamp(c);
+          const value = await score(clamped);
+          if (value > bestValue + 1e-9) {
+            best = clamped;
+            bestValue = value;
+            improved = true;
+          }
+        }
+      }
+    }
+  }
+  return { center: best, sigma: bestValue };
+}
+
+export interface LocateRules {
+  /** at least this many telescopes' strongest peak (of the sign sought) must point at the spot */
+  views: number;
+  /** ... passing this close to it, m */
+  agreeM: number;
+  /** the spot must not have moved more than this since the last look, m */
+  stableM: number;
+  /** after the spot is found, drag the marker to the best test value with a ball of this radius, m */
+  refineRadiusM?: number;
+  /** lowest day at which the analyst may stop */
+  minDays?: number;
+}
+
+export const DEFAULT_RULES: LocateRules = { views: 2, agreeM: 4, stableM: 3 };
+
+/**
+ * Two or more telescopes. Counts until the 3D picture offers a spot of the sign the level asks
+ * for (SPOT_SIGMA), enough telescopes' strongest peaks point at it, and it has stopped moving;
+ * then claims the spot (after dragging the marker to its best test value, if the rules say so).
+ */
+export async function locateWithViews(level: LevelDef, setup: Setup, rules: LocateRules = DEFAULT_RULES, options: SessionOptions = {}): Promise<Outcome> {
+  const answer = level.answer as Extract<Answer, { kind: 'locate' }>;
+  const sign: 1 | -1 = answer.sign === 'void' ? 1 : -1;
+  const s = await Session.open(level, setup, options);
+  const log: string[] = [];
+  let previous: Vec3 | null = null;
+  try {
+    for (const d of SCHEDULE) {
+      if (d < (rules.minDays ?? 1)) continue;
+      const state = await s.runTo(d);
+      const peaks = bestPeaks(state, sign);
+      if (peaks.size < rules.views) {
+        log.push(`day ${d}: peaks on ${peaks.size} of ${s.placements.length} detectors`);
+        continue;
+      }
+      const recon = await s.reconstruct();
+      const spot = sign > 0 ? recon.voidPeak : recon.densePeak;
+      if (!spot) {
+        log.push(`day ${d}: no spot`);
+        continue;
+      }
+      const off = [...peaks.values()].map((p) => distanceToSightLine(spot.center, p));
+      const crossing = triangulate([...peaks.values()]);
+      const moved = previous ? distance(previous, spot.center) : Infinity;
+      log.push(`day ${d}: spot ${fmt(spot.center)} lines ${off.map((x) => x.toFixed(1)).join('/')} m off, crossing ${crossing ? fmt(crossing.point) : 'none'}, moved ${moved.toFixed(1)}`);
+      const agreeing = off.filter((x) => x <= rules.agreeM).length;
+      if (agreeing >= rules.views && moved <= rules.stableM) {
+        let claim = spot.center;
+        if (rules.refineRadiusM) {
+          const refined = await refineByTest(s.engine, s.site, spot.center, sign, rules.refineRadiusM);
+          log.push(`  marker dragged to ${fmt(refined.center)} (test value ${refined.sigma.toFixed(1)})`);
+          claim = refined.center;
+        }
+        return { days: d, detectorDays: d * s.placements.length, claim, judgement: judgeLocate(level, claim), log };
+      }
+      previous = spot.center;
+    }
+    return none(level, log);
+  } finally {
+    s.dispose();
+  }
+}
+
+/**
+ * Telescopes that cannot cross their lines (one, or all looking at one thing from the same side)
+ * plus a height the level gives (levels 1 and 8). Counts until the strongest peak of the sign
+ * sought, on any telescope, is at least SPOT_SIGMA and has stopped moving across the picture, then
+ * claims the place where its line of sight is at `height`.
+ */
+export async function locateAtHeight(level: LevelDef, setup: Setup, height: number, options: SessionOptions & { stableUv?: number } = {}): Promise<Outcome> {
+  const answer = level.answer as Extract<Answer, { kind: 'locate' }>;
+  const sign: 1 | -1 = answer.sign === 'void' ? 1 : -1;
+  const stableUv = options.stableUv ?? 0.1;
+  const s = await Session.open(level, setup, options);
+  const log: string[] = [];
+  let previous: Peak | null = null;
+  try {
+    for (const d of SCHEDULE) {
+      const state = await s.runTo(d);
+      const strongest = [...bestPeaks(state, sign, SPOT_SIGMA).values()].sort((a, b) => b.sigma - a.sigma)[0];
+      if (!strongest) {
+        log.push(`day ${d}: no peak`);
+        continue;
+      }
+      const t = (height - strongest.origin[1]) / strongest.direction[1];
+      const claim: Vec3 = [strongest.origin[0] + t * strongest.direction[0], height, strongest.origin[2] + t * strongest.direction[2]];
+      const same = previous && previous.detectorId === strongest.detectorId;
+      const moved = same ? Math.hypot(previous!.u - strongest.u, previous!.v - strongest.v) : Infinity;
+      log.push(`day ${d}: ${strongest.detectorId} peak ${strongest.sigma.toFixed(1)} sigma at u,v ${strongest.u.toFixed(2)},${strongest.v.toFixed(2)}, claim ${fmt(claim)}`);
+      if (moved <= stableUv) return { days: d, detectorDays: d * s.placements.length, claim, judgement: judgeLocate(level, claim), log };
+      previous = strongest;
+    }
+    return none(level, log);
+  } finally {
+    s.dispose();
+  }
+}
+
+/** The part of the sky a one-telescope peak is in, as the four options of a direction question. */
+export function compass(u: number, v: number, centreRadius = 0.15): 'zenith' | 'north' | 'south' | 'west' | 'east' {
+  if (Math.hypot(u, v) < centreRadius) return 'zenith';
+  // the top of the picture is north and its right side is west
+  if (Math.abs(v) >= Math.abs(u)) return v > 0 ? 'north' : 'south';
+  return u > 0 ? 'west' : 'east';
+}
+
+export interface ChooseOutcome { days: number | null; detectorDays: number | null; choice: string | null; correct: boolean; log: string[] }
+
+/** One telescope, a direction question (level 2). */
+export async function chooseDirection(level: LevelDef, setup: Setup, options: SessionOptions & { stableUv?: number } = {}): Promise<ChooseOutcome> {
+  const answer = level.answer as Extract<Answer, { kind: 'choose' }>;
+  const stableUv = options.stableUv ?? 0.1;
+  const s = await Session.open(level, setup, options);
+  const log: string[] = [];
+  let previous: Peak | null = null;
+  try {
+    for (const d of SCHEDULE) {
+      const state = await s.runTo(d);
+      const peak = bestPeaks(state, 1, SPOT_SIGMA).get('d1');
+      if (!peak) {
+        log.push(`day ${d}: no peak`);
+        continue;
+      }
+      const moved = previous ? Math.hypot(previous.u - peak.u, previous.v - peak.v) : Infinity;
+      log.push(`day ${d}: peak ${peak.sigma.toFixed(1)} sigma at u,v ${peak.u.toFixed(2)},${peak.v.toFixed(2)} (${compass(peak.u, peak.v)})`);
+      if (moved <= stableUv) {
+        const choice = compass(peak.u, peak.v);
+        return { days: d, detectorDays: d, choice, correct: choice === answer.correct, log };
+      }
+      previous = peak;
+    }
+    return { days: null, detectorDays: null, choice: null, correct: false, log };
+  } finally {
+    s.dispose();
+  }
+}
+
+/**
+ * The pipe question (level 7). The analyst reads the strongest spot of each sign in the 3D picture
+ * and which lies higher, and answers when the same answer has come at `looks` looks in a row. A
+ * weak plug shows later than an open pipe, so an answer of "open" is not trusted at once.
+ */
+export async function choosePipe(level: LevelDef, setup: Setup, options: SessionOptions & { looks?: number } = {}): Promise<ChooseOutcome> {
+  const answer = level.answer as Extract<Answer, { kind: 'choose' }>;
+  const looks = options.looks ?? 3;
+  const s = await Session.open(level, setup, options);
+  const log: string[] = [];
+  let run: string[] = [];
+  try {
+    for (const d of SCHEDULE) {
+      await s.runTo(d);
+      const recon = await s.reconstruct();
+      const open = recon.voidPeak;
+      const plug = recon.densePeak;
+      let choice: string | null = null;
+      if (open && plug) {
+        choice = Math.abs(open.center[1] - plug.center[1]) < 4 ? null : open.center[1] > plug.center[1] ? 'open-over-plug' : 'plug-over-open';
+      } else if (open) choice = 'open';
+      else if (plug) choice = 'plugged';
+      log.push(`day ${d}: open ${open ? fmt(open.center) : '-'} plug ${plug ? fmt(plug.center) : '-'} -> ${choice}`);
+      run = choice && run[run.length - 1] === choice ? [...run, choice] : choice ? [choice] : [];
+      if (run.length >= looks) return { days: d, detectorDays: d * s.placements.length, choice, correct: choice === answer.correct, log };
+    }
+    return { days: null, detectorDays: null, choice: null, correct: false, log };
+  } finally {
+    s.dispose();
+  }
+}
+
+export interface NothingReport {
+  /** per detector: counted over expected minus 1, and that in sigma of counting */
+  overall: { id: string; excess: number; z: number }[];
+  /** the largest smoothed |sigma| in any radiograph */
+  maxSigma: number;
+  /** peaks of 4 sigma or more, all detectors */
+  peaks: number;
+  /** a 3D spot of either sign */
+  spot: boolean;
+  /** two detectors' peaks of the same sign whose lines cross inside the analysis box within 3 m */
+  crossing: boolean;
+}
+
+/** What a survey with nothing found looks like after `days` days. */
+export async function surveyReport(level: LevelDef, setup: Setup, days: number, options: SessionOptions = {}): Promise<NothingReport> {
+  const s = await Session.open(level, setup, options);
+  try {
+    const state = await s.runTo(days);
+    const recon = await s.reconstruct();
+    const overall = state.images.map((img) => {
+      let n = 0;
+      let e = 0;
+      for (let i = 0; i < img.counts.length; i++) {
+        n += img.counts[i]!;
+        e += img.expected[i]!;
+      }
+      return { id: img.detectorId, excess: n / e - 1, z: (n - e) / Math.sqrt(e) };
+    });
+    let maxSigma = 0;
+    for (const img of state.images) for (const v of img.sigma) maxSigma = Math.max(maxSigma, Math.abs(v));
+    let crossing = false;
+    for (const sign of [1, -1] as const) {
+      const peaks = state.peaks.filter((p) => p.sign === sign);
+      for (const a of peaks) {
+        for (const b of peaks) {
+          if (a.detectorId >= b.detectorId) continue;
+          const c = triangulate([a, b]);
+          if (c && c.rmsM <= 3 && [0, 1, 2].every((k) => c.point[k]! >= s.site.analysis.min[k]! && c.point[k]! <= s.site.analysis.max[k]!)) crossing = true;
+        }
+      }
+    }
+    return { overall, maxSigma, peaks: state.peaks.length, spot: !!(recon.voidPeak || recon.densePeak), crossing };
+  } finally {
+    s.dispose();
+  }
+}

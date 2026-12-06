@@ -1,7 +1,7 @@
 ---
 id: T03
 title: Sites, levels and the daily hunt
-status: todo
+status: done
 owns:
   - src/sites/
   - tests/sites/
@@ -48,5 +48,65 @@ by simulation so each is solvable, fair and teaches its one idea.
 - `npm run check:task -- T03` passes.
 
 ## Progress
+- 2026-12-05 Pass 1: five sites, eight levels, the daily hunt and `tests/sites/geometry.test.ts`
+  (geometric facts: pads in air, secrets in the analysis box and in view of two allowed pads,
+  contrast along sight lines, grid size, daily region over 400 dates).
+- 2026-12-05 Pass 2: every level tuned by simulation with the scripted analyst
+  (`tests/sites/analyst.ts`, run by `tests/sites/solvable.test.ts`). It looks after 1, 2, 4, 8 ...
+  days and acts when its answer has not moved between looks. Seeds: the level's own (FNV-1a of its
+  id, which the game store uses) and three more. `npm run check:task -- T03` passes (94 tests).
+- Measured on the level's own seed (days; detector-days; error of the claim from the target's
+  centre; par):
+  1 test block: 2 d; 2; 0.25 m; par 3. 2 big void: 8 d; 8; "north" (streak at u -0.06, v 0.40);
+  par 12. 3 how far up: 8 d; 16; 0.7 m; par 24. 4 narrow passage: 2 d; 4; 2.4 m (inside the
+  corridor); par 6. 5 rumor: 6 days of survey with barometer on, nothing; par 12 (a rumored
+  chamber shows by day 2). 6 lost stope: 4 d; 8; 0.9 m; par 12. 7 open pipe: 4 d; 8; par 12.
+  8 sealed vault: 2 d; 4; 0.2 m; par 6. Daily, ten dates a week apart: 4 to 16 d (8 to 32), errors
+  1.0 to 2.9 m, eight of ten within par 24.
+- The other three seeds of each level are all answered correctly; at least two of the four (the
+  real one among them) are within par everywhere.
 
 ## Decision log
+- 2026-12-05 Level 1 states the room's height (one view gives direction only). The block is 30 m
+  high and the room small (3 x 2.5 x 3 m): with a 14 m block the patch was 70 sigma on day 1 and
+  there was no picture to watch forming. Now 13 sigma on day 1 and 30 after a week.
+- 2026-12-05 Level 2 is a `choose` answer (direction). The void is kept at the gallery's
+  cross-section (2.1 x 8 m, 30 m long, tilted 26 degrees) and is decidable: peak at v 0.40, u -0.06
+  (the options split at 0.15). Standard telescopes only, so it takes about a week; with large ones
+  it was found in two days.
+- 2026-12-05 Level 3 and the daily hunt use the Queen's Chamber and Grand Gallery pads, where a
+  telescope of any size fits; the corridor pad was too narrow for a large one. After 8 days one
+  telescope offers no 3D spot and two offer one within 2.5 m. Wording of the briefing is "not
+  reliably how far": one view does carry some depth information (in a test the one-view spot was
+  0.9 m off at 32 days on one seed, and 3 to 11 m off on others), so the text does not say "cannot".
+- 2026-12-05 Level 4: the sight lines of an elongated target seen from two spots in one plane cross
+  above it (spot 5.6 m off). So the level has `meter: 'live'` and a hint to move the marker to the
+  best confidence number; the analyst drags the marker (hill climb on `engine.hypothesis`) and then
+  is 2.0 to 2.8 m from the centre. The corridor moved 1 m deeper (2 m behind the face).
+  `preciseM` is 4, about half the corridor's length.
+- 2026-12-05 Level 5 is set at the mine (Nevada, like the pressure record), with pads `adit` (10 m
+  of rock) and `mouth` (20 m); `junction` (31 m of rock) showed only 0.1 % and 3 sigma, so it is not
+  used. With the barometer off the adit leans 0.48 % (35 sigma overall, smoothed bins to 10 sigma)
+  on the level's seed over its first 6 days; with it on, nothing. A 3D spot is not produced by the
+  lean, so "same place from two viewpoints" and the spot gate are what separate a room from the
+  weather, and the lesson says that chance blips are normal (8 to 22 % of empty radiographs).
+- 2026-12-05 Level 6 hides a stope (5 x 3.5 x 7 m, long side across the tunnel so two spots along it
+  can cross) and an ore lens; small telescopes only. At 6 x 5 x 9 m it took two days.
+- 2026-12-05 Level 7: the cone is smaller (30 m radius at the foot, 24 m high) with a 4 m radius
+  pipe, open 10 to 18 m and plugged 0 to 10 m; at 40 m radius the plug took 16 to 32 days with
+  large telescopes. The plug is 5 to 9 times weaker than the open top in the test value, so a hasty
+  visitor answers "open". The analyst needs the same answer at three looks in a row.
+- 2026-12-05 Level 8: the cask is 2.2 m across and 2.4 m tall, the stack of concrete 2.5 x 1.8 x
+  2.5 m. With a 1.8 m cask and a 3 x 2 x 3 m stack the 3D picture offered the stack. Now the cask is
+  offered from every pair of duct pads that sees it; the stack is 5 to 8 times weaker in the test
+  value from the pair that covers all four bays. A pair that cannot see bay 3 (`duct-1`, `duct-5`)
+  can only find the stack: that is the trap.
+- 2026-12-05 Sideways pads stand 1 m off the ground (engine rule): every `ground` pad of the
+  block, pyramid, cone, mine and vault was raised from 0.2 or 0.3 m to 1 m, and a test keeps it so.
+- 2026-12-05 The test block and its trench stand on the ground (nothing is modelled below y = 0);
+  its altitude is the Nevada station's, 1539 m.
+- 2026-12-05 Detector-days do not depend on size, so a level that allows a larger telescope is
+  easier; sizes are the difficulty knob (levels 1 to 3 standard, 4 and 8 small or standard, 5 and
+  7 large, 6 small, daily standard).
+- 2026-12-05 Positions inside the pyramid are from memory of published plans, rounded; not checked
+  against a source in this build.
