@@ -310,3 +310,217 @@ describe('governor: settling under load', () => {
     expect(36 * cost[out.level]!).toBeLessThanOrEqual(26);
   });
 });
+
+describe('governor: the latest step down is judged, at the floor too (review 5)', () => {
+  it('a display held at 30 Hz, starting at level 3: 3, 4, 5 and then back to 3, not stuck at the floor', () => {
+    const r = rig({ start: 3 });
+    const out = run(r, 120, () => 33.3, 33.3);
+    expect(out.changes.map((c) => c.level)).toEqual([4, 5, 3]);
+    expect(out.level).toBe(3);
+    expect(r.gov.stats().futile).toBe(true);
+    // and it stays
+    expect(run(r, 120, () => 33.3, 33.3).changes).toEqual([]);
+  });
+
+  it('a first drop that helped by more than 8 percent is kept: 45 ms, then 34 ms whatever the level', () => {
+    const r = rig();
+    // level 0 costs 45 ms; the first step down buys a quarter, and nothing after it buys anything
+    const out = run(r, 120, (level) => (level === 0 ? 45 : 34));
+    expect(out.changes.map((c) => c.level)).toEqual([1, 2, 3, 1]);
+    expect(out.level).toBe(1);
+    expect(r.gov.stats().futile).toBe(true);
+  });
+
+  it('the place a rollback returns to moves up with every step that helps', () => {
+    const r = rig();
+    // 50, 40 and 33 ms at levels 0, 1 and 2 (each helped by more than 8 percent), then 33 ms below
+    const ms = [50, 40, 33, 33, 33, 33];
+    const out = run(r, 200, (level) => ms[level]!);
+    expect(out.changes.map((c) => c.level)).toEqual([1, 2, 3, 4, 2]);
+    expect(out.level).toBe(2);
+  });
+
+  it('a step that helped and was the last one possible is not rolled back by the windows that follow it', () => {
+    const r = rig({ start: 4 });
+    // 50 ms at level 4 and 35 ms at the floor: the step helped, but it is still slow
+    const out = run(r, 300, (level) => (level === 4 ? 50 : 35));
+    expect(out.changes.map((c) => c.level)).toEqual([5]);
+    expect(out.level).toBe(5);
+    expect(r.gov.stats().futile).toBe(false);
+  });
+
+  it('the cheapest level of a slow machine stays put: nothing to judge, nothing to roll back', () => {
+    const r = rig({ start: 5 });
+    const out = run(r, 300, () => 40);
+    expect(out.changes).toEqual([]);
+    expect(r.gov.stats().futile).toBe(false);
+  });
+
+  it('one step that bought nothing is not yet two in a row: it stays at the floor', () => {
+    const r = rig({ start: 4 });
+    const out = run(r, 120, () => 33.3, 33.3);
+    // 4 -> 5 is the only step there is
+    expect(out.changes.map((c) => c.level)).toEqual([5]);
+  });
+});
+
+describe('governor: the wait before a step up is healthy time that was sampled (review 5)', () => {
+  it('24 ms frames are not healthy: the 10 s count begins with the first healthy verdict, not with the level', () => {
+    const r = rig({ start: 1 });
+    run(r, 15, () => 24);
+    expect(r.gov.level()).toBe(1);
+    const t0 = r.now();
+    const out = run(r, 40, () => 17, 16.7);
+    expect(out.level).toBe(0);
+    const up = out.changes[0]!;
+    expect(up.level).toBe(0);
+    // ten seconds of healthy frames, and a window or two to say so
+    expect(r.now() - t0).toBeGreaterThan(0);
+    expect(up.at).toBeGreaterThanOrEqual(10);
+    expect(up.at).toBeLessThan(14);
+  });
+
+  it('a minute hidden does not count: the wait starts again when the frames come back', () => {
+    const r = rig({ start: 1 });
+    run(r, 4, () => 8);
+    // hidden: the scene stops its animation (a hold), the clock runs, and it starts again (a hold)
+    r.gov.hold();
+    r.wait(60_000);
+    r.gov.hold();
+    const out = run(r, 40, () => 8);
+    expect(out.level).toBe(0);
+    expect(out.changes[0]!.at).toBeGreaterThanOrEqual(10);
+  });
+
+  it('a hold starts the count again: 8 s, a hold, 8 s is not 10 s of healthy frames', () => {
+    const r = rig({ start: 1 });
+    run(r, 8, () => 8);
+    r.gov.hold();
+    expect(run(r, 8, () => 8).changes).toEqual([]);
+    expect(run(r, 6, () => 8).changes.length).toBe(1);
+  });
+
+  it('a middling verdict (between healthy and slow) starts the count again', () => {
+    const r = rig({ start: 1 });
+    run(r, 8, () => 8);
+    run(r, 3, () => 22);
+    expect(run(r, 8, () => 8).changes).toEqual([]);
+    expect(run(r, 6, () => 8).changes.length).toBe(1);
+  });
+
+  it('a window of sparse frames (one drawn in five, as in the quiet play mode) still covers its whole 1.5 s', () => {
+    const r = rig({ start: 1 });
+    const t0 = r.now();
+    let level = 1;
+    while (level === 1 && r.now() - t0 < 60_000) {
+      // a frame is drawn, the next animation frame comes 6 ms later, and the next draw is 30 ms after the last
+      level = r.frame(6);
+      r.wait(24);
+    }
+    expect(level).toBe(0);
+    expect(r.now() - t0).toBeGreaterThanOrEqual(10_000);
+    expect(r.now() - t0).toBeLessThan(16_000);
+  });
+
+  it('a level that turns slow after a hidden minute is not counted as having held up for a while', () => {
+    const r = rig();
+    run(r, 2, () => 8);
+    r.gov.hold();
+    r.wait(60_000);
+    r.gov.hold();
+    // slow at level 0, fine below: it steps down once, then is tried again after the plain 10 s, not 20
+    const out = run(r, 60, (level) => (level === 0 ? 40 : 8));
+    const down = out.changes.find((c) => c.level === 1)!;
+    const up = out.changes.find((c) => c.level === 0)!;
+    expect(up.at - down.at).toBeLessThan(18);
+  });
+});
+
+describe('governor: a level that keeps failing at the longest wait (review 5)', () => {
+  it('is tried six times, then let alone for as long as the frames are no cheaper', () => {
+    const r = rig();
+    // level 0 is always 40 ms, anything below it 10 ms
+    run(r, 3000, (level) => (level === 0 ? 40 : 10));
+    const s = r.gov.stats();
+    expect(s.failures).toBe(6);
+    expect(s.held).toBe(1);
+    const later = run(r, 5000, (level) => (level === 0 ? 40 : 10));
+    expect(later.changes).toEqual([]);
+    expect(r.gov.level()).toBe(1);
+    expect(r.gov.stats().failures).toBe(6);
+  });
+
+  it('is tried again when the healthy frame time has fallen by more than a fifth, and the retry then works', () => {
+    const r = rig();
+    let improved = false;
+    const machine = (level: number) => (level === 0 ? (improved ? 12 : 40) : improved ? 8 : 16);
+    // until it is held
+    for (let i = 0; i < 60 && r.gov.stats().held === 0; i++) run(r, 100, machine);
+    expect(r.gov.stats().held).toBe(1);
+    // the baseline is taken once the wait has passed, and nothing changes while the frames stay as they were
+    expect(run(r, 400, machine).changes).toEqual([]);
+    improved = true;
+    const out = run(r, 120, machine);
+    expect(out.level).toBe(0);
+    expect(r.gov.stats().held).toBe(0);
+  });
+
+  it('is not tried again for a small improvement (a tenth)', () => {
+    const r = rig();
+    let eased = false;
+    const machine = (level: number) => (level === 0 ? 40 : eased ? 14.4 : 16);
+    for (let i = 0; i < 60 && r.gov.stats().held === 0; i++) run(r, 100, machine);
+    expect(r.gov.stats().held).toBe(1);
+    run(r, 400, machine);
+    eased = true;
+    expect(run(r, 2000, machine).changes).toEqual([]);
+    expect(r.gov.level()).toBe(1);
+  });
+
+  it('a workload change (forget) lets it be tried again at once', () => {
+    const r = rig();
+    for (let i = 0; i < 60 && r.gov.stats().held === 0; i++) run(r, 100, (level) => (level === 0 ? 40 : 10));
+    expect(r.gov.stats().held).toBe(1);
+    r.gov.forget();
+    expect(r.gov.stats().held).toBe(0);
+    // level 0 is fine now
+    const out = run(r, 40, () => 10);
+    expect(out.level).toBe(0);
+  });
+
+  it('a level that failed fewer times than that keeps its growing wait and is not held', () => {
+    const r = rig();
+    run(r, 200, (level) => (level === 0 ? 40 : 10));
+    expect(r.gov.stats().held).toBe(0);
+    expect(r.gov.stats().failures).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('governor: a new site or mode is a new workload (review 5)', () => {
+  it('after a 30 Hz stretch set the cutoff, a site at 35 ms stays blocked without forget() and steps down with it', () => {
+    const blocked = rig();
+    run(blocked, 120, () => 33.3, 33.3);
+    expect(blocked.gov.stats().futile).toBe(true);
+    // what the scene did before: a hold of two seconds, nothing forgotten
+    blocked.gov.hold(2000);
+    expect(run(blocked, 60, (level) => 35 * 0.8 ** level).level).toBe(0);
+
+    const fresh = rig();
+    run(fresh, 120, () => 33.3, 33.3);
+    // what it does now: forget, then the hold
+    fresh.gov.forget();
+    fresh.gov.hold(2000);
+    expect(run(fresh, 60, (level) => 35 * 0.8 ** level).level).toBeGreaterThan(0);
+    expect(fresh.gov.stats().futile).toBe(false);
+  });
+
+  it('forget() then hold(ms) ignores every frame for that long, however slow', () => {
+    const r = rig();
+    for (let i = 0; i < 100; i++) r.frame(6);
+    r.gov.forget();
+    r.gov.hold(2000);
+    for (let i = 0; i < 18; i++) r.frame(100);
+    for (let i = 0; i < 400; i++) r.frame(6);
+    expect(r.gov.stats().changes).toBe(0);
+  });
+});

@@ -1,38 +1,64 @@
-// The device probe for the picture's buffers (plan T04 follow-up 5): which format and how many
-// samples a context can really draw into, found by building a framebuffer and asking it.
+// The device probe for the picture's buffers (plan T04 follow-up 5, review 5): which format and how
+// many samples a context can really draw into, found by building the framebuffer the way three
+// builds the scene's target (colour, a depth buffer, the samples) and asking it.
 import { describe, expect, it } from 'vitest';
 import { canRender, chooseFilm, type ProbeGL } from '../../src/render/film';
 
 type Format = 'RGBA8' | 'RGBA16F' | 'RGBA32F';
 
-/** a context stand-in: `works(format, samples)` decides whether the framebuffer is complete */
-function fakeGL(works: (format: Format, samples: number) => boolean, options: { errorOn?: (format: Format, samples: number) => boolean } = {}) {
-  const calls = { bound: [] as unknown[], deleted: 0, storage: [] as [number, number][] };
+/**
+ * a context stand-in: `works(format, samples, depth)` decides whether the framebuffer is complete;
+ * `depth` is the samples of the depth buffer attached to it, or -1 when it has none
+ */
+function fakeGL(
+  works: (format: Format, samples: number, depth: number) => boolean,
+  options: { errorOn?: (format: Format, samples: number) => boolean; errorOnDepth?: (samples: number) => boolean } = {},
+) {
+  const calls = { bound: [] as unknown[], deleted: 0, storage: [] as [number, number][], depth: [] as number[] };
   let format: Format = 'RGBA8';
   let samples = 0;
+  let depthSamples = -1;
+  let depthStored = -1;
   let error = 0;
   const names: Record<number, Format> = { 1: 'RGBA8', 2: 'RGBA16F', 3: 'RGBA32F' };
   const gl: ProbeGL = {
-    FRAMEBUFFER: 10, RENDERBUFFER: 11, TEXTURE_2D: 12, COLOR_ATTACHMENT0: 13, FRAMEBUFFER_COMPLETE: 36053, NO_ERROR: 0,
+    FRAMEBUFFER: 10, RENDERBUFFER: 11, TEXTURE_2D: 12, COLOR_ATTACHMENT0: 13, DEPTH_ATTACHMENT: 14, DEPTH_COMPONENT24: 8, FRAMEBUFFER_COMPLETE: 36053, NO_ERROR: 0,
     RGBA8: 1, RGBA16F: 2, RGBA32F: 3, RGBA: 4, HALF_FLOAT: 5, FLOAT: 6, UNSIGNED_BYTE: 7,
     getError: () => {
       const e = error;
       error = 0;
       return e;
     },
-    createFramebuffer: () => ({}),
+    createFramebuffer: () => {
+      depthSamples = -1;
+      return {};
+    },
     bindFramebuffer: (_t, f) => void calls.bound.push(f),
     deleteFramebuffer: () => void calls.deleted++,
     createRenderbuffer: () => ({}),
     bindRenderbuffer: () => {},
     deleteRenderbuffer: () => void calls.deleted++,
+    renderbufferStorage: (_t, internal) => {
+      if (internal === 8) {
+        depthStored = 0;
+        if (options.errorOnDepth?.(0)) error = 1282;
+      }
+    },
     renderbufferStorageMultisample: (_t, s, internal) => {
+      if (internal === 8) {
+        depthStored = s;
+        calls.depth.push(s);
+        if (options.errorOnDepth?.(s)) error = 1282;
+        return;
+      }
       samples = s;
       format = names[internal]!;
       calls.storage.push([internal, s]);
       if (options.errorOn?.(format, s)) error = 1282;
     },
-    framebufferRenderbuffer: () => {},
+    framebufferRenderbuffer: (_t, attachment) => {
+      if (attachment === 14) depthSamples = depthStored;
+    },
     createTexture: () => ({}),
     bindTexture: () => {},
     deleteTexture: () => void calls.deleted++,
@@ -41,7 +67,7 @@ function fakeGL(works: (format: Format, samples: number) => boolean, options: { 
       format = names[internal]!;
     },
     framebufferTexture2D: () => {},
-    checkFramebufferStatus: () => (works(format, samples) ? 36053 : 36054),
+    checkFramebufferStatus: () => (works(format, samples, depthSamples) ? 36053 : 36054),
   };
   return { gl, calls };
 }
@@ -72,6 +98,60 @@ describe('film probe: canRender', () => {
       throw new Error('lost');
     };
     expect(canRender(gl, 'RGBA16F', 0)).toBe(false);
+  });
+});
+
+describe('film probe: the depth buffer of the scene\'s target', () => {
+  it('canRender attaches a depth buffer with the same samples as the colour when asked, and none by default', () => {
+    const seen: number[] = [];
+    const { gl } = fakeGL((_f, _s, depth) => {
+      seen.push(depth);
+      return true;
+    });
+    canRender(gl, 'RGBA16F', 4, true);
+    canRender(gl, 'RGBA16F', 0, true);
+    canRender(gl, 'RGBA16F', 0);
+    expect(seen).toEqual([4, 0, -1]);
+  });
+
+  it('a device that refuses a depth buffer next to the colour is not trusted with that format', () => {
+    const colourOnly = (_f: Format, _s: number, depth: number) => depth < 0;
+    expect(canRender(fakeGL(colourOnly).gl, 'RGBA16F', 0)).toBe(true);
+    expect(canRender(fakeGL(colourOnly).gl, 'RGBA16F', 0, true)).toBe(false);
+    // a colour-only probe would have said half floats with 4 samples; the real target cannot be made
+    expect(chooseFilm(fakeGL(colourOnly).gl, 4)).toBeNull();
+  });
+
+  it('a multisampled depth buffer that is refused (an error from its storage) costs the samples, not the format', () => {
+    const { gl } = fakeGL(() => true, { errorOnDepth: (s) => s === 4 });
+    expect(chooseFilm(gl, 4)).toMatchObject({ type: 'half', samples: 2, tried: ['RGBA16F x4'] });
+    const none = fakeGL(() => true, { errorOnDepth: (s) => s > 0 });
+    expect(chooseFilm(none.gl, 4)).toMatchObject({ type: 'half', samples: 0, tried: ['RGBA16F x4', 'RGBA16F x2'] });
+  });
+
+  it('a framebuffer with colour and depth that is complete only up to 2 samples gives 2 samples', () => {
+    const film = chooseFilm(fakeGL((_f, s, depth) => depth === s && s <= 2).gl, 4);
+    expect(film).toMatchObject({ type: 'half', samples: 2 });
+  });
+
+  it('the plain target the multisampled one is resolved into is probed with its depth buffer too', () => {
+    let plainWithDepth = 0;
+    const { gl } = fakeGL((_f, s, depth) => {
+      if (s === 0 && depth === 0) plainWithDepth++;
+      return true;
+    });
+    chooseFilm(gl, 4);
+    expect(plainWithDepth).toBe(1);
+  });
+
+  it('probing again on a context that has come back picks what the new context can do', () => {
+    const before = fakeGL(() => true).gl;
+    expect(chooseFilm(before, 4)).toMatchObject({ type: 'half', samples: 4 });
+    // the same page, a context that now has no half-float buffers
+    const after = fakeGL((f) => f === 'RGBA8').gl;
+    expect(chooseFilm(after, 4)).toMatchObject({ type: 'byte', samples: 4, tried: ['RGBA16F'] });
+    // and one that now has nothing
+    expect(chooseFilm(fakeGL(() => false).gl, 4)).toBeNull();
   });
 });
 

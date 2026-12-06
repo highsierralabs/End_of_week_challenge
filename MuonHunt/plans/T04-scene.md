@@ -374,3 +374,70 @@ counted and the 3D picture shown. Frame cost is `dev.benchmark` (GPU waited on a
   than the pyramid's (natural shapes read as smooth lumps or glass domes; the roughening is
   procedural and inward only). The reconstruction raymarch ignores the dunes (a ridge in front
   does not hide it). Sound-to-picture timing of `muon-hit` was not tested with the real audio.
+
+## Review 5 (2026-12-06, an independent code review of the render side; six findings, all confirmed)
+Scratch scripts and raw output: `shots/rg/` (`ctx2.mjs` the browser checks, `cold.mjs`, `abbench.mjs`, `governor_old.ts` the
+governor as it was, kept to show the new tests fail on it). The browser checks ran on a copy of the build
+(`npx vite build --outDir shots/rg/dist`) against the follow-up 5 build in `shots/aq/dist` as "before".
+- **1. The latest step down is judged, at the floor too** (`governor.ts`). The floor check no longer returns before
+  the run is judged: after any step down the next slow window says whether that step helped. A step that helped
+  (bought 8 percent or more) moves the level a rollback returns to up to the level it landed on; two in a row that did
+  not go back there. A step is judged once (`pending`), so a machine that stays slow at the floor after a step that
+  helped is not rolled back by the windows that follow. Checked by test: a steady 30 Hz feed from level 3 is
+  3, 4, 5, 3 (was 3, 4, 5 and stuck); 45 ms then 34 ms whatever the level is 1, 2, 3, 1 (was 1, 2, 3, 0); 50, 40, 33,
+  33... is 1, 2, 3, 4, 2.
+- **2. The wait before a step up is healthy time that was sampled, and a level that keeps failing is let alone**
+  (`governor.ts`; this changes the wording of follow-up 5: "healthy for 10 s at a level" is now "10 s of healthy frames,
+  in a row, that were fed"). `since` is gone. `fine` counts the time the healthy verdicts cover (first frame to last,
+  so a window of sparse frames in the quiet play mode still counts its whole 1.5 s) and is reset by a hold (a hidden
+  tab, a resize, the wake from idle), by any verdict that is not healthy (slow or in the 19 to 26 ms dead band), by a
+  level change and by `forget()`. Start at level 1 with 24 ms frames for 15 s, then 17 ms: the step up comes 10 to 14 s
+  after the 17 ms frames begin (it was the first healthy verdict); a minute hidden then needs a fresh 10 s. "Held up
+  for a while" (a level that turns slow later counts as a failure) now means 6 s of sampled time at the level (`atLevel`),
+  not wall time, so hidden time does not count. At the cap: a probe that fails after a wait that had already reached
+  `maxDwellMs` marks the level held (`stats().held`, new). A held level is tried again only when the healthy frame time
+  (a running average, about 10 s) is 20 percent under what it was when the wait first ran out, or after `forget()`.
+  With the defaults a level is tried six times (waits 10, 20, 40, 80, 160, 240 s) and then no more: 5000 s more of the same
+  machine make no change. 19 new tests in `tests/render/governor.test.ts` (45 in all); 13 of the new ones fail on the old
+  file (`shots/rg/governor_old.ts`, run with `shots/rg/vitest.old.config.ts`). **Weak:** on a 60 Hz display the healthy
+  frame is 16.7 ms whatever the load, so no improvement ever shows and a held level waits for a workload change
+  (a resize, a new site or mode); that is the intent, but it is a limit of reading frame gaps.
+- **3. A new site or mode is a new workload** (`scene.ts`). `setSite` and `setMode` (when it changes the mode) call
+  `governor.forget()` and then `hold(2000)`. `forget()` clears the failed probes, the held levels, the futile cutoff and
+  the count of healthy time; `hold` has to come second, because `forget` ends a running hold. The rebuild after a context
+  restore is the same job and does not forget (`restoring`). Test: the governor test "a site at 35 ms stays blocked
+  without forget() and steps down with it" (the scene call sites themselves need WebGL and are not unit-tested). `boot.ts`
+  needed no change, so `plans/T07-app.md` has no entry.
+- **4. The preparation target has the film's type** (`scene.ts` `prepare`). The one-pixel target is half-float on a half
+  film and 8-bit on a byte film, and follows the film if a restore changes it. Checked with the browser reporting
+  half-float framebuffers incomplete (so the film is 8 bits) and every texture allocation logged: one 1x1 RGBA16F
+  allocation before, none after (`ctx2.mjs prepare`).
+- **5. A context restore puts back what was last asked for** (`scene.ts`). The camera (goal and home), the return pose
+  and the open stone are read when the context comes back, not when it was lost; at the loss only the animation stops and
+  a flight or reveal in progress is finished, as when the tab is hidden. So a site, a mode, a `flyTo` or a `reveal` made
+  during the outage is the latest word, an old site's camera cannot land on a new one (a snapshot that is taken at the
+  restore always belongs to the site being rebuilt), and the stone is opened again whenever `asked.secrets` is set, not
+  only if it was open at the loss. Checked in Chromium with `WEBGL_lose_context` (`ctx2.mjs site`, `reveal`): a site
+  opened during the outage comes back with its opening view 0 px from where a plain site change puts it (140 px away before);
+  a reveal made during the outage is open after the restore, 1 percent of pixels unlike a plain reveal and 40 unlike
+  the closed stone (before: the other way round), and its promise resolves. Not a unit test: the logic lives in
+  `createScene`, which needs a context.
+- **6. The probe builds the scene's real target, and runs again at a restore** (`film.ts`, `post.ts`, `scene.ts`).
+  `canRender(gl, format, samples, depth)` attaches the 24-bit depth renderbuffer three gives every target (with as many
+  samples as the colour, as three's multisampled framebuffer has); `chooseFilm` probes the plain target the multisampled one
+  is resolved into with its depth too. The sand bake's colour-only probes are unchanged (its targets have no depth). On
+  `webglcontextrestored` the scene probes again before it rebuilds: a different result goes to a new `post.setFilm`
+  (type and samples change, the buffers are made again at their next use) and the governor forgets; no film at all stops
+  the animation, logs one error and waits for the next restore. 6 new tests in `tests/render/film.test.ts`. In Chromium with
+  the browser made to report framebuffers that have a depth buffer and a multisampled colour buffer incomplete: the film at
+  start is half floats with 0 samples (it was 4: the colour-only probe could not see it); a restore under that fault gives
+  half/0, under "no half floats" 8 bits with 4 samples, under "nothing" a stopped scene (the canvas is left blank, console
+  error). **Not done / weak:** the app is not told when the scene stops after a restore (the frozen `SceneEvent` has no
+  such event, and a failure at start is the only path to the plain page); `WEBGL_multisampled_render_to_texture`, which
+  three uses instead of renderbuffers on devices that have it, is not what the probe builds; the sand bake's float/half
+  `caps` are not probed again at a restore; no real device that lacks any of this was tried, only a browser made to say so.
+- **Checks.** `npm run check:task -- T04` and `-- T07` pass; `npm run check` passes (69 files, 1343 tests); `npm run smoke` on
+  the copy (`MUONHUNT_DIST=shots/rg/dist`) passes in 94 s. Cold start, 5 fresh profiles each, two runs: median `ready` 954 and
+  921 ms (range 917 to 978), `createScene` 730 and 740 ms, 47 programs at the start and 47 after a whole level. Steady frame
+  cost, 4 alternating launches at 1080p with the 3D picture shown: 3.02 and 2.72 ms before against 3.10 and 2.64 ms after
+  (medians of two sessions; the machine's own drift between the sessions is larger than the difference).

@@ -1,7 +1,7 @@
 // The three.js scene (plan T04): an implementation of SceneApi from src/contracts/scene.ts.
 // Desert expedition at dusk. Everything of a site is drawn from its SiteDef; the sky, dunes and
 // camp are scenery. Colour has one meaning: cyan emptier, magenta denser.
-import { type Group, HalfFloatType, type Material, type Mesh, NoToneMapping, type Object3D, Scene, SRGBColorSpace, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { type Group, HalfFloatType, type Material, type Mesh, NoToneMapping, type Object3D, Scene, SRGBColorSpace, UnsignedByteType, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { Body, ClaimMarker, Peak, Placement, ReconResult, ReconView, SceneApi, SceneEvent, SceneStats, SiteDef } from '../contracts';
 import { createBeams } from './beams';
 import { createCamp } from './camp';
@@ -9,7 +9,7 @@ import { createRig, FOV, type Pose } from './camera';
 import { createClaim } from './claim';
 import { aimSun, createEnvironment } from './environment';
 import { createGovernor, type Governor, type GovernorStats } from './governor';
-import { canRender, chooseFilm, type ProbeGL } from './film';
+import { canRender, chooseFilm, type Film, type ProbeGL } from './film';
 import { createGround } from './ground';
 import { createInstruments, type Instruments } from './instruments';
 import { layoutSite, type SiteLayout } from './layout';
@@ -167,12 +167,20 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
   // passes the start-up check can still have no complete half-float or multisampled framebuffer,
   // and then the window would be empty. See film.ts.
   const probe = gl as unknown as ProbeGL;
-  const film = forced ? { ...forced, tried: [] } : chooseFilm(probe, quality === 'high' ? 4 : 0);
+  const wantSamples = quality === 'high' ? 4 : 0;
+  const first = forced ? { ...forced, tried: [] } : chooseFilm(probe, wantSamples);
   const caps = { float: canRender(probe, 'RGBA32F', 0), half: canRender(probe, 'RGBA16F', 0) };
   // the probe bound objects behind three's back
   renderer.resetState();
-  if (!film) throw new SceneInitError('The 3D view could not start: this device cannot draw into an off-screen picture.', 'no complete framebuffer in RGBA16F or RGBA8');
-  if (film.tried.length) console.warn(`Muon Hunt: the picture is drawn with ${film.type === 'half' ? 'half floats' : '8 bits a channel'} and ${film.samples} samples; this device could not do ${film.tried.join(', ')}.`);
+  if (!first) throw new SceneInitError('The 3D view could not start: this device cannot draw into an off-screen picture.', 'no complete framebuffer in RGBA16F or RGBA8');
+  // what the picture is drawn into; a context that comes back is probed again and may change it (onRestored)
+  let film: Film = first;
+  const describeFilm = (f: Film) => `${f.type === 'half' ? 'half floats' : '8 bits a channel'} and ${f.samples} samples`;
+  if (film.tried.length) console.warn(`Muon Hunt: the picture is drawn with ${describeFilm(film)}; this device could not do ${film.tried.join(', ')}.`);
+  /** the context came back and can draw into no buffer at all: nothing is drawn until another restore finds one */
+  let broken = false;
+  /** setSite is being called to rebuild after a context loss, not because the caller moved on */
+  let restoring = false;
 
   const scene = new Scene();
   const overlay = new Scene();
@@ -484,6 +492,7 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
   }
 
   function draw(): void {
+    if (broken) return;
     post.render();
     stats.frames++;
     dirty = false;
@@ -512,7 +521,7 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
   // Animation runs only while someone can see it AND the graphics context exists: a tab that comes
   // back while the context is still lost, or a context that comes back while the tab is hidden,
   // starts nothing until the other is true too.
-  const canRun = () => !disposed && !document.hidden && !gl.isContextLost();
+  const canRun = () => !disposed && !broken && !document.hidden && !gl.isContextLost();
   const start = () => {
     if (!raf && canRun()) {
       last = 0;
@@ -683,40 +692,62 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
   };
 
   const onContext = (e: Event) => e.preventDefault();
-  // What the scene is showing, kept from the moment the context is lost: setSite builds it all again
-  // (a context's objects are gone), which also puts the camera at the opening view and closes the
-  // stone, so the camera and the opened bodies are put back afterwards. The app does not know any of
-  // this happened and would not send them again.
-  let lost: { pose: Pose; home: Pose | null; nudge: Pose | null; shown: boolean } | null = null;
+  // A lost context takes every GPU object with it; when it comes back (a new context) the scene is built
+  // again by setSite, which also puts the camera at the opening view and closes the stone. What the
+  // caller last asked for is put back afterwards, and it is read at that moment, not when the context was
+  // lost: the app does not know any of this happened and would not send it again, and a site, a mode, a
+  // fly-to or a reveal it did send during the outage is the latest word. Read at the loss, an old site's
+  // camera and home could land on the site opened since, and a reveal made meanwhile would be dropped
+  // because the stone was closed then. A reveal in flight at the loss is finished first, as when the tab
+  // is hidden, so that every end state is the one kept.
   const onLost = (e: Event) => {
     e.preventDefault();
     stop();
-    // finish what a caller may be waiting for, as when the tab is hidden: the end states are what is kept
     rig.finish();
     endReveal();
-    lost = { pose: rig.goalPose(), home: rig.homePose(), nudge: nudgeFrom, shown };
   };
   const onRestored = () => {
+    // A restored context is a new one, and may be given less than the one before: try the buffers again
+    // before anything is drawn into them (film.ts).
+    if (!forced) {
+      const next = chooseFilm(probe, wantSamples);
+      renderer.resetState();
+      if (!next) {
+        broken = true;
+        console.error('Muon Hunt: the graphics context came back, but it can draw into no off-screen picture; the 3D view is stopped.');
+        return;
+      }
+      broken = false;
+      if (next.type !== film.type || next.samples !== film.samples) {
+        console.warn(`Muon Hunt: the restored context draws the picture with ${describeFilm(next)} (it was ${describeFilm(film)}).`);
+        film = next;
+        post.setFilm(next);
+        // what each level costs is not what it was
+        governor?.forget();
+      }
+    }
     if (site) {
       const keep = { ...asked, placements };
-      const saved = lost;
-      api.setSite(site, allowedPads);
+      const view = { pose: rig.goalPose(), home: rig.homePose(), nudge: nudgeFrom };
+      restoring = true;
+      try {
+        api.setSite(site, allowedPads);
+      } finally {
+        restoring = false;
+      }
       api.setDetectors(keep.placements, keep.selected);
       api.setPeaks(keep.peaks, keep.peaksVisible);
       api.setRecon(keep.recon, keep.reconView);
       api.setClaim(keep.claim, keep.draggable);
-      if (saved) {
-        if (saved.home) rig.setHome(saved.home);
-        rig.set(saved.pose);
-        nudgeFrom = saved.nudge;
-        // the stone was open: open it again at once, with no sweep and no camera move
-        if (saved.shown && keep.secrets) {
-          shown = true;
-          void api.reveal(keep.secrets);
-        }
+      if (view.home) rig.setHome(view.home);
+      rig.set(view.pose);
+      nudgeFrom = view.nudge;
+      // the stone is open if the latest request opened it, whenever that was: open it again at once, with no sweep and no camera move
+      if (keep.secrets) {
+        shown = true;
+        void api.reveal(keep.secrets);
       }
     }
-    lost = null;
     touchScene();
     start();
   };
@@ -821,7 +852,9 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
       // site with dozens of them is a long one. Each site built ahead is therefore also drawn once
       // here, into a one-pixel target, a few objects at a time between frames.
       const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-      const primeTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
+      // the film's own type: a device that could not draw half floats is not asked to here either
+      const primeType = () => (film.type === 'half' ? HalfFloatType : UnsignedByteType);
+      const primeTarget = new WebGLRenderTarget(1, 1, { type: primeType() });
       const holder = new Scene();
       const prepared: Group[] = [];
       const PIECES = 8;
@@ -833,6 +866,11 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
           const chunk = pieces.slice(at, at + PIECES).filter((o) => o.parent === group);
           if (!chunk.length) return;
           holder.add(...chunk);
+          // a restored context may have changed the film meanwhile
+          if (primeTarget.texture.type !== primeType()) {
+            primeTarget.texture.type = primeType();
+            primeTarget.dispose();
+          }
           const previous = renderer.getRenderTarget();
           renderer.setRenderTarget(primeTarget);
           try {
@@ -977,7 +1015,9 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
       endReveal();
       shown = false;
       nudgeFrom = null;
-      // a new site is a new job, and the screen that opens it is busy: not the picture's frame times
+      // a new site is a new job, and the screen that opens it is busy: not the picture's frame times, and
+      // not what was learned about another site's (a context coming back is the same job: it keeps it)
+      if (!restoring) governor?.forget();
       governor?.hold(2000);
       site = next;
       allowedPads = [...allowed];
@@ -1063,6 +1103,8 @@ function assemble(canvas: HTMLCanvasElement, quality: 'high' | 'low', renderer: 
     setMode(next) {
       if (next === mode) return;
       mode = next;
+      // the title and play views are different loads: forget what was learned, then wait out the move
+      governor?.forget();
       governor?.hold(2000);
       nudgeFrom = null;
       gesture = null;

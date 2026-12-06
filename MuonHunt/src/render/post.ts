@@ -89,12 +89,17 @@ export interface Post {
    * could only give those).
    */
   configure(options: { msaa: boolean; bloom: number; cheap: boolean }): void;
+  /**
+   * Draw into a different film from now on (a context that came back could give less than the one
+   * before it: see film.ts). The buffers are made again at their next use.
+   */
+  setFilm(next: Film): void;
   dispose(): void;
 }
 
 export function createPost(renderer: WebGLRenderer, scene: Scene, overlay: Scene, camera: Camera, quality: 'high' | 'low', film: Film): Post {
-  const samples = film.samples;
-  const target = new WebGLRenderTarget(1, 1, { type: film.type === 'half' ? HalfFloatType : UnsignedByteType, samples });
+  let current = film;
+  const target = new WebGLRenderTarget(1, 1, { type: film.type === 'half' ? HalfFloatType : UnsignedByteType, samples: film.samples });
   const composer = new EffectComposer(renderer, target);
   // Only the second buffer takes the scene (RenderPass draws into the read buffer, which is it at
   // the start of every frame). The first only holds the result of full-screen passes, where every
@@ -127,6 +132,19 @@ export function createPost(renderer: WebGLRenderer, scene: Scene, overlay: Scene
   };
   // a device that could give only 8 bits has them everywhere from the start (bloom builds half-float ones)
   if (bytes) for (const b of buffers()) b.texture.type = UnsignedByteType;
+
+  // what the level asked for, and the samples and type the film allows: both decide the buffers
+  let asked = { msaa: true, cheap: false };
+  const applyFilm = () => {
+    const want = asked.msaa ? current.samples : 0;
+    if (composer.renderTarget2.samples !== want) {
+      composer.renderTarget2.samples = want;
+      // three builds a target's framebuffers again at its next use
+      composer.renderTarget2.dispose();
+    }
+    // a device that can only give 8 bits has them always; the cheap levels choose them on one that can do both
+    setBytes(current.type === 'byte' || asked.cheap);
+  };
 
   let size = { width: 1, height: 1, pixelRatio: 1 };
   let bloomScale = 1;
@@ -162,18 +180,17 @@ export function createPost(renderer: WebGLRenderer, scene: Scene, overlay: Scene
       fitBloom();
     },
     configure(options) {
-      const want = options.msaa ? samples : 0;
-      if (composer.renderTarget2.samples !== want) {
-        composer.renderTarget2.samples = want;
-        // three builds a target's framebuffers again at its next use
-        composer.renderTarget2.dispose();
-      }
-      if (film.type === 'half') setBytes(options.cheap);
+      asked = { msaa: options.msaa, cheap: options.cheap };
+      applyFilm();
       bloom.enabled = options.bloom > 0;
       if (options.bloom > 0 && options.bloom !== bloomScale) {
         bloomScale = options.bloom;
         fitBloom();
       }
+    },
+    setFilm(next) {
+      current = next;
+      applyFilm();
     },
     dispose() {
       composer.dispose();
