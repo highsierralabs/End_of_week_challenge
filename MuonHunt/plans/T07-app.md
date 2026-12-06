@@ -89,3 +89,8 @@ The production build plays level 1 start to result in a browser; `npm run check:
 - **What is weak.** No phone or tablet was used; the phone is an emulation of 390 x 844 with touch
   events. Nothing was listened to by a person. The `muon-hit` ticks are tied to the scene's rate
   (at most about 12 a second), not to the real counts.
+- **Co-edit for the guided tour (plan T10, 2026-12-05).** `boot.ts` passes `App` a `tour` prop:
+  `{ scene, play }`, the real scene (the tour uses its `flyTo` and `reveal`) and `audio.play` (for the dig and
+  the chime, which the store's own result would otherwise trigger). Nothing else in `src/app` changed; the
+  wiring is not touched, so a tour is just store actions as far as it goes. `window.__muonhunt` is
+  unchanged; the tour is checked by reading the interface and the store through it.

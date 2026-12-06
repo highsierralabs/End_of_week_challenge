@@ -159,7 +159,7 @@ describe.each([['desktop', false], ['phone', true]])('%s layout', (_name, compac
 
   it('opens and closes "How it works" from the title', async () => {
     const m = await mount(compact);
-    await press(m, 'Tour');
+    await press(m, 'How it works');
     expect(words(m)).toContain('Muons rain down');
     expect(words(m)).toContain('Rock stops some');
     expect(words(m)).toContain('Count, and the picture forms');

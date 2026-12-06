@@ -109,3 +109,15 @@ including the radiograph canvases.
   from `src/game/limits.ts`; nothing from physics, analysis, engine, render, app or audio. The ESLint
   boundary rule matches `./App` case-insensitively against `app`, so `src/ui` has no `index.ts`
   re-exporting it; import `src/ui/App` directly.
+- **Co-edits for the guided tour (plan T10, 2026-12-05).** `App.tsx`: a `tour?: TourEnv` prop (what the
+  tour may drive besides the store: the scene's `flyTo` and `reveal`, and a way to play a sound), `touring`
+  and `tourSpot` state, `<Tour>` mounted after the HUD, `data-tour="none|radiograph"` on the root while it
+  runs (the tour's style sheet shows the real radiograph panel from that), the HUD `inert` while it runs,
+  the interface's Escape ignored while it runs (the tour owns the keyboard), and focus sent to the first
+  control of the HUD when it ends. `Menus.tsx`: the title's Tour card now starts the tour ("A 90-second
+  walk through the idea") and the old three-picture panel moved to a "How it works" link in the title
+  footer, so nothing was lost; `HowItWorks.tsx`: an `onTour` prop adds a "Take the guided tour" button
+  beside "Got it" (so the help panel of a level offers it too). `tests/ui/app.test.tsx`: the "How it works
+  from the title" test presses "How it works" instead of "Tour". The interface imports `../tour/`, which is
+  not a layer the ESLint boundary rule names; the tour imports a few things back from `src/ui` (the
+  radiograph canvas, formats, icons).

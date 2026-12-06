@@ -1,0 +1,276 @@
+/* The guided tour (plan T10). Tokens, panels and buttons come from src/ui/styles.css. */
+
+/* ---------- the interface behind the tour ---------- */
+
+/* the panels give way smoothly, in and out */
+.hud .side, .hud .top-center, .hud .bottom-center, .title-screen, .campaign-screen {
+  transition: opacity 0.5s ease, transform 0.55s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* while the tour runs, the field book, the guide and the claim bar step aside: the tour's own card
+   stands in the left column, and the middle of the window is the scene */
+.app[data-tour] .hud .side.left,
+.app[data-tour] .hud .top-center,
+.app[data-tour] .hud .bottom-center,
+.app[data-tour] .title-screen,
+.app[data-tour] .campaign-screen {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+}
+
+/* the radiograph is the real panel, shown from the stops that talk about it */
+.app[data-tour] .hud .side.right {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(26px);
+  transition: opacity 0.4s ease, transform 0.4s ease, visibility 0s linear 0.4s;
+}
+
+.app[data-tour='radiograph'] .hud .side.right {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* a phone has its own small cards instead */
+.app[data-tour].is-compact .hud { display: none; }
+
+/* ---------- the layer ---------- */
+
+.tour {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* nothing in the 3D scene can be dragged or tapped while the story plays */
+.tour-shield {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.tour-curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 30% 105%, rgba(224, 129, 74, 0.5), transparent 60%),
+    linear-gradient(180deg, #171a36, #2b1d3d 70%, #3b2542);
+  transition: opacity 0.48s ease;
+}
+
+.tour-curtain.is-on { opacity: 1; pointer-events: auto; }
+
+/* ---------- the card ---------- */
+
+.tour-card {
+  position: absolute;
+  left: var(--gap);
+  bottom: var(--gap);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: var(--left-w);
+  max-height: calc(100% - var(--gap) * 2);
+  padding: 14px 18px 13px;
+  overflow: hidden auto;
+  background:
+    linear-gradient(180deg, rgba(74, 43, 82, 0.28), rgba(74, 43, 82, 0) 45%),
+    rgba(21, 16, 29, 0.9);
+  animation: tour-card-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.tour-card:focus { outline: none; }
+
+@keyframes tour-card-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes tour-words-in {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: none; }
+}
+
+.tour-head { display: flex; align-items: center; gap: 4px; margin-right: -8px; }
+.tour-head .eyebrow { font-size: 0.72em; }
+
+.tour-skip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  font-weight: 600;
+  font-size: 0.92em;
+  color: var(--muted);
+}
+
+.tour-skip:hover { color: var(--ivory); border-color: var(--line); background: var(--raise); }
+
+.tour-live { display: block; }
+.tour-words { animation: tour-words-in 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.app .tour-words h2 { font-size: 1.55em; color: #fff2d8; letter-spacing: 0.005em; }
+.tour-text { margin-top: 10px; font-size: 1.04em; line-height: 1.52; color: var(--ivory); }
+
+.tour-chip {
+  min-height: 2.5em;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--well);
+  font-size: 0.92em;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.tour-chip b { color: var(--ivory); }
+.tour-chip.is-quiet { color: var(--faint); }
+.tour-chip.is-good { border-color: rgba(89, 224, 255, 0.45); }
+.tour-chip.is-good b { color: var(--void); }
+
+/* how much of the stop is left when the tour plays itself */
+.tour-bar { height: 3px; border-radius: 2px; background: rgba(243, 230, 204, 0.12); overflow: hidden; }
+
+.tour-bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #d9a45b, #f3c983);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.tour-dots { display: flex; align-items: center; justify-content: space-between; list-style: none; gap: 2px; }
+.tour-dots li { display: flex; }
+
+.tour-dots button, .tour-dots i {
+  display: block;
+  position: relative;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(243, 230, 204, 0.24);
+  transition: width 0.25s ease, background 0.25s ease;
+}
+
+/* a bigger target than the dot itself */
+.tour-dots button::after { content: ''; position: absolute; inset: -8px -5px; }
+.tour-dots .done { background: rgba(217, 164, 91, 0.62); }
+.tour-dots .on { width: 20px; border-radius: 4px; background: #f3c983; }
+.tour-dots button:hover:not(.on) { background: rgba(243, 230, 204, 0.55); }
+.tour-dots.is-static { gap: 6px; justify-content: center; }
+
+.tour-actions { display: flex; gap: 8px; }
+.tour-actions .btn { flex: 1 1 0; padding-left: 8px; padding-right: 8px; }
+.tour-actions .btn.primary { flex: 1.35 1 0; }
+.tour-keys { font-size: 0.78em; color: var(--faint); text-align: center; }
+
+.tour-card.is-last { border-color: var(--line-strong); }
+
+/* ---------- the radiograph card on a phone ---------- */
+
+.tour-radio {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: 8px;
+  right: 8px;
+  z-index: 5;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  animation: tour-card-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.tour-radio-frame {
+  position: relative;
+  flex: none;
+  width: min(34vw, 150px);
+  aspect-ratio: 1;
+  border-radius: 4px;
+  background: #0d0b12;
+  box-shadow: 0 0 0 1px var(--line-strong), 0 0 0 3px rgba(7, 5, 12, 0.7), 0 0 0 4px var(--line);
+}
+
+.tour-radio-frame.is-empty {
+  background:
+    repeating-linear-gradient(0deg, transparent 0 calc(12.5% - 1px), rgba(217, 164, 91, 0.12) calc(12.5% - 1px) 12.5%),
+    repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), rgba(217, 164, 91, 0.12) calc(12.5% - 1px) 12.5%),
+    #0d0b12;
+}
+
+.tour-radio-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  text-align: center;
+  font-size: 0.8em;
+  color: var(--muted);
+}
+
+.tour-radio-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.app .tour-radio-text h3 { font-size: 1.25em; color: #fff2d8; }
+.tour-radio-meta { font-size: 0.84em; color: var(--muted); }
+.tour-radio-text .legend { margin-top: 5px; }
+.tour-radio-text .legend-keys { display: none; }
+.tour-radio-text .legend-labels { font-size: 0.74em; white-space: nowrap; }
+
+/* ---------- a phone ---------- */
+
+.tour.is-compact .tour-card {
+  left: 8px;
+  right: 8px;
+  width: auto;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  gap: 8px;
+  padding: 12px 14px 12px;
+}
+
+.tour.is-compact .tour-words h2 { font-size: 1.35em; }
+.tour.is-compact .tour-text { margin-top: 5px; font-size: 1em; line-height: 1.45; }
+.tour.is-compact .tour-chip { min-height: 0; padding: 5px 10px; }
+.tour.is-compact .tour-actions .btn { min-height: 44px; }
+.tour.is-compact .tour-skip { min-height: 40px; }
+
+/* a phone on its side: the card stands at the right, the radiograph at the left */
+@media (orientation: landscape) and (max-height: 499px) {
+  .tour.is-compact .tour-card {
+    left: auto;
+    top: 8px;
+    bottom: 8px;
+    width: min(390px, 52%);
+  }
+
+  .tour.is-compact .tour-radio { right: auto; width: min(300px, 36%); flex-direction: column; align-items: stretch; }
+  .tour.is-compact .tour-radio-frame { width: min(100%, 160px); align-self: center; }
+}
+
+@media (max-height: 820px) and (min-width: 760px) {
+  .tour-card { gap: 8px; padding-top: 11px; padding-bottom: 11px; }
+  .app .tour-words h2 { font-size: 1.4em; }
+  .tour-text { font-size: 1em; line-height: 1.46; }
+}
+
+/* ---------- the way in, from the title and the help panel ---------- */
+
+.how-buttons { display: flex; gap: 8px; flex: none; }
+.is-compact .how-buttons { flex-direction: column; }
+.title-foot .link { font-weight: 400; padding: 0; text-decoration: underline; text-underline-offset: 3px; }

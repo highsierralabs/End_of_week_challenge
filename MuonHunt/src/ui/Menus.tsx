@@ -28,7 +28,7 @@ function totalStars(store: GameStore): { got: number; of: number } {
   };
 }
 
-export function Title({ store, compact, sideways, onHow }: MenuProps & { sideways: boolean }): JSX.Element {
+export function Title({ store, compact, sideways, onHow, onTour }: MenuProps & { sideways: boolean; onTour: () => void }): JSX.Element {
   const [choosingSite, setChoosingSite] = useState(false);
   const stars = totalStars(store);
   const sites = SITE_ORDER.map((id) => store.sites[id]).filter(Boolean);
@@ -81,14 +81,15 @@ export function Title({ store, compact, sideways, onHow }: MenuProps & { sideway
                 <b>Lab</b>
                 <small>Hide a room, then find it</small>
               </button>
-              <button type="button" class="menu-card" onClick={onHow}>
+              <button type="button" class="menu-card" onClick={onTour}>
                 <b>Tour</b>
-                <small>How it works, in three pictures</small>
+                <small>A 90-second walk through the idea</small>
               </button>
             </div>
           </nav>
         )}
         <footer class="title-foot">
+          <button type="button" class="link" onClick={onHow}>How it works</button>
           <a href="./sky.html">Sky<span class="long">: muons and weather</span></a>
           <a href="./validation.html">Validation<span class="long">: checking the physics</span></a>
           <SoundButton store={store} />

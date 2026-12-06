@@ -4,6 +4,8 @@ import type { JSX, RefObject } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { GameStore } from '../contracts';
 import type { MuonStore } from '../game/store';
+import type { TourEnv } from '../tour/controller';
+import { Tour, type TourSpot } from '../tour/Tour';
 import { HowItWorks } from './HowItWorks';
 import { ExpandedPictures } from './Instruments';
 import { LevelScreen } from './LevelScreen';
@@ -18,6 +20,8 @@ export interface AppProps {
   store: GameStore;
   /** called whenever the part of the window the panels cover changes */
   onInsets?: (insets: Insets) => void;
+  /** what the guided tour may drive besides the store: the camera and the stone, and the sound */
+  tour?: TourEnv;
 }
 
 /** narrow or very short windows get the sheet layout */
@@ -117,12 +121,14 @@ function Toasts({ store }: { store: Partial<MuonStore> }): JSX.Element | null {
   );
 }
 
-export function App({ store, onInsets }: AppProps): JSX.Element {
+export function App({ store, onInsets, tour }: AppProps): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
   const compact = useMediaQuery(COMPACT_QUERY);
   const sideways = useMediaQuery(SIDE_QUERY);
   const [how, setHow] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [touring, setTouring] = useState(false);
+  const [tourSpot, setTourSpot] = useState<TourSpot>('none');
   const opener = useRef<HTMLElement | null>(null);
   const screen = store.screen.value;
   const extras = store as Partial<MuonStore>;
@@ -143,6 +149,15 @@ export function App({ store, onInsets }: AppProps): JSX.Element {
     remember();
     setHow(true);
   };
+  const openTour = (): void => {
+    setHow(false);
+    setTouring(true);
+  };
+  // the tour is over: the interface comes back, and the keyboard goes to its first control
+  const closeTour = useCallback((): void => {
+    setTouring(false);
+    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.hud button, .hud a')?.focus?.({ preventScroll: true }));
+  }, []);
   const openExpanded = (): void => {
     remember();
     setExpanded(true);
@@ -153,7 +168,8 @@ export function App({ store, onInsets }: AppProps): JSX.Element {
   // Escape closes what is on top, then cancels the claim
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // the guided tour owns the keyboard while it runs
+      if (e.key !== 'Escape' || e.defaultPrevented || touring) return;
       if (how || expanded) closeModals();
       else if (store.result.peek()) store.actions.dismissResult();
       else if (store.claim.peek()) store.actions.cancelClaim();
@@ -163,13 +179,13 @@ export function App({ store, onInsets }: AppProps): JSX.Element {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [how, expanded, store]);
+  }, [how, expanded, touring, store]);
 
-  const modal = how || (expanded && inLevel);
+  const modal = how || touring || (expanded && inLevel);
   return (
-    <div class={`app is-${screen}${compact ? ' is-compact' : ''}`} ref={root}>
+    <div class={`app is-${screen}${compact ? ' is-compact' : ''}`} ref={root} data-tour={touring ? tourSpot : undefined}>
       <div class="hud" inert={modal}>
-        {screen === 'title' ? <Title store={store} compact={compact} sideways={sideways} onHow={openHow} /> : null}
+        {screen === 'title' ? <Title store={store} compact={compact} sideways={sideways} onHow={openHow} onTour={openTour} /> : null}
         {screen === 'campaign' ? (
           <Campaign store={store} compact={compact} onHow={openHow} today={extras.today?.() ?? null} />
         ) : null}
@@ -178,7 +194,11 @@ export function App({ store, onInsets }: AppProps): JSX.Element {
         ) : null}
         <Toasts store={extras} />
       </div>
-      {how ? <HowItWorks onClose={closeModals} /> : null}
+      {how ? <HowItWorks onClose={closeModals} onTour={openTour} /> : null}
+      {touring ? (
+        <Tour store={store} env={tour} compact={compact} sideways={sideways} onSpot={setTourSpot}
+          onDone={closeTour} />
+      ) : null}
       {expanded && inLevel && !how ? <ExpandedPictures store={store} onClose={closeModals} /> : null}
     </div>
   );

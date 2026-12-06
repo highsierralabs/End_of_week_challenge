@@ -105,7 +105,7 @@ const STEPS: { title: string; text: string; art: () => JSX.Element }[] = [
   },
 ];
 
-export function HowItWorks({ onClose }: { onClose: () => void }): JSX.Element {
+export function HowItWorks({ onClose, onTour }: { onClose: () => void; onTour?: () => void }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current?.querySelector<HTMLElement>('.how-done')?.focus({ preventScroll: true });
@@ -139,7 +139,14 @@ export function HowItWorks({ onClose }: { onClose: () => void }): JSX.Element {
             of muons, detector flaws and other particles are not modelled.{' '}
             <a href="./validation.html">See how the physics checks out.</a>
           </p>
-          <button type="button" class="btn primary how-done" onClick={onClose}>Got it</button>
+          <div class="how-buttons">
+            {onTour ? (
+              <button type="button" class="btn" onClick={onTour}>
+                Take the guided tour
+              </button>
+            ) : null}
+            <button type="button" class="btn primary how-done" onClick={onClose}>Got it</button>
+          </div>
         </footer>
       </div>
     </div>

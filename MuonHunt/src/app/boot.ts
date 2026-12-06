@@ -7,7 +7,7 @@
 import { signal } from '@preact/signals';
 import { h, render } from 'preact';
 import { createAudio } from '../audio/audio';
-import type { AudioApi, SceneApi } from '../contracts';
+import type { AudioApi, SceneApi, Sound } from '../contracts';
 import { createStore, type MuonStore } from '../game/store';
 import { createScene, type DevSceneApi } from '../render/scene';
 import { dailyLevel, LEVELS, SITES } from '../sites';
@@ -165,7 +165,9 @@ export function boot(doc: Document = document, win: Window = window): MuonHuntHo
   win.addEventListener('resize', onResize);
   cleanups.push(() => win.removeEventListener('resize', onResize));
 
-  render(h(App, { store: theStore, onInsets: (insets) => theScene.setInsets(insets) }), ui);
+  // the guided tour drives the camera and the stone of the real scene, and plays its own sounds
+  const tour = { scene: theScene, play: (sound: Sound) => theAudio.play(sound) };
+  render(h(App, { store: theStore, onInsets: (insets) => theScene.setInsets(insets), tour }), ui);
   cleanups.push(() => render(null, ui));
 
   // the first-paint splash in index.html steps aside once there is a picture to show
