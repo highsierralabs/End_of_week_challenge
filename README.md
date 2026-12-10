@@ -14,9 +14,9 @@ it resets goes into one build: the agent proposes projects drawn from your own w
 <!-- BEGIN featured -->
 <!-- Generated from challenges.json by tools/build-readme.mjs. Edit the manifest, not this block. -->
 <p align="center">
-<a href="https://highsierralabs.github.io/End_of_week_challenge/neon-depths/"><img src="NeonDepths/docs/screenshots/neon-depths.gif" alt="The view turns around the flower-like Mandelbulb, a curling Julia set, the tunnels of a Menger sponge and a folded Mandelbox"></a>
+<a href="https://highsierralabs.github.io/End_of_week_challenge/keylight/"><img src="Keylight/docs/screenshots/keylight.gif" alt="The keyboard turns above a neon grid as bands of cyan, pink and amber move across the keys."></a>
 <br>
-<b>Neon Depths.</b> Grow a neon fractal, dive into a fold and orbit the detail you picked.
+<b>Keylight.</b> Choreograph a neon keyboard to an original synthwave track or your own music, then record the show.
 <br>
 <sub>Made by GPT-6.2-Astra in Codex</sub>
 </p>
@@ -32,6 +32,17 @@ Lightbox on, what the run cost.
 <table>
 <tr>
 <td width="50%" valign="top">
+<a href="https://highsierralabs.github.io/End_of_week_challenge/keylight/"><img src="Keylight/docs/screenshots/card.jpg" alt="A mechanical keyboard glows blue and hot pink against a striped sunset and a purple city skyline"></a>
+<br>
+<b>15. Keylight</b>
+<br>
+Choreograph a neon keyboard to an original synthwave track or your own music, then record the show.
+<br>
+<sub>Made by GPT-6.2-Astra in Codex</sub>
+<br>
+<a href="https://highsierralabs.github.io/End_of_week_challenge/keylight/"><b>Try it</b></a> &middot; <a href="Keylight/README.md">Behind the build</a>
+</td>
+<td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/neon-depths/"><img src="NeonDepths/docs/screenshots/card.jpg" alt="A ridged Mandelbulb lit pink and cyan against a starfield, with a panel of four fractal types, sliders and colour palettes"></a>
 <br>
 <b>14. Neon Depths</b>
@@ -42,6 +53,8 @@ Grow a neon fractal, dive into a fold and orbit the detail you picked.
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/neon-depths/"><b>Try it</b></a> &middot; <a href="NeonDepths/README.md">Behind the build</a>
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/muon-hunt/"><img src="MuonHunt/docs/screenshots/card.jpg" alt="A limestone block in the desert at dusk, its hidden room found: a glowing cyan plume rises along the telescope's line of sight beside a radiograph with a bright patch"></a>
 <br>
@@ -53,8 +66,6 @@ Count cosmic-ray muons through a pyramid, a mine or a volcano and find the chamb
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/muon-hunt/"><b>Try it</b></a> &middot; <a href="MuonHunt/README.md">Behind the build</a>
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/ergosphere/"><img src="Ergosphere/docs/screenshots/card.jpg" alt="A black hole's shadow with a thin bright ring, behind a white disk of gas whose far side is bent by gravity into an arch over the shadow and a second arc beneath it"></a>
 <br>
@@ -66,21 +77,10 @@ Open a real black hole or build your own, fly round it, feed it stars and planet
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/ergosphere/"><b>Try it</b></a> &middot; <a href="Ergosphere/README.md">Behind the build</a>
 </td>
-<td width="50%" valign="top">
-<a href="https://highsierralabs.github.io/End_of_week_challenge/night-clerk/"><img src="NightClerk/docs/screenshots/card.jpg" alt="A lit mountain observatory above two blue and amber recorder traces and the clerk’s three standing orders."></a>
-<br>
-<b>11. Night Clerk</b>
-<br>
-Work the night desk at a mountain observatory and decide which signals are worth waking the scientist for.
-<br>
-<sub>Made by GPT-6.2-Astra in Codex</sub>
-<br>
-<a href="https://highsierralabs.github.io/End_of_week_challenge/night-clerk/"><b>Try it</b></a> &middot; <a href="NightClerk/README.md">Behind the build</a>
-</td>
 </tr>
 </table>
 
-The 4 newest of 14 builds are shown. **[Browse the full series](https://highsierralabs.github.io/End_of_week_challenge/)**
+The 4 newest of 15 builds are shown. **[Browse the full series](https://highsierralabs.github.io/End_of_week_challenge/)**
 <!-- END builds -->
 
 ## How it works

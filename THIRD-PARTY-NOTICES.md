@@ -1,6 +1,6 @@
 # Third-party notices
 
-The built site contains three.js (in Cascade, Wheelwork, Loom and Muon Hunt), in Wheelwork also fflate and earcut, in Endpaper earcut, and in Afterglow, Ergosphere and Muon Hunt Preact, @preact/signals and @preact/signals-core. Their licence texts are reproduced below as the libraries ship them. The builds' own licence is in [LICENSE](LICENSE).
+The built site contains three.js (in Cascade, Wheelwork, Loom, Muon Hunt and Keylight), in Wheelwork also fflate and earcut, in Endpaper earcut, and in Afterglow, Ergosphere and Muon Hunt Preact, @preact/signals and @preact/signals-core. Their licence texts are reproduced below as the libraries ship them. The builds' own licence is in [LICENSE](LICENSE).
 
 Drumhead ships no third-party code, fonts or images. Its reference eigenvalues and the geometry of its isospectral drums are taken, as published facts with citation, from T. A. Driscoll, "Eigenmodes of isospectral drums", SIAM Review 39 (1997) 1-17 (Table 3.1 and Figure 1.1), and its free square plate reference values from R. Porter, "Eigenfrequencies and eigenmodes for a thin rectangular elastic plate with free edges", technical report, University of Bristol (2017), Table 1.
 
@@ -387,3 +387,7 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## Keylight
+
+Keylight ships three.js 0.187.0 and the unmodified Orbitron Latin 800 web fonts from @fontsource/orbitron 5.3.0. The three.js MIT license and the Orbitron copyright and SIL Open Font License appear above. The keyboard, skyline, lighting, icons and synthesized scores are original to this build.

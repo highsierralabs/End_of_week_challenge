@@ -225,6 +225,22 @@
       "clipAlt": "The view turns around the flower-like Mandelbulb, a curling Julia set, the tunnels of a Menger sponge and a folded Mandelbox",
       "tech": ["WebGL 2", "GLSL", "Ray marching", "Web Audio"],
       "tag": "neon-depths-v1.0.0"
+    },
+    {
+      "slug": "keylight",
+      "dir": "Keylight",
+      "title": "Keylight",
+      "tagline": "A synthwave light show on a mechanical keyboard",
+      "caption": "Choreograph a neon keyboard to an original synthwave track or your own music, then record the show.",
+      "summary": "Arrange waves, ripples and chases across three lanes of a lighting timeline. Swap keycaps and switches on a 3D keyboard, orbit the stage and sync the lights to a local song. Share an editable show or take home a video.",
+      "date": "2026-12-11",
+      "madeBy": { "agent": "Codex", "model": "GPT-6.2-Astra", "id": "gpt-6.2-astra" },
+      "image": "Keylight/docs/screenshots/card.jpg",
+      "imageAlt": "A mechanical keyboard glows blue and hot pink against a striped sunset and a purple city skyline",
+      "clip": "Keylight/docs/screenshots/keylight.gif",
+      "clipAlt": "The keyboard turns above a neon grid as bands of cyan, pink and amber move across the keys.",
+      "tech": ["three.js", "Web Audio", "Beat detection", "TypeScript"],
+      "tag": "keylight-v1.0.0"
     }
   ]
 }
