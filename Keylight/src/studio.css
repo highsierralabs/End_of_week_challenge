@@ -212,3 +212,14 @@ dialog:has(#poster) p{font-size:13px;line-height:1.4}
   dialog:has(#poster) #body{gap:7px}
   #poster{height:110px}
 }
+#arrange{font-size:13px;margin-right:7px}
+#arrange svg{color:#d1bfff}
+.cutRow,.phraseRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;align-items:end}
+.cutRow button{min-height:33px}
+.phraseRow{grid-template-columns:repeat(3,minmax(0,1fr))}
+.overview{position:relative;height:55px;background:#0f0e1c linear-gradient(90deg,#49415e 1px,transparent 1px);border-radius:5px}
+.overview span{position:absolute;height:14px;border-radius:4px;opacity:.65;border:1px solid #160c24}
+.overview .proposed{opacity:1;border:2px solid white}
+#verdict,.small{font-size:13px}
+@media(max-width:930px){#arrange span{display:none}#arrange{margin-right:0}}
+@media(max-width:365px){.bar h1{font-size:13px}.bar #add{padding-inline:5px;font-size:12px}.bar #add svg{width:12px}}

@@ -1,3 +1,4 @@
+import {arrange} from './ui/arrange.ts'
 import {formatSizes,type Framing} from './stage/camera.ts'
 import {tour} from './ui/tour.ts'
 import {type Show,type Clip,type Analysis,type Recording,laneNames,wrap} from './contracts.ts'
@@ -238,6 +239,18 @@ button('loop').onclick=()=>{loop=!loop;button('loop').setAttribute('aria-pressed
 button('undo').onclick=()=>travel(false)
 button('redo').onclick=()=>travel(true)
 button('add').onclick=()=>insert()
+button('arrange').onclick=()=>{
+  pause()
+  dialog('Arrange clips','')
+  arrange(show(),clip(),beat,edit=>{
+    beat=edit.clip.start
+    panel='clip'
+    commit(edit.show,edit.clip.id)
+    modal.close()
+    grid.scrollToBeat()
+    notice(edit.count===1?'Added one clip.':'Added '+edit.count+' clips.')
+  })
+}
 button('song').onclick=()=>{setPanel('audio');get('inspector').scrollIntoView({block:'nearest'})}
 for(const b of document.querySelectorAll<HTMLButtonElement>('[data-panel]'))b.onclick=()=>setPanel(b.dataset.panel as Panel)
 function gain(){

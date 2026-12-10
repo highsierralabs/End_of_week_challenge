@@ -1,4 +1,5 @@
 const paths:Record<string,string>={
+  arrange:'M4 4h6v6H4zM14 14h6v6h-6zM14 7h6v3M4 14v3h6',
   chevron:'m6 9 6 6 6-6', help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 2.8q-1 .4-1 2M12 17h.01',
   share:'M8 11l8-5M8 13l8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
