@@ -1,0 +1,18 @@
+# Working on Keylight
+
+Read architecture.md and the plan for your area before editing. This is a static browser instrument. Keep all project paths under this folder. The main session alone changes the shared gallery, notices, ledger and incident log and runs git writes. Report any run incident to that session immediately. Skip hardware APIs. All visitor music remains on the device.
+
+## Verified tools
+
+From the repository root, `node --version` returned v24.14.1, `npm --version` returned 11.11.0, `git --version` returned 2.56.0.windows.2 and `ffmpeg -version` reported 9.0.2. Add project commands here as they are exercised.
+
+## Plans
+
+Each file in plans records the status, owned paths, prerequisites, goal, method, checks, progress and decisions of one task. Each task owns its own plan implicitly. T00 owns all shared contracts. Complete it before work that consumes them. Keep plans current with observed results. The backlog orders further work and gives no write ownership. Create a plan before starting each addition. Transfer ownership explicitly if the same file needs a later change.
+
+## Gotchas
+
+- Observed. The site is published below two directory levels. Use relative asset URLs.
+- Observed. The repository gate requires a clean tree and no open incidents.
+- Assumed. Some browsers will lack canvas video recording or WebGL2. Provide capability checks and test the fallback separately.
+- Assumed. A phone may suspend audio and animation together in the background. Recheck transport on visibility changes.

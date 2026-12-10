@@ -507,3 +507,4 @@
 | EOWC-FIX-20261210-317 | Preserve zoom paths across overlays and validate saved views after deletion. |
 | EOWC-DOC-20261210-318 | Document Neon Depths and add the production captures, font notice and gallery entry. |
 | EOWC-REL-20261210-319 | Record the release cost and ship Neon Depths 1.0.0. |
+| EOWC-DOC-20261210-320 | Design Keylight and divide the studio work into independent plans. |
