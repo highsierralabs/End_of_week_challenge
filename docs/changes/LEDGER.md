@@ -531,3 +531,4 @@
 | EOWC-CHG-20261210-341 | Browse six illustrated Keylight presets without filling the library with unedited examples. |
 | EOWC-FIX-20261210-342 | Include printed legends in accessible key names and preserve the visible stage through Windows WebKit resizes. Rehearse file and link round trips in three engines. |
 | EOWC-DOC-20261210-343 | Refresh Keylight gallery from its video export and document editing, browser checks, limits and four resolved interruptions. |
+| EOWC-REL-20261210-344 | Release Keylight 1.0.0 with recorded build cost and the final documentation fix. |

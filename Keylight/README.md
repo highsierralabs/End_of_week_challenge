@@ -46,9 +46,40 @@ The production rehearsal exercised editing, playback, JSON and share links at de
 
 The [plans](plans/) split the work after the first shared contract. Three parallel tasks built the stage, music and project formats. The main session designed and integrated the editor, tests and release. Three.js draws the keyboard over a generated skyline. The [notices](../THIRD-PARTY-NOTICES.md) cover three.js and Orbitron. The gallery animation comes from a four-bar video exported by the studio and converted with FFmpeg.
 
-Four interruptions were resolved during the build.
+Five interruptions were resolved during the build and release.
 
 - **003** Two npm cache queries gave a scope without a package name. Filtering the complete listing took a few seconds.
 - **004** A standalone stage type check omitted the Node test types. Repeating it with those types took about two seconds.
 - **005** Windows rejected a multi-file edit that exceeded the command length limit. Splitting it by file cost about a minute. The rejected command changed no source.
 - **006** A stage helper still guarded the earlier plan's files. Updating its allowed plan and reissuing the switch draft took about two minutes. The guard stopped the first attempt before it wrote anything.
+- **007** The command policy blocked a full guide rewrite during release preparation. Checking the tree and applying a narrow documentation patch took about a minute.
+
+## Build cost
+
+Counted through 2026-12-10 23:44:15.211 UTC. The release commit, final repository gate, tag, push, Pages deployment and live checks were still ahead.
+
+| Measure | Recorded value |
+|---|---|
+| Start | 2026-12-10 22:18:30.060 UTC |
+| Elapsed wall clock | 1 h 25 min 45 s |
+| Model and effort | GPT-6.2-Astra (`gpt-6.2-astra`), high |
+| API responses | 406 |
+| Output tokens | 191,383 including 17,665 reasoning |
+| Input tokens, uncached / cached | 466,093 / 52,480,128 |
+| Dollar cost | not metered |
+| Weekly meter, start / cutoff | 42% / 51% on prolite |
+| Weekly reset | 2026-12-12 00:24:26 UTC |
+| Allowance | 10 percentage points, including about one for release, from 42% to 52% |
+
+| Agent | Model | Effort | API responses | Input, uncached | Input, cached | Output (of it reasoning) | First to last response |
+|---|---|---|---:|---:|---:|---:|---:|
+| Design, editor and integration | `gpt-6.2-astra` | high | 207 | 249,445 | 26,950,656 | 93,520 (5,993) | 86 min |
+| Keyboard, stage and camera | `gpt-6.2-astra` | high | 60 | 63,859 | 7,632,640 | 34,782 (3,441) | 43 min |
+| Music, alignment and performances | `gpt-6.2-astra` | high | 93 | 87,388 | 12,608,512 | 44,502 (6,039) | 58 min |
+| Project formats, capture and browser audit | `gpt-6.2-astra` | high | 46 | 65,401 | 5,288,320 | 18,579 (2,192) | 56 min |
+
+### How to read these
+
+The account meter reports whole percentages. A short run can use allowance without changing the reading. Its change is an upper bound on this run's share if other sessions were active. Agent spans overlap. Output includes reasoning. Approval reviewer tokens count as part of the run when present. No separate reviewer appeared in these four threads.
+
+The totals exclude responses after the cutoff, work by other models or services outside these records, local builds, browser tests, rendering and the Pages deployment. The records do not supply model execution time or a dollar charge.
