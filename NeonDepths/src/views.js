@@ -27,6 +27,9 @@ export function decode(hash){
   if(distance(eye(cam),kind,params)<0.0000005)return null
   return {kind,palette,seed,params,cam}
 }
+export function canBookmark(code,entries){
+  return !!decode(code)&&!entries.includes(code)
+}
 export function readViews(storage){
   try{
     const raw=storage.getItem(key)

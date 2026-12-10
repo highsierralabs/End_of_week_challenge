@@ -250,3 +250,14 @@ test('a tour can borrow the view and restore both dive and wheel history',t=>{
   nav.zoom(.5)
   assert.deepEqual(scene.cam,original)
 })
+
+test('uninterrupted off-axis wheel paths survive both guide and tour without a dive',t=>{
+  const {nav,scene}=rig(t,{pick:()=>[.35,-.1,.93]})
+  const before=structuredClone(scene.cam)
+  nav.zoom(2,{x:355,y:265})
+  nav.cancel(true)
+  const saved=nav.suspend()
+  nav.resume(saved)
+  nav.zoom(.5)
+  assert.deepEqual(scene.cam,before)
+})

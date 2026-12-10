@@ -1,5 +1,5 @@
 import {families,palettes} from './model.js'
-import {decode,encode,key,linkFor,limit,readViews,updateViews} from './views.js'
+import {canBookmark,decode,encode,key,linkFor,limit,readViews,updateViews} from './views.js'
 import {portable} from './portable.js'
 import {icon} from './icons.js'
 
@@ -29,7 +29,7 @@ export function createCapture({renderer,get,load,notice,pause,resume}){
     find('saved').hidden=!marks.length
     find('count').textContent=marks.length+' / '+limit
     find('keep').textContent=marks.includes(code)?'Bookmarked ✓':'Bookmark'
-    find('keep').disabled=marks.includes(code)
+    find('keep').disabled=!canBookmark(code,marks)
     for(const [i,mark] of marks.entries()){
       const snapshot=decode(mark)
       const name=families[snapshot.kind].name
@@ -93,7 +93,7 @@ export function createCapture({renderer,get,load,notice,pause,resume}){
     }
   }
   find('keep').onclick=()=>{
-    if(marks.includes(code))return
+    if(!canBookmark(code,marks))return
     if(marks.length>=limit){message('Remove a bookmark to make room.');return}
     marks.unshift(code)
     message(updateViews(storage,marks)?'View saved on this device.':'Storage unavailable. Saved for this session.')
@@ -135,7 +135,6 @@ export function createCapture({renderer,get,load,notice,pause,resume}){
     list()
     const invalid=!decode(code)
     find('portable').disabled=find('copy').disabled=invalid
-    find('keep').disabled=invalid||marks.includes(code)
     if(invalid)message('Recenter the camera before sharing or bookmarking.')
     find('proofName').textContent=families[current.kind].name+' · '+palettes[current.palette][0]
     dialog.showModal()

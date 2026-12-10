@@ -104,4 +104,3 @@ if (process.env.NEON_SCORE_RENDER === '1') test('Chromium renders one loop, the 
     await browser.close()
   }
 })
-

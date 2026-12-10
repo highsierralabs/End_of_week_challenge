@@ -293,4 +293,3 @@ body.clean.idle #reveal:not(:hover):not(:focus-visible){opacity:0}
   #volume{top:calc(100% + 55px)}
 }
 @media(prefers-reduced-motion:reduce){#reveal{transition:none}}
-

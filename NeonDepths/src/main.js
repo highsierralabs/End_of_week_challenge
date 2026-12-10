@@ -147,7 +147,7 @@ function interrupt(){
 const chapters=[
   'Each step raises the radius to the eighth power.',
   'Box reflections and a spherical inversion carve the walls.',
-  'Step into a three-dimensional slice of a quaternion orbit.',
+  'Step into a three-dimensional slice of a quaternion Julia set.',
   'At every level, 20 of 27 smaller cubes remain.'
 ]
 function showShot(active,forced=false){
@@ -248,7 +248,7 @@ const notes=[
   ['Split each cube into 27 equal cubes. Remove the middle cube and the six face centres. That leaves 20 copies at one-third scale. The ideal sponge has dimension log(20) / log(3) ≈ 2.727.','Set twist and bevel to zero for the classic construction. Increase Levels to repeat the cuts.']
 ]
 function suspendMotion(){
-  nav.cancel();cancelAnimationFrame(motion);lastFrame=0
+  nav.cancel(true);cancelAnimationFrame(motion);lastFrame=0
 }
 function resumeMotion(){
   if(spin||(touring&&!paused))motion=requestAnimationFrame(tick)
@@ -375,6 +375,9 @@ function start(){
       else if(spin)interrupt()
       else if(small.matches||e.target===el('seed'))setPanel(false)
       return
+    }
+    if(key==='g'&&body.classList.contains('clean')){
+      e.preventDefault();clean(false);el('show').click();return
     }
     if(e.target===el('seed')||(small.matches&&!body.classList.contains('closed')&&key!=='g'))return
     if(key===' '&&touring&&(!(e.target instanceof HTMLButtonElement)||e.target===el('tour'))){

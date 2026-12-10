@@ -14,7 +14,7 @@ export function installSection(root,scene,renderer){
   diagram.innerHTML=`<div class="line"><h3>XY section</h3><span id="depth"></span></div>
     <canvas width="480" height="480" id="cut" role="img" aria-label="A cross-section through the current distance field"></canvas>
     <input type="range" aria-label="Section depth" id="depthRange" min="-120" max="120" step="1" value="0">
-    <p id="sliceKey">Purple marks samples at or below the half-pixel threshold. Lines outside follow doubling steps in estimated distance.</p>`
+    <p id="sliceKey">Purple marks samples at or below the half-pixel threshold. The gap between contour levels doubles in estimated distance.</p>`
   const math=document.createElement('div')
   math.className='formula'
   math.innerHTML=formula(scene)

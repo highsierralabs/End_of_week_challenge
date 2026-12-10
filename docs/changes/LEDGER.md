@@ -504,3 +504,4 @@
 | EOWC-CHG-20261210-314 | Verify camera recovery, deep zoom, rendering across three engines and the WebGL diagnostic. |
 | EOWC-CHG-20261210-315 | Export the viewer with the current camera as a self-contained HTML file and verify two offline generations. |
 | EOWC-CHG-20261210-316 | Keep the last 30 generated compositions in reach and make music volume adjustable. |
+| EOWC-FIX-20261210-317 | Preserve zoom paths across overlays and validate saved views after deletion. |

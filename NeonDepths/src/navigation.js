@@ -110,10 +110,10 @@ export function createNavigation(view,hooks) {
     window.clearTimeout(settle)
     settle=0
   }
-  function cancel() {
+  function cancel(keepZoom=false) {
     stop()
     pointers.clear()
-    segments=[]
+    if(!keepZoom)segments=[]
     pinch=lastTap=null
     delete view.dataset.dragging
     finish()
@@ -336,7 +336,7 @@ export function createNavigation(view,hooks) {
 
   // A tour borrows the viewer without consuming the visitor's way back.
   function suspend(){
-    cancel()
+    cancel(true)
     const saved={segments,history:history.splice(0)}
     segments=[]
     hooks.history(false)
@@ -350,4 +350,3 @@ export function createNavigation(view,hooks) {
   }
   return {zoom,back,reset,clear,dive,cancel,suspend,resume}
 }
-
