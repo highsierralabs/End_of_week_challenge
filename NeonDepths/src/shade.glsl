@@ -21,6 +21,7 @@ vec3 normalAt(vec3 point,float h) {
 float shadow(vec3 p,vec3 light,float eps){
   float d=eps*4.,k=1.;
   for(int i=0;i<24;i++){
+    if(uMode==1 && i>=9)break;
     float h=mapDE(p+light*d);
     k=min(k,10.*h/d);
     if(k<.015 || d>.85)break;
@@ -53,10 +54,8 @@ vec3 surface(vec3 p,vec3 v,float eps, vec3 trap,float steps){
   float amb=a*exp(-.009*max(0.,steps-17.));
   float ld=saturate(dot(n,key)),rd=saturate(dot(n,fill)),bd=saturate(dot(n,rim));
   float sk=1.,sf=1.;
-  if(uMode==0 || uMode==3){
-    if(ld>.0) sk=shadow(p+n*eps*2.,key,eps);
-    if(rd>.0) sf=shadow(p+n*eps*2.,fill,eps);
-  }
+  if(ld>.0) sk=shadow(p+n*eps*2.,key,eps);
+  if(rd>.0) sf=shadow(p+n*eps*2.,fill,eps);
   float pattern=saturate(.22+.55*trap.x+.22*trap.z);
   float x=dot(normalize(p+vec3(.0001)),uRight);
   float y=dot(normalize(p+vec3(.0001)),uUp);
@@ -91,10 +90,10 @@ void main(){
   bool hit=false;
   float steps=0.,eps=.00001, nearest=10000.;
   vec4 info=vec4(0.);
-  int budget=uMode==1?106:196;
-  float pixelScale=(uMode==2?.32:(uMode==1?.48:.36))/(uHalf*uFocal);
+  int budget=uMode==1?(uKind==2?208:144):320;
+  float pixelScale=(uMode==1?.43:.36)/(uHalf*uFocal);
   if(disc>0.){
-    for(int i=0;i<196;i++){
+    for(int i=0;i<320;i++){
       if(i>=budget || t>farT) break;
       vec3 pos=uEye+ray*t;
       eps=max(0.00000065,t*pixelScale);

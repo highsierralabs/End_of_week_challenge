@@ -20,3 +20,5 @@ From NeonDepths, `npm install --offline --no-fund --no-audit` used the populated
 From NeonDepths, `npm run build` writes the portable file, `npm run smoke` tests the built file and its nested URL, and `node scripts/inspect.mjs` captures six viewport sizes in the ignored shots folder. Observed. Use hardware Chromium for the interactive check. The dependency-free CPU checks also run without it.
 
 Observed. `node scripts/audit.mjs` covers interaction states and selected axe-core scans. Wait for a settled frame before comparing results. Browser pixels can vary between frames with otherwise identical inputs.
+
+Observed. `node scripts/quality.mjs` checks motion versus still sampling, callback timing and restoration of a lost WebGL context. Timing results depend on display, other loads and browser.

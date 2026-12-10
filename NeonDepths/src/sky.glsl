@@ -34,7 +34,10 @@ vec3 stars(vec2 p,float scale,float density,float radius){
     vec2 a=abs(delta);
     flare=.55*exp(-min(a.x,a.y)*6.-d*.78);
   }
-  float lum=exp(-d*d*2.4)+.08*exp(-d*.54)+flare;
+  // Convolve very small star cores with an approximate pixel footprint.
+  float pixel=.5/(uHalf*radius);
+  float widen=1.+.4*pixel*pixel;
+  float lum=exp(-d*d*2.4/widen)/widen+.08*exp(-d*.54)+flare;
   return mix(hue,vec3(1.),.36)*lum*(.28+1.4*strength*strength);
 }
 vec3 sky(vec2 xy) {

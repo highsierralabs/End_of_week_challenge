@@ -105,20 +105,27 @@ export function createRenderer(canvas,view) {
     gl.uniform2f(post.u.texel,1/tw,1/th)
     gl.drawArrays(gl.TRIANGLES,0,3)
   }
-  let last=0,scale=.70,avg=23
+  function samples(rect){
+    const area=Math.max(rect.width*rect.height,1)
+    const display=Math.min(devicePixelRatio||1,2,Math.sqrt(3800000/area))
+    const still=Math.min(Math.max(1.4,display),Math.sqrt(4700000/area))
+    return {display,still,ceiling:Math.min(display,1.6,Math.sqrt(1100000/area))}
+  }
+  let last=0,scale=.70,avg=23,frames=0
   function draw(scene,moving=false){
     if(gl.isContextLost())return
     const rect=canvas.getBoundingClientRect(),v=view.getBoundingClientRect()
     const now=performance.now(),dt=now-last
-    if(moving&&last&&dt<180){
-      avg=avg*.83+dt*.17
-      if(avg>36 && scale>.35){scale-=.08;avg=25}
-      if(avg<20 && scale<.9){scale+=.04;avg=24}
+    const {display,still,ceiling}=samples(rect)
+    if(moving&&last){
+      avg=avg*.83+Math.min(130,dt)*.17
+      frames++
+      if(frames>5 && avg>36){scale*=.82;avg=26;frames=0}
+      else if(frames>12 && avg<21){scale*=1.12;avg=24;frames=0}
     }
+    scale=clamp(scale,Math.min(.32,ceiling),ceiling)
     last=moving?now:0
-    const area=Math.max(rect.width*rect.height,1)
-    const display=Math.min(devicePixelRatio||1,2,Math.sqrt(3800000/area))
-    const ratio=moving?Math.min(display,clamp(scale,.34,.93),Math.sqrt(960000/area)):Math.min(Math.max(1.4,display),Math.sqrt(4700000/area))
+    const ratio=moving?scale:still
     const w=Math.max(2,Math.round(rect.width*display)),h=Math.max(2,Math.round(rect.height*display))
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     bindTarget(Math.max(2,Math.round(rect.width*ratio)),Math.max(2,Math.round(rect.height*ratio)))
@@ -132,7 +139,7 @@ export function createRenderer(canvas,view) {
     if(!tw)bindTarget(2,2)
     gl.bindFramebuffer(gl.FRAMEBUFFER,fb)
     gl.viewport(0,0,1,1)
-    pass(scene,2,0,0,half*Math.max(devicePixelRatio,1.4),px,py)
+    pass(scene,2,0,0,half*samples(canvas.getBoundingClientRect()).still,px,py)
     const buf=new Uint8Array(4)
     gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,buf)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
