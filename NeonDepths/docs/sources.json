@@ -1,0 +1,82 @@
+{
+  "literature_grounding": {
+    "claim": "The default maps implement a power-eight spherical bulb, the scale-two Mandelbox, a quadratic quaternion Julia slice and the 20-child Menger construction. Their finite fields support approximate ray marching.",
+    "mode": "correctness",
+    "date_utc": "2026-12-10",
+    "tools": [
+      "Public web search",
+      "Primary author pages",
+      "University notes",
+      "Manuscript and journal record"
+    ],
+    "queries": [
+      "Daniel White Mandelbulb triplex formula power 8 sin cos 3D Mandelbrot",
+      "Tom Lowe Mandelbox formula ball fold box fold original Mandelbox",
+      "Mikael Hvidtfeldt distance estimated 3D fractals Mandelbulb derivative distance estimator",
+      "John Hart sphere tracing distance geometric method 1996 implicit surfaces",
+      "site:blog.hvidtfeldts.net distance estimated fractals mandelbulb dr derivative logarithmic",
+      "Menger sponge construction 20 cubes Menger sponge site:edu three dimensional",
+      "site:paulbourke.net quaternion Julia set fractal 3D equation",
+      "site:blog.hvidtfeldts.net \"dr\" \"Mandelbulb\" \"return 0.5\" pow theta",
+      "site:cs.cmu.edu kmcrane quaternion julia sets q squared distance equation logarithm",
+      "site:skytopia.com Mandelbulb formula sin theta cos angle arccos Nylander",
+      "site:blog.hvidtfeldts.net Mandelbox derivative distance conformal dr scale minRadius multiply"
+    ],
+    "sources": [
+      {
+        "id": "white",
+        "title": "The Unravelling of the Real 3D Mandelbrot Fractal, part 2",
+        "authors_year": "Daniel White, 2009",
+        "venue": "Skytopia, formula section",
+        "url": "https://www.skytopia.com/project/fractal/2mandelbulb.html"
+      },
+      {
+        "id": "lowe",
+        "title": "What is a Mandelbox",
+        "authors_year": "Tom Lowe, undated",
+        "venue": "Mandelbox, folding rules",
+        "url": "https://sites.google.com/site/mandelbox/what-is-a-mandelbox"
+      },
+      {
+        "id": "crane",
+        "title": "Ray Tracing Quaternion Julia Sets on the GPU",
+        "authors_year": "Keenan Crane, 2004",
+        "venue": "QJuliaFragment, quaternion square and intersection routines",
+        "url": "https://www.cs.cmu.edu/~kmcrane/Projects/QuaternionJulia/QJuliaFragment.html"
+      },
+      {
+        "id": "dummit",
+        "title": "Dynamics, Chaos, and Fractals, part 4",
+        "authors_year": "Evan Dummit, 2015",
+        "venue": "Northeastern University, pp. 7–8",
+        "url": "https://dummit.cos.northeastern.edu/docs/dynamics_4_fractals.pdf#page=7"
+      },
+      {
+        "id": "hart",
+        "title": "Sphere tracing, a geometric method for the antialiased ray tracing of implicit surfaces",
+        "authors_year": "John C. Hart, 1996",
+        "venue": "The Visual Computer 12, 527–545, DOI 10.1007/s003710050084. Manuscript, definition 2 and theorem 1",
+        "url": "https://3dvar.com/Hart1996Sphere.pdf#page=8"
+      },
+      {
+        "id": "christensen-v",
+        "title": "Distance Estimated 3D Fractals V, The Mandelbulb & Different DE Approximations",
+        "authors_year": "Mikael Hvidtfeldt Christensen, 2011",
+        "venue": "Syntopia, indexed archive excerpts only",
+        "url": "https://blog.hvidtfeldts.net/index.php/2011/09/"
+      },
+      {
+        "id": "christensen-vi",
+        "title": "Distance Estimated 3D Fractals VI, The Mandelbox",
+        "authors_year": "Mikael Hvidtfeldt Christensen, 2011",
+        "venue": "Syntopia, indexed excerpts only",
+        "url": "https://blog.hvidtfeldts.net/index.php/2011/11/distance-estimated-3d-fractals-vi-the-mandelbox/"
+      }
+    ],
+    "compared": "Compared White’s two multiplied angles and eighth power after swapping Y and Z, Lowe’s ±1 planes and unit and half-radius folds with s = 2, Crane’s quaternion square and quadratic recurrence, and Dummit’s ternary exclusion rule. Checked Hart’s bound condition and the scalar recurrence in indexed Syntopia excerpts.",
+    "outcome": "partial",
+    "detail": "The four base constructions agree algebraically with the cited forms. The independent cell-centre checks require exact counts of 20, 400 and 8,000. The shader tests use an absolute tolerance of 0.0005 world units at selected sites and allow 20 differing rays out of 961 per default view.",
+    "residual_gaps": "The Syntopia host could not be fetched directly. Finite iteration cutoffs, distance regularization, twist, bevel and chosen Julia constants are viewer decisions. No global distance bound for the escape estimators or precision at arbitrary magnifications was established.",
+    "principle": "Grounding Against the Literature"
+  }
+}
