@@ -523,3 +523,4 @@
 | EOWC-CHG-20261210-333 | Add the waveform view, attack snapping, tap tempo and accessible timing controls. |
 | EOWC-CHG-20261210-334 | Paint individual keys on a clip, preview its fades, reverse its motion and adjust sound response. |
 | EOWC-CHG-20261210-335 | Make switch inspection and local waveform timing accessible from the Keylight studio. |
+| EOWC-CHG-20261210-336 | Teach timing, effects and targeting in a playable practice loop that can become an editable show. |

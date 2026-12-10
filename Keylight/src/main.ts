@@ -1,3 +1,4 @@
+import {tour} from './ui/tour.ts'
 import {type Show,type Clip,type Analysis,type Recording,laneNames,wrap} from './contracts.ts'
 import {createStage} from './stage/index.ts'
 import {mountAlignment} from './audio/alignment.ts'
@@ -462,21 +463,13 @@ button('cancel').onclick=()=>endRecording(false)
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(capture||starting)void endRecording(false);else if(playing)pause()}
 })
-const steps=[
-  ['Start the music','Press Play or Space. The pink marker follows the beat. Drag across the numbered ruler to jump to another part of the show.'],
-  ['Paint a phrase','Choose a coloured clip. Try Ripple and pick a new gradient. Change Keys to Letters to send the ripple across just the alphabet.'],
-  ['Arrange the lights','Tap a gap to add a clip. Drag its body to move it, or its right edge to change its length. Beat and Length let you type the same edits. Accent draws over Motion and Base.'],
-  ['Make it yours','Open Keyboard for keycaps, switches and layouts. Drag the scene to orbit. Under Audio, choose another synth track or open your own song.'],
-  ['Take a copy','Share sends an editable light show with synth music. Export saves a project or records a video with the current sound. Open the show name to try another preset.']
-]
-function lesson(i:number){
-  dialog(steps[i][0],`<div class="progress">${steps.map((_,j)=>`<span class="${j<=i?'lit':''}"></span>`).join('')}</div><p>${steps[i][1]}</p>
-    <div class="pair"><button id="prev" ${i===0?'disabled':''}>Back</button><button id="next" class="primary">${i===4?'Open studio':'Next'}</button></div>`)
-  button('prev').onclick=()=>lesson(i-1)
-  button('next').onclick=()=>i===4?modal.close():lesson(i+1)
-  button('next').focus()
+button('guide').onclick=()=>{
+  if(busy||capture)return
+  pause()
+  dialog('Quick tour','')
+  const dispose=tour(get('body'),openShow,()=>modal.close(),muted?0:volume)
+  modal.addEventListener('close',dispose,{once:true})
 }
-button('guide').onclick=()=>lesson(0)
 document.addEventListener('keydown',e=>{
   if(capture||starting){if(e.key==='Escape')void endRecording(false);return}
   if(modal.open||e.altKey||busy)return

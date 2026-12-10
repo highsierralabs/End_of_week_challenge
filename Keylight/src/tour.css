@@ -1,0 +1,27 @@
+dialog:has(.lesson){width:min(560px,95vw);max-height:96dvh}
+.lesson{display:grid;gap:15px;grid-template-columns:minmax(0,1fr)}
+.mini{position:relative;aspect-ratio:3/1;background:#090712;border-radius:7px;box-shadow:0 0 0 5px #0b0715;margin:5px;user-select:none}
+.mini span{position:absolute;color:#fff;display:grid;place-items:center;border-radius:6px;font:600 clamp(9px,2.2vw,14px) Consolas,monospace;border:1.5px solid #120d24;background:color-mix(in srgb,var(--lit) 35%,#1b1326);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--lit) 80%,#483856);text-shadow:0 1px 2px #010009}
+.mini .long{font-size:clamp(7px,1.8vw,11px)}
+.practiceTime,.lessonNav,#exercise{display:flex;align-items:center;gap:9px}
+.lessonNav{justify-content:space-between;border-top:1px solid var(--line);padding-top:12px}
+#exercise{flex-wrap:wrap;color:#bcb7ce;font-size:13px;min-height:36px}
+#exercise button[aria-pressed=true],#adopt{border-color:#69e2f5;color:#92f7ff;background:#143044}
+#tryPlay{color:#190919;background:var(--pink);padding:0;width:36px;border-radius:50%}
+#tryBar{font:600 12px Consolas,monospace}
+.strips{flex:1;min-width:0;position:relative;display:flex;border-radius:6px;gap:2px;overflow:hidden;background:#161126}
+.strips span{flex:1;font-weight:600;padding:7px 4px 7px 13px;font-size:12px;text-shadow:0 1px 4px #11091c}
+.strips span:nth-child(2){background:linear-gradient(115deg,#a6225b,#a04c26)}
+#scrub{position:absolute;inset:0;appearance:none;background:transparent;border:none;height:100%;cursor:ew-resize}
+#scrub::-webkit-slider-thumb{appearance:none;background:white;box-shadow:0 0 5px #fd1b7f;width:4px;height:34px}
+#scrub::-moz-range-thumb{background:white;width:4px;height:34px;border:0}
+#scrub:focus-visible{outline-offset:-2px}
+@media(max-width:490px){
+  dialog:has(.lesson){padding:14px}
+  .lesson{gap:11px}
+  .lesson #exercise{gap:5px}
+  .lesson #exercise button{padding-inline:8px;font-size:12px}
+  .lesson p{font-size:13px}
+  .mini span{border-width:1px;border-radius:4px}
+  .strips span{padding-left:7px;font-size:11px}
+}
