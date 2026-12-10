@@ -5,9 +5,10 @@ import {field,layout,type Board,type RGB} from './field.ts'
 import {landscape} from './sky.ts'
 import {keyGeometry,keyMaterial,legends,auraMaterial} from './caps.ts'
 import {flat} from './simple.ts'
+import {exhibit} from './exhibit.ts'
+import {switchColors,switchDepth,Stroke,spread} from './motion.ts'
 
 const finishColors={Graphite:0x302841,Chrome:0xbac4e7,Violet:0x7532ae,Rose:0xe36399}
-const switchColors={Linear:0xec3058,Tactile:0xff9840,Clicky:0x4faaff}
 const clamp=(x:number,lo:number,hi:number)=>Math.min(hi,Math.max(lo,x))
 type View=Parameters<Stage['view']>[0]
 const limitDpr=()=>Math.min(2,window.devicePixelRatio||1)
@@ -100,25 +101,27 @@ function build(board:Board){
   })
   root.add(stems,sockets,group,light)
   const color=new T.Color()
-  let lastPress=-1,priorSwitch:Hardware['switches']|undefined
-  function update(rgb:RGB[],hw:Hardware,press:number){
+  let lastPress=-1,lastAmount=0,priorSwitch:Hardware['switches']|undefined
+  function update(rgb:RGB[],hw:Hardware,press:number,amount:number){
     deck.color.setHex(finishColors[hw.finish])
     switches.color.setHex(switchColors[hw.switches])
     cap.uniforms.capType.value=caps.indexOf(hw.caps)
     cap.uniforms.glow.value=lamps.uniforms.glow.value=hw.glow
-    if(lastPress!==press||priorSwitch!==hw.switches){
+    if(lastAmount!==amount||lastPress!==press||priorSwitch!==hw.switches){
       for(const i of [lastPress,press]){
         if(i<0||!keys[i])continue
         const {w,h,x,z}=keys[i]
-        const depth=({Linear:.17,Tactile:.125,Clicky:.148})[hw.switches]
-        group.setMatrixAt(i,m.makeScale(w,1,h).setPosition(x,.192-(press===i?depth:0),z))
+        const depth=press===i?switchDepth[hw.switches]*amount:0
+        group.setMatrixAt(i,m.makeScale(w,1,h).setPosition(x,.192-depth,z))
+        stems.setMatrixAt(i,m.makeScale(1,1-depth/.22,1).setPosition(x,.141-depth/2,z))
       }
       group.instanceMatrix.needsUpdate=true
-      lastPress=press;priorSwitch=hw.switches
+      stems.instanceMatrix.needsUpdate=true
+      lastAmount=amount;lastPress=press;priorSwitch=hw.switches
     }
     for(let i=0;i<rgb.length;i++){
       color.setRGB(...rgb[i])
-      if(i===press)color.lerp(new T.Color(1,1,1),.74)
+      if(i===press)color.lerp(new T.Color(1,1,1),.21+.59*amount)
       group.setColorAt(i,color)
       light.setColorAt(i,color)
       sockets.setColorAt(i,color.multiplyScalar(.052+hw.glow*.21))
@@ -138,9 +141,9 @@ function build(board:Board){
   return {root,group,update}
 }
 
-export function createStage(canvas:HTMLCanvasElement):Stage{
+export function createStage(canvas:HTMLCanvasElement):Stage & {inspect(on:boolean):void}{
   const gl=canvas.getContext('webgl2',{antialias:true,alpha:false,preserveDrawingBuffer:true})
-  if(!gl)return flat(canvas)
+  if(!gl)return {...flat(canvas),inspect(){}}
   const renderer=new T.WebGLRenderer({canvas,context:gl,alpha:false,antialias:true,preserveDrawingBuffer:true})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(29,1,.1,180)
   const fill=new T.HemisphereLight(0xb9d4ff,0x944bbc,2.2)
@@ -152,12 +155,15 @@ export function createStage(canvas:HTMLCanvasElement):Stage{
   let sky:T.CanvasTexture|undefined
   let w=0,h=0,current:Show|undefined,beat=0,energy=0
   let board:Board,assembly:ReturnType<typeof build>,kind:Hardware['layout']|undefined
-  let angle=0,tilt=.922,zoom=1,mode:View='Hero',pressed=-1,dirty=true
+  let angle=0,tilt=.922,zoom=1,mode:View='Hero',dirty=true
+  let inspecting=false,sample:ReturnType<typeof exhibit>|undefined,yaw=-.54
+  const stroke=new Stroke(),reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  let request=0
   let disposed=false
   const ray=new T.Raycaster(),cursor=new T.Vector2()
   function frame(){
     const a=w/h, full=mode==='Top', detail=mode==='Detail'
-    const centerY=full?.55:.607
+    const centerY=full?.55:detail?.574:.607
     const pitch=mode==='Hero'?clamp(tilt-clamp((a-2.65)*.19,0,.48),.22,1.57):tilt
     const dir=new T.Vector3(Math.sin(angle)*Math.cos(pitch),Math.sin(pitch),Math.cos(angle)*Math.cos(pitch))
     camera.aspect=a
@@ -175,7 +181,8 @@ export function createStage(canvas:HTMLCanvasElement):Stage{
       points.push({Y,D})
       distance=Math.max(distance,D+Math.abs(X)/(a*f*targetWidth),D+Math.abs(Y)/(f*targetHeight))
     }
-    distance/=zoom*(detail?1.27:1)
+    // Never put the camera inside the case during a steep rotated close-up.
+    distance=Math.max(Math.max(...points.map(p=>p.D))+2,distance/(zoom*(detail?1.69:1)))
     for(const {Y,D} of points){
       minY=Math.min(minY,Y/(distance-D)/f/2)
       maxY=Math.max(maxY,Y/(distance-D)/f/2)
@@ -203,55 +210,111 @@ export function createStage(canvas:HTMLCanvasElement):Stage{
       if(assembly){scene.remove(assembly.root);release(assembly.root)}
       kind=show.hardware.layout;board=layout(kind)
       assembly=build(board)
-      scene.add(assembly.root);pressed=-1;dirty=true
+      scene.add(assembly.root);stroke.clear();dirty=true
     }
     if(dirty)frame()
-    assembly.update(field(show,board,t,e),show.hardware,pressed)
-    renderer.render(scene,camera)
+    const colors=field(show,board,t,e)
+    const now=performance.now(),amount=stroke.sample(show.hardware.switches,now,reduced.matches)
+    if(inspecting){
+      sample??=exhibit()
+      const k=board.keys.findIndex(key=>key.code==='KeyK')
+      sample.draw(renderer,w,h,ratio,show.hardware,colors[k],amount,yaw,canvas.parentElement?.classList.contains('expanded')??false)
+    }else{
+      assembly.update(colors,show.hardware,stroke.key,amount)
+      renderer.render(scene,camera)
+    }
+    if(!request&&stroke.needsFrame(now,reduced.matches)){
+      request=requestAnimationFrame(()=>{request=0;redraw()})
+    }
   }
   function redraw(){if(current)draw(current,beat,energy)}
   const observer=new ResizeObserver(redraw)
   observer.observe(canvas)
-  let pointer=-1,x0=0,y0=0,a0=0,t0=0
+  const pointers=new Map<number,{x:number,y:number}>()
+  let x0=0,y0=0,a0=0,t0=0,span0=1,zoom0=1,moved=false,downAt=0
+  let lastTap=-Infinity,lastX=0,lastY=0
   const events=new AbortController()
   const opt={signal:events.signal}
+  function reset(){
+    stroke.clear();lastTap=-Infinity
+    if(inspecting)yaw=-.54
+    else{
+      angle=mode==='Detail'?-.30:0
+      tilt=mode==='Hero'?.922:mode==='Top'?1.5707:.58
+      zoom=1
+    }
+    dirty=true;redraw()
+  }
+  function anchor(x:number,y:number){
+    x0=x;y0=y;a0=inspecting?yaw:angle;t0=tilt
+  }
   canvas.addEventListener('pointerdown',ev=>{
-    if(pointer!==-1||!assembly||ev.button!==0)return
-    pointer=ev.pointerId;x0=ev.clientX;y0=ev.clientY;a0=angle;t0=tilt
-    canvas.setPointerCapture(pointer)
+    if(!assembly||ev.button!==0||pointers.size>=2)return
+    canvas.setPointerCapture(ev.pointerId)
+    pointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY})
+    if(pointers.size===2){
+      moved=true;lastTap=-Infinity;stroke.clear();zoom0=zoom;span0=spread(pointers.values())
+      redraw();return
+    }
+    anchor(ev.clientX,ev.clientY);moved=false;downAt=performance.now()
     const rect=canvas.getBoundingClientRect()
     cursor.set(2*(x0-rect.left)/rect.width-1,1-2*(y0-rect.top)/rect.height)
     ray.setFromCamera(cursor,camera)
-    pressed=ray.intersectObject(assembly.group,false)[0]?.instanceId??-1
+    const id=inspecting?0:ray.intersectObject(assembly.group,false)[0]?.instanceId??-1
+    stroke.begin(id,downAt)
     redraw()
   },opt)
   canvas.addEventListener('pointermove',ev=>{
-    if(pointer!==ev.pointerId)return
-    const dx=ev.clientX-x0,dy=ev.clientY-y0
-    if(Math.hypot(dx,dy)<4)return
-    pressed=-1;angle=a0-dx*.006;tilt=clamp(t0+dy*.005,.22,1.57)
+    if(!pointers.has(ev.pointerId))return
+    pointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY})
+    if(pointers.size===2){
+      if(inspecting)return
+      zoom=clamp(zoom0*spread(pointers.values())/span0,.7,1.92)
+    }else{
+      const dx=ev.clientX-x0,dy=ev.clientY-y0
+      if(!moved&&Math.hypot(dx,dy)<5)return
+      moved=true;stroke.clear()
+      if(inspecting)yaw=a0+dx*.009
+      else{angle=a0-dx*.006;tilt=clamp(t0+dy*.005,.22,1.57)}
+    }
     dirty=true;redraw()
   },opt)
   function end(ev:PointerEvent){
-    if(pointer!==ev.pointerId)return
-    pointer=-1;pressed=-1;redraw()
+    if(!pointers.delete(ev.pointerId))return
+    if(pointers.size){
+      const [p]=pointers.values()
+      anchor(p.x,p.y)
+      return
+    }
+    const now=performance.now()
+    if(moved||ev.type!=='pointerup'){lastTap=-Infinity;stroke.clear()}
+    else{
+      stroke.end(now,reduced.matches)
+      if(ev.pointerType==='touch'&&now-downAt<285){
+        if(now-lastTap<300&&Math.hypot(lastX-x0,lastY-y0)<22){reset();return}
+        lastTap=now;lastX=x0;lastY=y0
+      }else lastTap=-Infinity
+    }
+    redraw()
   }
   canvas.addEventListener('lostpointercapture',end,opt)
   canvas.addEventListener('pointerup',end,opt)
   canvas.addEventListener('pointercancel',end,opt)
   canvas.addEventListener('wheel',ev=>{
-    if(ev.ctrlKey||ev.metaKey)return
-    ev.preventDefault();zoom=clamp(zoom*Math.exp(-clamp(ev.deltaY,-130,130)*.0013),.7,1.64)
+    if(ev.ctrlKey||ev.metaKey||inspecting)return
+    ev.preventDefault();zoom=clamp(zoom*Math.exp(-clamp(ev.deltaY,-130,130)*.0013),.7,1.92)
     dirty=true;redraw()
   },{...opt,passive:false})
   canvas.addEventListener('webglcontextrestored',()=>{dirty=true;redraw()},opt)
   return {backend:'webgl',draw,view(next){
-    mode=next;zoom=1
-    angle=next==='Hero'?0:next==='Top'?0:-.37
-    tilt=next==='Hero'?.922:next==='Top'?1.5707:.55
-    dirty=true;redraw()
+    inspecting=false;mode=next;reset()
+  },inspect(on){
+    inspecting=on;stroke.clear();lastTap=-Infinity
+    if(on)yaw=-.54
+    redraw()
   },dispose(){
-    disposed=true;events.abort();observer.disconnect()
+    disposed=true;events.abort();observer.disconnect();cancelAnimationFrame(request)
+    if(sample){release(sample.root);sample.dispose()}
     release(scene);sky?.dispose();renderer.dispose()
   }}
 }

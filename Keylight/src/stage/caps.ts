@@ -70,13 +70,18 @@ export function keyMaterial(letters:T.Texture){
       void main(){
         float i=float(gl_InstanceID);
         origin=vec2(mod(i,16.),floor(i/16.));
-        vec4 world=modelMatrix*instanceMatrix*vec4(position,1.);
+        // Preserve the shoulder radius and bevel width on Shift, Enter and Space.
+        vec2 extent=vec2(instanceMatrix[0].x,instanceMatrix[2].z);
+        vec3 local=position;
+        vec2 excess=max(vec2(0.),extent-vec2(1.));
+        local.xz=(position.xz+clamp(position.xz*5.,-1.,1.)*.5*excess)/max(extent,vec2(1.));
+        vec4 world=modelMatrix*instanceMatrix*vec4(local,1.);
         eye=cameraPosition-world.xyz;
         normalV=mat3(modelMatrix)*normal;
         lightRgb=instanceColor;
         heightK=position.y;
         keyId=i;
-        uvK=uv;
+        uvK=local.xz;
         gl_Position=projectionMatrix*viewMatrix*world;
       }`,
     fragmentShader:`
@@ -117,7 +122,7 @@ export function keyMaterial(letters:T.Texture){
         float recess=.5+.5*sin(uvK.y*5.);
         shell-=recess*(.025+base*.08);
         shell=clamp(shell,0.,1.);
-        float halo=pow(min(1.,length(uvK)*1.8),4.);
+        float halo=pow(min(1.,length(uvK)*1.74),4.);
         shell+=rgb*(pigment*(.32+.55*sky)+bleach*(.24*halo+.165*side+.30*contour+.48*floorLight))*(.42+.58*glow);
         shell+=contour*(.08+spec*.12)+rgb*edge*.22;
         if(capType>2.5) shell+=vec3(.19,.21,.30)*(spec+.17*edge+contour*.63);
