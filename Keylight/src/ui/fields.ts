@@ -18,12 +18,14 @@ export function inspector(s:Show,c:Clip|undefined,panel:Panel,local:Analysis|nul
     <div class="pair">${select('layout','Layout',layouts,h.layout)}${select('caps','Keycaps',caps,h.caps)}</div>
     <div class="pair">${select('finish','Case finish',finishes,h.finish)}${select('switches','Switches',switches,h.switches)}</div>
     ${range('glow','Glow',h.glow)}
-    <p>${flat?'2D preview. Choose Detail to zoom. Orbit and switch travel require WebGL 2.':'Drag the keyboard to orbit. Tap a key to try its switch. Use Detail for a closer look.'}</p>`
+    ${flat?'':'<button id="inspect" aria-pressed="false">Inspect switch</button>'}
+    <p>${flat?'2D preview. Choose Detail to zoom. Orbit and switch travel require WebGL 2.':'Drag to orbit, pinch or scroll to zoom. Press a key to try its switch. Double-tap to reset.'}</p>`
   if(panel==='audio'&&typeof AudioContext==='undefined')return '<p>Silent preview. This browser lacks Web Audio. Open this studio in a browser with audio support to hear music or import a track.</p>'
   if(panel==='audio')return local?`
     <strong class="filename">${escape(fileName)}</strong>
     <p>${local.confidence<0.45?'Weak beat estimate. Check tempo and start.':'Detected '+local.bpm+' BPM. Adjust tempo in the player.'} The file stays on this device.</p>
     ${num('offset','Start in seconds',Number(local.offset.toFixed(3)),0,Math.max(0,local.duration-0.001),0.001)}
+    <button id="align" class="outline">${icon('sliders')}Align the beat</button>
     <div class="pair"><button id="original">Use synth</button><button id="choose">Replace file</button></div>`:`
     ${select('track','Synthwave soundtrack',tracks,s.track)}
     <p>Bring a song to detect its tempo and sync the lights. Audio stays in this tab and is left out of shared links and project files.</p>

@@ -1,5 +1,6 @@
 import {type Show,type Clip,type Analysis,type Recording,laneNames,wrap} from './contracts.ts'
 import {createStage} from './stage/index.ts'
+import {mountAlignment} from './audio/alignment.ts'
 import {createEngine} from './audio/index.ts'
 import {Library,storage,shelf} from './ui/library.ts'
 import {encode,decode,record,canRecord,download,parse,serialize} from './io/index.ts'
@@ -15,7 +16,7 @@ const stage=createStage(canvas), audio=createEngine()
 const modal=get<HTMLDialogElement>('modal')
 let panel:Panel='clip',beat=0,playing=false,loop=true,volume=0.7,muted=false
 let local:Analysis|null=null,fileName='',capture:Recording|null=null,busy=false
-let noticeTimer=0
+let noticeTimer=0,inspecting=false
 function notice(message:unknown){
   const toast=get('toast')
   toast.textContent=message instanceof Error?message.message:String(message)
@@ -93,11 +94,25 @@ function frame(){
   }
   requestAnimationFrame(frame)
 }
+function inspect(on:boolean){
+  inspecting=on
+  stage.inspect(on)
+  if(on)for(const b of document.querySelectorAll<HTMLElement>('[data-view]'))b.setAttribute('aria-pressed','false')
+  syncInspection()
+}
+function syncInspection(){
+  if(!get('inspect'))return
+  button('inspect').setAttribute('aria-pressed',String(inspecting))
+  button('inspect').textContent=inspecting?'Return to keyboard':'Inspect switch'
+  if(inspecting)get('fields').querySelector('p')!.textContent='Press the diagram to compress the switch under K. Drag to rotate. The travel shown is illustrative.'
+}
 function setPanel(to:Panel){
+  if(inspecting&&to!=='keys')view('Hero')
   panel=to
   for(const b of document.querySelectorAll<HTMLElement>('[data-panel]'))b.setAttribute('aria-pressed',String(b.dataset.panel===to))
   const flat=stage.backend==='flat'
   updateFields(get('fields'),inspector(show(),clip(),panel,local,fileName,flat))
+  syncInspection()
   if(flat&&to==='keys')field('switches').disabled=true
   field('mobileVolume').parentElement!.hidden=to!=='audio'||typeof AudioContext==='undefined'
 }
@@ -166,6 +181,31 @@ function drop(){
     button('newClip').focus({preventScroll:true})
   }
 }
+function alignAudio(){
+  const wave=audio.waveform(),source=local
+  if(!wave||!source||busy)return
+  pause()
+  dialog('Align the beat','')
+  const root=get('body')
+  const dispose=mountAlignment(root,wave,show().bpm,source.offset,(bpm,offset)=>{
+    if(source!==local)return
+    source.offset=offset
+    audio.offset(offset)
+    beat=0
+    commit({...show(),bpm})
+    modal.close()
+    grid.scrollToBeat()
+  },async(bpm,offset)=>{
+    await audio.enable()
+    if(!modal.open||local!==source||!root.querySelector('.kl-align'))return ()=>{}
+    audio.offset(offset)
+    audio.play({...show(),bpm},0)
+    return ()=>{
+      if(source===local){audio.pause();audio.offset(source.offset)}
+    }
+  },audio.beat)
+  modal.addEventListener('close',dispose,{once:true})
+}
 function openShow(s:Show,source:'new'|'saved'|'link'='new'){
   pause();audio.original();local=null;fileName='';panel='clip';beat=0
   if(source!=='saved')library.preview()
@@ -229,6 +269,12 @@ get('fields').onclick=e=>{
   if(!b)return
   const c=clip()
   if(c&&b.dataset.a)changeClip({...c,color:b.dataset.a,endColor:b.dataset.b!})
+  if(b.id==='inspect'){
+    if(inspecting)view('Hero')
+    else inspect(true)
+    get('stage').scrollIntoView({block:'nearest'})
+  }
+  if(b.id==='align')alignAudio()
   if(b.id==='advanced'&&c){
     pause()
     dialog('Paint keys & fades','')
@@ -280,7 +326,10 @@ field('file').onchange=async()=>{
   finally{busy=false}
 }
 function view(mode:'Hero'|'Top'|'Detail'){
+  const wasInspecting=inspecting
+  inspecting=false
   stage.view(mode)
+  if(wasInspecting&&panel==='keys')setPanel('keys')
   for(const b of document.querySelectorAll<HTMLElement>('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===mode))
   draw()
 }

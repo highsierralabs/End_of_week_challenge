@@ -1,3 +1,4 @@
+import {createWaveform,type Waveform} from './waveform.ts'
 import {type Analysis, type Engine, type Show, wrap} from '../contracts.ts'
 import {analyse, meter} from './analysis.ts'
 import {renderSong} from './score.ts'
@@ -77,8 +78,9 @@ function silentEngine():Engine{
   }
 }
 
-export function createEngine():Engine{
-  if(typeof AudioContext==='undefined')return silentEngine()
+export function createEngine():Engine & {waveform:()=>Waveform|undefined}{
+  if(typeof AudioContext==='undefined')return {...silentEngine(),waveform:()=>undefined}
+  let wave:Waveform|undefined
   let ctx:AudioContext|undefined, master:GainNode|undefined, capture:MediaStreamAudioDestinationNode|undefined
   let loop:Loop|undefined, source:AudioBufferSourceNode|undefined, file:AudioBuffer|undefined
   let envelope:GainNode|undefined, captureInput:GainNode|undefined
@@ -112,6 +114,7 @@ export function createEngine():Engine{
     envelope=undefined
   }
   return {
+    waveform:()=>wave,
     async enable(){
       const audio=context()
       if(audio.state!=='running')await audio.resume()
@@ -175,6 +178,7 @@ export function createEngine():Engine{
       const analysis=analyse(channels,decoded.sampleRate)
       pause()
       loop=undefined
+      wave=createWaveform(decoded)
       file=decoded
       offset=analysis.offset
       return analysis
@@ -189,6 +193,7 @@ export function createEngine():Engine{
       revision++
       pause()
       loop=undefined
+      wave=undefined
       file=undefined
       offset=0
     },
@@ -221,7 +226,7 @@ export function createEngine():Engine{
       master?.disconnect()
       capture?.stream.getTracks().forEach(t=>t.stop())
       void ctx?.close()
-      ctx=undefined;master=undefined;capture=undefined;loop=undefined;file=undefined
+      wave=undefined;ctx=undefined;master=undefined;capture=undefined;loop=undefined;file=undefined
     }
   }
 }
