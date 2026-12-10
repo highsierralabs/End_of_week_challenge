@@ -75,3 +75,33 @@ Open `dist/index.html` directly. The smoke test needs Playwright Chromium with W
 - With `NEON_SCORE_RENDER=1`, Chromium rendered an 82.5-second stereo buffer at 44.1 kHz, including the loop boundary. The measured absolute peak was about 0.502. Startup, mute, resume and disposal were exercised.
 
 These checks sampled specific devices and scenes. They did not include a physical phone, a screen reader or a listening test through speakers. Browser GPU support and precision vary. WebGL 2 is required.
+
+## Build cost
+
+Counted through **2026-12-10 21:29:26.553 UTC**. The release commit, final repository gate, recording the gate result, tag, push, Pages deployment and live checks were still to come.
+
+| Measure | Recorded value |
+|---|---|
+| Start | 2026-12-10 20:36:44.143 UTC |
+| Elapsed wall clock | 52 min 42 s |
+| Model and reasoning effort | GPT-6.2-Astra (`gpt-6.2-astra`), high |
+| API responses | 264 |
+| Output tokens | 132,896 including 18,126 reasoning |
+| Input tokens | 376,334 uncached / 35,477,632 cached |
+| Dollar cost | not metered |
+| Weekly meter | prolite, 35% at start and 41% at cutoff |
+| Reset | 2026-12-12 00:24:26 UTC |
+| Allowance | All 65 remaining percentage points until reset, with 6 points of account movement at cutoff |
+
+| Agent | Model | Effort | API responses | Input, uncached | Input, cached | Output (of it reasoning) | First to last response |
+|---|---|---|---:|---:|---:|---:|---:|
+| Design, rendering, interface, integration and release | `gpt-6.2-astra` | high | 173 | 220,833 | 24,590,464 | 87,224 (8,967) | 53 min |
+| Fractal fields, validation and review | `gpt-6.2-astra` | high | 48 | 82,196 | 6,110,464 | 20,881 (3,599) | 41 min |
+| Navigation and interaction review | `gpt-6.2-astra` | high | 35 | 67,154 | 4,036,992 | 17,345 (4,590) | 40 min |
+| Music and audio verification | `gpt-6.2-astra` | high | 8 | 6,151 | 739,712 | 7,446 (970) | 4 min |
+
+### How to read these
+
+The weekly meter reports whole percentages. A short run can leave the reading unchanged while still using the allowance. The meter covers the account, so its movement is an upper bound on attribution to this build if other sessions ran. The count includes approval reviewer responses when present because they are part of the run. No separate reviewer thread appeared here. Output includes reasoning. Per-agent spans overlap and are rounded to minutes.
+
+The records do not give model time. The figures exclude work by other models or services outside the recorded threads, local builds, browser tests, renders and the Pages deployment.
