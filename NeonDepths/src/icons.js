@@ -1,4 +1,7 @@
 const shapes={
+  prev:'<path d="M5 5v14m14-14L9 12l10 7Z" fill="currentColor"/>',
+  next:'<path d="M19 5v14M5 5l10 7-10 7Z" fill="currentColor"/>',
+  pause:'<path d="M8 5v14m8-14v14" stroke-width="4"/>',
   play:'<path d="M6 4.5a1 1 0 0 1 1.5-.86l12 7.5a1 1 0 0 1 0 1.72l-12 7.5A1 1 0 0 1 6 19.5Z" fill="currentColor" stroke="none"/>',
   stop:'<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/>',
   audioOff:'<path d="M11 4 5.5 9H2v6h3.5l5.5 5Z M16 9l6 6m0-6-6 6"/>',

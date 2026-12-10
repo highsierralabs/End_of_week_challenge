@@ -24,3 +24,5 @@ Observed. `node scripts/audit.mjs` covers interaction states and selected axe-co
 Observed. `node scripts/quality.mjs` checks motion versus still sampling, callback timing and restoration of a lost WebGL context. Timing results depend on display, other loads and browser.
 
 Observed. `node scripts/capture-check.mjs` decodes the four export formats, verifies framing, URL round trips, cross-tab removal and storage denial. Capturing a blob generates a browser request for a local object URL.
+
+Observed. `node scripts/tour-check.mjs` exercises the tour and captures 20 poses. Playback is independent of the optional soundtrack. CPU probes test the camera path at finite intervals.

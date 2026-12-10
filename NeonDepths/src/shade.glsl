@@ -59,6 +59,11 @@ vec3 surface(vec3 p,vec3 v,float eps, vec3 trap,float steps){
   float pattern=saturate(.22+.55*trap.x+.22*trap.z);
   float x=dot(normalize(p+vec3(.0001)),uRight);
   float y=dot(normalize(p+vec3(.0001)),uUp);
+  // Bring the two coloured lights closer together for a macro composition.
+  // Blend world and view coordinates smoothly as the surface fills the frame.
+  float nearWeight=1.-smoothstep(.45,2.65,length(p-uEye));
+  x=mix(x,-2.9*dot(v,uRight),nearWeight*.9);
+  y=mix(y,-2.9*dot(v,uUp),nearWeight*.9);
   float side=smoothstep(-.5,.65,x-.38*y+.28*(trap.y-.5));
   vec3 pigment=mix(uFire,uIce,side);
   vec3 mid=mix(uMid,pigment,.22+.42*pattern);
@@ -76,6 +81,8 @@ vec3 surface(vec3 p,vec3 v,float eps, vec3 trap,float steps){
     col+=sheen*(.10+.21*planes)*a*(.42+.58*abs(dot(n,uUp)));
     col+=mix(uMid,vec3(.97,.64,1.),.38)*pow(saturate(dot(n,normalize(uBack+.45*uUp-.28*uRight))),10.)*.38*a;
     col*=vec3(1.25,1.21,1.31);
+    col+=nearWeight*(pigment*.22+uMid*.12)*(.2+.8*nv)*sqrt(a);
+    if(uKind==1)col+=.27*mid*nv*nv*(.35+.65*a);
     col+=.25*col*col;
   } else col*=.80;
   return col;

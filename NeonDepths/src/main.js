@@ -3,7 +3,7 @@ import {distance} from './probe.js'
 import {createRenderer} from './render.js'
 import {createNavigation,eye} from './navigation.js'
 import {createScore} from './score.js'
-import {tourAt} from './tour.js'
+import {tourAt,tourLength,chapterLength} from './tour.js'
 import {createCapture} from './capture.js'
 import {decode} from './views.js'
 import {icon} from './icons.js'
@@ -20,7 +20,7 @@ const view=el('view')
 const score=createScore()
 let scene=preset(),renderer,nav,toast,drawRequest,settle
 let sound=false,spin=false,touring=false,tourTime=0,lastFrame=0,motion=0,stashed=null,customSeed=false
-let moving=false
+let moving=false,paused=false
 function notice(message) {
   clearTimeout(toast)
   el('notice').textContent=message
@@ -125,33 +125,69 @@ function setSpin(on){
   spin=on;el('rotate').setAttribute('aria-pressed',String(on))
 }
 function tourButton(){
+  body.classList.toggle('touring',touring)
+  el('transport').hidden=!touring
   el('tour').innerHTML=icon(touring?'stop':'play')+'<span>'+(touring?'End tour':'Start tour')+'</span>'
 }
 function interrupt(){
   if(touring){
     touring=false
     el('veil').style.opacity='0'
-    el('track').firstElementChild.style.width='0'
+    paused=false
     tourButton()
     stashed=null
   }
   setSpin(false);cancelAnimationFrame(motion);lastFrame=0;draw()
 }
+const chapters=[
+  'Each step raises the radius to the eighth power.',
+  'Box reflections and a spherical inversion carve the walls.',
+  'Step into a three-dimensional slice of a quaternion orbit.',
+  'At every level, 20 of 27 smaller cubes remain.'
+]
+function showShot(active,forced=false){
+  const shot=tourAt(tourTime,reduced.matches)
+  const changed=scene.kind!==shot.scene.kind
+  scene=shot.scene
+  if(changed||forced){
+    sync()
+    el('chapterNote').textContent=chapters[shot.index]
+  }
+  el('veil').style.opacity=active?shot.fade:0
+  const seconds=Math.floor(tourTime/1000)
+  const clock=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
+  if(el('elapsed').textContent!==clock){
+    el('elapsed').textContent=clock
+    el('seek').setAttribute('aria-valuetext',clock+' of 1:20')
+  }
+  el('seek').value=Math.floor(tourTime)
+  el('seek').style.setProperty('--fill',shot.progress*100+'%')
+  if(!reduced.matches||changed||forced)draw(active&&!reduced.matches)
+}
+function hold(value){
+  paused=value
+  lastFrame=0
+  cancelAnimationFrame(motion)
+  el('hold').innerHTML=icon(paused?'play':'pause')
+  el('hold').setAttribute('aria-label',paused?'Resume tour':'Pause tour')
+  el('hold').title=(paused?'Resume':'Pause')+' tour (Space)'
+  showShot(!paused,true)
+  if(!paused)motion=requestAnimationFrame(tick)
+}
+function chapter(step){
+  const i=Math.floor(tourTime/chapterLength)
+  tourTime=((i+step+4)%4)*chapterLength+850
+  showShot(!paused,true)
+}
 function tick(now){
-  if(!spin&&!touring)return
-  const dt=lastFrame?Math.min(100,now-lastFrame):0
+  if((!spin&&!touring)||paused)return
+  const dt=lastFrame?Math.max(0,now-lastFrame):0
   lastFrame=now
   if(touring){
-    tourTime+=dt
-    const shot=tourAt(tourTime,reduced.matches)
-    const changed=scene.kind!==shot.scene.kind
-    scene=shot.scene
-    if(changed)sync()
-    el('veil').style.opacity=shot.fade
-    el('track').firstElementChild.style.width=shot.progress*100+'%'
-    if(!reduced.matches||changed)draw(!reduced.matches)
+    tourTime=(tourTime+dt)%tourLength
+    showShot(true)
   }else{
-    const next={...scene.cam,yaw:scene.cam.yaw+dt*.00019}
+    const next={...scene.cam,yaw:scene.cam.yaw+Math.min(90,dt)*.00019}
     const c=Math.cos(next.pitch)
     const pos=[Math.sin(next.yaw)*c,Math.sin(next.pitch),Math.cos(next.yaw)*c].map((x,i)=>next.target[i]+x*next.range)
     if(distance(pos,scene.kind,scene.params)<.0001){interrupt();notice('Orbit stopped near the surface');return}
@@ -171,8 +207,8 @@ function toggleTour(){
   stashed={scene,history:nav.suspend(),open:!body.classList.contains('closed')}
   setPanel(false)
   touring=true;tourTime=0
-  scene=tourAt(0).scene;sync();tourButton();draw()
-  motion=requestAnimationFrame(tick)
+  tourButton()
+  hold(false)
 }
 async function music(enabled){
   sound=enabled
@@ -209,7 +245,7 @@ function showGuide(about){
   el('guideTitle').textContent=about?families[scene.kind].name:'Explorer guide'
   el('guideBody').innerHTML=about?'<p>'+notes[scene.kind].join('</p><p>')+'</p><p><strong>What you see</strong> · Finite iterations and estimated ray steps can miss very fine detail. Colour follows the orbit and the lighting.</p>':
   '<p>Double-click or double-tap a feature to fly closer. Use the back arrow to retrace your dives. Shift-drag or use two fingers to pan.</p><p>Choose a shape and press <strong>Generate</strong> for a variation. Type its seed again with the same family to recreate it.</p><dl>'+[
-    ['Orbit','Drag or arrows'],['Zoom','Scroll, pinch or + / −'],['Dive at centre','Enter on the view'],['Back from dive','Backspace'],['Reset camera','R'],['Auto orbit','A'],['Generator','G'],['Tour / music','T / M'],['Capture and share','S'],['Hide controls','H'],['Fullscreen','F']
+    ['Orbit','Drag or arrows'],['Zoom','Scroll, pinch or + / −'],['Dive at centre','Enter on the view'],['Back from dive','Backspace'],['Reset camera','R'],['Auto orbit','A'],['Generator','G'],['Tour / music','T / M'],['Pause tour','Space'],['Jump to a shot','Drag the timeline'],['Capture and share','S'],['Hide controls','H'],['Fullscreen','F']
   ].map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl>'
   guide.showModal()
 }
@@ -231,6 +267,21 @@ function start(){
   on('close',()=>{setPanel(false);el('show').focus({preventScroll:true})})
   document.addEventListener('click',e=>{if(e.target===body&&small.matches)setPanel(false)})
   on('tour',toggleTour)
+  on('cinema',()=>clean(true))
+  on('hold',()=>hold(!paused))
+  on('previous',()=>chapter(-1));on('next',()=>chapter(1))
+  el('seek').addEventListener('input',()=>{
+    tourTime=Number(el('seek').value)
+    if(!paused)hold(true)
+    else showShot(false,true)
+  })
+  el('seek').addEventListener('keydown',e=>{
+    const delta={ArrowLeft:-1000,ArrowDown:-1000,ArrowRight:1000,ArrowUp:1000}[e.key]
+    if(!delta)return
+    e.preventDefault()
+    el('seek').value=Math.max(0,Math.min(tourLength-1,tourTime+delta))
+    el('seek').dispatchEvent(new Event('input'))
+  })
   on('audio',()=>music(!sound))
   on('help',()=>showGuide(false));on('about',()=>showGuide(true))
   on('dismiss',()=>guide.close())
@@ -239,7 +290,7 @@ function start(){
   const capture=createCapture({
     renderer,get:()=>scene,load:replaceScene,notice,
     pause:()=>{nav.cancel();cancelAnimationFrame(motion);lastFrame=0},
-    resume:()=>{if(spin||touring)motion=requestAnimationFrame(tick)}
+    resume:()=>{if(spin||(touring&&!paused))motion=requestAnimationFrame(tick)}
   })
   function readLink(){
     if(!location.hash)return
@@ -280,6 +331,11 @@ function start(){
       return
     }
     if(e.target===el('seed')||(small.matches&&!body.classList.contains('closed')&&key!=='g'))return
+    if(key===' '&&touring&&(!(e.target instanceof HTMLButtonElement)||e.target===el('tour'))){
+      e.preventDefault()
+      if(!e.repeat)hold(!paused)
+      return
+    }
     const action={g:body.classList.contains('closed')?'show':'close',h:body.classList.contains('clean')?'reveal':'hide',a:'rotate',r:'reset',m:'audio',t:'tour',s:'snap',f:'full','?':'help','+':'plus','=':'plus','-':'minus',backspace:'back'}[key]
     if(action){e.preventDefault();if(!e.repeat||['plus','minus'].includes(action))el(action).click()}
   })

@@ -54,7 +54,15 @@
 <div id="tips"><span><i data-icon="drag"></i>Drag to orbit</span><span><i data-icon="scroll"></i>Scroll to zoom</span><span><i data-icon="focus"></i>Double-click to dive</span></div>
 <div id="touchTips">Drag to orbit · Pinch to zoom · Double-tap to dive</div>
 <button id="reveal" aria-label="Show interface" title="Show interface (H)"><i data-icon="eye"></i></button>
-<div id="track"><div></div></div>
+<div id="transport" role="group" aria-label="Tour playback" hidden>
+  <button id="previous" title="Previous chapter" aria-label="Previous chapter"><i data-icon="prev"></i></button>
+  <button id="hold" title="Pause tour (Space)" aria-label="Pause tour"><i data-icon="pause"></i></button>
+  <button id="next" title="Next chapter" aria-label="Next chapter"><i data-icon="next"></i></button>
+  <input id="seek" aria-label="Tour position" type="range" min="0" max="79999" step="1" value="0">
+  <span id="elapsed">0:00</span>
+  <button id="cinema" aria-label="Hide interface" title="Hide interface (H)"><i data-icon="eye"></i></button>
+</div>
+<div id="chapterNote"></div>
 <div id="veil"></div>
 <div id="notice" role="status"></div>
 <div id="error" role="alert" hidden></div>
