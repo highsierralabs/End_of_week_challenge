@@ -1,0 +1,95 @@
+dialog:has(.kl-align) {
+  width: min(570px, 94vw);
+  max-height: 94dvh;
+  overscroll-behavior: contain;
+}
+.kl-align {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.kl-align p {font-size: 13px; line-height: 1.45}
+.kl-align .kl-caption,
+.kl-align .kl-tools,
+.kl-align .kl-control,
+.kl-align .kl-control > div,
+.kl-align .kl-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kl-align .kl-caption {
+  justify-content: space-between;
+  font-size: 12px;
+  color: #c7bfdc;
+  margin-bottom: -4px;
+}
+.kl-align .kl-tools {margin: 1px 0 -3px; font-size: 13px}
+.kl-align [data-span] {margin-right: auto; color: var(--muted)}
+.kl-align .kl-tools button {width: 38px; min-height: 32px; font-size: 19px; font-weight: 500}
+.kl-align canvas {
+  display: block;
+  width: 100%;
+  height: clamp(102px, 16dvh, 145px);
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px #4b415f;
+  touch-action: none;
+  cursor: crosshair;
+}
+.kl-align [data-over] {height: 46px}
+.kl-align .kl-control {align-items: flex-end}
+.kl-align .kl-control label {flex: 2; gap: 4px}
+.kl-align .kl-control > div {flex: 3; gap: 6px}
+.kl-align .kl-control button {flex: 1; min-height: 38px; padding-inline: 6px; font-size: 13px}
+.kl-align .kl-control input {min-height: 38px; width: 100%; color: white; font-size: 16px}
+.kl-align .kl-control input:user-invalid {border-color: #ff89af}
+.kl-align [data-listen][aria-pressed="true"] {color: var(--cyan); border-color: var(--cyan)}
+.kl-align [data-tap] {border-color: #528694; color: #8df5ff}
+.kl-align [data-tap]:active {background: #264254}
+.kl-align .kl-hint {min-height: 2.9em; color: #bfb7d6; font-size: 12px}
+.kl-align .kl-actions {border-top: 1px solid #463b58; padding-top: 13px}
+.kl-align .kl-actions button {min-height: 40px}
+.kl-align .kl-actions .primary {flex: 1}
+@media (max-width: 490px) {
+  dialog:has(.kl-align) {padding: 16px}
+  .kl-align .kl-control {gap: 7px}
+  .kl-align .kl-control label {flex: 1; min-width: 88px}
+  .kl-align .kl-control > div {flex: 2; gap: 4px}
+  .kl-align .kl-control button {font-size: 12px; padding-inline: 4px; min-height: 42px}
+  .kl-align .kl-control input {padding-inline: 5px; min-height: 42px}
+  .kl-align .kl-tools button {min-height: 38px}
+  .kl-align [data-over] {height: 44px}
+}
+@media (max-width: 365px) {
+  dialog:has(.kl-align) {padding-inline: 11px}
+  .kl-align .kl-control label {font-size: 11px; min-width: 81px}
+  .kl-align .kl-control button {font-size: 11px; padding-inline: 2px}
+  .kl-align input[type=number]::-webkit-inner-spin-button {display: none}
+}
+@media (max-height: 640px) {
+  .kl-align {gap: 8px}
+  .kl-align [data-detail] {height: 98px}
+}
+@media (max-height: 605px) {
+  dialog:has(.kl-align) {padding-block: 9px; max-height: 97dvh}
+  dialog:has(.kl-align) .modalTitle {margin-bottom: 6px}
+  .kl-align {gap: 6px}
+  .kl-align [data-detail] {height: 86px}
+  .kl-align .kl-actions {padding-top: 6px}
+  .kl-align .kl-tools {margin-top: 0}
+  .kl-align p {font-size: 12px}
+}
+.kl-align .kl-wave {position: relative}
+.kl-align .kl-wave i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  pointer-events: none;
+  background: white;
+  box-shadow: 0 0 4px #080719;
+}
+.kl-align [data-detail-cursor] {top: 16px; bottom: 20px}
+.kl-align .kl-caption [data-time] {font: 12px Consolas, monospace}

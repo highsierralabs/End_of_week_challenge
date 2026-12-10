@@ -520,3 +520,4 @@
 | EOWC-CHG-20261210-330 | Keep local Keylight projects and fork shared or stale edits without overwriting the existing draft. |
 | EOWC-CHG-20261210-331 | Preserve per-key selections, fades, direction and music response in Keylight show files and links. |
 | EOWC-CHG-20261210-332 | Animate switch travel, support touch zoom and model an exploded mechanical key for inspection. |
+| EOWC-CHG-20261210-333 | Add the waveform view, attack snapping, tap tempo and accessible timing controls. |
