@@ -1,3 +1,4 @@
+import {formatSizes,type Framing} from './stage/camera.ts'
 import {tour} from './ui/tour.ts'
 import {type Show,type Clip,type Analysis,type Recording,laneNames,wrap} from './contracts.ts'
 import {createStage} from './stage/index.ts'
@@ -409,19 +410,51 @@ button('share').onclick=()=>{
   }
 }
 const stem=()=>show().title.replace(/[^A-Za-z0-9_-]+/g,'-').slice(0,48)||'Keylight'
+let size:Framing='wide',glide=false
 button('export').onclick=()=>{
+  if(busy||capture)return
+  pause()
   const possible=typeof AudioContext!=='undefined'&&canRecord(canvas)
-  dialog('Export show',`<p>Capture one loop at the current view and volume. Keep this tab open during recording.${local?' The video includes your local audio.':''}${muted?' Sound is muted.':''}</p>
+  dialog('Export show',`<canvas id="poster" aria-label="Export preview"></canvas>
+    <label>Frame<select id="format"><option value="wide">Landscape · 1280 × 720</option><option value="square">Square · 1080 × 1080</option><option value="portrait">Portrait · 720 × 1280</option></select></label>
+    <label class="flip" ${stage.backend==='flat'||!possible?'hidden':''}><input type="checkbox" id="glide">Glide the camera during video</label>
+    <p>Record one loop at the current volume. Keep this tab visible.${local?' The video includes your local audio.':''}${muted?' Sound is muted.':''}</p>
     <button id="movie" class="primary" ${possible?'':'disabled'}>${icon('video')}Record video · ${format(seconds(length()))}</button>
     ${possible?'':'<p>This browser cannot record the canvas. Try a recent Chromium browser.</p>'}
+    <button id="still">${icon('download')}Save still image</button>
     <button id="projectDownload">${icon('download')}Save project file</button><p>Project files contain the lighting and keyboard settings, without local music.</p>`)
+  const poster=get<HTMLCanvasElement>('poster')
+  const preview=()=>{
+    const [w,h]=formatSizes[size]
+    poster.width=w;poster.height=h
+    try{
+      stage.frameOutput([w,h],glide)
+      poster.getContext('2d')!.drawImage(canvas,0,0)
+    }finally{stage.frameOutput(null,false)}
+  }
+  field('format').value=size
+  field('format').onchange=()=>{size=field('format').value as Framing;preview()}
+  field('glide').checked=glide
+  field('glide').onchange=()=>{glide=field('glide').checked;preview()}
+  preview()
+  button('still').onclick=()=>{
+    const name=stem()
+    poster.toBlob(blob=>{
+      if(blob)download(blob,name+'.png')
+      else notice('The browser could not encode this image.')
+    })
+    modal.close()
+  }
   button('projectDownload').onclick=()=>{download(new Blob([serialize(show())],{type:'application/json'}),stem()+'.json');modal.close()}
   button('movie').onclick=startRecording
 }
 function lock(on:boolean){
   get('recording').hidden=!on
+  get('stage').classList.toggle('capturing',on)
+  stage.frameOutput(on?formatSizes[size]:null,on&&glide)
   for(const el of document.querySelectorAll<HTMLElement>('header,.transport,.workbench,.camera,.viewtools'))el.inert=on
   if(on)button('cancel').focus()
+  else button('export').focus({preventScroll:true})
 }
 let recordingAttempt=0,starting=false
 async function startRecording(){

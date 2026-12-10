@@ -1,3 +1,4 @@
+import {glideAt} from './camera.ts'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {caps, type Show, type Stage, type Hardware} from '../contracts.ts'
@@ -156,6 +157,7 @@ export function createStage(canvas:HTMLCanvasElement):Stage & {inspect(on:boolea
   let w=0,h=0,current:Show|undefined,beat=0,energy=0
   let board:Board,assembly:ReturnType<typeof build>,kind:Hardware['layout']|undefined
   let angle=0,tilt=.922,zoom=1,mode:View='Hero',dirty=true
+  let output:readonly [number,number]|null=null,glide=false
   let inspecting=false,sample:ReturnType<typeof exhibit>|undefined,yaw=-.54
   const stroke=new Stroke(),reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let request=0
@@ -164,8 +166,11 @@ export function createStage(canvas:HTMLCanvasElement):Stage & {inspect(on:boolea
   function frame(){
     const a=w/h, full=mode==='Top', detail=mode==='Detail'
     const centerY=full?.55:detail?.574:.607
-    const pitch=mode==='Hero'?clamp(tilt-clamp((a-2.65)*.19,0,.48),.22,1.57):tilt
-    const dir=new T.Vector3(Math.sin(angle)*Math.cos(pitch),Math.sin(pitch),Math.cos(angle)*Math.cos(pitch))
+    const movement=glide?glideAt(beat,current!.bars,a<.8):{yaw:0,tilt:0,push:1}
+    const yaw=angle+movement.yaw
+    const normalPitch=mode==='Hero'?clamp(tilt-clamp((a-2.65)*.19,0,.48),.22,1.57):tilt
+    const pitch=clamp(normalPitch+movement.tilt,.24,1.5707)
+    const dir=new T.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
     camera.aspect=a
     camera.position.copy(dir);camera.lookAt(0,0,0)
     const right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion)
@@ -182,7 +187,7 @@ export function createStage(canvas:HTMLCanvasElement):Stage & {inspect(on:boolea
       distance=Math.max(distance,D+Math.abs(X)/(a*f*targetWidth),D+Math.abs(Y)/(f*targetHeight))
     }
     // Never put the camera inside the case during a steep rotated close-up.
-    distance=Math.max(Math.max(...points.map(p=>p.D))+2,distance/(zoom*(detail?1.69:1)))
+    distance=Math.max(Math.max(...points.map(p=>p.D))+2,distance/(zoom*movement.push*(detail?1.69:1)))
     for(const {Y,D} of points){
       minY=Math.min(minY,Y/(distance-D)/f/2)
       maxY=Math.max(maxY,Y/(distance-D)/f/2)
@@ -197,8 +202,8 @@ export function createStage(canvas:HTMLCanvasElement):Stage & {inspect(on:boolea
     if(disposed)return
     current=show;beat=t;energy=e
     const bounds=canvas.getBoundingClientRect()
-    const ratio=Math.min(limitDpr(),Math.sqrt(3600000/Math.max(1,bounds.width*bounds.height)))
-    const width=Math.round(bounds.width*ratio),height=Math.round(bounds.height*ratio)
+    const ratio=output?1:Math.min(limitDpr(),Math.sqrt(3600000/Math.max(1,bounds.width*bounds.height)))
+    const width=output?.[0]??Math.round(bounds.width*ratio),height=output?.[1]??Math.round(bounds.height*ratio)
     if(!width||!height)return
     if(w!==width||h!==height){
       w=width;h=height;renderer.setSize(w,h,false)
@@ -212,13 +217,13 @@ export function createStage(canvas:HTMLCanvasElement):Stage & {inspect(on:boolea
       assembly=build(board)
       scene.add(assembly.root);stroke.clear();dirty=true
     }
-    if(dirty)frame()
+    if(dirty||glide)frame()
     const colors=field(show,board,t,e)
     const now=performance.now(),amount=stroke.sample(show.hardware.switches,now,reduced.matches)
     if(inspecting){
       sample??=exhibit()
       const k=board.keys.findIndex(key=>key.code==='KeyK')
-      sample.draw(renderer,w,h,ratio,show.hardware,colors[k],amount,yaw,canvas.parentElement?.classList.contains('expanded')??false)
+      sample.draw(renderer,w,h,ratio,show.hardware,colors[k],amount,yaw+(glide?glideAt(t,show.bars,false).yaw:0),canvas.parentElement?.classList.contains('expanded')??false)
     }else{
       assembly.update(colors,show.hardware,stroke.key,amount)
       renderer.render(scene,camera)
@@ -306,7 +311,9 @@ export function createStage(canvas:HTMLCanvasElement):Stage & {inspect(on:boolea
     dirty=true;redraw()
   },{...opt,passive:false})
   canvas.addEventListener('webglcontextrestored',()=>{dirty=true;redraw()},opt)
-  return {backend:'webgl',draw,view(next){
+  return {backend:'webgl',draw,frameOutput(size,move){
+    output=size;glide=move;dirty=true;redraw()
+  },view(next){
     inspecting=false;mode=next;reset()
   },inspect(on){
     inspecting=on;stroke.clear();lastTap=-Infinity

@@ -199,3 +199,16 @@ form label{flex:1}
 #fields:has(#align) strong{font-size:14px}
 #fields:has(#inspect) p{font-size:13px}
 #fields:has(#inspect) button,#fields:has(#align) button{min-height:36px}
+#poster{display:block;height:clamp(110px,23vh,225px);width:100%;border-radius:8px;background:#080716;object-fit:contain}
+#stage.capturing{background:#060511}
+#stage.capturing #scene{object-fit:contain;pointer-events:none}
+#stage.capturing .camera,#stage.capturing .viewtools{visibility:hidden}
+#recording{font-variant-numeric:tabular-nums}
+#recording button{min-height:32px}
+dialog:has(#poster) #body{gap:10px}
+dialog:has(#poster) p{font-size:13px;line-height:1.4}
+@media(max-height:700px){
+  dialog:has(#poster){padding:13px}
+  dialog:has(#poster) #body{gap:7px}
+  #poster{height:110px}
+}

@@ -524,3 +524,4 @@
 | EOWC-CHG-20261210-334 | Paint individual keys on a clip, preview its fades, reverse its motion and adjust sound response. |
 | EOWC-CHG-20261210-335 | Make switch inspection and local waveform timing accessible from the Keylight studio. |
 | EOWC-CHG-20261210-336 | Teach timing, effects and targeting in a playable practice loop that can become an editable show. |
+| EOWC-CHG-20261210-337 | Frame a still or a movie at three fixed sizes and optionally glide the camera for one loop. |

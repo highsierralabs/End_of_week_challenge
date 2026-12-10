@@ -4,11 +4,12 @@ import {landscape} from './sky.ts'
 
 export function flat(canvas:HTMLCanvasElement):Stage{
   const ctx=canvas.getContext('2d')!
+  let output:readonly [number,number]|null=null
   let sky:HTMLCanvasElement, show:Show,beat=0,energy=0,view='Hero'
   function draw(s:Show,t:number,e:number){
     show=s;beat=t;energy=e
     const dpr=Math.min(2,window.devicePixelRatio||1)
-    const w=Math.round(canvas.clientWidth*dpr),h=Math.round(canvas.clientHeight*dpr)
+    const w=output?.[0]??Math.round(canvas.clientWidth*dpr),h=output?.[1]??Math.round(canvas.clientHeight*dpr)
     if(!w||!h)return
     if(!sky||canvas.width!==w||canvas.height!==h){
       canvas.width=w;canvas.height=h
@@ -37,5 +38,5 @@ export function flat(canvas:HTMLCanvasElement):Stage{
   const refresh=()=>{if(show)draw(show,beat,energy)}
   const observer=new ResizeObserver(refresh)
   observer.observe(canvas)
-  return {backend:'flat',draw,view(mode){view=mode;refresh()},dispose(){observer.disconnect()}}
+  return {backend:'flat',draw,frameOutput(size){output=size;refresh()},view(mode){view=mode;refresh()},dispose(){observer.disconnect()}}
 }

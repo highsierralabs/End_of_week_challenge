@@ -41,6 +41,7 @@ export type Stage = {
   /** Handle resize from CSS bounds. Energy 0..1 derived from the soundtrack.
    * Canvas is the full scene, including background. Animate only on draw. */
   draw(show:Show, beat:number, energy:number):void
+  frameOutput(size:readonly [number,number]|null,glide:boolean):void
   view(mode:'Hero'|'Top'|'Detail'):void
   dispose():void
   backend:'webgl'|'flat'
