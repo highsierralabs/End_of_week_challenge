@@ -527,3 +527,4 @@
 | EOWC-CHG-20261210-337 | Frame a still or a movie at three fixed sizes and optionally glide the camera for one loop. |
 | EOWC-CHG-20261210-338 | Split, repeat and copy entire phrases in Keylight with collision checks and a single undo step. |
 | EOWC-CHG-20261210-339 | Audit Keylight browser timing, context recovery, touch editing and unavailable capabilities. |
+| EOWC-CHG-20261210-340 | Choreograph Split Signal, Sea Glass and Runway Lights to their synthesized tracks. |
