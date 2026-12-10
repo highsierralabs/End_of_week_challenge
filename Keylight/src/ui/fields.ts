@@ -29,13 +29,14 @@ export function inspector(s:Show,c:Clip|undefined,panel:Panel,local:Analysis|nul
     <p>Bring a song to detect its tempo and sync the lights. Audio stays in this tab and is left out of shared links and project files.</p>
     <button id="choose" class="outline">${icon('music')}Open audio file</button>`
   if(!c)return '<p>Select a clip on the timeline to edit its lighting, or add one in an empty space.</p><button id="newClip">Add clip</button>'
-  return `<div class="pair">${select('pattern','Effect',patterns,c.pattern)}${select('zone','Keys',zones,c.zone)}</div>
+  return `<div class="pair">${select('pattern','Effect',patterns,c.pattern)}${select('zone','Keys',c.mask?['Painted',...zones]:zones,c.mask?'Painted':c.zone)}</div>
     <div class="swatches">${palettes.map(([name,a,b])=>`<button id="swatch-${name}" title="${name}" aria-label="${name} palette" aria-pressed="${a===c.color&&b===c.endColor}" style="background:linear-gradient(110deg,${a},${b})" data-a="${a}" data-b="${b}"></button>`).join('')}
       <input type="color" id="color" value="${c.color}" title="Start colour" aria-label="Start colour">
       <input type="color" id="endColor" value="${c.endColor}" title="End colour" aria-label="End colour"></div>
     <div class="pair four">${num('start','Beat',c.start+1,1,s.bars*4-c.length+1)}${num('length','Length',c.length,1,s.bars*4-c.start)}${select('speed','Speed',speeds,c.speed,'×')}${select('lane','Lane',laneNames,laneNames[c.lane])}</div>
     ${range('intensity','Intensity',c.intensity)}
-    <div class="pair actions"><button id="duplicate">${icon('copy')}Duplicate</button><button id="delete">${icon('trash')}Delete</button></div>`
+    <div class="pair actions"><button id="duplicate">${icon('copy')}Duplicate</button><button id="delete">${icon('trash')}Delete</button></div>
+    <button id="advanced">${icon('keyboard')}Paint keys &amp; fades</button>`
 }
 
 /** Preserve focus and a pending click while blur commits a numeric edit. */
@@ -55,6 +56,7 @@ export function updateFields(root:HTMLElement,html:string){
       node.max=target.max
       node.value=target.value
     }else if(target instanceof HTMLSelectElement&&node instanceof HTMLSelectElement){
+      if(target.options.length!==node.options.length)node.innerHTML=target.innerHTML
       node.value=target.value
     }else if(target.hasAttribute('aria-pressed')){
       node.setAttribute('aria-pressed',target.getAttribute('aria-pressed')!)

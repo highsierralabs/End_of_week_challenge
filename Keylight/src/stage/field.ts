@@ -1,3 +1,4 @@
+import {includesKey,strength} from '../editor/articulation.ts'
 import {atBeat, type Hardware, type Show, type Clip} from '../contracts.ts'
 
 export type Key = {x:number,z:number,w:number,h:number,label:string,code:string,edge:boolean}
@@ -65,6 +66,11 @@ export function matches(key:Key,zone:Clip['zone']):boolean{
   }
 }
 
+// Full layout order is part of the share format. Keep the key-order test pinned.
+const positions=new Map(layout('Full').keys.map((key,i)=>[key.code,i]))
+export function keyIndex(key:Key){return positions.get(key.code)??-1}
+export function targeted(c:Clip,key:Key){return c.mask?includesKey(c.mask,keyIndex(key)):matches(key,c.zone)}
+
 const tau=2*Math.PI
 const frac=(v:number)=>v-Math.floor(v)
 const hash=(x:number)=>frac(Math.sin(x*127.1+78.233)*43758.5453)
@@ -90,13 +96,13 @@ function tint(a:RGB,b:RGB,m:number,spectrum:boolean):RGB{
   return [channel(5/6),channel(.5),channel(1/6)]
 }
 export function field(show:Show,board:Board,beat:number,energy:number):RGB[]{
-  const pass=atBeat(show,beat).map(c=>({c,a:hsv(c.color),b:hsv(c.endColor)}))
+  const pass=atBeat(show,beat).map(c=>({c,a:hsv(c.color),b:hsv(c.endColor),gain:strength(c,beat,energy)}))
   return board.keys.map((key,i)=>{
     const x=key.x/board.width+.5,y=key.z/board.depth+.5
     let out:RGB=[0,0,0]
-    for(const {c,a,b} of pass){
-      if(!matches(key,c.zone))continue
-      const t=(beat-c.start)*c.speed
+    for(const {c,a,b,gain} of pass){
+      if(!targeted(c,key))continue
+      const t=(beat-c.start)*c.speed*(c.motion?.reverse?-1:1)
       let m=x,value=1
       switch(c.pattern){
         case 'Solid':m=0;break
@@ -109,7 +115,7 @@ export function field(show:Show,board:Board,beat:number,energy:number):RGB[]{
         case 'Spark':m=hash(i+Math.floor(t*2)*183);value=Math.pow(m,8)*(1-frac(t*2)*.7);break
       }
       const color=tint(a,b,m,c.pattern==='Spectrum')
-      const mix=c.intensity*value*(.88+.12*energy)
+      const mix=gain*value
       out=out.map((v,n)=>v*(1-mix)+color[n]*mix) as RGB
     }
     return out

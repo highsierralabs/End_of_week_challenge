@@ -521,3 +521,4 @@
 | EOWC-CHG-20261210-331 | Preserve per-key selections, fades, direction and music response in Keylight show files and links. |
 | EOWC-CHG-20261210-332 | Animate switch travel, support touch zoom and model an exploded mechanical key for inspection. |
 | EOWC-CHG-20261210-333 | Add the waveform view, attack snapping, tap tempo and accessible timing controls. |
+| EOWC-CHG-20261210-334 | Paint individual keys on a clip, preview its fades, reverse its motion and adjust sound response. |

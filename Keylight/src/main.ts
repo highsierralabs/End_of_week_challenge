@@ -5,6 +5,7 @@ import {Library,storage,shelf} from './ui/library.ts'
 import {encode,decode,record,canRecord,download,parse,serialize} from './io/index.ts'
 import {History,add,empty,presets,remove,replace,resize} from './editor/model.ts'
 import {button,decorate,escape,field,get,icon} from './ui/icons.ts'
+import {paint} from './ui/paint.ts'
 import {timeline} from './ui/grid.ts'
 import {inspector,updateFields,type Panel} from './ui/fields.ts'
 
@@ -228,6 +229,12 @@ get('fields').onclick=e=>{
   if(!b)return
   const c=clip()
   if(c&&b.dataset.a)changeClip({...c,color:b.dataset.a,endColor:b.dataset.b!})
+  if(b.id==='advanced'&&c){
+    pause()
+    dialog('Paint keys & fades','')
+    const dispose=paint(show(),c,changeClip,()=>modal.close())
+    modal.addEventListener('close',dispose,{once:true})
+  }
   if(b.id==='duplicate'&&c)insert(c,c.start+c.length,c.lane)
   if(b.id==='delete')drop()
   if(b.id==='newClip')insert()
@@ -254,7 +261,9 @@ get('fields').onchange=e=>{
   const c=clip()
   if(panel==='clip'&&c){
     const value=id==='intensity'?+v/100:id==='lane'?laneNames.indexOf(v as typeof laneNames[number]):id==='start'?+v-1:['length','speed'].includes(id)?+v:v
-    changeClip({...c,[id]:value},id==='start')
+    const next={...c,[id]:value}
+    if(id==='zone')delete next.mask
+    changeClip(next,id==='start')
   }
 }
 field('file').onchange=async()=>{

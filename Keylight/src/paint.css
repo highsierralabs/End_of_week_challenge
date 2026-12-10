@@ -1,0 +1,37 @@
+dialog:has(.paint){width:min(855px,96vw);max-height:95dvh;overscroll-behavior:contain}
+.paint{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.paint p{font-size:13px}
+.phead,.shortcuts,.panKeys,.flip{display:flex;align-items:center;gap:8px}
+.phead{justify-content:space-between}
+#count{color:var(--cyan);font-variant-numeric:tabular-nums}
+.shortcuts{flex-wrap:wrap}
+.shortcuts button,#audition{min-height:33px;font-size:13px}
+#padWindow{overflow-x:auto;background:#090916;border:1px solid #4a3a5e;padding:8px;border-radius:10px;scrollbar-width:thin}
+#pad{width:100%;position:relative;touch-action:none;user-select:none;min-height:0}
+#pad button{position:absolute;min-height:0;padding:0;border:2px solid #090916;border-radius:7px;font-size:clamp(10px,1.6vw,15px);background:#272239;color:#cbc5dd;overflow:hidden}
+#pad button.long{font-size:clamp(8px,1vw,12px)}
+#pad button[aria-pressed=true]{background:color-mix(in srgb,var(--key,#42e4ed) 34%,#18152b);box-shadow:inset 0 0 0 1.5px var(--key,#42e4ed);color:white}
+#pad button:focus-visible{outline-color:var(--pink);outline-offset:-2px}
+.panKeys{font-size:12px;color:var(--muted)}
+#panKeys{accent-color:#a995ff;min-height:30px}
+.paint h3{margin:0}
+.paint .dynamics{gap:12px 32px}
+.dynamics .range{white-space:nowrap}
+.dynamics output{min-width:55px}
+.flip{flex-direction:row;font-size:13px}
+.flip input{accent-color:var(--pink);width:17px;min-height:20px;margin:0}
+#advanced{width:100%;background:transparent;border-style:dashed;color:#dac6fa;font-size:13px}
+@media(max-width:670px){
+  dialog:has(.paint){padding:14px;scrollbar-width:thin}
+  .paint{gap:9px}.paint p{font-size:12px}
+  .shortcuts{gap:4px}.shortcuts button{padding-inline:8px;font-size:12px}
+  .paint .dynamics{grid-template-columns:minmax(0,1fr);gap:6px}
+  .dynamics .range{min-height:32px}
+  .dynamics input[type=range]{min-width:60px}
+  #pad button.long{font-size:9px}
+}
+@media(min-width:761px){
+  #fields:has(#advanced){gap:9px}
+  .actions:has(+ #advanced){margin-top:-2px}
+  #advanced{min-height:30px}
+}
