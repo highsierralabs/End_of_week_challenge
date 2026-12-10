@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0b19">
+<meta name="description" content="Choreograph RGB light shows on a 3D mechanical keyboard. Play an original synthwave track or bring a song, then share your show.">
+<title>Keylight • Synthwave studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23110d22'/%3E%3Cpath d='M5 29L14 10H20L11 29Z' fill='%233de8ff'/%3E%3Cpath d='M13 29L22 10H28L19 29Z' fill='%23bb65ff'/%3E%3Cpath d='M21 29L30 10H36L27 29Z' fill='%23ff419c'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./studio.css">
+<script type="module" src="./main.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 40 30" aria-hidden="true"><path d="M0 27 12 3H19L7 27Z" fill="#38dfef"/><path d="M10 27 22 3H29L17 27Z" fill="#a078ff"/><path d="M20 27 32 3H39L27 27Z" fill="#ff3d97"/></svg>KEYLIGHT</div>
+  <button class="plain project" id="projects" title="Open shows and project files"><span id="title"></span><i data-icon="chevron"></i></button>
+  <div class="spacer"></div>
+  <button class="plain" id="guide" aria-label="Quick tour" title="Quick tour"><i data-icon="help"></i><span>Quick tour</span></button>
+  <button class="outline" id="share" aria-label="Share"><i data-icon="share"></i><span>Share</span></button>
+  <button class="primary" id="export"><i data-icon="download"></i>Export</button>
+</header>
+<main>
+  <section id="stage" aria-label="Keyboard preview">
+    <canvas id="scene" aria-label="Interactive keyboard. Drag to orbit or tap a key to try the switch."></canvas>
+    <div class="camera group" aria-label="Camera angle">
+      <button data-view="Hero" aria-pressed="true">Studio</button><button data-view="Top" aria-pressed="false">Top</button><button data-view="Detail" aria-pressed="false">Detail</button>
+    </div>
+    <div class="viewtools"><button id="reset" title="Reset view" aria-label="Reset view"><i data-icon="reset"></i></button><button id="full" title="Full screen" aria-label="Full screen"><i data-icon="full"></i></button></div>
+    <div id="recording" hidden><span class="dot"></span>Recording <output id="elapsed"></output><button id="cancel">Cancel</button></div>
+    <button id="fullPlay" hidden>Play</button>
+  </section>
+  <section class="transport" aria-label="Playback">
+    <button id="back" class="plain" title="Return to start (Home)" aria-label="Return to start"><i data-icon="back"></i></button>
+    <button id="play" aria-label="Play" title="Play (Space)"><i data-icon="play"></i></button>
+    <button id="loop" class="plain" aria-label="Loop" title="Loop" aria-pressed="true"><i data-icon="loop"></i></button>
+    <div class="counter"><span id="time">0:00.0</span><span id="duration"></span></div>
+    <label class="tempo"><input type="number" id="bpm" min="60" max="180" aria-label="Tempo in beats per minute"> BPM</label>
+    <select id="bars" aria-label="Show length"><option value="4">4 bars</option><option value="8">8 bars</option><option value="16">16 bars</option></select>
+    <div class="spacer"></div>
+    <button id="song" class="plain" title="Soundtrack settings"><i data-icon="music"></i><span></span></button>
+    <button id="mute" aria-label="Mute" title="Mute" class="plain"><i data-icon="volume"></i></button>
+    <input id="volume" type="range" min="0" max="100" value="70" aria-label="Volume">
+  </section>
+  <div class="workbench">
+    <section id="arranger" aria-label="Timeline editor">
+      <div class="bar"><h1>Timeline</h1>
+        <button class="plain" id="undo" title="Undo (Ctrl Z)" aria-label="Undo"><i data-icon="undo"></i></button>
+        <button class="plain" id="redo" title="Redo (Ctrl Shift Z)" aria-label="Redo"><i data-icon="redo"></i></button>
+        <div class="spacer"></div>
+        <button id="out" class="plain" title="Zoom out" aria-label="Zoom out"><i data-icon="minus"></i></button>
+        <button id="in" class="plain" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button>
+        <button id="add" class="outline"><i data-icon="plus"></i>Add clip</button>
+      </div>
+      <div class="timeline">
+        <div id="lanes"></div>
+        <div id="scroll"><div id="grid">
+          <div id="ruler" role="slider" tabindex="0" aria-label="Seek in beats" aria-valuemin="0"></div>
+          <div id="rows"></div>
+          <div id="head"></div>
+        </div></div>
+      </div>
+      <div class="foot"><span id="tip">Select a clip to edit • Drag to move • Tap a gap to add</span><span id="save"></span></div>
+    </section>
+    <section id="inspector" aria-label="Settings">
+      <div class="tabs group"><button data-panel="clip" aria-pressed="true"><i data-icon="sliders"></i>Clip</button><button data-panel="keys" aria-pressed="false"><i data-icon="keyboard"></i>Keyboard</button><button data-panel="audio" aria-pressed="false"><i data-icon="music"></i>Audio</button></div>
+      <div id="fields"></div>
+    </section>
+  </div>
+</main>
+<dialog id="modal" aria-labelledby="heading"><div class="modalTitle"><h2 id="heading"></h2><button id="close" class="plain" aria-label="Close"><i data-icon="close"></i></button></div><div id="body"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<input type="file" id="file" accept="audio/*" hidden>
+<input type="file" id="projectFile" accept=".json,application/json" hidden>
+<noscript>Enable JavaScript to open the studio.</noscript>
+</body>
+</html>

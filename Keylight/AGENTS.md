@@ -16,3 +16,7 @@ Each file in plans records the status, owned paths, prerequisites, goal, method,
 - Observed. The repository gate requires a clean tree and no open incidents.
 - Assumed. Some browsers will lack canvas video recording or WebGL2. Provide capability checks and test the fallback separately.
 - Assumed. A phone may suspend audio and animation together in the background. Recheck transport on visibility changes.
+
+## Integration
+
+From Keylight, `npm run build` creates dist with the relative page, fonts, script and CSS. `npm run smoke` serves it below the Pages prefix on loopback and exercises Chromium at desktop and phone dimensions. The server closes when the tests finish. Observed. The installed Windows WebKit lacks Web Audio and MediaRecorder. Keep silent playback and project downloads available there.
