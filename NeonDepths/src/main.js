@@ -1,0 +1,264 @@
+import {families,palettes,preset,generate,home} from './model.js'
+import {distance} from './probe.js'
+import {createRenderer} from './render.js'
+import {createNavigation} from './navigation.js'
+import {createScore} from './score.js'
+import {tourAt} from './tour.js'
+import {icon} from './icons.js'
+
+/** @returns {any} */
+const el=id=>document.getElementById(id)
+const on=(id,fn)=>el(id).addEventListener('click',fn)
+const body=document.body
+const reduced=matchMedia('(prefers-reduced-motion:reduce)')
+const small=matchMedia('(max-width:850px),(max-height:630px)')
+const guide=el('guide')
+const canvas=el('space')
+const view=el('view')
+const score=createScore()
+let scene=preset(),renderer,nav,toast,drawRequest,settle
+let sound=false,spin=false,touring=false,tourTime=0,lastFrame=0,motion=0,stashed=null,customSeed=false
+let moving=false
+function notice(message) {
+  clearTimeout(toast)
+  el('notice').textContent=message
+  toast=setTimeout(()=>el('notice').textContent='',2300)
+}
+function draw(active=false){
+  moving=active
+  el('zoom').textContent=(home(scene.kind).range/scene.cam.range).toFixed(2)+'×'
+  if(!drawRequest)drawRequest=requestAnimationFrame(()=>{
+    drawRequest=0
+    renderer.draw(scene,moving)
+  })
+}
+function setPanel(open){
+  body.classList.toggle('closed',!open)
+  el('show').setAttribute('aria-expanded',String(open))
+  draw()
+}
+function clean(flag){
+  body.classList.toggle('clean',flag)
+  if(flag){notice('Press H or use the eye to show controls');view.focus({preventScroll:true})}
+  draw()
+}
+function updateSlider(input,ctrl,val){
+  const digits=ctrl.step===1?0:ctrl.step===.001?3:2
+  input.value=val
+  input.style.setProperty('--fill',(val-ctrl.min)/(ctrl.max-ctrl.min)*100+'%')
+  input.parentElement.querySelector('output').textContent=val.toFixed(digits)
+}
+function colorUI(){
+  el('paletteName').textContent=palettes[scene.palette][0]
+  Array.from(el('palettes').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===scene.palette)))
+}
+function sync(){
+  const f=families[scene.kind]
+  el('name').textContent=f.name
+  el('serial').textContent=String(scene.kind+1).padStart(2,'0')
+  Array.from(el('families').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===scene.kind)))
+  const knobs=el('knobs')
+  knobs.replaceChildren()
+  f.controls.forEach((ctrl,i)=>{
+    const label=document.createElement('label')
+    label.innerHTML='<span class="line"><span>'+ctrl.label+'</span><output></output></span>'
+    const input=document.createElement('input')
+    input.type='range';input.min=String(ctrl.min);input.max=String(ctrl.max);input.step=String(ctrl.step)
+    input.setAttribute('aria-label',ctrl.label)
+    label.append(input);knobs.append(label)
+    updateSlider(input,ctrl,scene.params[i])
+    input.addEventListener('input',()=>{
+      interrupt();nav.clear()
+      const val=Number(input.value)
+      scene.params[i]=val
+      scene.seed=0;el('seed').value='';customSeed=false
+      updateSlider(input,ctrl,val)
+      draw(true);clearTimeout(settle);settle=setTimeout(()=>draw(),160)
+    })
+    input.addEventListener('change',()=>draw())
+  })
+  colorUI()
+  el('seed').value=scene.seed||''
+  customSeed=false
+}
+function replaceScene(next){
+  interrupt();nav.clear();scene=next;sync();draw()
+  if(small.matches)setPanel(false)
+}
+function installGallery(){
+  families.forEach((f,i)=>{
+    const button=document.createElement('button')
+    button.textContent=f.name
+    button.style.setProperty('--pic','url('+renderer.preview(preset(i,[0,1,2,4][i]))+')')
+    button.onclick=()=>replaceScene(preset(i,[0,1,2,4][i]))
+    el('families').append(button)
+  })
+  palettes.forEach(([name,ice,mid,fire],i)=>{
+    const button=document.createElement('button')
+    button.title=name;button.setAttribute('aria-label',name)
+    button.style.setProperty('--swatch','linear-gradient(115deg,'+fire+','+mid+','+ice+')')
+    button.onclick=()=>{interrupt();scene.palette=i;colorUI();draw()}
+    el('palettes').append(button)
+  })
+}
+function setSpin(on){
+  spin=on;el('rotate').setAttribute('aria-pressed',String(on))
+}
+function tourButton(){
+  el('tour').innerHTML=icon(touring?'stop':'play')+'<span>'+(touring?'End tour':'Start tour')+'</span>'
+}
+function interrupt(){
+  if(touring){
+    touring=false
+    el('veil').style.opacity='0'
+    el('track').firstElementChild.style.width='0'
+    tourButton()
+    stashed=null
+  }
+  setSpin(false);cancelAnimationFrame(motion);lastFrame=0;draw()
+}
+function tick(now){
+  if(!spin&&!touring)return
+  const dt=lastFrame?Math.min(100,now-lastFrame):0
+  lastFrame=now
+  if(touring){
+    tourTime+=dt
+    const shot=tourAt(tourTime,reduced.matches)
+    const changed=scene.kind!==shot.scene.kind
+    scene=shot.scene
+    if(changed)sync()
+    el('veil').style.opacity=shot.fade
+    el('track').firstElementChild.style.width=shot.progress*100+'%'
+    if(!reduced.matches||changed)draw(!reduced.matches)
+  }else{
+    const next={...scene.cam,yaw:scene.cam.yaw+dt*.00019}
+    const c=Math.cos(next.pitch)
+    const pos=[Math.sin(next.yaw)*c,Math.sin(next.pitch),Math.cos(next.yaw)*c].map((x,i)=>next.target[i]+x*next.range)
+    if(distance(pos,scene.kind,scene.params)<.0001){interrupt();notice('Orbit stopped near the surface');return}
+    scene.cam=next
+    draw(true)
+  }
+  motion=requestAnimationFrame(tick)
+}
+function toggleTour(){
+  if(touring){
+    const saved=stashed
+    interrupt()
+    scene=saved.scene;setPanel(saved.open);sync();draw()
+    return
+  }
+  interrupt();nav.clear()
+  stashed={scene,open:!body.classList.contains('closed')}
+  setPanel(false)
+  touring=true;tourTime=0
+  scene=tourAt(0).scene;sync();tourButton();draw()
+  motion=requestAnimationFrame(tick)
+}
+async function music(enabled){
+  sound=enabled
+  el('audio').innerHTML=icon(sound?'audioOn':'audioOff')
+  el('audio').setAttribute('aria-pressed',String(sound))
+  try{
+    await score.setEnabled(sound)
+    if(sound)notice('Now playing · Parallax')
+  }catch{
+    sound=false;el('audio').innerHTML=icon('audioOff');el('audio').setAttribute('aria-pressed','false')
+    notice('Audio unavailable in this browser')
+  }
+}
+function fullIcon(){
+  const full=!!document.fullscreenElement
+  el('full').innerHTML=icon(full?'exit':'full')
+  el('full').setAttribute('aria-label',full?'Exit fullscreen':'Fullscreen')
+  el('full').title=full?'Exit fullscreen (F)':'Fullscreen (F)'
+  draw()
+}
+async function fullscreen(){
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  }catch{clean(true);notice('Fullscreen unavailable · controls hidden')}
+}
+function save(){
+  renderer.draw(scene,false)
+  canvas.toBlob(blob=>{
+    if(!blob){notice('Could not save image');return}
+    const a=document.createElement('a'),url=URL.createObjectURL(blob)
+    a.href=url;a.download='Neon-Depths-'+families[scene.kind].name.replace(' ','-')+'.png'
+    a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+  },'image/png')
+}
+const notes=[
+  ['Raise a radius to a power, then multiply both spherical angles by that same power. Add the original point and repeat. At power eight, look for rings of tiny crowns.','Twist offsets the azimuth at every step. Try power five, then dive into a crease.'],
+  ['Reflect each coordinate beyond ±1 back across its face. Invert the middle spherical shell, expand the inner ball, scale the result and add the starting point.','Scale 2 and minimum radius 0.5 give the standard folds. Look for smaller boxes inside the faces.'],
+  ['A quaternion has four components. This view starts with the fourth set to zero, then repeats q² + c in four dimensions. Each pixel looks into a three-dimensional slice.','The sliders set the first two components of c. The other two are 0.18 and 0.14. Some constants leave only scattered islands.'],
+  ['Split each cube into 27 equal cubes. Remove the middle cube and the six face centres. That leaves 20 copies at one-third scale. The ideal sponge has dimension log(20) / log(3) ≈ 2.727.','Set twist and bevel to zero for the classic construction. Increase Levels to repeat the cuts.']
+]
+function showGuide(about){
+  el('guideTitle').textContent=about?families[scene.kind].name:'Explorer guide'
+  el('guideBody').innerHTML=about?'<p>'+notes[scene.kind].join('</p><p>')+'</p><p><strong>What you see</strong> · Finite iterations and estimated ray steps can miss very fine detail. Colour follows the orbit and the lighting.</p>':
+  '<p>Double-click or double-tap a feature to fly closer. Use the back arrow to retrace your dives. Shift-drag or use two fingers to pan.</p><p>Choose a shape and press <strong>Generate</strong> for a variation. Type its seed again with the same family to recreate it.</p><dl>'+[
+    ['Orbit','Drag or arrows'],['Zoom','Scroll, pinch or + / −'],['Dive at centre','Enter on the view'],['Back from dive','Backspace'],['Reset camera','R'],['Auto orbit','A'],['Generator','G'],['Tour / music','T / M'],['Save image','S'],['Hide controls','H'],['Fullscreen','F']
+  ].map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl>'
+  guide.showModal()
+}
+function start(){
+  document.querySelectorAll('i[data-icon]').forEach(i=>i.innerHTML=icon(i.getAttribute('data-icon')))
+  renderer=createRenderer(canvas,view)
+  nav=createNavigation(view,{
+    get:()=>scene,pick:(x,y)=>renderer.pick(scene,x,y),
+    clearance:p=>distance(p,scene.kind,scene.params),
+    change:(cam,active)=>{scene.cam=cam;draw(active)},interrupt,notice,
+    history:available=>el('back').hidden=!available
+  })
+  installGallery();sync();setPanel(!small.matches)
+  small.addEventListener('change',()=>setPanel(!small.matches&&!touring))
+  window.addEventListener('resize',()=>draw())
+  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();interrupt();notice('Restoring graphics…')})
+  canvas.addEventListener('webglcontextrestored',()=>{renderer.restore();draw();notice('Graphics restored')})
+  on('show',()=>{interrupt();setPanel(true);el('close').focus({preventScroll:true})})
+  on('close',()=>{setPanel(false);el('show').focus({preventScroll:true})})
+  document.addEventListener('click',e=>{if(e.target===body&&small.matches)setPanel(false)})
+  on('tour',toggleTour)
+  on('audio',()=>music(!sound))
+  on('help',()=>showGuide(false));on('about',()=>showGuide(true))
+  on('dismiss',()=>guide.close())
+  guide.addEventListener('click',e=>{if(e.target===guide&&!guide.matches(':hover'))guide.close()})
+  on('full',fullscreen);document.addEventListener('fullscreenchange',fullIcon)
+  on('snap',save);on('minus',()=>nav.zoom(.8));on('plus',()=>nav.zoom(1.25))
+  on('back',()=>nav.back());on('reset',()=>nav.reset())
+  on('rotate',()=>{
+    if(spin){interrupt();return}
+    interrupt();nav.cancel();setSpin(true);motion=requestAnimationFrame(tick)
+  })
+  on('defaults',()=>replaceScene(preset(scene.kind,scene.palette)))
+  on('hide',()=>clean(true));on('reveal',()=>clean(false))
+  el('seed').addEventListener('input',()=>customSeed=true)
+  el('generate').addEventListener('submit',e=>{
+    e.preventDefault()
+    const seed=customSeed&&+el('seed').value||1+Math.floor(Math.random()*999999)
+    replaceScene(generate(scene.kind,seed,scene.palette))
+    notice('Seed '+seed)
+  })
+  document.addEventListener('keydown',e=>{
+    if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||guide.open||e.target===el('seed'))return
+    const key=e.key.toLowerCase()
+    if(key==='escape'){
+      if(body.classList.contains('clean'))clean(false)
+      else if(touring)toggleTour()
+      else if(spin)interrupt()
+      else if(small.matches)setPanel(false)
+      return
+    }
+    const action={g:body.classList.contains('closed')?'show':'close',h:body.classList.contains('clean')?'reveal':'hide',a:'rotate',r:'reset',m:'audio',t:'tour',s:'snap',f:'full','?':'help','+':'plus','=':'plus','-':'minus',backspace:'back'}[key]
+    if(action){e.preventDefault();if(!e.repeat||['plus','minus'].includes(action))el(action).click()}
+  })
+  document.addEventListener('visibilitychange',()=>{
+    lastFrame=0
+    if(sound)score.setEnabled(!document.hidden).catch(()=>music(false))
+  })
+}
+try{start()}catch(error){
+  el('error').hidden=false;el('error').textContent=error.message
+  console.error(error)
+}

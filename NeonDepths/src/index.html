@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090619">
+<title>Neon Depths · 3D Fractal Explorer</title>
+<link rel="icon" href="data:,">
+<!--CSS-->
+</head>
+<body>
+<canvas id="space" aria-hidden="true"></canvas>
+<main id="view" tabindex="0" aria-label="3D fractal. Drag or use arrow keys to orbit. Scroll or press plus and minus to zoom. Double-click or press Enter to dive. Home resets the camera."></main>
+<header>
+  <h1 aria-label="Neon Depths"><svg class="mark" viewBox="0 0 54 48" fill="none" aria-hidden="true">
+  <defs><linearGradient id="neon" x1="0" y1="0" x2=".86" y2=".85"><stop stop-color="#52ffff"/><stop offset=".42" stop-color="#9874ff"/><stop offset=".85" stop-color="#ff3ba8"/></linearGradient></defs>
+  <g stroke="url(#neon)" stroke-width="3.1" stroke-linejoin="round"><path d="M27 3 51 44H3Z"/><path d="M27 15 40.6 38H13.4Z"/><path d="M27 27 30.5 33H23.5Z"/></g></svg>
+  <span>NEON <b>DEPTHS</b></span></h1>
+  <nav aria-label="Viewer">
+    <button id="tour" class="tour"><i data-icon="play"></i><span>Start tour</span></button>
+    <div class="utilities">
+      <button id="audio" aria-label="Music" aria-pressed="false" title="Music (M)"><i data-icon="audioOff"></i></button>
+      <button id="snap" aria-label="Save image" title="Save image (S)"><i data-icon="camera"></i></button>
+      <button id="help" aria-label="Guide" title="Guide (?)"><i data-icon="help"></i></button>
+      <button id="full" aria-label="Fullscreen" title="Fullscreen (F)"><i data-icon="full"></i></button>
+    </div>
+  </nav>
+</header>
+<button id="show" title="Show generator (G)" aria-controls="panel"><i data-icon="sliders"></i><span>Generator</span></button>
+<aside id="panel" aria-label="Fractal generator">
+  <div class="panelHead"><h2><i data-icon="sliders"></i>Generator</h2>
+  <button id="close" aria-label="Hide generator" title="Hide generator (G)"><i data-icon="close"></i></button></div>
+  <section class="library"><h3>Fractal type</h3><div id="families"></div></section>
+  <section class="adjust"><div class="line"><h3>Parameters</h3><button id="defaults" title="Restore parameters" aria-label="Restore parameters"><i data-icon="reset"></i></button></div><div id="knobs"></div></section>
+  <section class="colors"><div class="line"><h3>Palette</h3><span id="paletteName"></span></div><div id="palettes"></div></section>
+  <form id="generate"><label for="seed">Seed</label><div class="seedRow"><div class="num"><span>#</span><input id="seed" type="text" inputmode="numeric" pattern="[0-9]{1,6}" maxlength="6" autocomplete="off" placeholder="Random" aria-label="Seed" title="Enter up to six digits to repeat a view"></div><button type="submit" id="make"><i data-icon="dice"></i>Generate</button></div></form>
+</aside>
+<div id="hud">
+  <div id="caption">
+    <div class="index"><span class="dash"></span><span id="serial"></span><span class="sep">/</span>04</div>
+    <div class="name"><h2 id="name">Mandelbulb</h2><button id="about" aria-label="About this fractal" title="About this fractal"><i data-icon="info"></i></button></div>
+  </div>
+  <div id="toolbar">
+    <button id="back" hidden title="Back from dive" aria-label="Back from dive"><i data-icon="back"></i></button>
+    <button id="minus" title="Zoom out (−)" aria-label="Zoom out"><i data-icon="minus"></i></button>
+    <output id="zoom" aria-label="Zoom">1.00×</output>
+    <button id="plus" title="Zoom in (+)" aria-label="Zoom in"><i data-icon="plus"></i></button>
+    <span class="rule"></span>
+    <button id="rotate" title="Auto orbit (A)" aria-label="Auto orbit" aria-pressed="false"><i data-icon="orbit"></i></button>
+    <button id="reset" title="Reset camera (R)" aria-label="Reset camera"><i data-icon="reset"></i></button>
+    <button id="hide" title="Hide interface (H)" aria-label="Hide interface"><i data-icon="eye"></i></button>
+  </div>
+</div>
+<div id="tips"><span><i data-icon="drag"></i>Drag to orbit</span><span><i data-icon="scroll"></i>Scroll to zoom</span><span><i data-icon="focus"></i>Double-click to dive</span></div>
+<div id="touchTips">Drag to orbit · Pinch to zoom · Double-tap to dive</div>
+<button id="reveal" aria-label="Show interface" title="Show interface (H)"><i data-icon="eye"></i></button>
+<div id="track"><div></div></div>
+<div id="veil"></div>
+<div id="notice" role="status"></div>
+<div id="error" role="alert" hidden></div>
+<dialog id="guide"><div class="line"><h2 id="guideTitle">Explorer guide</h2><button id="dismiss" aria-label="Close guide"><i data-icon="close"></i></button></div><div id="guideBody"></div></dialog>
+<noscript>Neon Depths needs JavaScript and WebGL 2 to draw fractals.</noscript>
+<!--JS-->
+</body>
+</html>
