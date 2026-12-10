@@ -26,3 +26,5 @@ Observed. `node scripts/quality.mjs` checks motion versus still sampling, callba
 Observed. `node scripts/capture-check.mjs` decodes the four export formats, verifies framing, URL round trips, cross-tab removal and storage denial. Capturing a blob generates a browser request for a local object URL.
 
 Observed. `node scripts/tour-check.mjs` exercises the tour and captures 20 poses. Playback is independent of the optional soundtrack. CPU probes test the camera path at finite intervals.
+
+Observed. `node scripts/section-check.mjs` verifies changes in the XY section, the level-one ternary cut and unchanged main image. The cut uses the field's world axes even when the camera turns.

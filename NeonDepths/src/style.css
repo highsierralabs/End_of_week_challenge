@@ -259,3 +259,14 @@ body.clean:after{display:none}
   body.touring #chapterNote{display:none}
 }
 
+
+#guide.scientific{width:min(750px,94vw)}
+.scientific #guideBody{display:grid;grid-template-columns:1.1fr 1fr;gap:22px}
+.slice{margin-top:16px;min-width:0}
+#depth{color:var(--cyan);font:13px var(--mono)}
+#cut{position:static;width:100%;height:auto;display:block;border:1px solid #b388ff44;border-radius:12px;margin:10px 0 5px}
+#depthRange{height:28px}
+#sliceKey{font-size:13px;margin:3px 0 0}
+.formula{padding:12px 14px;border-radius:10px;background:#0b0819;color:var(--cyan);font:14px/1.6 var(--mono);margin-top:14px}
+@media(max-width:680px){.scientific #guideBody{display:flex;flex-direction:column;gap:0}.slice{order:-1;max-width:320px;margin:14px auto 0}.scientific #guideBody p{font-size:14px}#guide.scientific{padding:17px 19px}}
+

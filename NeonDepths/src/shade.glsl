@@ -89,6 +89,22 @@ vec3 surface(vec3 p,vec3 v,float eps, vec3 trap,float steps){
 }
 void main(){
   vec2 xy=uMode==2?uPickXY:(gl_FragCoord.xy-uCentre)/uHalf;
+  if(uMode==4){
+    // Offscreen diagram rows are read directly into a top-down ImageData.
+    vec2 plane=vec2(xy.x,-xy.y)*uPickXY.y;
+    vec4 sampleInfo=field(vec3(plane,uPickXY.x));
+    float pixel=uPickXY.y/uHalf;
+    float exterior=max(sampleInfo.x,0.);
+    float inside=1.-smoothstep(.45*pixel,.55*pixel,exterior);
+    float rings=pow(.5+.5*cos(6.2831853*log2(1.+exterior/pixel)),8.);
+    vec2 grid=abs(fract(plane*4.+.5)-.5);
+    vec3 dark=vec3(.036,.024,.087)+.035*(1.-smoothstep(.0,.014,min(grid.x,grid.y)));
+    vec3 cue=mix(uMid,uIce,.45+.45*sampleInfo.z);
+    vec3 body=mix(vec3(.78,.24,.66),vec3(.45,.26,.96),sampleInfo.y);
+    vec3 outside=dark+cue*(.15+.56*rings)*exp(-9.*exterior);
+    outColor=vec4(mix(outside,body,inside),inside);
+    return;
+  }
   vec3 ray=normalize(-uBack*uFocal+xy.x*uRight+xy.y*uUp);
   float proj=dot(ray,uEye);
   float disc=proj*proj-dot(uEye,uEye)+6.25;

@@ -15,11 +15,13 @@ try{
     const layout=await p.evaluate(()=>{
       const issues=[]
       const rects=[]
+      const modal=document.querySelector('dialog:modal')
       for(const item of document.querySelectorAll('button,input,#caption,h1,#tips,#touchTips,#toolbar,#panel')){
+        if(modal&&!modal.contains(item))continue
         const r=item.getBoundingClientRect()
         if(!r.width||item.closest('[inert]')||item.closest('#panel')&&item.id!=='panel')continue
         const name=item.id||item.getAttribute('aria-label')||item.textContent
-        if(r.x<-.5||r.y<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5)issues.push('off-screen '+name)
+        if(r.x<-.5||r.right>innerWidth+.5||(!modal&&(r.y<-.5||r.bottom>innerHeight+.5)))issues.push('off-screen '+name)
         for(const {rect,element,label} of rects){
           if(item.contains(element)||element.contains(item))continue
           const w=Math.min(r.right,rect.right)-Math.max(r.x,rect.x)
@@ -61,6 +63,10 @@ try{
     await p.click('#help');assert.ok(await p.isVisible('#guide'))
     if(width===390)await scan('guide',true)
     await p.keyboard.press('Escape')
+    if(width===390||width===1440){
+      await p.click('#about');await scan(width+' slice',true);await p.keyboard.press('Escape')
+      await p.click('#snap');await scan(width+' capture',true);await p.keyboard.press('Escape')
+    }
     await p.keyboard.press('h')
     assert.ok(await p.isVisible('#reveal'))
     await p.keyboard.press('h')

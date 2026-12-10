@@ -5,6 +5,7 @@ import {createNavigation,eye} from './navigation.js'
 import {createScore} from './score.js'
 import {tourAt,tourLength,chapterLength} from './tour.js'
 import {createCapture} from './capture.js'
+import {installSection} from './section.js'
 import {decode} from './views.js'
 import {icon} from './icons.js'
 
@@ -241,13 +242,23 @@ const notes=[
   ['A quaternion has four components. This view starts with the fourth set to zero, then repeats q² + c in four dimensions. Each pixel looks into a three-dimensional slice.','The sliders set the first two components of c. The other two are 0.18 and 0.14. Some constants leave only scattered islands.'],
   ['Split each cube into 27 equal cubes. Remove the middle cube and the six face centres. That leaves 20 copies at one-third scale. The ideal sponge has dimension log(20) / log(3) ≈ 2.727.','Set twist and bevel to zero for the classic construction. Increase Levels to repeat the cuts.']
 ]
+function suspendMotion(){
+  nav.cancel();cancelAnimationFrame(motion);lastFrame=0
+}
+function resumeMotion(){
+  if(spin||(touring&&!paused))motion=requestAnimationFrame(tick)
+}
 function showGuide(about){
+  suspendMotion()
+  guide.classList.toggle('scientific',about)
   el('guideTitle').textContent=about?families[scene.kind].name:'Explorer guide'
   el('guideBody').innerHTML=about?'<p>'+notes[scene.kind].join('</p><p>')+'</p><p><strong>What you see</strong> · Finite iterations and estimated ray steps can miss very fine detail. Colour follows the orbit and the lighting.</p>':
-  '<p>Double-click or double-tap a feature to fly closer. Use the back arrow to retrace your dives. Shift-drag or use two fingers to pan.</p><p>Choose a shape and press <strong>Generate</strong> for a variation. Type its seed again with the same family to recreate it.</p><dl>'+[
+  '<p>Choose the ⓘ beside a name to inspect slices through that fractal.</p><p>Double-click or double-tap a feature to fly closer. Use the back arrow to retrace your dives. Shift-drag or use two fingers to pan.</p><p>Choose a shape and press <strong>Generate</strong> for a variation. Type its seed again with the same family to recreate it.</p><dl>'+[
     ['Orbit','Drag or arrows'],['Zoom','Scroll, pinch or + / −'],['Dive at centre','Enter on the view'],['Back from dive','Backspace'],['Reset camera','R'],['Auto orbit','A'],['Generator','G'],['Tour / music','T / M'],['Pause tour','Space'],['Jump to a shot','Drag the timeline'],['Capture and share','S'],['Hide controls','H'],['Fullscreen','F']
   ].map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl>'
+  if(about)installSection(el('guideBody'),scene,renderer)
   guide.showModal()
+  guide.scrollTop=0
 }
 function start(){
   document.querySelectorAll('i[data-icon]').forEach(i=>i.innerHTML=icon(i.getAttribute('data-icon')))
@@ -285,12 +296,15 @@ function start(){
   on('audio',()=>music(!sound))
   on('help',()=>showGuide(false));on('about',()=>showGuide(true))
   on('dismiss',()=>guide.close())
-  guide.addEventListener('click',e=>{if(e.target===guide&&!guide.matches(':hover'))guide.close()})
+  guide.addEventListener('close',resumeMotion)
+  guide.addEventListener('click',e=>{
+    const r=guide.getBoundingClientRect()
+    if(e.target===guide&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))guide.close()
+  })
   on('full',fullscreen);document.addEventListener('fullscreenchange',fullIcon)
   const capture=createCapture({
     renderer,get:()=>scene,load:replaceScene,notice,
-    pause:()=>{nav.cancel();cancelAnimationFrame(motion);lastFrame=0},
-    resume:()=>{if(spin||(touring&&!paused))motion=requestAnimationFrame(tick)}
+    pause:suspendMotion,resume:resumeMotion
   })
   function readLink(){
     if(!location.hash)return

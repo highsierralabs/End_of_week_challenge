@@ -172,5 +172,19 @@ export function createRenderer(canvas,view) {
       return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Image encoding failed')),'image/png'))
     }finally{draw(live)}
   }
-  return {draw,pick,preview,restore,capture}
+  function section(scene,z,width,extent){
+    if(gl.isContextLost())return null
+    bindTarget(width,width)
+    pass(scene,4,width/2,width/2,width/2,z,extent)
+    const pixels=new Uint8ClampedArray(width*width*4)
+    gl.readPixels(0,0,width,width,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(pixels.buffer))
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+    let count=0
+    for(let i=3;i<pixels.length;i+=4){
+      count+=pixels[i]>127?1:0
+      pixels[i]=255
+    }
+    return {image:new ImageData(pixels,width,width),count}
+  }
+  return {draw,pick,preview,restore,capture,section}
 }
