@@ -491,3 +491,4 @@
 | EOWC-FIX-20261206-301 | Ergosphere smoke check 92-throw waits until the Throw tool is in hand before its drag: the tool loads on first use since T14 Rev 5, and the check failed the gate for a change that touched no build (both full runs, 5 of 10 alone; 12 of 12 with the wait). The site is unchanged. Plan T17 Rev 5; incident INC-20261206-001. |
 | EOWC-DOC-20261210-302 | Design Neon Depths, its four mathematical families, navigation, tour, sound and single-file release checks. |
 | EOWC-CHG-20261210-303 | Define the Neon Depths scene and module contracts, deterministic generators, tests and offline bundler. |
+| EOWC-CHG-20261210-304 | Compose Parallax and verify an 80-second Web Audio loop and opt-in playback for Neon Depths. |
