@@ -526,3 +526,4 @@
 | EOWC-CHG-20261210-336 | Teach timing, effects and targeting in a playable practice loop that can become an editable show. |
 | EOWC-CHG-20261210-337 | Frame a still or a movie at three fixed sizes and optionally glide the camera for one loop. |
 | EOWC-CHG-20261210-338 | Split, repeat and copy entire phrases in Keylight with collision checks and a single undo step. |
+| EOWC-CHG-20261210-339 | Audit Keylight browser timing, context recovery, touch editing and unavailable capabilities. |
