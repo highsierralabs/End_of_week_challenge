@@ -1,0 +1,16 @@
+# Working on Neon Depths
+
+Read architecture.md and the owning plan before changing a path. The first design unit sets out the plans. T00 freezes shared contracts before implementation of dependent plans. Each plan records owned paths, dependencies, checks, progress and decisions. Keep it current. Additional work needs a plan before code. An extension to an existing module goes through its owner. The main session alone updates the repository ledger, incident log and git history.
+
+## Local tools
+
+Observed at design time with `node --version`, `npm --version`, `git --version` and `ffmpeg -version` on the build machine. Node 24.14.1, npm 11.11.0, Git 2.56.0.windows.2, FFmpeg 9.0.2. See the lockfile for development dependencies once installed.
+
+## Rules
+
+One self-contained HTML. No runtime imports, fetches, telemetry or required storage. Do not copy other projects. Use only public sources, original work and properly licensed dependencies. Respect reduced motion and keep sound off until requested. Record any changes to assumptions in the math notes. Do not advertise infinite precision. Follow the parent governance, including the full gate and review of public contents.
+
+## Gotchas
+
+- Observed. The repository gate discovers npm scripts through the manifest. Before listing the challenge, run its own checks explicitly.
+- Assumed until browser checks. GPU precision and fullscreen support vary across devices. Retain a way to reset the view and an immersive layout without native fullscreen.
