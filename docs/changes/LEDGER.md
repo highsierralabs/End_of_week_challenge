@@ -498,3 +498,4 @@
 | EOWC-CHG-20261210-308 | Build the one-file Neon Depths generator, responsive controls, fullscreen, tour, export and browser checks. |
 | EOWC-FIX-20261210-309 | Retain dive history across tours, guard camera edits and make the phone generator show a live preview. |
 | EOWC-CHG-20261210-310 | Match picking to still detail, retain shadows in motion and check graphics context restoration. |
+| EOWC-CHG-20261210-311 | Add centred PNG exports through 4K, bounded view links and local camera bookmarks. |

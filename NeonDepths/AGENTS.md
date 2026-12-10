@@ -22,3 +22,5 @@ From NeonDepths, `npm run build` writes the portable file, `npm run smoke` tests
 Observed. `node scripts/audit.mjs` covers interaction states and selected axe-core scans. Wait for a settled frame before comparing results. Browser pixels can vary between frames with otherwise identical inputs.
 
 Observed. `node scripts/quality.mjs` checks motion versus still sampling, callback timing and restoration of a lost WebGL context. Timing results depend on display, other loads and browser.
+
+Observed. `node scripts/capture-check.mjs` decodes the four export formats, verifies framing, URL round trips, cross-tab removal and storage denial. Capturing a blob generates a browser request for a local object URL.

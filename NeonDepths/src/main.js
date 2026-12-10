@@ -4,6 +4,8 @@ import {createRenderer} from './render.js'
 import {createNavigation,eye} from './navigation.js'
 import {createScore} from './score.js'
 import {tourAt} from './tour.js'
+import {createCapture} from './capture.js'
+import {decode} from './views.js'
 import {icon} from './icons.js'
 
 /** @returns {any} */
@@ -197,16 +199,6 @@ async function fullscreen(){
     else await document.documentElement.requestFullscreen()
   }catch{clean(true);notice('Fullscreen unavailable · controls hidden')}
 }
-function save(){
-  const fileName='Neon-Depths-'+families[scene.kind].name.replace(' ','-')+'.png'
-  renderer.draw(scene,false)
-  canvas.toBlob(blob=>{
-    if(!blob){notice('Could not save image');return}
-    const a=document.createElement('a'),url=URL.createObjectURL(blob)
-    a.href=url;a.download=fileName
-    a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
-  },'image/png')
-}
 const notes=[
   ['Raise a radius to a power, then multiply both spherical angles by that same power. Add the original point and repeat. At power eight, look for rings of tiny crowns.','Twist offsets the azimuth at every step. Try power five, then dive into a crease.'],
   ['Reflect each coordinate beyond ±1 back across its face. Invert the middle spherical shell, expand the inner ball, scale the result and add the starting point.','Scale 2 and minimum radius 0.5 give the standard folds. Look for smaller boxes inside the faces.'],
@@ -217,7 +209,7 @@ function showGuide(about){
   el('guideTitle').textContent=about?families[scene.kind].name:'Explorer guide'
   el('guideBody').innerHTML=about?'<p>'+notes[scene.kind].join('</p><p>')+'</p><p><strong>What you see</strong> · Finite iterations and estimated ray steps can miss very fine detail. Colour follows the orbit and the lighting.</p>':
   '<p>Double-click or double-tap a feature to fly closer. Use the back arrow to retrace your dives. Shift-drag or use two fingers to pan.</p><p>Choose a shape and press <strong>Generate</strong> for a variation. Type its seed again with the same family to recreate it.</p><dl>'+[
-    ['Orbit','Drag or arrows'],['Zoom','Scroll, pinch or + / −'],['Dive at centre','Enter on the view'],['Back from dive','Backspace'],['Reset camera','R'],['Auto orbit','A'],['Generator','G'],['Tour / music','T / M'],['Save image','S'],['Hide controls','H'],['Fullscreen','F']
+    ['Orbit','Drag or arrows'],['Zoom','Scroll, pinch or + / −'],['Dive at centre','Enter on the view'],['Back from dive','Backspace'],['Reset camera','R'],['Auto orbit','A'],['Generator','G'],['Tour / music','T / M'],['Capture and share','S'],['Hide controls','H'],['Fullscreen','F']
   ].map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl>'
   guide.showModal()
 }
@@ -244,7 +236,20 @@ function start(){
   on('dismiss',()=>guide.close())
   guide.addEventListener('click',e=>{if(e.target===guide&&!guide.matches(':hover'))guide.close()})
   on('full',fullscreen);document.addEventListener('fullscreenchange',fullIcon)
-  on('snap',save);on('minus',()=>nav.zoom(.8));on('plus',()=>nav.zoom(1.25))
+  const capture=createCapture({
+    renderer,get:()=>scene,load:replaceScene,notice,
+    pause:()=>{nav.cancel();cancelAnimationFrame(motion);lastFrame=0},
+    resume:()=>{if(spin||touring)motion=requestAnimationFrame(tick)}
+  })
+  function readLink(){
+    if(!location.hash)return
+    const state=decode(location.hash)
+    if(state){replaceScene(state);notice('Shared view loaded')}
+    else notice('Unrecognized view · keeping current settings')
+  }
+  readLink()
+  window.addEventListener('hashchange',readLink)
+  on('snap',capture);on('minus',()=>nav.zoom(.8));on('plus',()=>nav.zoom(1.25))
   on('back',()=>nav.back());on('reset',()=>nav.reset())
   on('rotate',()=>{
     if(spin){interrupt();return}
@@ -265,7 +270,7 @@ function start(){
     notice('Seed '+seed)
   })
   document.addEventListener('keydown',e=>{
-    if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||guide.open)return
+    if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]'))return
     const key=e.key.toLowerCase()
     if(key==='escape'){
       if(body.classList.contains('clean'))clean(false)

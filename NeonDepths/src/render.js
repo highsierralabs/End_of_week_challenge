@@ -156,5 +156,21 @@ export function createRenderer(canvas,view) {
     compose(256,144)
     return canvas.toDataURL('image/webp',.92)
   }
-  return {draw,pick,preview,restore}
+  // Snapshot a centred camera with the same angular field on the short edge.
+  // Canvas encoders take their own copy before returning from toBlob.
+  function capture(scene,width,height,live){
+    if(gl.isContextLost())throw Error('Graphics unavailable')
+    const limit=gl.getParameter(gl.MAX_TEXTURE_SIZE)
+    if(Math.max(width,height)>limit)throw Error('Choose a smaller image')
+    try{
+      canvas.width=width;canvas.height=height
+      const q=Math.min(1.5,Math.sqrt(8500000/(width*height)),limit/Math.max(width,height))
+      bindTarget(Math.round(width*q),Math.round(height*q))
+      pass(scene,0,tw/2,th/2,Math.min(tw,th)/2)
+      compose(width,height)
+      if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('Try a smaller image')
+      return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Image encoding failed')),'image/png'))
+    }finally{draw(live)}
+  }
+  return {draw,pick,preview,restore,capture}
 }
