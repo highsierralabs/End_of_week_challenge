@@ -103,6 +103,7 @@ function sync(){
   customSeed=false
 }
 function replaceScene(next){
+  notice('')
   interrupt();nav.clear();scene=next;sync();draw()
   if(small.matches)setPanel(false)
 }
@@ -359,6 +360,8 @@ function start(){
   })
 }
 try{start()}catch(error){
+  body.classList.add('unavailable')
+  view.tabIndex=-1
   el('error').hidden=false;el('error').textContent=error.message
   console.error(error)
 }

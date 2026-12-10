@@ -270,3 +270,9 @@ body.clean:after{display:none}
 .formula{padding:12px 14px;border-radius:10px;background:#0b0819;color:var(--cyan);font:14px/1.6 var(--mono);margin-top:14px}
 @media(max-width:680px){.scientific #guideBody{display:flex;flex-direction:column;gap:0}.slice{order:-1;max-width:320px;margin:14px auto 0}.scientific #guideBody p{font-size:14px}#guide.scientific{padding:17px 19px}}
 
+
+body.unavailable{background:radial-gradient(ellipse at 40% 38%,#31184c,transparent 64%),#090619}
+body.unavailable :is(nav,#view,#panel,#hud,#tips,#touchTips,#show,#space){display:none}
+body.unavailable #error{line-height:1.6;max-width:400px;width:90%;top:43%}
+body:not(.touring):not(.clean) #tips,body:not(.touring):not(.clean) #touchTips{text-shadow:0 1px 3px #050119,0 0 7px #050119,0 0 14px #050119}
+

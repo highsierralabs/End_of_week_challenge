@@ -501,3 +501,4 @@
 | EOWC-CHG-20261210-311 | Add centred PNG exports through 4K, bounded view links and local camera bookmarks. |
 | EOWC-CHG-20261210-312 | Direct an 80-second flight across four landmarks with accessible chapter and timeline controls. |
 | EOWC-CHG-20261210-313 | Explain the current orbit map and plot live sections of each field with a tested depth slider. |
+| EOWC-CHG-20261210-314 | Verify camera recovery, deep zoom, rendering across three engines and the WebGL diagnostic. |

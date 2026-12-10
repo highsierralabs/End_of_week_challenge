@@ -28,3 +28,5 @@ Observed. `node scripts/capture-check.mjs` decodes the four export formats, veri
 Observed. `node scripts/tour-check.mjs` exercises the tour and captures 20 poses. Playback is independent of the optional soundtrack. CPU probes test the camera path at finite intervals.
 
 Observed. `node scripts/section-check.mjs` verifies changes in the XY section, the level-one ternary cut and unchanged main image. The cut uses the field's world axes even when the camera turns.
+
+Observed. `node scripts/platforms.mjs` runs local-file probes with installed Firefox, WebKit and software Chromium, plus a WebGL-disabled diagnostic. `node scripts/deep-check.mjs` checks repeated dives, returns and a camera trapped by a geometry edit. Browser-engine runs are not physical device tests.
