@@ -59,11 +59,13 @@
           <div id="head"></div>
         </div></div>
       </div>
+      <div id="navigator" hidden><label for="pan">Scroll</label><input type="range" id="pan" min="0" max="1000" value="0" aria-label="Scroll timeline"><output id="panInfo"></output></div>
       <div class="foot"><span id="tip">Select a clip to edit • Drag to move • Tap a gap to add</span><span id="save"></span></div>
     </section>
     <section id="inspector" aria-label="Settings">
       <div class="tabs group"><button data-panel="clip" aria-pressed="true"><i data-icon="sliders"></i>Clip</button><button data-panel="keys" aria-pressed="false"><i data-icon="keyboard"></i>Keyboard</button><button data-panel="audio" aria-pressed="false"><i data-icon="music"></i>Audio</button></div>
       <div id="fields"></div>
+      <label class="mobileLevel range" hidden>Volume<input id="mobileVolume" type="range" min="0" max="100" value="70"><output>70%</output></label>
     </section>
   </div>
 </main>

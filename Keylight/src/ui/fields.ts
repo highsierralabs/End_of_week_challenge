@@ -12,13 +12,13 @@ function range(id:string,name:string,v:number){
 function num(id:string,name:string,v:number,min:number,max:number,step=1){
   return `<label>${name}<input type="number" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}"></label>`
 }
-export function inspector(s:Show,c:Clip|undefined,panel:Panel,local:Analysis|null,fileName:string){
+export function inspector(s:Show,c:Clip|undefined,panel:Panel,local:Analysis|null,fileName:string,flat:boolean){
   const h=s.hardware
   if(panel==='keys')return `
     <div class="pair">${select('layout','Layout',layouts,h.layout)}${select('caps','Keycaps',caps,h.caps)}</div>
     <div class="pair">${select('finish','Case finish',finishes,h.finish)}${select('switches','Switches',switches,h.switches)}</div>
     ${range('glow','Glow',h.glow)}
-    <p>Drag the keyboard to orbit. Tap a key to try its switch. Use Detail for a closer look.</p>`
+    <p>${flat?'2D preview. Choose Detail to zoom. Orbit and switch travel require WebGL 2.':'Drag the keyboard to orbit. Tap a key to try its switch. Use Detail for a closer look.'}</p>`
   if(panel==='audio'&&typeof AudioContext==='undefined')return '<p>Silent preview. This browser lacks Web Audio. Open this studio in a browser with audio support to hear music or import a track.</p>'
   if(panel==='audio')return local?`
     <strong class="filename">${escape(fileName)}</strong>
@@ -30,10 +30,38 @@ export function inspector(s:Show,c:Clip|undefined,panel:Panel,local:Analysis|nul
     <button id="choose" class="outline">${icon('music')}Open audio file</button>`
   if(!c)return '<p>Select a clip on the timeline to edit its lighting, or add one in an empty space.</p><button id="newClip">Add clip</button>'
   return `<div class="pair">${select('pattern','Effect',patterns,c.pattern)}${select('zone','Keys',zones,c.zone)}</div>
-    <div class="swatches">${palettes.map(([name,a,b])=>`<button title="${name}" aria-label="${name} palette" aria-pressed="${a===c.color&&b===c.endColor}" style="background:linear-gradient(110deg,${a},${b})" data-a="${a}" data-b="${b}"></button>`).join('')}
+    <div class="swatches">${palettes.map(([name,a,b])=>`<button id="swatch-${name}" title="${name}" aria-label="${name} palette" aria-pressed="${a===c.color&&b===c.endColor}" style="background:linear-gradient(110deg,${a},${b})" data-a="${a}" data-b="${b}"></button>`).join('')}
       <input type="color" id="color" value="${c.color}" title="Start colour" aria-label="Start colour">
       <input type="color" id="endColor" value="${c.endColor}" title="End colour" aria-label="End colour"></div>
     <div class="pair four">${num('start','Beat',c.start+1,1,s.bars*4-c.length+1)}${num('length','Length',c.length,1,s.bars*4-c.start)}${select('speed','Speed',speeds,c.speed,'×')}${select('lane','Lane',laneNames,laneNames[c.lane])}</div>
     ${range('intensity','Intensity',c.intensity)}
     <div class="pair actions"><button id="duplicate">${icon('copy')}Duplicate</button><button id="delete">${icon('trash')}Delete</button></div>`
+}
+
+/** Preserve focus and a pending click while blur commits a numeric edit. */
+export function updateFields(root:HTMLElement,html:string){
+  const source=document.createElement('template')
+  source.innerHTML=html
+  const controls='input,select,button'
+  const old=[...root.querySelectorAll<HTMLElement>(controls)]
+  const next=[...source.content.querySelectorAll<HTMLElement>(controls)]
+  if(!old.length||old.length!==next.length||next.some((b,i)=>b.id!==old[i].id)){
+    root.replaceChildren(source.content)
+    return
+  }
+  next.forEach((target,i)=>{
+    const node=old[i]
+    if(target instanceof HTMLInputElement&&node instanceof HTMLInputElement){
+      node.max=target.max
+      node.value=target.value
+    }else if(target instanceof HTMLSelectElement&&node instanceof HTMLSelectElement){
+      node.value=target.value
+    }else if(target.hasAttribute('aria-pressed')){
+      node.setAttribute('aria-pressed',target.getAttribute('aria-pressed')!)
+    }
+  })
+  for(const selector of ['output','p','.filename']){
+    const from=source.content.querySelector(selector),to=root.querySelector(selector)
+    if(from&&to)to.textContent=from.textContent
+  }
 }

@@ -516,3 +516,4 @@
 | EOWC-CHG-20261210-326 | Connect the Keylight timeline, audio, keyboard, tour, sharing and recording in a responsive studio. |
 | EOWC-DOC-20261210-327 | Add the Keylight candidate, production gallery, operating guide and notices. |
 | EOWC-FIX-20261210-328 | Isolate each Keylight recording, enforce muted output and allow cancellation during startup. |
+| EOWC-FIX-20261210-329 | Preserve the next click and keyboard focus after edits and add mobile timeline scrolling and volume. |

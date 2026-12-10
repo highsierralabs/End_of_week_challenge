@@ -5,7 +5,7 @@ import {encode,decode,restore,save,record,canRecord,download,parse,serialize} fr
 import {History,add,empty,presets,remove,replace,resize} from './editor/model.ts'
 import {button,decorate,escape,field,get,icon} from './ui/icons.ts'
 import {timeline} from './ui/grid.ts'
-import {inspector,type Panel} from './ui/fields.ts'
+import {inspector,updateFields,type Panel} from './ui/fields.ts'
 
 decorate()
 const canvas=get<HTMLCanvasElement>('scene')
@@ -93,7 +93,10 @@ function frame(){
 function setPanel(to:Panel){
   panel=to
   for(const b of document.querySelectorAll<HTMLElement>('[data-panel]'))b.setAttribute('aria-pressed',String(b.dataset.panel===to))
-  get('fields').innerHTML=inspector(show(),clip(),panel,local,fileName)
+  const flat=stage.backend==='flat'
+  updateFields(get('fields'),inspector(show(),clip(),panel,local,fileName,flat))
+  if(flat&&to==='keys')field('switches').disabled=true
+  field('mobileVolume').parentElement!.hidden=to!=='audio'||typeof AudioContext==='undefined'
 }
 function render(){
   const s=show()
@@ -152,7 +155,10 @@ function insert(copy?:Clip,from=beat,lane:Clip['lane']=clip()?.lane??0,exact=fal
 }
 function drop(){
   const c=clip()
-  if(c)commit(remove(show(),c.id),null)
+  if(c){
+    commit(remove(show(),c.id),null)
+    button('newClip').focus({preventScroll:true})
+  }
 }
 function openShow(s:Show){
   pause();audio.original();local=null;fileName='';panel='clip';beat=0
@@ -171,12 +177,14 @@ for(const b of document.querySelectorAll<HTMLButtonElement>('[data-panel]'))b.on
 function gain(){
   audio.volume(muted?0:volume)
   field('volume').value=String(muted?0:Math.round(volume*100))
+  field('mobileVolume').value=field('volume').value
+  field('mobileVolume').nextElementSibling!.textContent=field('volume').value+'%'
   button('mute').innerHTML=icon(muted?'mute':'volume')
   button('mute').setAttribute('aria-label',muted?'Unmute':'Mute')
   button('mute').title=muted?'Unmute':'Mute'
 }
-field('volume').oninput=()=>{
-  const v=Number(field('volume').value)/100
+field('mobileVolume').oninput=field('volume').oninput=e=>{
+  const v=Number((e.target as HTMLInputElement).value)/100
   muted=!v
   if(v)volume=v
   gain()
@@ -289,7 +297,7 @@ field('projectFile').onchange=async()=>{
   }catch(err){notice(err)}
 }
 button('share').onclick=()=>{
-  const url=location.href.split('#')[0]+'#'+encode(show())
+  const url=location.origin+location.pathname+'#'+encode(show())
   dialog('Share your show',`<p>This link includes the timeline, keyboard and synth track. Your local audio stays private.</p>
     <label>Show link<input readonly id="link"></label><button class="primary" id="copy">Copy link</button>`)
   field('link').value=url
@@ -381,6 +389,12 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Delete'&&panel==='clip')drop()
 })
 gain();render();playState();requestAnimationFrame(frame)
+if(stage.backend==='flat'){
+  document.querySelector<HTMLButtonElement>('[data-view=Top]')!.hidden=true
+  canvas.setAttribute('aria-label','Two-dimensional keyboard preview. Choose Detail for a closer look.')
+  canvas.style.cursor='default'
+  canvas.style.touchAction='auto'
+}
 if(typeof AudioContext==='undefined'){
   button('mute').disabled=field('volume').disabled=true
   notice('Silent preview. This browser has no Web Audio.')

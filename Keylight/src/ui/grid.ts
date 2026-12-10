@@ -1,6 +1,6 @@
 import {type Show,type Clip,laneNames} from '../contracts.ts'
 import {free} from '../editor/model.ts'
-import {button, get, icon} from './icons.ts'
+import {button, get, icon, field} from './icons.ts'
 type Lane=Clip['lane']
 export type Actions={
   select:(c:Clip)=>void, seek:(beat:number)=>void, move:(c:Clip)=>void,
@@ -12,8 +12,28 @@ export function timeline(actions:Actions){
   let show:Show
   let drag: {clip:Clip,el:HTMLElement,x:number,resize:boolean,proposed:Clip}|null=null
   get('lanes').innerHTML='<div>BAR</div>'+laneNames.map(name=>`<div>${icon(name.toLowerCase())}<span>${name}</span></div>`).join('')
+  const pan=field('pan')
+  let resumeFollow=0
+  function syncPan(){
+    const full=grid.clientWidth, viewport=scroll.clientWidth, offset=scroll.scrollLeft
+    const visible=full>viewport
+    get('navigator').hidden=!visible
+    if(!visible)return
+    const first=1+Math.floor(offset/full*n/4), last=Math.ceil((offset+viewport)/full*n/4)
+    pan.value=String(Math.round(offset/(full-viewport)*1000))
+    const info='Bars '+first+'–'+last
+    get('panInfo').textContent=info
+    pan.setAttribute('aria-valuetext',info)
+  }
+  pan.oninput=()=>{
+    resumeFollow=performance.now()+3500
+    scroll.scrollLeft=Number(pan.value)/1000*(grid.clientWidth-scroll.clientWidth)
+    syncPan()
+  }
+  scroll.onscroll=syncPan
   function layout(){
     grid.style.width=Math.max(n*13,scroll.clientWidth*zoom)+'px'
+    syncPan()
     button('in').disabled=zoom>=4
     button('out').disabled=zoom<=1
   }
@@ -29,7 +49,7 @@ export function timeline(actions:Actions){
   ruler.onpointerdown=e=>{ruler.setPointerCapture(e.pointerId);seek(e.clientX)}
   ruler.onpointermove=e=>{if(ruler.hasPointerCapture(e.pointerId))seek(e.clientX)}
   ruler.onkeydown=e=>{
-    const b=({ArrowRight:pos+1,ArrowLeft:pos-1,Home:0,End:n-1,PageDown:pos+4,PageUp:pos-4} as Record<string,number>)[e.key]
+    const b=({ArrowRight:pos+1,ArrowLeft:pos-1,Home:0,End:n-0.25,PageDown:pos+4,PageUp:pos-4} as Record<string,number>)[e.key]
     if(b!==undefined){e.preventDefault();actions.seek(Math.min(n-0.25,Math.max(0,b)));scrollToBeat()}
   }
   function locate(el:HTMLElement,c:Clip){
@@ -65,18 +85,24 @@ export function timeline(actions:Actions){
   }
   function draw(s:Show,selected:number|null){
     show=s;n=s.bars*4
-    if(drag){drag=null;actions.preview(null)}
+    if(drag){
+      const updated=s.clips.find(c=>c.id===drag?.clip.id)
+      if(updated){drag.clip=updated;drag.proposed=updated}
+      else{drag=null;actions.preview(null)}
+    }
     ruler.setAttribute('aria-valuemax',String(n-0.25))
     ruler.innerHTML=Array.from({length:s.bars},(_,i)=>`<span>${i+1}</span>`).join('')
     grid.style.setProperty('--beat',100/n+'%')
-    rows.replaceChildren()
+    const existing=new Map([...rows.querySelectorAll<HTMLButtonElement>('.clip')].map(b=>[Number(b.dataset.id),b]))
     for(const [index,name] of laneNames.entries()){
-      const lane=document.createElement('div')
+      const lane=rows.children[index] as HTMLElement??document.createElement('div')
       lane.className='lane'
       lane.onclick=e=>{if(e.target===lane)actions.insert(Math.floor(where(e.clientX)),index as Lane)}
-      rows.append(lane)
+      if(!lane.parentElement)rows.append(lane)
+      let nth=0
       for(const c of s.clips.filter(v=>v.lane===index).sort((a,b)=>a.start-b.start)){
-        const el=document.createElement('button')
+        const el=existing.get(c.id)??document.createElement('button')
+        existing.delete(c.id)
         el.className='clip'
         el.dataset.id=String(c.id)
         el.setAttribute('aria-pressed',String(c.id===selected))
@@ -84,15 +110,18 @@ export function timeline(actions:Actions){
         el.setAttribute('aria-label',el.title)
         el.style.setProperty('--a',c.color)
         el.style.setProperty('--b',c.endColor)
-        el.innerHTML=`<b>${c.pattern}</b><span class="handle"></span>`
+        if(!el.firstChild)el.innerHTML='<b></b><span class="handle"></span>'
+        el.firstChild!.textContent=c.pattern
         locate(el,c)
         el.onpointerdown=e=>start(e,c,el)
         el.onpointermove=motion
         el.onpointerup=el.onpointercancel=finish
         el.onclick=e=>{if(e.detail===0)actions.select(c)}
-        lane.append(el)
+        if(lane.children[nth]!==el)lane.insertBefore(el,lane.children[nth]??null)
+        nth++
       }
     }
+    for(const el of existing.values())el.remove()
     layout()
   }
   function tick(beat:number,follow=false){
@@ -103,7 +132,7 @@ export function timeline(actions:Actions){
       ruler.setAttribute('aria-valuenow',value)
       ruler.setAttribute('aria-valuetext',`Bar ${Math.floor(beat/4)+1}, beat ${Math.floor(beat%4)+1}`)
     }
-    if(follow)scrollToBeat()
+    if(follow&&performance.now()>resumeFollow&&!drag)scrollToBeat()
   }
   return {draw,tick,scrollToBeat}
 }
