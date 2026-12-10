@@ -2,6 +2,7 @@ import {families,palettes,preset,generate,home} from './model.js'
 import {distance} from './probe.js'
 import {createRenderer} from './render.js'
 import {createNavigation,eye} from './navigation.js'
+import {createVolume} from './volume.js'
 import {createScore} from './score.js'
 import {tourAt,tourLength,chapterLength} from './tour.js'
 import {createCapture} from './capture.js'
@@ -19,6 +20,8 @@ const guide=el('guide')
 const canvas=el('space')
 const view=el('view')
 const score=createScore()
+const undoStack=[]
+const volume=createVolume(el('audio'),score)
 let scene=preset(),renderer,nav,toast,drawRequest,settle
 let sound=false,spin=false,touring=false,tourTime=0,lastFrame=0,motion=0,stashed=null,customSeed=false
 let moving=false,paused=false
@@ -214,13 +217,14 @@ function toggleTour(){
 }
 async function music(enabled){
   sound=enabled
+  volume(enabled)
   el('audio').innerHTML=icon(sound?'audioOn':'audioOff')
   el('audio').setAttribute('aria-pressed',String(sound))
   try{
     await score.setEnabled(sound)
-    if(sound)notice('Now playing · Parallax')
+    if(sound&&body.classList.contains('clean'))notice('Now playing · Parallax')
   }catch{
-    sound=false;el('audio').innerHTML=icon('audioOff');el('audio').setAttribute('aria-pressed','false')
+    sound=false;volume(false);el('audio').innerHTML=icon('audioOff');el('audio').setAttribute('aria-pressed','false')
     notice('Audio unavailable in this browser')
   }
 }
@@ -255,7 +259,7 @@ function showGuide(about){
   el('guideTitle').textContent=about?families[scene.kind].name:'Explorer guide'
   el('guideBody').innerHTML=about?'<p>'+notes[scene.kind].join('</p><p>')+'</p><p><strong>What you see</strong> · Finite iterations and estimated ray steps can miss very fine detail. Colour follows the orbit and the lighting.</p>':
   '<p>Choose the ⓘ beside a name to inspect slices through that fractal.</p><p>Double-click or double-tap a feature to fly closer. Use the back arrow to retrace your dives. Shift-drag or use two fingers to pan.</p><p>Choose a shape and press <strong>Generate</strong> for a variation. Type its seed again with the same family to recreate it.</p><dl>'+[
-    ['Orbit','Drag or arrows'],['Zoom','Scroll, pinch or + / −'],['Dive at centre','Enter on the view'],['Back from dive','Backspace'],['Reset camera','R'],['Auto orbit','A'],['Generator','G'],['Tour / music','T / M'],['Pause tour','Space'],['Jump to a shot','Drag the timeline'],['Capture and share','S'],['Hide controls','H'],['Fullscreen','F']
+    ['Orbit','Drag or arrows'],['Zoom','Scroll, pinch or + / −'],['Dive at centre','Enter on the view'],['Back from dive','Backspace'],['Reset camera','R'],['Undo generation','Ctrl / ⌘ + Z'],['Auto orbit','A'],['Generator','G'],['Tour / music','T / M'],['Pause tour','Space'],['Jump to a shot','Drag the timeline'],['Capture and share','S'],['Hide controls','H'],['Fullscreen','F']
   ].map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl>'
   if(about)installSection(el('guideBody'),scene,renderer)
   guide.showModal()
@@ -325,21 +329,46 @@ function start(){
   })
   on('defaults',()=>replaceScene(preset(scene.kind,scene.palette)))
   on('hide',()=>clean(true));on('reveal',()=>clean(false))
+  let idle
+  const wake=()=>{
+    body.classList.remove('idle')
+    clearTimeout(idle)
+    if(body.classList.contains('clean'))idle=setTimeout(()=>body.classList.add('idle'),2200)
+  }
+  for(const event of ['pointermove','pointerup','click','keydown'])document.addEventListener(event,wake)
   el('seed').addEventListener('input',()=>{
     customSeed=true
     el('make').innerHTML=el('seed').value?icon('play')+'Apply seed':icon('dice')+'Generate'
+  })
+  on('undo',()=>{
+    if(!undoStack.length)return
+    replaceScene(undoStack.pop())
+    el('undo').hidden=!undoStack.length
+    if(!small.matches&&el('undo').hidden)el('make').focus({preventScroll:true})
+    notice('Previous view restored')
   })
   el('generate').addEventListener('submit',e=>{
     e.preventDefault()
     const input=el('seed')
     if(!input.checkValidity()){input.setCustomValidity('Use a seed from 1 to 999999, or leave it blank.');input.reportValidity();input.setCustomValidity('');return}
     const seed=customSeed&&+input.value||1+Math.floor(Math.random()*999999)
-    replaceScene(generate(scene.kind,seed,scene.palette))
+    const next=generate(scene.kind,seed,scene.palette)
+    undoStack.push(structuredClone(scene))
+    if(undoStack.length>30)undoStack.shift()
+    el('undo').hidden=false
+    replaceScene(next)
     notice('Seed '+seed)
   })
   document.addEventListener('keydown',e=>{
-    if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]'))return
+    if(e.defaultPrevented||e.altKey||document.querySelector('dialog[open]'))return
     const key=e.key.toLowerCase()
+    if(e.ctrlKey||e.metaKey){
+      if(key==='z'&&!e.shiftKey&&e.target!==el('seed')&&undoStack.length){
+        e.preventDefault()
+        if(!e.repeat)el('undo').click()
+      }
+      return
+    }
     if(key==='escape'){
       if(body.classList.contains('clean'))clean(false)
       else if(touring)toggleTour()

@@ -280,3 +280,17 @@ body:not(.touring):not(.clean) #tips,body:not(.touring):not(.clean) #touchTips{t
 #portable{width:100%;min-height:40px;color:#d9d0ff;font-size:13px;font-weight:600;margin-top:9px;border-radius:9px}
 #portable svg{width:17px;height:17px;color:var(--cyan)}
 
+
+#undo{color:#e8cef8;height:26px;gap:6px;padding:0 6px;margin:-6px -6px -6px 0;font-size:12px;border-radius:6px}
+#undo svg{width:14px;height:14px}
+#volume{position:absolute;right:0;top:calc(100% + 10px);width:186px;padding:12px 15px 6px;background:#170d2af7;border-radius:12px;border:1px solid #ba92eb5e;box-shadow:0 6px 32px #07041f8f;text-align:left;font-size:13px;font-weight:600}
+#volume .level{font:12px var(--mono);color:var(--cyan)}
+#volume input{height:26px}
+.utilities{position:relative}
+body.clean.idle #reveal:not(:hover):not(:focus-visible){opacity:0}
+#reveal{transition:opacity .4s}
+@media(max-width:620px){
+  #volume{top:calc(100% + 55px)}
+}
+@media(prefers-reduced-motion:reduce){#reveal{transition:none}}
+

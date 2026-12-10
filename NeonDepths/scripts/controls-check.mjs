@@ -1,0 +1,45 @@
+import {launch,ready,paint,file,pixels} from './browser.mjs'
+import assert from 'node:assert/strict'
+const b=await launch()
+try{
+  for(const touch of [false,true]){
+    const p=await b.newPage({viewport:touch?{width:390,height:844}:{width:1280,height:800},hasTouch:touch,isMobile:touch,reducedMotion:touch?'reduce':'no-preference'})
+    const errors=[]
+    p.on('pageerror',e=>errors.push(e.message))
+    await ready(p,file)
+    assert.equal(await p.isVisible('#volume'),false)
+    assert.equal(await p.isVisible('#undo'),false)
+    await p.click('#tour')
+    if(touch)await p.tap('#audio')
+    else await p.click('#audio')
+    await p.waitForSelector('#volume')
+    await p.locator('#volume input').focus()
+    await p.keyboard.press('ArrowLeft')
+    assert.equal(await p.textContent('#volume .level'),'71%')
+    await p.keyboard.press('Escape')
+    assert.equal(await p.isVisible('#volume'),false)
+    assert.equal(await p.isVisible('#transport'),true)
+    await p.click('#audio')
+    await p.click('#tour')
+    await p.click('#plus');await p.waitForTimeout(300)
+    const initial=await pixels(p)
+    if(touch)await p.tap('#show')
+    await p.fill('#seed','0000');await p.click('#make')
+    assert.equal(await p.isVisible('#undo'),false)
+    await p.fill('#seed','7001');await p.click('#make')
+    if(touch)await p.tap('#show')
+    await p.fill('#seed','7890');await p.click('#make')
+    if(touch)await p.tap('#show')
+    await p.click('#undo')
+    assert.equal(await p.inputValue('#seed'),'7001')
+    await p.focus('#view');await p.keyboard.press('Control+z');await paint(p)
+    assert.equal(await p.textContent('#zoom'),'1.25×')
+    const actual=await pixels(p)
+    const diff=initial.samples.reduce((s,v,i)=>s+Math.abs(v-actual.samples[i]),0)/initial.samples.length
+    assert.ok(diff<.33)
+    assert.equal(await p.isVisible('#undo'),false)
+    assert.deepEqual(errors,[])
+    console.log(touch?'Touch':'Desktop','volume, undo, invalid seed and view restoration passed')
+    await p.close()
+  }
+}finally{await b.close()}

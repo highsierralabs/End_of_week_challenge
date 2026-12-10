@@ -19,7 +19,7 @@ try{
       }
       const frame=()=>new Promise(res=>requestAnimationFrame(res))
       const before=read()
-      const slider=document.querySelector('input[type=range]')
+      const slider=document.querySelector('#knobs input[type=range]')
       slider.dispatchEvent(new Event('input'))
       await frame()
       const moving=read()
@@ -42,7 +42,7 @@ try{
     })
     console.log(kind,stats)
     assert.equal(stats.error,0)
-    assert.ok(stats.meanDifference<25)
+    assert.ok(stats.meanDifference>0&&stats.meanDifference<25)
   }
   await paint(p)
   const initial=await pixels(p)

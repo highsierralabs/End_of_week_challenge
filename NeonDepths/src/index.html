@@ -33,7 +33,7 @@
   <section class="library"><h3>Fractal type</h3><div id="families"></div></section>
   <section class="adjust"><div class="line"><h3>Parameters</h3><button id="defaults" title="Restore parameters" aria-label="Restore parameters"><i data-icon="reset"></i></button></div><div id="knobs"></div></section>
   <section class="colors"><div class="line"><h3>Palette</h3><span id="paletteName"></span></div><div id="palettes"></div></section>
-  <form id="generate" novalidate><label for="seed">Seed</label><div class="seedRow"><div class="num"><span>#</span><input id="seed" type="text" inputmode="numeric" pattern="0*[1-9][0-9]{0,5}" maxlength="6" autocomplete="off" placeholder="Random" aria-label="Seed" title="Enter a seed from 1 to 999999 to repeat a view"></div><button type="submit" id="make"><i data-icon="dice"></i>Generate</button></div></form>
+  <form id="generate" novalidate><div class="line"><label for="seed">Seed</label><button id="undo" type="button" title="Undo generation (Ctrl+Z)" hidden><i data-icon="back"></i>Undo</button></div><div class="seedRow"><div class="num"><span>#</span><input id="seed" type="text" inputmode="numeric" pattern="0*[1-9][0-9]{0,5}" maxlength="6" autocomplete="off" placeholder="Random" aria-label="Seed" title="Enter a seed from 1 to 999999 to repeat a view"></div><button type="submit" id="make"><i data-icon="dice"></i>Generate</button></div></form>
 </aside>
 <div id="hud">
   <div id="caption">
