@@ -27,7 +27,7 @@ function startRecorder(stream: MediaStream) {
   throw new Error('No video encoder could start. Try a smaller window or another browser.')
 }
 
-export function record(canvas: HTMLCanvasElement, audio: MediaStream): Recording {
+export function record(canvas: HTMLCanvasElement, audio: MediaStream, muted = false): Recording {
   if (!canRecord(canvas)) throw new Error('This browser cannot record the stage.')
   const master = audio.getAudioTracks().find(t => t.readyState === 'live')
   if (!master) throw new Error('Start the soundtrack before recording.')
@@ -38,6 +38,7 @@ export function record(canvas: HTMLCanvasElement, audio: MediaStream): Recording
     if (!stream.getVideoTracks().some(t => t.readyState === 'live')) throw new Error('No picture from the stage.')
     // Ending this clone must never disconnect the music engine.
     const copy = master.clone()
+    if (muted) copy.enabled = false
     try { stream.addTrack(copy) } catch (error) { copy.stop(); throw error }
     recorder = startRecorder(stream)
   } catch (error) {

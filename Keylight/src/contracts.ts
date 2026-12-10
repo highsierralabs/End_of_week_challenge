@@ -59,7 +59,7 @@ export type Engine = {
   offset(seconds:number):void
   original():void
   // Master output after volume. Audio track owned by engine.
-  stream():MediaStream
+  stream(fresh?:boolean):MediaStream
   dispose():void
 }
 // src/audio/index.ts exports createEngine():Engine
@@ -68,5 +68,5 @@ export type Recording = {stop():Promise<Blob>,cancel():void}
 // encode(show:Show):string (URL-safe token with no #), decode(token:string):Show
 // parse(json:string):Show (strict projection and validation), save(show:Show):boolean
 // restore():Show|null, download(blob:Blob,name:string):void
-// record(canvas:HTMLCanvasElement,audio:MediaStream):Recording (throws if unsupported)
+// record(canvas:HTMLCanvasElement,audio:MediaStream,muted?:boolean):Recording (throws if unsupported)
 // canRecord(canvas:HTMLCanvasElement):boolean

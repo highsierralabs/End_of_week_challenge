@@ -314,19 +314,31 @@ function lock(on:boolean){
   for(const el of document.querySelectorAll<HTMLElement>('header,.transport,.workbench,.camera,.viewtools'))el.inert=on
   if(on)button('cancel').focus()
 }
+let recordingAttempt=0,starting=false
 async function startRecording(){
   if(busy||capture)return
-  busy=true;modal.close();pause();seek(0);lock(true)
+  const attempt=++recordingAttempt
+  busy=true;starting=true;modal.close();pause();seek(0);lock(true)
+  get('elapsed').textContent='Starting…'
   try{
     await audio.enable()
+    if(attempt!==recordingAttempt)return
     audio.play(show(),0)
     playing=true;playState()
-    capture=record(canvas,audio.stream())
+    capture=record(canvas,audio.stream(true),muted)
     draw()
-  }catch(err){pause();notice(err);lock(false)}
-  finally{busy=false}
+  }catch(err){
+    if(attempt===recordingAttempt){pause();notice(err);lock(false)}
+  }finally{
+    if(attempt===recordingAttempt){busy=false;starting=false}
+  }
 }
 async function endRecording(keep:boolean){
+  if(starting){
+    recordingAttempt++;starting=false;busy=false;lock(false)
+    notice('Recording cancelled.')
+    return
+  }
   if(!capture)return
   const r=capture;capture=null;busy=true;pause()
   try{
@@ -340,7 +352,7 @@ async function endRecording(keep:boolean){
 }
 button('cancel').onclick=()=>endRecording(false)
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){if(capture)void endRecording(false);else if(playing)pause()}
+  if(document.hidden){if(capture||starting)void endRecording(false);else if(playing)pause()}
 })
 const steps=[
   ['Start the music','Press Play or Space. The pink marker follows the beat. Drag across the numbered ruler to jump to another part of the show.'],
@@ -358,8 +370,8 @@ function lesson(i:number){
 }
 button('guide').onclick=()=>lesson(0)
 document.addEventListener('keydown',e=>{
+  if(capture||starting){if(e.key==='Escape')void endRecording(false);return}
   if(modal.open||e.altKey||busy)return
-  if(capture){if(e.key==='Escape')void endRecording(false);return}
   if(e.key==='Escape'&&document.body.classList.contains('presenting')){full(false);return}
   if((e.target as HTMLElement).matches('input,select,textarea'))return
   if(e.code==='Space'&&!(e.target as HTMLElement).closest('button')){e.preventDefault();if(!e.repeat)void toggle();return}

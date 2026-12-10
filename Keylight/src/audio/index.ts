@@ -81,7 +81,7 @@ export function createEngine():Engine{
   if(typeof AudioContext==='undefined')return silentEngine()
   let ctx:AudioContext|undefined, master:GainNode|undefined, capture:MediaStreamAudioDestinationNode|undefined
   let loop:Loop|undefined, source:AudioBufferSourceNode|undefined, file:AudioBuffer|undefined
-  let envelope:GainNode|undefined
+  let envelope:GainNode|undefined, captureInput:GainNode|undefined
   let position=0, started=0, bars=4, bpm=112, offset=0, volume=0.75, revision=0
   let disposed=false
   function context(){
@@ -149,7 +149,13 @@ export function createEngine():Engine{
     volume(value){
       if(!Number.isFinite(value))return
       volume=Math.min(1,Math.max(0,value))
-      if(master && ctx)master.gain.setTargetAtTime(volume,ctx.currentTime,0.009)
+      if(master && ctx){
+        if(source)master.gain.setTargetAtTime(volume,ctx.currentTime,0.009)
+        else{
+          master.gain.cancelScheduledValues(0)
+          master.gain.setValueAtTime(volume,ctx.currentTime)
+        }
+      }
     },
     async load(input:File):Promise<Analysis>{
       if(input.size>48*1024*1024)throw Error('Choose an audio file smaller than 48 MB.')
@@ -186,12 +192,24 @@ export function createEngine():Engine{
       file=undefined
       offset=0
     },
-    stream(){
+    stream(fresh=false){
       const audio=context()
+      // A reused recording destination can hold the tail of the previous song.
+      // Listen only to the new take, never the preview's crossfade.
+      if(fresh && capture){
+        captureInput?.disconnect(capture)
+        capture.stream.getTracks().forEach(t=>t.stop())
+        capture=undefined
+      }
       if(!capture){
         if(typeof audio.createMediaStreamDestination!=='function')throw Error('Audio recording is unavailable in this browser.')
         capture=audio.createMediaStreamDestination()
-        master!.connect(capture)
+        if(fresh && envelope){
+          captureInput=audio.createGain()
+          captureInput.gain.value=volume
+          envelope.connect(captureInput)
+        }else captureInput=master
+        captureInput!.connect(capture)
       }
       return capture.stream
     },

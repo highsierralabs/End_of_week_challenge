@@ -515,3 +515,4 @@
 | EOWC-CHG-20261210-325 | Synthesize three Keylight scores and estimate tempo and beat position for imported music. |
 | EOWC-CHG-20261210-326 | Connect the Keylight timeline, audio, keyboard, tour, sharing and recording in a responsive studio. |
 | EOWC-DOC-20261210-327 | Add the Keylight candidate, production gallery, operating guide and notices. |
+| EOWC-FIX-20261210-328 | Isolate each Keylight recording, enforce muted output and allow cancellation during startup. |
