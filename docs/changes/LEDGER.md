@@ -505,3 +505,4 @@
 | EOWC-CHG-20261210-315 | Export the viewer with the current camera as a self-contained HTML file and verify two offline generations. |
 | EOWC-CHG-20261210-316 | Keep the last 30 generated compositions in reach and make music volume adjustable. |
 | EOWC-FIX-20261210-317 | Preserve zoom paths across overlays and validate saved views after deletion. |
+| EOWC-DOC-20261210-318 | Document Neon Depths and add the production captures, font notice and gallery entry. |

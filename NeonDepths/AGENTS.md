@@ -34,3 +34,5 @@ Observed. `node scripts/platforms.mjs` runs local-file probes with installed Fir
 Observed. `node scripts/portable-check.mjs` checks offline re-export, marker exclusion and a byte-for-byte comparison after removing the view. Preserve the static shell and single classic script for this test.
 
 Observed. `node scripts/controls-check.mjs` checks undo, zero seed handling and level control on desktop and emulated touch. A range selector without a container can target the audio control by mistake.
+
+Observed. `npm ci --offline --no-fund --no-audit` works with the populated cache. `node scripts/capture.mjs` uses GPU Chromium and FFmpeg to create the three stills and gallery clip. It retries with a smaller frame if the first encoding exceeds the gallery size target.

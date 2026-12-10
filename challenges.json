@@ -209,6 +209,22 @@
       "clipAlt": "The camera comes down from the sky to a stone block; a telescope counts for a week while the radiograph sharpens to a bright patch, a marker goes onto the room and the stone opens on it",
       "tech": ["three.js", "WebGL2", "Web Worker", "Poisson statistics", "Preact", "TypeScript"],
       "tag": "muon-hunt-v1.0.0"
+    },
+    {
+      "slug": "neon-depths",
+      "dir": "NeonDepths",
+      "title": "Neon Depths",
+      "tagline": "A synthwave flight through four 3D fractals",
+      "caption": "Grow a neon fractal, dive into a fold and orbit the detail you picked.",
+      "summary": "Explore a Mandelbulb, a Mandelbox, a quaternion Julia set and a Menger sponge. Change the equations, inspect a cross-section or follow a guided flight through all four with an optional original synth score. Save your view as a picture or a single HTML file that still lets you fly.",
+      "date": "2026-12-11",
+      "madeBy": { "agent": "Codex", "model": "GPT-6.2-Astra", "id": "gpt-6.2-astra" },
+      "image": "NeonDepths/docs/screenshots/card.jpg",
+      "imageAlt": "A ridged Mandelbulb lit pink and cyan against a starfield, with a panel of four fractal types, sliders and colour palettes",
+      "clip": "NeonDepths/docs/screenshots/neon-depths.gif",
+      "clipAlt": "The view turns around the flower-like Mandelbulb, a curling Julia set, the tunnels of a Menger sponge and a folded Mandelbox",
+      "tech": ["WebGL 2", "GLSL", "Ray marching", "Web Audio"],
+      "tag": "neon-depths-v1.0.0"
     }
   ]
 }

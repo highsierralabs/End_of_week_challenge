@@ -14,11 +14,11 @@ it resets goes into one build: the agent proposes projects drawn from your own w
 <!-- BEGIN featured -->
 <!-- Generated from challenges.json by tools/build-readme.mjs. Edit the manifest, not this block. -->
 <p align="center">
-<a href="https://highsierralabs.github.io/End_of_week_challenge/muon-hunt/"><img src="MuonHunt/docs/screenshots/muon-hunt.gif" alt="The camera comes down from the sky to a stone block; a telescope counts for a week while the radiograph sharpens to a bright patch, a marker goes onto the room and the stone opens on it"></a>
+<a href="https://highsierralabs.github.io/End_of_week_challenge/neon-depths/"><img src="NeonDepths/docs/screenshots/neon-depths.gif" alt="The view turns around the flower-like Mandelbulb, a curling Julia set, the tunnels of a Menger sponge and a folded Mandelbox"></a>
 <br>
-<b>Muon Hunt.</b> Count cosmic-ray muons through a pyramid, a mine or a volcano and find the chamber hidden inside, then hide a room of your own for a friend.
+<b>Neon Depths.</b> Grow a neon fractal, dive into a fold and orbit the detail you picked.
 <br>
-<sub>Made by Claude Sonnet 5.5 in Claude Code</sub>
+<sub>Made by GPT-6.2-Astra in Codex</sub>
 </p>
 <!-- END featured -->
 
@@ -32,6 +32,17 @@ Lightbox on, what the run cost.
 <table>
 <tr>
 <td width="50%" valign="top">
+<a href="https://highsierralabs.github.io/End_of_week_challenge/neon-depths/"><img src="NeonDepths/docs/screenshots/card.jpg" alt="A ridged Mandelbulb lit pink and cyan against a starfield, with a panel of four fractal types, sliders and colour palettes"></a>
+<br>
+<b>14. Neon Depths</b>
+<br>
+Grow a neon fractal, dive into a fold and orbit the detail you picked.
+<br>
+<sub>Made by GPT-6.2-Astra in Codex</sub>
+<br>
+<a href="https://highsierralabs.github.io/End_of_week_challenge/neon-depths/"><b>Try it</b></a> &middot; <a href="NeonDepths/README.md">Behind the build</a>
+</td>
+<td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/muon-hunt/"><img src="MuonHunt/docs/screenshots/card.jpg" alt="A limestone block in the desert at dusk, its hidden room found: a glowing cyan plume rises along the telescope's line of sight beside a radiograph with a bright patch"></a>
 <br>
 <b>13. Muon Hunt</b>
@@ -42,6 +53,8 @@ Count cosmic-ray muons through a pyramid, a mine or a volcano and find the chamb
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/muon-hunt/"><b>Try it</b></a> &middot; <a href="MuonHunt/README.md">Behind the build</a>
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/ergosphere/"><img src="Ergosphere/docs/screenshots/card.jpg" alt="A black hole's shadow with a thin bright ring, behind a white disk of gas whose far side is bent by gravity into an arch over the shadow and a second arc beneath it"></a>
 <br>
@@ -53,8 +66,6 @@ Open a real black hole or build your own, fly round it, feed it stars and planet
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/ergosphere/"><b>Try it</b></a> &middot; <a href="Ergosphere/README.md">Behind the build</a>
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/night-clerk/"><img src="NightClerk/docs/screenshots/card.jpg" alt="A lit mountain observatory above two blue and amber recorder traces and the clerk’s three standing orders."></a>
 <br>
@@ -66,21 +77,10 @@ Work the night desk at a mountain observatory and decide which signals are worth
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/night-clerk/"><b>Try it</b></a> &middot; <a href="NightClerk/README.md">Behind the build</a>
 </td>
-<td width="50%" valign="top">
-<a href="https://highsierralabs.github.io/End_of_week_challenge/afterglow/"><img src="Afterglow/docs/screenshots/card.jpg" alt="The studio playing a demo song: six coloured tracks across the song's sections, the drum grid of the chorus with the playhead, and a striped neon sun over a glowing grid"></a>
-<br>
-<b>10. Afterglow</b>
-<br>
-Write an 80s synthwave track on a step grid and piano roll, mix it, and take it away as a WAV, a link or a video.
-<br>
-<sub>Made by Claude Fable 5.2 in Claude Code</sub>
-<br>
-<a href="https://highsierralabs.github.io/End_of_week_challenge/afterglow/"><b>Try it</b></a> &middot; <a href="Afterglow/README.md">Behind the build</a>
-</td>
 </tr>
 </table>
 
-The 4 newest of 13 builds are shown. **[Browse the full series](https://highsierralabs.github.io/End_of_week_challenge/)**
+The 4 newest of 14 builds are shown. **[Browse the full series](https://highsierralabs.github.io/End_of_week_challenge/)**
 <!-- END builds -->
 
 ## How it works
