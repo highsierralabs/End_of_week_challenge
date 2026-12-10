@@ -276,3 +276,7 @@ body.unavailable :is(nav,#view,#panel,#hud,#tips,#touchTips,#show,#space){displa
 body.unavailable #error{line-height:1.6;max-width:400px;width:90%;top:43%}
 body:not(.touring):not(.clean) #tips,body:not(.touring):not(.clean) #touchTips{text-shadow:0 1px 3px #050119,0 0 7px #050119,0 0 14px #050119}
 
+
+#portable{width:100%;min-height:40px;color:#d9d0ff;font-size:13px;font-weight:600;margin-top:9px;border-radius:9px}
+#portable svg{width:17px;height:17px;color:var(--cyan)}
+

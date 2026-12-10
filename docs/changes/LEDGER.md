@@ -502,3 +502,4 @@
 | EOWC-CHG-20261210-312 | Direct an 80-second flight across four landmarks with accessible chapter and timeline controls. |
 | EOWC-CHG-20261210-313 | Explain the current orbit map and plot live sections of each field with a tested depth slider. |
 | EOWC-CHG-20261210-314 | Verify camera recovery, deep zoom, rendering across three engines and the WebGL diagnostic. |
+| EOWC-CHG-20261210-315 | Export the viewer with the current camera as a self-contained HTML file and verify two offline generations. |

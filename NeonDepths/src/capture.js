@@ -1,5 +1,6 @@
 import {families,palettes} from './model.js'
 import {decode,encode,key,linkFor,limit,readViews,updateViews} from './views.js'
+import {portable} from './portable.js'
 import {icon} from './icons.js'
 
 export function createCapture({renderer,get,load,notice,pause,resume}){
@@ -11,6 +12,7 @@ export function createCapture({renderer,get,load,notice,pause,resume}){
     <div class="printRow"><label>Image size<select id="size" aria-label="Image size"><option value="1920">1920 × 1080</option><option value="3840">3840 × 2160</option><option value="2048">2048 × 2048</option><option value="1080">1080 × 1920</option></select></label>
     <button id="download">Save PNG</button></div>
     <div class="shareRow"><button id="copy">Copy view link</button><button id="keep">Bookmark</button></div>
+    <button id="portable">${icon('download')}Save offline viewer with this view</button>
     <input id="manual" readonly hidden aria-label="View link">
     <div id="feedback" role="status"></div>
     <div id="saved"><div class="line"><h3>Saved on this device</h3><span id="count"></span></div><div id="marks"></div></div>`
@@ -76,6 +78,10 @@ export function createCapture({renderer,get,load,notice,pause,resume}){
   }
   find('exitStudio').onclick=()=>dialog.close()
   find('size').onchange=proof
+  find('portable').onclick=()=>{
+    try{portable(code);message('HTML ready. Open the file to explore offline.')}
+    catch{message('Unable to package this view. Try resetting the camera.')}
+  }
   find('copy').onclick=async()=>{
     try{
       await navigator.clipboard.writeText(url)
@@ -128,7 +134,7 @@ export function createCapture({renderer,get,load,notice,pause,resume}){
     message('')
     list()
     const invalid=!decode(code)
-    find('copy').disabled=invalid
+    find('portable').disabled=find('copy').disabled=invalid
     find('keep').disabled=invalid||marks.includes(code)
     if(invalid)message('Recenter the camera before sharing or bookmarking.')
     find('proofName').textContent=families[current.kind].name+' · '+palettes[current.palette][0]

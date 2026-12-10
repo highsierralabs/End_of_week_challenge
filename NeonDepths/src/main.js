@@ -313,6 +313,8 @@ function start(){
     if(state){replaceScene(state);notice('Shared view loaded')}
     else notice('Unrecognized view · keeping current settings')
   }
+  const initial=decode(document.documentElement.dataset.view)
+  if(initial)replaceScene(initial)
   readLink()
   window.addEventListener('hashchange',readLink)
   on('snap',capture);on('minus',()=>nav.zoom(.8));on('plus',()=>nav.zoom(1.25))

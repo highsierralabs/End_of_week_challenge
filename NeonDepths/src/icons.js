@@ -1,4 +1,5 @@
 const shapes={
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M3 16v3q0 2 2 2h14q2 0 2-2v-3"/>',
   prev:'<path d="M5 5v14m14-14L9 12l10 7Z" fill="currentColor"/>',
   next:'<path d="M19 5v14M5 5l10 7-10 7Z" fill="currentColor"/>',
   pause:'<path d="M8 5v14m8-14v14" stroke-width="4"/>',
