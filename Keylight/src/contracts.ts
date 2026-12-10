@@ -10,7 +10,10 @@ export const laneNames = ['Base','Motion','Accent'] as const
 export const speeds = [0.25,0.5,1,2,4] as const
 export const barsOptions = [4,8,16] as const
 export const minBpm = 60, maxBpm = 180
+export type Motion = {fadeIn:number,fadeOut:number,react:number,reverse:boolean}
 export type Clip = {
+  /** A nonempty bitset in full-layout order, overriding zone. */
+  mask?:string, motion?:Motion,
   id:number, lane:0|1|2, start:number, length:number, pattern:typeof patterns[number],
   zone:typeof zones[number], color:string, endColor:string, speed:typeof speeds[number],
   intensity:number

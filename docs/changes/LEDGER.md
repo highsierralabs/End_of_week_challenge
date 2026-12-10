@@ -518,3 +518,4 @@
 | EOWC-FIX-20261210-328 | Isolate each Keylight recording, enforce muted output and allow cancellation during startup. |
 | EOWC-FIX-20261210-329 | Preserve the next click and keyboard focus after edits and add mobile timeline scrolling and volume. |
 | EOWC-CHG-20261210-330 | Keep local Keylight projects and fork shared or stale edits without overwriting the existing draft. |
+| EOWC-CHG-20261210-331 | Preserve per-key selections, fades, direction and music response in Keylight show files and links. |

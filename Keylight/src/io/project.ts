@@ -60,7 +60,18 @@ export function project(input: unknown): Show {
       if (occupied[i]) invalid()
       occupied[i] = 1
     }
+    const extra:Pick<Clip,'mask'|'motion'>={}
+    if(x.mask!==undefined){
+      if(typeof x.mask!=='string'||!(/^[0-9a-f]{26}$/.test(x.mask))||!/[1-9a-f]/.test(x.mask))invalid()
+      extra.mask=x.mask
+    }
+    if(x.motion!==undefined){
+      const m=object(x.motion)
+      extra.motion={fadeIn:integer(m.fadeIn,0,16),fadeOut:integer(m.fadeOut,0,16),
+        react:integer(m.react,0,100),reverse:oneOf(m.reverse,[true,false])}
+    }
     return {
+      ...extra,
       id, lane, start, length, pattern: oneOf(x.pattern, patterns), zone: oneOf(x.zone, zones),
       color: color(x.color), endColor: color(x.endColor), speed: oneOf(x.speed, speeds),
       intensity: fraction(x.intensity),

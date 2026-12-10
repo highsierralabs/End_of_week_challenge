@@ -20,7 +20,8 @@ export function encode(input: Show) {
   const show = project(input)
   const h = show.hardware
   const title = new TextEncoder().encode(show.title)
-  const out = [1, title.length, ...title, show.bpm, barsOptions.indexOf(show.bars) | tracks.indexOf(show.track) << 2,
+  const extended=show.clips.some(c=>c.mask||c.motion)
+  const out = [extended?2:1, title.length, ...title, show.bpm, barsOptions.indexOf(show.bars) | tracks.indexOf(show.track) << 2,
     layouts.indexOf(h.layout) | caps.indexOf(h.caps) << 2 | finishes.indexOf(h.finish) << 4 | switches.indexOf(h.switches) << 6]
   function fraction(x: number) {
     const percent = Math.round(x * 100)
@@ -58,6 +59,11 @@ export function encode(input: Show) {
     fraction(c.intensity)
     color(c.color)
     color(c.endColor)
+    if(extended){
+      out.push((c.mask?1:0)|(c.motion?2:0))
+      if(c.mask)for(let i=0;i<26;i+=2)out.push(parseInt(c.mask.slice(i,i+2),16))
+      if(c.motion)out.push(c.motion.fadeIn,c.motion.fadeOut,c.motion.react|(c.motion.reverse?128:0))
+    }
   }
   const bytes = new Uint8Array(out.length + 4)
   bytes.set(out)
@@ -66,7 +72,7 @@ export function encode(input: Show) {
 }
 
 function unpack(text: string) {
-  if (typeof text !== 'string' || text.length > 8192 || !/^[A-Za-z0-9_-]+$/.test(text)) invalid()
+  if (typeof text !== 'string' || text.length > 16384 || !/^[A-Za-z0-9_-]+$/.test(text)) invalid()
   const bytes = Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0))
   if (bytes.length < 12 || token(bytes) !== text) invalid()
   const view = new DataView(bytes.buffer)
@@ -92,7 +98,8 @@ function unpack(text: string) {
     if (palette.length < 255) palette.push(hex)
     return hex
   }
-  if (next() !== 1) invalid()
+  const version=next()
+  if (version!==1&&version!==2) invalid()
   const length = next()
   const title = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(pos, pos + length))
   pos += length
@@ -117,11 +124,21 @@ function unpack(text: string) {
       }
     }
     lastId = id
-    clips.push({
+    const clip:Record<string,unknown>={
       id, start: a & 63, lane: a >>> 6, length: (b & 63) + 1, pattern: patterns[c & 7],
       zone: zones[(c >>> 3) & 7], speed: speeds[(b >>> 6) | ((c & 64) >>> 4)],
       intensity: fraction(), color: color(), endColor: color(),
-    })
+    }
+    if(version===2){
+      const flags=next()
+      if(flags>3)invalid()
+      if(flags&1)clip.mask=Array.from({length:13},()=>next().toString(16).padStart(2,'0')).join('')
+      if(flags&2){
+        const fadeIn=next(),fadeOut=next(),react=next()
+        clip.motion={fadeIn,fadeOut,react:react&127,reverse:Boolean(react&128)}
+      }
+    }
+    clips.push(clip)
   }
   if (pos !== end) invalid()
   return project({ version: 1, title, bpm, bars: barsOptions[arrangement & 3], track: tracks[arrangement >>> 2], hardware, clips })
