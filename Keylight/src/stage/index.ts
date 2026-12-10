@@ -143,9 +143,15 @@ function build(board:Board){
 }
 
 export function createStage(canvas:HTMLCanvasElement):Stage & {inspect(on:boolean):void}{
-  const gl=canvas.getContext('webgl2',{antialias:true,alpha:false,preserveDrawingBuffer:true})
+  // Windows WebKit loses the composited WebGL layer after a backing resize,
+  // although the framebuffer remains readable. Present it through a 2D canvas
+  // on that port only. Other browsers retain the direct WebGL path.
+  const bridge=navigator.platform==='Win32'&&/Version\/.* Safari\//.test(navigator.userAgent)
+  const surface=bridge?document.createElement('canvas'):canvas
+  const gl=surface.getContext('webgl2',{antialias:true,alpha:false,preserveDrawingBuffer:true})
   if(!gl)return {...flat(canvas),inspect(){}}
-  const renderer=new T.WebGLRenderer({canvas,context:gl,alpha:false,antialias:true,preserveDrawingBuffer:true})
+  const presenter=bridge?canvas.getContext('2d',{alpha:false}):null
+  const renderer=new T.WebGLRenderer({canvas:surface,context:gl,alpha:false,antialias:true,preserveDrawingBuffer:true})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(29,1,.1,180)
   const fill=new T.HemisphereLight(0xb9d4ff,0x944bbc,2.2)
   const rim=new T.DirectionalLight(0xff48c0,4)
@@ -207,6 +213,7 @@ export function createStage(canvas:HTMLCanvasElement):Stage & {inspect(on:boolea
     if(!width||!height)return
     if(w!==width||h!==height){
       w=width;h=height;renderer.setSize(w,h,false)
+      if(presenter){canvas.width=w;canvas.height=h}
       sky?.dispose()
       sky=new T.CanvasTexture(landscape(w/h));sky.colorSpace=T.SRGBColorSpace
       scene.background=sky;dirty=true
@@ -228,6 +235,7 @@ export function createStage(canvas:HTMLCanvasElement):Stage & {inspect(on:boolea
       assembly.update(colors,show.hardware,stroke.key,amount)
       renderer.render(scene,camera)
     }
+    presenter?.drawImage(surface,0,0)
     if(!request&&stroke.needsFrame(now,reduced.matches)){
       request=requestAnimationFrame(()=>{request=0;redraw()})
     }

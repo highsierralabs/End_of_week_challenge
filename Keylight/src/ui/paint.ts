@@ -42,7 +42,7 @@ export function paint(show:Show,clip:Clip,apply:(next:Clip)=>void,close:()=>void
     tile.dataset.key=String(keys[i])
     tile.textContent=k.label===' '?'Space':k.label
     tile.title=k.code
-    tile.setAttribute('aria-label',k.code)
+    tile.setAttribute('aria-label',tile.textContent===k.code?k.code:`${tile.textContent} (${k.code})`)
     tile.style.cssText=`left:${(k.x-k.w/2+board.width/2)/board.width*100}%;top:${(k.z-k.h/2+board.depth/2)/board.depth*100}%;width:${k.w/board.width*100}%;height:${k.h/board.depth*100}%`
     if(tile.textContent.length>2)tile.className='long'
     tile.onclick=e=>{if(e.detail===0)toggle(keys[i],!selected.has(keys[i]))}
