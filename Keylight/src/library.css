@@ -1,0 +1,13 @@
+.shelf{max-height:210px;overflow:auto;scrollbar-width:thin}
+.savedRow{display:flex;gap:5px;margin-bottom:6px}
+.savedRow .recent{flex:1;text-align:left;justify-content:flex-start;min-height:58px;padding:6px 10px;gap:12px}
+.recent[aria-current=true]{border-color:#60cfe2}
+.strip{display:flex;align-items:center;gap:2px;width:40px;flex-shrink:0;transform:skew(-13deg)}
+.strip b{width:5px;height:24px;border-radius:2px}
+.details{display:grid;min-width:0}
+.details strong,.details small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.details small{color:var(--muted);font-weight:400}
+#rename button{min-height:33px}
+#save{max-width:145px;overflow:hidden;text-overflow:ellipsis}
+#body .confirm{white-space:normal;background:#5a223f}
+#body .broken{color:#ffacca;overflow-wrap:anywhere}

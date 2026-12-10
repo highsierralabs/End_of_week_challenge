@@ -1,7 +1,8 @@
 import {type Show,type Clip,type Analysis,type Recording,laneNames,wrap} from './contracts.ts'
 import {createStage} from './stage/index.ts'
 import {createEngine} from './audio/index.ts'
-import {encode,decode,restore,save,record,canRecord,download,parse,serialize} from './io/index.ts'
+import {Library,storage,shelf} from './ui/library.ts'
+import {encode,decode,record,canRecord,download,parse,serialize} from './io/index.ts'
 import {History,add,empty,presets,remove,replace,resize} from './editor/model.ts'
 import {button,decorate,escape,field,get,icon} from './ui/icons.ts'
 import {timeline} from './ui/grid.ts'
@@ -21,14 +22,15 @@ function notice(message:unknown){
   clearTimeout(noticeTimer)
   noticeTimer=window.setTimeout(()=>toast.hidden=true,4200)
 }
+const library=new Library(storage())
 function boot(){
   if(location.hash.length>1){
     try{return decode(location.hash.slice(1))}
     catch{notice('This share link is invalid. Opening your studio instead.')}
   }
-  return restore()??presets[0]
+  return library.open()??presets[0]
 }
-const history=new History(boot())
+let history=new History(boot())
 const show=()=>history.current.show
 const clip=()=>show().clips.find(c=>c.id===history.current.selection)
 const length=()=>show().bars*4
@@ -117,7 +119,10 @@ function after(old:Show){
   const s=show()
   beat=wrap(beat,s.bars)
   if(playing&&(s.bars!==old.bars||s.bpm!==old.bpm||s.track!==old.track))audio.play(s,beat)
-  get('save').textContent=save(s)?'Saved locally':'Session only'
+  const state=library.write(s)
+  get('save').textContent=state==='session'||state==='full'?'Session only':'Saved locally'
+  if(state==='full')notice('Library full. Export a project or remove an old show to save edits.')
+  if(state==='fork')notice('Another tab changed this show. Saved your edit as a separate copy.')
   if(location.hash)try{window.history.replaceState(null,'',location.pathname+location.search)}catch{ /* File preview. */ }
   render()
 }
@@ -160,12 +165,30 @@ function drop(){
     button('newClip').focus({preventScroll:true})
   }
 }
-function openShow(s:Show){
+function openShow(s:Show,source:'new'|'saved'|'link'='new'){
   pause();audio.original();local=null;fileName='';panel='clip';beat=0
-  commit(s,s.clips[0]?.id??null)
+  if(source!=='saved')library.preview()
+  history=new History(s)
   modal.close()
+  if(source==='new')after(s)
+  else{
+    if(source==='saved'&&location.hash)window.history.replaceState(null,'',location.pathname+location.search)
+    get('save').textContent=source==='link'?'Shared preview':''
+    render()
+  }
   grid.scrollToBeat()
 }
+function incoming(){
+  if(capture||starting||busy){
+    notice('Finish the current action before opening a shared show.')
+    window.history.replaceState(null,'',location.pathname+location.search)
+    return
+  }
+  if(!location.hash)return
+  try{openShow(decode(location.hash.slice(1)),'link')}
+  catch{notice('This link is invalid. Your current show is unchanged.')}
+}
+window.addEventListener('hashchange',incoming)
 button('play').onclick=button('fullPlay').onclick=toggle
 button('back').onclick=()=>{seek(0);grid.scrollToBeat()}
 button('loop').onclick=()=>{loop=!loop;button('loop').setAttribute('aria-pressed',String(loop))}
@@ -273,9 +296,28 @@ function dialog(title:string,html:string){
 button('close').onclick=()=>modal.close()
 button('projects').onclick=()=>{
   dialog('Your show',`<form id="rename"><label>Show name<input id="name" maxlength="48" required value="${escape(show().title)}"></label><button>Rename</button></form>
-    <h3>Studio presets</h3>${presets.map((s,i)=>`<button class="demo" data-show="${i}">${s.title}<small>${s.track} · ${s.bpm} BPM</small></button>`).join('')}
     <div class="pair"><button id="new">${icon('plus')}Blank show</button><button id="load">${icon('folder')}Open file</button></div>
-    <p>Edits are saved in this browser. Export a project file to keep a separate copy before switching shows.</p>`)
+    <button id="copyShow">${icon('copy')}Save as a new copy</button>
+    ${shelf(library)}
+    <h3>Studio presets</h3>${presets.map((s,i)=>`<button class="demo" data-show="${i}">${s.title}<small>${s.track} · ${s.bpm} BPM</small></button>`).join('')}
+    <p>Shows live in this browser. Export a project to keep a separate copy. Local music lasts only until you switch shows or close the tab.</p>`)
+  button('copyShow').onclick=()=>openShow({...show(),title:[...show().title].slice(0,41).join('')+' copy'})
+  for(const b of document.querySelectorAll<HTMLButtonElement>('[data-open]'))b.onclick=()=>{
+    const s=library.open(b.dataset.open)
+    if(s)openShow(s,'saved')
+    else{modal.close();notice('This show is no longer available.')}
+  }
+  for(const b of document.querySelectorAll<HTMLButtonElement>('[data-remove]'))b.onclick=()=>{
+    if(!b.classList.contains('confirm')){
+      b.classList.add('confirm');b.textContent='Remove?';b.setAttribute('aria-label','Confirm removal')
+      return
+    }
+    const active=b.dataset.remove===library.active
+    const ok=library.remove(b.dataset.remove!,Number(b.dataset.time))
+    if(ok&&active)get('save').textContent='Unsaved'
+    button('projects').click()
+    if(!ok)get('body').insertAdjacentHTML('afterbegin','<p class="broken">The saved copy changed or cannot be removed. Check it before trying again.</p>')
+  }
   get('rename').onsubmit=e=>{
     e.preventDefault()
     try{
@@ -389,6 +431,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Delete'&&panel==='clip')drop()
 })
 gain();render();playState();requestAnimationFrame(frame)
+if(location.hash&&library.active===null)get('save').textContent='Shared preview'
 if(stage.backend==='flat'){
   document.querySelector<HTMLButtonElement>('[data-view=Top]')!.hidden=true
   canvas.setAttribute('aria-label','Two-dimensional keyboard preview. Choose Detail for a closer look.')

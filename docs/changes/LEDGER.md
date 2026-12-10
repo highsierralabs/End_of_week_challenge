@@ -517,3 +517,4 @@
 | EOWC-DOC-20261210-327 | Add the Keylight candidate, production gallery, operating guide and notices. |
 | EOWC-FIX-20261210-328 | Isolate each Keylight recording, enforce muted output and allow cancellation during startup. |
 | EOWC-FIX-20261210-329 | Preserve the next click and keyboard focus after edits and add mobile timeline scrolling and volume. |
+| EOWC-CHG-20261210-330 | Keep local Keylight projects and fork shared or stale edits without overwriting the existing draft. |
