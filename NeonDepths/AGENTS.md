@@ -14,3 +14,5 @@ One self-contained HTML. No runtime imports, fetches, telemetry or required stor
 
 - Observed. The repository gate discovers npm scripts through the manifest. Before listing the challenge, run its own checks explicitly.
 - Assumed until browser checks. GPU precision and fullscreen support vary across devices. Retain a way to reset the view and an immersive layout without native fullscreen.
+
+From NeonDepths, `npm install --offline --no-fund --no-audit` used the populated local cache. `npm ls --depth=0` verified TypeScript 6.0.3, esbuild 0.28.2, ESLint 10.16.0, Playwright 1.64.1, axe-core 4.14.1 and Orbitron 5.3.0. `npm run check` checks JavaScript, lints and runs the Node tests. Observed. TypeScript 6 enables strict defaults, so the config explicitly requests non-strict JS checking with documented contracts.
