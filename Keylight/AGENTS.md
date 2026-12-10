@@ -20,3 +20,10 @@ Each file in plans records the status, owned paths, prerequisites, goal, method,
 ## Integration
 
 From Keylight, `npm run build` creates dist with the relative page, fonts, script and CSS. `npm run smoke` serves it below the Pages prefix on loopback and exercises Chromium at desktop and phone dimensions. The server closes when the tests finish. Observed. The installed Windows WebKit lacks Web Audio and MediaRecorder. Keep silent playback and project downloads available there.
+
+After a production build, run `node scripts/verify.mjs` for the extended checks with all three Playwright browsers, FFmpeg and FFprobe. Run `node scripts/gallery.mjs` to refresh the stills and GIF in Chromium. Check the resulting size and inspect the images before committing.
+
+- Observed. Windows WebKit lost the visible WebGL layer after a resize despite correct canvas readback. The bridge in stage/index.ts presents those pixels through a 2D surface on that port. Rehearsal samples browser screenshots after exiting presentation.
+- Observed. The order of the full keyboard identifies painted keys in saved shows. Keep all 104 positions stable across layouts.
+- Observed. Reusing an audio destination could leave old samples in a subsequent muted recording. Keep one fresh target per take and verify the decoded audio after a source change.
+- Observed. Physical key codes and printed legends differ. Include the printed label in each accessible button name.
