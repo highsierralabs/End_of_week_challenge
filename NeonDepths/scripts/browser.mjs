@@ -29,12 +29,14 @@ export const pixels=page=>page.evaluate(()=>{
   const w=el.width,h=el.height
   const data=new Uint8Array(w*h*4)
   gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data)
+  const samples=[]
   let dark=0,light=0,hash=17
   for(let i=0;i<data.length;i+=4*53){
+    if(i%(4*53*5)===0)samples.push(data[i],data[i+1],data[i+2])
     const peak=Math.max(data[i],data[i+1],data[i+2])
     if(peak<65)dark++
     if(peak>130)light++
     hash=(Math.imul(hash,31)+data[i]+(data[i+1]<<8)+(data[i+2]<<16))>>>0
   }
-  return {hash,light,dark,error:gl.getError()}
+  return {hash,light,dark,samples,error:gl.getError()}
 })

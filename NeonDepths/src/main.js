@@ -1,7 +1,7 @@
 import {families,palettes,preset,generate,home} from './model.js'
 import {distance} from './probe.js'
 import {createRenderer} from './render.js'
-import {createNavigation} from './navigation.js'
+import {createNavigation,eye} from './navigation.js'
 import {createScore} from './score.js'
 import {tourAt} from './tour.js'
 import {icon} from './icons.js'
@@ -26,19 +26,31 @@ function notice(message) {
 }
 function draw(active=false){
   moving=active
-  el('zoom').textContent=(home(scene.kind).range/scene.cam.range).toFixed(2)+'×'
+  canvas.dataset.quality=active?'motion':'pending'
+  const value=(home(scene.kind).range/scene.cam.range).toFixed(2)+'×'
+  if(el('zoom').textContent!==value)el('zoom').textContent=value
   if(!drawRequest)drawRequest=requestAnimationFrame(()=>{
     drawRequest=0
     renderer.draw(scene,moving)
+    canvas.dataset.quality=moving?'motion':'still'
   })
 }
 function setPanel(open){
   body.classList.toggle('closed',!open)
   el('show').setAttribute('aria-expanded',String(open))
+  const compact=open&&small.matches
+  const obstructed=compact&&matchMedia('(max-width:620px) and (max-height:540px)').matches
+  for(const item of document.querySelectorAll('#hud,#tips,#touchTips,header,#view')){
+    const blocked=compact&&(item.id!=='view'||obstructed)
+    item.toggleAttribute('inert',blocked)
+  }
+  el('panel').setAttribute('aria-hidden',String(!open))
+  if(!open&&el('panel').contains(document.activeElement))el('show').focus({preventScroll:true})
   draw()
 }
 function clean(flag){
   body.classList.toggle('clean',flag)
+  if(flag&&small.matches)setPanel(false)
   if(flag){notice('Press H or use the eye to show controls');view.focus({preventScroll:true})}
   draw()
 }
@@ -71,7 +83,12 @@ function sync(){
       interrupt();nav.clear()
       const val=Number(input.value)
       scene.params[i]=val
+      if(distance(eye(scene.cam),scene.kind,scene.params)<Math.max(.00001,scene.cam.range*.0002)){
+        scene.cam=home(scene.kind)
+        notice('Moved back to keep the surface in view')
+      }
       scene.seed=0;el('seed').value='';customSeed=false
+      el('make').innerHTML=icon('dice')+'Generate'
       updateSlider(input,ctrl,val)
       draw(true);clearTimeout(settle);settle=setTimeout(()=>draw(),160)
     })
@@ -79,6 +96,7 @@ function sync(){
   })
   colorUI()
   el('seed').value=scene.seed||''
+  el('make').innerHTML=icon('dice')+'Generate'
   customSeed=false
 }
 function replaceScene(next){
@@ -144,11 +162,11 @@ function toggleTour(){
   if(touring){
     const saved=stashed
     interrupt()
-    scene=saved.scene;setPanel(saved.open);sync();draw()
+    scene=saved.scene;nav.resume(saved.history);setPanel(saved.open);sync();draw()
     return
   }
-  interrupt();nav.clear()
-  stashed={scene,open:!body.classList.contains('closed')}
+  interrupt()
+  stashed={scene,history:nav.suspend(),open:!body.classList.contains('closed')}
   setPanel(false)
   touring=true;tourTime=0
   scene=tourAt(0).scene;sync();tourButton();draw()
@@ -180,11 +198,12 @@ async function fullscreen(){
   }catch{clean(true);notice('Fullscreen unavailable · controls hidden')}
 }
 function save(){
+  const fileName='Neon-Depths-'+families[scene.kind].name.replace(' ','-')+'.png'
   renderer.draw(scene,false)
   canvas.toBlob(blob=>{
     if(!blob){notice('Could not save image');return}
     const a=document.createElement('a'),url=URL.createObjectURL(blob)
-    a.href=url;a.download='Neon-Depths-'+families[scene.kind].name.replace(' ','-')+'.png'
+    a.href=url;a.download=fileName
     a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
   },'image/png')
 }
@@ -213,7 +232,7 @@ function start(){
   })
   installGallery();sync();setPanel(!small.matches)
   small.addEventListener('change',()=>setPanel(!small.matches&&!touring))
-  window.addEventListener('resize',()=>draw())
+  window.addEventListener('resize',()=>setPanel(!body.classList.contains('closed')))
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();interrupt();notice('Restoring graphics…')})
   canvas.addEventListener('webglcontextrestored',()=>{renderer.restore();draw();notice('Graphics restored')})
   on('show',()=>{interrupt();setPanel(true);el('close').focus({preventScroll:true})})
@@ -233,23 +252,29 @@ function start(){
   })
   on('defaults',()=>replaceScene(preset(scene.kind,scene.palette)))
   on('hide',()=>clean(true));on('reveal',()=>clean(false))
-  el('seed').addEventListener('input',()=>customSeed=true)
+  el('seed').addEventListener('input',()=>{
+    customSeed=true
+    el('make').innerHTML=el('seed').value?icon('play')+'Apply seed':icon('dice')+'Generate'
+  })
   el('generate').addEventListener('submit',e=>{
     e.preventDefault()
-    const seed=customSeed&&+el('seed').value||1+Math.floor(Math.random()*999999)
+    const input=el('seed')
+    if(!input.checkValidity()){input.setCustomValidity('Use a seed from 1 to 999999, or leave it blank.');input.reportValidity();input.setCustomValidity('');return}
+    const seed=customSeed&&+input.value||1+Math.floor(Math.random()*999999)
     replaceScene(generate(scene.kind,seed,scene.palette))
     notice('Seed '+seed)
   })
   document.addEventListener('keydown',e=>{
-    if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||guide.open||e.target===el('seed'))return
+    if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||guide.open)return
     const key=e.key.toLowerCase()
     if(key==='escape'){
       if(body.classList.contains('clean'))clean(false)
       else if(touring)toggleTour()
       else if(spin)interrupt()
-      else if(small.matches)setPanel(false)
+      else if(small.matches||e.target===el('seed'))setPanel(false)
       return
     }
+    if(e.target===el('seed')||(small.matches&&!body.classList.contains('closed')&&key!=='g'))return
     const action={g:body.classList.contains('closed')?'show':'close',h:body.classList.contains('clean')?'reveal':'hide',a:'rotate',r:'reset',m:'audio',t:'tour',s:'snap',f:'full','?':'help','+':'plus','=':'plus','-':'minus',backspace:'back'}[key]
     if(action){e.preventDefault();if(!e.repeat||['plus','minus'].includes(action))el(action).click()}
   })

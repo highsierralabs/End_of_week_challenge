@@ -230,3 +230,23 @@ test('collision guard stops a blocked pan yet leaves a way out',t=>{
   assert.deepEqual(scene.cam,home(0))
 })
 
+
+test('a tour can borrow the view and restore both dive and wheel history',t=>{
+  const {nav,scene,backs}=rig(t)
+  const original=structuredClone(scene.cam)
+  nav.zoom(2)
+  const zoomed=structuredClone(scene.cam)
+  nav.dive()
+  const deep=structuredClone(scene.cam)
+  const saved=nav.suspend()
+  assert.equal(backs.at(-1),false)
+  scene.cam=home(2)
+  nav.clear()
+  scene.cam=deep
+  nav.resume(saved)
+  assert.equal(backs.at(-1),true)
+  nav.back()
+  assert.deepEqual(scene.cam,zoomed)
+  nav.zoom(.5)
+  assert.deepEqual(scene.cam,original)
+})

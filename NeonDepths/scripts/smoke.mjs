@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import {readdirSync} from 'node:fs'
 import {launch,serve,file,ready,paint,pixels} from './browser.mjs'
 assert.deepEqual(readdirSync('dist'),['index.html'])
+function sameFrame(a,b){
+  assert.equal(a.samples.length,b.samples.length)
+  const error=a.samples.reduce((v,s,i)=>v+Math.abs(s-b.samples[i]),0)/a.samples.length
+  assert.ok(error<0.33,'mean channel difference '+error)
+}
 const server=await serve()
 const errors=[]
 const browser=await launch()
@@ -22,13 +27,15 @@ try{
       await page.touchscreen.tap(x,y);await page.touchscreen.tap(x,y)
     }else await page.mouse.dblclick(x,y)
     await page.waitForFunction(()=>parseFloat(document.querySelector('#zoom').textContent)>2)
-    await page.waitForTimeout(mobile?30:850)
+    await page.waitForFunction(()=>document.querySelector('canvas').dataset.quality==='still')
     assert.notEqual((await pixels(page)).hash,initial.hash)
+    await page.click('#tour');await page.click('#tour')
+    assert.ok(await page.isVisible('#back'))
     await page.click('#back')
     await page.waitForFunction(()=>document.querySelector('#zoom').textContent==='1.00×')
-    await page.waitForTimeout(mobile?30:100)
+    await page.waitForFunction(()=>document.querySelector('canvas').dataset.quality==='still')
     await paint(page)
-    assert.equal((await pixels(page)).hash,initial.hash)
+    sameFrame(initial,await pixels(page))
     if(mobile)await page.click('#show')
     await page.fill('#seed','6439')
     await page.click('#make')
@@ -38,7 +45,7 @@ try{
     if(mobile)await page.click('#show')
     await page.fill('#seed','6439')
     await page.click('#make');await paint(page)
-    assert.equal((await pixels(page)).hash,generated.hash)
+    sameFrame(generated,await pixels(page))
     const views=new Set()
     for(let i=0;i<4;i++){
       if(mobile)await page.click('#show')

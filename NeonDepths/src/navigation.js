@@ -334,6 +334,20 @@ export function createNavigation(view,hooks) {
     e.preventDefault()
   })
 
-  return {zoom,back,reset,clear,dive,cancel}
+  // A tour borrows the viewer without consuming the visitor's way back.
+  function suspend(){
+    cancel()
+    const saved={segments,history:history.splice(0)}
+    segments=[]
+    hooks.history(false)
+    return saved
+  }
+  function resume(saved){
+    clear()
+    segments=saved.segments
+    history.push(...saved.history)
+    hooks.history(history.length>0)
+  }
+  return {zoom,back,reset,clear,dive,cancel,suspend,resume}
 }
 

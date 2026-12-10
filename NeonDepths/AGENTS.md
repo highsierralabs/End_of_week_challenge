@@ -18,3 +18,5 @@ One self-contained HTML. No runtime imports, fetches, telemetry or required stor
 From NeonDepths, `npm install --offline --no-fund --no-audit` used the populated local cache. `npm ls --depth=0` verified TypeScript 6.0.3, esbuild 0.28.2, ESLint 10.16.0, Playwright 1.64.1, axe-core 4.14.1 and Orbitron 5.3.0. `npm run check` checks JavaScript, lints and runs the Node tests. Observed. TypeScript 6 enables strict defaults, so the config explicitly requests non-strict JS checking with documented contracts.
 
 From NeonDepths, `npm run build` writes the portable file, `npm run smoke` tests the built file and its nested URL, and `node scripts/inspect.mjs` captures six viewport sizes in the ignored shots folder. Observed. Use hardware Chromium for the interactive check. The dependency-free CPU checks also run without it.
+
+Observed. `node scripts/audit.mjs` covers interaction states and selected axe-core scans. Wait for a settled frame before comparing results. Browser pixels can vary between frames with otherwise identical inputs.

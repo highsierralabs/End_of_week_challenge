@@ -33,7 +33,7 @@
   <section class="library"><h3>Fractal type</h3><div id="families"></div></section>
   <section class="adjust"><div class="line"><h3>Parameters</h3><button id="defaults" title="Restore parameters" aria-label="Restore parameters"><i data-icon="reset"></i></button></div><div id="knobs"></div></section>
   <section class="colors"><div class="line"><h3>Palette</h3><span id="paletteName"></span></div><div id="palettes"></div></section>
-  <form id="generate"><label for="seed">Seed</label><div class="seedRow"><div class="num"><span>#</span><input id="seed" type="text" inputmode="numeric" pattern="[0-9]{1,6}" maxlength="6" autocomplete="off" placeholder="Random" aria-label="Seed" title="Enter up to six digits to repeat a view"></div><button type="submit" id="make"><i data-icon="dice"></i>Generate</button></div></form>
+  <form id="generate" novalidate><label for="seed">Seed</label><div class="seedRow"><div class="num"><span>#</span><input id="seed" type="text" inputmode="numeric" pattern="0*[1-9][0-9]{0,5}" maxlength="6" autocomplete="off" placeholder="Random" aria-label="Seed" title="Enter a seed from 1 to 999999 to repeat a view"></div><button type="submit" id="make"><i data-icon="dice"></i>Generate</button></div></form>
 </aside>
 <div id="hud">
   <div id="caption">
@@ -43,7 +43,7 @@
   <div id="toolbar">
     <button id="back" hidden title="Back from dive" aria-label="Back from dive"><i data-icon="back"></i></button>
     <button id="minus" title="Zoom out (−)" aria-label="Zoom out"><i data-icon="minus"></i></button>
-    <output id="zoom" aria-label="Zoom">1.00×</output>
+    <span id="zoom" aria-live="off">1.00×</span>
     <button id="plus" title="Zoom in (+)" aria-label="Zoom in"><i data-icon="plus"></i></button>
     <span class="rule"></span>
     <button id="rotate" title="Auto orbit (A)" aria-label="Auto orbit" aria-pressed="false"><i data-icon="orbit"></i></button>
@@ -58,7 +58,7 @@
 <div id="veil"></div>
 <div id="notice" role="status"></div>
 <div id="error" role="alert" hidden></div>
-<dialog id="guide"><div class="line"><h2 id="guideTitle">Explorer guide</h2><button id="dismiss" aria-label="Close guide"><i data-icon="close"></i></button></div><div id="guideBody"></div></dialog>
+<dialog id="guide" aria-labelledby="guideTitle"><div class="line"><h2 id="guideTitle">Explorer guide</h2><button id="dismiss" aria-label="Close guide"><i data-icon="close"></i></button></div><div id="guideBody"></div></dialog>
 <noscript>Neon Depths needs JavaScript and WebGL 2 to draw fractals.</noscript>
 <!--JS-->
 </body>
