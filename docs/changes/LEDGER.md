@@ -528,3 +528,4 @@
 | EOWC-CHG-20261210-338 | Split, repeat and copy entire phrases in Keylight with collision checks and a single undo step. |
 | EOWC-CHG-20261210-339 | Audit Keylight browser timing, context recovery, touch editing and unavailable capabilities. |
 | EOWC-CHG-20261210-340 | Choreograph Split Signal, Sea Glass and Runway Lights to their synthesized tracks. |
+| EOWC-CHG-20261210-341 | Browse six illustrated Keylight presets without filling the library with unedited examples. |

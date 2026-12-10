@@ -11,3 +11,29 @@
 #save{max-width:145px;overflow:hidden;text-overflow:ellipsis}
 #body .confirm{white-space:normal;background:#5a223f}
 #body .broken{color:#ffacca;overflow-wrap:anywhere}
+dialog:has(.collection){width:min(960px,96vw);max-height:94dvh;scrollbar-width:thin}
+.collection{display:grid;grid-template-columns:minmax(265px,.85fr) minmax(0,1.3fr);gap:24px}
+.projectSide,.examples{display:grid;gap:11px;grid-template-columns:minmax(0,1fr);align-content:start}
+.projectSide p{font-size:13px}
+.examples h3{margin:0 0 3px}
+.sampleList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sampleList .sample{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;align-content:start;gap:2px;white-space:normal;text-align:left;padding:9px;border-radius:9px}
+.sample canvas{width:100%;background:linear-gradient(145deg,#211532,#100d22);border-radius:6px;margin-bottom:5px}
+.sampleName{font-size:15px}
+.sample small{font-size:11px;font-weight:500;color:#a5e3f2}
+.sampleNote{font-size:12px;font-weight:400;line-height:1.35;color:#c8c2df;margin-top:4px}
+@media(max-width:830px){
+  dialog:has(.collection){width:min(530px,95vw);padding:15px}
+  .collection{grid-template-columns:minmax(0,1fr);gap:20px}
+  .projectSide p{font-size:12px}
+  .sampleList .sample{padding:7px}
+  .sampleNote{font-size:11px}
+  .sampleName{font-size:14px}
+  .sample small{font-size:10px}
+}
+@media(max-width:380px){
+  .sampleList{grid-template-columns:minmax(0,1fr)}
+  .sampleList .sample{grid-template-columns:85px minmax(0,1fr);column-gap:9px}
+  .sample canvas{grid-column:1;grid-row:1/4;align-self:center;margin-bottom:0}
+  .sampleList .sample span,.sampleList .sample small{grid-column:2}
+}

@@ -1,3 +1,4 @@
+import {paintThumbnails,presetList} from './ui/presets.ts'
 import {arrange} from './ui/arrange.ts'
 import {formatSizes,type Framing} from './stage/camera.ts'
 import {tour} from './ui/tour.ts'
@@ -209,15 +210,15 @@ function alignAudio(){
   },audio.beat)
   modal.addEventListener('close',dispose,{once:true})
 }
-function openShow(s:Show,source:'new'|'saved'|'link'='new'){
+function openShow(s:Show,source:'new'|'saved'|'link'|'demo'='new'){
   pause();audio.original();local=null;fileName='';panel='clip';beat=0
   if(source!=='saved')library.preview()
   history=new History(s)
   modal.close()
   if(source==='new')after(s)
   else{
-    if(source==='saved'&&location.hash)window.history.replaceState(null,'',location.pathname+location.search)
-    get('save').textContent=source==='link'?'Shared preview':''
+    if(source!=='link'&&location.hash)window.history.replaceState(null,'',location.pathname+location.search)
+    get('save').textContent=source==='link'?'Shared preview':source==='demo'?'Preset preview':''
     render()
   }
   grid.scrollToBeat()
@@ -368,12 +369,15 @@ function dialog(title:string,html:string){
 }
 button('close').onclick=()=>modal.close()
 button('projects').onclick=()=>{
-  dialog('Your show',`<form id="rename"><label>Show name<input id="name" maxlength="48" required value="${escape(show().title)}"></label><button>Rename</button></form>
+  if(busy||capture){notice('Finish the current action before switching shows.');return}
+  pause()
+  dialog('Your show',`<div class="collection"><div class="projectSide"><form id="rename"><label>Show name<input id="name" maxlength="96" required value="${escape(show().title)}"></label><button>Rename</button></form>
     <div class="pair"><button id="new">${icon('plus')}Blank show</button><button id="load">${icon('folder')}Open file</button></div>
     <button id="copyShow">${icon('copy')}Save as a new copy</button>
-    ${shelf(library)}
-    <h3>Studio presets</h3>${presets.map((s,i)=>`<button class="demo" data-show="${i}">${s.title}<small>${s.track} · ${s.bpm} BPM</small></button>`).join('')}
-    <p>Shows live in this browser. Export a project to keep a separate copy. Local music lasts only until you switch shows or close the tab.</p>`)
+    ${library.list().length?shelf(library):''}
+    <p>Edits save in this browser. Export a project to keep a separate copy. Switching shows unloads your local music.</p></div>
+    <div class="examples"><h3>Studio presets</h3><div class="sampleList">${presetList()}</div></div></div>`)
+  paintThumbnails(s=>openShow(s,'demo'))
   button('copyShow').onclick=()=>openShow({...show(),title:[...show().title].slice(0,41).join('')+' copy'})
   for(const b of document.querySelectorAll<HTMLButtonElement>('[data-open]'))b.onclick=()=>{
     const s=library.open(b.dataset.open)
@@ -396,20 +400,21 @@ button('projects').onclick=()=>{
     try{
       const next=parse(JSON.stringify({...show(),title:field('name').value.trim()}))
       commit(next);modal.close()
-    }catch{field('name').setCustomValidity('Enter a name using ordinary letters or symbols.');field('name').reportValidity()}
+    }catch{field('name').setCustomValidity('Choose a name up to 48 characters, without control marks.');field('name').reportValidity()}
   }
   field('name').oninput=()=>field('name').setCustomValidity('')
-  for(const b of document.querySelectorAll<HTMLButtonElement>('[data-show]'))b.onclick=()=>openShow(presets[Number(b.dataset.show)])
   button('new').onclick=()=>openShow(empty())
   button('load').onclick=()=>{modal.close();field('projectFile').click()}
 }
 field('projectFile').onchange=async()=>{
   const t=field('projectFile'),file=t.files?.[0];t.value=''
-  if(!file)return
+  if(!file||busy||capture)return
+  busy=true
   try{
     if(file.size>512*1024)throw Error('Choose a Keylight JSON project.')
     openShow(parse(await file.text()))
   }catch(err){notice(err)}
+  finally{busy=false}
 }
 button('share').onclick=()=>{
   const url=location.origin+location.pathname+'#'+encode(show())
