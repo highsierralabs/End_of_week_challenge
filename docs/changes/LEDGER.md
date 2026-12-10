@@ -494,3 +494,4 @@
 | EOWC-CHG-20261210-304 | Compose Parallax and verify an 80-second Web Audio loop and opt-in playback for Neon Depths. |
 | EOWC-CHG-20261210-305 | Add surface-targeted camera glides, orbit, pan, pinch, reversible zoom and history for Neon Depths. |
 | EOWC-CHG-20261210-306 | Implement and cross-check four fractal fields and document mathematical sources and limits. |
+| EOWC-CHG-20261210-307 | Light the four fields, frame the bulb, render procedural skies and pick surface depth on the GPU. |

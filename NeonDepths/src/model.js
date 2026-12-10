@@ -14,7 +14,7 @@ export const palettes = [
 const knob = (label,min,max,step) => ({label,min,max,step})
 const depth = knob('Iterations',4,24,1)
 export const families = [
-  {name:'Mandelbulb',defaults:[8,12,0],controls:[knob('Power',2,14,1),depth,knob('Twist',-1.5,1.5,0.01)],view:[0.31,0.38,4.15]},
+  {name:'Mandelbulb',defaults:[8,12,0],controls:[knob('Power',2,14,1),depth,knob('Twist',-1.5,1.5,0.01)],view:[0.77,0.85,3.94]},
   {name:'Mandelbox',defaults:[2,14,0.5],controls:[knob('Scale',1.65,2.65,0.01),depth,knob('Min radius',0.25,0.85,0.01)],view:[0.54,0.38,4.5]},
   {name:'Julia set',defaults:[-0.2,16,0.7],controls:[knob('Real part',-0.9,0.3,0.01),depth,knob('Imaginary',0.12,0.88,0.01)],view:[0.45,0.32,4.05]},
   {name:'Menger sponge',defaults:[4,0,0],controls:[knob('Levels',1,7,1),knob('Twist',-0.55,0.55,0.01),knob('Bevel',0,0.04,0.001)],view:[0.62,0.45,4.8]}
