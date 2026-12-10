@@ -4,7 +4,7 @@ Read architecture.md and the plan for your area before editing. This is a static
 
 ## Verified tools
 
-From the repository root, `node --version` returned v24.14.1, `npm --version` returned 11.11.0, `git --version` returned 2.56.0.windows.2 and `ffmpeg -version` reported 9.0.2. Add project commands here as they are exercised.
+From the repository root, `node --version` returned v24.14.1, `npm --version` returned 11.11.0, `git --version` returned 2.56.0.windows.2 and `ffmpeg -version` reported 9.0.2. In Keylight, `npm ci --offline --no-fund --no-audit` succeeded with a warm cache. `npm ls --depth=0` showed three 0.187.0, Orbitron 5.3.0, TypeScript 6.0.3, ESLint 10.16.0, typescript-eslint 8.74.0, Playwright 1.64.1, axe-core 4.14.1 and esbuild 0.28.2. `npm run check` runs strict type checking, lint and Node tests. Import local modules with .ts extensions and use erasable TS syntax. Each agent runs only its own tests until integration.
 
 ## Plans
 

@@ -508,3 +508,4 @@
 | EOWC-DOC-20261210-318 | Document Neon Depths and add the production captures, font notice and gallery entry. |
 | EOWC-REL-20261210-319 | Record the release cost and ship Neon Depths 1.0.0. |
 | EOWC-DOC-20261210-320 | Design Keylight and divide the studio work into independent plans. |
+| EOWC-CHG-20261210-321 | Pin the Keylight toolchain and define shared show, stage, audio and recording contracts. |
