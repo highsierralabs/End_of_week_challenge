@@ -511,3 +511,4 @@
 | EOWC-CHG-20261210-321 | Pin the Keylight toolchain and define shared show, stage, audio and recording contracts. |
 | EOWC-CHG-20261210-322 | Compose three Keylight shows and implement beat-grid edits with undo and redo. |
 | EOWC-CHG-20261210-323 | Validate Keylight files, compress show links and capture canvas video with sound. |
+| EOWC-CHG-20261210-324 | Render the Keylight keyboard, neon city, camera and lighting effects with a Canvas fallback. |
