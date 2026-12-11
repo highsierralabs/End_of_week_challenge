@@ -1,4 +1,5 @@
-import {PLANETS,portrait,type AtlasState,type Astronomy,type Planet} from '../contracts.ts';
+import {miniature} from '../edition/miniatures.ts';
+import {PLANETS,type AtlasState,type Astronomy,type Planet} from '../contracts.ts';
 import {calendarBand,calendarAngle} from '../tabletop/calendar.ts';
 import {zodiac} from './zodiac.ts';
 import {point,ringPath,minGap} from './geometry.ts';
@@ -20,14 +21,14 @@ function engravedRing(){
 function orbitTracks(rs:number[]){let out='';rs.forEach((r,i)=>{out+=circ(r+2.7,'none',inks[i],.6)+circ(r+1,'none','#fff4d5',1.3)+circ(r,'none','#776d56',.9)+circ(r-2.5,'none',inks[i],.4);
  for(let j=0;j<72;j++)if(j%6)out+=radial(j*5,r-1.5,r+1.5,'stroke="#8d8065" stroke-width=".48"');});return out}
 export function mountWheel(svg:SVGSVGElement,astro:Astronomy,onPick:(p:Planet)=>void){
- svg.innerHTML=engravedRing()+`<g id="oa-tracks"></g><g id="oa-collars"></g><g id="oa-arms"></g><g id="oa-globes"></g><g id="oa-labels"></g><image href="${portrait('Sun')}" x="284" y="284" width="72" height="72" class="oa-sun" pointer-events="none"/><g class="dial-handle" aria-hidden="true" pointer-events="none"><path d="M315 1h10v9l-5 8-5-8z" fill="url(#oa-gilt)" stroke="#695337" stroke-width="1.1"/><circle cx="320" cy="6" r="2.1" fill="#e4c681" stroke="#725634"/><path d="m318.5 7 3-2" stroke="#695338" stroke-width=".85"/></g>`;
+ svg.innerHTML=engravedRing()+`<g id="oa-tracks"></g><g id="oa-collars"></g><g id="oa-arms"></g><g id="oa-globes"></g><g id="oa-labels"></g><image href="${miniature('Sun')}" x="284" y="284" width="72" height="72" class="oa-sun" pointer-events="none"/><g class="dial-handle" aria-hidden="true" pointer-events="none"><path d="M315 1h10v9l-5 8-5-8z" fill="url(#oa-gilt)" stroke="#695337" stroke-width="1.1"/><circle cx="320" cy="6" r="2.1" fill="#e4c681" stroke="#725634"/><path d="m318.5 7 3-2" stroke="#695338" stroke-width=".85"/></g>`;
  const calendar=svg.querySelector('.oa-calendar-band')!,collars=svg.querySelector('#oa-collars')!;let calendarYear=NaN;
  const tracks=svg.querySelector('#oa-tracks')!,arms=svg.querySelector('#oa-arms')!,globes=svg.querySelector('#oa-globes')!,captions=svg.querySelector('#oa-labels')!;
  const objs=PLANETS.map((name,i)=>{
   let collar=document.createElementNS(ns,'g');collars.prepend(collar);
   let arm=document.createElementNS(ns,'g');arm.innerHTML=`<path fill="${inks[i]}" fill-opacity=".66" stroke="${inks[i]}" stroke-width=".7"/><path fill="none" stroke="#fcf3d6" stroke-width=".9"/>`;arms.prepend(arm);
   let g=document.createElementNS(ns,'g');g.classList.add('world');g.setAttribute('data-planet',name);g.setAttribute('role','button');g.setAttribute('tabindex','0');g.setAttribute('aria-label','Select '+name);
-  let d=sizes[i];g.innerHTML=`<title>${name} — select world</title><ellipse cx="1.1" cy="2.2" rx="${d/2+1.7}" ry="${d/2+1.7}" fill="#4c3c2552"/><circle r="${d/2+1.5}" fill="url(#oa-gilt)" stroke="#887448" stroke-width=".6"/><circle class="selection" r="${d/2+5}"/><image href="${portrait(name)}" width="${d}" height="${d}" x="${-d/2}" y="${-d/2}" class="oa-globe"/><circle class="world-hit" r="${Math.max(17,d/2+3)}" fill="transparent"/>`;globes.append(g);
+  let d=sizes[i];g.innerHTML=`<title>${name} — select world</title><ellipse cx="1.1" cy="2.2" rx="${d/2+1.7}" ry="${d/2+1.7}" fill="#4c3c2552"/><circle r="${d/2+1.5}" fill="url(#oa-gilt)" stroke="#887448" stroke-width=".6"/><circle class="selection" r="${d/2+5}"/><image href="${miniature(name)}" width="${d}" height="${d}" x="${-d/2}" y="${-d/2}" class="oa-globe"/><circle class="world-hit" r="${Math.max(17,d/2+3)}" fill="transparent"/>`;globes.append(g);
   let label=document.createElementNS(ns,'text');label.textContent=name;label.classList.add('world-label');captions.append(label);
   g.addEventListener('click',e=>{e.stopPropagation();onPick(name)});g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onPick(name)}});
   return {g,label,arm,collar}

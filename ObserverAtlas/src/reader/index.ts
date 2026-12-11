@@ -1,3 +1,4 @@
+import {waitForSheet} from '../edition/leaf.ts';
 import type {AtlasState} from '../contracts.ts';
 import {contents,tours,type Plate,type Stop} from './itineraries.ts';
 import './reader.css';
@@ -9,14 +10,14 @@ export function bindReader(c:Controls){
  const handling=reader.querySelector<HTMLElement>('.reader-copy')!,area=document.createElement('div');area.className='rd';reader.insertBefore(area,handling);
  reader.classList.add('reader-edition');handling.classList.add('rd-handling');
  area.innerHTML=`<div class="rd-tabs" aria-label="Parts of the reader’s guide"><button data-tab="contents">Contents</button><button data-tab="observations">Guided observations</button><button data-tab="handling">Using the atlas</button></div>
- <section data-panel="contents"><div class="rd-intro"><div><small>For the first-time observer</small><h3>One date, two views</h3><p>Start on 8 December 2022. Find Mars on the wheel, then look for it from Earth on the facing page.</p><span class="rd-lesson"></span></div><img src="./art/telescope.webp" alt=""></div><div class="rd-list"></div></section>
+ <section data-panel="contents"><div class="rd-intro"><div><small>For the first-time observer</small><h3>One date, two views</h3><p>Start on 8 December 2022. Find Mars on the wheel, then look for it from Earth on the facing page.</p><span class="rd-lesson"></span></div><img loading="lazy" src="./art/telescope.webp" alt=""></div><div class="rd-list"></div></section>
  <section data-panel="observations"><div class="rd-heading"><small>Observations I–III</small><h3>Experiments at the table</h3><p>Each route opens three working plates. Try the observation, then unfold the reading. You can return to your starting date at any time.</p></div><div class="rd-tours"></div></section>`;
  const lesson=get('lesson');lesson.textContent='Set the Mars observation ↗';area.querySelector('.rd-lesson')!.append(lesson);
  const list=area.querySelector('.rd-list')!;for(const [i,[key,title,desc,section]] of contents.entries()){
   if(section){const header=document.createElement('h4');header.textContent=section;list.append(header)}
   const b=document.createElement('button');b.type='button';b.dataset.plate=key;b.innerHTML='<small>'+rom[i]+'</small><span><strong>'+title+'</strong><em>'+desc+'</em></span><i aria-hidden="true">↗</i>';list.append(b);
  }
- for(const [i,t] of tours.entries()){const b=document.createElement('button');b.type='button';b.dataset.tour=String(i);b.innerHTML='<img src="./art/'+t.image+'.webp" alt=""><span><small>'+t.subject+'</small><strong>'+t.title+'</strong><em>Three observations &nbsp;↗</em></span>';area.querySelector('.rd-tours')!.append(b)}
+ for(const [i,t] of tours.entries()){const b=document.createElement('button');b.type='button';b.dataset.tour=String(i);b.innerHTML='<img loading="lazy" src="./miniatures/'+t.image+'.webp" alt=""><span><small>'+t.subject+'</small><strong>'+t.title+'</strong><em>Three observations &nbsp;↗</em></span>';area.querySelector('.rd-tours')!.append(b)}
  function tab(key:string){for(const b of area.querySelectorAll<HTMLButtonElement>('[data-tab]'))b.setAttribute('aria-pressed',String(b.dataset.tab===key));for(const p of area.querySelectorAll<HTMLElement>('[data-panel]'))p.hidden=p.dataset.panel!==key;handling.hidden=key!=='handling'}
  tab('contents');
  const ribbon=document.createElement('aside');ribbon.className='rd-bookmark';ribbon.setAttribute('aria-label','Guided observation');ribbon.hidden=true;
@@ -36,7 +37,7 @@ export function bindReader(c:Controls){
  }
  async function visit(key:Plate,stop?:Stop){
   await closePlates();if(stop?.day&&stop.planet)c.place({time:Date.parse(stop.day+'T00:00:00Z'),planet:stop.planet,view:'all'});c.unfold();
-  for(const id of locations[key])get(id)?.click();
+  for(const id of locations[key]){get(id)?.click();await waitForSheet(document.activeElement?.closest('dialog')??null)}
   if(key==='wheel'){get('instrument').focus({preventScroll:true});get('instrument').scrollIntoView({block:'nearest',behavior:'instant'})}
   if(key==='planes'||key==='proportions'||key==='cabinet'){document.querySelector<HTMLButtonElement>('[data-study="'+({planes:'inclination',proportions:'scale',cabinet:'phase'}[key])+'"]')?.click()}
   if(stop?.control)document.querySelector<HTMLButtonElement>(stop.control)?.click();

@@ -1,19 +1,16 @@
+import {setWheelDetail} from './edition/miniatures.ts';
+import {deferredLeaf} from './edition/leaf.ts';
 import {bindReturns} from './spread/returns-entry.ts';
 import {bindOffline} from './offline/index.ts';
 import {bindGlobe} from './spread/globe-entry.ts';
 import {bindAccess} from './access/index.ts';
-import {bindReader} from './reader/index.ts';
 import {bindSupplement} from './spread/supplement.ts';
 import {bindRegister} from './register/binding.ts';import './type.css';import './spread/atlas.css';import './tabletop/tabletop.css';
 import { DAY,MAX_TIME,MIN_TIME,OPENING_TIME,PLANETS,portrait,type AtlasActions,type AtlasState,type Planet } from './contracts.ts';
-import {astro} from './sky/index.ts';import {mountChart} from './chart/index.ts';import {mountCabinet} from './cabinet/index.ts';
+import {astro} from './sky/index.ts';import {mountChart} from './chart/index.ts';
 import {instrumentFiducials,paperBearing} from './tabletop/projection.ts';import {percentLit} from './cabinet/geometry.ts';
 import {mountLayout} from './spread/layout.ts';import {mountWheel} from './spread/engraving.ts';import {shortestTurn,dialTime} from './spread/geometry.ts';import {icon} from './spread/icons.ts';
-import {readObservation} from './impressions/record.ts';import {mountImpressions} from './impressions/index.ts';
-import {mountEyepiece} from './eyepiece/index.ts';
-import {mountSightline} from './sightline/index.ts';
-import {mountTransit} from './transit/index.ts';
-import {mountPaperKit} from './paperkit/index.ts';
+import {readObservation} from './impressions/record.ts';
 mountLayout();
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const el=<T extends Element=HTMLElement>(q:string)=>document.querySelector<T>(q)!;
@@ -26,18 +23,17 @@ const roman=['I','II','III','IV','V','VI','VII','VIII'];
 let zoom=1,tx=0,ty=0,tilting=false,folded=false,lastDay=-1,lastPlanet='',raf=0,lastFrame=0,lastPaint=0;
 const actions:AtlasActions={setTime(t){if(!Number.isFinite(t))return;state.time=Math.min(MAX_TIME,Math.max(MIN_TIME,t));paint()},setPlanet(p){if(!PLANETS.includes(p))return;state.planet=p;if(state.view==='inner'&&PLANETS.indexOf(p)>3)state.view='all';paint()},pause(){setPlaying(false)}};
 const cabinetDialog=$<HTMLDialogElement>('cabinet-dialog'),reader=$<HTMLDialogElement>('reader'),wideDialog=$<HTMLDialogElement>('wide-chart');
-const pressDialog=$<HTMLDialogElement>('printing-room');let press:LeafPress|undefined;type LeafPress=ReturnType<typeof mountImpressions>;
-on('openPress',()=>{openDialog(pressDialog);press??=mountImpressions($('press'),astro);press.update(state)});on('closePress',()=>pressDialog.close());
-const eyepieceDialog=$<HTMLDialogElement>('eyepiece-dialog');let eyepiece:ReturnType<typeof mountEyepiece>|undefined;
-on('openEyepiece',()=>{openDialog(eyepieceDialog);eyepiece??=mountEyepiece($('eyepiece'),astro,actions);eyepiece.update(state)});on('closeEyepiece',()=>eyepieceDialog.close());
-const sightsDialog=$<HTMLDialogElement>('sights-dialog');let sights:ReturnType<typeof mountSightline>|undefined;
-on('openSights',()=>{openDialog(sightsDialog);sights=mountSightline($('sightlines'),astro,actions);sights.update(state)});on('closeSights',()=>sightsDialog.close());
-sightsDialog.addEventListener('close',()=>{sights?.destroy();sights=undefined});
-const transitDialog=$<HTMLDialogElement>('transit-dialog');let transit:ReturnType<typeof mountTransit>|undefined;
-on('openTransit',()=>{openDialog(transitDialog);transit??=mountTransit($('transit'),astro,actions);transit.update(state)});on('closeTransit',()=>transitDialog.close());
+const leaf=(host:string,loader:Parameters<typeof deferredLeaf>[4],keep=true)=>deferredLeaf($(host),astro,actions,()=>state,loader,keep);
+const cabinet=leaf('cabinet',async()=>(await import('./cabinet/index.ts')).mountCabinet);
+function drawer(id:string,host:string,opener:string,closer:string,loader:Parameters<typeof deferredLeaf>[4],keep=true){
+ const d=$<HTMLDialogElement>(id),bench=leaf(host,loader,keep);on(opener,()=>{openDialog(d);void bench.open()});on(closer,()=>d.close());return d;
+}
+const pressDialog=drawer('printing-room','press','openPress','closePress',async()=>(await import('./impressions/index.ts')).mountImpressions);
+const eyepieceDialog=drawer('eyepiece-dialog','eyepiece','openEyepiece','closeEyepiece',async()=>(await import('./eyepiece/index.ts')).mountEyepiece);
+const sightsDialog=drawer('sights-dialog','sightlines','openSights','closeSights',async()=>(await import('./sightline/index.ts')).mountSightline,false);
+const transitDialog=drawer('transit-dialog','transit','openTransit','closeTransit',async()=>(await import('./transit/index.ts')).mountTransit);
 $('transit').addEventListener('atlas-orbital-planes',ev=>{const p=(ev as CustomEvent<{planet:Planet}>).detail?.planet;transitDialog.close();const tab=el<HTMLButtonElement>('#cabinet [data-study="inclination"]');tab.click();if(PLANETS.includes(p)){const picker=el<HTMLSelectElement>('#cabinet [aria-label="Cabinet specimen"]');picker.value=p;picker.dispatchEvent(new Event('change',{bubbles:true}))}tab.focus()});
-const kitDialog=$<HTMLDialogElement>('kit-dialog');let kit:ReturnType<typeof mountPaperKit>|undefined;
-on('openKit',()=>{openDialog(kitDialog);kit??=mountPaperKit($('kit'),astro,actions);kit.update(state)});on('closeKit',()=>kitDialog.close());
+const kitDialog=drawer('kit-dialog','kit','openKit','closeKit',async()=>(await import('./paperkit/index.ts')).mountPaperKit);
 const reliefDialog=$<HTMLDialogElement>('relief-dialog');let relief:import('./contracts.ts').Leaf|undefined,reliefGeneration=0;
 on('openRelief',async()=>{openDialog(reliefDialog);const current=++reliefGeneration;$('relief').textContent='Unbinding the instrument…';try{const module=await import('./relief/index.ts');if(!reliefDialog.open||current!==reliefGeneration)return;$('relief').replaceChildren();relief=module.mountRelief($('relief'),astro,actions);relief.update(state)}catch{if(reliefDialog.open&&current===reliefGeneration)$('relief').textContent='This relief could not load. Close the bench to continue using the paper instrument.'}});on('closeRelief',()=>reliefDialog.close());reliefDialog.addEventListener('close',()=>{reliefGeneration++;relief?.destroy();relief=undefined;$('relief').replaceChildren()});
 const scaleWalk=bindSupplement(astro,actions,()=>state,{id:'scale-dialog',host:'scale-walk',open:'openScaleWalk',close:'closeScaleWalk',parent:'#cabinet-dialog .study-instruments',label:'The scale walk',eyebrow:'Cabinet of curiosities · Instrument III',title:'The Scale Walk',glyph:'ruler',returnTo:'the cabinet',wide:true,mount:async()=>(await import('./scalewalk/index.ts')).mountScaleWalk});
@@ -46,7 +42,7 @@ const register=bindRegister(astro,actions,()=>state);
 const globe=bindGlobe(astro,actions,()=>state);
 const returns=bindReturns(astro,actions,()=>state);
 const chart=mountChart($('chart'),astro,actions);
-let cabinet:ReturnType<typeof mountCabinet>|undefined,wideChart:ReturnType<typeof mountChart>|undefined;
+let wideChart:ReturnType<typeof mountChart>|undefined;
 const svg=el<SVGSVGElement>('#wheel'),renderWheel=mountWheel(svg,astro,actions.setPlanet);
 const rim=document.createElementNS(svg.namespaceURI,'circle') as SVGCircleElement;
 rim.setAttribute('class','dial-target');rim.setAttribute('cx','320');rim.setAttribute('cy','320');rim.setAttribute('r','287');rim.setAttribute('fill','none');rim.setAttribute('stroke','transparent');rim.setAttribute('stroke-width','58');rim.style.pointerEvents='stroke';rim.style.cursor='ew-resize';rim.setAttribute('tabindex','0');rim.setAttribute('role','slider');rim.setAttribute('aria-label','Turn the date rim');rim.setAttribute('aria-valuemin',String(MIN_TIME/DAY));rim.setAttribute('aria-valuemax',String(MAX_TIME/DAY));svg.append(rim);const readFiducials=instrumentFiducials(svg);
@@ -76,10 +72,10 @@ async function moveLeaf(closing:boolean){const f=$('foldout');if(f.getAnimations
  const rest={transform:'perspective(1100px) rotateY(0deg)',filter:'brightness(1)'},shut={transform:'perspective(1100px) '+rot,filter:'brightness(.62)'};
  if(!matchMedia('(prefers-reduced-motion:reduce)').matches){const motion=f.animate(closing?[rest,shut]:[shut,rest],{duration:360,easing:'cubic-bezier(.34,.05,.28,1)'});await motion.finished.catch(()=>{});}
  if(closing)setFolded(true);$(closing?'unfold':'fold').focus({preventScroll:true});}
-function openDialog(d:HTMLDialogElement){setPlaying(false);d.showModal();if(d===cabinetDialog){cabinet??=mountCabinet($('cabinet'),astro,actions);cabinet.update(state)}if(d===wideDialog){wideChart??=mountChart($('chart-wide'),astro,actions);wideChart.update(state)}}
+function openDialog(d:HTMLDialogElement){setPlaying(false);d.showModal();if(d===cabinetDialog){void cabinet.open()}if(d===wideDialog){wideChart??=mountChart($('chart-wide'),astro,actions);wideChart.update(state)}}
 function showCabinet(){openDialog(cabinetDialog)}
 for(const d of [wideDialog,cabinetDialog,reader,pressDialog,eyepieceDialog,sightsDialog,transitDialog,kitDialog,reliefDialog]){d.addEventListener('click',e=>{if(e.target!==d)return;const p=d.getBoundingClientRect();if(e.clientX<p.left||e.clientX>p.right||e.clientY<p.top||e.clientY>p.bottom)d.close()});d.addEventListener('close',()=>{if(d===wideDialog){wideChart?.destroy();wideChart=undefined;$('chart-wide').replaceChildren()}paint()})}
-on('show-cabinet',showCabinet);on('cabinet-link',showCabinet);on('closeCabinet',()=>cabinetDialog.close());on('guide',()=>openDialog(reader));on('closeReader',()=>reader.close());on('expandChart',()=>openDialog(wideDialog));on('closeWide',()=>wideDialog.close());
+on('show-cabinet',showCabinet);on('cabinet-link',showCabinet);on('closeCabinet',()=>cabinetDialog.close());on('guide',()=>{openDialog(reader);void prepareReader()});on('closeReader',()=>reader.close());on('expandChart',()=>openDialog(wideDialog));on('closeWide',()=>wideDialog.close());
 on('show-orrery',()=>{$('instrument').focus({preventScroll:true});$('instrument').scrollIntoView({block:'nearest'})});
 on('lesson',()=>{reader.close();state.planet='Mars';setFolded(false);setDate(OPENING_TIME)});
 on('all',()=>setView(false));on('inner',()=>setView(true));on('fold',()=>void moveLeaf(true));on('unfold',()=>void moveLeaf(false));
@@ -90,7 +86,7 @@ function chooseDate(committed:boolean){const v=date.value;if(/^\d{4}-\d\d-\d\d$/
 date.addEventListener('input',()=>chooseDate(false));date.addEventListener('change',()=>chooseDate(true));
 let drag:null|{mode:'dial'|'tilt',id:number,start:number,turn:number,a:number,x:number,y:number,tx:number,ty:number}=null;
 const vp=el('.model-viewport'),plane=el('.model-plane');
-function updatePose(){register.setPose(zoom>1||tilting);plane.style.setProperty('--tx',tx+'deg');plane.style.setProperty('--ty',ty+'deg');plane.style.setProperty('--mag',String(zoom));vp.classList.toggle('tilting',tilting);$('tilt').setAttribute('aria-pressed',String(tilting));$<HTMLButtonElement>('zoomIn').disabled=zoom>=1.75;$<HTMLButtonElement>('zoomOut').disabled=zoom<=.75}
+function updatePose(){setWheelDetail(svg,zoom);register.setPose(zoom>1||tilting);plane.style.setProperty('--tx',tx+'deg');plane.style.setProperty('--ty',ty+'deg');plane.style.setProperty('--mag',String(zoom));vp.classList.toggle('tilting',tilting);$('tilt').setAttribute('aria-pressed',String(tilting));$<HTMLButtonElement>('zoomIn').disabled=zoom>=1.75;$<HTMLButtonElement>('zoomOut').disabled=zoom<=.75}
 function zoomTo(z:number){zoom=Math.min(1.75,Math.max(.75,z));updatePose()}
 on('tilt',()=>{tilting=!tilting;tx=tilting?18:0;ty=tilting?-9:0;updatePose()});on('zoomIn',()=>zoomTo(zoom+.25));on('zoomOut',()=>zoomTo(zoom-.25));on('home',()=>{tilting=false;tx=0;ty=0;zoomTo(1)});
 function dialAngle(e:PointerEvent){return paperBearing({x:e.clientX,y:e.clientY},readFiducials())??drag?.a??0}
@@ -106,5 +102,9 @@ nearPlanet.addEventListener('change',()=>actions.setPlanet(nearPlanet.value as P
 on('seeSky',()=>{if(folded)setFolded(false);$('foldout').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});});
 const phoneWidth=matchMedia('(max-width:720px)'),belt=el('.transport');function placeClock(){if(phoneWidth.matches)el('.solar').after(belt);else $('instrument').after(belt)}
 phoneWidth.addEventListener('change',placeClock);placeClock();
-bindReader({get:()=>state,place(s){setPlaying(false);state.view=s.view;state.planet=s.planet;actions.setTime(s.time)},unfold(){if(folded)setFolded(false)}});
+let readerMounted=false,readerLoading:Promise<void>|null=null;
+function prepareReader(){
+ if(readerMounted)return Promise.resolve();
+ return readerLoading??=(async()=>{reader.setAttribute('aria-busy','true');try{const {bindReader}=await import('./reader/index.ts');if(!reader.open)return;bindReader({get:()=>state,place(s){setPlaying(false);state.view=s.view;state.planet=s.planet;actions.setTime(s.time)},unfold(){if(folded)setFolded(false)}});readerMounted=true}catch{/* The printed handling instructions and Mars observation remain available. */}finally{reader.removeAttribute('aria-busy');readerLoading=null}})();
+}
 bindOffline();bindAccess();updatePose();setPlaying(false);paint();document.documentElement.dataset.ready='true';

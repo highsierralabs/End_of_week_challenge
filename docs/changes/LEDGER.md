@@ -567,3 +567,4 @@
 | EOWC-CHG-20261211-377 | Keep a versioned offline atlas in the browser or unpack its complete portable edition. |
 | EOWC-CHG-20261211-378 | Turn a hand-coloured celestial globe outside and in around the same star field. |
 | EOWC-CHG-20261211-379 | Compare successive retrograde passages on registered charts with a common angular scale. |
+| EOWC-CHG-20261211-380 | Load optional plates on demand and preserve fine engravings with size-matched first images. |
