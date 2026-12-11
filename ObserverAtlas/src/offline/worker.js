@@ -89,14 +89,16 @@ async function sweep() {
   }
   for (const n of await caches.keys()) if (validName(n) && !keep.has(n)) await caches.delete(n);
 }
-async function fetchClean(path, signal) {
+async function fetchClean(path, signal, retry = false) {
   const abort = new AbortController();
   const relay = () => abort.abort();
   if (signal?.aborted) relay();
   else signal?.addEventListener('abort', relay, { once: true });
   const timer = setTimeout(relay, timeout);
   try {
-    const r = await fetch(url(path), {
+    const address = new URL(url(path));
+    if (retry) address.searchParams.set('atlas-read', 'again');
+    const r = await fetch(address.href, {
       cache: 'no-store',
       redirect: 'error',
       credentials: 'same-origin',
@@ -117,9 +119,20 @@ async function fetchClean(path, signal) {
   }
 }
 async function verified(f, signal) {
-  const { r, bytes } = await fetchClean(f.path, signal);
+  let { r, bytes } = await fetchClean(f.path, signal);
+  // Retry one incomplete transfer before declining to replace a known-good edition.
+  if (bytes.byteLength !== f.bytes && !signal?.aborted)
+    ({ r, bytes } = await fetchClean(f.path, signal, true));
   if (bytes.byteLength !== f.bytes)
-    throw Error('A file changed during download. Try the complete edition again.');
+    throw Error(
+      'A file changed during download (' +
+        f.path +
+        ', ' +
+        bytes.byteLength +
+        ' of ' +
+        f.bytes +
+        ' bytes). Try the complete edition again.',
+    );
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
     b.toString(16).padStart(2, '0'),
   ).join('');

@@ -586,3 +586,4 @@
 | EOWC-CHG-20261211-396 | Publish measured A4 and Letter paper volvelle sets with the dated Mars star chart. |
 | EOWC-CHG-20261211-397 | Make both ready-to-print instruments available from the JavaScript-free title leaf. |
 | EOWC-CHG-20261211-398 | Verify the delivered edition and its complete saved copy after disconnecting. |
+| EOWC-FIX-20261211-399 | Recover one incomplete file transfer and reject any damaged replacement edition. |

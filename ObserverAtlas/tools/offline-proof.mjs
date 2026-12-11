@@ -24,8 +24,8 @@ for(const edition of ['A','B']){
 }
 const plans={};for(const v of ['A','B'])plans[v]=JSON.parse(await readFile(join(work,v,'offline-catalogue.json'),'utf8'));
 assert.notEqual(plans.A.version,plans.B.version);
-let live='A',disconnected=false,corrupt=false,slow=false;const attempted=[];
-const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.webp':'image/webp','.woff':'font/woff','.woff2':'font/woff2','.svg':'image/svg+xml','.zip':'application/zip','.txt':'text/plain'};
+let live='A',disconnected=false,corrupt=false,slow=false,shortMode='off',shortReplies=0,retryReads=0;const attempted=[];
+const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.webp':'image/webp','.woff':'font/woff','.woff2':'font/woff2','.svg':'image/svg+xml','.zip':'application/zip','.pdf':'application/pdf','.txt':'text/plain'};
 const server=createServer(async(req,res)=>{
   try{
     const p=new URL(req.url,'http://localhost').pathname;
@@ -36,9 +36,12 @@ const server=createServer(async(req,res)=>{
     const name=decodeURIComponent(p.slice(prefix.length))||'index.html',dir=join(work,live),file=resolve(dir,name);
     if(!file.startsWith(dir+sep))throw Error();
     let data=await readFile(file);
+    if(process.argv.includes('--trace-network')&&name.startsWith('field/'))console.log('Network field response',live,req.method,req.url,data.length,req.headers.range??'full');
+    if(name==='field/mars-a4.pdf'&&new URL(req.url,'http://localhost').searchParams.has('atlas-read'))retryReads++;
+    if(name==='field/mars-a4.pdf'&&shortMode!=='off'){data=data.subarray(0,1541);shortReplies++;if(shortMode==='once')shortMode='off'}
     if(corrupt&&name==='art/venus.webp'){data=Buffer.from(data);data[0]^=255}
     if(slow&&name.startsWith('art/'))await delay(130);
-    res.writeHead(200,{'Content-Type':types[extname(file)]??'application/octet-stream','Cache-Control':'no-store'});res.end(data);
+    res.writeHead(200,{'Content-Type':types[extname(file)]??'application/octet-stream','Cache-Control':'no-store','Content-Length':data.byteLength});res.end(data);
   }catch{res.writeHead(404);res.end('Missing')}
 });
 let context,extra,serverUp=false;
@@ -50,7 +53,7 @@ async function panel(page){
   if(!await details.evaluate(d=>d.open))await details.locator('summary').click();
   return details;
 }
-async function until(page,text){await page.locator('.off-status').filter({hasText:text}).waitFor({timeout:45000})}
+async function until(page,text){try{await page.waitForFunction(value=>{const msg=document.querySelector('.off-status')?.textContent??'';return msg.includes(value)||msg.includes('The edition could not be saved.')},text,{timeout:45000});assert.ok((await page.locator('.off-status').innerText()).includes(text))}catch(error){const state=await page.locator('.off-edition').evaluate(p=>({status:p.querySelector('.off-status')?.textContent,progress:p.querySelector('.off-progress span')?.textContent,selection:p.querySelector('.off-save')?.disabled,open:p.open}));throw new Error('Offline reader did not reach '+text+'; last state '+JSON.stringify(state),{cause:error})}}
 async function ready(page,url){await page.goto(url,{waitUntil:'domcontentloaded'});await page.locator('html[data-ready="true"]').waitFor({timeout:25000})}
 try{
   await new Promise(ok=>server.listen(0,'127.0.0.1',ok));serverUp=true;
@@ -71,7 +74,7 @@ try{
   assert.equal(await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();return r.scope}),url);
   await context.close();context=null;
   // Cold browser restart with persistent site data; disable network emulation and the origin itself.
-  disconnected=true;context=await launch();await context.setOffline(true);
+  disconnected=true;context=await launch();if(!process.argv.includes('--origin-only'))await context.setOffline(true);
   const old=context.pages()[0]??await context.newPage();await ready(old,url+'?cold=yes#observatory');
   assert.equal(await old.locator('html').getAttribute('data-proof'),'A');
   const checked=await old.evaluate(async files=>{
@@ -99,7 +102,11 @@ try{
   const verify=await context.newPage();await ready(verify,url);assert.equal(await verify.locator('html').getAttribute('data-proof'),'A');await verify.close();
   slow=true;await area.locator('.off-save').click();await area.locator('progress').waitFor();await area.locator('.off-cancel').click();await until(old,'cancelled');slow=false;
   assert.equal(await old.evaluate(async()=> (await caches.keys()).filter(n=>n.includes(':edition:')).length),1);
-  await area.locator('.off-save').click();await until(old,plans.B.version.slice(0,8));
+  // A permanently short PDF must not replace A. A single short reply can be retried and verified.
+  shortMode='always';const previousRetries=retryReads;await area.locator('.off-save').click();await until(old,'A file changed during download');
+  assert.ok(shortReplies>=2&&retryReads>previousRetries);assert.equal(await old.evaluate(async()=>(await fetch('./proof-edition.txt')).text()),'A');
+  shortMode='once';const beforeRecovery=retryReads;await area.locator('.off-save').click();await until(old,plans.B.version.slice(0,8));
+  assert.ok(retryReads>beforeRecovery);
   assert.equal(await old.evaluate(async()=>(await fetch('./proof-edition.txt')).text()),'A');
   const fresh=await context.newPage();await ready(fresh,url);assert.equal(await fresh.locator('html').getAttribute('data-proof'),'B');
   assert.equal(await fresh.evaluate(async()=>(await fetch('./proof-edition.txt')).text()),'B');
@@ -143,7 +150,7 @@ try{
     'finally:',
     ' process.terminate(); process.wait(timeout=5)',
   ].join('\n'),work],{windowsHide:true,timeout:30000});
-  console.log('PASS '+engine+' '+checked+' offline files, cold browser restart, lazy instruments, atomic failure/cancel/update, old-tab pin, eviction repair, scope, removal, fallback, ZIP and loopback launcher. '+work);
+  console.log('PASS '+engine+' '+checked+' offline files, cold browser restart, lazy instruments, short-transfer retry and rejection, atomic failure/cancel/update, old-tab pin, eviction repair, scope, removal, fallback, ZIP and loopback launcher. '+work);
 }finally{
   if(extra)await extra.close();if(context)await context.close();
   if(serverUp){server.closeAllConnections();await new Promise(ok=>server.close(ok))}
