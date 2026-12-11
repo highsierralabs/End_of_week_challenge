@@ -1,6 +1,6 @@
 # 05 · Publication
 
-Status — planned
+Status — first gate passed; release pending
 
 Owns — tools/, README.md, docs/, repository integration files allowed by the challenge contract
 
@@ -20,7 +20,7 @@ Check browser interactions, screenshots, permissions, public safety and full gat
 
 ## Progress
 
-Design recorded before implementation.
+The clean registered first version passed the full repository gate in 1,120 seconds. Chromium desktop and touch smoke tests passed at the production prefix. The cabinet passed three-engine production checks. The last four successful Pages runs took about 6–9 minutes. Allow at least 35 minutes before the account reset for release and live checks.
 
 ## Decision log
 
