@@ -11,7 +11,7 @@ The measurements below are from a 1366 × 768 CSS-pixel Chromium page with a fre
 | Images | 749,552 | 285,988 |
 | Fonts | 207,284 | 207,284 |
 
-The harness sums response bodies after the network goes idle. The gzip column applies Node’s gzip to each response. It is an estimate of compressed body size and excludes HTTP headers. These are two development snapshots, not a measured download time or a universal device benchmark. The final edition may have different byte counts. Run `node tools/loading-proof.mjs` for the current build.
+The harness sums response bodies after the network goes idle. The gzip column applies Node’s gzip to each response. It is an estimate of compressed body size and excludes HTTP headers. These are two development snapshots, not a measured download time or a universal device benchmark. On the finished field edition, the opening requested 308,440 bytes of JavaScript (121,935 bytes with local gzip level 9), 36,909 bytes of CSS (10,266 bytes with gzip), 285,988 bytes of images and 207,284 bytes of fonts. Neither field PDF was requested on the opening spread. Visitors can fetch one paper size separately or save the complete travelling edition. Run `node tools/loading-proof.mjs` to repeat the opening measurements.
 
 The wheel uses small derivatives of the same engravings at normal magnification. Zooming to 1.5× or using a device pixel ratio above 2.4 selects the original planetary plates. Corner vignettes offer responsive 320- and 627-pixel sources. Detached impressions and the three-dimensional instrument retain their original art.
 
