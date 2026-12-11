@@ -11,5 +11,5 @@ export function readObservation(hash:string):Observation|null{
  const time=Date.parse(iso);if(!Number.isFinite(time)||time<MIN_TIME||time>MAX_TIME||new Date(time).toISOString()!==iso)return null;
  return {time,planet,view:view==='inner'&&PLANETS.indexOf(planet)>3?'all':view}
 }
-export const escapeXML=(s:string)=>s.replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]!));
+export {xmlText as escapeXML} from '../press-credits/index.ts';
 export function lineWrap(text:string,width:number,lines:number){const out:string[]=[];let line='';for(const word of text.trim().replace(/\s+/g,' ').split(' ')){const w=word.length>width?word.slice(0,width-1)+'…':word;const next=line?line+' '+w:w;if(next.length>width){out.push(line);line=w}else line=next;if(out.length===lines){out[lines-1]=out[lines-1].slice(0,width-1).trimEnd()+'…';return out}}if(line)out.push(line);return out}

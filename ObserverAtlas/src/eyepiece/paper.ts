@@ -1,3 +1,4 @@
+import {xmlText,typeLicences} from '../press-credits/index.ts';
 import regularFont from '@fontsource/eb-garamond/files/eb-garamond-latin-400-normal.woff2?url';
 import titleFont from '@fontsource/im-fell-english/files/im-fell-english-latin-400-normal.woff2?url';
 import { portrait, type Astronomy } from '../contracts.ts';
@@ -21,7 +22,7 @@ export async function paperRecord(pins:readonly Pin[],astro:Astronomy):Promise<s
   if(!pins.length)throw new Error('Pin an observation first.');
   const subjects=Array.from(new Set(pins.map(p=>p.body)));
   const images=new Map(await Promise.all(subjects.map(async p=>[p,await embedded(portrait(p))] as const)));
-  const [serif,display]=await Promise.all([embedded(regularFont),embedded(titleFont)]);
+  const [serif,display,licences]=await Promise.all([embedded(regularFont),embedded(titleFont),typeLicences(['eb-garamond','im-fell-english'])]);
   const cells=pins.map((pin,i)=>{
     const ex=exposure(astro,pin.body,pin.time);
     const x=70+(i%3)*253,y=159+Math.floor(i/3)*245;
@@ -40,7 +41,7 @@ export async function paperRecord(pins:readonly Pin[],astro:Astronomy):Promise<s
   const height=pins.length>3?750:525;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="${height}" viewBox="0 0 900 ${height}" role="img" aria-labelledby="t d">
-<title id="t">The Observer’s Atlas — Dated Eyepiece</title><desc id="d">A comparative sheet of ${pins.length} modelled observations from Earth, drawn at a shared angular scale.</desc>
+<metadata>${xmlText(JSON.stringify({fontLicences:licences,edition:'The Observer’s Atlas · Dated Eyepiece'}))}</metadata><title id="t">The Observer’s Atlas — Dated Eyepiece</title><desc id="d">A comparative sheet of ${pins.length} modelled observations from Earth, drawn at a shared angular scale.</desc>
 <style>@font-face{font-family:AtlasText;src:url("${serif}") format("woff2")}@font-face{font-family:AtlasDisplay;src:url("${display}") format("woff2")}text{font-family:AtlasText,Georgia,serif;fill:#423d32}.title{font-family:AtlasDisplay,Georgia,serif}svg[viewBox="0 0 100 100"] text{fill:#eddaac}</style>
 <rect width="900" height="${height}" fill="#f4ebd3"/><rect x="19" y="19" width="862" height="${height-38}" fill="none" stroke="#9c8052" stroke-width="1.6"/><rect x="24" y="24" width="852" height="${height-48}" fill="none" stroke="#9c8052" stroke-width=".6"/>
 <text x="450" y="59" text-anchor="middle" font-size="15" letter-spacing="3.4">THE OBSERVER’S ATLAS</text>
