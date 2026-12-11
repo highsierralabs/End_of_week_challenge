@@ -102,6 +102,39 @@ try {
   const r=spawnSync('python',['-c',python,scratch],{encoding:'utf8',maxBuffer:1024*1024});
   if(r.error)throw r.error;assert.equal(r.status,0,r.stderr);
   console.log(r.stdout.trim());
+  for(const [size,name] of [['a4','a4.pdf'],['letter','letter.pdf']]){
+    const [received,original]=await Promise.all([readFile(join(scratch,name)),readFile(join(root,'public/field/mars-'+size+'.pdf'))]);
+    assert.ok(received.equals(original),'dated '+size+' field edition must match its tracked source');
+  }
+  if(process.argv.includes('--deep')){
+    const ctx=await browser.newContext({viewport:{width:1250,height:820},reducedMotion:'reduce'});
+    try{
+      const q=await ctx.newPage();await q.goto(atlas);await q.waitForSelector('html[data-ready=true]');
+      assert.equal(await q.evaluate(async()=>(await navigator.serviceWorker.getRegistrations()).length),0);
+      await q.locator('#openPress').click();
+      const panel=q.locator('.off-edition');await panel.locator('summary').click();await panel.locator('.off-status').filter({hasText:'Ready to save'}).waitFor();
+      await panel.locator('.off-save').click();
+      await panel.locator('.off-status').filter({hasText:/Saved /}).waitFor({timeout:150000});
+      const catalog=JSON.parse(await readFile(join(scratch,'catalogue.json'),'utf8'));
+      // Existing clients keep their edition. The newly saved worker controls the next navigation.
+      await ctx.setOffline(true);const navigation=await q.reload({waitUntil:'domcontentloaded'});assert.ok(navigation.fromServiceWorker());await q.waitForSelector('html[data-ready=true]');
+      await q.locator('#date').fill('2024-02-29');await q.locator('#date').dispatchEvent('change');await q.locator('#openRegister').click();
+      await q.locator('.rg-field').waitFor();assert.equal(await q.locator('#date').inputValue(),'2024-02-29');
+      const result=await q.evaluate(async(catalog)=>{
+        let total=0,items=0;
+        for(const row of catalog.files){
+          if(row.path.startsWith('/')||row.path.split('/').some(p=>p==='..'||p===''))throw Error('Path outside edition');
+          const res=await fetch('./'+row.path,{cache:'reload'});if(!res.ok)throw Error('Missing '+row.path);
+          const bytes=await res.arrayBuffer();const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
+          if(bytes.byteLength!==row.bytes||hash!==row.hash)throw Error('Damaged cached file '+row.path);
+          items++;total+=bytes.byteLength;
+        }
+        if(total!==catalog.bytes)throw Error('Catalogue size mismatch');
+        return {total,items};
+      },catalog);
+      console.log('Saved, disconnected and reopened: '+result.items+' content files; '+result.total+' bytes independently hashed after reload.');
+    }finally{await ctx.close()}
+  }
   console.log('Publication PASS · gallery motion and still, live Mars bearing, constellation register, no-script plate, credits, both ZIP downloads and both four-sheet PDFs.');
 }finally{
   await browser?.close();if(server?.listening){server.closeAllConnections();await new Promise(ok=>server.close(ok))}
