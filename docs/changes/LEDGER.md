@@ -577,3 +577,4 @@
 | EOWC-CHG-20261211-387 | Photograph the finished orrery, Earth sight, lifted binding and selected paper plates. |
 | EOWC-FIX-20261211-388 | Complete the reader paths and keep keyboard focus and shared dates across all plates. |
 | EOWC-CHG-20261211-389 | Verify 14190 independent planetary vectors on a 97-day cadence from 1800 through 2050. |
+| EOWC-CHG-20261211-390 | Format authored atlas source and document production field checks. |

@@ -20,5 +20,16 @@ Each plans/ file names an owner by path, prerequisites, acceptance checks, progr
 
 - Observed — the root gate iterates the manifest, so an unregistered folder needs its own checks.
 - Observed — Pages installs with npm ci under Node 24.14.1 and deploys below a path prefix.
-- Assumed — paper layers should stay responsive on a phone if expensive art and chart paths are cached. Verify before relying on it.
-- Assumed — the orbit radii can be compressed without obscuring the message if we state how to read the two views. Never compute a sky angle from a drawing.
+- Observed — private 320, 360 and 390 CSS-pixel layouts were exercised with emulated touch in desktop browser engines. Physical handset performance is unmeasured.
+- Observed — a straightedge on the ordinary wheel cannot reproduce a geocentric sight. The optional sighting rule uses one projected AU scale, and the star leaf also includes light travel time and aberration.
+- Observed — WebKit can give a valid ISO date input with a non-finite numeric value. Read the validated ISO string as UTC. A range input and a date input have different behavior.
+- Observed — closing a nested dialog after a pointer click can leave focus on its parent in WebKit. Restore the visible opener and keep focused controls below a sticky header.
+- Observed — the persistent offline copy is scoped to the atlas. Do not install a worker automatically or delete other paths’ caches.
+
+## Working on the finished edition
+
+The pinned stack includes three.js 0.187.0 for the optional relief and axe-core 4.14.1 for browser checks. Runtime fonts and art are self-hosted. External catalogue tables remain attributed and have their own licence terms. `npm run format:check` verifies authored TypeScript, JavaScript and CSS under `src`. Keep raw fixtures and generated payloads outside broad formatting changes.
+
+Run `node tools/field-checks.mjs --help` for the reading, science, print and offline browser groups. The single-module proofs can also be run directly. Each uses a production copy and a loopback port. Some publish captures in the ignored cache. The complete set requires Playwright browser binaries, standard-library Python, FFmpeg and the print utilities named in the print proofs. The project smoke itself is much smaller.
+
+`node tools/loading-proof.mjs` measures the uncompressed opening and reproducible gzip estimates. `node tools/tables-proof.mjs` compares every member of the downloadable reference archive with the tracked source bytes. `node tools/portfolio.mjs` uses a private production copy and FFmpeg to capture the gallery. Do not copy images or modules from another challenge.

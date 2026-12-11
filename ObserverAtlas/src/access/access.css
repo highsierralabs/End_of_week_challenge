@@ -1,6 +1,95 @@
-.atlas-skip{position:fixed;z-index:9999;top:0;left:0;display:flex;gap:4px;flex-wrap:wrap;max-width:100%}.atlas-skip button{position:absolute;left:-500vw;white-space:nowrap}.atlas-skip button:focus{position:relative;left:0;padding:8px 12px;color:#f9edd3;background:#213f4a;outline:3px solid #d09342}
-dialog.folio-dialog{scroll-padding-block:86px 12px}dialog.folio-dialog>header{position:sticky;top:0;z-index:5;background:#f5e9cc}dialog.folio-dialog>header .small-tool{min-width:32px;min-height:32px}
-.colophon #openAlmanac{display:inline-flex;align-items:center;gap:5px;color:#f2dcb0;border-block-end:1px solid currentColor;font:italic 16px var(--serif);margin-inline:4px;padding:3px 4px}.colophon #openAlmanac svg:first-child{display:none}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
-@media(forced-colors:active){button[aria-pressed=true],button[aria-selected=true]{border:2px solid Highlight;text-decoration:underline}dialog.folio-dialog>header{background:Canvas;border-bottom:1px solid CanvasText}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid Highlight}.world-caption #openRegister,.colophon #openAlmanac{color:LinkText}.atlas-skip button:focus{background:Canvas;color:LinkText}}
-@media(max-width:720px){dialog.folio-dialog>header{padding-block:6px}.colophon #openAlmanac{font-size:14px}}
+.atlas-skip {
+  position: fixed;
+  z-index: 9999;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.atlas-skip button {
+  position: absolute;
+  left: -500vw;
+  white-space: nowrap;
+}
+.atlas-skip button:focus {
+  position: relative;
+  left: 0;
+  padding: 8px 12px;
+  color: #f9edd3;
+  background: #213f4a;
+  outline: 3px solid #d09342;
+}
+dialog.folio-dialog {
+  scroll-padding-block: 86px 12px;
+}
+dialog.folio-dialog > header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #f5e9cc;
+}
+dialog.folio-dialog > header .small-tool {
+  min-width: 32px;
+  min-height: 32px;
+}
+.colophon #openAlmanac {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #f2dcb0;
+  border-block-end: 1px solid currentColor;
+  font: italic 16px var(--serif);
+  margin-inline: 4px;
+  padding: 3px 4px;
+}
+.colophon #openAlmanac svg:first-child {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  button[aria-pressed='true'],
+  button[aria-selected='true'] {
+    border: 2px solid Highlight;
+    text-decoration: underline;
+  }
+  dialog.folio-dialog > header {
+    background: Canvas;
+    border-bottom: 1px solid CanvasText;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 3px solid Highlight;
+  }
+  .world-caption #openRegister,
+  .colophon #openAlmanac {
+    color: LinkText;
+  }
+  .atlas-skip button:focus {
+    background: Canvas;
+    color: LinkText;
+  }
+}
+@media (max-width: 720px) {
+  dialog.folio-dialog > header {
+    padding-block: 6px;
+  }
+  .colophon #openAlmanac {
+    font-size: 14px;
+  }
+}

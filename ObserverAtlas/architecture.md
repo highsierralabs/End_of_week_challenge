@@ -27,3 +27,17 @@ The engraved spread remains the everyday working instrument. An optional relief 
 ## Delivery
 
 The foundation fixes the shared contracts and installs the pinned dependencies first. Independent plans then cover ephemerides, chart, cabinet and the main spread. Unit tests use Node with TypeScript stripping and a separate type check. Playwright serves a production copy under a prefix and exercises visitor tasks at multiple sizes. Inspect actual images as well as assertions. Test the registered build in the full gate, then improve the most useful parts in small checked units. Record sources and actual results, publish once after the release gate, and verify the live Pages deployment.
+
+## The completed edition
+
+The main loop owns the instant, selected world, orbit framing and playback rate. Astronomy Engine supplies heliocentric geometric vectors and corrected geocentric sights. Both are evaluated on fixed J2000 axes. Paper models that answer a different question label the assumptions they change. In particular the ordinary wheel compresses orbit radii. The Earth sight tracing uses one AU scale for Earth and the subject so its geometric bearing can be measured directly.
+
+The book boots into two working leaves. The date rim uses four measured fiducials to invert the tabletop perspective before interpreting pointer travel. Its reading glass reuses the live SVG and supplies a textual reading alongside the lens. The register derives IAU regions from measured sky directions. A facing celestial globe makes exterior and observer-centred handedness explicit. The three-dimensional binding is a separate scene of real paper surfaces, medallions, brass bushings and hinges. Its renderer loads on demand and is released on close.
+
+Study modules expose a mount function with a host, astronomy interface and clock actions. Mounted leaves accept state updates and release listeners, animation and resources when their lifetime ends. Opening generations prevent a late import from repainting a closed drawer. The reader guide waits for a requested plate before selecting its controls. Expensive boundary and passage searches run in workers. Other calculations can be checked directly from TypeScript in the Node test runner.
+
+The printing room separates files the visitor chooses to save from local state. Detached SVGs embed their art, type and font licences. The volvelle is laid out in millimetres. The notebook retains named records in path-scoped IndexedDB, handles conflicting writes and falls back to a session copy when storage is unavailable. Observation links carry the instant, world and orbit framing. They omit the observer and the note.
+
+Vite emits the site at a relative base, a reference ZIP from a closed list of public tables, and a portable edition. The offline worker is registered only when the reader asks to keep a browser copy. It verifies an entire staged version before changing the published pointer. A ZIP serves readers who want to move the atlas to another computer. Its optional standard-library Python server listens on loopback only. The original book has no dependency on external requests after the local assets have been obtained.
+
+The independent sampling methods, selection rules and limitations live in the references directories described in the README. The production browser checks exercise the actual interfaces under a nested deployment prefix. The gallery shows photographs of those interfaces, including a rendered WebGL model.

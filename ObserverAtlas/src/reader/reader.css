@@ -1,2 +1,251 @@
-.reader-edition{width:min(990px,96vw)!important}.rd,.rd-bookmark{font-family:var(--serif);color:var(--ink)}.rd [hidden],.reader-edition .rd-handling[hidden],.rd-bookmark[hidden]{display:none!important}.rd-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:8px 18px;border-bottom:3px double #af9872}.rd-tabs button,.rd-intro button,.rd-ribbon-actions button{background:#f0e4c8;color:var(--ink);border:1px solid #b89e75;padding:5px 11px;font:16px var(--serif)}.rd-tabs button[aria-pressed=true],.rd-ribbon-actions [data-move=forward]{background:#244d5a;color:#fff0c9;border-color:#244d5a}.rd-intro,.rd-heading{margin:16px 22px 10px}.rd-intro{display:grid;grid-template-columns:1fr minmax(100px,26%);align-items:center;padding:15px 23px;background:#ede0bc;border:3px double #b19b71}.rd-intro img{mix-blend-mode:multiply;width:100%;max-height:130px;object-fit:contain}.rd-intro h3,.rd-heading h3{font:400 clamp(28px,3vw,43px)/1.05 var(--display);margin:4px 0}.rd p{margin:5px 0 9px}.rd small,.rd-bookmark small{font:11px var(--caps);letter-spacing:.09em;text-transform:uppercase;color:#745431}.rd-list,.rd-tours{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;margin:12px 22px 22px}.rd-list h4{grid-column:1/-1;margin:15px 0 4px;font:400 23px var(--display);color:#71422b}.rd-list button,.rd-tours button{border:0;border-top:1px solid #ab987079;background:transparent;display:flex;align-items:baseline;text-align:left;gap:10px;padding:8px 3px;font-family:var(--serif);color:var(--ink)}.rd-list button:hover,.rd-tours button:hover{background:#dfcfa833}.rd-list button small{width:25px;flex:none}.rd-list strong,.rd-list em,.rd-tours strong,.rd-tours em{display:block}.rd-list strong{font:400 19px var(--display)}.rd-list em{font-size:15px;line-height:1.18;color:#5f523f}.rd-list i{margin-left:auto}.rd-tours{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.rd-tours button{align-items:center;flex-direction:column;text-align:center;border:3px double #b39c76;padding:17px 9px}.rd-tours img{width:72px;height:72px;object-fit:contain;mix-blend-mode:multiply}.rd-tours strong{font:400 24px/1.1 var(--display);margin:7px 0}.rd-tours em{color:#70432d;font-size:15px}.rd-bookmark{display:flex;align-items:center;gap:18px;justify-content:space-between;background:#f5e8c7;border:3px double #a99065;border-left:5px solid #98442e;margin:4px 12px 8px;padding:8px 14px}.desk>.rd-bookmark{max-width:1400px;margin:0 auto 8px}.rd-bookmark h3{font:400 24px/1.1 var(--display);margin:2px 0}.rd-bookmark p{font-size:16px;line-height:1.2;margin:3px 0}.rd-bookmark summary{cursor:pointer;font:italic 15px var(--serif);color:#783d29}.rd-ribbon-actions{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;min-width:145px}.rd-ribbon-actions [data-move=leave]{font-size:14px;border:0;text-decoration:underline}.rd-ribbon-text{max-width:80ch}.rd-bookmark details[open]{max-width:75ch}
-@media(max-width:700px){.rd-tabs{gap:3px;padding:8px}.rd-tabs button{font-size:14px;padding:4px 7px}.rd-intro,.rd-heading,.rd-list,.rd-tours{margin:10px}.rd-intro{padding:9px;grid-template-columns:1fr 84px}.rd-intro p,.rd-heading p{font-size:16px}.rd-list,.rd-tours{grid-template-columns:1fr}.rd-tours button{flex-direction:row;text-align:left;padding:9px}.rd-tours img{width:53px;height:53px}.rd-tours strong{font-size:21px;margin:3px 0}.rd-bookmark{margin:3px 5px 6px;padding:6px 9px;display:block}.rd-ribbon-actions{justify-content:flex-start;margin-top:5px}.rd-ribbon-actions button{font-size:14px;padding:3px 7px}.rd-bookmark h3{font-size:21px}.rd-bookmark p{font-size:15px}}
+.reader-edition {
+  width: min(990px, 96vw) !important;
+}
+.rd,
+.rd-bookmark {
+  font-family: var(--serif);
+  color: var(--ink);
+}
+.rd [hidden],
+.reader-edition .rd-handling[hidden],
+.rd-bookmark[hidden] {
+  display: none !important;
+}
+.rd-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px 18px;
+  border-bottom: 3px double #af9872;
+}
+.rd-tabs button,
+.rd-intro button,
+.rd-ribbon-actions button {
+  background: #f0e4c8;
+  color: var(--ink);
+  border: 1px solid #b89e75;
+  padding: 5px 11px;
+  font: 16px var(--serif);
+}
+.rd-tabs button[aria-pressed='true'],
+.rd-ribbon-actions [data-move='forward'] {
+  background: #244d5a;
+  color: #fff0c9;
+  border-color: #244d5a;
+}
+.rd-intro,
+.rd-heading {
+  margin: 16px 22px 10px;
+}
+.rd-intro {
+  display: grid;
+  grid-template-columns: 1fr minmax(100px, 26%);
+  align-items: center;
+  padding: 15px 23px;
+  background: #ede0bc;
+  border: 3px double #b19b71;
+}
+.rd-intro img {
+  mix-blend-mode: multiply;
+  width: 100%;
+  max-height: 130px;
+  object-fit: contain;
+}
+.rd-intro h3,
+.rd-heading h3 {
+  font: 400 clamp(28px, 3vw, 43px)/1.05 var(--display);
+  margin: 4px 0;
+}
+.rd p {
+  margin: 5px 0 9px;
+}
+.rd small,
+.rd-bookmark small {
+  font: 11px var(--caps);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #745431;
+}
+.rd-list,
+.rd-tours {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 18px;
+  margin: 12px 22px 22px;
+}
+.rd-list h4 {
+  grid-column: 1/-1;
+  margin: 15px 0 4px;
+  font: 400 23px var(--display);
+  color: #71422b;
+}
+.rd-list button,
+.rd-tours button {
+  border: 0;
+  border-top: 1px solid #ab987079;
+  background: transparent;
+  display: flex;
+  align-items: baseline;
+  text-align: left;
+  gap: 10px;
+  padding: 8px 3px;
+  font-family: var(--serif);
+  color: var(--ink);
+}
+.rd-list button:hover,
+.rd-tours button:hover {
+  background: #dfcfa833;
+}
+.rd-list button small {
+  width: 25px;
+  flex: none;
+}
+.rd-list strong,
+.rd-list em,
+.rd-tours strong,
+.rd-tours em {
+  display: block;
+}
+.rd-list strong {
+  font: 400 19px var(--display);
+}
+.rd-list em {
+  font-size: 15px;
+  line-height: 1.18;
+  color: #5f523f;
+}
+.rd-list i {
+  margin-left: auto;
+}
+.rd-tours {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.rd-tours button {
+  align-items: center;
+  flex-direction: column;
+  text-align: center;
+  border: 3px double #b39c76;
+  padding: 17px 9px;
+}
+.rd-tours img {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+.rd-tours strong {
+  font: 400 24px/1.1 var(--display);
+  margin: 7px 0;
+}
+.rd-tours em {
+  color: #70432d;
+  font-size: 15px;
+}
+.rd-bookmark {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  justify-content: space-between;
+  background: #f5e8c7;
+  border: 3px double #a99065;
+  border-left: 5px solid #98442e;
+  margin: 4px 12px 8px;
+  padding: 8px 14px;
+}
+.desk > .rd-bookmark {
+  max-width: 1400px;
+  margin: 0 auto 8px;
+}
+.rd-bookmark h3 {
+  font: 400 24px/1.1 var(--display);
+  margin: 2px 0;
+}
+.rd-bookmark p {
+  font-size: 16px;
+  line-height: 1.2;
+  margin: 3px 0;
+}
+.rd-bookmark summary {
+  cursor: pointer;
+  font: italic 15px var(--serif);
+  color: #783d29;
+}
+.rd-ribbon-actions {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  flex-wrap: wrap;
+  min-width: 145px;
+}
+.rd-ribbon-actions [data-move='leave'] {
+  font-size: 14px;
+  border: 0;
+  text-decoration: underline;
+}
+.rd-ribbon-text {
+  max-width: 80ch;
+}
+.rd-bookmark details[open] {
+  max-width: 75ch;
+}
+@media (max-width: 700px) {
+  .rd-tabs {
+    gap: 3px;
+    padding: 8px;
+  }
+  .rd-tabs button {
+    font-size: 14px;
+    padding: 4px 7px;
+  }
+  .rd-intro,
+  .rd-heading,
+  .rd-list,
+  .rd-tours {
+    margin: 10px;
+  }
+  .rd-intro {
+    padding: 9px;
+    grid-template-columns: 1fr 84px;
+  }
+  .rd-intro p,
+  .rd-heading p {
+    font-size: 16px;
+  }
+  .rd-list,
+  .rd-tours {
+    grid-template-columns: 1fr;
+  }
+  .rd-tours button {
+    flex-direction: row;
+    text-align: left;
+    padding: 9px;
+  }
+  .rd-tours img {
+    width: 53px;
+    height: 53px;
+  }
+  .rd-tours strong {
+    font-size: 21px;
+    margin: 3px 0;
+  }
+  .rd-bookmark {
+    margin: 3px 5px 6px;
+    padding: 6px 9px;
+    display: block;
+  }
+  .rd-ribbon-actions {
+    justify-content: flex-start;
+    margin-top: 5px;
+  }
+  .rd-ribbon-actions button {
+    font-size: 14px;
+    padding: 3px 7px;
+  }
+  .rd-bookmark h3 {
+    font-size: 21px;
+  }
+  .rd-bookmark p {
+    font-size: 15px;
+  }
+}

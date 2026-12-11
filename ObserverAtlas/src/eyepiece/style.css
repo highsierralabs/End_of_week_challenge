@@ -1,95 +1,490 @@
-.ey-bench{
-  container-type:inline-size;padding:15px clamp(12px,2.4vw,26px) 20px;
-  color:var(--ink);background:linear-gradient(94deg,#ece0c5,#f4ebd4 11%,#f2e7cd 84%,#eadcc0);
-  font:17px/1.25 var(--serif)
+.ey-bench {
+  container-type: inline-size;
+  padding: 15px clamp(12px, 2.4vw, 26px) 20px;
+  color: var(--ink);
+  background: linear-gradient(94deg, #ece0c5, #f4ebd4 11%, #f2e7cd 84%, #eadcc0);
+  font: 17px/1.25 var(--serif);
 }
-.ey-bench :is(button,select,input){font:inherit}
-.ey-bench label,.ey-field>span{color:#5e5139}
-.ey-top{display:flex;align-items:center;justify-content:space-between;gap:15px;padding-bottom:12px}
-.ey-top h3,.ey-divider h4{margin:0;font:normal clamp(1.45rem,3.2vw,2.05rem)/1.1 var(--display);color:#3b3a2f}
-.ey-top p{margin:4px 0 0;font-size:1rem;color:#604f38;max-width:530px}
-.ey-top>label,.ey-datecontrols label{display:flex;align-items:center;gap:7px;font:500 .74rem/1.2 var(--caps);white-space:nowrap}
-.ey-bench :is(button,select,input[type=date]){
-  color:#443e2f;border:1px solid #a38c61;border-radius:3px;
-  background:linear-gradient(165deg,#fbf1d7,#e6d7b3);box-shadow:inset 0 1px #fff9e5,0 1px 1px #66553418;
-  min-height:36px;padding:5px 11px;cursor:pointer;font:normal 1rem/1.1 var(--serif)
+.ey-bench :is(button, select, input) {
+  font: inherit;
 }
-.ey-bench :is(button:enabled,select):hover{border-color:#6e5836;background-color:#f9efd8}
-.ey-bench button:disabled{opacity:.55;cursor:default}
-.ey-bench :is(button,select,input,summary):focus-visible{outline:2px solid #a05838;outline-offset:2px}
-.ey-frame{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(190px,.85fr);border:3px double #a48c65;
-  box-shadow:0 2px 4px #48381c1c;background:#f7eed7}
-.ey-stage{display:flex;flex-direction:column;justify-content:center;min-width:0;
-  background:repeating-linear-gradient(2deg,#a08b5b09 0 1px,transparent 1px 5px),radial-gradient(ellipse at 46% 43%,#faf1d6,#e6d6ad);
-  border-right:3px double #b29e75;padding:4px 5px 9px}
-.ey-glass{line-height:0;touch-action:none}
-.ey-optic{width:100%;height:auto;max-height:326px;display:block}
-.ey-field{display:flex;align-items:center;justify-content:center;gap:9px;font:italic .91rem var(--serif)}
-.ey-segment{display:inline-flex}
-.ey-segment button{min-height:29px;min-width:32px;padding:3px 7px;border-radius:0;border-inline-end-width:0;font:normal .9rem var(--serif)}
-.ey-segment button:first-child{border-radius:3px 0 0 3px}
-.ey-segment button:last-child{border-radius:0 3px 3px 0;border-inline-end-width:1px}
-.ey-bench button[aria-pressed=true],.ey-play,.ey-bench [data-ey=check]{color:#fbefd0;border-color:#38545c;
-  background:linear-gradient(160deg,#46636a,#244651);box-shadow:inset 0 1px #749197}
-.ey-work{align-self:center;padding:12px clamp(9px,1.8vw,21px)}
-.ey-date{font:normal clamp(1.3rem,2.5vw,1.82rem)/1 var(--display);color:#7d4931}
-.ey-quantities{margin:7px 0 12px;font-size:1rem}
-.ey-quantities strong{font-weight:600}
-.ey-screw{display:block;border-top:3px double #b8a77c;padding-top:9px}
-.ey-screw>span{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:.97rem}
-.ey-screw output{font-size:1.35rem;font-variant-numeric:lining-nums tabular-nums;color:#8f5034}
-.ey-bench input[type=range]{display:block;width:100%;margin:0;accent-color:#8b6740;cursor:pointer;min-height:26px}
-.ey-act{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 0}
-.ey-act button{font-size:.95rem}
-.ey-feedback{min-height:2.5em;margin:7px 0 0;font:italic .94rem/1.22 var(--serif);color:#5d503c}
-.ey-clock{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(160px,1fr);gap:8px 16px;align-items:center;padding:12px 0;border-bottom:1px solid #bda782}
-.ey-datecontrols{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.ey-datecontrols button{font-size:.95rem;padding-inline:8px}
-.ey-datecontrols label{margin-left:5px;gap:5px;font-size:.64rem}
-.ey-datecontrols input[type=date]{font-size:.86rem;padding-inline:4px;max-width:150px}
-.ey-timeline{display:grid;grid-template-columns:1fr 1fr;min-width:0}
-.ey-timeline input{grid-column:1/3}
-.ey-timeline span{font:italic .82rem var(--serif);color:#63533a}
-.ey-timeline span:last-child{text-align:right}
-.ey-modes{grid-column:1/-1;display:flex;gap:14px}
-.ey-modes button{padding:1px 0;min-height:24px;color:var(--blue);background:none;border:0;border-radius:0;border-bottom:1px dotted #8e947e;box-shadow:none;font-size:.95rem}
-.ey-divider{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0 3px}
-.ey-divider h4{font-size:1.48rem}
-.ey-divider button{font-size:.9rem;min-height:33px}
-.ey-sliphelp,.ey-status{margin:3px 0;font:italic .94rem var(--serif);color:#5e513b}
-.ey-slips{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:10px;margin-top:8px;align-items:start}
-.ey-slip{position:relative;width:100%;max-width:164px;padding:4px 5px 0;border:1px solid #b5a17a;
-  background:linear-gradient(#f8efd8,#eee0bd);box-shadow:1px 2px 2px #4a3d2620}
-.ey-slip::before{content:'';position:absolute;pointer-events:none;top:-3px;left:calc(50% - 3px);height:7px;width:7px;
-  border:1px solid #8e753f;border-radius:50%;background:radial-gradient(circle at 30% 25%,#f4e2a5,#b49653 65%,#786033);box-shadow:.5px 1px 1px #43382844}
-.ey-slip>button{display:block;text-align:center;width:100%;padding:4px 0 0;background:none;border:0;box-shadow:none}
-.ey-slip>button[aria-current=date]{outline:1px solid #836445;outline-offset:2px}
-.ey-slip>button svg{display:block;width:78px;height:78px;margin:0 auto 3px;border:1px solid #8e805f}
-.ey-slip b,.ey-slip span,.ey-slip small{display:block}
-.ey-slip b{font:normal 1.12rem var(--display)}
-.ey-slip span{font-size:.94rem}.ey-slip small{margin:2px 0;font-size:.79rem}
-.ey-slip>div{border-top:1px solid #bfac88;margin-top:3px;display:flex;justify-content:space-between;align-items:center}
-.ey-slip em{font:italic .81rem var(--serif);color:#64523b}
-.ey-slip>div button{font:1.2rem/1 var(--serif);border:0;box-shadow:none;background:none;min-height:27px;min-width:28px;padding:2px}
-.ey-status:empty{display:none}
-.ey-method{border-top:1px solid #bda782;margin-top:12px;padding-top:7px;font-size:.95rem}
-.ey-method summary{cursor:pointer;color:var(--blue);width:fit-content}
-.ey-method p{margin:.55em 0;color:#584c36}.ey-method a{color:var(--blue)}
-@container(max-width:620px){
-  .ey-top{align-items:flex-start}.ey-top h3{font-size:1.48rem}.ey-top>label{display:grid;gap:2px}.ey-top p{font-size:.94rem}
-  .ey-frame{grid-template-columns:minmax(0,1fr) minmax(160px,.7fr)}.ey-work{padding:9px}.ey-feedback{font-size:.86rem}
-  .ey-clock{display:flex;flex-wrap:wrap;gap:8px 14px}.ey-datecontrols{flex:1 1 300px}.ey-timeline{flex:1 1 170px}
-  .ey-slips{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:7px}
+.ey-bench label,
+.ey-field > span {
+  color: #5e5139;
 }
-@container(max-width:450px){
-  .ey-frame{display:block}.ey-stage{border-right:0;border-bottom:1px solid #ad966e}
-  .ey-optic{max-height:209px}.ey-work{display:grid;grid-template-columns:.85fr 1.15fr;gap:4px 12px}
-  .ey-date{font-size:1.26rem;align-self:end}.ey-quantities{grid-column:1;grid-row:2;margin:0;font-size:.91rem}
-  .ey-screw{grid-column:2;grid-row:1/3;border:0;padding:0;align-self:center}
-  .ey-act,.ey-feedback{grid-column:1/-1}.ey-feedback{margin:0;min-height:1.3em}
-  .ey-clock{padding:9px 0}.ey-datecontrols{justify-content:flex-start}.ey-datecontrols label{margin:0}
-  .ey-datecontrols button{font-size:.89rem;padding:4px 6px}.ey-top h3{font-size:1.35rem}
-  .ey-top{gap:6px;padding-bottom:8px}.ey-modes button{min-height:30px}.ey-slips{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .ey-slip b{font-size:1rem}.ey-divider{gap:6px}.ey-divider h4{font-size:1.2rem}
+.ey-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding-bottom: 12px;
 }
-@media(forced-colors:active){.ey-bench svg{forced-color-adjust:none}.ey-bench button[aria-pressed=true]{border:2px solid Highlight}}
+.ey-top h3,
+.ey-divider h4 {
+  margin: 0;
+  font: normal clamp(1.45rem, 3.2vw, 2.05rem)/1.1 var(--display);
+  color: #3b3a2f;
+}
+.ey-top p {
+  margin: 4px 0 0;
+  font-size: 1rem;
+  color: #604f38;
+  max-width: 530px;
+}
+.ey-top > label,
+.ey-datecontrols label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 500 0.74rem/1.2 var(--caps);
+  white-space: nowrap;
+}
+.ey-bench :is(button, select, input[type='date']) {
+  color: #443e2f;
+  border: 1px solid #a38c61;
+  border-radius: 3px;
+  background: linear-gradient(165deg, #fbf1d7, #e6d7b3);
+  box-shadow:
+    inset 0 1px #fff9e5,
+    0 1px 1px #66553418;
+  min-height: 36px;
+  padding: 5px 11px;
+  cursor: pointer;
+  font: normal 1rem/1.1 var(--serif);
+}
+.ey-bench :is(button:enabled, select):hover {
+  border-color: #6e5836;
+  background-color: #f9efd8;
+}
+.ey-bench button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.ey-bench :is(button, select, input, summary):focus-visible {
+  outline: 2px solid #a05838;
+  outline-offset: 2px;
+}
+.ey-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(190px, 0.85fr);
+  border: 3px double #a48c65;
+  box-shadow: 0 2px 4px #48381c1c;
+  background: #f7eed7;
+}
+.ey-stage {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  background:
+    repeating-linear-gradient(2deg, #a08b5b09 0 1px, transparent 1px 5px),
+    radial-gradient(ellipse at 46% 43%, #faf1d6, #e6d6ad);
+  border-right: 3px double #b29e75;
+  padding: 4px 5px 9px;
+}
+.ey-glass {
+  line-height: 0;
+  touch-action: none;
+}
+.ey-optic {
+  width: 100%;
+  height: auto;
+  max-height: 326px;
+  display: block;
+}
+.ey-field {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font: italic 0.91rem var(--serif);
+}
+.ey-segment {
+  display: inline-flex;
+}
+.ey-segment button {
+  min-height: 29px;
+  min-width: 32px;
+  padding: 3px 7px;
+  border-radius: 0;
+  border-inline-end-width: 0;
+  font: normal 0.9rem var(--serif);
+}
+.ey-segment button:first-child {
+  border-radius: 3px 0 0 3px;
+}
+.ey-segment button:last-child {
+  border-radius: 0 3px 3px 0;
+  border-inline-end-width: 1px;
+}
+.ey-bench button[aria-pressed='true'],
+.ey-play,
+.ey-bench [data-ey='check'] {
+  color: #fbefd0;
+  border-color: #38545c;
+  background: linear-gradient(160deg, #46636a, #244651);
+  box-shadow: inset 0 1px #749197;
+}
+.ey-work {
+  align-self: center;
+  padding: 12px clamp(9px, 1.8vw, 21px);
+}
+.ey-date {
+  font: normal clamp(1.3rem, 2.5vw, 1.82rem)/1 var(--display);
+  color: #7d4931;
+}
+.ey-quantities {
+  margin: 7px 0 12px;
+  font-size: 1rem;
+}
+.ey-quantities strong {
+  font-weight: 600;
+}
+.ey-screw {
+  display: block;
+  border-top: 3px double #b8a77c;
+  padding-top: 9px;
+}
+.ey-screw > span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.97rem;
+}
+.ey-screw output {
+  font-size: 1.35rem;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: #8f5034;
+}
+.ey-bench input[type='range'] {
+  display: block;
+  width: 100%;
+  margin: 0;
+  accent-color: #8b6740;
+  cursor: pointer;
+  min-height: 26px;
+}
+.ey-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 0;
+}
+.ey-act button {
+  font-size: 0.95rem;
+}
+.ey-feedback {
+  min-height: 2.5em;
+  margin: 7px 0 0;
+  font: italic 0.94rem/1.22 var(--serif);
+  color: #5d503c;
+}
+.ey-clock {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(160px, 1fr);
+  gap: 8px 16px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #bda782;
+}
+.ey-datecontrols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.ey-datecontrols button {
+  font-size: 0.95rem;
+  padding-inline: 8px;
+}
+.ey-datecontrols label {
+  margin-left: 5px;
+  gap: 5px;
+  font-size: 0.64rem;
+}
+.ey-datecontrols input[type='date'] {
+  font-size: 0.86rem;
+  padding-inline: 4px;
+  max-width: 150px;
+}
+.ey-timeline {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-width: 0;
+}
+.ey-timeline input {
+  grid-column: 1/3;
+}
+.ey-timeline span {
+  font: italic 0.82rem var(--serif);
+  color: #63533a;
+}
+.ey-timeline span:last-child {
+  text-align: right;
+}
+.ey-modes {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 14px;
+}
+.ey-modes button {
+  padding: 1px 0;
+  min-height: 24px;
+  color: var(--blue);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px dotted #8e947e;
+  box-shadow: none;
+  font-size: 0.95rem;
+}
+.ey-divider {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 3px;
+}
+.ey-divider h4 {
+  font-size: 1.48rem;
+}
+.ey-divider button {
+  font-size: 0.9rem;
+  min-height: 33px;
+}
+.ey-sliphelp,
+.ey-status {
+  margin: 3px 0;
+  font: italic 0.94rem var(--serif);
+  color: #5e513b;
+}
+.ey-slips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+  align-items: start;
+}
+.ey-slip {
+  position: relative;
+  width: 100%;
+  max-width: 164px;
+  padding: 4px 5px 0;
+  border: 1px solid #b5a17a;
+  background: linear-gradient(#f8efd8, #eee0bd);
+  box-shadow: 1px 2px 2px #4a3d2620;
+}
+.ey-slip::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  top: -3px;
+  left: calc(50% - 3px);
+  height: 7px;
+  width: 7px;
+  border: 1px solid #8e753f;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, #f4e2a5, #b49653 65%, #786033);
+  box-shadow: 0.5px 1px 1px #43382844;
+}
+.ey-slip > button {
+  display: block;
+  text-align: center;
+  width: 100%;
+  padding: 4px 0 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.ey-slip > button[aria-current='date'] {
+  outline: 1px solid #836445;
+  outline-offset: 2px;
+}
+.ey-slip > button svg {
+  display: block;
+  width: 78px;
+  height: 78px;
+  margin: 0 auto 3px;
+  border: 1px solid #8e805f;
+}
+.ey-slip b,
+.ey-slip span,
+.ey-slip small {
+  display: block;
+}
+.ey-slip b {
+  font: normal 1.12rem var(--display);
+}
+.ey-slip span {
+  font-size: 0.94rem;
+}
+.ey-slip small {
+  margin: 2px 0;
+  font-size: 0.79rem;
+}
+.ey-slip > div {
+  border-top: 1px solid #bfac88;
+  margin-top: 3px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ey-slip em {
+  font: italic 0.81rem var(--serif);
+  color: #64523b;
+}
+.ey-slip > div button {
+  font: 1.2rem/1 var(--serif);
+  border: 0;
+  box-shadow: none;
+  background: none;
+  min-height: 27px;
+  min-width: 28px;
+  padding: 2px;
+}
+.ey-status:empty {
+  display: none;
+}
+.ey-method {
+  border-top: 1px solid #bda782;
+  margin-top: 12px;
+  padding-top: 7px;
+  font-size: 0.95rem;
+}
+.ey-method summary {
+  cursor: pointer;
+  color: var(--blue);
+  width: fit-content;
+}
+.ey-method p {
+  margin: 0.55em 0;
+  color: #584c36;
+}
+.ey-method a {
+  color: var(--blue);
+}
+@container (max-width:620px) {
+  .ey-top {
+    align-items: flex-start;
+  }
+  .ey-top h3 {
+    font-size: 1.48rem;
+  }
+  .ey-top > label {
+    display: grid;
+    gap: 2px;
+  }
+  .ey-top p {
+    font-size: 0.94rem;
+  }
+  .ey-frame {
+    grid-template-columns: minmax(0, 1fr) minmax(160px, 0.7fr);
+  }
+  .ey-work {
+    padding: 9px;
+  }
+  .ey-feedback {
+    font-size: 0.86rem;
+  }
+  .ey-clock {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+  }
+  .ey-datecontrols {
+    flex: 1 1 300px;
+  }
+  .ey-timeline {
+    flex: 1 1 170px;
+  }
+  .ey-slips {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 7px;
+  }
+}
+@container (max-width:450px) {
+  .ey-frame {
+    display: block;
+  }
+  .ey-stage {
+    border-right: 0;
+    border-bottom: 1px solid #ad966e;
+  }
+  .ey-optic {
+    max-height: 209px;
+  }
+  .ey-work {
+    display: grid;
+    grid-template-columns: 0.85fr 1.15fr;
+    gap: 4px 12px;
+  }
+  .ey-date {
+    font-size: 1.26rem;
+    align-self: end;
+  }
+  .ey-quantities {
+    grid-column: 1;
+    grid-row: 2;
+    margin: 0;
+    font-size: 0.91rem;
+  }
+  .ey-screw {
+    grid-column: 2;
+    grid-row: 1/3;
+    border: 0;
+    padding: 0;
+    align-self: center;
+  }
+  .ey-act,
+  .ey-feedback {
+    grid-column: 1/-1;
+  }
+  .ey-feedback {
+    margin: 0;
+    min-height: 1.3em;
+  }
+  .ey-clock {
+    padding: 9px 0;
+  }
+  .ey-datecontrols {
+    justify-content: flex-start;
+  }
+  .ey-datecontrols label {
+    margin: 0;
+  }
+  .ey-datecontrols button {
+    font-size: 0.89rem;
+    padding: 4px 6px;
+  }
+  .ey-top h3 {
+    font-size: 1.35rem;
+  }
+  .ey-top {
+    gap: 6px;
+    padding-bottom: 8px;
+  }
+  .ey-modes button {
+    min-height: 30px;
+  }
+  .ey-slips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ey-slip b {
+    font-size: 1rem;
+  }
+  .ey-divider {
+    gap: 6px;
+  }
+  .ey-divider h4 {
+    font-size: 1.2rem;
+  }
+}
+@media (forced-colors: active) {
+  .ey-bench svg {
+    forced-color-adjust: none;
+  }
+  .ey-bench button[aria-pressed='true'] {
+    border: 2px solid Highlight;
+  }
+}
