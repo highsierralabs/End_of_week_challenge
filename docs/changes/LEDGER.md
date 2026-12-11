@@ -565,3 +565,4 @@
 | EOWC-CHG-20261211-375 | Bind illustrated contents and three guided observations into the same working atlas. |
 | EOWC-FIX-20261211-376 | Make atlas controls reachable by keyboard and retain a visible way out of long plates. |
 | EOWC-CHG-20261211-377 | Keep a versioned offline atlas in the browser or unpack its complete portable edition. |
+| EOWC-CHG-20261211-378 | Turn a hand-coloured celestial globe outside and in around the same star field. |

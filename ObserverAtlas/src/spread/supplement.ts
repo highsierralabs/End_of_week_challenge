@@ -14,6 +14,6 @@ export function bindSupplement(astro:Astronomy,actions:AtlasActions,get:()=>Read
  }catch{if(el.open&&num===rev)host.textContent='This sheet could not load. Close it to return to the atlas.'}});
  el.querySelector('header button')!.addEventListener('click',()=>el.close());
  el.addEventListener('click',e=>{if(e.target!==el)return;const b=el.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)el.close()});
- el.addEventListener('close',()=>{rev++;leaf?.destroy();leaf=undefined;host.replaceChildren()});
+ el.addEventListener('close',()=>{rev++;leaf?.destroy();leaf=undefined;host.replaceChildren();const parent=button.closest('dialog');if(button.isConnected&&(!parent||parent.open)&&button.getClientRects().length&&(!document.querySelector('dialog:modal')||parent?.matches(':modal')))button.focus({preventScroll:true})});
  return (state:Readonly<AtlasState>)=>{if(el.open)leaf?.update(state)};
 }
