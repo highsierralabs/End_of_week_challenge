@@ -55,7 +55,7 @@ try {
   const atlas=new URL('observer-atlas/',uri).href;
   browser=await chromium.launch();
   const page=await browser.newPage({viewport:{width:1300,height:900}});
-  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const errors=[],automaticPrintDownloads=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/\/field\/mars-(a4|letter)\.pdf$/.test(new URL(r.url()).pathname))automaticPrintDownloads.push(r.url())});
   assert.equal((await page.goto(gallery)).status(),200);
   const shot=page.locator('a.shot[href="observer-atlas/"] img');
   await shot.scrollIntoViewIfNeeded();
@@ -72,7 +72,7 @@ try {
   await page.locator('#date').fill('2022-12-08');await page.locator('#date').dispatchEvent('change');
   await page.waitForFunction(()=>document.querySelector('.sr-pin-note')?.textContent.includes('9.43° west'));
   await page.locator('#guide').click();await page.locator('[data-plate=register]').click();await page.locator('dialog[open] .rg-field').waitFor();
-  assert.deepEqual(errors,[]);
+  assert.deepEqual(errors,[]);assert.deepEqual(automaticPrintDownloads,[]);
   const bare=await browser.newContext({javaScriptEnabled:false,viewport:{width:360,height:760}});
   const noscript=await bare.newPage();assert.equal((await noscript.goto(atlas)).status(),200);
   assert.match(await noscript.locator('h1').innerText(),/Observer.s Atlas/);
@@ -80,7 +80,8 @@ try {
   const tables=new URL(await noscript.getByRole('link',{name:/reference tables/i}).getAttribute('href'),atlas);
   const notices=await bare.request.get(new URL(await noscript.getByRole('link',{name:/licences/i}).getAttribute('href'),atlas).href);
   assert.ok(notices.ok());assert.match(await notices.text(),/HYG/);
-  const urls=[tables.href,new URL('offline-edition.zip',atlas).href,new URL('offline-catalogue.json',atlas).href,new URL('index.html',atlas).href,...['a4','letter'].map(s=>new URL('field/mars-'+s+'.pdf',atlas).href)];
+  const fieldLinks=await Promise.all(['A4 paper','US Letter paper'].map(label=>noscript.getByRole('link',{name:label,exact:true}).getAttribute('href')));
+  const urls=[tables.href,new URL('offline-edition.zip',atlas).href,new URL('offline-catalogue.json',atlas).href,new URL('index.html',atlas).href,...fieldLinks.map(path=>new URL(path,atlas).href)];
   const destinations=['tables.zip','atlas.zip','catalogue.json','index.html','a4.pdf','letter.pdf'];
   await Promise.all(urls.map(async(u,i)=>{const r=await bare.request.get(u);assert.equal(r.status(),200);await writeFile(join(scratch,destinations[i]),await r.body())}));
   const python = [

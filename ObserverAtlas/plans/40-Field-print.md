@@ -14,4 +14,6 @@ Render the actual kit sheets in their native millimetres and draw the fourth lea
 
 ## Result
 
-Both four-page PDFs render with the checked chart and measured rulers. The gallery-to-download check independently opened the travelling ZIP and found both PDFs byte-for-byte identical to the separate downloads. [Print measurements and reproduction](../references/field-edition/README.md)
+Both four-page PDFs render with the checked chart and measured rulers. The gallery-to-download check independently opened the travelling ZIP and found both PDFs byte-for-byte identical to the separate downloads. The JavaScript-free opening links to both complete print sets. The publication check follows those links and checks that reading the ordinary digital spread never requested either PDF.
+
+[Print measurements and reproduction](../references/field-edition/README.md)
