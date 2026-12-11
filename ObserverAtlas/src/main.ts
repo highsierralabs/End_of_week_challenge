@@ -1,3 +1,4 @@
+import {bindOffline} from './offline/index.ts';
 import {bindAccess} from './access/index.ts';
 import {bindReader} from './reader/index.ts';
 import {bindSupplement} from './spread/supplement.ts';
@@ -102,4 +103,4 @@ on('seeSky',()=>{if(folded)setFolded(false);$('foldout').scrollIntoView({block:'
 const phoneWidth=matchMedia('(max-width:720px)'),belt=el('.transport');function placeClock(){if(phoneWidth.matches)el('.solar').after(belt);else $('instrument').after(belt)}
 phoneWidth.addEventListener('change',placeClock);placeClock();
 bindReader({get:()=>state,place(s){setPlaying(false);state.view=s.view;state.planet=s.planet;actions.setTime(s.time)},unfold(){if(folded)setFolded(false)}});
-bindAccess();updatePose();setPlaying(false);paint();document.documentElement.dataset.ready='true';
+bindOffline();bindAccess();updatePose();setPlaying(false);paint();document.documentElement.dataset.ready='true';

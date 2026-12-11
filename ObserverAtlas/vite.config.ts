@@ -1,2 +1,3 @@
 import { defineConfig } from 'vite';
-export default defineConfig({base:'./'});
+import {offlineEdition} from './src/offline/plugin.mjs';
+export default defineConfig({base:'./',plugins:[offlineEdition()]});
