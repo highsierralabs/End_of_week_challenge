@@ -9,6 +9,12 @@ const STOOP = 45;
 const MIN_SPEED = 14;
 const TURN_GAIN = 4;
 const MAX_ACC = 55;
+// Pursuit of a target: a sprint toward a distant one and a much harder turn, so steering feels direct.
+const SPRINT = 140;
+const PURSUIT_GAIN = 8;
+const PURSUIT_ACC = 320;
+const PURSUIT_ACC_NEAR = 25; // close to the target it turns gently: a circle of about 8 m at the least speed
+const PURSUIT_SLOW = 2.5; // wanted speed per metre left, which brings it in without a wide orbit
 const MIN_Y = 10;
 const MAX_Y = 112;
 const MAX_X = 320;
@@ -42,18 +48,18 @@ export function createFalcon(): Falcon {
   return f;
 }
 
-function steer(f: Falcon, tx: number, ty: number, tz: number, speed: number, dt: number): void {
+function steer(f: Falcon, tx: number, ty: number, tz: number, speed: number, dt: number, gain = TURN_GAIN, maxAcc = MAX_ACC, maxSpeed = STOOP): void {
   const dx = tx - f.x;
   const dy = ty - f.y;
   const dz = tz - f.z;
   const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
   if (d > 1e-3) {
-    let ax = ((dx / d) * speed - f.vx) * TURN_GAIN;
-    let ay = ((dy / d) * speed - f.vy) * TURN_GAIN;
-    let az = ((dz / d) * speed - f.vz) * TURN_GAIN;
+    let ax = ((dx / d) * speed - f.vx) * gain;
+    let ay = ((dy / d) * speed - f.vy) * gain;
+    let az = ((dz / d) * speed - f.vz) * gain;
     const a2 = ax * ax + ay * ay + az * az;
-    if (a2 > MAX_ACC * MAX_ACC) {
-      const sc = MAX_ACC / Math.sqrt(a2);
+    if (a2 > maxAcc * maxAcc) {
+      const sc = maxAcc / Math.sqrt(a2);
       ax *= sc;
       ay *= sc;
       az *= sc;
@@ -62,14 +68,29 @@ function steer(f: Falcon, tx: number, ty: number, tz: number, speed: number, dt:
     f.vy += ay * dt;
     f.vz += az * dt;
   }
-  // A falcon cannot hover: keep it moving, and never faster than a stoop.
-  const sp = Math.sqrt(f.vx * f.vx + f.vy * f.vy + f.vz * f.vz);
+  // A falcon cannot hover: keep it moving, and never faster than a stoop (a sprint in pursuit).
+  let sp = Math.sqrt(f.vx * f.vx + f.vy * f.vy + f.vz * f.vz);
+  if (maxSpeed > STOOP && sp < MIN_SPEED && f.vx * dx + f.vy * dy + f.vz * dz < 0) {
+    // In pursuit, a falcon that has flown straight past a still target and braked to the least
+    // speed is pushed sideways (level, toward the target's side) so that it turns back. Otherwise
+    // the least speed would hold it on its way out for good.
+    const h = Math.sqrt(f.vx * f.vx + f.vz * f.vz);
+    let sx = h > 1e-6 ? f.vz / h : 0;
+    let sz = h > 1e-6 ? -f.vx / h : 1;
+    if (sx * dx + sz * dz < 0) {
+      sx = -sx;
+      sz = -sz;
+    }
+    f.vx += sx * maxAcc * dt;
+    f.vz += sz * maxAcc * dt;
+    sp = Math.sqrt(f.vx * f.vx + f.vy * f.vy + f.vz * f.vz);
+  }
   if (sp < 1e-6) {
     f.vx = MIN_SPEED;
     f.vy = 0;
     f.vz = 0;
-  } else if (sp < MIN_SPEED || sp > STOOP) {
-    const sc = (sp < MIN_SPEED ? MIN_SPEED : STOOP) / sp;
+  } else if (sp < MIN_SPEED || sp > maxSpeed) {
+    const sc = (sp < MIN_SPEED ? MIN_SPEED : maxSpeed) / sp;
     f.vx *= sc;
     f.vy *= sc;
     f.vz *= sc;
@@ -103,8 +124,9 @@ export function stepFalcon(falcon: Falcon, target: Vec3 | null, flock: Flock, dt
     const dy = target.y - f.y;
     const dz = target.z - f.z;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    const speed = Math.min(CRUISE, Math.max(MIN_SPEED, d * 1.5));
-    steer(f, target.x, target.y, target.z, speed, dt);
+    const speed = Math.min(SPRINT, Math.max(MIN_SPEED, d * PURSUIT_SLOW));
+    const acc = Math.min(PURSUIT_ACC, Math.max(PURSUIT_ACC_NEAR, d * 16));
+    steer(f, target.x, target.y, target.z, speed, dt, PURSUIT_GAIN, acc, SPRINT);
     return;
   }
 

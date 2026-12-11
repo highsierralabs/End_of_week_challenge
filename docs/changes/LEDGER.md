@@ -534,3 +534,4 @@
 | EOWC-REL-20261210-344 | Release Keylight 1.0.0 with recorded build cost and the final documentation fix. |
 | EOWC-DOC-20261211-345 | Design Murmuration: architecture, working rules and three plans. |
 | EOWC-CHG-20261211-346 | Murmuration first version: seeded boid simulation, painted dusk scene, falcon, HUD and smoke test. |
+| EOWC-CHG-20261211-347 | Murmuration: falcon reaches the pointer quickly, phone flock framing, card image, clip and phone screenshot. |

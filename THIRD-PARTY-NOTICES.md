@@ -67,6 +67,8 @@ Muon Hunt ships three libraries (three.js, Preact, @preact/signals with @preact/
 
 Its physics follows published parametrizations, reproduced only as formulas and constants with their sources named in `MuonHunt/README.md` and on the game's validation page: D. Reyna, "A Simple Parameterization of the Cosmic-Ray Muon Momentum Spectra at the Surface as a Function of Zenith Angle", hep-ph/0604145; T. Hebbeker and C. Timmermans, "A Compilation of High Energy Atmospheric Muon Data at Sea Level", Astropart. Phys. 18 (2002) 107. The sites are simplified invented models; where a level echoes a published discovery (the 2017 void and the 2023 North Face Corridor in Khufu's Pyramid) the level's text says so.
 
+Murmuration ships no third-party code, fonts, images, data or sound: its sky, reeds, birds and falcon are drawn by its own shaders. Its flocking rules follow the published idea of boids (C. W. Reynolds, "Flocks, herds, and schools: a distributed behavioral model", SIGGRAPH 1987) and of a fixed number of nearest neighbours (M. Ballerini et al., PNAS 2008), as ideas, not code. Playwright, Vite, TypeScript, ESLint and vitest are development tools and are not in the published site.
+
 ## three.js 0.187.0
 
 https://threejs.org

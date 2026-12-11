@@ -213,8 +213,15 @@ export function stepFlock(flock: Flock, params: Params, falcon: Falcon, dt: numb
   const boundsX = Math.min(LIMITS.outerXMax - LIMITS.outerXMargin, Math.max(20, params.boundsX));
   const outerX = boundsX + LIMITS.outerXMargin;
   // The roost drifts on a Lissajous path, so an undisturbed flock wheels.
+  // On a narrow (phone) screen the box is tall and thin: `narrow` is 0 at the default width and
+  // grows as the box narrows. The roost then drifts further up and down, pulls from closer in
+  // and weighs height less, so the flock follows it across the width and uses the height. At
+  // the default width nothing changes.
+  const narrow = Math.min(1, Math.max(0, 1 - boundsX / DEFAULT_PARAMS.boundsX));
+  const roostFree = ROOST_FREE * Math.min(1, Math.max(0.5, boundsX / 100));
+  const roostYW = 2.5 - narrow;
   const rx = boundsX * 0.55 * Math.sin(t * 0.11 + 0.4);
-  const ry = LIMITS.centreY + 13 * Math.sin(t * 0.17 + 1.3);
+  const ry = LIMITS.centreY + 13 * (1 + narrow) * Math.sin(t * 0.17 + 1.3);
   const rz = 28 * Math.sin(t * 0.07 + 2.1);
 
   const sepW = SEP_K * params.separation;
@@ -290,11 +297,11 @@ export function stepFlock(flock: Flock, params: Params, falcon: Falcon, dt: numb
     // Roost: no pull close to it, a soft and limited pull beyond. Height counts for more than
     // width, which keeps the flock wide and shallow.
     let gx = rx - x;
-    let gy = (ry - y) * 2.5;
+    let gy = (ry - y) * roostYW;
     let gz = (rz - z) * 1.5;
     const gd = Math.sqrt(gx * gx + gy * gy + gz * gz);
-    if (gd > ROOST_FREE) {
-      let g = ROOST_K * (gd - ROOST_FREE);
+    if (gd > roostFree) {
+      let g = ROOST_K * (gd - roostFree);
       if (g > ROOST_MAX) g = ROOST_MAX;
       g /= gd;
       gx *= g;
