@@ -47,6 +47,14 @@ $ARGUMENTS
   give, or else the git repository you were started in. It has `challenges.json`,
   `docs/CHALLENGES.md` and `tools/gate.mjs` at its root. If you cannot find one, stop and say
   so; this skill only runs in a clone of that repository or a fork of it.
+- **Where the session started.** A session started inside another project runs under that
+  project's settings: its permissions can switch off a tool this skill needs (AskUserQuestion,
+  on Murmuration), its hooks fire, and its statusline can take the place of the one that
+  records usage. If the session's project folder is neither the challenge repository nor the
+  workspace folder above it, say so before the first question, name what you can see is
+  affected, and ask the operator to start the run again from one of those two. Their notes for
+  this run can tell you to carry on where you are; then record what was switched off as an
+  incident (section 4).
 
 ## 1. Budget and deadline
 
@@ -66,12 +74,22 @@ $ARGUMENTS
   operator what you see and ask what share to spend, saying that the run will use all of it.
   The share they name takes the place of "what is left of this week"; it does not take the
   place of the reset. That does not count as one of the seven questions below either.
+- The opposite check: if the reset is less than about two hours away, the release alone takes
+  a large part of what is left (the time reserve, below). Tell the operator how long there is
+  and what size of build fits in it, and ask whether to go ahead. That is not one of the seven
+  questions either.
 - Size the first version so it is finished, verified and releasable well inside the budget,
   and plan the build-out that spends the rest. Check usage at every unit boundary (if you
   have no source you can read during the run, size it conservatively and keep to the reset
   time). Hold back roughly the last tenth of the budget for the release steps in section 6.
   A smaller build that is finished, verified and live beats a larger one that is not: that
   is why the first version comes early, not a reason to stop there.
+- **Hold back time as well as budget.** The release is the full gate, the Pages run and the
+  check of the live site, one after another, and the reset does not wait for them. The local
+  notes say how long these take on this machine; with no figure there, time the gate when you
+  run it for the first version. Build-out stops when that much time, and a margin, is left
+  before the reset. Do not run the gate only to time it: it slows every builder working beside
+  it.
 - Note the start time and the usage figures before the first question. The README's build cost
   (section 6) and the closeout report start from them.
 
@@ -121,6 +139,19 @@ AskUserQuestion, before you start building: two calls, the first carrying four q
 the second three. Come with your own proposals rather than open questions. After the seventh
 answer you work without approval and without check-ins until the build is live or the budget
 is gone.
+
+**If a question cannot be asked with the tool, ask it in a message.** The tool can be switched
+off by the project the session started in (Murmuration), a call can fail, and a call can go out
+without the questions ever showing on the operator's screen (Keylight, in Codex). When the tool
+is missing, a call fails, or the operator says the questions did not appear, write the same
+questions in your reply, each with its lettered options and your recommendation, end your turn
+and wait for the typed answers. **Never answer the questions yourself**, however little time
+is left. The operator's choices are what the questions are for: a shorter build they chose
+beats a longer one they did not, and waiting for their answer is not stalling. Only their
+notes for this run can waive a question ("you choose", "no questions"); then say in the
+closeout which ones you answered for them. This holds for every question in this skill, the
+budget questions of section 1 included. Record a question tool that was missing or failed as
+an incident (section 4).
 
 **Round one (four questions).** One of them picks the build. Before you write it, look at the
 operator's work (their other projects, as their local notes, CLAUDE.md files and memory
@@ -185,8 +216,12 @@ answers opened up that you cannot settle from sensible defaults.
 
 Something that goes wrong with the run itself, not with the build, is an incident: a hook that
 misfired, a second session that started, work that had to be stopped or redone, a tool or a
-gate member that failed for no fault of your change, a process an agent left running. **Write
-it down when it happens**, from the repository root:
+gate member that failed for no fault of your change, a process an agent left running. So is
+anything that blocked the run or made you work around a rule of this skill: a tool that was
+switched off, a question that could not be asked, a usage figure that could not be read. The
+log is what the operator reads after the run to see what got in its way
+(`node tools/incident.mjs list` prints it). **Write it down when it happens**, from the
+repository root:
 
 ```
 node tools/incident.mjs add --build <slug> "<what happened, when, what it cost>"
@@ -201,9 +236,28 @@ temporary folder, and its closeout left it out.
 - Only you write the log. A subagent puts an incident in its report, and every subagent brief
   says so; you add it when the report arrives.
 - A defect in the build is not an incident: it goes to the plan that owns the code.
-- Before the release each row is told where the operator will read it (section 6) and marked:
-  `node tools/incident.mjs report <id> "<where>"`, or `fix <id> "<the change>"`, or
-  `dismiss <id> "<why>"`. **The gate fails while a row is open.**
+- **What must be written.** Do not judge whether it matters; check it against this list. Write
+  it if any of these holds:
+  - it cost more than about five minutes;
+  - work was lost, overwritten or reverted;
+  - something outside the build's folder was touched;
+  - a rule of this skill or of GOVERNANCE.md was worked around, or something this skill asks
+    for could not be done;
+  - the operator had to step in, or will have to act;
+  - a session, an agent or a process started that should not have, or was left running.
+- **What is not an incident:** a command that failed and worked on the next try, with nothing
+  changed, and a guard that stopped a mistake before anything was written. Two runs filled the
+  log, and a public README, with retries that cost from seconds to two minutes and changed
+  nothing.
+- **When in doubt, write it and dismiss it later.** A row too many costs a line; a row too few
+  is what the log is for.
+- Before the release each row is marked, and **the gate fails while a row is open**:
+  - `node tools/incident.mjs report <id> "<where>"`: you have told it where the operator will
+    read it (section 6);
+  - `fix <id> "<the change>"`: its cause was removed, and you name the change id or the file.
+    A retry or a way round is not a fix; that row is reported;
+  - `dismiss <id> "<why>"`: written in doubt, and it needs no telling. It stays in the log and
+    goes nowhere else.
 - This skill's hooks watch for the usual slips (a note about something to report, written to a
   temporary folder; a message that reports a problem with the run; a reply that promises to
   report something later) and point you here. They stop working after `/clear` or `/resume`,
@@ -221,6 +275,16 @@ temporary folder, and its closeout left it out.
   apart from installing tools.
 - Test what you build the way a visitor would meet it: in a real browser, on the production
   build, served from a subfolder. Report only what you checked.
+- **Agents working at once do not share a build output or a server.** An agent that tests,
+  measures or takes pictures makes its own copy of the production build and serves that, on a
+  port of its own. It never tests `dist/` in place, or a dev server, while another agent can
+  rebuild or edit under it. Every such brief says so. Three runs lost time to this: Endpaper
+  (a dev server reloading under the QA agent), Afterglow (half an hour measuring a stale
+  build) and Murmuration (a smoke run that failed on a build replaced under it).
+- **Every agent stops what it started.** Each brief says to stop every server, browser and
+  test runner the agent starts before it reports, and to name any it could not stop. Before
+  the release, look for leftovers yourself and stop only the processes this run started: a
+  stray test runner used ten hours of CPU on Ergosphere.
 - Everything you commit will be public. No user-home paths, host names, private network
   addresses, device serials or credentials in tracked files; the gate scans for them.
 
@@ -262,9 +326,13 @@ yourself instead.
   before that task is implemented. Each plan states its id, status, the paths it owns (no path
   is owned by two plans) and the tasks it depends on, then its goal, approach, the checks that
   prove it done, progress and a decision log. Shared types and interfaces belong to a first
-  foundation task, finished before the tasks that use them start. Keep each plan up to date as
-  the work goes; each unit of build-out after the first version gets a plan too, written by a
-  planning subagent on the building model while it lasts and by you after that.
+  foundation task, finished before the tasks that use them start. That task also installs the
+  build's dependencies, and no other builder starts until the install has finished, however
+  short the run: a builder with nothing installed borrows from somewhere else (on Murmuration
+  one linked to another build's `node_modules`). No agent links to, installs from or runs
+  anything out of another challenge's folder; reading its design is fine. Keep each plan up to
+  date as the work goes; each unit of build-out after the first version gets a plan too,
+  written by a planning subagent on the building model while it lasts and by you after that.
 
 ### Use the whole allowance
 
@@ -311,9 +379,9 @@ release reserve, or the reset is near, or you have stopped early for a reason yo
 the closeout (section 5, "Use the whole allowance").
 
 When it is finished, follow "Releasing" in `docs/CHALLENGES.md`: README ending with its build
-cost (below) and telling each incident of the run in a sentence or two where it says how the
-build was made (then mark each one, section 4: `node tools/incident.mjs list --open` shows what
-is left), third-party notices,
+cost (below) and telling each incident of the run that you have not dismissed in a sentence or
+two where it says how the build was made (then mark each one, section 4:
+`node tools/incident.mjs list --open` shows what is left), third-party notices,
 manifest entry with a card image, a one-sentence `caption` saying what a visitor can do,
 the README's lead GIF as its `clip` (a 16:9 crop of it if it is another shape; see the `clip`
 row in `docs/CHALLENGES.md`), and `madeBy`, the model that made the build:
@@ -365,6 +433,7 @@ and how, what is unfinished or uncertain, the usage figures at start and finish,
 how much of it the run used (and, if it stopped early, why), any model that reached its own
 limit and when, every incident of the run from `docs/changes/INCIDENTS.md` (section 4: what
 went wrong with the run itself, what it cost, and whether it is fixed or still the operator's
-to look at), and the build cost's headline figures. If the
+to look at; for the rows you dismissed, their number and ids are enough), and the build cost's
+headline figures. If the
 operator keeps a memory note for this series, update it with the new build's name, tag and
 date.

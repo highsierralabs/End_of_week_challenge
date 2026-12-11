@@ -62,12 +62,24 @@ tree under the baseline's rules for parallel work.
     challenge's folder. A push to `main` rebuilds and redeploys every listed challenge.
 12. **Incidents.** What goes wrong with a run itself, not with the build (a hook that misfired,
     a second session that started, work that had to be stopped or redone, a tool or a gate
-    member that failed for no fault of the change, a process left running), is written in
+    member that failed for no fault of the change, a process left running, anything that
+    blocked the run), is written in
     `docs/changes/INCIDENTS.md` when it happens, with
     `node tools/incident.mjs add --build <slug> "<what happened>"`: not in a scratchpad, and not
-    as a promise for the closeout. Before the push each row is `reported` (the last column says
-    where the operator can read it: the build's README, the closeout), `fixed` (it names the
-    change) or `dismissed` (it says why). The gate fails while a row is `open`. Like the
+    as a promise for the closeout. It must be written if any of these holds: it cost more than
+    about five minutes; work was lost, overwritten or reverted; something outside the build's
+    folder was touched; a rule of the skill or of this file was worked around, or something
+    the skill asks for could not be done; the operator had to step in, or will have to act; a
+    session, an agent or a process started that should not have, or was left running. A
+    command that failed and worked on the next try, with nothing changed, is not an incident,
+    and neither is a guard that stopped a mistake before anything was written. When in doubt,
+    write it and dismiss it later: a row too many costs a line, and a row too few is what this
+    rule is for. Before the push each row is `reported` (the last column says where the
+    operator can read it: the build's README, the closeout), `fixed` (its cause was removed,
+    and the last column names the change: a retry or a way round is not a fix) or `dismissed`
+    (it needs no telling, and the last column says why). The build's README tells every row
+    of its run that is not dismissed; a dismissed row stays in the log and nowhere else. The
+    gate fails while a row is `open`. Like the
     ledger, the log is written only by the session that commits; a subagent puts an incident in
     its report. A defect in a build is not an incident: it goes to the plan that owns the code.
     Added 2026-12-06, after the Ergosphere run's only record of a misfired hook was a line in a
@@ -75,3 +87,9 @@ tree under the baseline's rules for parallel work.
     skill's session hooks watch for such notes and promises and point at the log
     (`.claude/skills/end-of-week-challenge/hooks/incident-hook.mjs`, tested by
     `node tools/incident.test.mjs`); they are a net, and the gate is the rule.
+    Amended 2026-12-11 on the operator's ruling (what must be written and what is not, what
+    `fixed` means, dismissed rows kept out of the README), after two runs logged retried
+    commands that cost from seconds to two minutes and changed nothing, told them in a public
+    README and marked them `fixed` (six of the seven rows INC-20261210-001 to
+    INC-20261210-007), while a question that never reached the operator went unrecorded.
+    Rows written before that date stay as they are.

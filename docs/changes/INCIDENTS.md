@@ -4,16 +4,21 @@ Things that went wrong with a run itself, not with the build: a hook that misfir
 session that started, work that had to be stopped or redone, a tool that failed, a process left
 running. An incident is written here **when it happens**, with `node tools/incident.mjs add`, so
 that it does not depend on anyone remembering it at the closeout. A defect in the build is not an
-incident: it goes to the plan that owns the code.
+incident: it goes to the plan that owns the code. Neither is a command that failed and worked on
+the next try with nothing changed; what must be written is listed in `docs/GOVERNANCE.md`, rule 12.
 
 Each row ends as one of:
 
 - `reported`: the operator can read about it, and the last column says where (the build's README,
   the closeout report);
-- `fixed`: its cause was removed, and the last column names the change;
-- `dismissed`: it needs no report, and the last column says why.
+- `fixed`: its cause was removed, and the last column names the change. A retry or a way round is
+  not a fix;
+- `dismissed`: written in doubt, it needs no telling, and the last column says why. It is left out
+  of the build's README.
 
-The gate fails while a row is `open` (`docs/GOVERNANCE.md`, rule 12).
+The gate fails while a row is `open` (`docs/GOVERNANCE.md`, rule 12). Rows up to INC-20261210-007
+were written before the rule said what `fixed` means and what is not an incident (amended
+2026-12-11); they stay as they are.
 
 | Id | Noted (UTC) | Build | What happened | Status | Reported where, fixed by, or why dismissed |
 |---|---|---|---|---|---|

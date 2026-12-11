@@ -115,8 +115,9 @@ tool runs in, so a fork regenerates the README once to point it at itself.
 3. The manifest entry is added, with its card image, the README's lead clip and a `caption`, and
    `node tools/build-readme.mjs` is run to put it in the root README's gallery.
 4. Every incident of the run in [changes/INCIDENTS.md](changes/INCIDENTS.md) is told in the build's README, in a
-   sentence or two under how it was built, and marked `reported` there (or `fixed`, or `dismissed` with the reason):
-   `node tools/incident.mjs list --open` shows what is left ([GOVERNANCE.md](GOVERNANCE.md), rule 12).
+   sentence or two under how it was built, and marked `reported` (or `fixed`, when its cause was removed, naming the
+   change). A row written in doubt that needs no telling is marked `dismissed` with the reason and left out of the
+   README. `node tools/incident.mjs list --open` shows what is left ([GOVERNANCE.md](GOVERNANCE.md), rule 12).
 5. The gate passes, and its tuple line goes into the body of the last commit before the push
    ([GOVERNANCE.md](GOVERNANCE.md), rule 9).
 6. The release is tagged `<slug>-vX.Y.Z` and pushed with `--follow-tags`.
