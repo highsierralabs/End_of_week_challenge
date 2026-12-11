@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Murmuration</title>
+    <meta
+      name="description"
+      content="Fly a falcon through a flock of four thousand birds at dusk. A flocking model you can steer and tune."
+    />
+    <meta name="theme-color" content="#1c1838" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23e8824a'/%3E%3Cpath d='M3 13c5-3 9-2 13 4 4-6 8-7 13-4-5 0-9 2-13 9-4-7-8-9-13-9z' fill='%231a1226'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./src/ui/style.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="A flock of birds over a reed bed at dusk, with a falcon flying through it"></canvas>
+
+    <div id="fallback" class="fallback" hidden>
+      <p>This page draws with WebGL2, which this browser does not offer. Try a current browser.</p>
+    </div>
+    <noscript>
+      <div class="fallback"><p>This page needs JavaScript to draw the flock.</p></div>
+    </noscript>
+
+    <aside id="hud" class="hud" aria-label="Controls">
+      <button id="hud-toggle" class="hud-toggle" type="button" aria-expanded="false" aria-controls="hud-panel">
+        Controls
+      </button>
+      <div id="hud-panel" class="hud-panel">
+        <h1>Murmuration</h1>
+        <p class="sub">A flocking model. You fly the falcon.</p>
+
+        <div class="field">
+          <label for="separation">Separation</label>
+          <output id="separation-value" for="separation">1.00</output>
+          <input id="separation" type="range" min="0" max="2" step="0.05" value="1" />
+        </div>
+        <div class="field">
+          <label for="alignment">Alignment</label>
+          <output id="alignment-value" for="alignment">1.00</output>
+          <input id="alignment" type="range" min="0" max="2" step="0.05" value="1" />
+        </div>
+        <div class="field">
+          <label for="cohesion">Cohesion</label>
+          <output id="cohesion-value" for="cohesion">1.00</output>
+          <input id="cohesion" type="range" min="0" max="2" step="0.05" value="1" />
+        </div>
+        <div class="field">
+          <label for="fear">Fear radius</label>
+          <output id="fear-value" for="fear">40 m</output>
+          <input id="fear" type="range" min="10" max="80" step="1" value="40" />
+        </div>
+        <div class="field">
+          <label for="birds">Birds</label>
+          <output id="birds-value" for="birds">4000</output>
+          <input id="birds" type="range" min="500" max="8000" step="100" value="4000" />
+        </div>
+
+        <div class="buttons">
+          <button id="pause" type="button">Pause</button>
+          <button id="reset" type="button">Reset flock</button>
+        </div>
+      </div>
+    </aside>
+
+    <p id="hint" class="hint">Move the pointer, or drag a finger, to fly the falcon.</p>
+
+    <script type="module" src="./src/app/main.ts"></script>
+  </body>
+</html>
