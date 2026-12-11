@@ -1,3 +1,4 @@
+import {bindLoupe} from './loupe/index.ts';
 import {bindSaturn} from './spread/saturn-entry.ts';
 import {bindNotebook} from './spread/notebook-entry.ts';
 import {setWheelDetail} from './edition/miniatures.ts';
@@ -50,11 +51,12 @@ let wideChart:ReturnType<typeof mountChart>|undefined;
 const svg=el<SVGSVGElement>('#wheel'),renderWheel=mountWheel(svg,astro,actions.setPlanet);
 const rim=document.createElementNS(svg.namespaceURI,'circle') as SVGCircleElement;
 rim.setAttribute('class','dial-target');rim.setAttribute('cx','320');rim.setAttribute('cy','320');rim.setAttribute('r','287');rim.setAttribute('fill','none');rim.setAttribute('stroke','transparent');rim.setAttribute('stroke-width','58');rim.style.pointerEvents='stroke';rim.style.cursor='ew-resize';rim.setAttribute('tabindex','0');rim.setAttribute('role','slider');rim.setAttribute('aria-label','Turn the date rim');rim.setAttribute('aria-valuemin',String(MIN_TIME/DAY));rim.setAttribute('aria-valuemax',String(MAX_TIME/DAY));svg.append(rim);const readFiducials=instrumentFiducials(svg);
+const loupe=bindLoupe(astro,actions,()=>state);
 const nearPlanet=$<HTMLSelectElement>('nearPlanet');const fact=(s:string,v:string)=>'<div><small>'+s+'</small><strong>'+v+'</strong></div>';
 function paint(){
  scaleWalk(state);almanac(state);globe(state);returns(state);notebook(state);saturn(state);
  if(reliefDialog.open){relief?.update(state);return}
- if(!wideDialog.open)renderWheel(state);if(!folded&&!wideDialog.open)chart.update(state);if(wideDialog.open)wideChart?.update(state);if(cabinetDialog.open)cabinet?.update(state);
+ if(!wideDialog.open){renderWheel(state);loupe.update(state)}if(!folded&&!wideDialog.open)chart.update(state);if(wideDialog.open)wideChart?.update(state);if(cabinetDialog.open)cabinet?.update(state);
  const i=PLANETS.indexOf(state.planet),d=new Date(state.time),day=Math.floor(state.time/DAY);
  if(lastDay!==day||lastPlanet!==state.planet){const iso=d.toISOString().slice(0,10),year=d.getUTCFullYear();date.value=iso;$('dateText').textContent=format.format(d);$('rimDate').textContent=format.format(d);$('year').textContent=String(year);range.max=String((Date.UTC(year+1,0,1)-Date.UTC(year,0,1))/DAY-1);range.value=String(Math.floor((state.time-Date.UTC(year,0,1))/DAY));range.setAttribute('aria-valuetext',format.format(d));rim.setAttribute('aria-valuenow',String(day));rim.setAttribute('aria-valuetext',format.format(d));
  }

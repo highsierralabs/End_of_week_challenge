@@ -571,3 +571,4 @@
 | EOWC-CHG-20261211-381 | Unfold the Saturn ring plane and compare distinct Earth and Sun crossings. |
 | EOWC-CHG-20261211-382 | File private observations, compare two dated sights, and print their observing record. |
 | EOWC-CHG-20261211-383 | Package attributed star tables, comparison ephemerides and their verification digests. |
+| EOWC-CHG-20261211-384 | Fit a movable reading glass to the wheel and keep its engraved scale under the lens. |
