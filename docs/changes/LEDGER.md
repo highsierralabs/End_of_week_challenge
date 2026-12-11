@@ -592,3 +592,4 @@
 | EOWC-FIX-20261211-402 | Locate the rendered star before a simulated sky-chart pick and record the gate restart. |
 | EOWC-DOC-20261211-403 | Record the full field-check outcomes and prepare the verified release candidate. |
 | EOWC-FIX-20261211-404 | Name the wide opening capture unambiguously and preserve the shared public-safety guard. |
+| EOWC-REL-20261211-405 | Release The Observer Atlas and its field and travelling editions. |

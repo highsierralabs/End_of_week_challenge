@@ -72,12 +72,12 @@ The figures below stop before the final repository gate, annotated tag, push, Pa
 | Measurement | Recorded value |
 |---|---|
 | Session start | 11 December 2026, 17:09:47 UTC |
-| Accounting cutoff | 2026-12-11T20:07:42Z |
-| Elapsed wall time | 178 minutes |
+| Accounting cutoff | 2026-12-11T20:27:37Z |
+| Elapsed wall time | 198 minutes |
 | Model and reasoning effort | GPT-6.2-Astra (`gpt-6.2-astra`), high |
-| API responses | 1,468 |
-| Output tokens | 877,758, including 235,917 reasoning tokens |
-| Input tokens | 1,601,454 uncached and 207,805,696 cached |
+| API responses | 1,480 |
+| Output tokens | 880,560, including 236,562 reasoning tokens |
+| Input tokens | 1,604,030 uncached and 210,108,160 cached |
 | Dollar cost | not metered |
 | Account weekly meter | 60% used at start, 94% at cutoff, prolite plan |
 | Weekly reset | 2026-12-12T00:24:26.000Z |
@@ -85,7 +85,7 @@ The figures below stop before the final repository gate, annotated tag, push, Pa
 
 | Work | Model | API responses | Uncached input | Cached input | Output (including reasoning) | First to last response |
 |---|---|---:|---:|---:|---:|---:|
-| Main build and release | `gpt-6.2-astra` | 621 | 622,894 | 90,253,184 | 273,898 (82,032) | 178 min |
+| Main build and release | `gpt-6.2-astra` | 633 | 625,470 | 92,555,648 | 276,700 (82,677) | 198 min |
 | Astronomy, sight lines and ephemeris checks | `gpt-6.2-astra` | 268 | 305,923 | 36,280,320 | 202,909 (48,962) | 125 min |
 | Star chart, moving book and endurance checks | `gpt-6.2-astra` | 299 | 340,997 | 42,034,560 | 203,817 (62,922) | 130 min |
 | Cabinet, almanac, notebook, offline edition and visitor review | `gpt-6.2-astra` | 280 | 331,640 | 39,237,632 | 197,134 (42,001) | 114 min |
