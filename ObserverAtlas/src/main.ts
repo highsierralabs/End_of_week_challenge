@@ -169,6 +169,8 @@ let relief: import('./contracts.ts').Leaf | undefined,
   reliefGeneration = 0;
 on('openRelief', async () => {
   openDialog(reliefDialog);
+  relief?.destroy();
+  relief = undefined;
   const current = ++reliefGeneration;
   $('relief').textContent = 'Unbinding the instrument…';
   try {
@@ -185,6 +187,7 @@ on('openRelief', async () => {
 });
 on('closeRelief', () => reliefDialog.close());
 reliefDialog.addEventListener('close', () => {
+  if (reliefDialog.open) return;
   reliefGeneration++;
   relief?.destroy();
   relief = undefined;
@@ -406,6 +409,7 @@ for (const d of [
       d.close();
   });
   d.addEventListener('close', () => {
+    if (d.open) return;
     if (d === wideDialog) {
       wideChart?.destroy();
       wideChart = undefined;

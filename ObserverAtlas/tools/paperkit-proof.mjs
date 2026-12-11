@@ -81,7 +81,7 @@ try{
   const button=name=>page.getByRole('button',{name,exact:true});
   if(integrated){
     await page.locator('#openPress').click();await page.locator('#openKit').click();
-    await page.waitForFunction(()=>!document.querySelector('#kit-dialog [data-print]').disabled);
+    await page.waitForFunction(()=>document.querySelector('#kit-dialog [data-print]')?.disabled===false);
     assert.equal(await page.locator('#kit-dialog .pk-wheel [data-kit-hand]').count(),8);
     assert.equal(await page.locator('#kit-dialog [data-degree]').innerText(),'75.7°');
     await page.getByRole('tab',{name:'II · Hands'}).click();
@@ -97,7 +97,7 @@ try{
     assert.deepEqual(errors,[]);
     console.log('PASS '+engine+' integrated Printing Room -> Paper Volvelle, changed atlas date and native modal return.');
   }else{
-  await button('Open the kit').click();await page.waitForFunction(()=>!document.querySelector('[data-print]').disabled,{},{timeout:15000});
+  await button('Open the kit').click();await page.waitForFunction(()=>document.querySelector('[data-print]')?.disabled===false,{},{timeout:15000});
   assert.equal(await page.locator('.pk-wheel [data-kit-hand]').count(),8);
   assert.equal(await page.locator('.pk-current select').inputValue(),'3');
   assert.equal(await page.locator('[data-degree]').innerText(),'75.7°');
@@ -156,7 +156,7 @@ try{
   }
   for(const [format,width,height] of [['A4',210,297],['Letter',215.9,279.4]]){
     await page.getByLabel('Volvelle paper size').selectOption(format);
-    await page.waitForFunction(()=>!document.querySelector('[data-print]').disabled);
+    await page.waitForFunction(()=>document.querySelector('[data-print]')?.disabled===false);
     await page.locator('.pk-print-frame').evaluate(frame=>{frame.contentWindow.print=()=>{frame.dataset.printCalls=String(1+Number(frame.dataset.printCalls??0))}});
     await button('Print all three sheets').click();assert.equal(await page.locator('.pk-print-frame').getAttribute('data-print-calls'),'1');
     if(engine!=='chromium')continue;
@@ -194,7 +194,7 @@ try{
   assert.ok(Math.abs(Number(await slider.inputValue())-180)<2);
   await button('Restore dated hands').click();
   if(pictures){await page.locator('dialog').evaluate(d=>d.scrollTop=0);await page.screenshot({path:join(captureDir,'phone.png')})}
-  await button('Close').click();await button('Open the kit').click();await page.waitForFunction(()=>!document.querySelector('[data-print]').disabled);
+  await button('Close').click();await button('Open the kit').click();await page.waitForFunction(()=>document.querySelector('[data-print]')?.disabled===false);
   assert.equal(await page.locator('.pk-print-frame').count(),1);assert.deepEqual(errors,[]);
   console.log('PASS '+engine+' private production kit, actual cut/hub geometry, isolated SVGs, date settings, print control, keyboard and phone tabs.');
   }

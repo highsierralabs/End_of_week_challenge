@@ -57,6 +57,9 @@ export function bindSupplement(
   };
   button.addEventListener('click', async () => {
     actions.pause();
+    // A close event can arrive after the next opening. Release the preceding mount now.
+    leaf?.destroy();
+    leaf = undefined;
     el.showModal();
     const num = ++rev;
     host.dataset.editionState = 'loading';
@@ -83,6 +86,7 @@ export function bindSupplement(
       el.close();
   });
   el.addEventListener('close', () => {
+    if (el.open) return;
     rev++;
     leaf?.destroy();
     leaf = undefined;

@@ -53,6 +53,7 @@ export function deferredLeaf(
     }
   }
   dialog.addEventListener('close', () => {
+    if (dialog.open) return;
     generation++;
     if (!keep) {
       leaf?.destroy();

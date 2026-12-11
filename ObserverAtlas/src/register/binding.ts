@@ -35,6 +35,8 @@ export function bindRegister(
   };
   link.onclick = async () => {
     actions.pause();
+    leaf?.destroy();
+    leaf = undefined;
     dlg.showModal();
     const v = ++revision;
     host.dataset.editionState = 'loading';
@@ -54,6 +56,7 @@ export function bindRegister(
   };
   dlg.querySelector('button')!.onclick = () => dlg.close();
   dlg.addEventListener('close', () => {
+    if (dlg.open) return;
     revision++;
     leaf?.destroy();
     leaf = undefined;
