@@ -581,3 +581,4 @@
 | EOWC-CHG-20261211-391 | Verify the public gallery reading path and independently open both downloadable editions. |
 | EOWC-CHG-20261211-392 | Measure repeated instrument visits, clock stability and resource release. |
 | EOWC-FIX-20261211-393 | Enlarge the clickable fold tab and check the hinge at two widths in three engines. |
+| EOWC-FIX-20261211-394 | Preserve readable cabinet engraving and system-coloured controls in high contrast. |

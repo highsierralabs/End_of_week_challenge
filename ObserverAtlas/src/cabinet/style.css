@@ -328,7 +328,10 @@
   .ca-settings button[aria-pressed='true'] {
     border: 2px solid Highlight;
   }
-  .ca-cabinet svg {
+  .ca-plate {
     forced-color-adjust: none;
+  }
+  .ca-mat {
+    fill: #f5ead0;
   }
 }
