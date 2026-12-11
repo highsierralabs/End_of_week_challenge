@@ -2,7 +2,7 @@
 
 Status — planned
 
-Owns — src/register/, public/figures/, tools/prepare-figures.mjs, tools/register-proof.mjs, tests/register/, references/register/ and this plan. Lead adds calls and links to the main spread.
+Owns — src/register/, public/figures/, tools/prepare-figures.mjs, tools/register-proof.mjs, tests/register/ and this plan. Subplan 15a owns references/register/ and the measured map implementation. Lead adds calls and links to the main spread.
 
 Depends on — 01, 02, 04, 09.
 

@@ -556,3 +556,4 @@
 | EOWC-DOC-20261211-366 | Plan a marginal world index and an illustrated register of the measured constellations. |
 | EOWC-CHG-20261211-367 | Replay two solar transits and one miss with a limb glass, contact clock and measured sky. |
 | EOWC-CHG-20261211-368 | Cut eight adjustable planet hands from three dimensioned sheets and set them to an actual date. |
+| EOWC-DOC-20261211-369 | Plan measured constellation maps and a same-scale physical walk for the proportions cabinet. |
