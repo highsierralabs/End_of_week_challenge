@@ -540,3 +540,4 @@
 | EOWC-DOC-20261211-350 | Design the paper orrery, hinged chart and three studies for the atlas. |
 | EOWC-CHG-20261211-351 | Install the atlas dependencies and define time, planet and leaf interfaces. |
 | EOWC-CHG-20261211-352 | Calculate the eight orbits and geocentric sights and check them against JPL Horizons. |
+| EOWC-CHG-20261211-353 | Engrave dated planetary tracks, catalogue stars and turning points on the observer leaf. |

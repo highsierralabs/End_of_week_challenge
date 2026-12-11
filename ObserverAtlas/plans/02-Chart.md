@@ -1,6 +1,6 @@
 # 02 · Chart
 
-Status — planned
+Status — complete
 
 Owns — src/chart/, tests/chart/
 
@@ -20,8 +20,10 @@ Check orientation, wrap, date changes, labels, small screens and a retrograde lo
 
 ## Progress
 
-Design recorded before implementation.
+The foldout uses a J2000 equatorial graticule, real catalogue stars and the atlas's constellation joins. A solid and stippled trace meet at the brass sight. The diamonds mark extrema of apparent geocentric ecliptic longitude. Visitors can pick a date on the trace or use the two station buttons. Selecting Earth offers a sight of Mars.
+
+Seven chart tests passed. They cover wrap and orientation, a fixed star field as time advances, bounds, the two stations enclosing the December 2022 Mars opposition, a direct passage across zero longitude, picking a dated segment and fitting all seven sights on both narrow and wide plates. A separate Vite production build of the chart mounted under a URL prefix in Chromium 156.0.8078.4 passed at 260, 380 and 750 pixels. The check exercised both station buttons, Earth and all seven planetary sights. The 260- and 380-pixel renders received visual inspection. The integrated atlas has a separate smoke test.
 
 ## Decision log
 
-Use the shared instrument contracts. Keep the build self-contained.
+Daily ephemeris samples describe the trail. The current marker comes directly from the ephemeris at the shared clock's instant. A centred finite difference and a bracket narrowed below five minutes locate each modelled station. Each planet has a fixed span of 64 to 224 days, framed on a fortnightly time block, so the map stays still while the reader steps time. The projection preserves local east–west angular scale at its central declination. Fixed stars use their catalogue epoch. Date markers show UTC.
