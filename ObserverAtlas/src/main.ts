@@ -36,6 +36,7 @@ on('openKit',()=>{openDialog(kitDialog);kit??=mountPaperKit($('kit'),astro,actio
 const reliefDialog=$<HTMLDialogElement>('relief-dialog');let relief:import('./contracts.ts').Leaf|undefined,reliefGeneration=0;
 on('openRelief',async()=>{openDialog(reliefDialog);const current=++reliefGeneration;$('relief').textContent='Unbinding the instrument…';try{const module=await import('./relief/index.ts');if(!reliefDialog.open||current!==reliefGeneration)return;$('relief').replaceChildren();relief=module.mountRelief($('relief'),astro,actions);relief.update(state)}catch{if(reliefDialog.open&&current===reliefGeneration)$('relief').textContent='This relief could not load. Close the bench to continue using the paper instrument.'}});on('closeRelief',()=>reliefDialog.close());reliefDialog.addEventListener('close',()=>{reliefGeneration++;relief?.destroy();relief=undefined;$('relief').replaceChildren()});
 const scaleWalk=bindSupplement(astro,actions,()=>state,{id:'scale-dialog',host:'scale-walk',open:'openScaleWalk',close:'closeScaleWalk',parent:'#cabinet-dialog .study-instruments',label:'The scale walk',eyebrow:'Cabinet of curiosities · Instrument III',title:'The Scale Walk',glyph:'ruler',returnTo:'the cabinet',wide:true,mount:async()=>(await import('./scalewalk/index.ts')).mountScaleWalk});
+const almanac=bindSupplement(astro,actions,()=>state,{id:'almanac-dialog',host:'almanac',open:'openAlmanac',close:'closeAlmanac',parent:'.colophon',label:'Consult the almanac',eyebrow:'Tables of the motions · A daily ephemeris',title:'The Planetary Almanac',glyph:'book',returnTo:'the atlas',wide:true,mount:async()=>(await import('./almanac/index.ts')).mountAlmanac});
 const register=bindRegister(astro,actions,()=>state);
 const chart=mountChart($('chart'),astro,actions);
 let cabinet:ReturnType<typeof mountCabinet>|undefined,wideChart:ReturnType<typeof mountChart>|undefined;
@@ -44,7 +45,7 @@ const rim=document.createElementNS(svg.namespaceURI,'circle') as SVGCircleElemen
 rim.setAttribute('class','dial-target');rim.setAttribute('cx','320');rim.setAttribute('cy','320');rim.setAttribute('r','287');rim.setAttribute('fill','none');rim.setAttribute('stroke','transparent');rim.setAttribute('stroke-width','58');rim.style.pointerEvents='stroke';rim.style.cursor='ew-resize';rim.setAttribute('tabindex','0');rim.setAttribute('role','slider');rim.setAttribute('aria-label','Turn the date rim');rim.setAttribute('aria-valuemin',String(MIN_TIME/DAY));rim.setAttribute('aria-valuemax',String(MAX_TIME/DAY));svg.append(rim);const readFiducials=instrumentFiducials(svg);
 const nearPlanet=$<HTMLSelectElement>('nearPlanet');const fact=(s:string,v:string)=>'<div><small>'+s+'</small><strong>'+v+'</strong></div>';
 function paint(){
- scaleWalk(state);
+ scaleWalk(state);almanac(state);
  if(reliefDialog.open){relief?.update(state);return}
  if(!wideDialog.open)renderWheel(state);if(!folded&&!wideDialog.open)chart.update(state);if(wideDialog.open)wideChart?.update(state);if(cabinetDialog.open)cabinet?.update(state);
  const i=PLANETS.indexOf(state.planet),d=new Date(state.time),day=Math.floor(state.time/DAY);
