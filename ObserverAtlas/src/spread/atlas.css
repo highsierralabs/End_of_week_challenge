@@ -642,7 +642,8 @@ button:hover {
 #fold {
   position: absolute;
   right: 24px;
-  bottom: 12px;
+  bottom: 8px;
+  min-height: 28px;
   display: flex;
   gap: 5px;
   align-items: center;
