@@ -1,6 +1,6 @@
 # 12 · Cross-engine controls
 
-Status — planned
+Status — complete
 
 Owns — input and redraw handling in src/main.ts, tools/controls-proof.mjs and this plan.
 
@@ -20,7 +20,7 @@ Fill the calendar away from and at each boundary in three engines. Play and seek
 
 ## Progress
 
-Planned from the integrated browser audit.
+Reproduced a valid ISO date with NaN valueAsNumber in WebKit. Input and commit now parse the UTC civil date consistently. The covered wheel retains its exact transform through a chart seek and catches up on close. The integrated proof passed Chromium, Firefox and WebKit at both calendar boundaries and the opening date.
 
 ## Decision log
 

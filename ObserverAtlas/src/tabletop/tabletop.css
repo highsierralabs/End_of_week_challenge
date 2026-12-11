@@ -6,6 +6,8 @@
 .mobile-observe{display:none}
 #rimDate{font:500 8px var(--caps);text-transform:uppercase;letter-spacing:.07em;color:#77684c}
 .observation{transform-origin:left center;transform-style:preserve-3d}
+body:has(#wide-chart[open]) .mast,body:has(#wide-chart[open]) .desk{visibility:hidden}
+#wide-chart::backdrop{background:#41382f;backdrop-filter:none}
 .dial-target:focus-visible{stroke:#993d28!important;stroke-width:3!important;outline:0}
 .oa-collar{filter:drop-shadow(.5px 1px .4px #67512a44)}
 @media(min-width:721px) and (max-height:850px){
