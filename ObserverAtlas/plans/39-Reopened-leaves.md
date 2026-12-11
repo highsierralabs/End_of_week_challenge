@@ -15,3 +15,5 @@ First reproduce a close followed by immediate re-entry on a private production c
 ## Result
 
 The old production copy reliably lost Saturn’s instrument when the close and next activation happened in one event-loop turn. Three animation frames later the dialog was open but empty. Delayed close handlers now leave a currently open dialog alone. A fresh mount disposes the preceding instrument before replacing its host. The print-kit browser check also waits for the lazy control to exist and become enabled before using it. Seven reopening routes passed in Chromium, Firefox and WebKit, including the globe and relief.
+
+The separate keyboard proof waits for the Printing Room to be visibly open before focussing its kit button, and waits for the named dialog and restored focus to appear. This avoids testing WebKit before it dispatches the keyboard activation. That route then passed in all three engines.
