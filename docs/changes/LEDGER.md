@@ -562,3 +562,4 @@
 | EOWC-FIX-20261211-372 | Keep font licences and catalogue provenance in detached prints and protect XML text. |
 | EOWC-CHG-20261211-373 | Lay out a dated scale walk with a winding reel, linked calipers and printable field sheet. |
 | EOWC-CHG-20261211-374 | Compare all eight daily ephemerides and inspect 13 historical JPL reference dates. |
+| EOWC-CHG-20261211-375 | Bind illustrated contents and three guided observations into the same working atlas. |

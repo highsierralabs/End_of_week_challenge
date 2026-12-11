@@ -1,3 +1,4 @@
+import {bindReader} from './reader/index.ts';
 import {bindSupplement} from './spread/supplement.ts';
 import {bindRegister} from './register/binding.ts';import './type.css';import './spread/atlas.css';import './tabletop/tabletop.css';
 import { DAY,MAX_TIME,MIN_TIME,OPENING_TIME,PLANETS,portrait,type AtlasActions,type AtlasState,type Planet } from './contracts.ts';
@@ -99,4 +100,5 @@ nearPlanet.addEventListener('change',()=>actions.setPlanet(nearPlanet.value as P
 on('seeSky',()=>{if(folded)setFolded(false);$('foldout').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});});
 const phoneWidth=matchMedia('(max-width:720px)'),belt=el('.transport');function placeClock(){if(phoneWidth.matches)el('.solar').after(belt);else $('instrument').after(belt)}
 phoneWidth.addEventListener('change',placeClock);placeClock();
+bindReader({get:()=>state,place(s){setPlaying(false);state.view=s.view;state.planet=s.planet;actions.setTime(s.time)},unfold(){if(folded)setFolded(false)}});
 updatePose();setPlaying(false);paint();document.documentElement.dataset.ready='true';
