@@ -1,0 +1,464 @@
+{
+  "browser": "156.0.8078.4",
+  "warmups": 2,
+  "measurements": 16,
+  "checkpoints": [
+    {
+      "label": "cold",
+      "jsMiB": 3.4,
+      "nodes": 2751,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2246,
+      "contexts": 0,
+      "lost": 0,
+      "live": 0,
+      "workers": 0,
+      "glDraw": 0,
+      "globePaint": 0
+    },
+    {
+      "label": "cycle 1",
+      "jsMiB": 7.11,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 1,
+      "lost": 1,
+      "live": 0,
+      "workers": 2,
+      "glDraw": 4534,
+      "globePaint": 5
+    },
+    {
+      "label": "cycle 2",
+      "jsMiB": 7.54,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 2,
+      "lost": 2,
+      "live": 0,
+      "workers": 4,
+      "glDraw": 9068,
+      "globePaint": 11
+    },
+    {
+      "label": "cycle 3",
+      "jsMiB": 7.75,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 3,
+      "lost": 3,
+      "live": 0,
+      "workers": 6,
+      "glDraw": 13602,
+      "globePaint": 15
+    },
+    {
+      "label": "cycle 4",
+      "jsMiB": 7.87,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 4,
+      "lost": 4,
+      "live": 0,
+      "workers": 8,
+      "glDraw": 18136,
+      "globePaint": 20
+    },
+    {
+      "label": "cycle 5",
+      "jsMiB": 8.01,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 5,
+      "lost": 5,
+      "live": 0,
+      "workers": 10,
+      "glDraw": 22670,
+      "globePaint": 25
+    },
+    {
+      "label": "cycle 6",
+      "jsMiB": 8.06,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 6,
+      "lost": 6,
+      "live": 0,
+      "workers": 12,
+      "glDraw": 27204,
+      "globePaint": 28
+    },
+    {
+      "label": "cycle 7",
+      "jsMiB": 8.14,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 7,
+      "lost": 7,
+      "live": 0,
+      "workers": 14,
+      "glDraw": 31738,
+      "globePaint": 34
+    },
+    {
+      "label": "cycle 8",
+      "jsMiB": 8.17,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 8,
+      "lost": 8,
+      "live": 0,
+      "workers": 16,
+      "glDraw": 36272,
+      "globePaint": 39
+    },
+    {
+      "label": "cycle 9",
+      "jsMiB": 8.47,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 9,
+      "lost": 9,
+      "live": 0,
+      "workers": 18,
+      "glDraw": 40806,
+      "globePaint": 43
+    },
+    {
+      "label": "cycle 10",
+      "jsMiB": 8.53,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 10,
+      "lost": 10,
+      "live": 0,
+      "workers": 20,
+      "glDraw": 45340,
+      "globePaint": 47
+    },
+    {
+      "label": "cycle 11",
+      "jsMiB": 8.6,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 11,
+      "lost": 11,
+      "live": 0,
+      "workers": 22,
+      "glDraw": 49874,
+      "globePaint": 52
+    },
+    {
+      "label": "cycle 12",
+      "jsMiB": 8.61,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 12,
+      "lost": 12,
+      "live": 0,
+      "workers": 24,
+      "glDraw": 54408,
+      "globePaint": 58
+    },
+    {
+      "label": "cycle 13",
+      "jsMiB": 8.61,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 13,
+      "lost": 13,
+      "live": 0,
+      "workers": 26,
+      "glDraw": 58942,
+      "globePaint": 62
+    },
+    {
+      "label": "cycle 14",
+      "jsMiB": 8.62,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 14,
+      "lost": 14,
+      "live": 0,
+      "workers": 28,
+      "glDraw": 63476,
+      "globePaint": 67
+    },
+    {
+      "label": "cycle 15",
+      "jsMiB": 8.71,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 15,
+      "lost": 15,
+      "live": 0,
+      "workers": 30,
+      "glDraw": 68010,
+      "globePaint": 72
+    },
+    {
+      "label": "cycle 16",
+      "jsMiB": 8.78,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 16,
+      "lost": 16,
+      "live": 0,
+      "workers": 32,
+      "glDraw": 72544,
+      "globePaint": 77
+    },
+    {
+      "label": "cycle 17",
+      "jsMiB": 8.79,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 17,
+      "lost": 17,
+      "live": 0,
+      "workers": 34,
+      "glDraw": 77078,
+      "globePaint": 81
+    },
+    {
+      "label": "cycle 18",
+      "jsMiB": 8.83,
+      "nodes": 2820,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2261,
+      "contexts": 18,
+      "lost": 18,
+      "live": 0,
+      "workers": 36,
+      "glDraw": 81612,
+      "globePaint": 84
+    },
+    {
+      "label": "after travel",
+      "jsMiB": 8.86,
+      "nodes": 2886,
+      "documents": 3,
+      "jsEventListeners": 181,
+      "connected": 2262,
+      "contexts": 18,
+      "lost": 18,
+      "live": 0,
+      "workers": 36,
+      "glDraw": 81612,
+      "globePaint": 84
+    }
+  ],
+  "cycles": [
+    {
+      "number": 1,
+      "elapsed": 5.31
+    },
+    {
+      "number": 2,
+      "elapsed": 5.19
+    },
+    {
+      "number": 3,
+      "elapsed": 5.1
+    },
+    {
+      "number": 4,
+      "elapsed": 5.06
+    },
+    {
+      "number": 5,
+      "elapsed": 5.39
+    },
+    {
+      "number": 6,
+      "elapsed": 5.33
+    },
+    {
+      "number": 7,
+      "elapsed": 5.34
+    },
+    {
+      "number": 8,
+      "elapsed": 5.1
+    },
+    {
+      "number": 9,
+      "elapsed": 4.91
+    },
+    {
+      "number": 10,
+      "elapsed": 4.82
+    },
+    {
+      "number": 11,
+      "elapsed": 5.11
+    },
+    {
+      "number": 12,
+      "elapsed": 4.91
+    },
+    {
+      "number": 13,
+      "elapsed": 5.12
+    },
+    {
+      "number": 14,
+      "elapsed": 5.11
+    },
+    {
+      "number": 15,
+      "elapsed": 5.05
+    },
+    {
+      "number": 16,
+      "elapsed": 5.02
+    },
+    {
+      "number": 17,
+      "elapsed": 5.07
+    },
+    {
+      "number": 18,
+      "elapsed": 4.91
+    }
+  ],
+  "travel": [
+    {
+      "direction": "forward",
+      "from": "1998-12-31",
+      "to": "2005-07-22",
+      "seconds": 20.05,
+      "days": 2395,
+      "effectiveDaysPerSecond": 119.47,
+      "samples": [
+        {
+          "subject": "Mercury",
+          "date": "1999-10-14"
+        },
+        {
+          "subject": "Venus",
+          "date": "2000-08-01"
+        },
+        {
+          "subject": "Earth",
+          "date": "2001-05-22"
+        },
+        {
+          "subject": "Mars",
+          "date": "2002-03-14"
+        },
+        {
+          "subject": "Jupiter",
+          "date": "2002-12-27"
+        },
+        {
+          "subject": "Saturn",
+          "date": "2003-10-17"
+        },
+        {
+          "subject": "Uranus",
+          "date": "2004-08-06"
+        },
+        {
+          "subject": "Neptune",
+          "date": "2005-05-29"
+        }
+      ],
+      "frames": 841,
+      "frameMedianMs": 16.7,
+      "frame95Ms": 33.4,
+      "frameWorstMs": 50,
+      "longTasks": 0,
+      "worstTaskMs": 0,
+      "inputNextFrameMs": [
+        12.4,
+        10.4,
+        31.1,
+        12.9,
+        27.8,
+        17.7,
+        13.3,
+        14.6
+      ]
+    },
+    {
+      "direction": "reverse",
+      "from": "2005-07-22",
+      "to": "2004-12-15",
+      "seconds": 7.43,
+      "days": -219,
+      "effectiveDaysPerSecond": -29.49,
+      "samples": [
+        {
+          "subject": "Mars",
+          "date": "2005-05-11"
+        },
+        {
+          "subject": "Venus",
+          "date": "2005-02-28"
+        },
+        {
+          "subject": "Saturn",
+          "date": "2004-12-16"
+        }
+      ],
+      "frames": 311,
+      "frameMedianMs": 16.7,
+      "frame95Ms": 33.4,
+      "frameWorstMs": 50.1,
+      "longTasks": 0,
+      "worstTaskMs": 0,
+      "inputNextFrameMs": [
+        31.6,
+        29.3,
+        14.2
+      ]
+    }
+  ],
+  "graphics": "WebGL 2, software renderer reported",
+  "requests": {
+    "total": 591,
+    "failed": 0
+  },
+  "foreignOrigins": [],
+  "runtimeErrors": [],
+  "workerOpens": 36,
+  "workerCloses": 36,
+  "elapsedSeconds": 151.19
+}
