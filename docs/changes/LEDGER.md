@@ -568,3 +568,4 @@
 | EOWC-CHG-20261211-378 | Turn a hand-coloured celestial globe outside and in around the same star field. |
 | EOWC-CHG-20261211-379 | Compare successive retrograde passages on registered charts with a common angular scale. |
 | EOWC-CHG-20261211-380 | Load optional plates on demand and preserve fine engravings with size-matched first images. |
+| EOWC-CHG-20261211-381 | Unfold the Saturn ring plane and compare distinct Earth and Sun crossings. |
