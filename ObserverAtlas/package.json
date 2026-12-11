@@ -1,0 +1,26 @@
+{
+  "name": "the-observers-atlas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.14.1"
+  },
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit && node --test \"tests/**/*.test.ts\"",
+    "build": "vite build",
+    "smoke": "node tools/smoke.mjs"
+  },
+  "dependencies": {
+    "astronomy-engine": "2.1.19",
+    "@fontsource/eb-garamond": "5.3.1",
+    "@fontsource/im-fell-english": "5.3.1",
+    "@fontsource/cinzel": "5.3.1"
+  },
+  "devDependencies": {
+    "vite": "8.4.1",
+    "typescript": "6.0.3",
+    "playwright": "1.64.1"
+  }
+}

@@ -1,0 +1,7 @@
+@import '@fontsource/eb-garamond/latin-400.css';
+@import '@fontsource/eb-garamond/latin-400-italic.css';
+@import '@fontsource/eb-garamond/latin-600.css';
+@import '@fontsource/im-fell-english/latin-400.css';
+@import '@fontsource/im-fell-english/latin-400-italic.css';
+@import '@fontsource/cinzel/latin-500.css';
+:root{--paper:#eee3c6;--ink:#332f27;--blue:#24485d;--red:#964833;--gold:#a88642;--serif:'EB Garamond',Georgia,serif;--display:'IM Fell English',Georgia,serif;--caps:'Cinzel',Georgia,serif}

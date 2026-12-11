@@ -1,6 +1,6 @@
 # 00 · Foundation
 
-Status — planned
+Status — complete
 
 Owns — package.json, package-lock.json, tsconfig.json, vite.config.ts, src/contracts.ts, src/type.css, AGENTS.md
 
@@ -20,7 +20,7 @@ Inspect installed versions and typecheck contracts.
 
 ## Progress
 
-Design recorded before implementation.
+Installed seven pinned packages; npm run check typechecked the foundation and passed the contract test.
 
 ## Decision log
 

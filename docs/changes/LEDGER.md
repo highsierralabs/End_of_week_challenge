@@ -538,3 +538,4 @@
 | EOWC-REL-20261211-348 | Release Murmuration 1.0.0: README with verification, incidents and build cost; manifest entry; notices. |
 | EOWC-CHG-20261211-349 | Skill and rule 12 after a review of the builds: questions asked in chat when the tool cannot, never answered by the agent; session-start check; time reserve; own build copy for testing agents; what must be logged as an incident and what fixed means. |
 | EOWC-DOC-20261211-350 | Design the paper orrery, hinged chart and three studies for the atlas. |
+| EOWC-CHG-20261211-351 | Install the atlas dependencies and define time, planet and leaf interfaces. |

@@ -6,6 +6,8 @@ Read architecture.md and the relevant plans first. This folder is an independent
 
 From the repository root, `node --version` returned v24.14.1, `npm --version` returned 11.11.0, and `git --version` returned 2.56.0.windows.2. `git status --short --branch` checks for unrelated work. Record project commands below once exercised. Package versions belong in the lockfile.
 
+From this folder, `npm install --no-audit --no-fund` installed the foundation. `npm list --depth=0` confirmed Astronomy Engine 2.1.19, three Fontsource packages at 5.3.1, Playwright 1.64.1, TypeScript 6.0.3 and Vite 8.4.1. `npm run check` runs the typecheck and Node test runner.
+
 ## Plans
 
 Each plans/ file names an owner by path, prerequisites, acceptance checks, progress and decisions. Finish 00 before parallel implementation. Add a plan before extending the instrument. Keep ownership unique and record changes to a shared contract in 00. Update progress when a check actually passes. Use separate ignored copies of built assets and separate ports for simultaneous browser work. Stop all servers, browsers and test processes before reporting. Send any run incident to the lead promptly.
