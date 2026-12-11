@@ -429,3 +429,5 @@ SOFTWARE.
 ~~~
 
 The Dated Eyepiece compares Venus against five geocentric JPL Horizons samples. Across the Sun ships interpolated apparent directions and angular diameters derived from JPL Horizons DE441 outputs for the Sun, Mercury and Venus. Contact comparisons use the US Naval Observatory geocentric transit tables. Reproducible queries, units and contact comparisons are in the build’s references/eyepiece and references/transit folders.
+
+The optional Orrery in Relief uses three.js 0.187.0 under the MIT License, copyright 2010-2026 the three.js authors. Its full licence ships in ObserverAtlas/public/credits/three.txt. The walnut tabletop texture is original to this edition.

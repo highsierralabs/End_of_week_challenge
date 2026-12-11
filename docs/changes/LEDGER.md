@@ -557,3 +557,4 @@
 | EOWC-CHG-20261211-367 | Replay two solar transits and one miss with a limb glass, contact clock and measured sky. |
 | EOWC-CHG-20261211-368 | Cut eight adjustable planet hands from three dimensioned sheets and set them to an actual date. |
 | EOWC-DOC-20261211-369 | Plan measured constellation maps and a same-scale physical walk for the proportions cabinet. |
+| EOWC-CHG-20261211-370 | Build the bound orrery in three dimensions with eight working discs and a folding star leaf. |

@@ -1,6 +1,6 @@
 # 13 · The instrument in relief
 
-Status — planned
+Status — complete
 
 Owns — src/relief/, tests/relief/, tools/relief-proof.mjs, references/relief/ and this plan. The lead handles the dependency change, entry button and modal integration.
 
@@ -20,8 +20,16 @@ Verify the three-dimensional layer ordering and positions against the atlas data
 
 ## Progress
 
-Planned after the working paper atlas passed its first gate.
+Built the two bound covers, layered paper signatures, decorated blotter, walnut tabletop, working brass hinges and engraved paper carriers as scene geometry. Eight independent wheels turn to the shared date; opening the stack exposes its cut windows, sleeves, arm mounts and split fastener. The hinged chart carries catalogue stars, its computed geocentric trail, a moving sight pin and the same UTC date as the main instrument. [Construction and coordinate notes](../references/relief/CONSTRUCTION.md)
+
+The visitor can orbit and pinch, inspect a world by name or by clicking its physical carrier, choose five camera positions, open the hinge and lift the stack. The close-up follows the selected medallion and its label during playback. Arrow keys orbit, plus and minus magnify and Home returns to the composed view. A phone opens on the wheel. A sectional diagram remains interactive when WebGL2 is unavailable.
+
+Three mechanism tests exercise the physical stacking order, the actual rotation applied to each dated world and the bounded camera fit. The full project typecheck and test suite passed. Dedicated production checks exercised the real renderer on Chromium, Firefox and WebKit at 1366 × 768, 390 × 760 and 320 × 760. The proof covers mouse picking, keyboard camera motion, touch controls, date entry, play/pause, hinge, separation and shared state on return. Chromium also exercised two-finger zoom. Bound, separated, close-up, sky and phone captures were inspected.
+
+The browser proof observed zero relief contexts and zero stage-chunk requests before entry. No further draw calls occurred during its settled 240 ms idle window. Four desktop contexts reached the lost state across repeated close/reopen, forced loss and retry. Closing while the stage import was held prevented a late context allocation. All three engines could also use the sectional plate with context creation disabled. This measures browser-visible context release; driver-level memory reclamation and real mobile hardware remain outside these checks.
+
+Run `node tools/relief-proof.mjs chromium --pictures` after a production build. Set the engine argument to `firefox` or `webkit` for the same core checks. Captures go to the ignored .cache directory.
 
 ## Decision log
 
-The ordinary page and its astronomy remain available without loading three.js.
+The ordinary page and its astronomy remain available without loading three.js. Render on demand, cap pixel density, and reuse the shadow map when only the camera moves. The stage and its GPU resources belong to one mounted dialog. The walnut surface is original generated art; the Sun, planets and engraved vignettes reuse the atlas plates.
