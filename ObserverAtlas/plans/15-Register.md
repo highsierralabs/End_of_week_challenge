@@ -1,6 +1,6 @@
 # 15 · Constellation register and marginal index
 
-Status — planned
+Status — complete
 
 Owns — src/register/, public/figures/, tools/prepare-figures.mjs, tools/register-proof.mjs, tests/register/ and this plan. Subplan 15a owns references/register/ and the measured map implementation. Lead adds calls and links to the main spread.
 
@@ -20,7 +20,7 @@ Check reference star memberships and at least two dated sightings, RA wrap, draw
 
 ## Progress
 
-Planned from the first edition's unused paper margins and the distinction between the signs and the measured sky.
+The atlas provides 16 illustrated emblems and selectable measured plates for all 88 regions. On all three browser engines the register opened at the actual sight, selected a named star and a supplementary region, located the next Mars boundary in a worker and returned that time to the main date dial. Earth correctly has no geocentric crossing. Desktop and 360-pixel captures checked. See the map plan for position and boundary comparisons.
 
 ## Decision log
 

@@ -1,4 +1,4 @@
-import './type.css';import './spread/atlas.css';import './tabletop/tabletop.css';
+import {bindRegister} from './register/binding.ts';import './type.css';import './spread/atlas.css';import './tabletop/tabletop.css';
 import { DAY,MAX_TIME,MIN_TIME,OPENING_TIME,PLANETS,portrait,type AtlasActions,type AtlasState,type Planet } from './contracts.ts';
 import {astro} from './sky/index.ts';import {mountChart} from './chart/index.ts';import {mountCabinet} from './cabinet/index.ts';
 import {instrumentFiducials,paperBearing} from './tabletop/projection.ts';import {percentLit} from './cabinet/geometry.ts';
@@ -34,6 +34,7 @@ const kitDialog=$<HTMLDialogElement>('kit-dialog');let kit:ReturnType<typeof mou
 on('openKit',()=>{openDialog(kitDialog);kit??=mountPaperKit($('kit'),astro,actions);kit.update(state)});on('closeKit',()=>kitDialog.close());
 const reliefDialog=$<HTMLDialogElement>('relief-dialog');let relief:import('./contracts.ts').Leaf|undefined,reliefGeneration=0;
 on('openRelief',async()=>{openDialog(reliefDialog);const current=++reliefGeneration;$('relief').textContent='Unbinding the instrument…';try{const module=await import('./relief/index.ts');if(!reliefDialog.open||current!==reliefGeneration)return;$('relief').replaceChildren();relief=module.mountRelief($('relief'),astro,actions);relief.update(state)}catch{if(reliefDialog.open&&current===reliefGeneration)$('relief').textContent='This relief could not load. Close the bench to continue using the paper instrument.'}});on('closeRelief',()=>reliefDialog.close());reliefDialog.addEventListener('close',()=>{reliefGeneration++;relief?.destroy();relief=undefined;$('relief').replaceChildren()});
+const register=bindRegister(astro,actions,()=>state);
 const chart=mountChart($('chart'),astro,actions);
 let cabinet:ReturnType<typeof mountCabinet>|undefined,wideChart:ReturnType<typeof mountChart>|undefined;
 const svg=el<SVGSVGElement>('#wheel'),renderWheel=mountWheel(svg,astro,actions.setPlanet);
@@ -46,7 +47,7 @@ function paint(){
  const i=PLANETS.indexOf(state.planet),d=new Date(state.time),day=Math.floor(state.time/DAY);
  if(lastDay!==day||lastPlanet!==state.planet){const iso=d.toISOString().slice(0,10),year=d.getUTCFullYear();date.value=iso;$('dateText').textContent=format.format(d);$('rimDate').textContent=format.format(d);$('year').textContent=String(year);range.max=String((Date.UTC(year+1,0,1)-Date.UTC(year,0,1))/DAY-1);range.value=String(Math.floor((state.time-Date.UTC(year,0,1))/DAY));range.setAttribute('aria-valuetext',format.format(d));rim.setAttribute('aria-valuenow',String(day));rim.setAttribute('aria-valuetext',format.format(d));
  }
- const sight=astro.sight(state.planet,state.time);const info=sight?fact('Earth distance',sight.distance.toFixed(2)+' au')+fact('Disc illuminated',percentLit(sight.illuminated).replace('<','&lt;')):fact('Viewpoint','Earth’s centre')+fact('Solar distance',astro.orbit('Earth',state.time).radius.toFixed(3)+' au');const infoEl=$('sight-info');if(infoEl.dataset.last!==info){infoEl.innerHTML=info;infoEl.dataset.last=info}
+ const sight=astro.sight(state.planet,state.time);register.update(state,sight,zoom>1||tilting);const info=sight?fact('Earth distance',sight.distance.toFixed(2)+' au')+fact('Disc illuminated',percentLit(sight.illuminated).replace('<','&lt;')):fact('Viewpoint','Earth’s centre')+fact('Solar distance',astro.orbit('Earth',state.time).radius.toFixed(3)+' au');const infoEl=$('sight-info');if(infoEl.dataset.last!==info){infoEl.innerHTML=info;infoEl.dataset.last=info}
  if(lastPlanet!==state.planet){planet.value=state.planet;nearPlanet.value=state.planet;$('worldNo').textContent='Planet '+roman[i]+' · '+['☿','♀','♁','♂','♃','♄','♅','♆'][i];$('bodyName').textContent=state.planet;$('byline').textContent=bylines[i];$<HTMLImageElement>('portrait').src=portrait(state.planet);$('wide-title').textContent=state.planet==='Earth'?'The observer’s station':state.planet+' among the stars';}
  $('all').setAttribute('aria-pressed',String(state.view==='all'));$('inner').setAttribute('aria-pressed',String(state.view==='inner'));
  lastDay=day;lastPlanet=state.planet;
@@ -78,7 +79,7 @@ function chooseDate(committed:boolean){const v=date.value;if(/^\d{4}-\d\d-\d\d$/
 date.addEventListener('input',()=>chooseDate(false));date.addEventListener('change',()=>chooseDate(true));
 let drag:null|{mode:'dial'|'tilt',id:number,start:number,turn:number,a:number,x:number,y:number,tx:number,ty:number}=null;
 const vp=el('.model-viewport'),plane=el('.model-plane');
-function updatePose(){plane.style.setProperty('--tx',tx+'deg');plane.style.setProperty('--ty',ty+'deg');plane.style.setProperty('--mag',String(zoom));vp.classList.toggle('tilting',tilting);$('tilt').setAttribute('aria-pressed',String(tilting));$<HTMLButtonElement>('zoomIn').disabled=zoom>=1.75;$<HTMLButtonElement>('zoomOut').disabled=zoom<=.75}
+function updatePose(){register.setPose(zoom>1||tilting);plane.style.setProperty('--tx',tx+'deg');plane.style.setProperty('--ty',ty+'deg');plane.style.setProperty('--mag',String(zoom));vp.classList.toggle('tilting',tilting);$('tilt').setAttribute('aria-pressed',String(tilting));$<HTMLButtonElement>('zoomIn').disabled=zoom>=1.75;$<HTMLButtonElement>('zoomOut').disabled=zoom<=.75}
 function zoomTo(z:number){zoom=Math.min(1.75,Math.max(.75,z));updatePose()}
 on('tilt',()=>{tilting=!tilting;tx=tilting?18:0;ty=tilting?-9:0;updatePose()});on('zoomIn',()=>zoomTo(zoom+.25));on('zoomOut',()=>zoomTo(zoom-.25));on('home',()=>{tilting=false;tx=0;ty=0;zoomTo(1)});
 function dialAngle(e:PointerEvent){return paperBearing({x:e.clientX,y:e.clientY},readFiducials())??drag?.a??0}

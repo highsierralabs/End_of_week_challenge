@@ -558,3 +558,4 @@
 | EOWC-CHG-20261211-368 | Cut eight adjustable planet hands from three dimensioned sheets and set them to an actual date. |
 | EOWC-DOC-20261211-369 | Plan measured constellation maps and a same-scale physical walk for the proportions cabinet. |
 | EOWC-CHG-20261211-370 | Build the bound orrery in three dimensions with eight working discs and a folding star leaf. |
+| EOWC-CHG-20261211-371 | Engrave the constellation register with 88 measured regions and 16 illustrated figures. |

@@ -1,0 +1,12 @@
+import type {Astronomy,AtlasActions,AtlasState,Sight,Leaf} from '../contracts.ts';import {Constellation} from 'astronomy-engine';
+import {mountMargins} from './margins.ts';import {icon} from '../spread/icons.ts';import './margins.css';
+export function bindRegister(astro:Astronomy,actions:AtlasActions,get:()=>Readonly<AtlasState>){
+ const margins=mountMargins(document.querySelector('.model-viewport')!,p=>actions.setPlanet(p));
+ const latin=document.getElementById('byline')!,parent=document.createElement('div'),link=document.createElement('button');parent.className='world-caption';latin.replaceWith(parent);parent.append(latin,link);link.id='openRegister';link.setAttribute('aria-label','Open the constellation register');link.title='Open the constellation register';
+ const dlg=document.createElement('dialog');dlg.className='folio-dialog';dlg.id='register-dialog';dlg.innerHTML=`<header><div><span class="eyebrow">Imagines cæli &nbsp; · &nbsp; The figures of the sky</span><h2>The Constellation Register</h2></div><button class="small-tool" aria-label="Return to the observer’s leaf" id="closeRegister">${icon('close')}</button></header><div id="register-content"></div>`;document.getElementById('atlas')!.append(dlg);
+ const host=dlg.querySelector<HTMLElement>('#register-content')!;let leaf:Leaf|undefined,revision=0,last='';
+ link.onclick=async()=>{actions.pause();dlg.showModal();const v=++revision;host.textContent='Opening the register…';try{const {mountRegister}=await import('./index.ts');if(!dlg.open||v!==revision)return;leaf=mountRegister(host,astro,actions);leaf.update(get())}catch{if(dlg.open&&v===revision)host.textContent='This plate could not load. The main star chart is still available.'}};
+ dlg.querySelector('button')!.onclick=()=>dlg.close();dlg.addEventListener('close',()=>{revision++;leaf?.destroy();leaf=undefined;host.replaceChildren()});
+ dlg.addEventListener('click',e=>{if(e.target===dlg){const b=dlg.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dlg.close()}});
+ return {update(s:Readonly<AtlasState>,sight:Sight|null,hideIndex:boolean){margins.update(s.planet,hideIndex);const current=sight?Constellation(sight.ra/15,sight.dec).name:'Sky register';if(current!==last){last=current;link.textContent=current+' ↗';link.title=sight?'Read the constellation plate for '+current:'Browse the figures of the sky'}},setPose(hide:boolean){margins.update(get().planet,hide)}}
+}

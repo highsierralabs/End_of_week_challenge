@@ -1,6 +1,6 @@
 # 15a · The measured constellation maps
 
-Status — planned
+Status — implemented and verified
 
 Owns — src/register-map/, tests/register-map/, references/register/ and this plan. Plan 15 retains the emblems, entry UI, marginal world index and integration.
 
@@ -20,8 +20,14 @@ Check forward/inverse projection, RA wrap, known bright star memberships, two da
 
 ## Progress
 
-Subdivided before implementation.
+All 88 plates use measured boundaries, including the two parts of Serpens. Each field has a graduated rim, graticule, centred angular scale, ecliptic, catalogue stars and responsive name labels. Pointer and touch selection return the original catalogue record to the register. The parent supplies the named-star keyboard selector and the crossing worker.
+
+On 11 December 2026, all 28 independent JPL Horizons memberships agreed for the seven observable planets at four UTC dates. Forward and inverse projection, wrap, bright stars, polar regions, numerical boundary resolution and crossing direction passed the five map tests. A second generation of the 89 closed paths reproduced the saved table byte for byte. The project typecheck and all 63 tests present at verification passed.
+
+Private production proofs passed in Chromium, Firefox and WebKit for point selection, labelled-star selection, mobile tapping, a hidden or visible target, the disconnected Serpens and a polar field. Desktop Taurus and 320-pixel Orion captures were inspected. Browser and server processes closed after each run. Reproduction and source conventions are in [the register references](../references/register/README.md).
 
 ## Decision log
 
 The lead handles the illustrated register, its model selector and the links back to the actual sky.
+
+Constructing edges from the classifier's original B1875 intervals keeps membership and the etched line consistent. Great-circle orientation and scale are local to the centre of each stereographic field. Crossings use a directed search at a body-specific cadence, followed by a one-minute model bracket. A briefer visit between samples may be missed.
