@@ -1,6 +1,6 @@
 # 04 · Spread
 
-Status — planned
+Status — first version complete
 
 Owns — index.html, src/main.ts, src/spread/, src/art/, public/, tests/spread/
 
@@ -20,7 +20,7 @@ Check dragging across zero, pause, date entry, each planet, inner view, tilt, zo
 
 ## Progress
 
-Design recorded before implementation.
+Eight selectable worlds, all/inner framing, date controls, adjustable tabletop, reader and folds work in the production smoke test. Desktop and phone screenshots were inspected. A screenshot revealed an empty grid cell and an oversized SVG, both corrected before publication.
 
 ## Decision log
 

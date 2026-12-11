@@ -12,6 +12,8 @@ From this folder, `npm install --no-audit --no-fund` installed the foundation. `
 
 Each plans/ file names an owner by path, prerequisites, acceptance checks, progress and decisions. Finish 00 before parallel implementation. Add a plan before extending the instrument. Keep ownership unique and record changes to a shared contract in 00. Update progress when a check actually passes. Use separate ignored copies of built assets and separate ports for simultaneous browser work. Stop all servers, browsers and test processes before reporting. Send any run incident to the lead promptly.
 
+`npm run build` generates dist with relative URLs. `npm run smoke -- --pictures` opens a private production copy under the Pages prefix, exercises the instrument and writes screenshots to ignored shots/. `node tools/photograph.mjs` generates the cover and 72-frame gallery animation.
+
 ## Gotchas
 
 - Observed — the root gate iterates the manifest, so an unregistered folder needs its own checks.
