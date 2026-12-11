@@ -14,6 +14,8 @@ Each plans/ file names an owner by path, prerequisites, acceptance checks, progr
 
 `npm run build` generates dist with relative URLs. `npm run smoke -- --pictures` opens a private production copy under the Pages prefix, exercises the instrument and writes screenshots to ignored shots/. `node tools/photograph.mjs` generates the cover and 72-frame gallery animation.
 
+`node tools/tabletop-proof.mjs` checks eight rim arcs and narrow-screen playback. `node tools/verify-index.mjs` reproduces the staged build alone in an ignored private folder, installs its pinned packages, and runs check, build and smoke before deleting the copy. This keeps each committed edition independently releasable while other plans are still being written.
+
 ## Gotchas
 
 - Observed — the root gate iterates the manifest, so an unregistered folder needs its own checks.

@@ -1,6 +1,6 @@
 # 06 · Tabletop
 
-Status — planned
+Status — complete
 
 Owns — src/tabletop/, tests/tabletop/, tools/tabletop-proof.mjs and named integration edits in src/main.ts, src/spread/, tools/smoke.mjs
 
@@ -20,7 +20,7 @@ Hold both pages and transport in a laptop view. Inspect tablet, portrait phone a
 
 ## Progress
 
-Planned after the first-edition review.
+The clock sits below the wheel on phones and fits the tested laptop viewport. Calendar graduations and planetary collars turn, the leaf folds on its hinge, and the tilt-aware rim inverts a measured four-point homography. An independent focus check found a missing phone guide name, which is now supplied. Corrected the cabinet’s per-study reset and kept illuminated fractions consistent at the two endpoints. Eight measured quarter turns passed in a flat and tilted pose. Layout checks passed across six widths and tapping Play kept the wheel visible on the phone viewport. An index-only copy verifies each deliverable independently of other unfinished plans.
 
 ## Decision log
 

@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import{calendarBand,calendarAngle}from'../../src/tabletop/calendar.ts';
+test('outer calendar rim is dated in UTC and includes leap day',()=>{assert.equal(calendarAngle(Date.UTC(2000,0,1)),0);assert.equal(calendarAngle(Date.UTC(2000,6,2)),180);assert.equal(calendarBand(2024).split('<path ').length-calendarBand(2023).split('<path ').length,1)});

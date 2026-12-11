@@ -125,7 +125,7 @@ export const mountCabinet: MountLeaf=(host,astro)=>{
     const tab=button.dataset.study as Study|undefined;
     if(tab){activate(tab);return}
     switch(button.dataset.cmd){
-      case 'date': manualAngle=null;manualArgument=null;break;
+      case 'date': if(study==='phase')manualAngle=null;else if(study==='inclination')manualArgument=null;break;
       case 'tilt': largeTilt=!largeTilt;break;
       case 'node': manualArgument=wrap(manualArgument??argumentAtDate())<.01?180:0;break;
       case 'nested': nested=!nested;break;

@@ -1,0 +1,31 @@
+.mobile-observe{display:none}
+#rimDate{font:500 8px var(--caps);text-transform:uppercase;letter-spacing:.07em;color:#77684c}
+.observation{transform-origin:left center;transform-style:preserve-3d}
+.dial-target:focus-visible{stroke:#993d28!important;stroke-width:3!important;outline:0}
+.oa-collar{filter:drop-shadow(.5px 1px .4px #67512a44)}
+@media(min-width:721px) and (max-height:850px){
+.mast{padding-block:7px}.desk{padding-block-start:12px}.leaf{padding-top:13px;padding-bottom:12px}.observation{padding-bottom:28px}
+.plate-heading h2{font-size:clamp(31px,3vw,43px)}.plate-heading p{font-size:15px}.model-viewport{min-height:clamp(295px,51vh,485px)}
+.obs-kicker{margin:8px 0 3px}.portrait-ring{width:60px;height:60px}.specimen h2{font-size:39px}.specimen-title .latin{font-size:14px}
+.rule{margin:5px 0 4px}.chart-heading{margin-bottom:6px}.chart-heading h3{font-size:24px}.chart-heading .eyebrow{display:block}
+#chart .sky-window{max-height:clamp(144px,24vh,202px);min-height:140px}.sight-info{margin:6px 0}.cabinet-link{padding:5px 0}
+.transport{margin-top:13px;padding-block:8px}.colophon{padding-top:8px}
+}
+@media(min-width:721px) and (max-height:700px){
+.mast .identity .eyebrow{display:none}.mast .identity h1{font-size:25px}.mast .imprint{height:29px;width:29px}
+.plate-heading h2{font-size:31px}.plate-heading p{font-size:13px}.obs-kicker{display:none}.specimen{margin-top:8px}
+}
+@media(max-width:720px){
+.observation{transform-origin:center top}.mobile-observe{display:flex;align-items:center;gap:5px;justify-content:center;margin:2px 0 0}
+.mobile-observe label{font:italic 14px var(--serif)}.mobile-observe select,.mobile-observe button{font:15px var(--serif);border:0;background:none;color:var(--blue);min-height:34px}
+.mobile-observe select{max-width:105px}.mobile-observe button{margin-left:8px;padding-left:13px;position:relative}
+.mobile-observe button::before{content:'';position:absolute;left:0;top:9px;bottom:9px;width:1px;background:#aa997b}
+.book>.transport{margin:3px 5px 9px;box-shadow:0 2px 2px #5c442a50;outline-offset:-4px}
+.book>.transport .eyebrow{font-size:8px}.plate-tools{margin:0 0 4px}
+.colophon{padding-top:13px}.book.folded .transport{margin-bottom:5px}
+#rimDate{font-size:7px}.plate-caption i{font-size:12px}
+}
+@media(max-width:360px){
+.plate-tools .small-tool{min-width:28px}.tool-divider{margin-inline:4px}
+.book>.transport{padding:11px 9px 8px;gap:5px 4px}.book>.transport .date-face{font-size:16px}.speed select{width:77px;font-size:12px}
+}
