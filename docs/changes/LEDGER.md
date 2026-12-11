@@ -583,3 +583,4 @@
 | EOWC-FIX-20261211-393 | Enlarge the clickable fold tab and check the hinge at two widths in three engines. |
 | EOWC-FIX-20261211-394 | Preserve readable cabinet engraving and system-coloured controls in high contrast. |
 | EOWC-FIX-20261211-395 | Protect freshly reopened sheets from stale dialog events and check seven routes. |
+| EOWC-CHG-20261211-396 | Publish measured A4 and Letter paper volvelle sets with the dated Mars star chart. |

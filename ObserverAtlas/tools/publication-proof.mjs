@@ -38,7 +38,7 @@ try {
   if(!gallery){
     const copy=join(scratch,'publication');
     for(const item of ['assets','observer-atlas','index.html'])await cp(join(site,item),join(copy,item),{recursive:true});
-    const types={'.html':'text/html;charset=utf-8','.js':'application/javascript','.css':'text/css','.jpg':'image/jpeg','.gif':'image/gif','.png':'image/png','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2','.json':'application/json','.zip':'application/zip'};
+    const types={'.html':'text/html;charset=utf-8','.js':'application/javascript','.css':'text/css','.jpg':'image/jpeg','.gif':'image/gif','.png':'image/png','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2','.json':'application/json','.zip':'application/zip','.pdf':'application/pdf'};
     server=createServer(async(req,res)=>{
       try{let name=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
         if(!name.startsWith(prefix))throw Error('prefix');
@@ -80,8 +80,8 @@ try {
   const tables=new URL(await noscript.getByRole('link',{name:/reference tables/i}).getAttribute('href'),atlas);
   const notices=await bare.request.get(new URL(await noscript.getByRole('link',{name:/licences/i}).getAttribute('href'),atlas).href);
   assert.ok(notices.ok());assert.match(await notices.text(),/HYG/);
-  const urls=[tables.href,new URL('offline-edition.zip',atlas).href,new URL('offline-catalogue.json',atlas).href,new URL('index.html',atlas).href];
-  const destinations=['tables.zip','atlas.zip','catalogue.json','index.html'];
+  const urls=[tables.href,new URL('offline-edition.zip',atlas).href,new URL('offline-catalogue.json',atlas).href,new URL('index.html',atlas).href,...['a4','letter'].map(s=>new URL('field/mars-'+s+'.pdf',atlas).href)];
+  const destinations=['tables.zip','atlas.zip','catalogue.json','index.html','a4.pdf','letter.pdf'];
   await Promise.all(urls.map(async(u,i)=>{const r=await bare.request.get(u);assert.equal(r.status(),200);await writeFile(join(scratch,destinations[i]),await r.body())}));
   const python = [
     'from zipfile import ZipFile','from pathlib import Path','import hashlib,json,sys','p=Path(sys.argv[1])',
@@ -91,6 +91,8 @@ try {
     ' assert edition.read(root+"offline-catalogue.json") == (p/"catalogue.json").read_bytes()',
     ' assert edition.read(root+"tables/observer-atlas-reference-tables.zip") == (p/"tables.zip").read_bytes()',
     ' assert root+"serve-atlas.py" in edition.namelist()',
+    ' for size in ["a4","letter"]:',
+    '  b = (p/(size+".pdf")).read_bytes(); assert b.startswith(b"%PDF-") and b == edition.read(root+"field/mars-"+size+".pdf")',
     ' manifest=json.loads(tables.read(root+"tables/FILES.json"))',
     ' for row in manifest:',
     '  b=tables.read(root+"tables/"+row["file"]); assert len(b)==row["bytes"] and hashlib.sha256(b).hexdigest()==row["sha256"]',
@@ -99,7 +101,7 @@ try {
   const r=spawnSync('python',['-c',python,scratch],{encoding:'utf8',maxBuffer:1024*1024});
   if(r.error)throw r.error;assert.equal(r.status,0,r.stderr);
   console.log(r.stdout.trim());
-  console.log('Publication PASS · gallery motion and still, live Mars bearing, constellation register, no-script plate, credits and both ZIP downloads.');
+  console.log('Publication PASS · gallery motion and still, live Mars bearing, constellation register, no-script plate, credits, both ZIP downloads and both four-sheet PDFs.');
 }finally{
   await browser?.close();if(server?.listening){server.closeAllConnections();await new Promise(ok=>server.close(ok))}
   if(resolve(scratch).startsWith(resolve(cache)+sep))await rm(scratch,{recursive:true,force:true});
