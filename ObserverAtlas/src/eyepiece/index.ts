@@ -45,9 +45,9 @@ export const mountEyepiece:MountLeaf=(host,astro)=>{
       </section>
     </div>
     <section class="ey-clock" aria-label="Observation date">
-      <div class="ey-datecontrols"><button type="button" data-ey="prev" aria-label="Previous observation day">−1 day</button>
+      <div class="ey-datecontrols"><button type="button" data-ey="prev" aria-label="−1 day · Previous observation day">−1 day</button>
         <button type="button" class="ey-play" data-ey="play">Play dates</button>
-        <button type="button" data-ey="next" aria-label="Next observation day">+1 day</button>
+        <button type="button" data-ey="next" aria-label="+1 day · Next observation day">+1 day</button>
         <label>UTC date <input data-ey="dateInput" aria-label="Eyepiece UTC date" type="date" min="${isoDay(MIN_TIME)}" max="${isoDay(MAX_TIME)}"></label>
       </div>
       <div class="ey-timeline"><input data-ey="timeline" aria-label="Scrub observation date" type="range" min="0" step="1">
@@ -202,7 +202,7 @@ export const mountEyepiece:MountLeaf=(host,astro)=>{
   const dateInput=element<HTMLInputElement>('dateInput');
   dateInput.addEventListener('change',()=>{
     stop();if(!dateInput.value||!dateInput.validity.valid){dateInput.value=isoDay(time);return}
-    chooseDay(dateInput.valueAsNumber);
+    const day=Date.parse(dateInput.value+'T00:00:00Z');if(Number.isFinite(day))chooseDay(day);
   },{signal:signal.signal});
   element('timeline').addEventListener('input',()=>{
     stop();chooseDay(season.start+element<HTMLInputElement>('timeline').valueAsNumber*DAY);

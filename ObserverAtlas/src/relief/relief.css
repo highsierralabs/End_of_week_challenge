@@ -27,7 +27,7 @@
 .relief-bench-title,.relief-clock{display:flex;justify-content:space-between;align-items:center;gap:5px 9px;flex-wrap:wrap}
 .relief-bench-title strong,.relief-specimen label>span,.relief-clock label>span{font:500 11px var(--caps);letter-spacing:.075em}
 .relief-slider{display:grid;grid-template-columns:67px minmax(40px,1fr) 32px;gap:5px;align-items:center;font:italic 14px var(--serif);margin-top:4px}
-.relief-slider input{display:block;width:100%;accent-color:#88603e;cursor:ew-resize;margin:0}
+.relief-slider input{display:block;min-height:25px;width:100%;accent-color:#88603e;cursor:ew-resize;margin:0}
 .relief-slider output{text-align:right;font-variant-numeric:tabular-nums}
 .relief-specimen{display:grid;grid-template-columns:1fr auto;gap:3px 9px;align-content:center;align-items:end}
 .relief-specimen label,.relief-clock label{display:grid;gap:4px}
@@ -67,5 +67,5 @@
 }
 @media(pointer:coarse){
   .relief-tools button,.relief-views button,.relief-retry{min-height:36px}
-  .relief-slider input{min-height:22px}
+  .relief-slider input{min-height:25px}
 }

@@ -41,7 +41,7 @@ export const mountChart:MountLeaf = (host,astro,actions)=>{
     <div class="sky-reading"><time></time><span class="sky-motion"></span></div>
     <div class="sky-legend"><span><i class="sky-solid"></i> Past</span><span><i class="sky-dashed"></i> Future</span><span><i class="sky-diamond"></i> Station</span></div>
     ${wide?wideHTML(id):''}
-    <div class="sky-stations"><button type="button" data-dir="-1" aria-label="Find previous planetary station">‹ Earlier station</button><button type="button" data-dir="1" aria-label="Find next planetary station">Later station ›</button></div>
+    <div class="sky-stations"><button type="button" data-dir="-1" aria-label="‹ Earlier station · Find previous planetary station">‹ Earlier station</button><button type="button" data-dir="1" aria-label="Later station › · Find next planetary station">Later station ›</button></div>
     <button class="sky-earth-action" type="button" hidden>Sight Mars from Earth →</button>
     <span class="sky-announcement sky-status" role="status"></span>`;
   host.append(sheet);
