@@ -20,12 +20,24 @@ await withPlate(async(browser,url)=>{
   await starSelect.selectOption({index:1});
   assert.match(await wide.locator('.sky-angle').innerText(),/° from Mars/);
   assert.ok((await wide.locator('.sky-measure').getAttribute('d')).length>7);
-  const reference=await wide.locator('.sky-reference').evaluate(el=>{
-    const p=new DOMPoint(0,0).matrixTransform(el.getScreenCTM());
-    return {x:p.x,y:p.y};
-  });
+  // Resizing the open leaf can replace an SVG between the selection and the next paint.
+  // Store the star's paper coordinates only once its live marker is actually on the chart.
+  const paper=await (await page.waitForFunction(()=>{
+    const marker=document.querySelector('#chart-wide .sky-reference'),svg=marker?.ownerSVGElement;
+    if(!svg||!marker.isConnected)return null;
+    const a=marker.getScreenCTM(),b=svg.getScreenCTM();if(!a||!b)return null;
+    const p=new DOMPoint(0,0).matrixTransform(a),hit=document.elementFromPoint(p.x,p.y);
+    if(!svg.contains(hit))return null;
+    const local=p.matrixTransform(b.inverse());return {x:local.x,y:local.y};
+  })).jsonValue();
   const starName=await starSelect.inputValue();
   await starSelect.selectOption('');
+  const reference=await (await page.waitForFunction(point=>{
+    const svg=document.querySelector('#chart-wide svg.sky-plate'),matrix=svg?.getScreenCTM();
+    if(!matrix)return null;
+    const p=new DOMPoint(point.x,point.y).matrixTransform(matrix);
+    return svg.contains(document.elementFromPoint(p.x,p.y))?{x:p.x,y:p.y}:null;
+  },paper)).jsonValue();
   await page.mouse.click(reference.x,reference.y);
   assert.equal(await starSelect.inputValue(),starName);
   const initialAngle=await wide.locator('.sky-angle').innerText();
