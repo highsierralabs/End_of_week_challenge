@@ -66,5 +66,10 @@ export function diameterRatio(a: Planet, b: Planet): number {
 }
 
 export function ratioText(n: number): string {
-  return Number(n.toPrecision(3)).toLocaleString('en-US', {maximumSignificantDigits: 3});
+  const three=Number(n.toPrecision(3));
+    if(Math.floor(three)!==Math.floor(n)){
+      const four=Number(n.toPrecision(4));
+      return (Math.floor(four)!==Math.floor(n)?'≈':'')+four.toLocaleString('en-US',{maximumSignificantDigits:4});
+    }
+    return three.toLocaleString('en-US', {maximumSignificantDigits: 3});
 }
