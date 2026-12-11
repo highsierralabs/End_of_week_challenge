@@ -393,3 +393,37 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 ## Keylight
 
 Keylight ships three.js 0.187.0 and the unmodified Orbitron Latin 800 web fonts from @fontsource/orbitron 5.3.0. The three.js MIT license and the Orbitron copyright and SIL Open Font License appear above. The keyboard, skyline, lighting, icons and synthesized scores are original to this build.
+
+## The Observer’s Atlas
+
+The atlas ships Astronomy Engine 2.1.19. Its planetary positions were compared with samples from NASA/JPL Horizons. The inclination and mean-radius reference values in the cabinet come from JPL Solar System Dynamics. Retrieval and conventions are documented in the build’s references folder.
+
+The fixed-star catalogue is adapted from [HYG 4.1 by David Nash / Astronexus](https://github.com/astronexus/HYG-Database). The atlas selects fields, filters stars and rounds the coordinates. The derived stars-data.json remains licensed under [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/). The original constellation joins are identified separately. The generated illustrations are original to this edition.
+
+Fontsource supplies Latin subsets of Cinzel (Copyright 2020 The Cinzel Project Authors), EB Garamond (Copyright 2017 The EB Garamond Project Authors) and IM FELL English (Google Inc.). All three use the SIL Open Font License 1.1, reproduced above. The atlas includes the individual font licences in its downloadable site.
+
+### Astronomy Engine
+
+~~~
+MIT License
+
+Copyright (c) 2019-2023 Don Cross <cosinekitty@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+~~~

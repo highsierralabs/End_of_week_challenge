@@ -543,3 +543,4 @@
 | EOWC-CHG-20261211-353 | Engrave dated planetary tracks, catalogue stars and turning points on the observer leaf. |
 | EOWC-CHG-20261211-354 | Build three working paper experiments for phase, orbital inclination and planetary size. |
 | EOWC-CHG-20261211-355 | Connect the engraved eight-world instrument, adjustable tabletop, foldout and clock. |
+| EOWC-DOC-20261211-356 | Register the completed first edition with credits, cover, animation and local checks. |
