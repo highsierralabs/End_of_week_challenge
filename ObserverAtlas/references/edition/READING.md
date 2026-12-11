@@ -11,4 +11,6 @@ The guide contains the main wheel and seventeen further destinations. Its three 
 - `node tools/lazy-proof.mjs --all` delayed an instrument fetch, closed and reopened its sheet, then refused a different module. The main clock remained usable. The magnified wheel selected its higher-resolution portraits.
 - The [independent publication reading](../review/README.md) included a slow network, disabled WebGL, a 320-pixel touch view, instrument values and printed files. It led to a corrected diameter label.
 
+The release field batch ran 64 invocations. Sixty-two passed in the complete pass. Two checks read browser state before the requested interaction had settled. After correcting the proof scripts, the keyboard route passed in all three engines and the Firefox chart route passed again. Twenty additional Firefox visits picked the intended star. The offline save, cold restart, update, deliberate short-transfer rejection and repair checks passed in all three engines. A subsequent 109.6-second endurance visit released all 12 WebGL contexts and 24 workers it opened.
+
 The assertions inspect the static production application on a private server below a nested path. They are repeatable browser checks. They cannot certify a screen reader, a physical printer or a particular handset.

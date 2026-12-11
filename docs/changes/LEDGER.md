@@ -590,3 +590,4 @@
 | EOWC-FIX-20261211-400 | Check keyboard activation after each nested print dialog has actually opened. |
 | EOWC-DOC-20261211-401 | Prepare the atlas field guide, working notes and preliminary release accounting. |
 | EOWC-FIX-20261211-402 | Locate the rendered star before a simulated sky-chart pick and record the gate restart. |
+| EOWC-DOC-20261211-403 | Record the full field-check outcomes and prepare the verified release candidate. |
