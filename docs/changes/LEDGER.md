@@ -560,3 +560,4 @@
 | EOWC-CHG-20261211-370 | Build the bound orrery in three dimensions with eight working discs and a folding star leaf. |
 | EOWC-CHG-20261211-371 | Engrave the constellation register with 88 measured regions and 16 illustrated figures. |
 | EOWC-FIX-20261211-372 | Keep font licences and catalogue provenance in detached prints and protect XML text. |
+| EOWC-CHG-20261211-373 | Lay out a dated scale walk with a winding reel, linked calipers and printable field sheet. |
