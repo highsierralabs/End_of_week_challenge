@@ -25,20 +25,33 @@ export const fullDate = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'sh
 interface Box {x:number; y:number; w:number; h:number}
 export class Labels {
   used:Box[]=[];
-  constructor(publicRect:Projection['rect']) { this.rect=publicRect; }
   private rect:Projection['rect'];
+  private readonly measure:CanvasRenderingContext2D|null;
+  private readonly curve:Point[];
+  constructor(rect:Projection['rect'],curve:Point[]=[]) {
+    this.rect=rect;
+    this.curve=curve;
+    this.measure=document.createElement('canvas').getContext('2d');
+  }
   print(layer:SVGElement,point:Point,text:string,kind:'star'|'station'|'date',preferred:number=0) {
-    const width=text.length*(kind==='star'?5.05:4.9)+4;
+    if(this.measure)this.measure.font=kind==='star'?'italic 13px "EB Garamond", Georgia':'11px "EB Garamond", Georgia';
+    const width=(this.measure?.measureText(text).width??text.length*5.4)+3;
     const offsets=[[5,-5],[5,14],[-width-4,-5],[-width-4,14],[5,-16],[-width-4,-16]];
     const order=Array.from(offsets.keys()).map(i=>(i+preferred)%offsets.length);
+    const slots:{dx:number;dy:number;box:Box;crowding:number}[]=[];
     for(const i of order){
       const [dx,dy]=offsets[i];
-      const b={x:point.x+dx-1,y:point.y+dy-10,w:width,h:13};
+      const b={x:point.x+dx-1,y:point.y+dy-10,w:width,h:14};
       if(b.x<this.rect.x+3 || b.y<this.rect.y+2 || b.x+b.w>this.rect.x+this.rect.width-2 || b.y+b.h>this.rect.y+this.rect.height-2) continue;
       if(this.used.some(a=>a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h))continue;
-      this.used.push(b);
-      layer.append(svg('text',{x:ink(point.x+dx),y:ink(point.y+dy),class:'sky-letter sky-'+kind},text));
-      return;
+      const crowding=this.curve.reduce((n,p)=>n+Number(p.x>b.x-1 && p.x<b.x+b.w+1 && p.y>b.y-1 && p.y<b.y+b.h+1),0);
+      slots.push({dx,dy,box:b,crowding});
+      if(!crowding)break;
+    }
+    const slot=slots.sort((a,b)=>a.crowding-b.crowding)[0];
+    if(slot && (!slot.crowding || kind==='station')){
+      this.used.push(slot.box);
+      layer.append(svg('text',{x:ink(point.x+slot.dx),y:ink(point.y+slot.dy),class:'sky-letter sky-'+kind},text));
     }
   }
 }
@@ -136,10 +149,12 @@ export function plotStars(layer:SVGGElement, proj:Projection, stars:readonly Sta
 }
 
 export function markDates(field:SVGGElement,proj:Projection,trail:Trail,labels:Labels) {
+  const narrow=proj.rect.width<290;
   for(let i=1;i<trail.samples.length-1;i++){
     const sample=trail.samples[i];
     const date=new Date(sample.time);
     if(date.getUTCDate()!==1 && ((trail.end-trail.start)>80*DAY || date.getUTCDate()!==15)) continue;
+    if(narrow && trail.end-trail.start>100*DAY && date.getUTCMonth()%2!==0)continue;
     if(trail.stations.some(s=>Math.abs(s.time-sample.time)<6*DAY))continue;
     const p=proj.project(sample.ra,sample.dec);
     field.append(svg('circle',{cx:ink(p.x),cy:ink(p.y),r:1.9,fill:'#e5c282',stroke:'#203b47','stroke-width':.7}));

@@ -27,6 +27,49 @@ export function chartWindow(planet:Planet,time:number) {
   return { start, end:start+span };
 }
 
+export type FieldWindow = {planet:Planet; start:number; end:number};
+export function fieldFor(planet:Planet,time:number,previous?:FieldWindow):FieldWindow {
+  if(previous?.planet===planet && time>=previous.start && time<=previous.end) return previous;
+  return {planet,...chartWindow(planet,time)};
+}
+
+export type Motion = 'direct'|'retrograde'|'station';
+export function motionReading(read:ReadSky,time:number,stations:readonly Station[]) {
+  const rate=longitudeRate(read,time);
+  // A finite date band lets a reader who steps by a whole day visit a turning point.
+  const station=stations.find(station=>Math.abs(station.time-time)<=DAY/2);
+  const motion:Motion=station?'station':rate>=0?'direct':'retrograde';
+  return {motion,rate,station};
+}
+
+/** Great-circle distance from two J2000 sight directions, stable at either pole and at zero. */
+export function separationDegrees(a:Pick<SkyPoint,'ra'|'dec'>,b:Pick<SkyPoint,'ra'|'dec'>):number {
+  const rad=Math.PI/180;
+  const dRA=angleDifference(b.ra,a.ra)*rad, d1=a.dec*rad, d2=b.dec*rad;
+  const x=Math.cos(d2)*Math.sin(dRA);
+  const y=Math.cos(d1)*Math.sin(d2)-Math.sin(d1)*Math.cos(d2)*Math.cos(dRA);
+  const dot=Math.sin(d1)*Math.sin(d2)+Math.cos(d1)*Math.cos(d2)*Math.cos(dRA);
+  return Math.atan2(Math.hypot(x,y),dot)/rad;
+}
+
+type Equatorial = Pick<SkyPoint,'ra'|'dec'>;
+export function greatCircle(a:Equatorial,b:Equatorial):Equatorial[] {
+  const radians=Math.PI/180;
+  const xyz=({ra,dec}:Equatorial)=>[Math.cos(dec*radians)*Math.cos(ra*radians),
+    Math.cos(dec*radians)*Math.sin(ra*radians),Math.sin(dec*radians)];
+  const from=xyz(a),to=xyz(b),angular=separationDegrees(a,b)*radians;
+  const count=Math.ceil(angular/(4*radians)),sine=Math.sin(angular);
+  if(count<=1 || sine<1e-9)return [a,b];
+  const points:Equatorial[]=[a];
+  for(let i=1;i<count;i++){
+    const t=i/count,c1=Math.sin((1-t)*angular)/sine,c2=Math.sin(t*angular)/sine;
+    const [x,y,z]=from.map((v,k)=>v*c1+to[k]*c2);
+    points.push({ra:wrapAngle(Math.atan2(y,x)/radians),dec:Math.atan2(z,Math.hypot(x,y))/radians});
+  }
+  points.push(b);
+  return points;
+}
+
 /** The sign of apparent geocentric longitude change defines direct and retrograde. */
 export function longitudeRate(read:ReadSky,time:number):number {
   const a = Math.max(MIN_TIME,time-DAY/8);
@@ -64,6 +107,15 @@ export function sampleTrail(read:ReadSky, start:number, end:number):Trail {
     const station=refineStation(read,prev.time,next.time);
     if(station && (!stations.length || station.time-stations.at(-1)!.time>DAY)) stations.push(station);
   }
+  // The first and last finite differences have no neighbour beyond the plate.
+  // Extend just far enough to classify a sight within half a day of either edge.
+  for(const [a,b] of [[clampTime(start-DAY/2),Math.min(end,start+DAY)],
+                       [Math.max(start,end-DAY),clampTime(end+DAY/2)]]){
+    if(a>=b)continue;
+    const s=refineStation(read,a,b);
+    if(s && !stations.some(other=>Math.abs(other.time-s.time)<DAY))stations.push(s);
+  }
+  stations.sort((a,b)=>a.time-b.time);
   return {samples,stations,start,end};
 }
 

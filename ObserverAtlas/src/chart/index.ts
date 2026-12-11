@@ -1,63 +1,74 @@
 import { DAY, MAX_TIME, MIN_TIME } from '../contracts.ts';
-import type { AtlasState, MountLeaf, Planet } from '../contracts.ts';
-import { asterisms } from '../sky/asterisms.ts';
-import { chartWindow, clampTime, findStation, nearestTime, projectTrail, sampleTrail } from './model.ts';
-import type { Point, Projection, SkyPoint, Trail } from './model.ts';
-import { Labels, fullDate, ink, markDates, pathD, plotStars, printFrame, shortDate, svg } from './engrave.ts';
+import type { AtlasState, MountLeaf, Planet, Star } from '../contracts.ts';
+import { clampTime, fieldFor, findStation, motionReading, nearestTime, sampleTrail, separationDegrees } from './model.ts';
+import type { FieldWindow, Point, SkyPoint } from './model.ts';
+import { fullDate, ink } from './engrave.ts';
+import { closestStar, moveSight, printEarth, printTrail } from './drawing.ts';
+import type { Drawing } from './drawing.ts';
+import { motionName, motionNote, rateText, timeStamp } from './reading.ts';
+import { mountRuler, rulerHTML } from './ruler.ts';
 import './chart.css';
 
-interface Drawing {
-  trail:Trail; projection:Projection; points:(Point&{time:number})[]; lengths:number[];
-  past:SVGPathElement; cursor:SVGGElement; hover:SVGGElement;
-}
 let serial=0;
 
-function markCurrent() {
-  const marker=svg('g',{class:'sky-target','pointer-events':'none'});
-  marker.append(svg('path',{d:'M-10 0H-6M6 0H10M0 -10V-6M0 6V10',stroke:'#ffeac2','stroke-width':1.1}),
-    svg('circle',{r:5.1,fill:'#19334b',stroke:'#f0d297','stroke-width':1}),
-    svg('circle',{r:2.8,fill:'#fa9166',stroke:'#ffe4a5','stroke-width':.7}));
-  return marker;
+function setText(el:Element,value:string) {
+  if(el.textContent!==value)el.textContent=value;
 }
-function printEarth(root:SVGSVGElement,width:number,height:number) {
-  const cx=width/2,cy=height*.4;
-  root.replaceChildren(svg('rect',{width,height,fill:'#17374b'}));
-  root.append(svg('rect',{x:5,y:5,width:width-10,height:height-10,fill:'none',stroke:'#b7a273','stroke-width':.75}));
-  const globe=svg('g',{transform:`translate(${cx} ${cy})`,stroke:'#dcc799',fill:'none'});
-  globe.append(svg('circle',{r:24}),svg('ellipse',{rx:11,ry:24}),svg('ellipse',{rx:24,ry:7}),
-    svg('path',{d:'M-32 0H32M0 -31V31','stroke-width':.7}),svg('circle',{r:30,'stroke-dasharray':'1 5','stroke-width':.65}));
-  root.append(globe,svg('text',{x:cx,y:cy+55,class:'sky-earth-title','text-anchor':'middle'},'Earth is the observing place.'));
+function wideHTML(id:string) {
+  return `<div class="sky-bench">
+    ${rulerHTML(id)}
+    <p class="sky-motion-note"></p>
+    <div class="sky-star-rule">
+      <label for="${id}-star">Measure to a star</label>
+      <select id="${id}-star" class="sky-star-select" aria-describedby="${id}-angle"></select>
+      <span id="${id}-angle" class="sky-angle"></span>
+    </div>
+    <details class="sky-method"><summary>Reading the plate</summary>
+      <p>Each diamond marks a reversal in apparent ecliptic longitude. A sight within twelve hours of one reads “near station.” The grid gives right ascension and declination on fixed J2000 axes. The date ruler holds the stars in place across this passage.</p>
+      <p>Select a point on the dated line to visit it. Choose a named star on the plate or in the list to measure its angular distance from the planet along a great circle. Stars stay at their catalogue positions throughout the atlas. “Mag” gives the star’s apparent visual magnitude.</p>
+    </details>
+  </div>`;
 }
 
 export const mountChart:MountLeaf = (host,astro,actions)=>{
   const id='atlas-sky-'+(++serial);
+  const wide=Boolean(host.closest('.chart-dialog'));
   const sheet=document.createElement('section');
-  sheet.className='sky-leaf';
+  sheet.className='sky-leaf'+(wide?' sky-wide':'');
   sheet.setAttribute('aria-label','Geocentric star chart');
   sheet.innerHTML=`
-    <div class="sky-window"><svg class="sky-plate" role="img"></svg><output class="sky-tooltip" hidden></output></div>
+    <div class="sky-window"><svg class="sky-plate" role="img"></svg><span class="sky-tooltip" hidden></span></div>
+    <div class="sky-reading"><time></time><span class="sky-motion"></span></div>
     <div class="sky-legend"><span><i class="sky-solid"></i> Past</span><span><i class="sky-dashed"></i> Future</span><span><i class="sky-diamond"></i> Station</span></div>
+    ${wide?wideHTML(id):''}
     <div class="sky-stations"><button type="button" data-dir="-1" aria-label="Find previous planetary station">‹ Earlier station</button><button type="button" data-dir="1" aria-label="Find next planetary station">Later station ›</button></div>
     <button class="sky-earth-action" type="button" hidden>Sight Mars from Earth →</button>
-    <span class="sky-announcement" role="status"></span>`;
+    <span class="sky-announcement sky-status" role="status"></span>`;
   host.append(sheet);
   const root=sheet.querySelector<SVGSVGElement>('.sky-plate')!;
   const window=sheet.querySelector<HTMLElement>('.sky-window')!;
-  const tooltip=sheet.querySelector<HTMLOutputElement>('.sky-tooltip')!;
+  const tooltip=sheet.querySelector<HTMLElement>('.sky-tooltip')!;
+  const reading=sheet.querySelector<HTMLElement>('.sky-reading')!;
+  const dateFace=reading.querySelector('time')!;
+  const motionFace=reading.querySelector<HTMLElement>('.sky-motion')!;
   const legend=sheet.querySelector<HTMLElement>('.sky-legend')!;
   const stations=sheet.querySelector<HTMLElement>('.sky-stations')!;
-  const announcement=sheet.querySelector<HTMLElement>('.sky-announcement')!;
+  const announcement=sheet.querySelector<HTMLElement>('.sky-status')!;
   const earthAction=sheet.querySelector<HTMLButtonElement>('.sky-earth-action')!;
+  const bench=sheet.querySelector<HTMLElement>('.sky-bench');
+  const note=sheet.querySelector<HTMLElement>('.sky-motion-note');
+  const starSelect=sheet.querySelector<HTMLSelectElement>('.sky-star-select');
+  const angle=sheet.querySelector<HTMLElement>('.sky-angle');
   const abort=new AbortController();
   const {signal}=abort;
+  const ruler=wide?mountRuler(sheet,actions,signal):undefined;
   let state:Readonly<AtlasState>|undefined;
-  let lastPlanet:Planet|undefined;
-  let lastKey='';
-  let drawing:Drawing|undefined;
+  let lastPlanet:Planet|undefined,previousTime=NaN;
+  let field:FieldWindow|undefined,lastKey='',drawing:Drawing|undefined;
   let width=0,height=0;
   let cachedRead=new Map<number,SkyPoint>();
-  let pointerStart:Point|undefined;
-  let blockedDirection:1|-1|0=0,blockedAt=NaN,blockedPlanet:Planet|undefined;
+  let pointerStart:Point|undefined,star:Star|undefined;
+  let blockedDirection:1|-1|0=0;
 
   const read=(time:number):SkyPoint=>{
     const cached=cachedRead.get(time);
@@ -72,68 +83,59 @@ export const mountChart:MountLeaf = (host,astro,actions)=>{
     tooltip.hidden=true;
     drawing?.hover.setAttribute('visibility','hidden');
   }
+  function updateStarList(){
+    if(!starSelect || !drawing)return;
+    const names=drawing.names.slice().sort((a,b)=>a.star.name.localeCompare(b.star.name));
+    if(!names.some(s=>s.star===star))star=undefined;
+    starSelect.replaceChildren(new Option(names.length?'Choose a reference…':'No named star in this field',''));
+    for(const p of names)starSelect.add(new Option(p.star.name,p.star.name));
+    starSelect.disabled=!names.length;
+    starSelect.value=star?.name??'';
+  }
   function print() {
     if(!state || width<60 || height<60)return;
     const {planet,time}=state;
-    const span=chartWindow(planet,time);
-    const key=[planet,span.start,width,height].join('/');
+    field=fieldFor(planet,time,field);
+    const key=[planet,field.start,width,height].join('/');
     if(key!==lastKey){
       hideHover();
-      if(planet!==lastPlanet){cachedRead.clear();lastPlanet=planet;}
+      if(planet!==lastPlanet){cachedRead.clear();lastPlanet=planet;star=undefined;ruler?.stop();}
       lastKey=key;
       drawing=undefined;
       root.replaceChildren();
       root.setAttribute('viewBox',`0 0 ${width} ${height}`);
       const earth=planet==='Earth';
-      stations.hidden=earth; legend.hidden=earth; earthAction.hidden=!earth;
+      for(const el of [stations,legend,reading,bench])if(el)el.hidden=earth;
+      earthAction.hidden=!earth;
       if(earth){
         printEarth(root,width,height);
         root.setAttribute('aria-label','Earth is the observing place. Choose another planet to plot it among the stars.');
         return;
       }
-      const trail=sampleTrail(read,span.start,span.end);
-      const projection=projectTrail(trail,{x:width<250?24:31, y:22, width:width-(width<250?38:47),height:height-45});
-      const field=printFrame(root,projection,id,width,height);
-      const named=plotStars(field,projection,astro.stars,asterisms);
-      const points=trail.samples.map(p=>({...projection.project(p.ra,p.dec),time:p.time}));
-      const lengths=[0];
-      for(let i=1;i<points.length;i++)lengths.push(lengths[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y));
-      const d=pathD(points);
-      const path=svg('g',{fill:'none','stroke-linecap':'round','stroke-linejoin':'round'});
-      const past=svg('path',{d,stroke:'#f2c37b','stroke-width':1.65,pathLength:1000});
-      path.append(svg('path',{d,stroke:'#112b3c','stroke-width':3.5,opacity:.8}),
-        svg('path',{d,stroke:'#ead2a2','stroke-width':1.5,'stroke-dasharray':'1 3.8'}),past);
-      field.append(path);
-      const labels=new Labels(projection.rect);
-      for(const s of trail.stations) {
-        const p=projection.project(s.ra,s.dec);
-        field.append(svg('path',{d:`M${ink(p.x)} ${ink(p.y-3.7)}l3.7 3.7 -3.7 3.7 -3.7 -3.7z`,fill:'#1b3847',stroke:'#f3d9a2','stroke-width':1.15}));
-        labels.print(field,p,shortDate.format(s.time),'station');
-      }
-      for(const p of named.filter(p=>p.star.mag<2.6).slice(0,4))labels.print(field,p,p.star.name,'star',1);
-      markDates(field,projection,trail,labels);
-      const printedBright=new Set(named.filter(p=>p.star.mag<2.6).slice(0,4).map(p=>p.star));
-      for(const p of named.filter(p=>!printedBright.has(p.star)).slice(0,Math.max(2,Math.round(width/64))))labels.print(field,p,p.star.name,'star',1);
-      const hover=svg('g',{visibility:'hidden','pointer-events':'none'});
-      hover.append(svg('circle',{r:4.8,fill:'none',stroke:'#fcf5dd','stroke-width':.8,'stroke-dasharray':'2 2'}));
-      const cursor=markCurrent();
-      field.append(hover,cursor);
-      drawing={trail,projection,points,lengths,past,cursor,hover};
+      const trail=sampleTrail(read,field.start,field.end);
+      drawing=printTrail(root,id,width,height,trail,astro.stars);
+      updateStarList();
     }
     if(!drawing)return;
-    const {trail,projection,lengths,past,cursor}=drawing;
     const where=read(time);
-    const p=projection.project(where.ra,where.dec);
-    cursor.setAttribute('transform',`translate(${ink(p.x)} ${ink(p.y)})`);
-    const t=Math.max(0,Math.min(lengths.length-1,(time-trail.start)/(trail.end-trail.start)*(lengths.length-1)));
-    const i=Math.min(lengths.length-2,Math.floor(t));
-    const passed=lengths[i]+(lengths[i+1]-lengths[i])*(t-i);
-    const ratio=1000*passed/(lengths.at(-1)||1);
-    past.setAttribute('stroke-dasharray',ink(ratio)+' 1001');
-    const label=`${planet} against J2000 stars from Earth on ${fullDate.format(time)}. Trail from ${fullDate.format(trail.start)} to ${fullDate.format(trail.end)}. East is left, north is up.`;
+    moveSight(drawing,time,where,star);
+    const {motion,rate,station}=motionReading(read,time,drawing.trail.stations);
+    const words=motionName(motion),dated=fullDate.format(time);
+    setText(dateFace,dated);
+    dateFace.dateTime=new Date(time).toISOString();
+    dateFace.title=timeStamp(time);
+    setText(motionFace,words);motionFace.dataset.motion=motion;
+    const rateWords=rateText(rate);
+    motionFace.title=(station?'Within twelve hours of a station. ':'')+'Apparent ecliptic longitude changes by '+rateWords+'.';
+    const label=`${planet} from Earth on ${dated}. ${words} in ecliptic longitude. Dated track from ${fullDate.format(field.start)} to ${fullDate.format(field.end)}. East is left and north is up.`;
     if(root.getAttribute('aria-label')!==label)root.setAttribute('aria-label',label);
+    if(note)setText(note,motionNote(planet,motion,station)+' Longitude changes by '+rateWords+'.');
+    if(angle){
+      angle.hidden=!star;
+      if(star)setText(angle,separationDegrees(where,star).toFixed(2)+'° from '+planet+' · mag '+star.mag.toFixed(2));
+    }
+    ruler?.update(field,time,dated+', '+words);
   }
-
   function resize(){
     const w=window.clientWidth,h=window.clientHeight;
     if(w===width && h===height)return;
@@ -141,24 +143,32 @@ export const mountChart:MountLeaf = (host,astro,actions)=>{
   }
   const observer=new ResizeObserver(resize);
   observer.observe(window);
+  // A last lettering pass after font load makes the collision boxes match the drawn names.
+  document.fonts.ready.then(()=>{if(!signal.aborted){lastKey='';print();}});
   earthAction.addEventListener('click',()=>actions.setPlanet('Mars'),{signal});
   stations.addEventListener('click',ev=>{
     const button=(ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-dir]');
     if(!state || !button || !stations.contains(button))return;
     const direction=Number(button.dataset.dir)===1?1:-1;
-    actions.pause();
+    ruler?.stop();actions.pause();
     const station=findStation(read,state.time,direction);
     if(station){
-      // The public clock is continuous UTC. Preserve sub-day time at each reversal.
       actions.setTime(station.time);
-      announcement.textContent=state.planet+' begins '+(station.after==='direct'?'eastward':'westward')+' motion on '+fullDate.format(station.time)+'.';
+      announcement.textContent=state.planet+' begins '+(station.after==='direct'?'eastward':'westward')+' motion on '+timeStamp(station.time)+'.';
     }else{
-      blockedDirection=direction;blockedAt=state.time;blockedPlanet=state.planet;
-      button.disabled=true;
+      blockedDirection=direction;button.disabled=true;
       announcement.textContent='No '+(direction>0?'later':'earlier')+' station in the supported date range.';
       tooltip.textContent=announcement.textContent;tooltip.hidden=false;
     }
   },{signal});
+  function chooseStar(value:string){
+    if(!drawing || !starSelect)return;
+    star=drawing.names.find(p=>p.star.name===value)?.star;
+    starSelect.value=star?.name??'';
+    print();
+    announcement.textContent=star?star.name+', '+angle?.textContent:'Reference star cleared.';
+  }
+  starSelect?.addEventListener('change',()=>chooseStar(starSelect.value),{signal});
   function pointerPoint(e:PointerEvent):Point|undefined {
     const matrix=root.getScreenCTM();
     if(!matrix)return;
@@ -169,22 +179,26 @@ export const mountChart:MountLeaf = (host,astro,actions)=>{
     if(!drawing || !state)return;
     const p=pointerPoint(e);
     if(!p)return;
+    const touch=e.pointerType==='touch';
     const choice=nearestTime(drawing.points,p);
-    if(choice.distance>(e.pointerType==='touch'?23:14)){
-      hideHover();return;
-    }
+    const nearStar=wide?closestStar(drawing.names,p,touch?15:9):undefined;
+    const pickStar=nearStar && Math.hypot(nearStar.x-p.x,nearStar.y-p.y)<choice.distance;
+    if(!pickStar && choice.distance>(touch?23:14)){hideHover();return;}
     if(commit){
-      actions.pause(); actions.setTime(clampTime(choice.time));hideHover();return;
+      hideHover();
+      if(pickStar){chooseStar(nearStar.star.name);return;}
+      ruler?.stop();actions.pause();actions.setTime(clampTime(choice.time));return;
     }
-    const at=read(choice.time);
+    const at=pickStar?nearStar.star:read(choice.time);
     const q=drawing.projection.project(at.ra,at.dec);
     drawing.hover.setAttribute('transform',`translate(${ink(q.x)} ${ink(q.y)})`);drawing.hover.setAttribute('visibility','visible');
-    tooltip.textContent=fullDate.format(choice.time)+' · select to visit';tooltip.hidden=false;
+    tooltip.textContent=pickStar?nearStar.star.name+' · measure from here':fullDate.format(choice.time)+' · select to visit';
+    tooltip.hidden=false;
   }
-  root.addEventListener('pointermove',e=>{ if(e.pointerType==='mouse' && e.buttons===0)choose(e,false); },{signal});
+  root.addEventListener('pointermove',e=>{if(e.pointerType==='mouse' && e.buttons===0)choose(e,false);},{signal});
   root.addEventListener('pointerleave',hideHover,{signal});
   root.addEventListener('pointercancel',()=>{pointerStart=undefined;hideHover();},{signal});
-  root.addEventListener('pointerdown',e=>{ if(e.isPrimary && e.button===0)pointerStart={x:e.clientX,y:e.clientY}; },{signal});
+  root.addEventListener('pointerdown',e=>{if(e.isPrimary && e.button===0)pointerStart={x:e.clientX,y:e.clientY};},{signal});
   root.addEventListener('pointerup',e=>{
     if(e.isPrimary && pointerStart && Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y)<8)choose(e,true);
     pointerStart=undefined;
@@ -192,9 +206,10 @@ export const mountChart:MountLeaf = (host,astro,actions)=>{
   resize();
   return {
     update(next) {
+      if(next.time!==previousTime || next.planet!==lastPlanet){
+        previousTime=next.time;blockedDirection=0;announcement.textContent='';hideHover();
+      }
       state=next;
-      const sameFailure=state.time===blockedAt && state.planet===blockedPlanet;
-      if(!sameFailure)blockedDirection=0;
       for(const b of stations.querySelectorAll<HTMLButtonElement>('button')){
         const dir=Number(b.dataset.dir);
         b.disabled=dir===blockedDirection || (dir<0?state.time<=MIN_TIME+DAY/24:state.time>=MAX_TIME-DAY/24);
