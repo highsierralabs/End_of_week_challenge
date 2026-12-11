@@ -1,5 +1,5 @@
 const graphics:Record<string,string>={
-sun:'<circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/>',
+print:'<path d="M6 8V2h12v6M6 17H3V8h18v9h-3m-12-3h12v8H6zM17 11h1"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/>',
 book:'<path d="M2 4q5-2 10 1 5-3 10-1v15q-5-2-10 1-5-3-10-1zM12 5v15m-7-12 4 1m6 0 4-1"/>',
 cabinet:'<path d="M3 5h18v14H3zM6 5V3h12v2M3 11h18M9 8h6m-6 7h6M5 19v2m14-2v2"/>',
 expand:'<path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/>',

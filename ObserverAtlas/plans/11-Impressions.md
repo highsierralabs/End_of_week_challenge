@@ -1,6 +1,6 @@
 # 11 · Impressions
 
-Status — planned
+Status — complete
 
 Owns — src/impressions/, tests/impressions/, tools/impression-proof.mjs and plans/11-Impressions.md. Lead handles navigation entry.
 
@@ -20,7 +20,7 @@ Open exported SVG offline under a new browser context, inspect dimensions and vi
 
 ## Progress
 
-Planned after the first-edition review.
+The Printing Room makes a one-sheet dated impression with a rebuilt instrument and star map, an optional private note, two inks and a portable link. SVG art and four font faces are embedded. Chromium, Firefox and WebKit each exported a 4410 × 3045 PNG and reopened the SVG offline with no secondary HTTP requests. A markup-like note remained text. The print action supplied a separate document and Chromium rendered exactly one A4 landscape page. No physical printer was tested.
 
 ## Decision log
 

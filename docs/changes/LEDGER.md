@@ -546,3 +546,4 @@
 | EOWC-DOC-20261211-356 | Register the completed first edition with credits, cover, animation and local checks. |
 | EOWC-DOC-20261211-357 | Record the first full gate and plan the sight, eyepiece, transit, chart and print editions. |
 | EOWC-CHG-20261211-358 | Turn dated calendar paper and planet collars, fold the leaf and keep the clock with the wheel. |
+| EOWC-CHG-20261211-359 | Pull portable illustrated impressions in two inks and restore an observation from its dated link. |

@@ -3,18 +3,21 @@ import { DAY,MAX_TIME,MIN_TIME,OPENING_TIME,PLANETS,portrait,type AtlasActions,t
 import {astro} from './sky/index.ts';import {mountChart} from './chart/index.ts';import {mountCabinet} from './cabinet/index.ts';
 import {instrumentFiducials,paperBearing} from './tabletop/projection.ts';import {percentLit} from './cabinet/geometry.ts';
 import {mountLayout} from './spread/layout.ts';import {mountWheel} from './spread/engraving.ts';import {shortestTurn,dialTime} from './spread/geometry.ts';import {icon} from './spread/icons.ts';
+import {readObservation} from './impressions/record.ts';import {mountImpressions} from './impressions/index.ts';
 mountLayout();
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const el=<T extends Element=HTMLElement>(q:string)=>document.querySelector<T>(q)!;
 const on=(id:string,f:()=>void)=>$(id).addEventListener('click',f);
 const play=$<HTMLButtonElement>('play'),date=$<HTMLInputElement>('date'),planet=$<HTMLSelectElement>('planet'),range=$<HTMLInputElement>('yearSlider'),rate=$<HTMLSelectElement>('rate');
-const state:AtlasState={time:OPENING_TIME,planet:'Mars',view:'all',playing:false,rate:5};
+const state:AtlasState={time:OPENING_TIME,planet:'Mars',view:'all',playing:false,rate:5,...readObservation(location.hash)};
 const format=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const bylines=['The swift messenger','The evening star','Our observing world','The red planet','The giant planet','The ringed world','The distant wanderer','The outermost world'];
 const roman=['I','II','III','IV','V','VI','VII','VIII'];
 let zoom=1,tx=0,ty=0,tilting=false,folded=false,lastDay=-1,lastPlanet='',raf=0,lastFrame=0,lastPaint=0;
 const actions:AtlasActions={setTime(t){if(!Number.isFinite(t))return;state.time=Math.min(MAX_TIME,Math.max(MIN_TIME,t));paint()},setPlanet(p){if(!PLANETS.includes(p))return;state.planet=p;if(state.view==='inner'&&PLANETS.indexOf(p)>3)state.view='all';paint()},pause(){setPlaying(false)}};
 const cabinetDialog=$<HTMLDialogElement>('cabinet-dialog'),reader=$<HTMLDialogElement>('reader'),wideDialog=$<HTMLDialogElement>('wide-chart');
+const pressDialog=$<HTMLDialogElement>('printing-room');let press:LeafPress|undefined;type LeafPress=ReturnType<typeof mountImpressions>;
+on('openPress',()=>{openDialog(pressDialog);press??=mountImpressions($('press'),astro);press.update(state)});on('closePress',()=>pressDialog.close());
 const chart=mountChart($('chart'),astro,actions);
 let cabinet:ReturnType<typeof mountCabinet>|undefined,wideChart:ReturnType<typeof mountChart>|undefined;
 const svg=el<SVGSVGElement>('#wheel'),renderWheel=mountWheel(svg,astro,actions.setPlanet);
@@ -46,7 +49,7 @@ async function moveLeaf(closing:boolean){const f=$('foldout');if(f.getAnimations
  if(closing)setFolded(true);$(closing?'unfold':'fold').focus({preventScroll:true});}
 function openDialog(d:HTMLDialogElement){setPlaying(false);d.showModal();if(d===cabinetDialog){cabinet??=mountCabinet($('cabinet'),astro,actions);cabinet.update(state)}if(d===wideDialog){wideChart??=mountChart($('chart-wide'),astro,actions);wideChart.update(state)}}
 function showCabinet(){openDialog(cabinetDialog)}
-for(const d of [wideDialog,cabinetDialog,reader]){d.addEventListener('click',e=>{if(e.target!==d)return;const p=d.getBoundingClientRect();if(e.clientX<p.left||e.clientX>p.right||e.clientY<p.top||e.clientY>p.bottom)d.close()});d.addEventListener('close',()=>{if(d===wideDialog){wideChart?.destroy();wideChart=undefined;$('chart-wide').replaceChildren()}paint()})}
+for(const d of [wideDialog,cabinetDialog,reader,pressDialog]){d.addEventListener('click',e=>{if(e.target!==d)return;const p=d.getBoundingClientRect();if(e.clientX<p.left||e.clientX>p.right||e.clientY<p.top||e.clientY>p.bottom)d.close()});d.addEventListener('close',()=>{if(d===wideDialog){wideChart?.destroy();wideChart=undefined;$('chart-wide').replaceChildren()}paint()})}
 on('show-cabinet',showCabinet);on('cabinet-link',showCabinet);on('closeCabinet',()=>cabinetDialog.close());on('guide',()=>openDialog(reader));on('closeReader',()=>reader.close());on('expandChart',()=>openDialog(wideDialog));on('closeWide',()=>wideDialog.close());
 on('show-orrery',()=>{$('instrument').focus({preventScroll:true});$('instrument').scrollIntoView({block:'nearest'})});
 on('lesson',()=>{reader.close();state.planet='Mars';setFolded(false);setDate(OPENING_TIME)});
