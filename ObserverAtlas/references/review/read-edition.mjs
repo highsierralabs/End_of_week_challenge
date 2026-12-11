@@ -20,7 +20,7 @@ try{
   await new Promise(done=>server.listen(0,'127.0.0.1',done));const url='http://127.0.0.1:'+server.address().port+prefix;
   browser=await chromium.launch();const ctx=await browser.newContext({viewport:{width:1366,height:768},reducedMotion:'reduce'}),p=await ctx.newPage();p.setDefaultTimeout(5500);
   const reqs=[],errors=[];p.on('request',r=>reqs.push({method:r.method(),url:r.url()}));p.on('pageerror',e=>errors.push(e.message));
-  await p.goto(url);await p.locator('html[data-ready=true]').waitFor();await p.evaluate(()=>document.fonts.ready);await snap(p,'desktop-opening');
+  await p.goto(url);await p.locator('html[data-ready=true]').waitFor();await p.evaluate(()=>document.fonts.ready);await snap(p,'opening-wide');
   observations.edition=await p.locator('meta[name=atlas-offline]').getAttribute('content');
   observations.opening=excerpt(await p.locator('body').innerText(),1750);
   observations.privacyBeforeInteraction=await p.evaluate(async()=>({local:localStorage.length,session:sessionStorage.length,indexed:await indexedDB.databases(),sw:(await navigator.serviceWorker.getRegistrations()).length,caches:await caches.keys()}));
