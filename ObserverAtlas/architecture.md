@@ -20,6 +20,10 @@ Use strict TypeScript with ES modules, Vite and a relative asset base. Serve the
 
 The main controller owns a UTC instant, a selected world, framing and playback. One animation loop integrates elapsed real time, caps stalls and suspends when hidden. The astronomy module wraps Astronomy Engine with a small typed API. Independent fixtures from JPL Horizons check the coordinates. Label epochs, light-time conventions, date limits and simplifications. Draw projected heliocentric longitude on spaced tracks. Calculate geocentric positions in space before any visual compression. A cached curve keeps the moving sky point responsive. Fixed stars need a declared frame and provenance. Separate astronomical calculations, drawing and interaction so the tests can exercise each.
 
+## After the first edition
+
+The engraved spread remains the everyday working instrument. An optional relief view brings a genuinely three-dimensional model to the table, with individual sheets, bearings and cast shadows. Load its three.js code only when the visitor lifts the instrument. The analytical sight, dated eyepiece and paper kit remain independent modules, each with its own tests and date-handling contract.
+
 ## Delivery
 
 The foundation fixes the shared contracts and installs the pinned dependencies first. Independent plans then cover ephemerides, chart, cabinet and the main spread. Unit tests use Node with TypeScript stripping and a separate type check. Playwright serves a production copy under a prefix and exercises visitor tasks at multiple sizes. Inspect actual images as well as assertions. Test the registered build in the full gate, then improve the most useful parts in small checked units. Record sources and actual results, publish once after the release gate, and verify the live Pages deployment.
