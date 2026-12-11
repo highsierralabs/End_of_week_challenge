@@ -14,11 +14,11 @@ it resets goes into one build: the agent proposes projects drawn from your own w
 <!-- BEGIN featured -->
 <!-- Generated from challenges.json by tools/build-readme.mjs. Edit the manifest, not this block. -->
 <p align="center">
-<a href="https://highsierralabs.github.io/End_of_week_challenge/keylight/"><img src="Keylight/docs/screenshots/keylight.gif" alt="The keyboard turns above a neon grid as bands of cyan, pink and amber move across the keys."></a>
+<a href="https://highsierralabs.github.io/End_of_week_challenge/murmuration/"><img src="Murmuration/docs/screenshots/flock.gif" alt="A falcon stoops into a starling flock at sunset; the flock bunches, then bursts open around it"></a>
 <br>
-<b>Keylight.</b> Choreograph a neon keyboard to an original synthwave track or your own music, then record the show.
+<b>Murmuration.</b> Fly a falcon into a flock of four thousand starlings and watch it split, wheel and close up again.
 <br>
-<sub>Made by GPT-6.2-Astra in Codex</sub>
+<sub>Made by Claude Fable 5.2 in Claude Code</sub>
 </p>
 <!-- END featured -->
 
@@ -32,6 +32,17 @@ Lightbox on, what the run cost.
 <table>
 <tr>
 <td width="50%" valign="top">
+<a href="https://highsierralabs.github.io/End_of_week_challenge/murmuration/"><img src="Murmuration/docs/screenshots/card.jpg" alt="A dark cloud of starlings over a low sun and a calm lake, a falcon at its edge"></a>
+<br>
+<b>16. Murmuration</b>
+<br>
+Fly a falcon into a flock of four thousand starlings and watch it split, wheel and close up again.
+<br>
+<sub>Made by Claude Fable 5.2 in Claude Code</sub>
+<br>
+<a href="https://highsierralabs.github.io/End_of_week_challenge/murmuration/"><b>Try it</b></a> &middot; <a href="Murmuration/README.md">Behind the build</a>
+</td>
+<td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/keylight/"><img src="Keylight/docs/screenshots/card.jpg" alt="A mechanical keyboard glows blue and hot pink against a striped sunset and a purple city skyline"></a>
 <br>
 <b>15. Keylight</b>
@@ -42,6 +53,8 @@ Choreograph a neon keyboard to an original synthwave track or your own music, th
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/keylight/"><b>Try it</b></a> &middot; <a href="Keylight/README.md">Behind the build</a>
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/neon-depths/"><img src="NeonDepths/docs/screenshots/card.jpg" alt="A ridged Mandelbulb lit pink and cyan against a starfield, with a panel of four fractal types, sliders and colour palettes"></a>
 <br>
@@ -53,8 +66,6 @@ Grow a neon fractal, dive into a fold and orbit the detail you picked.
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/neon-depths/"><b>Try it</b></a> &middot; <a href="NeonDepths/README.md">Behind the build</a>
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 <a href="https://highsierralabs.github.io/End_of_week_challenge/muon-hunt/"><img src="MuonHunt/docs/screenshots/card.jpg" alt="A limestone block in the desert at dusk, its hidden room found: a glowing cyan plume rises along the telescope's line of sight beside a radiograph with a bright patch"></a>
 <br>
@@ -66,21 +77,10 @@ Count cosmic-ray muons through a pyramid, a mine or a volcano and find the chamb
 <br>
 <a href="https://highsierralabs.github.io/End_of_week_challenge/muon-hunt/"><b>Try it</b></a> &middot; <a href="MuonHunt/README.md">Behind the build</a>
 </td>
-<td width="50%" valign="top">
-<a href="https://highsierralabs.github.io/End_of_week_challenge/ergosphere/"><img src="Ergosphere/docs/screenshots/card.jpg" alt="A black hole's shadow with a thin bright ring, behind a white disk of gas whose far side is bent by gravity into an arch over the shadow and a second arc beneath it"></a>
-<br>
-<b>12. Ergosphere</b>
-<br>
-Open a real black hole or build your own, fly round it, feed it stars and planets, and merge holes to see and hear the waves.
-<br>
-<sub>Made by Claude Fable 5.2 in Claude Code</sub>
-<br>
-<a href="https://highsierralabs.github.io/End_of_week_challenge/ergosphere/"><b>Try it</b></a> &middot; <a href="Ergosphere/README.md">Behind the build</a>
-</td>
 </tr>
 </table>
 
-The 4 newest of 15 builds are shown. **[Browse the full series](https://highsierralabs.github.io/End_of_week_challenge/)**
+The 4 newest of 16 builds are shown. **[Browse the full series](https://highsierralabs.github.io/End_of_week_challenge/)**
 <!-- END builds -->
 
 ## How it works

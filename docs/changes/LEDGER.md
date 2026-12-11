@@ -535,3 +535,4 @@
 | EOWC-DOC-20261211-345 | Design Murmuration: architecture, working rules and three plans. |
 | EOWC-CHG-20261211-346 | Murmuration first version: seeded boid simulation, painted dusk scene, falcon, HUD and smoke test. |
 | EOWC-CHG-20261211-347 | Murmuration: falcon reaches the pointer quickly, phone flock framing, card image, clip and phone screenshot. |
+| EOWC-REL-20261211-348 | Release Murmuration 1.0.0: README with verification, incidents and build cost; manifest entry; notices. |

@@ -241,6 +241,22 @@
       "clipAlt": "The keyboard turns above a neon grid as bands of cyan, pink and amber move across the keys.",
       "tech": ["three.js", "Web Audio", "Beat detection", "TypeScript"],
       "tag": "keylight-v1.0.0"
+    },
+    {
+      "slug": "murmuration",
+      "dir": "Murmuration",
+      "title": "Murmuration",
+      "tagline": "A starling flock at dusk, and a falcon you fly",
+      "caption": "Fly a falcon into a flock of four thousand starlings and watch it split, wheel and close up again.",
+      "summary": "A flock of four thousand starlings wheels over a reed bed at sunset. Fly a falcon through it with the pointer or a finger and watch an alarm wave run ahead of you as the flock tears open and heals. Sliders change the rules each bird follows; left alone, the falcon hunts by itself.",
+      "date": "2026-12-11",
+      "madeBy": { "agent": "Claude Code", "model": "Claude Fable 5.2", "id": "claude-fable-5-2" },
+      "image": "Murmuration/docs/screenshots/card.jpg",
+      "imageAlt": "A dark cloud of starlings over a low sun and a calm lake, a falcon at its edge",
+      "clip": "Murmuration/docs/screenshots/flock.gif",
+      "clipAlt": "A falcon stoops into a starling flock at sunset; the flock bunches, then bursts open around it",
+      "tech": ["WebGL2", "Boids", "Spatial hashing", "TypeScript"],
+      "tag": "murmuration-v1.0.0"
     }
   ]
 }
