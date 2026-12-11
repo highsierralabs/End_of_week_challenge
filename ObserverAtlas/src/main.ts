@@ -5,6 +5,7 @@ import {instrumentFiducials,paperBearing} from './tabletop/projection.ts';import
 import {mountLayout} from './spread/layout.ts';import {mountWheel} from './spread/engraving.ts';import {shortestTurn,dialTime} from './spread/geometry.ts';import {icon} from './spread/icons.ts';
 import {readObservation} from './impressions/record.ts';import {mountImpressions} from './impressions/index.ts';
 import {mountEyepiece} from './eyepiece/index.ts';
+import {mountSightline} from './sightline/index.ts';
 mountLayout();
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const el=<T extends Element=HTMLElement>(q:string)=>document.querySelector<T>(q)!;
@@ -21,6 +22,9 @@ const pressDialog=$<HTMLDialogElement>('printing-room');let press:LeafPress|unde
 on('openPress',()=>{openDialog(pressDialog);press??=mountImpressions($('press'),astro);press.update(state)});on('closePress',()=>pressDialog.close());
 const eyepieceDialog=$<HTMLDialogElement>('eyepiece-dialog');let eyepiece:ReturnType<typeof mountEyepiece>|undefined;
 on('openEyepiece',()=>{openDialog(eyepieceDialog);eyepiece??=mountEyepiece($('eyepiece'),astro,actions);eyepiece.update(state)});on('closeEyepiece',()=>eyepieceDialog.close());
+const sightsDialog=$<HTMLDialogElement>('sights-dialog');let sights:ReturnType<typeof mountSightline>|undefined;
+on('openSights',()=>{openDialog(sightsDialog);sights=mountSightline($('sightlines'),astro,actions);sights.update(state)});on('closeSights',()=>sightsDialog.close());
+sightsDialog.addEventListener('close',()=>{sights?.destroy();sights=undefined});
 const chart=mountChart($('chart'),astro,actions);
 let cabinet:ReturnType<typeof mountCabinet>|undefined,wideChart:ReturnType<typeof mountChart>|undefined;
 const svg=el<SVGSVGElement>('#wheel'),renderWheel=mountWheel(svg,astro,actions.setPlanet);
@@ -52,7 +56,7 @@ async function moveLeaf(closing:boolean){const f=$('foldout');if(f.getAnimations
  if(closing)setFolded(true);$(closing?'unfold':'fold').focus({preventScroll:true});}
 function openDialog(d:HTMLDialogElement){setPlaying(false);d.showModal();if(d===cabinetDialog){cabinet??=mountCabinet($('cabinet'),astro,actions);cabinet.update(state)}if(d===wideDialog){wideChart??=mountChart($('chart-wide'),astro,actions);wideChart.update(state)}}
 function showCabinet(){openDialog(cabinetDialog)}
-for(const d of [wideDialog,cabinetDialog,reader,pressDialog,eyepieceDialog]){d.addEventListener('click',e=>{if(e.target!==d)return;const p=d.getBoundingClientRect();if(e.clientX<p.left||e.clientX>p.right||e.clientY<p.top||e.clientY>p.bottom)d.close()});d.addEventListener('close',()=>{if(d===wideDialog){wideChart?.destroy();wideChart=undefined;$('chart-wide').replaceChildren()}paint()})}
+for(const d of [wideDialog,cabinetDialog,reader,pressDialog,eyepieceDialog,sightsDialog]){d.addEventListener('click',e=>{if(e.target!==d)return;const p=d.getBoundingClientRect();if(e.clientX<p.left||e.clientX>p.right||e.clientY<p.top||e.clientY>p.bottom)d.close()});d.addEventListener('close',()=>{if(d===wideDialog){wideChart?.destroy();wideChart=undefined;$('chart-wide').replaceChildren()}paint()})}
 on('show-cabinet',showCabinet);on('cabinet-link',showCabinet);on('closeCabinet',()=>cabinetDialog.close());on('guide',()=>openDialog(reader));on('closeReader',()=>reader.close());on('expandChart',()=>openDialog(wideDialog));on('closeWide',()=>wideDialog.close());
 on('show-orrery',()=>{$('instrument').focus({preventScroll:true});$('instrument').scrollIntoView({block:'nearest'})});
 on('lesson',()=>{reader.close();state.planet='Mars';setFolded(false);setDate(OPENING_TIME)});

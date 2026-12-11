@@ -550,3 +550,4 @@
 | EOWC-CHG-20261211-360 | Measure the apparent sizes of seven worlds and preserve their phases on dated eyepiece slips. |
 | EOWC-DOC-20261211-361 | Plan cross-engine calendar fixes, a three-dimensional relief and a printable working paper model. |
 | EOWC-CHG-20261211-362 | Install pinned three.js and its declarations for the separately loaded relief view. |
+| EOWC-CHG-20261211-363 | Compare two geometric sights and repeat the observation with Earth pinned in place. |

@@ -1,6 +1,6 @@
 # 07 · Sightlines
 
-Status — planned
+Status — complete
 
 Owns — src/sightline/, tests/sightline/, references/sightline/ and plans/07-Sightlines.md. Lead integrates mountSightline in src/main.ts.
 
@@ -20,8 +20,12 @@ Check reference values for real and fixed-Earth sights against independent Horiz
 
 ## Progress
 
-Planned after the first-edition review.
+Built a private, date-linked sighting plate with two pinned dates, seven targets, a true-scale orthographic plan and a brass bearing compass. Replay moves the second observation through the interval. Pinning Earth holds the October observing position while Mars moves on. The transfer control slides the two rulings parallel onto one pivot. Reduced-motion mode supplies the endpoint explanation immediately. An explicit command transfers the chosen planet and the full UTC instant back to the main atlas.
+
+Four model tests passed. Chromium, Firefox and WebKit each exercised a private production snapshot, including the keyboard slider, replay, pinning, common-scale enlargement, both calendar bounds, a 360-pixel touch layout, reduced motion and transfer of a time including fractional seconds. See references/sightline/MEASUREMENT.md for the independent vector computation and the repeatable checks.
 
 ## Decision log
 
 Use the first-edition instrument, checked positions and established paper vocabulary.
+
+The JPL vectors give a 9.427316° westward shift between 30 October and 8 December 2022, or 29.809256° eastward with Earth pinned. Compare the parallel directions on a common pivot to avoid the parallax that a finite Sun-centred zodiac ring would introduce. Report the smaller endpoint difference for arbitrary intervals. Orbital context comes from sampled positions, and periods choose only the interval to draw.
