@@ -427,3 +427,5 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~
+
+The Dated Eyepiece compares Venus against five geocentric JPL Horizons samples. Across the Sun ships interpolated apparent directions and angular diameters derived from JPL Horizons DE441 outputs for the Sun, Mercury and Venus. Contact comparisons use the US Naval Observatory geocentric transit tables. Reproducible queries, units and contact comparisons are in the build’s references/eyepiece and references/transit folders.

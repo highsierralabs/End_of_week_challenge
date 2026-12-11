@@ -554,3 +554,4 @@
 | EOWC-CHG-20261211-364 | Hold the sky fixed through dated passages, inspect a reference star and measure its angular separation. |
 | EOWC-FIX-20261211-365 | Apply native UTC dates across browsers and avoid redrawing the hidden instrument during sky replay. |
 | EOWC-DOC-20261211-366 | Plan a marginal world index and an illustrated register of the measured constellations. |
+| EOWC-CHG-20261211-367 | Replay two solar transits and one miss with a limb glass, contact clock and measured sky. |
