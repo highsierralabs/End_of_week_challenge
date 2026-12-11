@@ -575,3 +575,4 @@
 | EOWC-CHG-20261211-385 | Lay a true-scale sighting rule over the dated wheel and pin the bearing from Earth. |
 | EOWC-FIX-20261211-386 | Keep rounded diameters consistent with whole-disc counts and record the visitor review. |
 | EOWC-CHG-20261211-387 | Photograph the finished orrery, Earth sight, lifted binding and selected paper plates. |
+| EOWC-FIX-20261211-388 | Complete the reader paths and keep keyboard focus and shared dates across all plates. |

@@ -60,6 +60,7 @@ try{
   await button('Whole route').click();const read=()=>host.locator('.sw-reading').innerText(),first=await read();
   const reel=host.locator('.sw-reel');await reel.focus();await reel.press('ArrowRight');assert.notEqual(await read(),first);
   await reel.scrollIntoViewIfNeeded();const box=await reel.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2,r=box.width*.22,last=await read();
+  const hit=await page.evaluate(([x,y])=>Boolean(document.elementFromPoint(x,y)?.closest('.sw-reel')),[x+r,y]);assert.ok(hit,'The reel handle must be exposed after focus. '+JSON.stringify({x:x+r,y,element:await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.outerHTML.slice(0,160),[x+r,y])}));
   await page.mouse.move(x+r,y);await page.mouse.down();await page.mouse.move(x,y+r,{steps:5});await page.mouse.up();assert.notEqual(await read(),last);
   await host.locator('[name=step]').fill('1');await host.locator('[name=step]').press('Tab');
   const download=page.waitForEvent('download');await button('Save field sheet · SVG').click();const file=await download;

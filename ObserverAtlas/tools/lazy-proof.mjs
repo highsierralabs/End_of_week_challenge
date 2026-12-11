@@ -4,7 +4,7 @@ for(const engine of process.argv.includes('--all')?['chromium','firefox','webkit
  let allow,found;const intercepted=new Promise(r=>found=r),delay=new Promise(r=>allow=r);
  await p.route(/\/assets\/sightline-[^/]+\.js$/,async r=>{found();await delay;await r.continue()});
  await p.locator('#openSights').click();await Promise.race([intercepted,new Promise((_,r)=>{const t=setTimeout(()=>r(Error('No delayed sightline chunk')),5000);t.unref()})]);await p.locator('#closeSights').click();allow();
- await p.locator('#openSights').click();await p.locator('#sightlines [data-mode=fixed]').click();await p.locator('#closeSights').click();assert.equal(await p.locator('#sightlines').innerHTML(),'');
+ await p.locator('#openSights').click();await p.locator('#sightlines [data-mode=fixed]').click();await p.locator('#closeSights').click();await p.waitForFunction(()=>!document.querySelector('#sightlines').childElementCount);assert.equal(await p.locator('#sightlines').innerHTML(),'');
  await p.locator('#show-cabinet').click();await p.route(/\/assets\/eyepiece-[^/]+\.js$/,r=>r.abort());
  await p.locator('#openEyepiece').click();await p.locator('#eyepiece .edition-error').waitFor();assert.match(await p.locator('#eyepiece .edition-error a').getAttribute('href'),/world=Mars/);await p.locator('#closeEyepiece').click();await p.locator('#closeCabinet').click();
  await p.locator('#nextDay').click();assert.equal(await p.locator('#date').inputValue(),'2022-12-09');

@@ -42,6 +42,7 @@ try{
   await page.goto(url);
   if(integrated){await page.locator('#show-cabinet').click();await page.getByRole('button',{name:/across the sun/i}).first().click()}
   else await page.locator('#open').click();
+  await page.locator('[data-tr="clock"]').waitFor();
   await page.evaluate(()=>document.fonts.ready);
   const tr=key=>page.locator('[data-tr="'+key+'"]');
   assert.equal(await page.locator('[data-mark]').count(),5);

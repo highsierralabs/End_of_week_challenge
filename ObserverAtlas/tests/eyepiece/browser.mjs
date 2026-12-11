@@ -42,6 +42,7 @@ try{
   const open=async()=>{
     if(integrated){await page.locator('#show-cabinet').click();await page.getByRole('button',{name:/dated eyepiece/i}).first().click()}
     else await page.locator('#open').click();
+    await page.locator('.ey-bench').waitFor();
   };
   await page.goto(`http://127.0.0.1:${server.address().port}${prefix}`);
   await open();await page.evaluate(()=>document.fonts.ready);

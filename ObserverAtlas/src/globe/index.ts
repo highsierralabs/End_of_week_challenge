@@ -48,7 +48,7 @@ export const mountGlobe:MountLeaf=(host,astro,actions)=>{
       <details class="cg-method"><summary>Reading the globe</summary><p>The solid trail leads up to the chosen date. Dots continue into the future, and diamonds mark reversals in apparent ecliptic longitude. The gold outline follows the modern constellation region. Its painted figure is a traditional emblem.</p><p>J2000 coordinates fix the star shell. The globe shows the hemisphere around your chosen direction. The far-side grid traces the hidden half of the sphere. <a href="https://www.iau.org/IAU/Astronomy-FAQs/Constellations.aspx" target="_blank" rel="noreferrer">IAU constellation definitions</a></p></details></aside>
     <div class="cg-date"><label>Observation · UTC<input class="cg-calendar" type="date" min="1800-01-01" max="2050-12-31"></label>
     <div class="cg-passage"><label><span>Turn the date across this passage</span><input type="range" class="cg-range" min="0" step="1" aria-label="Date along the globe's planetary passage"></label><div class="cg-ends"><span></span><span></span></div></div>
-    <div class="cg-steps"><button type="button" data-step="-7" aria-label="Go back one week">− 7 d</button><button type="button" data-step="7" aria-label="Go forward one week">+ 7 d</button></div></div>`;
+    <div class="cg-steps"><button type="button" data-step="-7" aria-label="− 7 d · Go back one week">− 7 d</button><button type="button" data-step="7" aria-label="+ 7 d · Go forward one week">+ 7 d</button></div></div>`;
   host.append(plate);
   const q=<T extends HTMLElement=HTMLElement>(s:string)=>plate.querySelector<T>(s)!;
   const canvas=q<HTMLCanvasElement>('.cg-canvas'),ctx=canvas.getContext('2d')!;

@@ -52,6 +52,7 @@ try{
   await leaf(1).locator('select').selectOption('Mercury');await ready();await leaf(1).locator('[type=date]').fill('2025-04-01');
   assert.equal(await leaf(1).locator('[type=date]').inputValue(),'2025-04-01');
   await leaf(1).getByRole('button',{name:'Find',exact:true}).click();await ready();
+  await page.waitForFunction(()=>document.querySelector('#returns [data-side="1"] .rc-data')?.textContent.includes('12.76'),null,{timeout:7000});
   assert.match(await leaf(1).locator('.rc-data').innerText(),/12.76/);
   await leaf(1).locator('[data-open=last]').click();await page.waitForFunction(()=>!document.querySelector('#returns-dialog').open);
   assert.ok(await wide.evaluate(d=>d.open));assert.equal(await page.locator('#planet').inputValue(),'Mercury');assert.equal(await page.locator('#date').inputValue(),'2025-04-07');

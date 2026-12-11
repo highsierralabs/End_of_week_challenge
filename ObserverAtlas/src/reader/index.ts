@@ -3,8 +3,8 @@ import type {AtlasState} from '../contracts.ts';
 import {contents,tours,type Plate,type Stop} from './itineraries.ts';
 import './reader.css';
 type Controls={get:()=>Readonly<AtlasState>;place:(s:Pick<AtlasState,'time'|'planet'|'view'>)=>void;unfold:()=>void};
-const rom=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV'];
-const locations:Record<Plate,string[]>={wheel:[],field:['expandChart'],sights:['openSights'],register:['openRegister'],relief:['openRelief'],almanac:['openAlmanac'],eyepiece:['show-cabinet','openEyepiece'],transit:['show-cabinet','openTransit'],walk:['show-cabinet','openScaleWalk'],cabinet:['show-cabinet'],planes:['show-cabinet'],proportions:['show-cabinet'],press:['openPress'],kit:['openPress','openKit']};
+const rom=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI','XVII','XVIII'];
+const locations:Record<Plate,string[]>={globe:['openRegister','openGlobe'],returns:['expandChart','openReturns'],saturn:['show-cabinet','openSaturn'],notebook:['openPress','openNotebook'],wheel:[],field:['expandChart'],sights:['openSights'],register:['openRegister'],relief:['openRelief'],almanac:['openAlmanac'],eyepiece:['show-cabinet','openEyepiece'],transit:['show-cabinet','openTransit'],walk:['show-cabinet','openScaleWalk'],cabinet:['show-cabinet'],planes:['show-cabinet'],proportions:['show-cabinet'],press:['openPress'],kit:['openPress','openKit']};
 export function bindReader(c:Controls){
  const reader=document.querySelector<HTMLDialogElement>('#reader')!,get=(id:string)=>document.getElementById(id)!;
  const handling=reader.querySelector<HTMLElement>('.reader-copy')!,area=document.createElement('div');area.className='rd';reader.insertBefore(area,handling);
@@ -41,6 +41,8 @@ export function bindReader(c:Controls){
   if(key==='wheel'){get('instrument').focus({preventScroll:true});get('instrument').scrollIntoView({block:'nearest',behavior:'instant'})}
   if(key==='planes'||key==='proportions'||key==='cabinet'){document.querySelector<HTMLButtonElement>('[data-study="'+({planes:'inclination',proportions:'scale',cabinet:'phase'}[key])+'"]')?.click()}
   if(stop?.control)document.querySelector<HTMLButtonElement>(stop.control)?.click();
+  if(stop&&key==='eyepiece')document.querySelector<HTMLButtonElement>('[data-field="80"]')?.click();
+  if(stop&&key==='proportions'){for(const [selector,value] of [['[aria-label="Cabinet specimen"]','Jupiter'],['[data-measure]','Earth']]){const select=document.querySelector<HTMLSelectElement>(selector);if(select){select.value=value;select.dispatchEvent(new Event('change',{bubbles:true}))}}}
  }
  async function showStep(){const p=tours[which].stops[step];await visit(p.plate,p);draw()}
  async function run(f:()=>Promise<void>){if(busy)return;busy=true;try{await f()}finally{busy=false}}
