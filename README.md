@@ -14,9 +14,9 @@ it resets goes into one build: the agent proposes projects drawn from your own w
 <!-- BEGIN featured -->
 <!-- Generated from challenges.json by tools/build-readme.mjs. Edit the manifest, not this block. -->
 <p align="center">
-<a href="https://highsierralabs.github.io/End_of_week_challenge/observer-atlas/"><img src="ObserverAtlas/docs/screenshots/atlas.gif" alt="The paper planets turn through the 2022 opposition of Mars and a golden point moves along its path on the star chart"></a>
+<a href="https://highsierralabs.github.io/End_of_week_challenge/observer-atlas/"><img src="ObserverAtlas/docs/screenshots/atlas.gif" alt="The paper orrery turns, the Earth sight tracks Mars, eight discs lift apart in three dimensions, and the constellation register opens to Taurus and Orion"></a>
 <br>
-<b>The Observer’s Atlas.</b> Turn a paper solar system, follow Mars as it doubles back among the stars and unfold three planetary studies.
+<b>The Observer’s Atlas.</b> Turn an eight-planet paper orrery, follow Mars as Earth overtakes it, then lift its working discs or print a dated instrument of your own.
 <br>
 <sub>Made by GPT-6.2-Astra in Codex</sub>
 </p>
@@ -36,7 +36,7 @@ Lightbox on, what the run cost.
 <br>
 <b>17. The Observer’s Atlas</b>
 <br>
-Turn a paper solar system, follow Mars as it doubles back among the stars and unfold three planetary studies.
+Turn an eight-planet paper orrery, follow Mars as Earth overtakes it, then lift its working discs or print a dated instrument of your own.
 <br>
 <sub>Made by GPT-6.2-Astra in Codex</sub>
 <br>

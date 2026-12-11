@@ -263,15 +263,15 @@
       "dir": "ObserverAtlas",
       "title": "The Observer’s Atlas",
       "tagline": "A hand-coloured paper orrery with a hinged chart of the stars",
-      "caption": "Turn a paper solar system, follow Mars as it doubles back among the stars and unfold three planetary studies.",
+      "caption": "Turn an eight-planet paper orrery, follow Mars as Earth overtakes it, then lift its working discs or print a dated instrument of your own.",
       "summary": "Eight engraved worlds circle a gilded Sun on a tilting tabletop. A hinged chart follows the sky from Earth, while a cabinet of working paper models lets you explore phases, orbital tilt and planetary proportions.",
       "date": "2026-12-11",
       "madeBy": { "agent": "Codex", "model": "GPT-6.2-Astra", "id": "gpt-6.2-astra" },
       "image": "ObserverAtlas/docs/screenshots/card.jpg",
       "imageAlt": "A hand-coloured planetary orrery on the left page of an antique atlas, with Mars and its indigo star chart on the right",
       "clip": "ObserverAtlas/docs/screenshots/atlas.gif",
-      "clipAlt": "The paper planets turn through the 2022 opposition of Mars and a golden point moves along its path on the star chart",
-      "tech": ["Astronomy Engine", "SVG", "TypeScript", "CSS 3D"],
+      "clipAlt": "The paper orrery turns, the Earth sight tracks Mars, eight discs lift apart in three dimensions, and the constellation register opens to Taurus and Orion",
+      "tech": ["Astronomy Engine", "SVG", "three.js", "TypeScript"],
       "tag": "observer-atlas-v1.0.0"
     }
   ]
