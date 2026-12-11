@@ -1,0 +1,42 @@
+THE OBSERVER'S ATLAS
+Reference tables for an engraved orrery
+
+The archive contains the numerical tables used or checked by this edition.
+FILES.json gives each source path in the public repository, its length and
+its SHA-256 digest. The files can be read offline with a text editor.
+
+STARS
+hyg-atlas.json is an adapted subset of HYG Database 4.1 by David Nash /
+Astronexus. Each row is [right ascension in degrees, declination in degrees,
+visual magnitude, proper name, IAU constellation abbreviation, Hipparcos ID].
+Right ascension and declination are fixed catalogue positions for J2000.
+The atlas filtered the catalogue, selected fields and rounded coordinates.
+The derivative is licensed CC BY-SA 4.0. Keep its attribution and licence
+with copies or adaptations.
+https://github.com/astronexus/HYG-Database
+https://creativecommons.org/licenses/by-sa/4.0/
+
+POSITIONS
+The independent JPL Horizons vectors in positions/horizons.json test eight
+Sun-centred and seven Earth-centred planetary readings on thirteen dates.
+The Sun-centred vectors are geometric. The Earth-centred vectors use the
+corrections described in stars/SOURCE.md. Position vector lengths are au.
+The atlas computes intermediate dates with Astronomy Engine.
+
+REGIONS
+The IAU boundary table is derived from Astronomy Engine's B1875 partition.
+The independent JPL records check constellation membership for dated sights.
+Read regions/README.md before interpreting the compact boundary encoding.
+
+RETROGRADATIONS AND SATURN
+These independent Horizons samples support the station and ring aspect
+comparisons in the two folders. Each README states the coordinate convention,
+time sampling, units and measured residuals.
+
+TRANSITS
+These are compact tracks derived from Horizons. The atlas interpolates them
+for the three demonstrations. Contact checks against US Naval Observatory
+tables and the interpolation method are described in transits/SOURCE.md.
+
+The full implementation, tests and generation recipes are available at
+https://github.com/highsierralabs/End_of_week_challenge/tree/main/ObserverAtlas
